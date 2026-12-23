@@ -62,7 +62,7 @@ void main() {
       );
 
       test(
-        'then Codex can ask through Allow? from its permission hook while it works (S385), reset its usage, list its skills and commands, and leave out skills, its connectors and features (S386), its switch saving a pick as your default and its launch not (other-agents/p9 C), with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
+        'then Codex can ask through Allow? from its permission hook while it works (S385), run on its subscriptions, each a login in a home of its own (S572), reset its usage, list its skills and commands, and leave out skills, its connectors and features (S386), its switch saving a pick as your default and its launch not (other-agents/p9 C), with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
         () {
           expect(descriptors[1].can, [
             AgentCan.permissionHook,
@@ -71,6 +71,7 @@ void main() {
             AgentCan.skillsOff,
             AgentCan.connectorsOff,
             AgentCan.featuresOff,
+            AgentCan.loginSubscriptions,
             AgentCan.switchSavesDefault,
           ]);
         },

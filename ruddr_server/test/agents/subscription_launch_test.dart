@@ -100,7 +100,7 @@ void main() {
               as String;
 
       group(
-        'Given Second kept, its token made up, and new chats starting on it,',
+        'Given Second kept, its token made up, and new Claude chats starting on it,',
         () {
           late PauseWorld world;
           late int second;
@@ -114,8 +114,11 @@ void main() {
               builder,
               subscriptions: subscriptions,
               credentials: credentials,
-              startsOn: () async => second,
             );
+            // Each agent's new chats start on its own (MachineService
+            // .startsOn): Second is Claude's.
+            world.agents.startsOn = (kind, {model}) async =>
+                kind == AgentKind.claude ? second : null;
           });
 
           group('when a Claude chat launches,', () {
@@ -187,7 +190,7 @@ void main() {
 
           test(
             'when a Codex chat launches, '
-            'then it runs on Main, through the login shell, as Codex takes no subscription.',
+            'then it runs on Main, through the login shell, as Second is Claude\'s alone.',
             () async {
               final launched = await world.launch(kind: AgentKind.codex);
 

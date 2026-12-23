@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart' show LaunchPaths;
 import 'package:ruddr_server/src/agents/live_terminal.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -74,15 +75,19 @@ final class SignInWorld {
   /// Grok's whoami reading a new login file in as the account [readsAs],
   /// or out for none, once [readsAfter] is done when given; Main's in as
   /// [mainReadsAs], or out for none; and each file of [filesReadAs] in as
-  /// its account: its sign-ins sweep what a stop left, then hc's gateway
-  /// connects, and this waits for hc to have told it its terminals. Its
-  /// sign-ins close after the test or group that started it.
+  /// its account; each sign-in's launch through [paths], each agent's
+  /// Main's home in [homes]: its sign-ins sweep what a stop left, then hc's
+  /// gateway connects, and this waits for hc to have told it its
+  /// terminals. Its sign-ins close after the test or group that started
+  /// it.
   Future<void> serverStarts(
     Subscriptions subscriptions, {
     required String? readsAs,
     Future<void>? readsAfter,
     String? mainReadsAs,
     Map<String, String> filesReadAs = const {},
+    LaunchPaths paths = const LaunchPaths(),
+    Map<AgentKind, String> homes = const {},
   }) async {
     this.subscriptions = subscriptions;
     signIns = SignIns(
@@ -100,6 +105,8 @@ final class SignInWorld {
       },
       sizes: TerminalSizes(gateway),
       stopWait: const Duration(milliseconds: 200),
+      paths: paths,
+      homes: homes,
     );
     addTearDown(signIns.close);
     await signIns.sweep();

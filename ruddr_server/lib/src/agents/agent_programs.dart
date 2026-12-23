@@ -50,7 +50,7 @@ bool agentCan(AgentKind kind, AgentCan what) =>
 
 /// Whether [kind]'s agent runs on subscriptions (S203, S383): tokens you
 /// paste, as Claude's ([AgentCan.subscriptions]), or login files its own
-/// login writes, as Grok's ([AgentCan.loginSubscriptions]).
+/// login writes, as Grok's and Codex's ([AgentCan.loginSubscriptions]).
 bool takesSubscriptions(AgentKind kind) =>
     agentCan(kind, AgentCan.subscriptions) ||
     agentCan(kind, AgentCan.loginSubscriptions);
@@ -63,8 +63,8 @@ bool takesSubscriptions(AgentKind kind) =>
 /// order. Every agent whose program takes a credential
 /// (AgentProgram.credentialVariable) keeps subscriptions in the store, each
 /// row its agent's (S319; AgentSubscription.agentKind), and the app shows
-/// each one's (S383; [takesSubscriptions]): Grok's are login files its own
-/// login writes (Subscriptions.addLogin; SignIns).
+/// each one's (S383; [takesSubscriptions]): Grok's and Codex's are login
+/// files its own login writes (Subscriptions.addLogin; SignIns; S572).
 const AgentKind tokenAgent = AgentKind.claude;
 
 /// The program of the agent a terminal's [labels] name, its `ruddr.agent`
@@ -72,3 +72,23 @@ const AgentKind tokenAgent = AgentKind.claude;
 /// doesn't know.
 AgentProgram? programLabelled(Map<String, String> labels) =>
     programNamed(labels['ruddr.agent'] ?? '');
+
+/// Where Ruddr keeps the transcript a SessionStart hook named at [path] on
+/// a terminal whose [labels] name its agent (S572's round 1;
+/// AgentProgram.keptTranscriptOf): the server's SessionStarts take each
+/// one there, an agent's subscriptions' own folders under [loginsOf] its
+/// kind, its Main's home in [homes]; [path] itself for an agent the
+/// server doesn't know.
+String keptTranscriptOn(
+  Map<String, String> labels,
+  String path, {
+  required String Function(AgentKind kind) loginsOf,
+  required Map<AgentKind, String> homes,
+}) => switch (programLabelled(labels)) {
+  final program? => program.keptTranscriptOf(
+    path,
+    logins: loginsOf(program.kind),
+    home: homes[program.kind],
+  ),
+  null => path,
+};

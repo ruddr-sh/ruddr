@@ -8,6 +8,8 @@
 // - `consume`: what `account/rateLimitResetCredit/consume` comes to, else
 //   `reset` while it holds one and `noCredit` after; a reset uses one and
 //   starts each window over, at 0% used;
+// - `account`: what `account/read` answers as the account its login is
+//   signed in as (S572), none when it holds none;
 // - `fails`: `exit` to end at the account's read, before answering it,
 //   `hang` to never answer it, nor end when its input does, nor at SIGTERM,
 //   which it ignores from its start: only SIGKILL stops it.
@@ -17,7 +19,9 @@
 // Codex's kit's recording (S179).
 //
 // Each request's method goes on a line of `account.json.calls`, its pid to
-// `account.json.pid`, and the folder it runs in to `account.json.folder`.
+// `account.json.pid`, the folder it runs in to `account.json.folder`, and
+// the homes its environment names, `CODEX_HOME` then `CODEX_SQLITE_HOME`,
+// each on a line, to `account.json.homes` (S572).
 // It prints a line of no JSON first, as a login shell's profile may, and an
 // `account/updated` notification after its start. A request before
 // `initialize` is refused, as Codex refuses it.
@@ -33,6 +37,10 @@ Future<void> main(List<String> args) async {
   final deaf = hangs ? ProcessSignal.sigterm.watch().listen((_) {}) : null;
   File('${file.path}.pid').writeAsStringSync('$pid');
   File('${file.path}.folder').writeAsStringSync(Directory.current.path);
+  File('${file.path}.homes').writeAsStringSync(
+    '${Platform.environment['CODEX_HOME'] ?? ''}\n'
+    '${Platform.environment['CODEX_SQLITE_HOME'] ?? ''}\n',
+  );
   final calls = File('${file.path}.calls');
   stdout.writeln('Welcome back to your shell.');
   void send(Map<String, Object?> message) =>
@@ -84,6 +92,11 @@ Future<void> main(List<String> args) async {
               },
             });
         }
+      case 'account/read':
+        send({
+          'id': id,
+          'result': {'account': account['account'], 'requiresOpenaiAuth': true},
+        });
       case 'account/rateLimitResetCredit/consume':
         final left = account['resetsLeft'] as int;
         final outcome = account['consume'] ?? (left > 0 ? 'reset' : 'noCredit');

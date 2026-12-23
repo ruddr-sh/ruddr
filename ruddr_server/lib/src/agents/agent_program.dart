@@ -677,31 +677,75 @@ abstract base class AgentProgram {
   // 11. Its subscriptions.
 
   /// The variable its process takes a subscription's credential from, for
-  /// an agent that can take one: Claude's token, Grok's login file's path
-  /// ([credentialIsFile]); null otherwise.
+  /// an agent that can take one: Claude's token, Grok's login file's path,
+  /// Codex's home, the folder that holds its login file (S572;
+  /// [credentialIsFile], [loginEnvironment]); null otherwise.
   String? get credentialVariable => null;
 
-  /// Whether a subscription's credential is a login file of its own, whose
-  /// path its process takes in [credentialVariable], and which its own
-  /// login writes and refreshes in place (S319's probe: Grok's); else a
-  /// token its launch's login shell reads in and removes
-  /// (LoginShell.credential), as Claude's.
+  /// Whether a subscription's credential is a login file of its own, which
+  /// its process is given by [credentialVariable] ([loginEnvironment]), and
+  /// which its own login writes and refreshes in place (S319's probe:
+  /// Grok's; L491: Codex's, in its home); else a token its launch's login
+  /// shell reads in and removes (LoginShell.credential), as Claude's.
   bool get credentialIsFile => false;
 
+  /// What a process of it on the subscription whose login file is [file]
+  /// is given in its own environment (S319, S572), for an agent whose
+  /// subscriptions are login files ([credentialIsFile]), its Main's
+  /// [home], as the server found it, what that subscription shares: the
+  /// file itself in [credentialVariable], as Grok's `GROK_AUTH_PATH`. A
+  /// profile may set any of them itself, so each run sets them again once
+  /// the profile ran (LoginShell.keeping).
+  Map<String, String> loginEnvironment(String file, {String? home}) => {
+    credentialVariable!: file,
+  };
+
+  /// Readies the subscription whose login file is [file], its Main's
+  /// [home] beside it, for a process of it to start on, as each one about
+  /// to start does, a launch, a read, its sign-in and its sign-out (S572):
+  /// nothing for an agent whose login file is the whole of it, as Grok's.
+  /// Returns the flags a launch on it adds to its program's own
+  /// (LaunchAsked.loginFlags); none for one that adds none. Never throws:
+  /// what fails is logged, and the flags it couldn't make are left out.
+  Future<List<String>> readyLogin(
+    String file, {
+    String? home,
+    void Function(String message)? log,
+  }) async => const [];
+
+  /// Where Ruddr keeps a transcript its SessionStart hook names at [path]
+  /// (S572's round 1): its own path, unless the agent names it through one
+  /// of its subscriptions' own folders, under [logins], its login folders,
+  /// where it's Main's, in [home], which outlives that folder once its
+  /// subscription is removed, as Codex's home links Main's sessions.
+  String keptTranscriptOf(
+    String path, {
+    required String logins,
+    String? home,
+  }) => path;
+
   /// What signs a subscription of its own in from Ruddr (S351;
-  /// SignIns), its program's flags, run with [credentialVariable] naming
-  /// the new subscription's login file, which it writes there once you
-  /// signed in: Grok's `login --device-auth` (S411). Null for an agent
-  /// whose subscriptions aren't login files ([credentialIsFile]), or that
-  /// Ruddr can't sign in.
+  /// SignIns), its program's flags, run on the new subscription's login
+  /// file ([loginEnvironment]), which it writes there once you signed in:
+  /// Grok's `login --device-auth` (S411), Codex's (S572). Null for an
+  /// agent whose subscriptions aren't login files ([credentialIsFile]), or
+  /// that Ruddr can't sign in.
   List<String>? get signInFlags => null;
 
   /// What signs one of its subscriptions out as it's removed (S411;
-  /// Subscriptions.remove), its program's flags, run with
-  /// [credentialVariable] naming the subscription's login file: Grok's
-  /// `logout`. Null for an agent whose subscriptions aren't login files,
-  /// or whose program signs none out.
+  /// Subscriptions.remove), its program's flags, run on the subscription's
+  /// login file ([loginEnvironment]): Grok's and Codex's `logout`. Null
+  /// for an agent whose subscriptions aren't login files, or whose program
+  /// signs none out.
   List<String>? get signOutFlags => null;
+
+  /// Whether its limits go through its subscriptions' room while it has
+  /// Main alone (S572's answer A): every agent's that takes a credential,
+  /// but one whose limits went as an agent's that takes none before it
+  /// took subscriptions, as Codex's, which go so until it has, or has had,
+  /// a login besides Main (Subscriptions.hadBesidesMain). S640 makes the
+  /// two paths one, and removes this.
+  bool get roomsWithMainAlone => true;
 
   /// The plan of its stored login (S222; subscriptions.md, A subscription's
   /// plan), as its own files under [home], the user's, or where
@@ -838,7 +882,12 @@ typedef PickStep = ({String command, bool modelAlone, bool unlessNamed});
 /// what its role leaves out, the [settings] its launch passes merged with
 /// it, as read from their file (AgentProgram.leftOutSettingsIn), and the
 /// folder Ruddr wrote its rules in for an agent that reads them
-/// there ([rulesFolder]; AgentProgram.rulesFiles), else null.
+/// there ([rulesFolder]; AgentProgram.rulesFiles), else null; whether its
+/// session may have been made on another of its agent's subscriptions
+/// than the one it launches on ([acrossLogins]; S572): true once its
+/// agent has, or has had, one besides Main; and the flags its
+/// subscription's own login adds ([loginFlags];
+/// AgentProgram.readyLogin), none on Main.
 typedef LaunchAsked = ({
   String hooksDirectory,
   String? model,
@@ -854,4 +903,6 @@ typedef LaunchAsked = ({
   LeftOut leftOut,
   Map<String, Object?>? settings,
   String? rulesFolder,
+  bool acrossLogins,
+  List<String> loginFlags,
 });

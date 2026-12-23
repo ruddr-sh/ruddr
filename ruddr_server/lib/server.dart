@@ -302,10 +302,21 @@ Future<Serverpod> run(
   // With the sessions each SessionStart hook tells on its terminals as
   // they came, stamped as the server takes them (S268), those told while
   // it was away at its first snapshot.
+  // Where each login file Ruddr signs in is kept (S351): a folder of its
+  // own per subscription, in the server's data.
+  final logins = LoginFolders('${thisMachine.dataFolder}/logins');
   final serverGateway = ServerGateway.follow(
     hcSocketPath(hcEnvironment),
     log: (message) => stderr.writeln('hc: $message'),
     sessionsLog: (message) => stderr.writeln('sessions: $message'),
+    // A transcript an agent names under a subscription's own folder is
+    // kept where it stays once that folder goes (S572's round 1).
+    keptTranscriptOf: (terminal, path) => keptTranscriptOn(
+      terminal.labels,
+      path,
+      loginsOf: logins.of,
+      homes: thisMachine.homes,
+    ),
   );
   final gateway = serverGateway.gateway;
   final core = RuddrServices.core = CoreStart(
@@ -774,11 +785,12 @@ Future<Serverpod> run(
           ],
     },
     credentials: CredentialFiles('${thisMachine.dataFolder}/credentials'),
+    // A read on a login file shares its Main's home, and sets its login's
+    // variables again once your profile ran (S572).
+    homes: thisMachine.homes,
+    shell: loginShell,
     log: (message) => stderr.writeln('machine: $message'),
   );
-  // Where each login file Ruddr signs in is kept (S351): a folder of its
-  // own per subscription, in the server's data.
-  final logins = LoginFolders('${thisMachine.dataFolder}/logins');
   // Claude's subscriptions besides Main (S203): each token checked once
   // as it's added, and given to the chats on it as their processes start;
   // and Grok's (S319), each a login file, signed out (S411), then gone
@@ -798,9 +810,12 @@ Future<Serverpod> run(
     gateway: gateway,
     subscriptions: subscriptions,
     folders: logins,
-    status: accounts.loginStatus,
+    // Named by its account (S411, S572): Grok's `whoami`, Codex's
+    // `account/read`.
+    status: accounts.signedInAs,
     sizes: agents.terminalSizes,
     paths: launchPaths,
+    homes: thisMachine.homes,
     log: (message) => stderr.writeln('sign-ins: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Sign-ins', signIns.close);

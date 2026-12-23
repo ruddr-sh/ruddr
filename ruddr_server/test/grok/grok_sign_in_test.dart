@@ -445,7 +445,7 @@ void main() {
 
       test(
         'when a sign-in of Grok\'s opens in a view, '
-        'then hc runs `grok login --device-auth` through your login shell in its folder, naming its login file there, labelled as a sign-in\'s and no chat\'s (grok-subs/p1 A).',
+        'then hc runs `grok login --device-auth` through your login shell in its folder, naming its login file there, set again after your profile (S572), labelled as a sign-in\'s and no chat\'s (grok-subs/p1 A).',
         () async {
           final (view: _, :address) = await world.opens();
           final run = world.runOf(address);
@@ -454,9 +454,16 @@ void main() {
           expect(
             [run['argv'], run['cwd'], run['env'], run['labels']],
             [
-              [...LoginShell.bash.exec, 'grok', 'login', '--device-auth'],
+              [
+                ...LoginShell.bash.keeping(['GROK_AUTH_PATH']),
+                'grok',
+                'login',
+                '--device-auth',
+              ],
               folder,
-              {'GROK_AUTH_PATH': '$folder/auth.json'},
+              LoginShell.keptEnvironment({
+                'GROK_AUTH_PATH': '$folder/auth.json',
+              }),
               {
                 'app': 'ruddr',
                 LaunchRecipe.signInLabel: folder.split('/').last,

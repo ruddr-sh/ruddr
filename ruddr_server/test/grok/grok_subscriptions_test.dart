@@ -86,14 +86,17 @@ void main() {
             });
 
             test(
-              'then hc runs Grok through the login shell, with Second\'s login file in GROK_AUTH_PATH.',
+              'then hc runs Grok through the login shell, with Second\'s login file in GROK_AUTH_PATH, set again after your profile (S572).',
               () {
                 expect(
                   [
                     (run['argv']! as List).take(LoginShell.bash.exec.length),
                     loginIn(run),
                   ],
-                  [LoginShell.bash.exec, login],
+                  [
+                    LoginShell.bash.keeping(['GROK_AUTH_PATH']),
+                    login,
+                  ],
                 );
               },
             );

@@ -56,6 +56,12 @@ abstract final class CodexUsage {
   /// count. Null for an answer that holds neither windows nor resets.
   static UsageReading? ofAccount(Map<String, Object?> read, DateTime at) {
     final limits = read['rateLimits'];
+    // Its login's plan, as `planType` names it, plus (S572): what its part
+    // of Codex's combined row weighs.
+    final plan = switch (limits) {
+      {'planType': final String plan} when plan.isNotEmpty => plan,
+      _ => null,
+    };
     final windows = limits is! Map
         ? const <UsageWindow>[]
         : [
@@ -65,6 +71,7 @@ abstract final class CodexUsage {
               used: 'usedPercent',
               minutes: 'windowDurationMins',
               resets: 'resetsAt',
+              plan: plan,
             ),
             ?_window(
               limits['secondary'],
@@ -72,6 +79,7 @@ abstract final class CodexUsage {
               used: 'usedPercent',
               minutes: 'windowDurationMins',
               resets: 'resetsAt',
+              plan: plan,
             ),
           ];
     final credits = read['rateLimitResetCredits'];
@@ -101,13 +109,15 @@ abstract final class CodexUsage {
   }
 
   /// One of Codex's windows in [value], its fields named [used], [minutes]
-  /// and [resets]: the five hours or the week by its length, else unknown.
+  /// and [resets]: the five hours or the week by its length, else unknown;
+  /// on [plan] where its read names one.
   static UsageWindow? _window(
     Object? value,
     DateTime at, {
     required String used,
     required String minutes,
     required String resets,
+    String? plan,
   }) {
     if (value is! Map) return null;
     final share = value[used];
@@ -127,6 +137,7 @@ abstract final class CodexUsage {
       resetsAt: UsageReading.epoch(value[resets]),
       minutes: length,
       readAt: at,
+      plan: plan,
     );
   }
 }
@@ -334,6 +345,21 @@ final class CodexAccount extends AccountPart {
       'Codex\'s login status ended with $code: ${error ?? 'no words'}',
     );
   }
+
+  /// The account its login is signed in as (S572), as its app server's
+  /// `account/read` names it: a ChatGPT login's by its email, an API
+  /// key's in and by none, and out for no account.
+  @override
+  AccountName get signedInAs => (talk) async {
+    await initialize(talk);
+    final read = await talk.call('account/read', const {});
+    return switch (read['account']) {
+      {'type': 'chatgpt', 'email': final String email} when email.isNotEmpty =>
+        LoginStatus(loggedIn: true, account: email),
+      {'type': String _} => const LoginStatus(loggedIn: true),
+      _ => const LoginStatus(loggedIn: false),
+    };
+  };
 
   /// Its windows and resets, as of when its app server answered.
   @override

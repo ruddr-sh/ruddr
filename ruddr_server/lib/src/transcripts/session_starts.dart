@@ -114,10 +114,16 @@ final class SessionStarts {
     required this.gateway,
     DateTime Function()? now,
     void Function(String message)? log,
+    this.keptPathOf,
   }) : _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
   final HcGateway gateway;
+
+  /// Where Ruddr keeps the transcript a session's hook named at a path on
+  /// a terminal (AgentProgram.keptTranscriptOf; S572's round 1): its
+  /// labels name that place; none keeps each where the hook named it.
+  final String Function(HcTerminal terminal, String path)? keptPathOf;
   final DateTime Function() _now;
   final void Function(String message) _log;
   StreamSubscription<HcChange>? _changes;
@@ -146,7 +152,18 @@ final class SessionStarts {
 
   void _take(HcTerminal terminal) {
     if (_writing.contains(terminal.address)) return;
-    final told = toldSessions(terminal.labels);
+    final told = [
+      for (final session in toldSessions(terminal.labels))
+        switch ((session.path, keptPathOf)) {
+          (final path?, final kept?) => (
+            key: session.key,
+            id: session.id,
+            path: kept(terminal, path),
+            source: session.source,
+          ),
+          _ => session,
+        },
+    ];
     if (told.isEmpty) return;
     final labels = sessionStartLabels(
       told,
