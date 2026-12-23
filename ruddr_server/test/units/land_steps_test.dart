@@ -5,10 +5,12 @@ import 'package:ruddr_server/src/units/land_steps.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart' show scratchGit;
+import '../hc/support/waits.dart' show until;
 import '../projects/support/folders.dart' show scratchFolder;
 import '../team/support/team_support.dart' show gitRepository;
 import 'support/app_suite.dart';
 import 'support/flutter_reports.dart';
+import 'support/land_gates.dart' show runs;
 
 /// A land's check a step at a time, its script run as a land runs it
 /// (S469; SPEC §19, *A check that fails on tests alone*): a part's tests
@@ -1724,7 +1726,11 @@ wait
           exit = (await _ran(worktree, steps)).exit;
           took = clock.elapsed;
           final pid = (await File('$fakes/left').readAsString()).trim();
-          left = (await Process.run('kill', ['-0', pid])).exitCode == 0;
+          // The steps send its group their kill, with no grace here to wait
+          // for its end, and it ends as the system takes it down after
+          // (L524): a read at once may find it still there.
+          await until(() => !runs(pid), what: 'the process left to end');
+          left = runs(pid);
         });
 
         test(

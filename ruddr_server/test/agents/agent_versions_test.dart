@@ -634,12 +634,18 @@ void main() {
               () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
               what: 'the next update to wait for its day',
             );
+            // Its time over, the versions send the group its kill, and each
+            // process ends as the system takes it down after (L524).
+            await until(
+              () => !_pidsIn(pids).any(_alive),
+              what: 'the update and its child to end',
+            );
           });
 
           test(
             'then the update and the child it started have both ended (S436).',
             () {
-              expect(_pidsIn(pids).map(_alive), [false, false]);
+              expect(_pidsIn(pids).map(_alive).toList(), [false, false]);
             },
           );
 
@@ -706,8 +712,14 @@ void main() {
             () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
             what: 'the next update to wait for its day',
           );
+          // Its time over, the versions send the group its kill, and each
+          // process ends as the system takes it down after (L524).
+          await until(
+            () => !_pidsIn(pids).any(_alive),
+            what: 'the update and its child to end',
+          );
 
-          expect(_pidsIn(pids).map(_alive), [false, false]);
+          expect(_pidsIn(pids).map(_alive).toList(), [false, false]);
         },
       );
 
@@ -768,7 +780,15 @@ void main() {
       });
 
       group('when the versions update with a second for each update,', () {
-        setUp(() => versions.update());
+        setUp(() async {
+          await versions.update();
+          // Its time over, the versions send the group its kill, and the
+          // child ends as the system takes it down after (L524).
+          await until(
+            () => !_pidsIn(pids).any(_alive),
+            what: 'the update and its child to end',
+          );
+        });
 
         test(
           'then its run is logged as over its time, its output still open at its second (S436).',
@@ -780,7 +800,7 @@ void main() {
         test(
           'then the child that held its output has ended with its group (S436).',
           () {
-            expect(_pidsIn(pids).map(_alive), [false, false]);
+            expect(_pidsIn(pids).map(_alive).toList(), [false, false]);
           },
         );
       });

@@ -773,8 +773,11 @@ final class UnitWorld {
   /// A patch of [coordinator]'s repository that adds [line] to
   /// `notes.txt`, over the lines [over] added before it, as a unit built
   /// over another's patch writes it, written to a file of its own; returns
-  /// its path. Made in its worktree [worktree] when given, at that one's
-  /// HEAD, else in the coordinator's folder.
+  /// its path. Made from its worktree [worktree]'s `notes.txt` when given,
+  /// else the coordinator's folder's, by git's objects alone: the folder's
+  /// files and its index stay as they were, so a file it wrote back the
+  /// same never reads as changed by its time, as one written a second
+  /// after git's index noted it does (L524).
   Future<String> patchAdding(
     Teammate coordinator,
     String line, {
@@ -782,28 +785,52 @@ final class UnitWorld {
     String? worktree,
   }) async {
     final repository = worktree ?? repositoryOf(coordinator);
-    final file = File('$repository/notes.txt');
-    final before = await file.readAsString();
-    Future<void> git(List<String> args) => Starts.here.run('git', [
-      '-C',
-      repository,
-      ...args,
-    ], environment: scratchGit);
-    final base = '$before${[for (final added in over) '$added\n'].join()}';
-    await file.writeAsString(base);
-    await git(['add', 'notes.txt']);
-    await file.writeAsString('$base$line\n');
-    final diff = await Starts.here.run('git', [
-      '-C',
-      repository,
-      'diff',
-    ], environment: scratchGit);
-    await git(['reset', '-q', 'notes.txt']);
-    await file.writeAsString(before);
+    final before = await File('$repository/notes.txt').readAsString();
     final folder = await Directory('/dev/shm').createTemp('patch.');
     addTearDown(() => folder.delete(recursive: true));
+    // Each tree written from an index of its own, outside the folder's.
+    final index = '${folder.path}/index';
+    Future<String> git(List<String> args) async {
+      final run = await Starts.here.run(
+        'git',
+        [
+          '-C',
+          repository,
+          ...args,
+        ],
+        environment: {...scratchGit, 'GIT_INDEX_FILE': index},
+      );
+      if (run.exitCode != 0) throw StateError('${run.stderr}');
+      return run.stdout as String;
+    }
+
+    // The tree of notes.txt alone holding [text].
+    Future<String> treeOf(String text) async {
+      final file = File('${folder.path}/notes.txt');
+      await file.writeAsString(text);
+      final blob = (await git([
+        'hash-object',
+        '-w',
+        '--path=notes.txt',
+        file.path,
+      ])).trim();
+      await git([
+        'update-index',
+        '--add',
+        '--cacheinfo',
+        '100644,$blob,notes.txt',
+      ]);
+      return (await git(['write-tree'])).trim();
+    }
+
+    final base = '$before${[for (final added in over) '$added\n'].join()}';
+    final diff = await git([
+      'diff',
+      await treeOf(base),
+      await treeOf('$base$line\n'),
+    ]);
     final path = '${folder.path}/unit.patch';
-    await File(path).writeAsString(diff.stdout as String);
+    await File(path).writeAsString(diff);
     return path;
   }
 

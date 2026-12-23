@@ -85,7 +85,7 @@ bool noted(String file) {
 Future<void> killGroupOf(String file) async {
   final group = (await File(file).readAsString()).trim();
   await Process.run('kill', ['-KILL', '--', '-$group']);
-  await until(() => !_runs(group));
+  await until(() => !runs(group));
 }
 
 /// Whether [check], made by [ownGateCheck], still runs: any process of its
@@ -145,7 +145,7 @@ Future<bool> _landRunsIn(String group) async {
 
 /// Whether process [pid] runs, neither gone nor ended and waiting to be
 /// reaped.
-bool _runs(String pid) {
+bool runs(String pid) {
   try {
     final stat = File('/proc/$pid/stat').readAsStringSync();
     return !stat.substring(stat.lastIndexOf(')') + 2).startsWith('Z');

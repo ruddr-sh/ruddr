@@ -7,6 +7,7 @@ import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
@@ -160,7 +161,7 @@ void main() {
   test(
     "Given the phone keeping the PC Studio-PC with its server's EndpointId, its ways in answering at neither, "
     "and the push handler's own dial through Anywhere never answering, "
-    "when a push's handler reads a call with the app gone, within two seconds, "
+    "when a push's handler reads a call with the app gone, its time ending halfway through its own dial, past its look at its ways in, "
     'then it reads none, so its notification names the kind alone, and the one way of its own it dialled is closed.',
     () async {
       final [port, behind] = await freePorts(2);
@@ -191,9 +192,11 @@ void main() {
             return own;
           },
         ),
-        // Long past its look at its ways in, which refuse at once, so its
-        // time ends with its dial under way.
-        within: const Duration(seconds: 2),
+        // Its look at its ways in has their whole time, as the product
+        // gives it, though they refuse at once: on a slow machine it can
+        // take it all (L524). Its dial then has five of its ten seconds,
+        // so the push's time ends with the dial under way.
+        within: findWithin + IrohAnywhere.dialsWithin ~/ 2,
       );
 
       expect(
