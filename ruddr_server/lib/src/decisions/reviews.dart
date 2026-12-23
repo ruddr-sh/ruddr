@@ -3094,14 +3094,24 @@ final class ReviewService {
   /// Review [pageId]'s head may have moved: read once, and once more for
   /// all that came during it; then its card, when it's of no read of its
   /// sources as they are now ([_cardNow]).
-  void _moved(int pageId) {
+  void _moved(int pageId, {String? unit}) {
     final follow = _follows[pageId];
-    if (follow == null || follow.queued) return;
+    if (follow == null) return;
+    // What its next read takes of a team's units' findings (S605): those
+    // told moved, or all once a move named none.
+    if (unit == null) {
+      follow.units = null;
+    } else {
+      follow.units?.add(unit);
+    }
+    if (follow.queued) return;
     follow.queued = true;
     unawaited(
       _inReview(pageId, () async {
         follow.queued = false;
-        await _readHead(pageId);
+        final units = follow.units;
+        follow.units = {};
+        await _readHead(pageId, units: units);
         await _cardNow(pageId);
       }).catchError((Object error) {
         _decisions._log('could not read review $pageId\'s head: $error');
@@ -3116,7 +3126,7 @@ final class ReviewService {
   /// took a close closes it (S291; [_closeOn]), once its head is taken,
   /// unless your words on it wait: then it goes on following its head, and
   /// a later read closes it, once they no longer do.
-  Future<void> _readHead(int pageId) async {
+  Future<void> _readHead(int pageId, {Set<String>? units}) async {
     final row = _rows[pageId];
     final page = _pages._rows[pageId];
     if (_closed ||
@@ -3126,7 +3136,9 @@ final class ReviewService {
         row.closed != null) {
       return;
     }
-    if (row.source == ReviewSource.team) return _readTeam(pageId);
+    if (row.source == ReviewSource.team) {
+      return _readTeam(pageId, told: units);
+    }
     if (row.source == ReviewSource.local) return _readLocal(pageId);
     if (row.source != ReviewSource.pr) return _readFolders(pageId);
     await _holdFor(pageId, row.folder);
@@ -3326,16 +3338,23 @@ final class ReviewService {
   /// either moved, as for a new head ([_headIs]), it's read again in
   /// place, the marks of changes it no longer has go, and every device is
   /// told; when only where its units stand moved, every device is told
-  /// that. Its units' findings become threads on their lines, and resolve
-  /// ([_findingsIn]). Its folder is followed as a chat's folders are
+  /// that. What moves every part, its place or its base, as a land moves
+  /// it, reads it whole, once; a unit's round read again or joining reads
+  /// that unit's part alone, the others' as its last read read them, and
+  /// one that leaves takes its part out, the others' kept, so a land whose
+  /// base moved before its unit left reads no part twice (S605;
+  /// [_compute]). The findings of the units [told] moved, and of those
+  /// that left, all when [told] is null or the read is whole, become
+  /// threads on their lines, and resolve ([_findingsIn]). Its folder is followed as a chat's folders are
   /// ([_followFolders]): its branch, its default branch and its index.
-  Future<void> _readTeam(int pageId) async {
+  Future<void> _readTeam(int pageId, {Set<String>? told}) async {
     var row = _rows[pageId]!;
     final page = _pages._rows[pageId]!;
     final sourcesBefore = _sourcesOf(pageId);
     final units =
         _decisions.teamUnits?.unitsOf(page.chatId) ?? const <TeamUnit>[];
-    var moved = false;
+    // What moves every part: its place or its base.
+    var whole = false;
     var renamed = false;
     if (await _teamTopOf(page.chatId, row.folder) case final top?
         when top != row.folder) {
@@ -3343,7 +3362,7 @@ final class ReviewService {
         row.copyWith(folder: top),
         (t) => [t.folder],
       );
-      moved = true;
+      whole = true;
     }
     await _holdFor(pageId, row.folder);
     if (await _landedIn(row.folder) case final landed?
@@ -3361,20 +3380,25 @@ final class ReviewService {
         (t) => [t.branch, t.baseBranch, t.base, t.head],
       );
       renamed = row.branch != landed.branch;
-      moved = true;
+      whole = true;
     }
-    if (await _unitsNow(pageId, units)) moved = true;
+    final (:moved, :left) = await _unitsNow(pageId, units);
     // Its findings before what it tells, which counts their threads.
-    await _findingsIn(pageId, units);
+    await _findingsIn(
+      pageId,
+      units,
+      only: whole || told == null ? null : {...told, ...left},
+    );
     final read = _read[pageId];
     // One no device read since the server started keeps its card, of its
     // sources as they are: nothing moved, nothing is read (chat-open/p1 A).
-    if (moved) {
+    if (whole || moved || left.isNotEmpty) {
       _keepHead(pageId);
       await _keepPushes(pageId, sourcesBefore);
       final (read: reviewed, :cardMoved) = await _readNow(
         pageId,
         renamed: renamed,
+        keep: whole ? const {} : read?.parts ?? const {},
       );
       // A unit that left, or a base that moved, leaves its bases (S177).
       _keepBases(pageId);
@@ -3400,6 +3424,7 @@ final class ReviewService {
         touching: read.touching,
         blaming: read.blaming,
         lenses: read.lenses,
+        parts: read.parts,
       );
       await _tellPush(pageId, cardMoved: await _keptRead(pageId, now));
       _tell(
@@ -3443,8 +3468,11 @@ final class ReviewService {
   /// neither keeps the round before. A land of another unit doesn't move
   /// it.
   /// Those landed, dropped or gone leave, their worktrees removed. Returns
-  /// whether any joined, moved or left.
-  Future<bool> _unitsNow(int pageId, List<TeamUnit> units) async {
+  /// whether any joined or moved, and the names of those that left.
+  Future<({bool moved, Set<String> left})> _unitsNow(
+    int pageId,
+    List<TeamUnit> units,
+  ) async {
     final row = _rows[pageId]!;
     final teamUnits = _decisions.teamUnits;
     final kept = {
@@ -3500,10 +3528,9 @@ final class ReviewService {
           );
         }
       }
-      moved = true;
     }
     _units[pageId] = now;
-    return moved;
+    return (moved: moved, left: {for (final unit in gone) unit.unit});
   }
 
   /// Removes team's review [row]'s worktrees in its folder's `.ruddr/`
@@ -3782,8 +3809,14 @@ final class ReviewService {
   /// among the step's, so a stop between two writes leaves the rest to the
   /// next read; a review stopped writes none. A finding resolves once its
   /// unit's next findings come, or it passed, landed or was dropped: a
-  /// round's findings are the ones still open.
-  Future<void> _findingsIn(int pageId, List<TeamUnit> units) async {
+  /// round's findings are the ones still open. With [only], the findings
+  /// of the units it names alone are read (S605), those a move told: the
+  /// others' threads stand as they are.
+  Future<void> _findingsIn(
+    int pageId,
+    List<TeamUnit> units, {
+    Set<String>? only,
+  }) async {
     final teamUnits = _decisions.teamUnits;
     final page = _pages._rows[pageId];
     if (teamUnits == null || page == null || page.droppedAt != null) return;
@@ -3820,6 +3853,7 @@ final class ReviewService {
     for (final unit in units) {
       final source = kept[unit.name];
       if (source == null) continue;
+      if (only != null && !only.contains(unit.name)) continue;
       final found = await teamUnits.findingsOf(unit);
       if (found.isEmpty) continue;
       final round = found.last.round;
@@ -3872,6 +3906,7 @@ final class ReviewService {
     }
     final byName = {for (final unit in units) unit.name: unit};
     for (final MapEntry(key: id, value: (:unit, :round)) in open.entries) {
+      if (only != null && !only.contains(unit)) continue;
       final now = byName[unit];
       if (now != null &&
           now.status != UnitStatus.passed &&
@@ -3956,7 +3991,7 @@ final class ReviewService {
     if (_closed) return;
     final pageId = _teamOf(unit.coordinatorChatId);
     if (pageId != null && _follows.containsKey(pageId)) {
-      _moved(pageId);
+      _moved(pageId, unit: unit.name);
     } else if (pageId != null && _pages._rows[pageId]?.droppedAt != null) {
       unawaited(
         _inReview(pageId, () => _sweepTrees(_rows[pageId]!)).catchError((
@@ -6944,7 +6979,8 @@ final class ReviewService {
     return read;
   }
 
-  /// Review [pageId] read from git now ([_compute]) and kept ([_keptRead]),
+  /// Review [pageId] read from git now ([_compute]), but for the parts of
+  /// [keep] whose sources didn't move (S605), and kept ([_keptRead]),
   /// with whether its card moved, which its reader tells ([_tellPush]), as it
   /// does its name when its branch moved ([renamed]) and the lines its push
   /// adds to its thread ([addsOf], given the read): told at once when git
@@ -6957,10 +6993,11 @@ final class ReviewService {
     int pageId, {
     bool renamed = false,
     Future<List<_Add>> Function(_ReadReview? read)? addsOf,
+    Map<String, _Part> keep = const {},
   }) async {
     final _ReadReview read;
     try {
-      read = await _compute(pageId);
+      read = await _compute(pageId, keep: keep);
     } on Object {
       var adds = const <_Add>[];
       try {
@@ -7220,13 +7257,20 @@ final class ReviewService {
   /// alone as it's asked ([changes]), and its commits, none of their
   /// lenses read ([commitChanges]) but those of a commit that changed none
   /// of its files, none; a chat's work's folders each a group, its files'
-  /// paths carrying their folder's key. No file is blamed.
+  /// paths carrying their folder's key. No file is blamed. With [keep], a
+  /// team's review's parts as its last read read them, a part whose source
+  /// is as it was then is that read's, and the others alone are read
+  /// (S605): a unit's change costs what it changed. Its same changes are
+  /// told over all its parts, read now or kept.
   ///
   /// Throws [AgentException] `invalid` when git can't read it.
-  Future<_ReadReview> _compute(int pageId) async {
+  Future<_ReadReview> _compute(
+    int pageId, {
+    Map<String, _Part> keep = const {},
+  }) async {
     final row = _rows[pageId]!;
     final sources = _shownOf(pageId);
-    final listed = <ReviewFile>[];
+    final files = <ReviewFile>[];
     final commits = <ReviewCommit>[];
     final pathOf = <String, String>{};
     final childOf = <String, Map<String, String>>{};
@@ -7236,38 +7280,41 @@ final class ReviewService {
     final blaming = <String, ({Set<String> shas, List<String> order})>{};
     // Its sources in one batch, never one after another (chat-open/p1 A).
     final batch = Pool(_sourcesAtOnce);
-    final reads = await Future.wait([
+    final kept = [
       for (final source in sources)
+        switch (keep[source.key]) {
+          final part? when _readAlike(part.source, source) => part,
+          _ => null,
+        },
+    ];
+    final fresh = [
+      for (final (index, source) in sources.indexed)
+        if (kept[index] == null) source,
+    ];
+    final reads = await Future.wait([
+      for (final source in fresh)
         batch.withResource(() => _computeIn(pageId, row, source)),
     ]);
-    // What landed of every part's commits, asked once for the whole read
-    // (S597).
+    // What landed of the commits of every part read now, asked once for
+    // the whole read (S597); a kept part's are as it was read.
     final landed = await _withLanded([
       for (final (index, read) in reads.indexed)
-        (source: sources[index], commits: read.commits, emails: read.emails),
+        (source: fresh[index], commits: read.commits, emails: read.emails),
     ], batch);
-    for (final (index, read) in reads.indexed) {
-      final source = sources[index];
-      listed.addAll(read.files);
-      commits.addAll(landed[index]);
-      pathOf.addAll(read.pathOf);
-      childOf[source.key] = read.childOf;
-      generated[source.key] = read.generated;
-      diffs.addAll(read.diffs);
-      touching.addAll(read.touching);
-      blaming[source.key] = (shas: read.order.toSet(), order: read.order);
+    final parts = <String, _Part>{};
+    var next = 0;
+    for (final (index, source) in sources.indexed) {
+      final part = kept[index] ?? _partOf(source, reads[next], landed[next++]);
+      parts[source.key] = part;
+      files.addAll(part.files);
+      commits.addAll(part.commits);
+      pathOf.addAll(part.pathOf);
+      childOf[source.key] = part.childOf;
+      generated[source.key] = part.generated;
+      diffs.addAll(part.diffs);
+      touching.addAll(part.touching);
+      blaming[source.key] = (shas: part.order.toSet(), order: part.order);
     }
-    // The same change in several places, one (S201), told by their lines,
-    // which the list then leaves out.
-    final files = [
-      for (final file in withSameChanges(listed))
-        file.copyWith(
-          changes: [
-            for (final change in file.changes)
-              change.copyWith(lines: const [], commits: const []),
-          ],
-        ),
-    ];
     final first = sources.firstOrNull;
     final where = await _whereOf(row);
     final shown = {for (final source in sources) source.key};
@@ -7281,7 +7328,9 @@ final class ReviewService {
         baseBranch: first?.baseBranch ?? row.baseBranch,
         base: first?.base ?? row.base,
         head: first?.at ?? row.head,
-        files: files,
+        // The same change in several places, one (S201), over all its
+        // parts.
+        files: withSameOf(files, [for (final part in parts.values) part.same]),
         commits: commits,
         pushes: [
           for (final push in await _pushesOf(pageId))
@@ -7325,6 +7374,9 @@ final class ReviewService {
       diffs: diffs,
       touching: touching,
       blaming: blaming,
+      // A team's alone is read again in part ([_readTeam]); another's
+      // holds no second copy of its files.
+      parts: row.source == ReviewSource.team ? parts : const {},
       lenses: {
         // A commit that changed none of its files wrote none of its changes.
         for (final commit in commits)
@@ -7383,20 +7435,7 @@ final class ReviewService {
   /// ([ReviewFile.folded]; S202). A chat's work leaves out the files another
   /// chat's tools wrote there ([_leftOutIn]), and then the commits that
   /// changed none of the others.
-  Future<
-    ({
-      List<ReviewFile> files,
-      List<ReviewCommit> commits,
-      Map<String, String> pathOf,
-      Map<String, String> childOf,
-      GeneratedCode generated,
-      Map<String, DiffFile> diffs,
-      Map<String, List<String>> touching,
-      List<String> order,
-      Map<String, String> emails,
-    })
-  >
-  _computeIn(int pageId, Review row, _Source source) async {
+  Future<_PartRead> _computeIn(int pageId, Review row, _Source source) async {
     final folder = source.folder;
     final List<DiffFile> files;
     final List<GitCommit> commits;
@@ -7539,6 +7578,8 @@ final class ReviewService {
     reads,
     Pool batch,
   ) async {
+    // A read that keeps all its parts asks nothing (S605).
+    if (reads.isEmpty) return const [];
     final landed =
         await _decisions.teamUnits?.landedIn({
           for (final read in reads)
@@ -7581,6 +7622,57 @@ final class ReviewService {
         ],
     ];
   }
+
+  /// [read], [source]'s part of a review read now ([_computeIn]), as the
+  /// review keeps it (S605; [_Part]): its [commits], with the units of
+  /// Ruddr's team that landed them ([_withLanded]); what each of its
+  /// changes changes, by which its same changes are told over all the
+  /// review's parts ([sameChangesIn]; S201); and its files' changes with
+  /// none of their lines nor their commits, which are read for each file
+  /// alone as it's asked.
+  _Part _partOf(
+    _Source source,
+    _PartRead read,
+    List<ReviewCommit> commits,
+  ) => (
+    source: source,
+    files: [
+      for (final file in read.files)
+        file.copyWith(
+          changes: [
+            for (final change in file.changes)
+              change.copyWith(lines: const [], commits: const []),
+          ],
+        ),
+    ],
+    same: sameChangesIn(read.files),
+    commits: commits,
+    pathOf: read.pathOf,
+    childOf: read.childOf,
+    generated: read.generated,
+    diffs: read.diffs,
+    touching: read.touching,
+    order: read.order,
+  );
+
+  /// Whether a part read from [was] reads as one of [now] would (S605):
+  /// the same folder, worktree and clone, on the same branches, between
+  /// the same ends, with the same uncommitted and started; a team unit's
+  /// round read again takes another head. A Seen moves none of what git
+  /// reads of it, only the state, read as it's told ([_stateOf]).
+  static bool _readAlike(_Source was, _Source now) =>
+      was.key == now.key &&
+      was.folder == now.folder &&
+      was.worktree == now.worktree &&
+      was.repository == now.repository &&
+      was.branch == now.branch &&
+      was.baseBranch == now.baseBranch &&
+      was.base == now.base &&
+      was.head == now.head &&
+      was.uncommitted == now.uncommitted &&
+      was.started == now.started &&
+      was.shown == now.shown &&
+      was.leftOutBase == now.leftOutBase;
 
   /// The commits of [changed], one `git log`'s of a range
   /// ([ReviewGit.changedIn]), that changed each file, by every name it had
@@ -9284,6 +9376,7 @@ final class _ReadReview {
     required this.touching,
     required this.blaming,
     required this.lenses,
+    this.parts = const {},
   });
 
   final ReviewView view;
@@ -9320,6 +9413,11 @@ final class _ReadReview {
   /// its key: those read as asked, and those of the commits that changed
   /// none of its files, none, known with the list.
   final Map<String, List<String>> lenses;
+
+  /// Its parts as read, by their sources' keys (S605): those a read of it
+  /// again in part keeps ([ReviewService._compute]), a team's review's
+  /// alone, none for another's.
+  final Map<String, _Part> parts;
 
   /// The lenses being read, by their commits' keys.
   final lensing = <String, Future<List<String>>>{};
@@ -9459,6 +9557,44 @@ final class _Source {
 /// PR's worktree or the chat's folder, and its base's, written for it.
 typedef _Folders = ({String head, String base});
 
+/// [ReviewService._computeIn]'s read of a part of a review: its files,
+/// their changes with their lines; its commits; each change's file; each
+/// commit's child; its generated code; each file's diff and the commits
+/// that touched it; its commits' shas, oldest first; and each commit's
+/// author's email.
+typedef _PartRead = ({
+  List<ReviewFile> files,
+  List<ReviewCommit> commits,
+  Map<String, String> pathOf,
+  Map<String, String> childOf,
+  GeneratedCode generated,
+  Map<String, DiffFile> diffs,
+  Map<String, List<String>> touching,
+  List<String> order,
+  Map<String, String> emails,
+});
+
+/// A part of a review as its read keeps it (S605;
+/// [ReviewService._partOf]), read from [source] as it was then, so a read
+/// of the review again in part keeps those whose source didn't move: its
+/// files, their changes with none of their lines; what each change
+/// changes, as its same changes are told; its commits, with the units
+/// that landed them; each change's file; each commit's child; its
+/// generated code; each file's diff and the commits that touched it; and
+/// its commits' shas, oldest first.
+typedef _Part = ({
+  _Source source,
+  List<ReviewFile> files,
+  Map<String, String> same,
+  List<ReviewCommit> commits,
+  Map<String, String> pathOf,
+  Map<String, String> childOf,
+  GeneratedCode generated,
+  Map<String, DiffFile> diffs,
+  Map<String, List<String>> touching,
+  List<String> order,
+});
+
 /// A line a review's push adds to its page's thread ([_tellPush]).
 typedef _Add = Future<PageEntry> Function(Page page);
 
@@ -9520,6 +9656,12 @@ final class _HeadFollow {
 
   Timer? timer;
   var queued = false;
+
+  /// The units of a team's review told moved since its read last began
+  /// (S605; [ReviewService._unitMoved]), whose findings its next read
+  /// reads; null once a move named none, as its folder's, when it reads
+  /// every unit's.
+  Set<String>? units = {};
 
   /// Whether it was stopped: what starts after holds nothing.
   var stopped = false;
