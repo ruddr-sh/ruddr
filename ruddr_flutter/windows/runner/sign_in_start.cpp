@@ -1,11 +1,18 @@
 #include "sign_in_start.h"
 
 #include <windows.h>
+#include <winrt/Windows.Data.Json.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Storage.h>
+
+#include <fstream>
+#include <iterator>
 
 namespace {
 
-// The flag the app's entry runs the app with, and the distro's after it
-// (sign_in_start.dart's SignInStart).
+// The flag the app's entry or its package's startup task runs the app with,
+// and the distro's after the entry's (sign_in_start.dart's SignInStart;
+// package/AppxManifest.xml).
 constexpr char kFlag[] = "--sign-in-start";
 constexpr char kDistro[] = "--distro";
 
@@ -27,6 +34,29 @@ std::wstring Utf16FromUtf8(const std::string& utf8) {
   ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(),
                         static_cast<int>(utf8.size()), utf16.data(), length);
   return utf16;
+}
+
+// The distro the app keeps as the one its server last named, in the file it
+// keeps it in (wsl.dart's WslFile), in its package's own folder
+// (windows_package.dart's WindowsPackage.keepsIn); empty while it keeps
+// none, and for an app with no package, whose entry names its distro.
+std::wstring KeptDistro() {
+  try {
+    const std::wstring folder{winrt::Windows::Storage::ApplicationData::Current()
+                                  .LocalFolder()
+                                  .Path()};
+    std::ifstream file(folder + L"\\ruddr\\wsl.json", std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(file),
+                           std::istreambuf_iterator<char>()};
+    winrt::Windows::Data::Json::JsonObject kept{nullptr};
+    if (!winrt::Windows::Data::Json::JsonObject::TryParse(
+            winrt::to_hstring(text), kept)) {
+      return std::wstring();
+    }
+    return std::wstring{kept.GetNamedString(L"distro", L"")};
+  } catch (const winrt::hresult_error&) {
+    return std::wstring();
+  }
 }
 
 // Starts [distro], else WSL's default, with Start the WSL's own command
@@ -80,6 +110,6 @@ bool RunSignInStart(const std::vector<std::string>& arguments) {
     }
   }
   ::Sleep(kWaitMs);
-  StartWsl(distro);
+  StartWsl(distro.empty() ? KeptDistro() : distro);
   return true;
 }

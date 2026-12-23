@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/sign_in_start.dart';
+import 'package:ruddr_flutter/src/shell/windows_package.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 
 import '../support/machine.dart';
@@ -11,7 +12,8 @@ import '../support/wsl.dart';
 // The app's entry in Windows' Startup apps (platform.md, *The app sets up
 // its own server*; A195): written as its window starts, with its own path
 // and the distro its server last named, rewritten as the server names
-// another, and its switch there left as you set it. The registry is the
+// another, and its switch there left as you set it; and none for an app that
+// runs from a package, whose startup task it is (A406). The registry is the
 // tests' own, in memory: none writes the owner's Run key.
 
 void main() {
@@ -185,6 +187,97 @@ void main() {
           r'"C:\Users\you\AppData\Local\ruddr\ruddr.exe" --sign-in-start --distro Debian',
         );
       });
+    },
+  );
+
+  testWidgets(
+    'Given build b7 of Ruddr installed with no package, and an empty Run key, '
+    'when its window starts on Windows and its server names Debian, '
+    'then its entry runs the app with --sign-in-start for Debian.',
+    (tester) async {
+      final registry = MemoryRegistry();
+
+      await showDesktop(
+        tester,
+        FakeBackend(machine: MachinePage.drawn.copyWith(wslDistro: 'Debian')),
+        overrides: [
+          wslProvider.overrideWithValue(FakeWsl(running: {'Debian'})),
+          wslFileProvider.overrideWithValue(KeptWsl()),
+          signInStartProvider.overrideWithValue(
+            SignInStart.forStart(
+              build: 'b7',
+              package: null,
+              registry: registry,
+              executable: r'C:\Users\you\AppData\Local\ruddr\ruddr.exe',
+            ),
+          ),
+        ],
+      );
+
+      expect(
+        registry.valueOf(runKey, 'Ruddr'),
+        r'"C:\Users\you\AppData\Local\ruddr\ruddr.exe" --sign-in-start --distro Debian',
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a build of your own, which names no build, run with no package, and an empty Run key, '
+    'when its window starts on Windows and its server names Debian, '
+    'then the Run key stays empty.',
+    (tester) async {
+      final registry = MemoryRegistry();
+
+      await showDesktop(
+        tester,
+        FakeBackend(machine: MachinePage.drawn.copyWith(wslDistro: 'Debian')),
+        overrides: [
+          wslProvider.overrideWithValue(FakeWsl(running: {'Debian'})),
+          wslFileProvider.overrideWithValue(KeptWsl()),
+          signInStartProvider.overrideWithValue(
+            SignInStart.forStart(
+              build: '',
+              package: null,
+              registry: registry,
+              executable: r'C:\src\ruddr\build\windows\x64\ruddr.exe',
+            ),
+          ),
+        ],
+      );
+
+      expect(registry.valueOf(runKey, 'Ruddr'), isNull);
+    },
+  );
+
+  testWidgets(
+    'Given build b7 of Ruddr run from its package, and an empty Run key, '
+    'when its window starts on Windows and its server names Debian, '
+    'then the Run key stays empty and Debian is kept, for its startup task.',
+    (tester) async {
+      final registry = MemoryRegistry();
+      final kept = KeptWsl();
+
+      await showDesktop(
+        tester,
+        FakeBackend(machine: MachinePage.drawn.copyWith(wslDistro: 'Debian')),
+        overrides: [
+          wslProvider.overrideWithValue(FakeWsl(running: {'Debian'})),
+          wslFileProvider.overrideWithValue(kept),
+          signInStartProvider.overrideWithValue(
+            SignInStart.forStart(
+              build: 'b7',
+              package: const WindowsPackage(
+                'LemonSoftware.Ruddr_8wekyb3d8bbwe!Ruddr',
+              ),
+              registry: registry,
+              executable: r'C:\Program Files\WindowsApps\Ruddr\ruddr.exe',
+            ),
+          ),
+        ],
+      );
+
+      expect(registry.valueOf(runKey, 'Ruddr'), isNull);
+      expect(kept.distros, ['Debian']);
     },
   );
 }

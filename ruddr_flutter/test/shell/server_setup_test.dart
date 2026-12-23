@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show TargetPlatform;
+import 'package:flutter/foundation.dart' show TargetPlatform, listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/carried_server.dart';
 import 'package:ruddr_flutter/src/shell/server_setup.dart';
+import 'package:ruddr_flutter/src/shell/wsl.dart';
 
 import '../support/carried_build.dart';
 import '../support/wsl.dart';
@@ -11,8 +13,8 @@ import '../support/wsl.dart';
 // The server the Linux and Windows apps carry and set up (S282; platform.md,
 // *The app sets up its own server at its first start*): `server/` beside
 // the executable, its install.sh run with its archive, on Linux in place
-// and from Windows inside WSL, and systemd asked whether it has the
-// server's unit.
+// and from Windows inside WSL, given it through its input (A406), and
+// systemd asked whether it has the server's unit.
 
 /// A scratch folder for the test, gone after it.
 Future<String> scratch() async {
@@ -26,6 +28,21 @@ Future<void> write(String path, String text, {bool runnable = false}) async {
   await File(path).parent.create(recursive: true);
   await File(path).writeAsString(text);
   if (runnable) await Process.run('chmod', ['755', path]);
+}
+
+/// Makes [path], an archive as `stage_server.sh` stages the server's: in its
+/// `ruddr/`, [installSh] as its install.sh, and [payload] beside it.
+Future<void> archive(
+  String path, {
+  required String installSh,
+  List<int> payload = const [],
+}) async {
+  final from = '${File(path).parent.path}.from';
+  await write('$from/ruddr/install.sh', installSh);
+  await File('$from/ruddr/payload').writeAsBytes(payload);
+  await File(path).parent.create(recursive: true);
+  final made = await Process.run('tar', ['-czf', path, '-C', from, 'ruddr']);
+  if (made.exitCode != 0) throw StateError('${made.stderr}');
 }
 
 void main() {
@@ -333,38 +350,183 @@ void main() {
   );
 
   group(
-    'Given the Windows app\'s server/ at C:\\Users\\you\\AppData\\Local\\Ruddr\\server, and WSL whose install ends well,',
+    "Given the Windows app's server/, whose 3 MB archive's install.sh keeps a copy of the archive it's given, and WSL,",
     () {
-      late FakeWsl wsl;
+      late String root;
+      late WslServerSetup setup;
 
-      setUp(() => wsl = FakeWsl());
+      setUpAll(() async {
+        root = await scratch();
+        await archive(
+          '$root/server/ruddr.tar.gz',
+          installSh: '#!/bin/sh\ncp "\$1" "$root/given.tar.gz"\n',
+          // Bytes that don't compress, each of the 256 among them.
+          payload: [
+            for (var at = 0, next = 406; at < 3 << 20; at++)
+              (next = (next * 1103515245 + 12345) & 0x7fffffff) >> 16 & 0xff,
+          ],
+        );
+        await Directory('$root/tmp').create();
+        setup = WslServerSetup(
+          '$root/server',
+          wsl: await wslHere(root, temporary: '$root/tmp'),
+        );
+      });
 
-      test(
-        'when the app sets the server up in WSL\'s default, '
-        'then install.sh runs there with the archive, each as WSL names it.',
-        () async {
-          await WslServerSetup(
-            r'C:\Users\you\AppData\Local\Ruddr\server',
-            wsl: wsl,
-          ).install(within: const Duration(minutes: 2));
+      group('when the app sets the server up,', () {
+        setUpAll(() => setup.install(within: const Duration(minutes: 2)));
 
-          expect(
-            [
-              for (final (:distro, :command) in wsl.execs) [distro, ...command],
-            ],
-            [
-              [
-                null,
-                'sh',
-                '-c',
-                r'exec sh "$(wslpath -u "$1")" "$(wslpath -u "$2")"',
-                'sh',
-                r'C:\Users\you\AppData\Local\Ruddr\server\install.sh',
-                r'C:\Users\you\AppData\Local\Ruddr\server\ruddr.tar.gz',
-              ],
-            ],
-          );
+        test('then install.sh is given the archive whole.', () {
+          final given = File('$root/given.tar.gz').readAsBytesSync();
+          final carried = File('$root/server/ruddr.tar.gz').readAsBytesSync();
+
+          expect(listEquals(given, carried), isTrue);
+        });
+
+        test("then nothing of it is left in WSL's temporary folder.", () {
+          expect(Directory('$root/tmp').listSync(), isEmpty);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given the Windows app\'s server/, whose archive\'s install.sh says "install.sh: the check failed; the service is as it was." and ends with 1, and WSL,',
+    () {
+      late String root;
+      late WslServerSetup setup;
+
+      setUpAll(() async {
+        root = await scratch();
+        await archive(
+          '$root/server/ruddr.tar.gz',
+          installSh:
+              '#!/bin/sh\n'
+              'echo "Staging"\n'
+              'echo "install.sh: the check failed; the service is as it was." >&2\n'
+              'exit 1\n',
+        );
+        await Directory('$root/tmp').create();
+        setup = WslServerSetup(
+          '$root/server',
+          wsl: await wslHere(root, temporary: '$root/tmp'),
+        );
+      });
+
+      group('when the app sets the server up,', () {
+        Object? failure;
+
+        setUpAll(() async {
+          try {
+            await setup.install(within: const Duration(minutes: 2));
+          } on SetupFailed catch (failed) {
+            failure = failed;
+          }
+        });
+
+        test('then it fails in those words, "install.sh: " taken off.', () {
+          expect('$failure', 'the check failed; the service is as it was.');
+        });
+
+        test("then nothing of it is left in WSL's temporary folder.", () {
+          expect(Directory('$root/tmp').listSync(), isEmpty);
+        });
+      });
+    },
+  );
+
+  group(
+    "Given the Windows app's server/, whose archive's install.sh starts a program that takes 20 s, and then says it went on, and WSL,",
+    () {
+      late String root;
+      late WslServerSetup setup;
+
+      setUpAll(() async {
+        root = await scratch();
+        // Every program of the install holds `runs`, a pipe, while it runs.
+        await Process.run('mkfifo', ['$root/runs']);
+        await archive(
+          '$root/server/ruddr.tar.gz',
+          installSh:
+              '#!/bin/sh\n'
+              'exec 4> "$root/runs"\n'
+              'echo "started" >> "$root/said"\n'
+              'echo "started" >&4\n'
+              'sh -c \'sleep 20; echo "its program went on" >> "$root/said"\'\n'
+              'echo "install.sh went on" >> "$root/said"\n',
+        );
+        await Directory('$root/tmp').create();
+        setup = WslServerSetup(
+          '$root/server',
+          wsl: await wslHere(root, temporary: '$root/tmp'),
+        );
+      });
+
+      group(
+        'when the app sets the server up and its 2 minutes are up with that program running,',
+        () {
+          Object? failure;
+
+          setUpAll(() async {
+            final started = Completer<void>();
+            final ended = File(
+              '$root/runs',
+            ).openRead().listen((_) => started.complete()).asFuture<void>();
+            try {
+              await timeUp(
+                const Duration(minutes: 2),
+                when: started.future,
+                run: () => setup.install(within: const Duration(minutes: 2)),
+              );
+            } on SetupFailed catch (failed) {
+              failure = failed;
+            }
+            await ended.timeout(const Duration(seconds: 30));
+          });
+
+          test("then it fails, saying install.sh didn't end in 120 s.", () {
+            expect('$failure', "install.sh didn't end in 120 s");
+          });
+
+          test('then neither install.sh nor its program goes on.', () {
+            expect(File('$root/said').readAsLinesSync(), ['started']);
+          });
+
+          test("then nothing of it is left in WSL's temporary folder.", () {
+            expect(Directory('$root/tmp').listSync(), isEmpty);
+          });
         },
+      );
+    },
+  );
+
+  test(
+    'Given the Windows app\'s server/, with a 3 MB archive, and a wsl.exe that says "WSL is being updated." and ends before it reads any of it, '
+    'when the app sets the server up, '
+    'then it fails in those words.',
+    () async {
+      final root = await scratch();
+      await write('$root/server/ruddr.tar.gz', 'archive' * (3 << 17));
+      await write(
+        '$root/wsl.exe',
+        '#!/bin/sh\necho "WSL is being updated." >&2\nexit 1\n',
+        runnable: true,
+      );
+
+      final failed = WslServerSetup(
+        '$root/server',
+        wsl: WslExe(executable: '$root/wsl.exe'),
+      ).install(within: const Duration(minutes: 2));
+
+      await expectLater(
+        failed,
+        throwsA(
+          isA<SetupFailed>().having(
+            (failure) => failure.words,
+            'words',
+            'WSL is being updated.',
+          ),
+        ),
       );
     },
   );

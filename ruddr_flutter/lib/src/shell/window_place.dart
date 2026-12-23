@@ -5,6 +5,8 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
+import 'windows_package.dart';
+
 /// How big a desktop's window first opens, or less on a smaller screen.
 const firstWindow = Size(1280, 800);
 
@@ -87,19 +89,20 @@ Rect? _mostOf(Rect bounds, List<Rect> screens) {
 }
 
 /// The file [name] the app keeps on this device: in `ruddr` in Windows'
-/// local app data, which stays on the machine; on Android in `files/ruddr`
-/// in the app's own folder, beside the cache folder Flutter gives as the
-/// system's temporary one; on an iPhone in `Library/Application
-/// Support/ruddr` in the app's own folder, beside that temporary one
-/// (S548); and elsewhere in `ruddr` in XDG's state folder. None without
-/// any.
+/// local app data, which stays on the machine, or in the package's own
+/// folder there for an app run from one ([windowsKeepsIn]); on Android in
+/// `files/ruddr` in the app's own folder, beside the cache folder Flutter
+/// gives as the system's temporary one; on an iPhone in
+/// `Library/Application Support/ruddr` in the app's own folder, beside that
+/// temporary one (S548); and elsewhere in `ruddr` in XDG's state folder.
+/// None without any.
 File? keptFileHere(String name) {
   final environment = Platform.environment;
   final home = environment['HOME'];
   final slash = Platform.pathSeparator;
   final own = Directory.systemTemp.parent.path;
   final folder = Platform.isWindows
-      ? environment['LOCALAPPDATA']
+      ? windowsKeepsIn(environment['LOCALAPPDATA'], WindowsPackage.here)
       : Platform.isAndroid
       ? '$own${slash}files'
       : Platform.isIOS

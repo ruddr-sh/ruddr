@@ -116,14 +116,34 @@ final class LinuxServerSetup implements ServerSetup {
   }
 }
 
-/// The server set up from Windows, inside WSL ([wsl]): install.sh in
-/// [folder], a Windows path, with the archive beside it, each as WSL
-/// names it (`wslpath -u`), and the unit as WSL's systemd says.
+/// The server set up from Windows, inside WSL ([wsl]): the archive in
+/// [folder] given to WSL through its input, since WSL may not read a folder
+/// of Windows', as a package's (release/p1 A), and the archive's own
+/// install.sh run there; and the unit as WSL's systemd says.
 final class WslServerSetup implements ServerSetup {
   const WslServerSetup(this.folder, {required this.wsl});
 
   final String folder;
   final Wsl wsl;
+
+  /// What WSL runs: it keeps its input, the archive, in a new folder of its
+  /// own, takes the archive's install.sh out beside it, and runs that with
+  /// the archive and no input, so it asks nothing. The folder goes as it
+  /// ends, however it ends, and it ends as install.sh did.
+  ///
+  /// WSL hangs up on it alone once `wsl.exe` is stopped, so it hangs up on
+  /// install.sh in turn, and on each program that started: they run in a
+  /// session of their own, whose group takes the signal whole. It waits for
+  /// install.sh as a shell waits for a job, since one that runs a program in
+  /// its foreground hears a signal only after that program ends.
+  static const _install =
+      r'folder=$(mktemp -d) || exit; installing=; '
+      r'''trap 'rm -rf "$folder"' EXIT; '''
+      r'''trap '[ -z "$installing" ] || kill -s HUP -- "-$installing"; exit 1' HUP INT TERM; '''
+      r'cat > "$folder/ruddr.tar.gz" && '
+      r'tar -xzf "$folder/ruddr.tar.gz" -C "$folder" ruddr/install.sh || exit; '
+      r'setsid sh "$folder/ruddr/install.sh" "$folder/ruddr.tar.gz" < /dev/null & '
+      r'installing=$!; wait "$installing"';
 
   /// One WSL can't be asked of has none.
   @override
@@ -145,14 +165,12 @@ final class WslServerSetup implements ServerSetup {
   Future<void> install({String? distro, required Duration within}) async {
     final CommandRun? ran;
     try {
-      ran = await wsl.exec(distro, [
-        'sh',
-        '-c',
-        r'exec sh "$(wslpath -u "$1")" "$(wslpath -u "$2")"',
-        'sh',
-        '$folder\\install.sh',
-        '$folder\\ruddr.tar.gz',
-      ], within: within);
+      ran = await wsl.exec(
+        distro,
+        ['sh', '-c', _install],
+        within: within,
+        input: File('$folder${Platform.pathSeparator}ruddr.tar.gz').openRead(),
+      );
     } on WslFailed catch (failed) {
       throw SetupFailed(failed.words);
     }

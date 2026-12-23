@@ -76,11 +76,58 @@ class FakeWsl implements Wsl {
     String? distro,
     List<String> command, {
     required Duration within,
+    Stream<List<int>>? input,
   }) async {
     execs.add((distro: distro, command: command));
     return answer(command);
   }
 }
+
+/// Windows' `wsl.exe`, for the app to run, that runs each command on this
+/// machine, as WSL's one distro would: it goes past its own options to the
+/// command after `--exec`, whose temporary folder is [temporary]. Stopped,
+/// it hangs up on that command alone, none of what it started, as WSL does,
+/// and ends once the command has. It stands in [folder].
+Future<WslExe> wslHere(String folder, {required String temporary}) async {
+  final exe = File('$folder/wsl.exe');
+  await exe.writeAsString(
+    '#!/bin/sh\n'
+    'while [ "\$1" != --exec ]; do shift; done\n'
+    'shift\n'
+    'export TMPDIR="$temporary"\n'
+    'exec 3<&0\n'
+    '"\$@" <&3 3<&- &\n'
+    "trap 'kill -s HUP \$!; wait \$!; exit 1' TERM\n"
+    'wait \$!\n',
+  );
+  await Process.run('chmod', ['+x', exe.path]);
+  return WslExe(executable: exe.path);
+}
+
+/// What [run] gives, where the time it gives something, [within], is up as
+/// [when] completes, however long that really took.
+Future<T> timeUp<T>(
+  Duration within, {
+  required Future<void> when,
+  required Future<T> Function() run,
+}) => runZoned(
+  run,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (self, parent, zone, duration, ring) {
+      final timer = parent.createTimer(zone, duration, ring);
+      if (duration == within) {
+        unawaited(
+          when.then((_) {
+            if (!timer.isActive) return;
+            timer.cancel();
+            ring();
+          }),
+        );
+      }
+      return timer;
+    },
+  ),
+);
 
 /// The server as the window meets it when the look as it started found
 /// none: no reading of its machine comes until [readMachine] gives one, as

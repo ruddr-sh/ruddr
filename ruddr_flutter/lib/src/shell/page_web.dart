@@ -35,6 +35,7 @@ import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
 import 'out_of_reach.dart' show onTailscale, serverAddressProvider;
 import 'page_script.dart';
+import 'windows_package.dart';
 import '../widgets/primary_key.dart';
 
 // The web side of a page in the app (decisions.md, *A page in the app*;
@@ -1322,8 +1323,9 @@ class WebPageWeb implements PageWeb {
     response.add(bytes);
   }
 
-  /// WebView2's environment, its data in the app's own folder, made once
-  /// and taken by every page after; none away from Windows.
+  /// WebView2's environment, its data in the app's own folder
+  /// ([windowsKeepsIn]), made once and taken by every page after; none away
+  /// from Windows.
   ///
   /// It checks spelling in English, the app's own language, which its own
   /// menus and what it tells sites take too, at every start, a profile made
@@ -1346,7 +1348,11 @@ class WebPageWeb implements PageWeb {
         return await PlatformWebViewEnvironment.static().create(
           settings: WebViewEnvironmentSettings(
             userDataFolder: [
-              Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path,
+              windowsKeepsIn(
+                    Platform.environment['LOCALAPPDATA'],
+                    WindowsPackage.here,
+                  ) ??
+                  Directory.systemTemp.path,
               'ruddr',
               'webview2',
             ].join(r'\'),

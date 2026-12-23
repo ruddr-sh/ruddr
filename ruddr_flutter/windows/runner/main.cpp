@@ -12,9 +12,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
 
-  // The app's entry in Startup apps runs it with its flag, which starts WSL
-  // and ends here, before any console, COM, engine or window is made
-  // (sign_in_start.h).
+  // The app's entry in Startup apps, or its package's startup task, runs it
+  // with its flag, which starts WSL and ends here, before any console, COM,
+  // engine or window is made (sign_in_start.h).
   if (RunSignInStart(command_line_arguments)) {
     return EXIT_SUCCESS;
   }
