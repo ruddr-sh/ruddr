@@ -21,6 +21,7 @@ import '../theme/tokens.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/control.dart';
 import '../widgets/count_pill.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/floating.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
@@ -31,7 +32,9 @@ import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
+import 'agent_card.dart' show agentTip;
 import 'answered_bar.dart' show answeredNameOf;
 import 'attention.dart';
 import 'bring_in.dart';
@@ -961,10 +964,18 @@ enum RowReads { news, needs, notBlocking }
 /// phone a long press, its sheet. An archived chat's says when it was
 /// archived in place of its latest's time.
 ///
+/// On the desktop, resting on its avatar names what its agent runs on, as
+/// the head's avatar does ([agentTip]); while Ctrl is held, its avatar
+/// shows its agent's mark at its foot, and its line under its name what it
+/// runs on, its model and effort, the list coming back as Ctrl lets go,
+/// nothing in the row moving (picker.md, *The list names it on a hover, and
+/// with Ctrl*; small-r2/p3, 3 and 4). A new chat's row, open or a draft,
+/// names none: it has no agent yet, whatever its card picked (A395).
+///
 /// A new chat you left with words in its box, [left], reads Draft: before
 /// them, and a tap opens it again; its menu holds Discard the draft alone
 /// ([DraftMenu]), and it warms nothing, having no agent yet (shell.md, *A
-/// new chat's draft keeps its row*; A206).
+/// new chat's draft keeps its row*; A206), nor names one.
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
@@ -1200,6 +1211,18 @@ class ChatRow extends HookConsumerWidget {
 
     final previewed = ref.watch(previewProvider.select((warm) => warm?.chat));
     final lineStyle = muted.copyWith(fontSize: sizes.rowText);
+    // While Ctrl is held, on the desktop, what its agent runs on: its
+    // mark, and its model and effort in its line's place, a little darker
+    // (design page 97's `.lpc`), or its agent alone where the server names
+    // no model, as its tip does then. The desktop is the platform, not the
+    // layout, as for every key (navigation.md, rule 5): a desktop window
+    // narrowed to the phone's layout has Ctrl, and the phone, a screen as
+    // big as a desktop's or a keyboard on it, names none (A395).
+    // A new chat's row, open or left with words as a draft, has no agent
+    // yet, whatever its card picked, and names none (A395).
+    final runs = left == null && opens;
+    final agent = ref.watch(agentProvider(chat.kind));
+    final runsOnShown = peeking && runs && !ref.watch(onPhoneProvider);
     final dims = previewed != null && previewed != chat.id && !selected;
     final row = Control(
       // The press warms it at once, before the list's scroll lets the tap
@@ -1246,7 +1269,22 @@ class ChatRow extends HookConsumerWidget {
       ),
       child: Row(
         children: [
-          ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
+          if (runs)
+            // Over the row where there's room, as page 97 draws it,
+            // leaving the row under it to be read.
+            Tip(
+              tip: agentTip(chat, agent),
+              above: true,
+              excludeFromSemantics: true,
+              child: ChatAvatar(
+                chat: chat,
+                size: sizes.avatar,
+                ring: ring,
+                agentMark: runsOnShown,
+              ),
+            )
+          else
+            ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
           SizedBox(width: sizes.rowSpacing),
           Expanded(
             // The page's grid: the time takes the room it needs at the
@@ -1355,50 +1393,77 @@ class ChatRow extends HookConsumerWidget {
                         // Its chat's own line, whatever else
                         // waits (the owner, 2026-12-01): a stop
                         // or an Allow? holding its team's turn,
-                        // the newest (L280), else its latest.
-                        child: switch (waits.turn) {
-                          // A new chat's draft: Draft:, then
-                          // its words, while its box holds any
-                          // (A206).
-                          _ when draftWords.isNotEmpty => MessageLine(
-                            draftWords,
-                            lead: 'Draft: ',
-                            leadStyle: TextStyle(
-                              color: palette.ink,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: lineStyle,
-                            chats: named,
+                        // the newest (L280), else its latest; what
+                        // its agent runs on while Ctrl is held,
+                        // the two crossing as it's held and let go.
+                        child: CrossFade(
+                          alignment: AlignmentDirectional.centerStart.resolve(
+                            Directionality.of(context),
                           ),
-                          final need? => Text(
-                            askWords(
-                              need,
-                              chat,
-                              ref.watch(agentProvider(need.chat.kind)),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: lineStyle,
-                          ),
-                          null => latestOf(
-                            chat,
-                            lineStyle,
-                            agent: ref.watch(agentProvider(chat.kind)),
-                            from: from,
-                            coordinator: coordinatorName,
-                            chats: named,
-                            dotted: mark != null,
-                            now: now,
-                            answeredName: switch (chat
-                                .answeredThreads
-                                .firstOrNull) {
-                              final answered? => answeredNameOf(ref, answered),
-                              null => null,
-                            },
-                          ),
-                        },
+                          child: runsOnShown
+                              ? Text(
+                                  chat.runsOn?.label ?? agent.name,
+                                  key: const ValueKey(#runsOn),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: lineStyle.copyWith(
+                                    color: palette.ink2,
+                                  ),
+                                )
+                              : KeyedSubtree(
+                                  key: const ValueKey(#line),
+                                  child: switch (waits.turn) {
+                                    // A new chat's draft: Draft:, then
+                                    // its words, while its box holds any
+                                    // (A206).
+                                    _ when draftWords.isNotEmpty => MessageLine(
+                                      draftWords,
+                                      lead: 'Draft: ',
+                                      leadStyle: TextStyle(
+                                        color: palette.ink,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: lineStyle,
+                                      chats: named,
+                                    ),
+                                    final need? => Text(
+                                      askWords(
+                                        need,
+                                        chat,
+                                        ref.watch(
+                                          agentProvider(need.chat.kind),
+                                        ),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: lineStyle,
+                                    ),
+                                    null => latestOf(
+                                      chat,
+                                      lineStyle,
+                                      agent: ref.watch(
+                                        agentProvider(chat.kind),
+                                      ),
+                                      from: from,
+                                      coordinator: coordinatorName,
+                                      chats: named,
+                                      dotted: mark != null,
+                                      now: now,
+                                      answeredName: switch (chat
+                                          .answeredThreads
+                                          .firstOrNull) {
+                                        final answered? => answeredNameOf(
+                                          ref,
+                                          answered,
+                                        ),
+                                        null => null,
+                                      },
+                                    ),
+                                  },
+                                ),
+                        ),
                       ),
                     ),
                     // Its working members (app.css's `.lrow .lm`),
