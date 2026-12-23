@@ -1,10 +1,9 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 
 import '../support/scratch_files.dart';
+import 'support/guard_runs.dart';
 
 /// A land's check starts once the machine has its memory and disk, and
 /// takes its CPUs by its weight (S450): a guarded run with
@@ -39,7 +38,7 @@ void main() {
         'when a land\'s run with GUARD_CPU_WAIT=0, weighing 100, with room for its memory and disk, capped at 2 CPUs, is guarded, '
         'then it starts at once, its cgroup holding it to its own 2 CPUs at its weight.',
         () async {
-          final land = await _GuardRun.start(folder, {
+          final land = await GuardRun.start(folder, {
             'GUARD_PROFILE': 'small',
             'MAX_MEMORY': '512M',
             'MAX_CPUS': '2',
@@ -61,7 +60,7 @@ void main() {
         'when a run with the default GUARD_CPU_WAIT, with room for its memory and disk, capped at 2 CPUs, is guarded, '
         'then it waits for 1 of its 2 CPUs to be idle, its command unrun.',
         () async {
-          final run = await _GuardRun.start(folder, {
+          final run = await GuardRun.start(folder, {
             'GUARD_PROFILE': 'small',
             'MAX_MEMORY': '512M',
             'MAX_CPUS': '2',
@@ -95,7 +94,7 @@ void main() {
     () async {
       final folder = await newScratch('guard-cpu-wait');
 
-      final land = await _GuardRun.start(folder, {
+      final land = await GuardRun.start(folder, {
         'GUARD_PROFILE': 'small',
         'MAX_MEMORY': '512M',
         'MAX_CPUS': '2',
@@ -129,7 +128,7 @@ void main() {
     () async {
       final folder = await newScratch('guard-cpu-wait');
 
-      final run = await _GuardRun.start(folder, {
+      final run = await GuardRun.start(folder, {
         'GUARD_PROFILE': 'small',
         'MAX_MEMORY': '512M',
         'MAX_CPUS': '1',
@@ -157,7 +156,7 @@ void main() {
 
       setUp(() async {
         folder = await newScratch('guard-cpu-wait');
-        final land = await _GuardRun.start(folder, {
+        final land = await GuardRun.start(folder, {
           'GUARD_PROFILE': 'small',
           'MAX_MEMORY': '512M',
           'MAX_CPUS': '2',
@@ -173,7 +172,7 @@ void main() {
         'when a member\'s run weighing 20, with room for its memory and disk, is guarded, '
         'then it waits, as a land waits for room first, its command unrun.',
         () async {
-          final member = await _GuardRun.start(folder, {
+          final member = await GuardRun.start(folder, {
             'GUARD_PROFILE': 'small',
             'MAX_MEMORY': '512M',
             'MAX_CPUS': '1',
@@ -193,11 +192,6 @@ void main() {
     },
   );
 }
-
-/// The guard, at this checkout's path.
-final _guard = File(
-  '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
-).absolute.path;
 
 /// A command that says it ran.
 const _ran = ['echo', 'ran'];
@@ -233,97 +227,4 @@ int? _weightOf(List<String> lines) {
     }
   }
   return null;
-}
-
-/// A guarded run of a command, started in the background in a scratch
-/// folder with the guard's settings it is given, over that folder's
-/// ledger, temp root and no drive (mechanics only): the guard's own lines,
-/// those that say it waits among them, as they come, and its log. It stops
-/// with the test or group that started it.
-final class _GuardRun {
-  _GuardRun._(this._guardProcess, this._log) {
-    unawaited(_guardProcess.stdout.drain<void>());
-    _guardProcess.stderr
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen(
-          (line) {
-            lines.add(line);
-            if (!line.startsWith('GUARD: waiting for room: ')) return;
-            waits.add(line);
-            if (!_firstWait.isCompleted) _firstWait.complete(line);
-          },
-          onDone: () {
-            if (!_firstWait.isCompleted) _firstWait.complete(null);
-            _read.complete();
-          },
-        );
-  }
-
-  /// Starts [command] under the guard in [folder], with [settings] over
-  /// [folder]'s ledger, temp root and no drive, and with no other of the
-  /// guard's settings: a land's check sets them for the tests it runs.
-  static Future<_GuardRun> start(
-    String folder,
-    Map<String, String> settings,
-    List<String> command,
-  ) async {
-    final log = '$folder/run-${_runs++}.log';
-    final guardProcess = await Process.start(
-      _guard,
-      [log, ...command],
-      workingDirectory: folder,
-      includeParentEnvironment: false,
-      environment: {
-        for (final MapEntry(:key, :value) in Platform.environment.entries)
-          if (!_guardSettings.hasMatch(key)) key: value,
-        'GUARD_STATE': '$folder/state',
-        'GUARD_TMP_ROOT': '$folder/tmp',
-        'GUARD_DRIVE': '$folder/no-drive',
-        ...settings,
-      },
-    );
-    final run = _GuardRun._(guardProcess, log);
-    addTearDown(run.stop);
-    return run;
-  }
-
-  /// The names of the guard's settings.
-  static final _guardSettings = RegExp(
-    r'^(GUARD_\w+|MAX_MEMORY|MAX_CPUS|MIN_AVAILABLE_MB|MIN_DISK_MB|'
-    r'MAX_QUIET_SECONDS|SAMPLE_SECONDS)$',
-  );
-
-  static var _runs = 0;
-
-  final Process _guardProcess;
-  final String _log;
-  final _firstWait = Completer<String?>();
-  final _read = Completer<void>();
-
-  /// The guard's own lines, on its standard error, so far.
-  final lines = <String>[];
-
-  /// Each of [lines] that said the run waits for room.
-  final waits = <String>[];
-
-  /// The guard's first line saying the run waits for room, or null once it
-  /// ended with none.
-  Future<String?> get firstWait => _firstWait.future;
-
-  /// The guard's exit, once it ended and each of its lines was read.
-  Future<int> get ended async {
-    final exit = await _guardProcess.exitCode;
-    await _read.future;
-    return exit;
-  }
-
-  /// The run's log, its guard's lines and its command's, as it is now.
-  List<String> get logLines => File(_log).readAsLinesSync();
-
-  /// Stops the guard, as an interrupted land does, and waits for its end.
-  Future<int> stop() {
-    _guardProcess.kill();
-    return ended;
-  }
 }

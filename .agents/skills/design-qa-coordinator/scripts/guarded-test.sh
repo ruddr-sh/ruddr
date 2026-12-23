@@ -10,8 +10,8 @@
 # Usage: guarded-test.sh <log-file> <command...>
 # Env: GUARD_PROFILE (default suite) - the run's hard caps, a cgroup with no swap:
 #        small  6G,  4 CPUs - a few test files at -j 4 or less;
-#        suite  12G, 8 CPUs - the Flutter suite at -j 8;
-#        server 16G, 8 CPUs - the server suite, with its TMPDIR in RAM under /dev/shm.
+#        suite  13G, 8 CPUs - the Flutter suite at -j 8, with the 1 GB its temporary files hold in memory at once;
+#        server 16G, 8 CPUs - the server suite.
 #      MAX_MEMORY (e.g. 8G or 512M), MAX_CPUS - override the profile's caps.
 #      MIN_AVAILABLE_MB (default 6144) - the free memory the machine always keeps. A run is killed when MemAvailable
 #        drops below it.
@@ -22,7 +22,9 @@
 #      SAMPLE_SECONDS (default 5) - how often a run checks the machine and takes its measures.
 #      GUARD_CACHE_DAYS (default 3) - after each run, the Flutter test cache files of its working directory that no run
 #        used for this many days are deleted (see below).
-#      GUARD_TMP_ROOT (default <repo>/.ruddr/scratch, or /dev/shm/guarded-test-<uid> for server) - parent of the TMPDIR.
+#      GUARD_TMP_ROOT (default: see "temporary files" below) - parent of the TMPDIR, wherever it is.
+#      GUARD_MEMORY (default /dev/shm) - the folder in memory, a tmpfs, that the runs' temporary files go in on Linux;
+#        one on another filesystem takes none.
 #      GUARD_CPU_WEIGHT (default 20) - the run's cgroup CPU weight among the other guarded runs; a land's check takes 100
 #        (team.yaml's guard), so under load the members' and reviewers' runs yield to it and its tests' waits hold
 #        (2026-11-23: three test/chats waits ran out at a load of 15 to 25 in two land checks, each passing alone).
@@ -55,7 +57,19 @@
 #        going, as a land's check takes them (team.yaml's guard; S450: at a load of 27 on 15 CPUs, a server land
 #        waited 17 to 24 of its 45 to 65 minutes for 3 idle CPUs, and a commit-only land up to 21 for its 5 s check).
 #        Its place in the line and the memory and disk rules hold as with 1.
-# A run starts on the machine's resources alone, unless GUARD_WAIT is 0:
+# Its temporary files (S592) - on Linux they go in memory, in $GUARD_MEMORY/guarded-test-<uid>, unless the folder
+#   in memory is missing, isn't a tmpfs, or its free space is short of the memory the run expects, which its files
+#   count in, as its cgroup charges them to it; then they go in <repo>/.ruddr/scratch, as on a Mac. GUARD_TMP_ROOT
+#   names the folder itself, wherever it is. A run's folder is guarded-test-run.<its guard's pid>.XXXXXX, a name no
+#   other tool's folder takes; at its start, a run deletes those in guarded-test-<uid>, the guards' own folder in
+#   memory, whatever its GUARD_TMP_ROOT, of the runs no longer going, which a guard killed outright left behind: those
+#   whose guard has ended and whose scope is no longer going. It deletes nothing in a folder GUARD_TMP_ROOT names,
+#   which others may share, nor a folder of another name.
+#   Each test file of the app compiles to 157 MB, written twice into the run's folder: on disk, 75 GB for one land's
+#   check of the app.
+# A run starts on the machine's resources alone, unless GUARD_WAIT is 0, sized again each time it looks for room, so
+# a run of its name that ended as it waited counts (S592). Its history is that of the runs with their files where its
+# own go, in memory or on disk, the folder in memory taking them when it has room for the memory they expect there:
 #   memory - it expects the highest peak its profile and command, or its GUARD_KEY, reached in their last five runs,
 #     and a quarter more, or its cap while it has no history. It starts when MemAvailable covers that, what the runs
 #     already going may still grow into (their expected peak less their cgroup's use now) and MIN_AVAILABLE_MB.
@@ -68,7 +82,11 @@
 #     20 s, a guard killed outright, holds no one. Runs of the same weight start as their room comes, in no order.
 #   disk - its disk is its TMPDIR, when not in RAM, and what the build and .dart_tool folders of its working directory
 #     grew. It expects the highest its profile and command, or its GUARD_KEY, took in their last five runs, and a
-#     quarter more, or its profile's default while it has no history: 4G for small and server, 16G for suite. It
+#     quarter more, or while it has no history, what its profile's runs take: with its TMPDIR in RAM, what their build
+#     folders grew in a clean worktree (S592, 12-22, as peak_disk_mb), 189M for small (4 server test files at -j 4;
+#     4 of the app's took 166M), 168M for suite (the app's whole land list at -j 8) and 306M for server (the
+#     server's whole land batches at -j 8), and nothing in a used one, from those 8 small files run again; and on
+#     disk 4G for small and server, 16G for suite. It
 #     starts when the room on the disk of its working directory covers that, what the runs going may still write
 #     (their expected disk less what they took so far) and MIN_DISK_MB. The room is the disk's free space and, with
 #     GUARD_DRIVE, at most the drive's free space over its floor. While the drive is under its floor, no run starts
@@ -98,12 +116,11 @@ os=$(uname -s)
 log=${1:?log file}; shift
 mkdir -p "$(dirname "$log")"
 profile=${GUARD_PROFILE:-suite}
+# The disk a run with no history expects, with its TMPDIR on disk and in RAM (S592).
 case $profile in
-  small) default_memory=6G; default_cpus=4; default_disk_mb=4096 ;;
-  suite) default_memory=12G; default_cpus=8; default_disk_mb=16384 ;;
-  server) default_memory=16G; default_cpus=8; default_disk_mb=4096
-    # A Mac has no /dev/shm: its server runs' TMPDIR goes where the others' do.
-    [[ $os == Darwin ]] || default_tmp_root=/dev/shm/guarded-test-$(id -u) ;;
+  small) default_memory=6G; default_cpus=4; disk_mb_on_disk=4096; disk_mb_in_ram=189 ;;
+  suite) default_memory=13G; default_cpus=8; disk_mb_on_disk=16384; disk_mb_in_ram=168 ;;
+  server) default_memory=16G; default_cpus=8; disk_mb_on_disk=4096; disk_mb_in_ram=306 ;;
   *) echo "GUARD: unknown GUARD_PROFILE '${profile}' (small, suite or server)" >&2; exit 2 ;;
 esac
 max_memory=${MAX_MEMORY:-$default_memory}
@@ -123,7 +140,11 @@ wait_room=${GUARD_WAIT:-1}
 cpu_wait=${GUARD_CPU_WAIT:-1}
 echo_output=${GUARD_ECHO:-0}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
-tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.ruddr/scratch}}
+given_root=${GUARD_TMP_ROOT:-}
+scratch_root=${top:-$PWD}/.ruddr/scratch
+# A Mac has no /dev/shm: its runs' TMPDIR goes in the scratch.
+memory_root=""
+[[ $os == Darwin ]] || memory_root=${GUARD_MEMORY:-/dev/shm}/guarded-test-$(id -u)
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
 drive_config=${GUARD_DRIVE:-$HOME/.config/guarded-test/drive}
 lease_seconds=60
@@ -187,7 +208,12 @@ drive_cap() {
   fi
 }
 
-mkdir -p "$tmp_root" "$state/disk"
+mkdir -p "$state/disk"
+if [[ -n $given_root ]]; then
+  mkdir -p "$given_root"
+elif [[ -n $memory_root ]] && ! { [[ -d ${memory_root%/*} ]] && mkdir -p "$memory_root" 2>/dev/null; }; then
+  memory_root=""
+fi
 ledger_file=$state/ledger
 waiting_file=$state/waiting
 history_file=$state/history
@@ -197,16 +223,20 @@ scope="guarded-test-${id}.scope"
 disk_file=$state/disk/$id
 # The command's history key: its repository, its folder there and its words without the worktree's path, so the suite
 # learns from the suite's runs in every worktree; or with GUARD_KEY, that name in place of its words (S537), marked as a
-# name, so no command's words read as it.
+# name, so no command's words read as it. A peak is kept by where the run's files were, in memory or on disk, so each
+# learns from its own (S592): the key holds that too ([key_of]).
 named=${GUARD_KEY:-}
 words="$*"
 [[ -n $top ]] && words=${words//"$top"/}
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 if [[ -n $named ]]; then
-  key=$(printf '%s|%s|%s|%s|named' "$profile" "$common" "${PWD#"$top"}" "$named" | cksum | cut -d' ' -f1)
+  key_words=$(printf '%s|%s|%s|%s|named' "$profile" "$common" "${PWD#"$top"}" "$named")
 else
-  key=$(printf '%s|%s|%s|%s' "$profile" "$common" "${PWD#"$top"}" "$words" | cksum | cut -d' ' -f1)
+  key_words=$(printf '%s|%s|%s|%s' "$profile" "$common" "${PWD#"$top"}" "$words")
 fi
+# The history key of the run with its files where $1 says, memory or disk.
+key_of() { printf '%s|%s' "$key_words" "$1" | cksum | cut -d' ' -f1; }
+key=$(key_of disk)
 min_cpus=$(( (cpus + 1) / 2 ))
 
 # What differs by OS (S281): each function's Linux body is as it was, and a Mac's does the same with its own tools.
@@ -341,6 +371,14 @@ else
   # What another guarded run, by its id, holds now, in MB.
   run_held_mb() { scope_mb "guarded-test-$1.scope"; }
 
+  # Whether a scope of the guard whose pid is $1 is going, or systemd can't say: guarded-test-<id>.scope, its id
+  # ending in that pid, neither inactive nor failed. A scope outlives a guard killed outright, its run going on.
+  scope_going() {
+    local units
+    units=$(systemctl --user list-units --all --plain --no-legend "guarded-test-*.$1.scope" 2>/dev/null) || return 0
+    awk 'NF >= 3 && $3 != "inactive" && $3 != "failed" {found = 1} END {exit !found}' <<< "$units"
+  }
+
   # A file's modification time, in seconds.
   mtime_of() { stat -c %Y -- "$1"; }
 
@@ -462,8 +500,38 @@ expected() {
     }' "$history_file"
 }
 
-expect_mb=$(expected 3 512 "$cap_mb" "$cap_mb")
-expect_disk_mb=$(expected 5 256 0 "$default_disk_mb")
+# The free space of the filesystem of folder $1, in MB; 0 when df cannot read it.
+free_mb() {
+  local avail
+  avail=$(df -Pm -- "$1" 2>/dev/null | awk 'NR == 2 {print $4}')
+  [[ $avail =~ ^[0-9]+$ ]] && echo "$avail" || echo 0
+}
+
+# Where the run's temporary files go, and the memory and disk it expects (S592), worked out again each time it looks
+# for room: a run of its name may have ended as it waited, and the folder in memory may have the room by now.
+size_run() {
+  local where=disk
+  if [[ -n $given_root ]]; then
+    tmp_root=$given_root
+    in_ram "$tmp_root" && where=memory
+  else
+    key=$(key_of memory)
+    expect_mb=$(expected 3 512 "$cap_mb" "$cap_mb")
+    if [[ -n $memory_root ]] && in_ram "$memory_root" && (( $(free_mb "$memory_root") >= expect_mb )); then
+      tmp_root=$memory_root
+      where=memory
+    else
+      tmp_root=$scratch_root
+      mkdir -p "$tmp_root"
+    fi
+  fi
+  # What it expects, from its runs with their files where its own go.
+  key=$(key_of "$where")
+  expect_mb=$(expected 3 512 "$cap_mb" "$cap_mb")
+  local none=$disk_mb_on_disk
+  [[ $where == memory ]] && none=$disk_mb_in_ram
+  expect_disk_mb=$(expected 5 256 0 "$none")
+}
 
 # The disk room of the working directory, in MB: its free space and, with a drive, at most the drive's free space over
 # its floor. A disk df cannot read has room.
@@ -507,6 +575,26 @@ prune_test_cache() {
   stale=$(stale_dills "$cache" $(( cache_days * 1440 )) \
     | awk '{n++; s += $1} END {if (n) printf "%d files, %d MB", n, s / 1048576}')
   [[ -n $stale ]] && echo "GUARD: deleted the test cache files no run used for ${cache_days} days: ${stale}" | tee -a "$log" >&2
+  return 0
+}
+
+# Deletes the folders in memory that a guard killed outright left (S592), in guarded-test-<uid>, the guards' own folder
+# in memory, when it's in RAM, so on Linux, whatever folder this run's GUARD_TMP_ROOT names: each
+# guarded-test-run.<pid>.XXXXXX, its name whole as mktemp makes it, a name no other tool's folder takes, this user's,
+# whose guard, by that pid, has ended, and whose scope, its id ending in that pid, is no longer going. A folder of
+# another name stays, as does all in a folder GUARD_TMP_ROOT names, which others may share.
+prune_memory() {
+  local folder pid n=0
+  [[ -n $memory_root && -d $memory_root ]] && in_ram "$memory_root" || return 0
+  for folder in "$memory_root"/guarded-test-run.*; do
+    [[ ${folder##*/} =~ ^guarded-test-run\.([0-9]+)\.[A-Za-z0-9]{6}$ && -d $folder && ! -L $folder && -O $folder ]] \
+      || continue
+    pid=${BASH_REMATCH[1]}
+    kill -0 "$pid" 2>/dev/null && continue
+    scope_going "$pid" && continue
+    rm -rf -- "$folder" && n=$(( n + 1 ))
+  done
+  (( n )) && echo "GUARD: deleted ${n} temporary folders in memory of runs no longer going, left by guards killed outright" | tee -a "$log" >&2
   return 0
 }
 
@@ -687,10 +775,12 @@ remember() {
 }
 
 : > "$log"
+prune_memory
 next_note=0
 # A guard that ends while it waits gives up its place at once.
 trap 'ledger release' EXIT
 while :; do
+  size_run
   idle=0
   (( cpu_wait )) && idle=$(idle_now)
   note=$(ledger reserve "$idle") && break
@@ -705,7 +795,8 @@ drive_cap
 started=$(date +%s)
 waited=$SECONDS
 
-run_tmp=$(mktemp -d "$tmp_root/tmp-run.XXXXXX")
+# Named by this guard's pid, so a run that starts after this guard was killed outright knows it is no longer going.
+run_tmp=$(mktemp -d "$tmp_root/guarded-test-run.$$.XXXXXX")
 tmp_on_disk=1
 in_ram "$run_tmp" && tmp_on_disk=0
 mem_log="${log%.log}.mem.tsv"
