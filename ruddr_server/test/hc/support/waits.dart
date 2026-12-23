@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/generated/protocol.dart' show ChatListRow;
+import 'package:test/test.dart' show printOnFailure;
 
 /// How long a test waits for what it expects before it fails. A wait
 /// detects a hang and measures no speed: a passing test takes no longer for
@@ -16,6 +17,27 @@ const hangAfter = Duration(minutes: 2);
 /// this wait, so it stays short, and every pass takes it whole.
 const absentFor = Duration(seconds: 5);
 
+/// What each world running now tells once a wait here runs out, by the
+/// world (S627): the test that fails on it prints it, through
+/// [printOnFailure], a setUpAll's too, as a wait runs in its zone.
+final _tellsOnTimeout = <Object, String Function()>{};
+
+/// Has [tell]'s words told once a wait here runs out, for [key], a world,
+/// till [forgetOnTimeout] (mechanics only).
+void tellOnTimeout(Object key, String Function() tell) =>
+    _tellsOnTimeout[key] = tell;
+
+/// Ends what [tellOnTimeout] began for [key].
+void forgetOnTimeout(Object key) => _tellsOnTimeout.remove(key);
+
+/// Tells what each world running now tells, for the test whose wait ran
+/// out.
+void _tellTimedOut() {
+  for (final tell in _tellsOnTimeout.values) {
+    printOnFailure(tell());
+  }
+}
+
 /// The gateway's next change of type [T] that passes [where]. Call it before
 /// the action that causes the change: the changes are not replayed.
 Future<T> next<T extends HcChange>(
@@ -25,7 +47,13 @@ Future<T> next<T extends HcChange>(
     .where((change) => change is T && (where?.call(change) ?? true))
     .cast<T>()
     .first
-    .timeout(hangAfter);
+    .timeout(
+      hangAfter,
+      onTimeout: () {
+        _tellTimedOut();
+        throw TimeoutException('waited for hc\'s next $T', hangAfter);
+      },
+    );
 
 /// Waits until [condition] holds, checking again 10 ms after each check
 /// ends, for up to [within]; then fails naming [what] it waited for, when
@@ -39,10 +67,14 @@ Future<void> until(
   String? what,
 }) async {
   final deadline = DateTime.now().add(within);
-  Never late() => throw TimeoutException(
-    what == null ? 'the condition never held' : 'waited for $what',
-    within,
-  );
+  Never late() {
+    _tellTimedOut();
+    throw TimeoutException(
+      what == null ? 'the condition never held' : 'waited for $what',
+      within,
+    );
+  }
+
   for (;;) {
     final held = condition();
     if (held is bool
@@ -66,7 +98,10 @@ Future<T> untilDone<T>(
   Duration within = hangAfter,
 }) => future.timeout(
   within,
-  onTimeout: () => throw TimeoutException('waited for $what', within),
+  onTimeout: () {
+    _tellTimedOut();
+    throw TimeoutException('waited for $what', within);
+  },
 );
 
 /// Waits until chat [chatId]'s record, in [agents], holds its terminal
