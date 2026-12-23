@@ -441,7 +441,7 @@ void main() {
                 if (call.first == 'history') call,
             ],
             [
-              ['history', 2, '40'],
+              ['history', 2, '40', true],
             ],
           );
         },

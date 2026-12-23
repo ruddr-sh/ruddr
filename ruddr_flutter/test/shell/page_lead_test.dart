@@ -219,7 +219,7 @@ final fullPages = {
 /// Where each page of Retry fix's the app read ends, in the order it asked.
 List<String?> pagesRead(FakeApi api) => [
   for (final call in api.calls)
-    if (call case ['history', 1, final String before]) before,
+    if (call case ['history', 1, final String before, _]) before,
 ];
 
 /// Where [text] shows in the open chat's thread, or null while it doesn't.

@@ -34,10 +34,17 @@ abstract interface class ServerApi {
   /// them whole.
   Future<wire.ChatModel> model(int chatId);
 
-  /// `chat.history(chatId, before)`: the page of a chat's history above
-  /// its turn or a page read before, with the decisions and pages its
-  /// items hold (S154).
-  Future<wire.ChatHistory> history(int chatId, String before);
+  /// `chat.history(chatId, before, pieces:)`: the page of a chat's
+  /// history above its turn or a page read before, with the decisions and
+  /// pages its items hold (S154), by the pieces its thread draws where
+  /// [pieces] asks it (S598). A server before S598 doesn't know the
+  /// argument, and its page holds 50 of the transcripts' items, as one
+  /// asked without it does.
+  Future<wire.ChatHistory> history(
+    int chatId,
+    String before, {
+    bool pieces = false,
+  });
 
   /// `chat.fill(chatId, key)`: the history above a chat's turn that fills
   /// the devices' view, for the fill [key] names (A170).
@@ -1695,8 +1702,11 @@ class ClientApi implements ServerApi {
       client.chat.model(chatId, cards: true);
 
   @override
-  Future<wire.ChatHistory> history(int chatId, String before) =>
-      client.chat.history(chatId, before);
+  Future<wire.ChatHistory> history(
+    int chatId,
+    String before, {
+    bool pieces = false,
+  }) => client.chat.history(chatId, before, pieces: pieces);
 
   @override
   Future<wire.ChatHistory> fill(int chatId, String key) =>
