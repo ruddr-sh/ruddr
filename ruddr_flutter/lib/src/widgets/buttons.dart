@@ -138,6 +138,7 @@ class IconButtonGhost extends StatelessWidget {
     this.on = false,
     this.pressed,
     this.turning = false,
+    this.shown,
     this.onPressed,
   });
 
@@ -186,6 +187,11 @@ class IconButtonGhost extends StatelessWidget {
   /// *Nothing else moves*).
   final bool turning;
 
+  /// For one that shows and hides, as a Collaborators row's ✕ as the
+  /// pointer rests on its row, whether it shows ([Control.shown]): null for
+  /// one that always shows.
+  final bool? shown;
+
   final VoidCallback? onPressed;
 
   @override
@@ -195,6 +201,7 @@ class IconButtonGhost extends StatelessWidget {
     final side = sideOf(small: small, least: least);
     return Control(
       onTap: onPressed,
+      shown: shown,
       label: label,
       tip: tip ?? label,
       keys: keys,
