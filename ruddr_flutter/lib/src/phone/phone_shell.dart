@@ -43,6 +43,7 @@ import '../shell/window_frame.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/once_moved.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/zoom.dart';
@@ -130,39 +131,26 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   @override
   void dispose() {
-    _resting?.cancel();
+    _resting?.call();
     super.dispose();
   }
 
-  /// The wait, once the phone rests on Pair with your PC, for what took it
-  /// there to have moved, and how many it waited: one that it rests no more
+  /// Calls off the wait, once the phone rests on Pair with your PC, for what
+  /// took it there to have moved ([onceMoved]): one that it rests no more
   /// before, or a newer one, tells nothing.
-  Timer? _resting;
-  var _restings = 0;
+  VoidCallback? _resting;
 
   /// Tells the root, where it names one to tell ([pairingRestsProvider]),
-  /// that the phone rests on Pair with your PC, once it has [Motion]'s
-  /// long time, the longest any screen takes to slide out or a view to
-  /// fade in, from the frame that drew it resting, and after the frame
-  /// drawn then: the last frame before the root gives way is Pair with your
-  /// PC alone, as the next one's first is.
+  /// that the phone rests on Pair with your PC, once what took it there has
+  /// moved ([onceMoved]): the last frame before the root gives way is Pair
+  /// with your PC alone, as the next one's first is.
   void _restsOnPairing(bool rests) {
-    _resting?.cancel();
+    _resting?.call();
     _resting = null;
-    final resting = ++_restings;
     final rested = ref.read(pairingRestsProvider);
     if (!rests || rested == null) return;
-    bool still() =>
-        mounted && resting == _restings && ref.read(_restsOnPairingProvider);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!still()) return;
-      _resting = Timer(Motion.of(context).long, () {
-        WidgetsBinding.instance
-          ..addPostFrameCallback((_) {
-            if (still()) rested();
-          })
-          ..ensureVisualUpdate();
-      });
+    _resting = onceMoved(context, () {
+      if (ref.read(_restsOnPairingProvider)) rested();
     });
   }
 
