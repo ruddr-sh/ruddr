@@ -5624,7 +5624,9 @@ class EndpointUnits extends _isc.EndpointRef {
 
   /// `ruddr unit move <unit>` ([Units.move]); with [out], `--out`, its
   /// land taken out of the queue (L276); with [review], `--review`, its
-  /// review moved to that member (S395). A CLI from before them moves.
+  /// review moved to that member (S395); with [over], `--over`, built
+  /// over that unit, or none for `none` (L519). A CLI from before them
+  /// moves.
   _ida.Future<String> move(
     String token,
     String unit,
@@ -5633,6 +5635,7 @@ class EndpointUnits extends _isc.EndpointRef {
     String? to, {
     bool? out,
     String? review,
+    String? over,
   }) => caller.callServerEndpoint<String>(
     'units',
     'move',
@@ -5644,6 +5647,7 @@ class EndpointUnits extends _isc.EndpointRef {
       'to': to,
       'out': out,
       'review': review,
+      'over': over,
     },
   );
 

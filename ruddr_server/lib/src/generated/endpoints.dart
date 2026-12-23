@@ -8615,6 +8615,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'over': _is.ParameterDescription(
+              name: 'over',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8629,6 +8634,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['to'],
                 out: params['out'],
                 review: params['review'],
+                over: params['over'],
               ),
         ),
         'drop': _is.MethodConnector(

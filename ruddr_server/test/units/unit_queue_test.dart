@@ -334,7 +334,7 @@ void main() {
                 agentError(
                   AgentErrorKind.invalid,
                   'move takes one of --after <unit>, --first, --to <member>, '
-                  '--out, --review <member>',
+                  '--out, --review <member>, --over <unit>',
                 ),
               );
             },
