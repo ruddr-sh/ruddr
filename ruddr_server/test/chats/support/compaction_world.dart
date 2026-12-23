@@ -353,20 +353,46 @@ String claudePrompt(String id, String text, DateTime at) => jsonEncode({
 
 /// A prompt of yours with [images] images, as Claude records one it took
 /// at rest (S72, probe 17): its [text], its placeholders first, then an
-/// image block for each.
+/// image block for each; of [prompt], the prompt its next line names its
+/// images' paths for ([claudeImageSources]).
 String claudeImagePrompt(
   String id,
   String text,
   DateTime at, {
   required int images,
+  String? prompt,
 }) => jsonEncode({
   'type': 'user',
   'uuid': id,
+  'promptId': ?prompt,
   'timestamp': at.toUtc().toIso8601String(),
   'message': {
     'content': [
       {'type': 'text', 'text': text},
       for (var i = 0; i < images; i++) {'type': 'image'},
+    ],
+  },
+});
+
+/// Claude's line after prompt [prompt]'s, naming the [paths] it attached
+/// its images from, in order, as it records one it took at rest (S72,
+/// probe 17).
+String claudeImageSources(
+  String id,
+  List<String> paths,
+  DateTime at, {
+  required String prompt,
+}) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'promptId': prompt,
+  'isMeta': true,
+  'turnCompanion': true,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      for (final path in paths)
+        {'type': 'text', 'text': '[Image: source: $path]'},
     ],
   },
 });

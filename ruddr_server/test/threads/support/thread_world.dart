@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
@@ -48,18 +49,24 @@ final class ThreadWorld {
 
   /// Starts the services on a new fake core, their clock [now]; with
   /// [directory] and [hcTerminals], as a server starting again over
-  /// another's data and the terminals hc still holds.
+  /// another's data and the terminals hc still holds. With [images], your
+  /// messages' images are kept there, and one with images holds its
+  /// agent's lane for [pasteHold] at most (ChatWorld.start).
   static Future<ThreadWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
     Directory? directory,
     List<Map<String, Object?>> hcTerminals = const [],
+    ChatImages? images,
+    Duration pasteHold = const Duration(seconds: 10),
   }) async {
     final folder = directory ?? await scratchFolder();
     final told = <({int chatId, TailEvent event})>[];
     ThreadService? threads;
     final chats = await ChatWorld.start(
       sessionBuilder,
+      images: images,
+      pasteHold: pasteHold,
       now: now,
       hcTerminals: hcTerminals,
       recordedLines: (chatId) => threads?.chatLinesOf(chatId) ?? const [],
@@ -91,8 +98,15 @@ final class ThreadWorld {
 
   /// Launches Claude, labels its session with a transcript of its own,
   /// empty, and reports it idle.
-  Future<ThreadChat> claudeChat({String session = 'thread-session'}) async {
-    final agent = await chats.launch();
+  Future<ThreadChat> claudeChat({String session = 'thread-session'}) =>
+      _chat(AgentKind.claude, session);
+
+  /// Launches Codex, as [claudeChat] does Claude.
+  Future<ThreadChat> codexChat({String session = 'thread-session'}) =>
+      _chat(AgentKind.codex, session);
+
+  Future<ThreadChat> _chat(AgentKind kind, String session) async {
+    final agent = await chats.launch(kind: kind);
     final path = '${(await scratchFolder()).path}/$session.jsonl';
     await writeLines(path, const []);
     await chats.labelSession(agent.id, sessionId: session, path: path);
