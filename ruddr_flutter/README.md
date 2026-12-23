@@ -133,6 +133,10 @@ never runs on a PC of yours.
 none, and draws what Windows shows, says and returns at each step. It never
 runs on a PC of yours either.
 
+`windows/restart_look.sh` tries there what could bring WSL and the server back
+after a restart that nobody signs in to, and draws how long each stays up. Nor
+does it run on a PC of yours.
+
 ### Where the pairing is kept
 
 The pairing's token is kept by `flutter_secure_storage`, in

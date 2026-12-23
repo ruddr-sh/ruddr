@@ -1,4 +1,4 @@
-# What the looks on GitHub's Windows share (package_look.ps1, wsl_look.ps1):
+# What the looks on GitHub's Windows share (package_look.ps1, look_steps.ps1):
 # each reads this file into its own, its folder to write into in $Out.
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
