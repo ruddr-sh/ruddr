@@ -250,6 +250,9 @@ class _PageSheetState extends State<PageSheet>
   bool get rises =>
       widget.child != null && _rise.value >= 1 && _rests.rises(_height ?? 0);
 
+  @override
+  double get pulled => _rests.pulled.value;
+
   /// A touch went down outside the sheet: on the page above it, when it is
   /// in the sheet's room, and not on the page's bar.
   void _downOutside(PointerDownEvent event) {
