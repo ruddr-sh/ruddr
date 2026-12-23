@@ -56,6 +56,10 @@ void main() {
               sessionId: 'coordinator-live',
               path: path,
             );
+            // Taken by its chat before it's watched (L531, as L508): a
+            // stream opened first would bring the start once its tail took
+            // the transcript, and again with its result.
+            await world.holdsTranscript(coordinator.chatId, path);
           });
 
           group(
@@ -70,7 +74,11 @@ void main() {
                     .watch(coordinator.chatId)
                     .listen(events.add);
                 addTearDown(watch.cancel);
-                await until(() => events.isNotEmpty);
+                await until(
+                  () =>
+                      events.any((event) => event.kind == ChatEventKind.resync),
+                  what: 'the stream\'s resync',
+                );
                 before = (await world.streams.page(coordinator.chatId)).items
                     .singleWhere(
                       (item) => item.kind == ChatItemKind.startedAgent,

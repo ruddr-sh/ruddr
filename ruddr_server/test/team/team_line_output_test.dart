@@ -135,6 +135,8 @@ void main() {
                   sessionId: 'calls',
                   path: path,
                 );
+                // Taken by its chat before its page is read (L531).
+                await world.holdsTranscript(coordinator.chatId, path);
                 sent = await _line(world, coordinator.chatId, 'sent');
                 elsewhere = await _line(world, coordinator.chatId, 'elsewhere');
                 mismatched = await _line(
@@ -212,6 +214,8 @@ void main() {
                   sessionId: 'reviewer',
                   path: path,
                 );
+                // Taken by its chat before its page is read (L531).
+                await world.holdsTranscript(reviewer.chatId, path);
                 report = await _line(world, reviewer.chatId, 'report');
               });
 
@@ -253,6 +257,8 @@ void main() {
               sessionId: 'batch',
               path: path,
             );
+            // Taken by its chat before it's watched (L531, as L508).
+            await world.holdsTranscript(coordinator.chatId, path);
             first = [];
             second = [];
             for (final events in [first, second]) {
@@ -393,6 +399,10 @@ void main() {
               sessionId: 'waiting',
               path: path,
             );
+            // Taken by its chat before it's watched (L531, as L508): a
+            // stream opened first would bring the send once its tail took
+            // the transcript.
+            await world.holdsTranscript(coordinator.chatId, path);
             first = [];
             second = [];
             for (final events in [first, second]) {
@@ -400,7 +410,10 @@ void main() {
                   .watch(coordinator.chatId)
                   .listen(events.add);
               addTearDown(watch.cancel);
-              await until(() => events.isNotEmpty);
+              await until(
+                () => events.any((event) => event.kind == ChatEventKind.resync),
+                what: 'the stream\'s resync',
+              );
             }
             await _line(world, coordinator.chatId, 'waiting');
           });

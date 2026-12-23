@@ -242,6 +242,9 @@ void main() {
             sessionId: 's-1',
             path: '$folder/s-1.jsonl',
           );
+          // Taken by its chat before it's watched (L531, as L508): a stream
+          // opened first would tell a switch to it too.
+          await world.holdsTranscript(agent.chatId, '$folder/s-1.jsonl');
           events = collect(
             world.streams.watch(agent.chatId),
             hearing: (event) {
