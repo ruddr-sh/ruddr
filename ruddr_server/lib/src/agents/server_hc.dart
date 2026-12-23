@@ -43,8 +43,9 @@ final class ServerGateway {
   /// names, from a core with [ServerHc.requiredFeatures], retrying after
   /// [backoff]'s `min`, doubled up to its `max`, and subscribing again
   /// after [heartbeatTimeout] with nothing from hc, else the package's;
-  /// its sessions stamped by [now]. [log] tells what the gateway says, and
-  /// [sessionsLog] what its sessions' writes do.
+  /// its sessions stamped by [now], each transcript where
+  /// [keptTranscriptOf] keeps it (SessionStarts). [log] tells what the
+  /// gateway says, and [sessionsLog] what its sessions' writes do.
   factory ServerGateway.follow(
     String socketPath, {
     ({Duration min, Duration max})? backoff,
@@ -52,6 +53,7 @@ final class ServerGateway {
     DateTime Function()? now,
     void Function(String message)? log,
     void Function(String message)? sessionsLog,
+    String Function(HcTerminal terminal, String path)? keptTranscriptOf,
   }) {
     final gateway = switch ((backoff, heartbeatTimeout)) {
       (null, null) => HcGateway(
@@ -89,6 +91,7 @@ final class ServerGateway {
       gateway: gateway,
       now: now,
       log: sessionsLog,
+      keptPathOf: keptTranscriptOf,
     )..start();
     return ServerGateway._(gateway, sessionStarts);
   }

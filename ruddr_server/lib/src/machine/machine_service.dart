@@ -1653,12 +1653,25 @@ $out.Flush()
   }
 
   /// [vendor]'s subscriptions' room, one [SubscriptionRoom] for each agent
-  /// that takes one; null for one that takes none.
+  /// that takes one and [_roomsYet]; null for one that takes none.
   @override
-  SubscriptionRoom? of(AgentKind vendor) => LaunchRecipe.takesCredential(vendor)
+  SubscriptionRoom? of(AgentKind vendor) =>
+      LaunchRecipe.takesCredential(vendor) && _roomsYet(vendor)
       ? _rooms[vendor] ??= _AgentRoom(this, vendor)
       : null;
   final _rooms = <AgentKind, _AgentRoom>{};
+
+  /// Whether [vendor]'s chats go through its subscriptions' room yet, the
+  /// one place that picks their limits' path (S572's answer A), which [of]
+  /// and [_tellRoom] read: an agent's whose program keeps its limits off
+  /// the room with Main alone (AgentProgram.roomsWithMainAlone), as
+  /// Codex's, go as they did before it took subscriptions, as an agent's
+  /// that takes none (S539), until it has, or has had, a login besides
+  /// Main ([Subscriptions.hadBesidesMain]); every other agent's always do.
+  /// S640 makes the two paths one, and removes this.
+  bool _roomsYet(AgentKind vendor) =>
+      (programOf(vendor)?.roomsWithMainAlone ?? true) ||
+      (subscriptions?.hadBesidesMain(vendor) ?? false);
 
   /// [vendor]'s subscription a chat on [id] launches on: the one that
   /// stands for it (Subscriptions.standingFor; S391).
@@ -1964,9 +1977,10 @@ $out.Flush()
   /// limits/p2 A): a wait for one of them is decided by that order too, so
   /// a week's reset read that puts another first decides it again. Each
   /// model's room counts too, for each model whose own week its readings
-  /// or its limits name (S500). An agent that takes no subscription, as
-  /// Codex and Antigravity, tells each newer reading of its windows (S539;
-  /// [roomAgain]); and each of Ruddr's own reads of an account tells
+  /// or its limits name (S500). An agent whose chats don't go through its
+  /// subscriptions' room, as Antigravity's, which takes none, and Codex's
+  /// with Main alone ([_roomsYet]; S572), tells each newer reading of its
+  /// windows (S539; [roomAgain]); and each of Ruddr's own reads of an account tells
   /// itself, whatever reading its windows are kept from ([_ownReads]): a
   /// limit's wait reads it ([_roomAgain]), so a read of Codex's account
   /// begun before a session file's newer line still ends its wait at once.
@@ -1975,7 +1989,7 @@ $out.Flush()
     final now = _now().toUtc();
     final sign = [
       for (final AgentProgram(:kind) in agentPrograms)
-        if (LaunchRecipe.takesCredential(kind))
+        if (LaunchRecipe.takesCredential(kind) && _roomsYet(kind))
           for (final model in [null, ..._ownWeeksOf(kind)])
             ..._roomsAt(kind, now, model: model)
         else if (_subscribedOf(kind, null) case final reading?)
@@ -2345,9 +2359,16 @@ $out.Flush()
 
   /// Reads each agent's windows from its sessions' files
   /// (AgentProgram.usageFilesIn), the app's own agents' of it among them,
-  /// and takes what each gave into its Main's kept ones ([_windowsRead]).
+  /// and takes what each gave into its Main's kept ones ([_windowsRead]),
+  /// while Main is its only subscription, and has been
+  /// ([Subscriptions.hadBesidesMain]; S572 and its round 1): a session's
+  /// file names no account, as Codex's rollout doesn't, and every
+  /// subscription's sessions are one folder's, so its newest is whichever
+  /// ran last, a removed one's included. Each subscription's windows come
+  /// from its own account then, Main's too.
   Future<void> _readFiles() async {
     for (final MapEntry(key: vendor, value: files) in _files.entries) {
+      if (subscriptions?.hadBesidesMain(vendor) ?? false) continue;
       final reading = await files.read([
         // A resumed session writes to its first day's folder, however old.
         for (final terminal in gateway.terminals.values)

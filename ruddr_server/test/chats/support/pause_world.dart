@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentColumns, AgentMachine;
+import 'package:ruddr_server/src/agents/agent_programs.dart'
+    show keptTranscriptOn;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/agent_versions.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
@@ -21,6 +23,7 @@ import 'package:ruddr_server/src/chats/skill_lines.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/late_start.dart';
+import 'package:ruddr_server/src/machine/login_folders.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -110,7 +113,9 @@ final class PauseWorld {
   /// chat's choices from its transcript waits for [launchReadWait] first,
   /// when given, as a slow read does (S216). [homes] are the agents' own
   /// homes, which each launch reads what it's given from (S189;
-  /// AgentProgram.homeMark). Each live chat's tail waits for [tailPace]
+  /// AgentProgram.homeMark); with [logins], the subscriptions' own folders,
+  /// each transcript a session's hook names is kept where the server keeps
+  /// it (keptTranscriptOn; S572's round 1). Each live chat's tail waits for [tailPace]
   /// before it opens, when given (S301; ChatList.tailPace). With
   /// [lateStart], the reach for hc waits for it, as `run`'s does after a
   /// boot (S278): the gateway's connection, and all that follows hc's first
@@ -152,6 +157,7 @@ final class PauseWorld {
     FakeClock? moveClock,
     Future<void> Function()? launchReadWait,
     Map<AgentKind, String> homes = const {},
+    LoginFolders? logins,
     LaunchPaths launchPaths = const LaunchPaths(),
     Future<void>? Function(int chatId)? tailPace,
     bool decisions = false,
@@ -174,6 +180,16 @@ final class PauseWorld {
       ),
       heartbeatTimeout: heartbeatTimeout,
       now: now,
+      // Each transcript where the server keeps it, with the subscriptions'
+      // own folders in [logins] (S572's round 1).
+      keptTranscriptOf: logins == null
+          ? null
+          : (terminal, path) => keptTranscriptOn(
+              terminal.labels,
+              path,
+              loginsOf: logins.of,
+              homes: homes,
+            ),
     );
     addTearDown(serverGateway.close);
     final gateway = serverGateway.gateway;

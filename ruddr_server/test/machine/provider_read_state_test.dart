@@ -532,13 +532,14 @@ void main() {
 
           test(
             'when the app watches the machine, '
-            'then Claude and Grok, which take subscriptions, each have a row, for its subscriptions, with no reading and no state (S383).',
+            'then Claude, Codex and Grok, which take subscriptions, each have a row, for its subscriptions, with no reading and no state (S383, S572).',
             () async {
               final events = world.watching();
               await until(() => events.isNotEmpty);
 
               expect(statesOf(events.last.machine!.providers!), [
                 [AgentKind.claude, null, null, null],
+                [AgentKind.codex, null, null, null],
                 [AgentKind.grok, null, null, null],
               ]);
             },

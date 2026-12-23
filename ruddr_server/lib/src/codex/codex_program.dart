@@ -12,6 +12,7 @@ import '../machine/provider_accounts.dart' show AccountPart;
 import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../projects/agent_keeps.dart';
+import '../shell_word.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
@@ -20,6 +21,7 @@ import '../transcripts/session_titles.dart';
 import 'codex_adapter.dart';
 import 'codex_slash_commands.dart';
 import 'codex_hooks.dart';
+import 'codex_homes.dart';
 import 'codex_keeps.dart';
 import 'codex_left_out.dart';
 import 'codex_reads.dart';
@@ -75,6 +77,8 @@ final class CodexProgram extends AgentProgram {
       :leftOut,
       settings: _,
       rulesFolder: _,
+      :acrossLogins,
+      :loginFlags,
     ) = asked;
     final developer = [?instructions, ?skillsText].join('\n\n');
     return [
@@ -82,6 +86,11 @@ final class CodexProgram extends AgentProgram {
       '--no-daemon',
       '-c',
       'check_for_update_on_startup=false',
+      // A session made on another login resumes on this one (S572; L491,
+      // 3): Codex refuses that behind this feature, off in 0.180, which
+      // every Codex takes, as 0.180's frozen `-c` fields name it.
+      if (acrossLogins) ...['-c', 'features.cli_resume_account_check=false'],
+      ...loginFlags,
       if (model != null) ...['-m', model],
       if (effort != null) ...['-c', 'model_reasoning_effort=$effort'],
       if (permissionMode != null) ...['-a', permissionMode],
@@ -327,12 +336,87 @@ final class CodexProgram extends AgentProgram {
   @override
   String get loginHow => 'Run `codex login` in a terminal';
 
+  /// Its login in the home that holds [file] (S572), as `codex login`
+  /// writes it where `CODEX_HOME` names, the path one word in quotes.
+  @override
+  String loginHowWith(String file) =>
+      'Run `$homeVariable=${shellWord(File(file).parent.path)} codex login` '
+      'in a terminal';
+
   // 10. Its sessions' titles.
 
   /// Its session index, `session_index.jsonl` beside its sessions (S197).
   @override
   TitleIndex titleIndexIn(String home, {void Function(String message)? log}) =>
       CodexThreadNames(home, log: log);
+
+  // 11. Its subscriptions.
+
+  /// The variable that names the home a Codex process runs in (L491): a
+  /// subscription's, its own folder, its `auth.json` its login; none for
+  /// Main's, `~/.codex`, as launched before S572.
+  static const homeVariable = 'CODEX_HOME';
+
+  /// The variable that names where Codex keeps its databases: Main's home,
+  /// so a session goes on in every home as it ran (L491, 2).
+  static const databasesVariable = 'CODEX_SQLITE_HOME';
+
+  @override
+  String get credentialVariable => homeVariable;
+
+  /// A login file, `auth.json` in a home of its own, which its own login
+  /// writes and refreshes in place, its lock beside it (L491, 1.1).
+  @override
+  bool get credentialIsFile => true;
+
+  /// The home that holds [file], in `CODEX_HOME`, its databases Main's
+  /// [home]'s in `CODEX_SQLITE_HOME`.
+  @override
+  Map<String, String> loginEnvironment(String file, {String? home}) => {
+    homeVariable: File(file).parent.path,
+    databasesVariable: ?home,
+  };
+
+  /// Its home's links to Main's made again (CodexHomes.link), and its
+  /// launch's flags, its hooks' state as Main's (CodexHomes.hookStates).
+  @override
+  Future<List<String>> readyLogin(
+    String file, {
+    String? home,
+    void Function(String message)? log,
+  }) async {
+    if (home == null) return const [];
+    final own = File(file).parent.path;
+    await CodexHomes.link(own, home, log: log);
+    return CodexHomes.hookStates(own, home, log: log);
+  }
+
+  /// A rollout Codex names under a subscription's home, through its link
+  /// to Main's sessions, at Main's own path ([CodexHomes.mainPathOf]).
+  @override
+  String keptTranscriptOf(
+    String path, {
+    required String logins,
+    String? home,
+  }) => home == null
+      ? path
+      : CodexHomes.mainPathOf(path, logins: logins, main: home);
+
+  /// `codex login --device-auth`, which writes `auth.json` where
+  /// `CODEX_HOME` names: it prints a link and a code, and opens nothing by
+  /// itself (0.180's `login`).
+  @override
+  List<String> get signInFlags => const ['login', '--device-auth'];
+
+  /// `codex logout`, which signs the login of the home `CODEX_HOME` names
+  /// out.
+  @override
+  List<String> get signOutFlags => const ['logout'];
+
+  /// Its limits go as before it took subscriptions while it has had Main
+  /// alone (S539; S572's answer A), until S640 makes the two paths one.
+  @override
+  bool get roomsWithMainAlone => false;
 
   // 12. Its skills and commands.
 

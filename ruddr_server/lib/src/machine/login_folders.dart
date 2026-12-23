@@ -10,10 +10,13 @@ import '../generated/protocol.dart';
 /// The folders each subscription's login file is kept in (S351;
 /// subscriptions.md, One machine for every agent), for an agent whose
 /// subscriptions are login files (AgentProgram.credentialIsFile), as
-/// Grok's: under [root], the server's own, a folder per agent by its name,
-/// and in it one per subscription, named by 16 random hex digits, each
-/// readable by you alone. Its login writes its file there, with its locks
-/// and its sign-in page beside it (grok/c3), where no other's meet them.
+/// Grok's and Codex's: under [root], the server's own, a folder per agent
+/// by its name, and in it one per subscription, named by 16 random hex
+/// digits, each readable by you alone. Its login writes its file there,
+/// with its locks and its sign-in page beside it (grok/c3), where no
+/// other's meet them; Codex's folder is the home its login runs in
+/// (S572), its other entries links to Main's, which [drop] removes and
+/// never follows.
 ///
 /// Until its subscription is kept, a sign-in's folder holds the record of
 /// the terminal it runs in ([record]): hc's address for it, and when hc

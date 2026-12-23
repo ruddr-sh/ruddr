@@ -58,16 +58,19 @@ final class FakeAccounts {
 
   /// Codex's account holds [rateLimits] and [resetsLeft] resets, for a
   /// reset to spend; a reset comes to [consume], else `reset` while it
-  /// holds one.
+  /// holds one; its login is signed in as [account], as `account/read`
+  /// answers it (S572), none when not given.
   Future<void> codexHolds({
     required Map<String, Object?> rateLimits,
     required int resetsLeft,
     String? consume,
+    Map<String, Object?>? account,
   }) => File(_codex).writeAsString(
     jsonEncode({
       'rateLimits': rateLimits,
       'resetsLeft': resetsLeft,
       'consume': ?consume,
+      'account': ?account,
     }),
   );
 
@@ -78,6 +81,10 @@ final class FakeAccounts {
 
   /// The methods Codex's stand-in was sent, in order, over all its runs.
   List<String> codexCalls() => _lines('$_codex.calls');
+
+  /// The homes Codex's stand-in's last run was given, `CODEX_HOME` and
+  /// `CODEX_SQLITE_HOME`, each empty for none.
+  List<String> codexHomes() => _lines('$_codex.homes');
 
   /// The pid of Codex's stand-in's last run.
   Future<int> codexPid() async =>

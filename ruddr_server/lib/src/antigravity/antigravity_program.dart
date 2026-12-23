@@ -99,6 +99,8 @@ final class AntigravityProgram extends AgentProgram {
       :leftOut,
       :settings,
       :rulesFolder,
+      acrossLogins: _,
+      loginFlags: _,
     ) = asked;
     final statusLine = [
       shellWord('$hooksDirectory/$statusLineScript'),

@@ -89,6 +89,57 @@ final class LoginShell {
     ].join('; '),
   ];
 
+  /// What runs a program on a subscription that is a login of its own
+  /// through it (S572; AgentProgram.loginEnvironment): each variable of
+  /// [kept], which its environment names, is set again once the profile
+  /// has run, from its copy there ([keptEnvironment]), since a profile may
+  /// set it itself, as one that exports `CODEX_HOME="$HOME/.codex"` does,
+  /// and the program would run on its stored login in that subscription's
+  /// place; then the program, with [reached] as [reaching] has them. A
+  /// copy gone or empty ends it before the program starts, with 78, as
+  /// [credential]'s file does. Each copy is unset once it's taken.
+  ///
+  /// Throws [ArgumentError] for a name no shell takes as a variable's.
+  List<String> keeping(
+    Iterable<String> kept, {
+    Map<String, String> reached = const {},
+  }) => [
+    path,
+    _flags,
+    [
+      for (final name in kept) ...[
+        if (!_variableName.hasMatch(name))
+          throw ArgumentError.value(name, 'kept', 'no variable\'s name'),
+        if (fish) ...[
+          'test -n "\$$keptPrefix$name"; or exit 78',
+          'set -gx $name \$$keptPrefix$name',
+          'set -e $keptPrefix$name',
+        ] else ...[
+          '[ -n "\$$keptPrefix$name" ] || exit 78',
+          'export $name="\$$keptPrefix$name"',
+          'unset $keptPrefix$name',
+        ],
+      ],
+      ..._reach(reached),
+      _exec,
+    ].join('; '),
+  ];
+
+  /// What a run through [keeping] is given in its environment for
+  /// [variables]: each by its own name, and its copy, by its name after
+  /// [keptPrefix], which [keeping] sets it again from.
+  static Map<String, String> keptEnvironment(Map<String, String> variables) => {
+    ...variables,
+    for (final MapEntry(:key, :value) in variables.entries)
+      '$keptPrefix$key': value,
+  };
+
+  /// What a kept variable's copy is named by, before its own name.
+  static const keptPrefix = 'RUDDR_KEEP_';
+
+  /// A variable's name, as every shell here takes one.
+  static final _variableName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
   /// Interactive and login.
   static const _flags = '-lic';
 

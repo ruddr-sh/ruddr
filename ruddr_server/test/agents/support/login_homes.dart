@@ -42,12 +42,14 @@ final class LoginHome {
 
   /// Makes one for the login shell at [shell], whose [bin] holds the
   /// programs [onPath] beside claude, whose profile defines [aliases], each
-  /// name for what it runs, and whose agent prints the variables
+  /// name for what it runs, and exports [exports], each variable as its
+  /// value, after the rest, and whose agent prints the variables
   /// [variables] beside Ruddr's.
   static Future<LoginHome> create(
     String shell, {
     required List<String> onPath,
     Map<String, String> aliases = const {},
+    Map<String, String> exports = const {},
     List<String> variables = const [],
   }) async {
     final root = (await Directory.systemTemp.createTemp(
@@ -70,6 +72,10 @@ final class LoginHome {
     final aliasLines = [
       for (final MapEntry(key: alias, value: runs) in aliases.entries)
         name == 'fish' ? "alias $alias '$runs'\n" : "alias $alias='$runs'\n",
+      for (final MapEntry(key: variable, value: value) in exports.entries)
+        name == 'fish'
+            ? "set -gx $variable '$value'\n"
+            : "export $variable='$value'\n",
     ].join();
     await File(profile).writeAsString(switch (name) {
       'fish' =>

@@ -1287,11 +1287,13 @@ final class AgentService {
 
   /// Tells each live chat of an agent that takes a subscription that room
   /// changed (S219): what Ruddr held for room, a compaction or a pick,
-  /// looks again.
+  /// looks again; none of an agent whose chats don't go through its room
+  /// yet, as Codex's with Main alone (SubscriptionRooms.of; S572).
   void roomChanged() {
     for (final chat in _chats.values) {
       final chatId = chat.id!;
       if (!LaunchRecipe.takesCredential(chat.agentKind) ||
+          (rooms != null && _roomOf(chat.agentKind) == null) ||
           _moves.recordOf(chatId)?.liveTerminal == null) {
         continue;
       }
@@ -5284,17 +5286,19 @@ final class AgentService {
   /// now, readable by you alone, for the launch's shell to read into its
   /// process and remove (LoginShell.credential), the file the chat's
   /// launch before it left, should its shell not have run, going first;
-  /// for a login file, as Grok's, that file itself, which its process
-  /// reads and refreshes in place. One removed since launches on the one
-  /// added again under its name (Subscriptions.standingFor; S391). Null on
-  /// Main, for an agent that takes none, and for a chat whose subscription
-  /// was removed since with none added again under its name, which
-  /// launches on Main.
+  /// for a login file, as Grok's and Codex's, that file itself, which its
+  /// process reads and refreshes in place, readied for it with the flags
+  /// that gives its launch (AgentProgram.readyLogin; S572), as Codex's
+  /// home's links and its hooks' state. One removed since launches on the
+  /// one added again under its name (Subscriptions.standingFor; S391).
+  /// Null on Main, for an agent that takes none, and for a chat whose
+  /// subscription was removed since with none added again under its name,
+  /// which launches on Main.
   ///
   /// Throws [AgentException] `unavailable` with no [credentials] folder, or
   /// one the file can't be written in: a chat on a subscription never runs
   /// on Main in its place.
-  Future<({int subscription, String file})?> _credentialOf(Chat chat) async {
+  Future<_Credential?> _credentialOf(Chat chat) async {
     final kept = chat.subscriptionId;
     if (kept == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
       return null;
@@ -5307,7 +5311,14 @@ final class AgentService {
     final id = row.id!;
     if (row.loginFile case final login?) {
       await _dropCredential(chat.id!);
-      return (subscription: id, file: login);
+      final flags =
+          await programOf(chat.agentKind)?.readyLogin(
+            login,
+            home: homes[chat.agentKind],
+            log: _log,
+          ) ??
+          const <String>[];
+      return (subscription: id, file: login, flags: flags);
     }
     final files = _tokenFiles;
     if (files == null) {
@@ -5331,7 +5342,7 @@ final class AgentService {
       );
     }
     _credentialFiles[chat.id!] = file;
-    return (subscription: id, file: file);
+    return (subscription: id, file: file, flags: const <String>[]);
   }
 
   /// Removes the token's file [chatId]'s latest launch wrote, as hc ran
@@ -5436,7 +5447,7 @@ final class AgentService {
     final kept = _chats[chatId]!;
     await _trust(cwd);
     final String? rulesFolder;
-    final ({int subscription, String file})? credential;
+    final _Credential? credential;
     try {
       // Its role and the skills in its own folder, for an agent that reads
       // them there (S337), written first, so one that fails leaves no
@@ -5462,7 +5473,10 @@ final class AgentService {
       kind: request.kind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
-      credential: credential,
+      credential: credential?.given,
+      mainHome: homes[request.kind],
+      loginFlags: credential?.flags ?? const [],
+      acrossLogins: subscriptions?.hadBesidesMain(request.kind) ?? false,
       paths: launchPaths,
       model: kept.model,
       effort: kept.effort,
@@ -6181,7 +6195,10 @@ final class AgentService {
       kind: chat.agentKind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
-      credential: credential,
+      credential: credential?.given,
+      mainHome: homes[chat.agentKind],
+      loginFlags: credential?.flags ?? const [],
+      acrossLogins: subscriptions?.hadBesidesMain(chat.agentKind) ?? false,
       paths: launchPaths,
       model: kept.launchKept ? kept.model : _given(request.model),
       effort: kept.launchKept ? kept.effort : _given(request.effort),
@@ -9399,8 +9416,8 @@ final class AgentService {
 
   /// The name of the subscription chat [chatId]'s process runs on, as its
   /// row shows it (S221; ChatListRow.subscription), whatever its agent
-  /// (S383): Claude's or Grok's; null for an agent that takes none
-  /// ([takesSubscriptions]), as Codex.
+  /// (S383, S572): Claude's, Codex's or Grok's; null for an agent that
+  /// takes none ([takesSubscriptions]), as Antigravity.
   String? subscriptionNameOf(int chatId) {
     final chat = _chats[chatId];
     if (chat == null || !takesSubscriptions(chat.agentKind)) return null;
@@ -10639,7 +10656,7 @@ final class AgentService {
     // token's file behind; then the subscription it ran on (S203): a
     // resume as it ran (§8.6).
     final String? rulesFolder;
-    final ({int subscription, String file})? credential;
+    final _Credential? credential;
     try {
       rulesFolder = await _writeRules(
         chatId,
@@ -10660,7 +10677,10 @@ final class AgentService {
       kind: chat.agentKind,
       chatId: chatId,
       hooksDirectory: hooksDirectory,
-      credential: credential,
+      credential: credential?.given,
+      mainHome: homes[chat.agentKind],
+      loginFlags: credential?.flags ?? const [],
+      acrossLogins: subscriptions?.hadBesidesMain(chat.agentKind) ?? false,
       paths: launchPaths,
       model: pick?.model ?? chat.model,
       effort: pick?.effort ?? chat.effort,
@@ -13674,6 +13694,18 @@ final class _GoingIn {
 /// What a launch leaves out (S121, S386), and the settings it passes
 /// merged with it (AgentProgram.leftOutSettingsIn).
 typedef _Leaving = ({LeftOut leftOut, Map<String, Object?>? settings});
+
+/// The credential a launch on a subscription other than Main takes
+/// (AgentService._credentialOf): its subscription's id, its token's file
+/// or its login file, and the flags its login gave as it was readied
+/// (AgentProgram.readyLogin; S572).
+typedef _Credential = ({int subscription, String file, List<String> flags});
+
+extension on _Credential {
+  /// What the launch's recipe is given of it (LaunchRecipe.forAgent).
+  ({int subscription, String file}) get given =>
+      (subscription: subscription, file: file);
+}
 
 typedef _Member = ({
   int coordinatorChatId,

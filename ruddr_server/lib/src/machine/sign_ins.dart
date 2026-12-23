@@ -10,18 +10,21 @@ import '../agents/live_terminal.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import 'login_folders.dart';
+import 'login_shell.dart';
 import 'provider_accounts.dart' show LoginStatus;
 import 'subscriptions.dart';
 
 /// A new subscription signed in from Ruddr (S351; subscriptions.md, One
 /// machine for every agent, and Grok's subscriptions), for an agent whose
 /// subscriptions are login files Ruddr can sign in
-/// (AgentProgram.signInFlags), as Grok's: its program's login runs in a
-/// terminal of hc's that the app shows you, its credential variable naming
-/// the login file in a new folder of [folders], and the subscription is
-/// kept with that file once its program reads the file logged in
-/// ([status]), as `grok whoami` does, named by the account it names, its
-/// email (S411; grok-subs/p2 A: nothing is asked).
+/// (AgentProgram.signInFlags), as Grok's and Codex's: its program's login
+/// runs in a terminal of hc's that the app shows you, on the login file in
+/// a new folder of [folders] (AgentProgram.loginEnvironment), as
+/// `GROK_AUTH_PATH` names Grok's and `CODEX_HOME` the home that holds
+/// Codex's, and the subscription is kept with that file once its program
+/// reads the file logged in ([status]), as `grok whoami` and Codex's
+/// `account/read` do, named by the account it names, its email (S411,
+/// S572; grok-subs/p2 A: nothing is asked).
 ///
 /// - **One at a time** for each agent: another's start while one is open
 ///   is refused.
@@ -55,6 +58,7 @@ final class SignIns {
     required this.status,
     required this.sizes,
     this.paths = const LaunchPaths(),
+    this.homes = const {},
     Duration? stopWait,
     void Function(String message)? log,
   }) : stopWait = stopWait ?? const Duration(seconds: 5),
@@ -82,8 +86,15 @@ final class SignIns {
   final TerminalSizes sizes;
 
   /// What each sign-in's launch goes through: the login shell, so its
-  /// program is found where your profile puts it.
+  /// program is found where your profile puts it, and which sets its new
+  /// login's variables again once your profile ran (LoginShell.keeping),
+  /// so a profile that exports `CODEX_HOME` signs in no other login.
   final LaunchPaths paths;
+
+  /// Each agent's Main's home, as the server found it (ThisMachine.homes),
+  /// which a new subscription shares (AgentProgram.loginEnvironment,
+  /// AgentProgram.readyLogin).
+  final Map<AgentKind, String> homes;
 
   /// How long a stopped sign-in's program is given to end before its
   /// terminal is removed.
@@ -278,12 +289,19 @@ final class SignIns {
         );
       }
       final file = program.loginFileIn(folder)!;
+      final home = homes[kind];
+      await program.readyLogin(file, home: home, log: _log);
+      final login = program.loginEnvironment(file, home: home);
       final HcTerminal terminal;
       try {
         terminal = await gateway.run(
-          argv: [...paths.shell.exec, program.command, ...flags],
+          argv: [
+            ...paths.shell.keeping(login.keys),
+            program.command,
+            ...flags,
+          ],
           cwd: folder,
-          env: {variable: file},
+          env: LoginShell.keptEnvironment(login),
           labels: {
             ...ServerHc.filter,
             LaunchRecipe.signInLabel: folder.split('/').last,

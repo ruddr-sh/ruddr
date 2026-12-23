@@ -75,10 +75,16 @@ final class LaunchRecipe {
   /// is never in its command line, nor in hc's records, which keep a
   /// terminal's whole environment as `terminal.run` gives it; or, for an
   /// agent whose subscriptions are login files (S319;
-  /// AgentProgram.credentialIsFile), that file's path in its variable
-  /// (AgentProgram.credentialVariable), a path and no secret, its process
-  /// reading and refreshing the file in place. With none, it runs on Main,
-  /// the stored login, as before.
+  /// AgentProgram.credentialIsFile), that file in its variables
+  /// (AgentProgram.loginEnvironment), paths and no secret, its process
+  /// reading and refreshing the file in place: Grok's in its own variable,
+  /// Codex's home that holds it, its databases those of [mainHome], its
+  /// agent's Main's home (S572). Its launch's login shell sets them again
+  /// once your profile ran (LoginShell.keeping), and it takes the
+  /// [loginFlags] its login gave as it was readied
+  /// (AgentProgram.readyLogin). With none, it runs on Main, the stored
+  /// login, as before. [acrossLogins] says its session may have been made
+  /// on another of its agent's subscriptions (LaunchAsked.acrossLogins).
   ///
   /// Throws [ArgumentError] for an unknown kind, or a [credential] for a
   /// kind that takes none ([takesCredential]).
@@ -105,6 +111,9 @@ final class LaunchRecipe {
     Map<String, Object?>? settings,
     String? rulesFolder,
     ({int subscription, String file})? credential,
+    String? mainHome,
+    List<String> loginFlags = const [],
+    bool acrossLogins = false,
     String? cliVersion,
     LaunchPaths paths = const LaunchPaths(),
   }) {
@@ -130,13 +139,15 @@ final class LaunchRecipe {
       leftOut: leftOut,
       settings: settings,
       rulesFolder: rulesFolder,
+      acrossLogins: acrossLogins,
+      loginFlags: credential == null ? const [] : loginFlags,
     ));
-    // A login file is named where the program reads it; a token goes in
-    // through the shell, which reads and removes its file.
+    // A login file is named where the program reads it, set again after
+    // the profile; a token goes in through the shell, which reads and
+    // removes its file.
     final login = switch (credential) {
-      (:final file, subscription: _) when agent.credentialIsFile => {
-        agent.credentialVariable!: file,
-      },
+      (:final file, subscription: _) when agent.credentialIsFile =>
+        agent.loginEnvironment(file, home: mainHome),
       _ => const <String, String>{},
     };
     return LaunchRecipe(
@@ -149,6 +160,10 @@ final class LaunchRecipe {
           file,
           ...program,
         ],
+        _ when login.isNotEmpty => [
+          ...paths.shell.keeping(login.keys, reached: paths.reached),
+          ...program,
+        ],
         _ => [...paths.shell.reaching(paths.reached), ...program],
       },
       env: {
@@ -157,7 +172,7 @@ final class LaunchRecipe {
         'RUDDR_TOKEN': ?token,
         ...paths.env,
         ...agent.launchEnv(leftOut),
-        ...login,
+        ...LoginShell.keptEnvironment(login),
       },
       labels: {
         'app': 'ruddr',
@@ -173,12 +188,12 @@ final class LaunchRecipe {
   }
 
   /// Whether [kind]'s launches take a credential of the subscriptions
-  /// Ruddr keeps (S203, S319; other-agents.md, part 11): those of each
-  /// agent whose program names its [AgentProgram.credentialVariable],
-  /// Claude's tokens and Grok's login files. Any other agent launches on
-  /// its own login: Codex has none for a personal plan,
-  /// `CODEX_ACCESS_TOKEN` being Agent Identity's and its ChatGPT login one
-  /// account in `auth.json`.
+  /// Ruddr keeps (S203, S319, S572; other-agents.md, part 11): those of
+  /// each agent whose program names its [AgentProgram.credentialVariable],
+  /// Claude's tokens, Grok's login files and Codex's homes, each holding
+  /// its login file, as `CODEX_ACCESS_TOKEN` is Agent Identity's and a
+  /// ChatGPT login is one account in its home's `auth.json` (L491). Any
+  /// other agent launches on its own login.
   static bool takesCredential(AgentKind kind) =>
       programOf(kind)?.credentialVariable != null;
 
@@ -322,8 +337,13 @@ final class LaunchRecipe {
   /// 40 a change you ask an agent to review in the CLI's skill (S514), its
   /// review opened first and each point a note on its lines, which changes
   /// neither kind's latest, as 36's: a running Claude loads the skill's new
-  /// text as it idles, and Codex's taught copy follows its hash.
-  static const version = 40;
+  /// text as it idles, and Codex's taught copy follows its hash; 41
+  /// Codex's subscriptions (S572): a launch on one runs in its own home,
+  /// its hooks' state as Main's, and every Codex launch keeps
+  /// `cli_resume_account_check` off once Codex has had a login besides
+  /// Main, which changes neither kind's latest: only a launch on another
+  /// login, a resume or a switch, needs them, and each is a launch anew.
+  static const version = 41;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 38, the

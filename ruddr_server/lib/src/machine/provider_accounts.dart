@@ -6,6 +6,7 @@ import '../agents/agent_programs.dart';
 import '../agents/credential_files.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
+import 'login_shell.dart';
 import 'usage_reading.dart';
 
 /// What Reset now came to on an agent's account, as Codex's
@@ -62,6 +63,11 @@ final class AccountException implements Exception {
 
 /// What an account's read says to its program, and the windows it read.
 typedef AccountRead = Future<UsageReading?> Function(AccountTalk talk);
+
+/// What a read of the account a login is signed in as says to its
+/// program, and the status it read: whether it's in, and as which account
+/// (S572; AccountPart.signedInAs).
+typedef AccountName = Future<LoginStatus> Function(AccountTalk talk);
 
 /// Has an account use one of its resets, when it holds one, and reads it
 /// again, its times taken from `now`, logging to `log` what fails after
@@ -123,6 +129,14 @@ abstract base class AccountPart {
   /// Throws [AccountException] when its answer tells neither.
   Future<LoginStatus> loginStatus(AccountTalk talk) =>
       throw const AccountException('its login is told by its turns alone');
+
+  /// The account its login is signed in as, by its email, as its account's
+  /// read answers it ([flags]), for an agent whose [loginStatus] names
+  /// none, as Codex's `login status` (S572; subscriptions.md, *Codex's
+  /// subscriptions*: a login is named by its account): its app server's
+  /// `account/read`. Null for one whose status names it, as Grok's
+  /// `whoami`, or that names none.
+  AccountName? get signedInAs => null;
 
   /// Whether [window], all used, holds the whole subscription it was read
   /// of out until its reset (S319; subscriptions.md, The switch, at the
@@ -199,6 +213,8 @@ final class ProviderAccounts implements AccountReads {
     this.logouts = const {},
     this.tokenLogins = const {},
     this.credentials,
+    this.homes = const {},
+    this.shell,
     List<String>? claude,
     List<String>? claudeCheck,
     List<String>? codex,
@@ -244,6 +260,19 @@ final class ProviderAccounts implements AccountReads {
   /// Where a token's file is written for [tokenLogins]' reads; none reads
   /// no token.
   final CredentialFiles? credentials;
+
+  /// Each agent's Main's home, as the server found it (ThisMachine.homes),
+  /// which a run on one of its login files shares
+  /// (AgentProgram.loginEnvironment).
+  final Map<AgentKind, String> homes;
+
+  /// The login shell the command lines given go through, each starting
+  /// with its `exec` form, as the server's do: a run on a login file sets
+  /// that login's variables again once the profile ran
+  /// (LoginShell.keeping), since a profile may set them itself, as one
+  /// that exports `CODEX_HOME` does. None sets them in the run's
+  /// environment alone, as a command line of a test's stand-in.
+  final LoginShell? shell;
 
   /// How long a read may take before it fails.
   final Duration wait;
@@ -297,12 +326,7 @@ final class ProviderAccounts implements AccountReads {
         !program.credentialIsFile) {
       return null;
     }
-    return _talk(
-      command,
-      program.name,
-      environment: {variable: file},
-      part.readOf(_now),
-    );
+    return _onLogin(command, program, file, part.readOf(_now));
   }
 
   /// Checks [token], one of [vendor]'s subscriptions' (S203;
@@ -402,12 +426,30 @@ final class ProviderAccounts implements AccountReads {
     if (file == null) return _talk(command, program.name, part.loginStatus);
     final variable = program.credentialVariable;
     if (variable == null || !program.credentialIsFile) return null;
-    return _talk(
-      command,
-      program.name,
-      environment: {variable: file},
-      part.loginStatus,
-    );
+    return _onLogin(command, program, file, part.loginStatus);
+  }
+
+  /// The account [vendor]'s login is signed in as now, and whether it's
+  /// in (S572; subscriptions.md, *Codex's subscriptions*), its login
+  /// file's [file] where given, else Main's: as its part's account read
+  /// names it (AccountPart.signedInAs), through its account's read, as
+  /// Codex's app server's `account/read`; else as its login's status does
+  /// ([loginStatus]), as Grok's `whoami`. Null as [loginStatus] is.
+  ///
+  /// Throws [AccountException] when the read fails.
+  Future<LoginStatus?> signedInAs(AgentKind vendor, {String? file}) async {
+    final program = programOf(vendor);
+    final named = program?.account?.signedInAs;
+    if (program == null || named == null) {
+      return loginStatus(vendor, file: file);
+    }
+    final command = reads[vendor];
+    if (command == null) return null;
+    if (file == null) return _talk(command, program.name, named);
+    if (program.credentialVariable == null || !program.credentialIsFile) {
+      return null;
+    }
+    return _onLogin(command, program, file, named);
   }
 
   /// Signs [vendor]'s subscription whose login file is [file] out (S411;
@@ -429,9 +471,7 @@ final class ProviderAccounts implements AccountReads {
         !program.credentialIsFile) {
       return;
     }
-    await _talk(command, program.name, environment: {variable: file}, (
-      talk,
-    ) async {
+    await _onLogin(command, program, file, (talk) async {
       final (:code, :error) = await talk.ended();
       if (code != 0) {
         throw AccountException(
@@ -439,6 +479,46 @@ final class ProviderAccounts implements AccountReads {
         );
       }
     });
+  }
+
+  /// [_talk] on [program]'s subscription whose login file is [file], once
+  /// it's ready (AgentProgram.readyLogin): [command] given that login's
+  /// variables in its own environment (AgentProgram.loginEnvironment), set
+  /// again after the profile when it goes through [shell].
+  ///
+  /// Throws [AccountException] for a [command] that doesn't start with
+  /// [shell]'s `exec` form: it never runs where the profile could set its
+  /// login's variables, and run on Main in that subscription's place.
+  Future<T> _onLogin<T>(
+    List<String> command,
+    AgentProgram program,
+    String file,
+    Future<T> Function(AccountTalk talk) body,
+  ) async {
+    final home = homes[program.kind];
+    final login = program.loginEnvironment(file, home: home);
+    final through = shell;
+    if (through == null) {
+      await program.readyLogin(file, home: home, log: _log);
+      return _talk(command, program.name, environment: login, body);
+    }
+    final exec = through.exec;
+    if (command.length < exec.length ||
+        [for (var i = 0; i < exec.length; i++) command[i] != exec[i]].any(
+          (differs) => differs,
+        )) {
+      throw AccountException(
+        '${program.name}\'s read of a login doesn\'t go through the login '
+        'shell',
+      );
+    }
+    await program.readyLogin(file, home: home, log: _log);
+    return _talk(
+      [...through.keeping(login.keys), ...command.skip(exec.length)],
+      program.name,
+      environment: LoginShell.keptEnvironment(login),
+      body,
+    );
   }
 
   /// Reset now: has [vendor] use one of its account's resets, when it

@@ -24,7 +24,7 @@ unsupported:
   switch: "Codex's /model asks nothing before it switches"
   connection: "Codex waits out a lost connection in its turn, which never stops (transcripts/connection_wait.jsonl)"
   limit_question: "Codex asks nothing at a limit: Ruddr tries again at the reset"
-  subscriptions: "Codex takes no credential per process for a personal plan: CODEX_ACCESS_TOKEN is Agent Identity's, and a ChatGPT login is one account in auth.json"
+  subscriptions: "Codex's subscriptions are S572's: a home of its own per ChatGPT login, never a token"
 # The checks its kit holds no recording for, with the reason.
 unrecorded:
   usage_limit: "a live run can't hit a usage limit on demand"

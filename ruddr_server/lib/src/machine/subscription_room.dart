@@ -218,7 +218,9 @@ abstract interface class SubscriptionRoom {
 /// agent whose program takes a subscription (AgentProgram.credentialVariable),
 /// read by one rule, its agent's windows its own.
 abstract interface class SubscriptionRooms {
-  /// [kind]'s subscriptions' room; null for an agent that takes none.
+  /// [kind]'s subscriptions' room; null for an agent that takes none, and
+  /// for one whose chats don't go through it yet, as Codex's with Main
+  /// alone (S572's answer A; S640 makes the two paths one).
   SubscriptionRoom? of(AgentKind kind);
 
   /// Whether [vendor]'s [window], for an agent that takes no subscription,

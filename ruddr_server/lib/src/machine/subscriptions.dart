@@ -16,8 +16,8 @@ import 'usage_reading.dart';
 /// one added with its name and its credential, each row its agent's: one
 /// of Claude's ([tokenAgent]) with the token `claude setup-token`
 /// gave as it signed in as that account ([add]), and its plan, unset until
-/// given (S222); one of Grok's with the login file its own login wrote
-/// ([addLogin]). Every agent reads its one home whichever it runs on, as
+/// given (S222); one of Grok's or Codex's with the login file its own
+/// login wrote ([addLogin]; S319, S572). Every agent reads its one home whichever it runs on, as
 /// Claude's `~/.claude`: a subscription is a credential per process, and
 /// nothing else.
 ///
@@ -158,6 +158,13 @@ final class Subscriptions {
   /// Main's null, and an id never kept.
   String? nameOf(int? id) =>
       id == null ? null : _rows[id]?.name ?? _removed[id]?.name;
+
+  /// Whether [kind] has, or has had, a subscription besides Main (S572),
+  /// one removed included: a session of its chats may have been made on
+  /// another account than the one it goes on with.
+  bool hadBesidesMain(AgentKind kind) =>
+      _rows.values.any((row) => row.agentKind == kind) ||
+      _removed.values.any((removed) => removed.kind == kind);
 
   /// [kind]'s subscription that stands for [id] now (S391): [id]'s own
   /// while it's kept; for one removed, the one of [kind]'s added again
@@ -313,7 +320,8 @@ final class Subscriptions {
   /// Adds [kind]'s subscription [name], whose credential is the login file
   /// at [loginFile] its own login wrote (S319), on [plan], where its agent
   /// names one: for an agent whose subscriptions are login files
-  /// (AgentProgram.credentialIsFile), as Grok's. Its file is its from here,
+  /// (AgentProgram.credentialIsFile), as Grok's and Codex's. Its file is
+  /// its from here,
   /// and goes with it ([remove]).
   ///
   /// Throws [AgentException] `invalid` for an agent whose subscriptions
