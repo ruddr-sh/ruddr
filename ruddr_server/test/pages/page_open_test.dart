@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 
@@ -616,6 +617,79 @@ void main() {
               (refusal as AgentException?)?.message,
               '$other/page.html is outside your repository: a page is a file '
               'in it',
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator in the git repository "app" with plan.html, titled "Café" and written in Latin-1, which isn\'t UTF-8,',
+      () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+        late String plan;
+
+        /// The coordinator's page as the app's list has it.
+        Future<Page> listed() async =>
+            (await untilDone(
+              world.pages.watch().first,
+              'the app\'s list of pages',
+            )).pages!.singleWhere(
+              (page) => page.chatId == coordinator.chatId,
+            );
+
+        setUp(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          plan = '$repository/plan.html';
+          await File(plan).writeAsBytes(
+            latin1.encode('<title>Café</title><p>The plan</p>'),
+          );
+        });
+
+        test(
+          'when its coordinator opens it as plan, '
+          'then the app lists it at v1, without its title.',
+          () async {
+            await world.pages.open(
+              coordinator.token,
+              file: plan,
+              topic: 'plan',
+            );
+            final page = await listed();
+
+            expect(
+              (page.topic, page.latestVersion, page.title),
+              (
+                'plan',
+                1,
+                null,
+              ),
+            );
+          },
+        );
+
+        test(
+          'when its coordinator opens it as plan, and publishes it, '
+          'then the app lists it at v2, without its title.',
+          () async {
+            await world.pages.open(
+              coordinator.token,
+              file: plan,
+              topic: 'plan',
+            );
+            await world.pages.publish(coordinator.token, topic: 'plan');
+            final page = await listed();
+
+            expect(
+              (page.topic, page.latestVersion, page.title),
+              (
+                'plan',
+                2,
+                null,
+              ),
             );
           },
         );

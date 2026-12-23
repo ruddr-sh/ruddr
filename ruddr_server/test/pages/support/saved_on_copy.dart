@@ -44,6 +44,9 @@ final class _SavedOnCopy implements File {
   Future<bool> exists() => _file.exists();
 
   @override
+  Future<String> resolveSymbolicLinks() => _file.resolveSymbolicLinks();
+
+  @override
   Future<Uint8List> readAsBytes() => _file.readAsBytes();
 
   @override

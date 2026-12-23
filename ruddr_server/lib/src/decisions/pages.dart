@@ -62,8 +62,16 @@ final class PageService {
   /// folder's path (S527; chat-open/p2 A): as the start reads it, and as
   /// each version its row moves to is, which takes the place of the one
   /// before. An older one is read from its file.
+  ///
+  /// A page's versions are made one at a time, their files copied before
+  /// the decisions' line is taken ([DecisionService._making]; S600).
   final _versions =
       <String, ({int number, List<String> files, List<String> missing})>{};
+
+  /// Each page's latest version's `<title>`, by its folder (S600): read
+  /// once from the page the app opens of it, which a version never changes,
+  /// so no note on a page reads its files again ([_titleHeld]).
+  final _titles = <String, ({int number, String? title})>{};
 
   final _changes = StreamController<PageEvent>.broadcast(sync: true);
 
@@ -251,24 +259,48 @@ final class PageService {
     if (gitDir != null && path.startsWith('${RuddrFolder.name}/')) {
       await RuddrFolder.keepOutOfStatus(gitDir);
     }
-    final opened = await _openOrTake(
-      caller,
-      topic,
-      fresh: () => _openNew(caller, root: root, path: path, topic: topic),
-      check: (held) {
-        if (held.kind == PageKind.review) {
-          throw DecisionService._invalid(
-            '$topic\'s page is a review: one topic has one page',
-          );
-        }
-        if (held.file != path) {
-          throw DecisionService._invalid(
-            '$topic\'s page is ${held.file}: one topic has one page',
-          );
-        }
-      },
-      line: (held) => '$topic · page · v${held.latestVersion}',
-    );
+    await _decisions._read.future;
+    final folder = 'pages/${caller.place}/$topic';
+    final opened = await _decisions._making.run(folder, () async {
+      // A new page's v1 is copied before its row is written (S600).
+      final version = _pageOf(caller.place, topic) != null
+          ? null
+          : await _snapshot(
+              root: root,
+              path: path,
+              folder: folder,
+              number: await _nextVersion(folder, 0),
+            );
+      return _named(
+        folder,
+        version,
+        (named) => _openOrTake(
+          caller,
+          topic,
+          fresh: () => _openNew(
+            caller,
+            path: path,
+            topic: topic,
+            folder: folder,
+            version: version!,
+            named: named,
+          ),
+          check: (held) {
+            if (held.kind == PageKind.review) {
+              throw DecisionService._invalid(
+                '$topic\'s page is a review: one topic has one page',
+              );
+            }
+            if (held.file != path) {
+              throw DecisionService._invalid(
+                '$topic\'s page is ${held.file}: one topic has one page',
+              );
+            }
+          },
+          line: (held) => '$topic · page · v${held.latestVersion}',
+        ),
+      );
+    });
     final held = _pageOf(caller.place, topic);
     return held == null ? opened : '$opened${await _kitNoteOf(held)}';
   }
@@ -588,23 +620,18 @@ final class PageService {
     }
   }
 
-  /// Opens a new page of [path], from [root], under [topic] on [caller]'s
-  /// chat: its folder and v1, then its row, and its card.
+  /// Opens a new page of [path], under [topic] on [caller]'s chat, its
+  /// [folder] holding its v1, [version], already ([_snapshot]): its row,
+  /// [named] as it's written, and its card.
   Future<String> _openNew(
     _Caller caller, {
-    required String root,
     required String path,
     required String topic,
+    required String folder,
+    required PageVersion version,
+    required void Function() named,
   }) async {
     final now = _decisions._now().toUtc();
-    final folder = 'pages/${caller.place}/$topic';
-    final version = await _snapshot(
-      root: root,
-      path: path,
-      folder: folder,
-      number: await _nextVersion(folder, 0),
-    );
-    _picture(folder, version.version, path);
     final inserted = await _decisions.withSession(
       (session) => Page.db.insertRow(
         session,
@@ -622,6 +649,8 @@ final class PageService {
         ),
       ),
     );
+    named();
+    _picture(folder, version.version, path);
     _holdLatest(folder, version);
     _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
     final row = await _told(inserted);
@@ -805,121 +834,193 @@ final class PageService {
             pageOn: pageOn,
             fromNote: fromNote,
           );
-    return _decisions._write(() async {
-      final row = _heldBy(caller, topic);
-      if (row.kind == PageKind.review) {
-        throw DecisionService._invalid(
-          '$topic is a review: it has no versions to publish; answer its '
-          'notes with `ruddr note reply`',
-        );
-      }
-      final thread = await _threadOf(row);
-      final answered = <String>[];
-      for (final answer in answers) {
-        final note = _noteOf(thread, _bareId(topic, answer));
-        if (note == null) {
-          throw DecisionService._invalid('$topic has no note $answer');
-        }
-        if (!answered.contains(note)) answered.add(note);
-      }
-      if (!await File('$root/${row.file}').exists()) {
+    await _decisions._read.future;
+    final folder = _publishedBy(caller, topic).folder;
+    return _decisions._making.run(folder, () async {
+      final row = _publishedBy(caller, topic);
+      // Refused before anything is copied, as in the write.
+      _notesNamed(topic, await _threadOf(row), answers);
+      final file = File('$root/${row.file}');
+      if (!await file.exists()) {
         throw DecisionService._notFound('no file ${row.file} in your folder');
       }
-      final version = await _snapshot(
-        root: root,
-        path: row.file,
-        folder: row.folder,
-        number: await _nextVersion(row.folder, row.latestVersion),
-      );
-      final ({Decision draft, Map<String, Object?>? copied})? pinned;
-      try {
-        pinned = asked == null
-            ? null
-            : await _decisions._pinned(
-                caller,
-                asked,
-                version: version.version,
-              );
-      } on Object {
-        // A question its version can't hold publishes neither (S254): the
-        // version written for it goes, and the next one takes its number.
-        await Directory(
-          '$_directory/${row.folder}/v${version.version}',
-        ).delete(recursive: true);
-        rethrow;
-      }
-      // Its question is written before the version is published, and no
-      // one is told of it until the version's entry is: a version written
-      // whole but never published is none (_nextVersion), and a question
-      // written for a version that wasn't is taken back.
-      final opened = pinned == null
-          ? null
-          : await _decisions._written(
-              pinned.draft,
-              asked!.markdown,
-              asked.code,
-              copied: pinned.copied,
-              addresses: asked.addresses,
-            );
-      _picture(row.folder, version.version, row.file);
-      final since = _lastVersionAt(thread) ?? row.openedAt;
-      final questions = [
-        for (final question in _decisions._rows.values)
-          if (_isQuestionOf(question, row) &&
-              question.openedAt != null &&
-              question.openedAt!.isAfter(since))
-            question.code,
-        ?opened?.code,
-      ];
-      final PageEntry entry;
-      try {
-        entry = await _addToThread(row, {
-          'kind': 'version',
-          'version': version.version,
-          'answers': answered,
-          'questions': questions,
-          'missing': version.missing,
-          'upTo': row.watchedUpTo,
-        });
-      } on Object {
-        if (opened != null) await _decisions._unwritten(opened);
-        rethrow;
-      }
-      if (opened != null) await _decisions._announced(opened);
-      final published = await _update(
-        row.copyWith(latestVersion: version.version),
-        (t) => [t.latestVersion],
-      );
-      _holdLatest(row.folder, version);
-      // A new version is an event for you (S89, S211).
-      unawaited(
-        _decisions.agents?.forYou(published.chatId, ForYouKind.page, entry.at),
-      );
-      _tell(
-        published,
-        PageViewEvent(
-          kind: PageViewEventKind.version,
-          version: version.copyWith(pageId: published.id!),
+      // Its files, copied before the write, as a version no row names yet
+      // (S600), whole as a save of its file leaves it (S408).
+      final version = await fileSaves.run(
+        await file.resolveSymbolicLinks(),
+        () async => _snapshot(
+          root: root,
+          path: row.file,
+          folder: folder,
+          number: await _nextVersion(folder, row.latestVersion),
         ),
       );
-      final after = await _threadOf(published);
-      final resolved = [
-        for (final note in answered)
-          if (!_isOpen(after, note)) note,
-      ];
-      final open = [
-        for (final note in answered)
-          if (_isOpen(after, note)) note,
-      ];
-      return [
-            '$topic · v${version.version}',
-            if (resolved.isNotEmpty) 'resolved ${resolved.join(' ')}',
-            if (open.isNotEmpty)
-              'still open, with words you haven\'t had: ${open.join(' ')}',
-            if (questions.isNotEmpty) 'opened ${questions.join(' ')}',
-          ].join(' · ') +
-          _missingOf(version.missing);
+      return _named(folder, version, (named) async {
+        final states = asked == null
+            ? null
+            : await _statesFor(row, asked, version.version);
+        return _decisions._write(
+          () => _publish(
+            caller,
+            topic,
+            version,
+            answers: answers,
+            asked: asked,
+            states: states,
+            named: named,
+          ),
+        );
+      });
     });
+  }
+
+  /// The caller's page on [topic], to publish a version of ([publish]).
+  ///
+  /// Throws [AgentException]: as [_heldBy]; `invalid` for a review.
+  Page _publishedBy(_Caller caller, String topic) {
+    final row = _heldBy(caller, topic);
+    if (row.kind == PageKind.review) {
+      throw DecisionService._invalid(
+        '$topic is a review: it has no versions to publish; answer its '
+        'notes with `ruddr note reply`',
+      );
+    }
+    return row;
+  }
+
+  /// The notes of [thread], [topic]'s page's, that [answers] name, each
+  /// once.
+  ///
+  /// Throws [AgentException] `invalid` for one it doesn't have.
+  static List<String> _notesNamed(
+    String topic,
+    List<Map<String, Object?>> thread,
+    List<String> answers,
+  ) => {
+    for (final answer in answers)
+      _noteOf(thread, _bareId(topic, answer)) ??
+          (throw DecisionService._invalid('$topic has no note $answer')),
+  }.toList();
+
+  /// Runs [write], the write that names [version], written in [folder] as
+  /// one no row names yet ([_snapshot]; S600), its title read first
+  /// ([_titleHeld]), and calls what it's given once it's named. One that
+  /// ends without naming it leaves none: the next version takes its number.
+  /// Null for no [version], which leaves nothing.
+  Future<T> _named<T>(
+    String folder,
+    PageVersion? version,
+    Future<T> Function(void Function() named) write,
+  ) async {
+    if (version == null) return write(() {});
+    var isNamed = false;
+    try {
+      await _titleHeld(folder, version.version, version.file);
+      return await write(() => isNamed = true);
+    } finally {
+      if (!isNamed) {
+        _titles.remove(folder);
+        await Directory(
+          '$_directory/$folder/v${version.version}',
+        ).delete(recursive: true);
+      }
+    }
+  }
+
+  /// [publish]'s write, once [version]'s files are in its page's folder:
+  /// [named] as its entry in the page's thread names it. [states] are those
+  /// it declares, for [asked]'s pins ([_statesFor]).
+  Future<String> _publish(
+    _Caller caller,
+    String topic,
+    PageVersion version, {
+    required List<String> answers,
+    required _Asked? asked,
+    required List<String>? states,
+    required void Function() named,
+  }) async {
+    final row = _publishedBy(caller, topic);
+    final thread = await _threadOf(row);
+    final answered = _notesNamed(topic, thread, answers);
+    // A question its version can't hold publishes neither (S254).
+    final pinned = asked == null
+        ? null
+        : await _decisions._pinned(caller, asked, states: states);
+    // Its question is written before the version is published, and no
+    // one is told of it until the version's entry is: a version written
+    // whole but never published is none (_nextVersion), and a question
+    // written for a version that wasn't is taken back.
+    final opened = pinned == null
+        ? null
+        : await _decisions._written(
+            pinned.draft,
+            asked!.markdown,
+            asked.code,
+            copied: pinned.copied,
+            addresses: asked.addresses,
+          );
+    final since = _lastVersionAt(thread) ?? row.openedAt;
+    final questions = [
+      for (final question in _decisions._rows.values)
+        if (_isQuestionOf(question, row) &&
+            question.openedAt != null &&
+            question.openedAt!.isAfter(since))
+          question.code,
+      ?opened?.code,
+    ];
+    final PageEntry entry;
+    try {
+      entry = await _addToThread(row, {
+        'kind': 'version',
+        'version': version.version,
+        'answers': answered,
+        'questions': questions,
+        'missing': version.missing,
+        'upTo': row.watchedUpTo,
+      });
+    } on Object {
+      if (opened != null) await _decisions._unwritten(opened);
+      // One its entry names all the same keeps its files.
+      final kept = await _threadOf(row);
+      if (kept.any((entry) => entry['version'] == version.version)) named();
+      rethrow;
+    }
+    named();
+    _picture(row.folder, version.version, row.file);
+    if (opened != null) await _decisions._announced(opened);
+    final published = await _update(
+      row.copyWith(latestVersion: version.version),
+      (t) => [t.latestVersion],
+    );
+    _holdLatest(row.folder, version);
+    // A new version is an event for you (S89, S211).
+    unawaited(
+      _decisions.agents?.forYou(published.chatId, ForYouKind.page, entry.at),
+    );
+    _tell(
+      published,
+      PageViewEvent(
+        kind: PageViewEventKind.version,
+        version: version.copyWith(pageId: published.id!),
+      ),
+    );
+    final after = await _threadOf(published);
+    final resolved = [
+      for (final note in answered)
+        if (!_isOpen(after, note)) note,
+    ];
+    final open = [
+      for (final note in answered)
+        if (_isOpen(after, note)) note,
+    ];
+    return [
+          '$topic · v${version.version}',
+          if (resolved.isNotEmpty) 'resolved ${resolved.join(' ')}',
+          if (open.isNotEmpty)
+            'still open, with words you haven\'t had: ${open.join(' ')}',
+          if (questions.isNotEmpty) 'opened ${questions.join(' ')}',
+        ].join(' · ') +
+        _missingOf(version.missing);
   }
 
   /// Saves your [changes] to page [pageId]'s Markdown file, made on its
@@ -947,72 +1048,99 @@ final class PageService {
     int pageId, {
     required int version,
     required List<MarkdownChange> changes,
-  }) => _decisions._write(() async {
-    final row = _undropped(await _pageById(pageId));
-    if (row.kind == PageKind.review) {
-      throw DecisionService._invalid(
-        '${row.topic} is a review: it has no file of yours to save',
-      );
-    }
-    if (!isMarkdownFile(row.file)) {
-      throw DecisionService._invalid(
-        '${row.topic}\'s page is ${row.file}: a Markdown page saves your '
-        'changes',
-      );
-    }
-    if (version < 1 || version > row.latestVersion) {
-      throw DecisionService._notFound('${row.topic} has no v$version');
-    }
-    final kept = File('$_directory/${row.folder}/v$version/files/${row.file}');
-    final folder = _decisions.team.agents.chat(row.chatId)?.cwd;
-    if (folder == null || !await kept.exists()) {
-      throw DecisionService._notFound(
-        '${row.topic}\'s v$version has no ${row.file} to save',
-      );
-    }
-    final (:root, gitDir: _, words: _) = await _rootOf(folder);
-    final file = File('$root/${row.file}');
-    if (!await file.exists()) {
-      throw DecisionService._notFound(
-        'no file ${row.file} in its chat\'s folder',
-      );
-    }
-    final edited = await kept.readAsString();
-    // Read, written and kept as a version before another save of the same
-    // file, a page's or Files', reads it.
-    final written = await fileSaves.run(
-      await file.resolveSymbolicLinks(),
-      () async {
-        final ({
-          String text,
-          List<MarkdownChange> saved,
-          List<MarkdownChange> refused,
-        })
-        merged;
-        try {
-          merged = savedOn(
-            edited: edited,
-            now: await file.readAsString(),
-            changes: changes,
-          );
-        } on FormatException catch (error) {
-          throw DecisionService._invalid(error.message);
-        }
-        if (merged.saved.isEmpty) return (merged: merged, made: null);
-        await file.writeAsString(merged.text, flush: true);
-        final made = await _snapshot(
-          root: root,
-          path: row.file,
-          folder: row.folder,
-          number: await _nextVersion(row.folder, row.latestVersion),
+  }) async {
+    final folder = (await _pageById(pageId)).folder;
+    // Its page's versions one at a time, its file and its next version
+    // written before the decisions' line is taken (S600).
+    return _decisions._making.run(folder, () async {
+      final row = _undropped(await _pageById(pageId));
+      if (row.kind == PageKind.review) {
+        throw DecisionService._invalid(
+          '${row.topic} is a review: it has no file of yours to save',
         );
-        return (merged: merged, made: made);
-      },
-    );
-    final (merged: (text: _, :saved, :refused), :made) = written;
-    if (made == null) {
-      return MarkdownSaved(saved: const [], refused: refused);
-    }
+      }
+      if (!isMarkdownFile(row.file)) {
+        throw DecisionService._invalid(
+          '${row.topic}\'s page is ${row.file}: a Markdown page saves your '
+          'changes',
+        );
+      }
+      if (version < 1 || version > row.latestVersion) {
+        throw DecisionService._notFound('${row.topic} has no v$version');
+      }
+      final kept = File('$_directory/$folder/v$version/files/${row.file}');
+      final chatFolder = _decisions.team.agents.chat(row.chatId)?.cwd;
+      if (chatFolder == null || !await kept.exists()) {
+        throw DecisionService._notFound(
+          '${row.topic}\'s v$version has no ${row.file} to save',
+        );
+      }
+      final (:root, gitDir: _, words: _) = await _rootOf(chatFolder);
+      final file = File('$root/${row.file}');
+      if (!await file.exists()) {
+        throw DecisionService._notFound(
+          'no file ${row.file} in its chat\'s folder',
+        );
+      }
+      final edited = await kept.readAsString();
+      // Read, written and kept as a version before another save of the same
+      // file, a page's or Files', reads it.
+      final written = await fileSaves.run(
+        await file.resolveSymbolicLinks(),
+        () async {
+          final ({
+            String text,
+            List<MarkdownChange> saved,
+            List<MarkdownChange> refused,
+          })
+          merged;
+          try {
+            merged = savedOn(
+              edited: edited,
+              now: await file.readAsString(),
+              changes: changes,
+            );
+          } on FormatException catch (error) {
+            throw DecisionService._invalid(error.message);
+          }
+          if (merged.saved.isEmpty) return (merged: merged, made: null);
+          await file.writeAsString(merged.text, flush: true);
+          final made = await _snapshot(
+            root: root,
+            path: row.file,
+            folder: folder,
+            number: await _nextVersion(folder, row.latestVersion),
+          );
+          return (merged: merged, made: made);
+        },
+      );
+      final (merged: (text: _, :saved, :refused), :made) = written;
+      if (made == null) {
+        return MarkdownSaved(saved: const [], refused: refused);
+      }
+      await _decisions._write(
+        () => _saved(pageId, made, saved, edited: version),
+      );
+      return MarkdownSaved(
+        version: made.version,
+        saved: saved,
+        refused: refused,
+      );
+    });
+  }
+
+  /// [save]'s write, once [made], the page's next version, is in its
+  /// folder, with the changes [saved] on version [edited]: its entry, marked
+  /// yours, its row, and the line its chat's agent is owed. The file has
+  /// your changes by now, so its version stands whatever the page's chat
+  /// did meanwhile.
+  Future<void> _saved(
+    int pageId,
+    PageVersion made,
+    List<MarkdownChange> saved, {
+    required int edited,
+  }) async {
+    final row = await _pageById(pageId);
     _picture(row.folder, made.version, row.file);
     await _addToThread(row, {
       'kind': 'version',
@@ -1042,15 +1170,10 @@ final class PageService {
         '${row.topic} page v${made.version} · the owner saved ${row.file} '
         'where they read it:',
         saved,
-        edited: 'v$version',
+        edited: 'v$edited',
       ),
     );
-    return MarkdownSaved(
-      version: made.version,
-      saved: saved,
-      refused: refused,
-    );
-  });
+  }
 
   /// Takes the caller's page on [topic], opened by mistake, off its chat,
   /// as `ruddr page drop` does (S83): each of its open questions withdrawn,
@@ -1276,23 +1399,22 @@ final class PageService {
         'a note on the review itself is at no commit: --at goes with lines',
       );
     }
-    // The commits the review holds, read outside the decisions' writes, as
-    // a review's reads are: its head's needs none.
+    // The commits the review holds and the note's lines, read outside the
+    // decisions' writes, as a review's reads are: its head's needs none.
+    final review = _reviewHeldBy(caller, topic);
     final held = at == null
         ? null
-        : await _decisions.reviews._heldCommits(
-            _reviewHeldBy(caller, topic).id!,
+        : await _decisions.reviews._heldCommits(review.id!);
+    final lines = itself
+        ? const {'path': reviewItselfPath}
+        : await _decisions.reviews._linesOf(
+            review,
+            path: on,
+            address: at,
+            held: held,
           );
     return _decisions._write(() async {
       final row = _reviewHeldBy(caller, topic);
-      final lines = itself
-          ? const {'path': reviewItselfPath}
-          : await _decisions.reviews._linesOf(
-              row,
-              path: on,
-              address: at,
-              held: held,
-            );
       final added = await _addAgentsWord(row, await _threadOf(row), {
         'kind': 'agentNote',
         ...lines,
@@ -1823,6 +1945,22 @@ final class PageService {
     }
     _decisions._checkImages(images);
     _noCommand(chips);
+    await _decisions._read.future;
+    Map<String, Object?>? lines;
+    if (_rows[pageId] case final page? when page.kind == PageKind.review) {
+      final thread = await _threadOf(page);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return _entryOf(sent);
+      }
+      // A review's lines, which git reads, before the write (S600).
+      lines = path.trim() == reviewItselfPath && !draft
+          ? const {'path': reviewItselfPath}
+          : await _decisions.reviews._linesOf(
+              _undropped(page),
+              path: path,
+              address: address,
+            );
+    }
     return _decisions._write(() async {
       final page = await _pageById(pageId);
       final thread = await _threadOf(page);
@@ -1832,17 +1970,10 @@ final class PageService {
       final row = _undropped(page);
       final yours = _yours(row, text, chips);
       if (row.kind == PageKind.review) {
-        final on = path.trim() == reviewItselfPath && !draft
-            ? const {'path': reviewItselfPath}
-            : await _decisions.reviews._linesOf(
-                row,
-                path: path,
-                address: address,
-              );
         return _addWithImages(row, images, {
           'kind': 'note',
           'id': 'n${_nextNumber(thread)}',
-          ...on,
+          ...?lines,
           if (draft) 'draft': true,
           ...yours,
           'sendId': ?sendId,
@@ -3397,19 +3528,35 @@ final class PageService {
         waitsSince: waits?.since,
       );
     }
-    final file = File(
-      '$_directory/${row.folder}/v${row.latestVersion}/files/'
-      '${_openedAs(row.file)}',
+    return row.copyWith(
+      title: await _titleHeld(
+        row.folder,
+        row.latestVersion,
+        _openedAs(row.file),
+      ),
     );
+  }
+
+  /// The `<title>` of version [number] in [folder], as held ([_titles]),
+  /// else read from [file], the page the app opens of it, and held from
+  /// here. A page that can't be read, as one that isn't UTF-8, costs its
+  /// title alone: null, logged.
+  Future<String?> _titleHeld(String folder, int number, String file) async {
+    if (_titles[folder] case final held? when held.number == number) {
+      return held.title;
+    }
+    String? title;
     try {
-      return row.copyWith(title: _titleOf(await file.readAsString()));
+      title = _titleOf(
+        await File('$_directory/$folder/v$number/files/$file').readAsString(),
+      );
     } on FileSystemException catch (error) {
       _decisions._log(
-        'page ${row.topic}: its latest version can\'t be read: '
-        '${error.message}',
+        '$folder: the title of v$number can\'t be read: ${error.message}',
       );
-      return row;
     }
+    _titles[folder] = (number: number, title: title);
+    return title;
   }
 
   /// [html]'s `<title>`, its entities read and its spaces made one; null
@@ -3590,21 +3737,14 @@ final class PageService {
   /// Refuses [asked], a question pinned to [row]'s page, for a state its
   /// address, `--at`, or an option's, `{#…}` on its heading, names that the
   /// page doesn't declare (S254; decisions.md, A page is published with
-  /// its decision): the page as its version [version] holds it, the one
-  /// the owner reads the question on ([_drawnOf]), its states read by
-  /// [_statesOf].
+  /// its decision): [states], those of the version the owner reads the
+  /// question on ([_statesFor]).
   ///
   /// Throws [AgentException] `invalid` naming the states the page has, or,
   /// for one that declares none, saying to pin its question with `--on`.
-  Future<void> _drawsIn(Page row, _Asked asked, int version) async {
-    final named = [
-      if (asked.draft.pageAt case final at?) (at: at, option: null),
-      for (final block in asked.blocks.skip(2))
-        if (block.address case final at?) (at: at, option: block.id),
-    ];
-    if (named.isEmpty) return;
-    final states = _statesOf(await _drawnOf(row, version));
-    for (final (:at, :option) in named) {
+  static void _drawsIn(Page row, _Asked asked, List<String>? states) {
+    if (states == null) return;
+    for (final (:at, :option) in _statesNamed(asked)) {
       if (states.contains(at)) continue;
       final whose = option == null ? '' : ' for option $option';
       if (states.isEmpty) {
@@ -3620,7 +3760,23 @@ final class PageService {
     }
   }
 
-  /// The page [row]'s version [version] draws, as [_drawsIn] reads its
+  /// The states [asked]'s address and its options' name, each with whose it
+  /// is: null for the question's own.
+  static List<({String at, String? option})> _statesNamed(_Asked asked) => [
+    if (asked.draft.pageAt case final at?) (at: at, option: null),
+    for (final block in asked.blocks.skip(2))
+      if (block.address case final at?) (at: at, option: block.id),
+  ];
+
+  /// The states [row]'s page declares in its version [version], for
+  /// [asked]'s pins ([_drawsIn]): read before the write that opens it, never
+  /// in it (S600). Null for a question that names none, which needs none.
+  Future<List<String>?> _statesFor(Page row, _Asked asked, int version) async =>
+      _statesNamed(asked).isEmpty
+      ? null
+      : _statesOf(await _drawnOf(row, version));
+
+  /// The page [row]'s version [version] draws, as [_statesFor] reads its
   /// states: the file the app opens of it ([_openedAs]), the page the
   /// server drew for a Markdown file. Empty for a review's, which has none.
   Future<String> _drawnOf(Page row, int version) async {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Folders whose looks wait while a gate is shut (S349): what [run]
 /// starts finds out whether each folder [holds] takes is there only once
@@ -73,9 +74,10 @@ final class _HeldFolder implements Directory {
 
 /// Files whose looks and reads wait while a gate is shut (S352), as
 /// [HeldFolders] holds folders': what [run] starts finds out whether each
-/// file [holds] takes is there, or reads it whole, only once [open] is
-/// called, the others as they are. A decision's or a page's thread is read
-/// after such a look at its file, a decision's version so read.
+/// file [holds] takes is there, reads it whole, opens it or copies it, only
+/// once [open] is called, the others as they are. A decision's or a page's
+/// thread is read after such a look at its file, a decision's version so
+/// read, and a page's version copied after one at each of its files.
 final class HeldFiles {
   HeldFiles(this.holds);
 
@@ -111,8 +113,12 @@ final class HeldFiles {
       body,
       createFile: (path) {
         final file = outside.run(() => File(path));
-        return holds(path) ? _HeldFile(this, file) : file;
+        return !_gate.isCompleted && holds(path) ? _HeldFile(this, file) : file;
       },
+      // Dart's own look at what a path is finds nothing under overrides.
+      fseGetType: (path, followLinks) => outside.run(
+        () => FileSystemEntity.type(path, followLinks: followLinks),
+      ),
     );
   }
 }
@@ -139,8 +145,33 @@ final class _HeldFile implements File {
   }
 
   @override
+  Future<Uint8List> readAsBytes() async {
+    await _held._wait();
+    return _file.readAsBytes();
+  }
+
+  @override
   Future<List<String>> readAsLines({Encoding encoding = utf8}) =>
       _file.readAsLines(encoding: encoding);
+
+  @override
+  Stream<List<int>> openRead([int? start, int? end]) =>
+      _file.openRead(start, end);
+
+  @override
+  Future<String> resolveSymbolicLinks() => _file.resolveSymbolicLinks();
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async {
+    await _held._wait();
+    return _file.open(mode: mode);
+  }
+
+  @override
+  Future<File> copy(String newPath) async {
+    await _held._wait();
+    return _file.copy(newPath);
+  }
 
   @override
   Directory get parent => _file.parent;

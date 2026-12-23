@@ -253,6 +253,12 @@ final class ChatModels {
             (recorded) => _items(recorded.chatId, [recorded.line]),
           ),
         )
+        // A thread taken back takes its line with it (S600).
+        ..add(
+          threads.linesGone.listen(
+            (gone) => _items(gone.chatId, const [], removed: [gone.id]),
+          ),
+        )
         ..add(
           threads.moved.listen((chatId) {
             if (!_wanted(chatId)) return;

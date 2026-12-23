@@ -1077,7 +1077,11 @@ query($ids: [ID!]!) {
         _refuseClosed(pageId);
         on = await _reviews._linesOf(page, path: path, address: address);
       },
-      noteIn: (_, _) => null,
+      noteIn: (_, _) {
+        // Closed while its lines were read.
+        _refuseClosed(pageId);
+        return null;
+      },
       begin: (id) => {'kind': 'note', 'id': id, ...on, 'text': ''},
     );
   }
@@ -1255,13 +1259,19 @@ query($ids: [ID!]!) {
     final words = _draftWords(text);
     await _decisions._read.future;
     _pullReviewOf(pageId);
+    final drafted = await _pages._pageById(pageId);
+    if (DecisionService._sentIn(await _pages._threadOf(drafted), sendId)
+        case final sent?) {
+      return (draft: PageService._entryOf(sent), taken: true);
+    }
+    // Before the write, as it may read git (S600).
+    await read?.call(drafted);
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final thread = await _pages._threadOf(page);
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
         return (draft: PageService._entryOf(sent), taken: true);
       }
-      await read?.call(page);
       final row = PageService._undropped(page);
       if (noteIn(row, thread) case final note?) {
         final draft = await _pages._addToThread(
