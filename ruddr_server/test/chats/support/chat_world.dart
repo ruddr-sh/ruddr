@@ -39,6 +39,7 @@ import '../../agents/support/fleet_shows.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import 'world_log.dart';
 
 /// The chat services on a fake core, as `run` wires them: agents,
 /// transcripts, chat streams and the chat list. Stopped after the test or
@@ -220,6 +221,15 @@ final class ChatWorld {
       }
       hc.terminals = fakes.records.values.toList();
     }
+    // What its server did, told by a wait that runs out (S627).
+    final told = WorldLog();
+    tellOnTimeout(told, () => told.text);
+    addTearDown(() => forgetOnTimeout(told));
+    void logged(String message) {
+      told.add(message);
+      log?.call(message);
+    }
+
     final gateway = HcGateway(
       socketPath: hc.socketPath,
       filter: ServerHc.filter,
@@ -227,6 +237,7 @@ final class ChatWorld {
       minBackoff: const Duration(milliseconds: 10),
       maxBackoff: const Duration(milliseconds: 40),
       heartbeatTimeout: heartbeatTimeout,
+      log: (message) => told.add('hc_client: $message'),
     );
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
@@ -254,8 +265,10 @@ final class ChatWorld {
       rulesFolders: rulesFolders ?? await scratchRules(),
       homes: homes,
       onWsl: onWsl,
-      log: log,
+      log: logged,
     );
+    told.follow(gateway, agents);
+    addTearDown(told.close);
     agents.subscriptions = subscriptions;
     if (startsOn != null) agents.startsOn = (_, {model}) => startsOn();
     if (taughtSkills != null) agents.taughtSkills = taughtSkills;
@@ -267,7 +280,7 @@ final class ChatWorld {
         ? KeptScans(
             DatabaseScanKeeps(withSession),
             keepAfter: const Duration(milliseconds: 10),
-            log: log,
+            log: logged,
           )
         : null;
     final transcripts = TranscriptService(
