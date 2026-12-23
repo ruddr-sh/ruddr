@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0-4
+<!-- at 55d5347c -->
+
+- feat: Adds a project's PRs view, after Notes, for a project on GitHub: its Collaborators and Community lanes with how many each holds, its pinned first, then your move, then the rest oldest first, each row with its author's face, its tag, its review load, its CI and its age, the issues it closes as badges whose card shows on hover, and dependabot's upgrades and the drafts folded at its end, a pinned one kept at the top, with CI, then the review load, then part of Whose move giving way to the title in a narrow window. <!-- 20261221032147-A381.md -->
+- feat: Adds the Collaborators list to a project's PRs view, opened from its head: GitHub's members by how many PRs each has open and the logins you added, dependabot from the start, Add a login… moving a login's PRs to Collaborators, and each login's ✕ taking it off the list, its PRs to Community. <!-- 20261221084449-A385.md -->
+- feat: Fits a project's PRs head into a narrow window as Code's does, its Collaborators list turning to its icon, then its lanes' switch moving to a row of its own over the lane. <!-- 20261221084449-A385.md -->
+- feat: Shows Running over how many of a PR's checks are done in its CI while they still run and none has failed. <!-- 20261221084449-A385.md -->
+- feat: Parts a PRs lane's pinned rows from the rest with a hairline. <!-- 20261221084449-A385.md -->
+- feat: Reads each project's PRs view from GitHub, as your gh login, as it opens and every minute while it's open: whose move each PR is, its lane by its author's association and your Collaborators list, its review load, its CI, a check still running included, the issues it closes and your review pending, with your pins, in the order you pinned them, and your Collaborators list kept the same on every device. <!-- 20261221112954-S556.md -->
+- feat: Sets apart as generated, in a review and in a PR's row, each file a repository's `.gitattributes` marks `linguist-generated`, as GitHub does. <!-- 20261221112954-S556.md -->
+- fix: The Collaborators list shows a member's ✕ only on the row you point at <!-- 20261221224907-L490.md -->
+- feat: A coordinator can give a unit its base after adding it, with `ruddr unit move <unit> --over <unit>`. <!-- 20261223024021-L519.md -->
+
 ## 1.1.0-3
 <!-- at ffe9ad4c -->
 
