@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/project_colour.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
+import 'package:ruddr_flutter/src/widgets/kept_paint.dart';
 
 import '../support/app.dart';
 import '../support/chat_menu.dart';
@@ -389,13 +390,13 @@ Color paintedGroundOf(WidgetTester tester, String seed) {
         of: find.byWidgetPredicate(
           (widget) => widget is Avatar && widget.seed == seed,
         ),
-        matching: find.byType(CustomPaint),
+        matching: find.byType(KeptPaint),
       )
       .first;
   final canvas = TestRecordingCanvas();
   tester
-      .widget<CustomPaint>(painter)
-      .painter!
+      .widget<KeptPaint>(painter)
+      .painter
       .paint(canvas, tester.getSize(painter));
   final drawn = canvas.invocations.firstWhere(
     (call) => call.invocation.memberName == #drawRect,

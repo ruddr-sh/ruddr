@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
+import 'package:ruddr_flutter/src/widgets/kept_paint.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,7 +43,7 @@ double beamTopOf(WidgetTester tester, String line) {
   );
   return tester
       .getTopLeft(
-        find.descendant(of: avatar, matching: find.byType(CustomPaint)).first,
+        find.descendant(of: avatar, matching: find.byType(KeptPaint)).first,
       )
       .dy;
 }
@@ -59,7 +60,7 @@ Finder rowAvatar(String line) => find.descendant(
 /// and only what is drawn inside one moves through fractions of a pixel.
 Offset beamLayerOf(WidgetTester tester, Finder avatar) {
   RenderObject drawn = tester.renderObject(
-    find.descendant(of: avatar, matching: find.byType(CustomPaint)).first,
+    find.descendant(of: avatar, matching: find.byType(KeptPaint)).first,
   );
   while (!drawn.isRepaintBoundary) {
     drawn = drawn.parent!;
@@ -94,14 +95,14 @@ Face faceOf(WidgetTester tester, Finder avatar) {
   final painter = find
       .descendant(
         of: avatar,
-        matching: find.byType(CustomPaint, skipOffstage: false),
+        matching: find.byType(KeptPaint, skipOffstage: false),
         skipOffstage: false,
       )
       .first;
   final canvas = TestRecordingCanvas();
   tester
-      .widget<CustomPaint>(painter)
-      .painter!
+      .widget<KeptPaint>(painter)
+      .painter
       .paint(canvas, tester.getSize(painter));
   // The face is drawn after the body: its place, then its turn, then its
   // eyes.
@@ -182,10 +183,7 @@ List<({double size, Rect circle})> avatarCircles(WidgetTester tester) {
       (
         size: tester.widget<Avatar>(avatars.at(i)).size,
         circle: tester.getRect(
-          find.descendant(
-            of: avatars.at(i),
-            matching: find.byType(CustomPaint),
-          ),
+          find.descendant(of: avatars.at(i), matching: find.byType(KeptPaint)),
         ),
       ),
   ];
@@ -202,6 +200,61 @@ final standsOnWholePixels = predicate<Rect>(
   ].every((edge) => (edge - edge.roundToDouble()).abs() < 1e-6),
   'starts and ends on whole pixels',
 );
+
+/// [count] agents in kestrel, each in a chat of its own, the first
+/// [working] of them at work.
+List<Chat> agentsInKestrel(int count, {required int working}) => [
+  for (var i = 0; i < count; i++)
+    Chat(
+      id: ChatId(100 + i),
+      name: 'Agent ${i + 1}',
+      project: Projects.kestrel.name,
+      projectId: Projects.kestrel.id,
+      palette: Projects.kestrel.palette,
+      state: i < working ? AgentState.working : AgentState.idle,
+      latest: 'Its latest line.',
+      latestAt: DateTime(2026, 11, 6, 14, 20 - i),
+      seed: 'agent$i',
+    ),
+];
+
+/// The calls [object] and what it holds make as a frame paints them.
+List<Symbol> callsPainting(RenderObject object) {
+  final canvas = TestRecordingCanvas();
+  object.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+  return [for (final call in canvas.invocations) call.invocation.memberName];
+}
+
+/// The face of the avatar on the row whose first line reads [line]: its
+/// box, which its dashed ring stands past while quiet.
+Rect faceBoxOf(WidgetTester tester, String line) => tester.getRect(
+  find.descendant(
+    of: find.descendant(
+      of: find.ancestor(of: find.text(line), matching: find.byType(ChatRow)),
+      matching: find.byType(Avatar),
+    ),
+    matching: find.byType(KeptPaint),
+  ),
+);
+
+/// For each side of [face], top, right, bottom and left, whether [window]
+/// holds ink 1.5 points past it, within 4 points of its middle, where a
+/// quiet avatar's dashed ring stands, against the ground just past its
+/// top left corner, where none does.
+List<bool> inkPastEachSide(PaintedWindow window, Rect face) {
+  final ground = window.at(face.topLeft - const Offset(1, 1));
+  final centre = face.center;
+  final past = face.width / 2 + 1.5;
+  bool inked(Offset Function(double along) at) => [
+    for (var along = -4.0; along <= 4; along += .25) at(along),
+  ].any((point) => pixelsApart([window.at(point)], [ground]) > 24);
+  return [
+    inked((along) => centre + Offset(along, -past)),
+    inked((along) => centre + Offset(past, along)),
+    inked((along) => centre + Offset(along, past)),
+    inked((along) => centre + Offset(-past, along)),
+  ];
+}
 
 /// Design pages' agent at work with nothing running, [silent] after its
 /// latest message.
@@ -222,13 +275,13 @@ void main() {
     );
     await pumpApp(tester, backend: FakeBackend(chats: [chat]));
     final painter = find
-        .descendant(of: find.byType(Avatar), matching: find.byType(CustomPaint))
+        .descendant(of: find.byType(Avatar), matching: find.byType(KeptPaint))
         .first;
     final canvas = TestRecordingCanvas();
 
     tester
-        .widget<CustomPaint>(painter)
-        .painter!
+        .widget<KeptPaint>(painter)
+        .painter
         .paint(canvas, tester.getSize(painter));
     final dashes = canvas.invocations
         .where((call) => call.invocation.memberName == #drawArc)
@@ -242,6 +295,56 @@ void main() {
   });
 
   testWidgets(
+    "Given Design pages' agent quiet, nothing running and nothing new for 11 minutes, "
+    'when the window is painted, '
+    "then its avatar's dashed ring stands past its face on each of its four sides (avatars.md).",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [workingFor(const Duration(minutes: 11))]),
+      );
+
+      final window = await paintWindow(tester);
+
+      expect(
+        inkPastEachSide(window, faceBoxOf(tester, 'Design pages · kestrel')),
+        [true, true, true, true],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' agent at work, nothing running and nothing new for 9 minutes, its avatar painted, "
+    'when a minute passes, and its agent shows quiet, '
+    "then its avatar's dashed ring stands past its face on each of its four sides, its face drawn anew.",
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [workingFor(const Duration(minutes: 9))]),
+      );
+      final before = inkPastEachSide(
+        await paintWindow(tester),
+        faceBoxOf(tester, 'Design pages · kestrel'),
+      );
+
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump();
+      final window = await paintWindow(tester);
+
+      expect(
+        (
+          before: before.join(' '),
+          after: inkPastEachSide(
+            window,
+            faceBoxOf(tester, 'Design pages · kestrel'),
+          ).join(' '),
+        ),
+        (before: 'false false false false', after: 'true true true true'),
+      );
+    },
+  );
+
+  testWidgets(
     'Given a working agent, '
     'when its avatar is painted, '
     'then everything its beam draws goes into one layer inside its circle\'s clip.',
@@ -252,18 +355,50 @@ void main() {
       );
       final painter = find.descendant(
         of: rowAvatar('Design pages · kestrel'),
-        matching: find.byType(CustomPaint),
+        matching: find.byType(KeptPaint),
       );
       final canvas = TestRecordingCanvas();
 
       tester
-          .widget<CustomPaint>(painter)
-          .painter!
+          .widget<KeptPaint>(painter)
+          .painter
           .paint(canvas, tester.getSize(painter));
       final inside = drawnInside(canvas);
 
       expect(inside, isNotEmpty);
       expect(inside, everyElement(['clip 1', 'layer 1']));
+    },
+  );
+
+  testWidgets(
+    'Given twenty agents in the chat list, five of them at work, '
+    'when the app starts, '
+    'then each face in the list is drawn as one image, with no layer (A428).',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: agentsInKestrel(20, working: 5)),
+      );
+
+      final faces = find
+          .descendant(of: find.byType(ChatList), matching: find.byType(Avatar))
+          .evaluate()
+          .toList();
+      final calls = [
+        for (final face in faces) ...callsPainting(face.renderObject!),
+      ];
+
+      expect(
+        (
+          working: faces
+              .where((face) => (face.widget as Avatar).working)
+              .length,
+          layers: calls.where((call) => call == #saveLayer).length,
+          images: calls.where((call) => call == #drawImageRect).length,
+        ),
+        (working: 5, layers: 0, images: faces.length),
+      );
     },
   );
 

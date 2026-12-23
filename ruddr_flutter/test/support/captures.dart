@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -226,6 +227,67 @@ class PaintedWindow {
       _rgba.getUint8(pixel + 2),
     );
   }
+
+  /// The colour of each of the screen's pixels in [area], in the window's
+  /// points, row by row, from its top left one.
+  List<Color> within(Rect area) {
+    Color pixel(int x, int y) {
+      final at = (y * _width + x) * 4;
+      return Color.fromARGB(
+        _rgba.getUint8(at + 3),
+        _rgba.getUint8(at),
+        _rgba.getUint8(at + 1),
+        _rgba.getUint8(at + 2),
+      );
+    }
+
+    return [
+      for (var y = (area.top * _ratio).floor(); y < area.bottom * _ratio; y++)
+        for (var x = (area.left * _ratio).floor(); x < area.right * _ratio; x++)
+          pixel(x, y),
+    ];
+  }
+}
+
+/// How far apart [one] and [other] are, pixel by pixel, in the largest of
+/// their four channels' differences, in levels from 0 to 255: 0 when every
+/// pixel is the same.
+int pixelsApart(List<Color> one, List<Color> other) {
+  if (one.length != other.length) return 255;
+  var apart = 0;
+  for (var i = 0; i < one.length; i++) {
+    for (final (a, b) in [
+      (one[i].a, other[i].a),
+      (one[i].r, other[i].r),
+      (one[i].g, other[i].g),
+      (one[i].b, other[i].b),
+    ]) {
+      apart = math.max(apart, ((a - b).abs() * 255).round());
+    }
+  }
+  return apart;
+}
+
+/// The test's window as its layers stand, read with no paint of its own:
+/// what its frames left there, as a layer kept from an earlier frame, which
+/// [paintWindow], painting everything again first, makes anew.
+Future<PaintedWindow> windowAsItStands(WidgetTester tester) async {
+  final view = tester.binding.renderViews.single;
+  final read = await tester.runAsync(() async {
+    final image = await (view.debugLayer! as OffsetLayer).toImage(
+      view.paintBounds,
+    );
+    try {
+      return PaintedWindow._(
+        (await image.toByteData())!,
+        image.width,
+        tester.view.devicePixelRatio,
+      );
+    } finally {
+      image.dispose();
+    }
+  });
+  return read!;
 }
 
 /// Paints the test's window as the app paints it, its shadows blurred, the
