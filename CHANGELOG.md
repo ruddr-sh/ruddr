@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.323.0
+<!-- at 35b74962 -->
+
+- feat: Opens a chat's thread with a click instead of a hover, and says each one's last words, so its list no longer moves under your pointer. <!-- 20261222190739-A423.md -->
+
 ## 0.322.2
 <!-- at 1a062ac9 -->
 
