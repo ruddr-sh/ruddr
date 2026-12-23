@@ -433,10 +433,15 @@ class FakeApi implements ServerApi {
         wire.ChatHistory(items: [], decisions: [], pages: [], fillKey: key);
   }
 
-  /// One no history holds is the page that ends there, as [page] reads it.
+  /// One no history holds is the page that ends there, as [page] reads it,
+  /// whatever [pieces] asks, as a server before S598's sends it.
   @override
-  Future<wire.ChatHistory> history(int chatId, String before) async {
-    calls.add(['history', chatId, before]);
+  Future<wire.ChatHistory> history(
+    int chatId,
+    String before, {
+    bool pieces = false,
+  }) async {
+    calls.add(['history', chatId, before, pieces]);
     if (histories[(chatId, before)] case final history?) return history;
     final page = await this.page(chatId, before: before);
     return wire.ChatHistory(

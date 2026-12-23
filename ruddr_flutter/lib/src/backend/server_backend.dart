@@ -832,14 +832,15 @@ final class ServerBackend implements Backend {
     return chatModelOf(model);
   }
 
-  /// Its pages by pieces come with S598's client (A433): until then, 50
-  /// items, as a server before S598 sends them.
+  /// It passes on to the server what each read asks, by [pieces] or not
+  /// (A433): a server before S598 sends 50 items whatever it's asked.
   @override
   Future<ChatHistory> history(
     ChatId chat,
     String before, {
     bool pieces = false,
-  }) async => chatHistoryOf(await _api.history(chat.value, before));
+  }) async =>
+      chatHistoryOf(await _api.history(chat.value, before, pieces: pieces));
 
   /// One the server refuses comes as [Refused], in its words.
   @override

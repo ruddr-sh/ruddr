@@ -308,7 +308,7 @@ Future<String?> broken(Plan plan) async {
     var reads = 0;
     void noteReads() {
       for (final call in api.calls.skip(reads)) {
-        if (call case ['history', 2, final String before]) {
+        if (call case ['history', 2, final String before, _]) {
           final page = api.pages[(search.value, before)];
           if (page?.lead != null) {
             told.add([for (final item in page!.items) item.id]);
