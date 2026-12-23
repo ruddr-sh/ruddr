@@ -1,0 +1,14 @@
+### An issue a pull request closes (Closes #N in its body), as its badge's
+### card shows it (github-prs/p2 B; design page 98's lane-card).
+class: PullRequestIssue
+fields:
+  number: int
+  title: String
+  ### Whether it's still open, else closed.
+  open: bool
+  ### How many comments it has.
+  comments: int
+  ### Its labels' names, in GitHub's order.
+  labels: List<String>
+  ### When it was opened, which its age counts from.
+  openedAt: DateTime

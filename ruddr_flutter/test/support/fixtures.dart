@@ -74,6 +74,16 @@ abstract final class MadeUp {
 
   static const harbor = DemoWorld.harbor;
 
+  /// harbor, its repository on GitHub `harbor-dev/harbor` (A381): the
+  /// demo's harbor, in its colours.
+  static final harborOnGitHub = Project(
+    id: harbor.id,
+    name: harbor.name,
+    folder: harbor.folder,
+    palette: harbor.palette,
+    gitHub: 'harbor-dev/harbor',
+  );
+
   static const tide = DemoWorld.tide;
 
   /// atlas's chat, its agent asking you since 14:25 to allow a push.

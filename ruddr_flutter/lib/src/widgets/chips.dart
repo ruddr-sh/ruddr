@@ -330,6 +330,7 @@ class Tabs<T> extends StatelessWidget {
     this.height = 24,
     this.tileOf,
     this.countOf,
+    this.sizeOf,
     this.takes,
     this.tipOf,
     this.glyphOf,
@@ -371,6 +372,11 @@ class Tabs<T> extends StatelessWidget {
   /// label in the accent, as a review's Threads (A151); none at none, or
   /// for none.
   final int? Function(T value)? countOf;
+
+  /// How many each holds, which its tab says after its label, muted in the
+  /// small type, as a project's PR lanes count their PRs (page 98's
+  /// `.prt .ct`); none for null, and none at none.
+  final int? Function(T value)? sizeOf;
 
   /// What each shows in place of its label, as Machine's tiles (design page
   /// 24's `.tiles`): they fill the row, as tall as what they show, in a
@@ -640,8 +646,8 @@ class Tabs<T> extends StatelessWidget {
         (dotOf?.call(value) == null ? 0.0 : _dot + _glyphGap);
     final painter = TextPainter(
       text: TextSpan(
-        text: _wordsOf(value),
         style: DefaultTextStyle.of(context).style.merge(_labelStyle()),
+        children: [_wordsOf(context, value)],
       ),
       maxLines: 1,
       textDirection: Directionality.of(context),
@@ -652,15 +658,40 @@ class Tabs<T> extends StatelessWidget {
     return glyph + width;
   }
 
-  /// [value]'s label, and its count after it ([countOf]) when it has one.
-  String _wordsOf(T value) => switch (_countOf(value)) {
-    final count? => '${labelOf(value)} $count',
-    null => labelOf(value),
-  };
+  /// [value]'s label, and after it its count in the accent ([countOf])
+  /// and how many it holds, muted ([sizeOf]), each when it has one.
+  TextSpan _wordsOf(BuildContext context, T value) {
+    final palette = Palette.of(context);
+    return TextSpan(
+      text: labelOf(value),
+      children: [
+        if (_countOf(value) case final count?)
+          TextSpan(
+            text: ' $count',
+            style: TextStyle(color: palette.accent),
+          ),
+        if (_sizeOf(value) case final size?)
+          TextSpan(
+            text: ' $size',
+            style: TextStyle(
+              fontSize: FontSizes.xs,
+              fontWeight: FontWeight.w400,
+              color: palette.ink3,
+            ),
+          ),
+      ],
+    );
+  }
 
   /// How many of what [value] holds wait on you ([countOf]); null at none.
   int? _countOf(T value) => switch (countOf?.call(value)) {
     final count? when count > 0 => count,
+    _ => null,
+  };
+
+  /// How many [value] holds ([sizeOf]); null at none.
+  int? _sizeOf(T value) => switch (sizeOf?.call(value)) {
+    final size? when size > 0 => size,
     _ => null,
   };
 
@@ -693,16 +724,7 @@ class Tabs<T> extends StatelessWidget {
     final glyph = glyphOf?.call(value);
     final dot = dotOf?.call(value);
     Widget words(Color ink) => Text.rich(
-      TextSpan(
-        text: labelOf(value),
-        children: [
-          if (_countOf(value) case final count?)
-            TextSpan(
-              text: ' $count',
-              style: TextStyle(color: palette.accent),
-            ),
-        ],
-      ),
+      _wordsOf(context, value),
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,

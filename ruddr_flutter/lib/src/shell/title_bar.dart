@@ -109,6 +109,8 @@ class TitleBar extends ConsumerWidget {
                                   '${project.name} · Decisions',
                                 ProjectPage.pages => '${project.name} · Pages',
                                 ProjectPage.notes => '${project.name} · Notes',
+                                ProjectPage.pullRequests =>
+                                  '${project.name} · PRs',
                                 ProjectPage.code => '${project.name} · Code',
                                 ProjectPage.terminals =>
                                   '${project.name} · Terminals',

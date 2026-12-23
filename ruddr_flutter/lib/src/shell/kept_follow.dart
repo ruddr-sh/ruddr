@@ -5,7 +5,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// something reads it, from what it last told, kept in [kept] for the
 /// window's life: a view opens on that at once, and the server's snapshot
 /// brings what changed, then each change. An error stands only while it
-/// has told none: what it told stays meanwhile. Nothing goes to the
+/// has told none that [ended]: what it told stays meanwhile, unless it was
+/// a reading still going on, which the error ends. Nothing goes to the
 /// device's disk.
 abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
   KeptFollow(this.key);
@@ -18,6 +19,12 @@ abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
 
   /// What the server tells of it, its snapshot first.
   Stream<T> follow();
+
+  /// Whether [value], told, is the reading's end, rather than what it has
+  /// read so far, as a project's pull requests told before their `read`
+  /// (S159): an error after one that didn't end stands, so that the view
+  /// says its reading failed rather than waiting on it.
+  bool ended(T value) => true;
 
   /// Whether the server has told it since it opened: false while what it
   /// holds is what it kept from before, or nothing yet; a watch opened
@@ -53,7 +60,9 @@ abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
         }
       },
       onError: (Object error, StackTrace stack) {
-        if (!state.hasValue) state = AsyncError(error, stack);
+        if (!state.hasValue || !ended(state.requireValue)) {
+          state = AsyncError(error, stack);
+        }
       },
     );
     ref.onDispose(told.cancel);

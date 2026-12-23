@@ -60,6 +60,7 @@ import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/project_kept.dart';
+import '../model/pull_request.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
@@ -111,6 +112,7 @@ class FakeBackend implements Backend {
     Map<PageId, Review> reviews = const {},
     Map<ChatId, AgentPage> reviewOpens = const {},
     Map<ProjectId, List<WorkRow>> work = const {},
+    Map<ProjectId, List<PullRequest>> pullRequests = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
@@ -173,6 +175,10 @@ class FakeBackend implements Backend {
        _reviewOpens = {...reviewOpens},
        _work = {
          for (final MapEntry(:key, :value) in work.entries)
+           key: List.unmodifiable(value),
+       },
+       _pullRequests = {
+         for (final MapEntry(:key, :value) in pullRequests.entries)
            key: List.unmodifiable(value),
        },
        _reviewFiles = {...reviewFiles},
@@ -7772,6 +7778,98 @@ class FakeBackend implements Backend {
       _workUnread.add(project);
     }
     _workChanges.add(project);
+  }
+
+  /// Each project's open pull requests as the server reads them now, by
+  /// its id, their pins kept in memory as [pinPullRequest] moves them.
+  final Map<ProjectId, List<PullRequest>> _pullRequests;
+  final _pullRequestChanges = StreamController<ProjectId>.broadcast();
+
+  /// Each watch of a project's pull requests opened, in order, as often as
+  /// it was.
+  final watchedPullRequests = <ProjectId>[];
+
+  /// Each pin asked for, in order: the project, the pull request's number,
+  /// and whether it was pinned or unpinned.
+  final pinsAsked = <(ProjectId, int, bool)>[];
+
+  /// The projects whose pull requests' reading goes on, as [tellPullRequests]
+  /// leaves them.
+  final _pullRequestsUnread = <ProjectId>{};
+
+  @override
+  Stream<PullRequests> watchPullRequests(ProjectId project) =>
+      Stream.multi((listener) {
+        watchedPullRequests.add(project);
+        PullRequests now() => PullRequests(
+          _pullRequests[project] ?? const [],
+          read: !_pullRequestsUnread.contains(project),
+        );
+        listener.add(now());
+        final changes = _pullRequestChanges.stream
+            .where((changed) => changed == project)
+            .listen((_) => listener.add(now()));
+        final failures = _pullRequestFailures.stream
+            .where((failed) => failed.$1 == project)
+            .listen((failed) {
+              unawaited(changes.cancel());
+              listener
+                ..addError(failed.$2)
+                ..close();
+            });
+        listener.onCancel = () {
+          unawaited(failures.cancel());
+          return changes.cancel();
+        };
+      });
+
+  final _pullRequestFailures =
+      StreamController<(ProjectId, Object)>.broadcast();
+
+  /// Ends each watch of [project]'s pull requests open now with [failure],
+  /// as the server's reading of them failing does; a watch opened after
+  /// reads them again.
+  void failPullRequests(ProjectId project, Object failure) =>
+      _pullRequestFailures.add((project, failure));
+
+  /// Tells each watch of [project]'s pull requests its [rows] as they are
+  /// now, as the server tells each that changes, comes or goes; with [read]
+  /// false, as its reading goes on.
+  void tellPullRequests(
+    ProjectId project,
+    List<PullRequest> rows, {
+    bool read = true,
+  }) {
+    _pullRequests[project] = List.unmodifiable(rows);
+    if (read) {
+      _pullRequestsUnread.remove(project);
+    } else {
+      _pullRequestsUnread.add(project);
+    }
+    _pullRequestChanges.add(project);
+  }
+
+  /// Pins project [project]'s pull request [number] after the last pinned,
+  /// or unpins it, and tells each watch of its pull requests, as the
+  /// server would. One pinned already keeps its place, as a pin asked
+  /// again does.
+  @override
+  Future<void> pinPullRequest(
+    ProjectId project,
+    int number, {
+    required bool pinned,
+  }) async {
+    pinsAsked.add((project, number, pinned));
+    final rows = _pullRequests[project] ?? const <PullRequest>[];
+    final next =
+        rows.fold(-1, (last, row) => math.max(last, row.pin ?? -1)) + 1;
+    _pullRequests[project] = List.unmodifiable([
+      for (final row in rows)
+        row.number != number || (pinned && row.pin != null)
+            ? row
+            : row.pinned(pinned ? next : null),
+    ]);
+    _pullRequestChanges.add(project);
   }
 
   /// Tells each watch of [review] as it is now, as the server tells a new

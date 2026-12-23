@@ -28,6 +28,7 @@ import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
+import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
@@ -2705,6 +2706,19 @@ final class ServerBackend implements Backend {
       show(commits, again);
     }
   }
+
+  /// A project's PR lanes come from the server with S556, A381's server half,
+  /// which adds their endpoint and lands with A381.
+  @override
+  Stream<PullRequests> watchPullRequests(ProjectId project) =>
+      throw UnimplementedError("A project's PR lanes come with S556.");
+
+  @override
+  Future<void> pinPullRequest(
+    ProjectId project,
+    int number, {
+    required bool pinned,
+  }) => throw UnimplementedError("A project's PR pins come with S556.");
 
   /// By their keys: a changed row keeps its place, and a new one comes
   /// last. After a drop, the server's snapshot gives them again, whole, not

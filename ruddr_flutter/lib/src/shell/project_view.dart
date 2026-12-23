@@ -28,6 +28,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart';
@@ -45,6 +46,7 @@ import 'post_issue.dart';
 import 'project_choice_menu.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
+import 'project_prs.dart';
 import 'project_rename.dart';
 import 'project_terminals.dart';
 import 'files_view.dart';
@@ -79,11 +81,12 @@ String overviewSummary({
 
 /// One of [project]'s views, [page], with its header: its Overview, its
 /// Decisions, its Pages, with Find and the style button, its Notes, its
-/// Code, its folder after its name and its switch after them (A115), or its
-/// Terminals, how many run and ended after its name (A258); Code's
-/// switch on a row of its own under the header where the header can't
-/// hold it (L482). It takes the keyboard, clicks and taps only while the
-/// chat area shows it.
+/// PRs, its repository after its name and its lanes' switch after them
+/// (A381), its Code, its folder after its name and its switch after them
+/// (A115), or its Terminals, how many run and ended after its name (A258);
+/// Code's switch on a row of its own under the header where the header
+/// can't hold it (L482). It takes the keyboard, clicks and taps only while
+/// the chat area shows it.
 class ProjectPageView extends HookConsumerWidget {
   const ProjectPageView({super.key, required this.project, required this.page});
 
@@ -146,6 +149,16 @@ class ProjectPageView extends HookConsumerWidget {
                           find: NotesFind(project: project),
                           action: NewNoteButton(project: project),
                         ),
+                        // Its lanes' switch beside its heading, as Code's
+                        // (look.md, *Tabs*; A222).
+                        ProjectPage.pullRequests => _HeadingAndSwitch(
+                          heading: _Heading(
+                            title: ProjectPage.pullRequests.label,
+                            detail: [project.name, ?project.gitHub].join(' · '),
+                            fills: false,
+                          ),
+                          switcher: PullRequestLaneSwitch(project: project.id),
+                        ),
                         // Files' actions stand at the head's end, however
                         // long what comes before them (L208).
                         ProjectPage.code => _HeadingBeside(
@@ -177,6 +190,9 @@ class ProjectPageView extends HookConsumerWidget {
                   wide: true,
                 ),
                 ProjectPage.notes => ProjectNotes(project: project),
+                ProjectPage.pullRequests => ProjectPullRequests(
+                  project: project,
+                ),
                 ProjectPage.code => ProjectCode(
                   project: project,
                   switchOver: !switchBeside.value,
@@ -378,6 +394,39 @@ class _HeadingBeside extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A view's [heading] with its picker, [switcher], 18 after it (look.md,
+/// *Tabs*; A222). Short of room, what the heading says after its name
+/// gives way first, then the picker narrows its tabs' sides, then the name
+/// ends in …: the picker takes no more than the room the name leaves it.
+class _HeadingAndSwitch extends StatelessWidget {
+  const _HeadingAndSwitch({required this.heading, required this.switcher});
+
+  final _Heading heading;
+  final Widget switcher;
+
+  /// The room between the heading and its picker.
+  static const _gap = 18.0;
+
+  @override
+  Widget build(BuildContext context) => WidthBuilder(
+    builder: (context, room) => Row(
+      children: [
+        Flexible(child: heading),
+        const SizedBox(width: _gap),
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: math.max(
+              0,
+              room - _gap - _Heading.nameWidthIn(context, heading.title),
+            ),
+          ),
+          child: switcher,
+        ),
+      ],
+    ),
+  );
 }
 
 /// The Decisions view's header (the decisions page's view state): Decisions,

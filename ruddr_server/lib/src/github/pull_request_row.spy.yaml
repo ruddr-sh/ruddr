@@ -1,0 +1,54 @@
+### An open pull request as a project's PRs view lists it (github.md, *PR
+### lanes and a project's PRs*; the GitHub page's Collaborators): what its
+### row draws, as the server reads it from GitHub and works out whose move
+### it is (github.md, *Whose move*).
+class: PullRequestRow
+fields:
+  number: int
+  title: String
+  ### Its author's login, and the address of their avatar on GitHub, which
+  ### opens its row (github-prs/p1 A).
+  author: String
+  avatarUrl: String
+  ### Whether you opened it, which its row says as "you".
+  byYou: bool
+  ### The issues its body closes (Closes #N), in the order it names them,
+  ### each a badge after its author (github-prs/p2 B).
+  closes: List<PullRequestIssue>
+  lane: PullRequestLane
+  ### Whether it is a draft, which folds it at its lane's end until it's
+  ### marked ready.
+  draft: bool
+  ### Whether dependabot opened it, which folds it among the lane's
+  ### upgrades.
+  dependabot: bool
+  ### Its tag's words, as *Whose move* says them: "Review requested
+  ### again", "Waiting on {author}", "Changes requested" on your own.
+  move: String
+  ### Whether it's your move, which its tag shows in amber; never for a
+  ### draft.
+  onYou: bool
+  ### Whether its tag is Review requested again, which leads your move.
+  requestedAgain: bool
+  ### Its review load: the lines and files written by hand, then the lines
+  ### of generated code apart, as its repository's .gitattributes marks
+  ### them.
+  lines: int
+  files: int
+  generatedLines: int
+  ### Whether GitHub left some of its files' lines uncounted, past its
+  ### diff's limit, which its load says with a +.
+  uncounted: bool
+  ### Its CI on its head (`check-runs`, with the older commit statuses):
+  ### how many checks ran, none for none, how many of them failed, and the
+  ### first that failed, by its name; null while none did.
+  checks: int
+  failedChecks: int
+  failingCheck: String?
+  ### When it was opened, which its age counts from.
+  openedAt: DateTime
+  ### Its place among its project's pinned PRs, the lowest first, a pin
+  ### taking the next after the last; null while it's not pinned.
+  pin: int?
+  ### Whether your review of it is pending, not yet submitted.
+  reviewPending: bool

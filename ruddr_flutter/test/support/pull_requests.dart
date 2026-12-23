@@ -1,0 +1,742 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
+import 'package:ruddr_flutter/src/shell/project_prs.dart';
+import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
+import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/github_face.dart';
+
+import 'app.dart';
+import 'captures.dart' show setDesktopDrawingSize;
+import 'fixtures.dart';
+import 'motion.dart';
+import 'project_terminals.dart' show waitOutMotion;
+
+// A project's PRs view (A381; github.md, *PR lanes and a project's PRs*;
+// design page 98): harbor's open pull requests in the shapes page 98 draws
+// a lane's, in made-up titles and logins (AGENTS.md, *The open paths name
+// neither*), and what the tests read of the view.
+
+/// harbor's open pull requests as design page 98 draws its lanes, at
+/// [drawnAt]: Collaborators' 14 rows, its 2 upgrades by dependabot, both
+/// failing CI, and its 11 drafts, 27 in all, and Community's 48, 4 of them
+/// drafts.
+abstract final class HarborPulls {
+  /// When the page drew them.
+  static final drawnAt = DateTime(2026, 12, 20, 22);
+
+  /// [days] days and a few hours before [drawnAt], as a pull request
+  /// opened then is [days] days old.
+  static DateTime daysAgo(int days) =>
+      drawnAt.subtract(Duration(days: days, hours: 3));
+
+  /// The issues its pull requests close, by number, as their badges'
+  /// cards show them.
+  static final issues = {
+    4007: PullRequestIssue(
+      number: 4007,
+      title: 'Tide tables read differently in the CLI and the server',
+      comments: 1,
+      labels: const [],
+      openedAt: daysAgo(140),
+    ),
+    3410: PullRequestIssue(
+      number: 3410,
+      title: 'Configure a database schema for each harbor',
+      comments: 3,
+      labels: const ['enhancement', 'area: models', 'area: database'],
+      openedAt: daysAgo(400),
+    ),
+    4862: PullRequestIssue(
+      number: 4862,
+      title: 'Relations on berth ids lose their parsed types',
+      comments: 2,
+      labels: const ['bug'],
+      openedAt: daysAgo(290),
+    ),
+    4516: PullRequestIssue(
+      number: 4516,
+      title: 'Schedules that react to database events',
+      comments: 5,
+      labels: const ['enhancement'],
+      openedAt: daysAgo(330),
+    ),
+    5805: PullRequestIssue(
+      number: 5805,
+      title: "The upgrade can't replace a running CLI on Windows",
+      comments: 1,
+      labels: const ['bug', 'platform: windows'],
+      openedAt: daysAgo(40),
+    ),
+    6130: PullRequestIssue(
+      number: 6130,
+      title: "Tokens that aren't JWTs fill the log",
+      comments: 0,
+      labels: const ['bug'],
+      openedAt: daysAgo(9),
+    ),
+    2949: PullRequestIssue(
+      number: 2949,
+      title: 'An --org flag for harbor create',
+      comments: 4,
+      labels: const ['enhancement'],
+      openedAt: daysAgo(520),
+    ),
+    2100: PullRequestIssue(
+      number: 2100,
+      title: 'Sign in without a password',
+      comments: 12,
+      labels: const ['enhancement', 'area: auth'],
+      openedAt: daysAgo(700),
+    ),
+  };
+
+  /// Pinned, and Review requested again of you.
+  static final berthFixtures = PullRequest(
+    number: 5007,
+    title: 'test: Avoid building berth fixtures at declare time',
+    author: 'tolsen',
+    avatarUrl: 'https://avatars.example/u/tolsen',
+    lane: PullRequestLane.collaborators,
+    move: 'Review requested again',
+    onYou: true,
+    requestedAgain: true,
+    lines: 10096,
+    files: 593,
+    checks: 500,
+    failedChecks: 3,
+    failingCheck: 'Berth E2E tests',
+    openedAt: daysAgo(237),
+    pin: 0,
+  );
+
+  static final tideTables = PullRequest(
+    number: 5602,
+    title: 'fix: Parse tide tables the same way in every reader',
+    author: 'mira-k',
+    closes: [issues[4007]!],
+    lane: PullRequestLane.collaborators,
+    move: 'Review requested',
+    onYou: true,
+    lines: 1515,
+    files: 74,
+    checks: 480,
+    openedAt: daysAgo(127),
+  );
+
+  static final dockId = PullRequest(
+    number: 5603,
+    title: 'refactor(cli): Drop the hardcoded dock id from relations',
+    author: 'mira-k',
+    lane: PullRequestLane.collaborators,
+    move: 'Review requested',
+    onYou: true,
+    lines: 329,
+    files: 7,
+    generatedLines: 38,
+    checks: 481,
+    openedAt: daysAgo(126),
+  );
+
+  /// Requested of your team, with your review of it pending.
+  static final qualifiedTables = PullRequest(
+    number: 5690,
+    title: 'feat: Generate schema-qualified tables and migrations',
+    author: 'jbollard',
+    closes: [issues[3410]!],
+    lane: PullRequestLane.collaborators,
+    move: 'Review requested · @core',
+    onYou: true,
+    lines: 3002,
+    files: 32,
+    generatedLines: 492,
+    checks: 481,
+    failedChecks: 1,
+    failingCheck: 'Integration tests (server)',
+    openedAt: daysAgo(103),
+    reviewPending: true,
+  );
+
+  static final bugReports = PullRequest(
+    number: 5902,
+    title: "feat: Add a bug report tool for agents' reports",
+    author: 'mira-k',
+    lane: PullRequestLane.collaborators,
+    move: 'Review requested',
+    onYou: true,
+    lines: 1174,
+    files: 6,
+    checks: 481,
+    openedAt: daysAgo(59),
+  );
+
+  /// No check ran on it.
+  static final parsedRelations = PullRequest(
+    number: 4863,
+    title: 'fix: Add parsed relations to berth id fields',
+    author: 'renata-v',
+    closes: [issues[4862]!],
+    lane: PullRequestLane.collaborators,
+    move: 'Waiting on renata-v',
+    lines: 137,
+    files: 6,
+    generatedLines: 25000,
+    openedAt: daysAgo(277),
+  );
+
+  /// Past GitHub's diff limit, some of its lines uncounted.
+  static final reactiveSchedules = PullRequest(
+    number: 4882,
+    title: 'feat: Add reactive schedules for event-driven berths',
+    author: 'jbollard',
+    closes: [issues[4516]!],
+    lane: PullRequestLane.collaborators,
+    move: 'No reviewer',
+    lines: 1800,
+    files: 26,
+    generatedLines: 85000,
+    uncounted: true,
+    checks: 88,
+    openedAt: daysAgo(272),
+  );
+
+  /// Yours.
+  static final webDesign = PullRequest(
+    number: 5812,
+    title: 'docs: Design the web integration with harbor',
+    author: 'harbor-owner',
+    byYou: true,
+    lane: PullRequestLane.collaborators,
+    move: 'No reviewer',
+    lines: 621,
+    files: 3,
+    checks: 3,
+    openedAt: daysAgo(81),
+  );
+
+  static final flushFiles = PullRequest(
+    number: 6085,
+    title: 'fix(harbor_postgres): Flush files before renaming them',
+    author: 'tolsen',
+    lane: PullRequestLane.collaborators,
+    move: 'Waiting on tolsen',
+    lines: 247,
+    files: 12,
+    checks: 499,
+    failedChecks: 1,
+    failingCheck: 'Berth E2E tests',
+    openedAt: daysAgo(18),
+  );
+
+  static final upgradeOnWindows = PullRequest(
+    number: 6087,
+    title: 'fix: Let the upgrade replace the running CLI on Windows',
+    author: 'tolsen',
+    closes: [issues[5805]!],
+    lane: PullRequestLane.collaborators,
+    move: 'Waiting on tolsen',
+    lines: 474,
+    files: 11,
+    checks: 501,
+    failedChecks: 3,
+    failingCheck: 'Concurrent integration tests',
+    openedAt: daysAgo(17),
+  );
+
+  static final bumpRouter = PullRequest(
+    number: 6112,
+    title: 'chore: Bump the router to 2.1.1',
+    author: 'tolsen',
+    lane: PullRequestLane.collaborators,
+    move: 'Approved',
+    lines: 16,
+    files: 6,
+    checks: 499,
+    failedChecks: 1,
+    failingCheck: 'CLI e2e tests',
+    openedAt: daysAgo(12),
+  );
+
+  /// One file.
+  static final scaleToZero = PullRequest(
+    number: 6128,
+    title: 'docs: Schedules that scale to zero, a design doc',
+    author: 'renata-v',
+    lane: PullRequestLane.collaborators,
+    move: 'Waiting on mira-k',
+    lines: 225,
+    files: 1,
+    checks: 2,
+    openedAt: daysAgo(7),
+  );
+
+  static final skipTokens = PullRequest(
+    number: 6131,
+    title: "fix: Skip tokens that aren't JWTs without a log entry",
+    author: 'pallas-o',
+    closes: [issues[6130]!],
+    lane: PullRequestLane.collaborators,
+    move: 'No reviewer',
+    lines: 64,
+    files: 3,
+    checks: 480,
+    openedAt: daysAgo(7),
+  );
+
+  /// Yours, waiting on your team.
+  static final sqliteSettings = PullRequest(
+    number: 6152,
+    title: 'fix: Read the SQLite settings from environment variables',
+    author: 'harbor-owner',
+    byYou: true,
+    lane: PullRequestLane.collaborators,
+    move: 'Waiting on @core',
+    lines: 167,
+    files: 4,
+    checks: 499,
+    failedChecks: 3,
+    failingCheck: 'Berth E2E tests',
+    openedAt: daysAgo(2),
+  );
+
+  /// Collaborators' rows, in the page's order.
+  static final collaborators = [
+    berthFixtures,
+    tideTables,
+    dockId,
+    qualifiedTables,
+    bugReports,
+    parsedRelations,
+    reactiveSchedules,
+    webDesign,
+    flushFiles,
+    upgradeOnWindows,
+    bumpRouter,
+    scaleToZero,
+    skipTokens,
+    sqliteSettings,
+  ];
+
+  /// dependabot's two upgrades, both failing CI.
+  static final upgrades = [
+    PullRequest(
+      number: 6140,
+      title: 'chore(deps): Bump the yaml parser from 3.1.2 to 3.1.3',
+      author: 'dependabot',
+      lane: PullRequestLane.collaborators,
+      dependabot: true,
+      move: 'No reviewer',
+      lines: 2,
+      files: 1,
+      checks: 481,
+      failedChecks: 2,
+      failingCheck: 'Concurrent integration tests',
+      openedAt: daysAgo(9),
+    ),
+    PullRequest(
+      number: 6141,
+      title: 'chore(deps): Bump the http client from 1.4.0 to 1.5.0',
+      author: 'dependabot',
+      lane: PullRequestLane.collaborators,
+      dependabot: true,
+      move: 'No reviewer',
+      lines: 4,
+      files: 1,
+      checks: 485,
+      failedChecks: 1,
+      failingCheck: 'CLI e2e tests',
+      openedAt: daysAgo(9),
+    ),
+  ];
+
+  /// Collaborators' 11 drafts.
+  static final drafts = [
+    for (final (number, title, author, days) in const [
+      (5120, 'feat: Share berths between harbors', 'tolsen', 180),
+      (5333, 'wip: A second scheduler', 'jbollard', 150),
+      (5470, 'feat: Permissions for each dock', 'mira-k', 120),
+      (5555, 'refactor: Split the tide reader', 'renata-v', 101),
+      (5701, 'feat: Manifests that work offline', 'pallas-o', 90),
+      (5788, 'perf: Batch berth updates', 'tolsen', 70),
+      (5840, 'feat: Crane telemetry', 'jbollard', 55),
+      (5911, "docs: The scheduler's design", 'harbor-owner', 40),
+      (5990, 'feat: Hand pilots over between shifts', 'mira-k', 30),
+      (6050, 'chore: Try the new lint set', 'renata-v', 20),
+      (6101, 'feat: Customs forms', 'pallas-o', 13),
+    ])
+      PullRequest(
+        number: number,
+        title: title,
+        author: author,
+        byYou: author == 'harbor-owner',
+        lane: PullRequestLane.collaborators,
+        draft: true,
+        move: 'No reviewer',
+        lines: 120,
+        files: 4,
+        checks: 12,
+        openedAt: daysAgo(days),
+      ),
+  ];
+
+  /// Community's 48: 44 rows, a few of them your move, and 4 drafts.
+  static final community = [
+    PullRequest(
+      number: 5330,
+      title: 'feat: Add an --org flag to harbor create',
+      author: 'quillon',
+      closes: [issues[2949]!],
+      lane: PullRequestLane.community,
+      move: 'Review requested again',
+      onYou: true,
+      requestedAgain: true,
+      lines: 96,
+      files: 6,
+      generatedLines: 1,
+      checks: 481,
+      failedChecks: 21,
+      failingCheck: 'Concurrent integration tests',
+      openedAt: daysAgo(147),
+    ),
+    PullRequest(
+      number: 4699,
+      title: 'feat(auth): Add a passwordless sign-in',
+      author: 'vesna-d',
+      closes: [issues[2100]!],
+      lane: PullRequestLane.community,
+      move: 'Updated since your review',
+      onYou: true,
+      lines: 3644,
+      files: 30,
+      generatedLines: 13000,
+      checks: 81,
+      failedChecks: 1,
+      failingCheck: 'harbor generate',
+      openedAt: daysAgo(274),
+    ),
+    for (var i = 0; i < 42; i++)
+      PullRequest(
+        number: 4800 + i * 31,
+        title: 'fix: Tidy the berth module, part ${i + 1}',
+        author: 'contrib-${i % 7 + 1}',
+        lane: PullRequestLane.community,
+        move: 'No reviewer',
+        lines: 40 + i * 13,
+        files: 1 + i % 9,
+        checks: 480,
+        openedAt: daysAgo(300 - i * 7),
+      ),
+    for (var i = 0; i < 4; i++)
+      PullRequest(
+        number: 6200 + i,
+        title: 'wip: An idea for the scheduler, ${i + 1}',
+        author: 'contrib-${i + 1}',
+        lane: PullRequestLane.community,
+        draft: true,
+        move: 'No reviewer',
+        lines: 30,
+        files: 2,
+        openedAt: daysAgo(20 - i),
+      ),
+  ];
+
+  /// Every one of harbor's open pull requests.
+  static final all = [...collaborators, ...upgrades, ...drafts, ...community];
+
+  /// The made-up projects' chats at rest, harbor on GitHub, its open pull
+  /// requests [rows].
+  static FakeBackend backend(List<PullRequest> rows) => FakeBackend(
+    chats: MadeUp.chats,
+    projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
+    pullRequests: {MadeUp.harbor.id: rows},
+  );
+}
+
+/// Starts the app on [backend] at the desktop drawing's size and
+/// [HarborPulls.drawnAt], in Projects on harbor, showing its [page].
+Future<void> startOnHarbor(
+  WidgetTester tester,
+  FakeBackend backend, {
+  ProjectPage page = ProjectPage.pullRequests,
+}) async {
+  setDesktopDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    clock: drawingClock(HarborPulls.drawnAt),
+  );
+  await showProject(tester, MadeUp.harbor.id, page: page);
+  await waitOutMotion(tester);
+}
+
+/// The PRs view's lane on show.
+Finder get prsLane => find.byType(ProjectPullRequests);
+
+/// The row of pull request [number].
+Finder prRow(int number) => find.byWidgetPredicate(
+  (widget) => widget is PullRequestTile && widget.row.number == number,
+);
+
+/// The lane's fold whose name reads [label], as "2 upgrades".
+Finder prFold(String label) => find.byWidgetPredicate(
+  (widget) => widget is GroupRow && widget.label == label,
+);
+
+/// The lane's rows and folds, in their order: a row as its number, as
+/// "#5007", a fold as its words, as "2 upgrades, by dependabot · both fail
+/// CI".
+List<String> laneRead(WidgetTester tester) => [
+  for (final widget in tester.widgetList(
+    find.descendant(
+      of: prsLane,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is PullRequestTile || widget is GroupRow,
+      ),
+    ),
+  ))
+    switch (widget) {
+      PullRequestTile(:final row) => '#${row.number}',
+      GroupRow(:final label, :final info) => '$label$info',
+      _ => '',
+    },
+];
+
+/// The words of pull request [number]'s row, each run of them, in reading
+/// order: its title, its second line, its tag, its load's two lines, its
+/// CI's two and its age, its face's initials left out. In its second
+/// line, a badge reads as its issue's number in brackets, as "[#3410]",
+/// and a pinned row's pin as " [pin]".
+List<String> rowRead(WidgetTester tester, int number) {
+  final byline = find.descendant(
+    of: prRow(number),
+    matching: find.byType(PullRequestByline),
+  );
+  // The byline is read whole, its badges and pin among its words, and a
+  // face draws no words.
+  final apart = tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.descendant(
+            of: prRow(number),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is PullRequestByline || widget is GitHubFace,
+            ),
+          ),
+          matching: find.byType(Text),
+        ),
+      )
+      .toSet();
+  final words = [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(of: prRow(number), matching: find.byType(Text)),
+    ))
+      if (!apart.contains(text)) _wordsOf(text),
+  ];
+  return [
+    ...words.take(1),
+    _bylineRead(byline.evaluate().single),
+    ...words.skip(1),
+  ];
+}
+
+/// What the byline [line] reads, in order: its words, a badge as its
+/// issue's number in brackets, as "[#3410]", and a pin as " [pin]".
+String _bylineRead(Element line) {
+  final words = StringBuffer();
+  void read(Element element) {
+    switch (element.widget) {
+      case IssueBadge(:final issue):
+        words.write('[#${issue.number}]');
+      case PinnedMark():
+        words.write(' [pin]');
+      case final Text text:
+        words.write(_wordsOf(text));
+      default:
+        element.visitChildren(read);
+    }
+  }
+
+  line.visitChildren(read);
+  return words.toString();
+}
+
+/// [text]'s words, a mark among them, as a glyph, read as nothing.
+String _wordsOf(Text text) {
+  if (text.data case final data?) return data;
+  final words = StringBuffer();
+  text.textSpan!.visitChildren((each) {
+    if (each is TextSpan) words.write(each.text ?? '');
+    return true;
+  });
+  return words.toString();
+}
+
+/// The face that opens pull request [number]'s row: whose login it's
+/// for, the address of the avatar it draws, none for none, and whether it
+/// stands left of the row's title.
+({String login, String? avatar, bool first}) faceRead(
+  WidgetTester tester,
+  int number,
+) {
+  final face = find.descendant(
+    of: prRow(number),
+    matching: find.byType(GitHubFace),
+  );
+  final avatar = tester
+      .widgetList<Image>(
+        find.descendant(of: face, matching: find.byType(Image)),
+      )
+      .map((image) => image.image)
+      .whereType<NetworkImage>()
+      .singleOrNull;
+  final title = find.descendant(
+    of: prRow(number),
+    matching: find.text(
+      tester.widget<PullRequestTile>(prRow(number)).row.title,
+    ),
+  );
+  return (
+    login: tester.widget<GitHubFace>(face).login,
+    avatar: avatar?.url,
+    first: tester.getRect(face).right < tester.getRect(title).left,
+  );
+}
+
+/// The names of the lane's columns over its rows, in their order, as
+/// "Pull request".
+List<String> columnsRead(WidgetTester tester) {
+  final inRows = tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.descendant(
+            of: prsLane,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is PullRequestTile || widget is GroupRow,
+            ),
+          ),
+          matching: find.byType(Text),
+        ),
+      )
+      .toSet();
+  return [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(of: prsLane, matching: find.byType(Text)),
+    ))
+      if (!inRows.contains(text)) text.data ?? '',
+  ];
+}
+
+/// Whether the words [words] end in … short of their room.
+bool cutShort(WidgetTester tester, String words) =>
+    tester.renderObject<RenderParagraph>(find.text(words)).didExceedMaxLines;
+
+/// Issue [number]'s badge, in its pull request's row.
+Finder issueBadge(int number) => find.byWidgetPredicate(
+  (widget) => widget is IssueBadge && widget.issue.number == number,
+);
+
+/// Rests a mouse on issue [number]'s badge until its card shows, whole.
+Future<void> restOnBadge(WidgetTester tester, int number) async {
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(tester.getCenter(issueBadge(number)));
+  await tester.pump(Motion.hoverDelay);
+  await tester.pump(motionLimit);
+}
+
+/// The issue's card that resting on its badge shows.
+Finder get issueCard => find.byType(IssueCard);
+
+/// What the issue's card reads, each run of its words in reading order.
+List<String> issueCardRead(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: issueCard, matching: find.byType(Text)),
+  ))
+    text.data ?? text.textSpan!.toPlainText(),
+];
+
+/// Whether pull request [number]'s tag is drawn amber, as your move: on
+/// the theme's soft accent, its dot in the accent.
+bool tagIsAmber(WidgetTester tester, int number) {
+  final tag = find.descendant(
+    of: prRow(number),
+    matching: find.byType(MoveTag),
+  );
+  final palette = Palette.of(tester.element(tag));
+  final grounds = [
+    for (final box in tester.widgetList<DecoratedBox>(
+      find.descendant(of: tag, matching: find.byType(DecoratedBox)),
+    ))
+      if (box.decoration case BoxDecoration(:final color?)) color,
+  ];
+  return grounds.contains(palette.accentSoft) &&
+      grounds.contains(palette.accent);
+}
+
+/// The lanes' tabs in the PRs view's head, as they read: "Collaborators
+/// 27". Each tab holds its words in both its inks, read once.
+List<String> lanesRead(WidgetTester tester) {
+  final read = <String>[];
+  for (final text in tester.widgetList<Text>(
+    find.descendant(
+      of: find.descendant(
+        of: find.byType(ProjectPageView),
+        matching: find.byType(PullRequestLaneSwitch),
+      ),
+      matching: find.byType(Text),
+    ),
+  )) {
+    final words = text.textSpan?.toPlainText() ?? text.data ?? '';
+    if (read.isEmpty || read.last != words) read.add(words);
+  }
+  return read;
+}
+
+/// Clicks the lane [lane]'s tab.
+Future<void> showLane(WidgetTester tester, PullRequestLane lane) async {
+  await tester.tap(
+    find
+        .descendant(
+          of: find.byType(PullRequestLaneSwitch),
+          matching: find.textContaining(lane.label),
+        )
+        .first,
+  );
+}
+
+/// The Pin, or Unpin, in pull request [number]'s row's hover.
+Finder pinOf(int number) => find.descendant(
+  of: prRow(number),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is IconButtonGhost &&
+        (widget.label == 'Pin' || widget.label == 'Unpin'),
+  ),
+);
+
+/// Rests a mouse on pull request [number]'s row, which shows its hover's
+/// Pin, and leaves it there; the mouse.
+Future<TestGesture> restOnPr(WidgetTester tester, int number) async {
+  final mouse = await mouseIn(tester);
+  final row = tester.getRect(prRow(number));
+  await mouse.moveTo(row.center);
+  await mouse.moveTo(row.center + const Offset(1, 0));
+  return mouse;
+}
+
+/// Rests a mouse on pull request [number]'s row, which shows its hover's
+/// Pin, or Unpin, and clicks it.
+Future<void> clickPin(WidgetTester tester, int number) async {
+  final mouse = await restOnPr(tester, number);
+  await tester.pump(motionLimit);
+  final pin = tester.getCenter(pinOf(number));
+  await mouse.moveTo(pin);
+  await mouse.down(pin);
+  await mouse.up();
+}

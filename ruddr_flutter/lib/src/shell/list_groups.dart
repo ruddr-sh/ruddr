@@ -119,12 +119,15 @@ class ListSection extends StatelessWidget {
 /// back into it (motion.md): a topic of Settled, or a project's other
 /// pages. A page's row over its questions (round 2 of design page 2, rview
 /// 3) has the page's [glyph], still, in the chevron's place, and opens
-/// nothing in the list.
+/// nothing in the list. One whose [info] [joins] its name reads on from
+/// it, as a PR lane's folds' "2 upgrades, by dependabot" (the GitHub
+/// page's `.fold`).
 class GroupRow extends HookWidget {
   const GroupRow({
     super.key,
     required this.label,
     required this.info,
+    this.joins = false,
     this.open = false,
     this.glyph,
     required this.onTap,
@@ -132,6 +135,9 @@ class GroupRow extends HookWidget {
 
   final String label;
   final String info;
+
+  /// Whether [info] follows its name with no room between them.
+  final bool joins;
   final bool open;
 
   /// A page's glyph, for a page's row.
@@ -184,7 +190,7 @@ class GroupRow extends HookWidget {
                   color: palette.ink2,
                 ),
               ),
-              const SizedBox(width: 8),
+              if (!joins) const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   info,

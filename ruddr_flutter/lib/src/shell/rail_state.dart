@@ -26,6 +26,11 @@ enum ProjectPage {
   pages('Pages'),
   notes('Notes'),
 
+  /// Its repository's open pull requests, in their lanes (A381; github.md,
+  /// *PR lanes and a project's PRs*), for a project on GitHub, on the
+  /// desktop.
+  pullRequests('PRs'),
+
   /// The work to review in its repository (A115; review.md, *Round 3*).
   code('Code'),
 
