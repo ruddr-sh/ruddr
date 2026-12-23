@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import window_manager
 
 // The window's head on a Mac (platform.md, *A Mac's window*; design page
 // 105; A404). The app draws under the title bar, up to the window's top,
@@ -10,17 +11,19 @@ import FlutterMacOS
 /// centres the lights on the app's head, and answers the app on
 /// `ruddr/window` (`lib/src/shell/mac_window.dart`): `lights`, how far they
 /// reach, which it also tells as full screen takes them away and brings
-/// them back, and `doubleClick`.
+/// them back, and `doubleClick`. The toolbar stays through full screen: one
+/// taken away as it starts and given back as it ends left the lights where
+/// a plain title bar has them (macOS 26.7; A442).
 final class WindowHead: NSObject {
   private unowned let window: NSWindow
   private let channel: FlutterMethodChannel
-  private let toolbar = NSToolbar(identifier: "sh.ruddr.head")
 
   /// Dresses [window], whose view the app draws in is already its content.
   init(of window: NSWindow, messenger: FlutterBinaryMessenger) {
     self.window = window
     channel = FlutterMethodChannel(name: "ruddr/window", binaryMessenger: messenger)
     super.init()
+    let toolbar = NSToolbar(identifier: "sh.ruddr.head")
     toolbar.allowsUserCustomization = false
     window.toolbarStyle = .unified
     window.titlebarSeparatorStyle = .none
@@ -61,50 +64,67 @@ final class WindowHead: NSObject {
     isFullScreen ? 0 : reach
   }
 
+  /// How far they reached as the window went into full screen, which is
+  /// where they come back.
+  private var reached = 0.0
+
   private var reach: Double {
     guard let zoom = window.standardWindowButton(.zoomButton) else { return 0 }
     window.layoutIfNeeded()
     return Double(zoom.convert(zoom.bounds, to: nil).maxX)
   }
 
-  /// In full screen an empty toolbar would be a strip of its own over the
-  /// app's head, so the window has none there.
   @objc private func willEnterFullScreen() {
-    window.toolbar = nil
+    reached = reach
   }
 
   /// The lights come back as the window leaves full screen, so what follows
   /// them moves with it.
   @objc private func willExitFullScreen() {
-    window.toolbar = toolbar
-    channel.invokeMethod("lights", arguments: reach)
+    channel.invokeMethod("lights", arguments: reached)
   }
 
   @objc private func tellLights() {
     channel.invokeMethod("lights", arguments: lights)
   }
 
-  /// What a double click on a title bar does on this Mac, as its Desktop &
-  /// Dock settings say: the title bar's own view reads them, so it's handed
-  /// the end of one, level with the lights, where it takes one. Nothing in
+  /// Does what a double click on a title bar does on this Mac, as its
+  /// Desktop & Dock settings say: Minimize, Fill (macOS 15 and later), Zoom
+  /// or nothing. AppKit says which, by names that aren't public, as its Fill
+  /// isn't; Firefox goes by the same ones. Its title bar can't be handed the
+  /// click instead: it takes one of ours on macOS 27, not on 26. Nothing in
   /// full screen, where no title bar shows.
   private func doubleClick() {
-    guard !isFullScreen,
-      let close = window.standardWindowButton(.closeButton),
-      let end = NSEvent.mouseEvent(
-        with: .leftMouseUp,
-        location: NSPoint(
-          x: window.frame.width / 2,
-          y: close.convert(close.bounds, to: nil).midY),
-        modifierFlags: [],
-        timestamp: ProcessInfo.processInfo.systemUptime,
-        windowNumber: window.windowNumber,
-        context: nil,
-        eventNumber: 0,
-        clickCount: 2,
-        pressure: 0)
-    else { return }
-    close.superview?.mouseUp(with: end)
+    guard !isFullScreen else { return }
+    let fill = NSSelectorFromString("_zoomFill:")
+    if says("_shouldMiniaturizeOnDoubleClick") {
+      window.performMiniaturize(nil)
+    } else if says("_shouldFillOnDoubleClick"), window.responds(to: fill) {
+      window.perform(fill, with: nil)
+    } else if says("_shouldZoomOnDoubleClick") {
+      window.performZoom(nil)
+    }
+  }
+
+  /// AppKit's yes to [question], one of `NSWindow`'s own; no where this
+  /// macOS doesn't have it.
+  private func says(_ question: String) -> Bool {
+    let windows = NSWindow.self as AnyObject
+    guard windows.responds(to: NSSelectorFromString(question)) else { return false }
+    return windows.value(forKey: question) as? Bool ?? false
+  }
+}
+
+extension WindowManager {
+  /// Has macOS hide the head's toolbar with the menu bar in full screen,
+  /// where it would be a strip over the app's own head. Only the window's
+  /// delegate is asked, and window_manager is it.
+  @objc(window:willUseFullScreenPresentationOptions:)
+  public func window(
+    _ window: NSWindow,
+    willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions
+  ) -> NSApplication.PresentationOptions {
+    proposedOptions.union(.autoHideToolbar)
   }
 }
 
