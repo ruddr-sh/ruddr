@@ -62,6 +62,8 @@ void main() {
                   '${scripts.source}/build/bundle.part',
               '${scripts.client} | compile exe bin/ruddr.dart -o '
                   '${scripts.source}/build/bundle.part/ruddr',
+              '${scripts.checkout} | run tool/notices.dart server --out '
+                  '${scripts.source}/build/bundle.part/NOTICES',
             ]);
           },
         );
@@ -2045,9 +2047,10 @@ exec /usr/bin/mv "$@"
         });
 
         test(
-          'then the folder holds the server, the agents\' CLI, its config, migrations, hooks, roles and team.yaml, and install.sh, uninstall.sh and restore.sh.',
+          'then the folder holds the server, the agents\' CLI, its config, migrations, hooks, roles and team.yaml, install.sh, uninstall.sh and restore.sh, and the NOTICES of it all.',
           () {
             expect(_Scripts.filesIn(folder), [
+              'NOTICES',
               'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
@@ -2127,6 +2130,33 @@ exec /usr/bin/mv "$@"
       },
     );
   });
+
+  test(
+    'Given a checkout whose notices can\'t be written, '
+    'when its bundle is built, '
+    'then the build fails, saying so, and leaves no bundle, whole or half made.',
+    () async {
+      final scripts = await _Scripts.create(root, 'no-notices');
+      await File('${scripts.root}/fail-notices').writeAsString('fail');
+
+      final built = await scripts.buildBundle('${scripts.root}/bundle');
+
+      expect(
+        [
+          built.exitCode,
+          built.stderr,
+          Directory('${scripts.root}/bundle').existsSync(),
+          Directory('${scripts.root}/bundle.part').existsSync(),
+        ],
+        [
+          1,
+          'build_bundle.sh: writing NOTICES failed; no bundle was made.\n',
+          false,
+          false,
+        ],
+      );
+    },
+  );
 
   group(
     'Given a bundle archive built from a checkout that ships a coordinator role,',
@@ -2241,7 +2271,7 @@ exec /usr/bin/mv "$@"
                 Directory('${scripts.staged}.part').existsSync(),
               ],
               [
-                ['changes.json', 'install.sh', 'ruddr.tar.gz'],
+                ['NOTICES', 'changes.json', 'install.sh', 'ruddr.tar.gz'],
                 false,
               ],
             );
@@ -4219,6 +4249,13 @@ if [ "$*" = 'run iroh_quic:build' ]; then
   built=$IROHDART_CACHE_DIR/$(cat "$LOGS/iroh-builds")
   mkdir -p "$(dirname "$built")"
   printf 'from the source' > "$built"
+  exit 0
+fi
+# The notices of the packages a build holds, whose locks a scratch checkout
+# hasn't (tool/notices.dart, S584).
+if [ "$1 $2" = 'run tool/notices.dart' ]; then
+  if [ -e "$LOGS/fail-notices" ]; then exit 27; fi
+  printf 'the notices\n' > "$5"
   exit 0
 fi
 if [ "$1" = run ]; then exec "$REAL_DART" "$@"; fi

@@ -10,6 +10,8 @@
 #   install.sh    the install.sh the archive holds, which the Linux app's
 #                 first start runs in place, with the archive; the Windows
 #                 app gives WSL the archive alone, whose own runs there
+#   NOTICES       the archive's: the copyright and licence of all it holds,
+#                 which the app lists with its own (S584)
 #   changes.json  the archive's config/changes.json: its build and its
 #                 number, which the app compares with its server's; none for
 #                 a checkout that isn't a repository of its own
@@ -57,9 +59,11 @@ rm -rf "$work"
 mkdir -p "$work" || fail "making $work failed"
 "$repo/ruddr_server/tool/build_bundle.sh" "$work/ruddr.tar.gz" ||
   fail "building the server's bundle failed"
-tar -xzf "$work/ruddr.tar.gz" -C "$work" ruddr/install.sh ||
-  fail "the archive holds no install.sh"
-mv "$work/ruddr/install.sh" "$work/install.sh" || fail "moving install.sh failed"
+for file in install.sh NOTICES; do
+  tar -xzf "$work/ruddr.tar.gz" -C "$work" "ruddr/$file" ||
+    fail "the archive holds no $file"
+  mv "$work/ruddr/$file" "$work/$file" || fail "moving $file failed"
+done
 if tar -tzf "$work/ruddr.tar.gz" ruddr/config/changes.json > /dev/null 2>&1; then
   tar -xzf "$work/ruddr.tar.gz" -C "$work" ruddr/config/changes.json ||
     fail "taking config/changes.json from the archive failed"

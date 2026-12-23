@@ -1871,7 +1871,7 @@ app.sh: batch_002, 1 files, failed in 2 s
   );
 
   group(
-    'Given a worktree whose app part\'s tests run through tool/ci/app.sh in 2 processes, on test/app_test.dart and test/shell/a_test.dart, which pass, test/shell/b_test.dart, which fails its first run once test/shell/c_test.dart runs, and test/shell/c_test.dart and test/theme/d_test.dart, which each run till they\'re ended their first run, noting the INT they take, '
+    'Given a worktree whose app part\'s tests run through tool/ci/app.sh in 2 processes, on test/app_test.dart, test/licences_test.dart and test/shell/a_test.dart, which pass, test/shell/b_test.dart, which fails its first run once test/shell/c_test.dart runs, and test/shell/c_test.dart and test/theme/d_test.dart, which each run till they\'re ended their first run, noting the INT they take, '
     'and whose rerun is app.sh given their files, whose files line prints the app\'s test files, and a part docs\' check after them,',
     () {
       late AppSuite suite;
@@ -1880,6 +1880,7 @@ app.sh: batch_002, 1 files, failed in 2 s
       setUpAll(() async {
         suite = await appSuite({
           'test/app_test.dart': passes,
+          'test/licences_test.dart': passes,
           'test/shell/a_test.dart': passes,
           'test/shell/b_test.dart': failsItsFirstRunOnce(
             'test/shell/c_test.dart',

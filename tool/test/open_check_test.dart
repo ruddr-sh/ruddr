@@ -11,7 +11,8 @@ late String tool;
 /// kept beside them: a word a tracked file under an open path holds fails
 /// it, at its file and line, in any case, a terminal recording's decoded,
 /// and so does one in the commit's message it's given; one in a private
-/// path, or in a file git doesn't track, doesn't. In the public repository,
+/// path, in a file git doesn't track, or in a phrase the words' file says to
+/// leave (S584), doesn't. In the public repository,
 /// whose tree holds tool/build_offset, no path is private (S570).
 void main() {
   setUpAll(() async {
@@ -57,6 +58,87 @@ void main() {
               'open: 1 line under the open paths names a word of '
                   '../private.words. Rename each to a made-up one:\n'
                   '  ruddr_server/lib/notes.dart:2: orchard\n',
+            ],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a words file that holds orchard and the phrase to leave "an orchard or vineyard of the Licensor", '
+    'and a repository whose tracked ruddr_server/NOTICES says that phrase alone,',
+    () {
+      late Directory repo;
+      late ProcessResult checked;
+
+      setUpAll(() async {
+        repo = await scratchRepo(
+          words: 'orchard\nleave: an orchard or vineyard of the Licensor\n',
+          {
+            'ruddr_server/NOTICES':
+                'You may not enter\n'
+                'an orchard or vineyard of the Licensor.\n',
+          },
+        );
+        addTearDown(() => repo.parent.delete(recursive: true));
+        await git(repo, ['add', '.']);
+      });
+
+      group('when the check runs,', () {
+        setUpAll(() async {
+          checked = await check(repo);
+        });
+
+        test('then it passes, counting the phrase as no word.', () {
+          expect(
+            [checked.exitCode, checked.stdout],
+            [
+              0,
+              'open: 1 tracked file under the open paths names none of the '
+                  '1 word in ../private.words\n',
+            ],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a words file that holds orchard and the phrase to leave "an orchard or vineyard of the Licensor", '
+    'and a repository whose tracked ruddr_server/NOTICES says that phrase on its line 1, the phrase and then orchard on its line 2, and the phrase in capitals on its line 3,',
+    () {
+      late Directory repo;
+      late ProcessResult checked;
+
+      setUpAll(() async {
+        repo = await scratchRepo(
+          words: 'orchard\nleave: an orchard or vineyard of the Licensor\n',
+          {
+            'ruddr_server/NOTICES':
+                'Not an orchard or vineyard of the Licensor.\n'
+                'Not an orchard or vineyard of the Licensor, nor orchard.\n'
+                'NOT AN ORCHARD OR VINEYARD OF THE LICENSOR.\n',
+          },
+        );
+        addTearDown(() => repo.parent.delete(recursive: true));
+        await git(repo, ['add', '.']);
+      });
+
+      group('when the check runs,', () {
+        setUpAll(() async {
+          checked = await check(repo);
+        });
+
+        test('then it fails, naming lines 2 and 3 alone.', () {
+          expect(
+            [checked.exitCode, checked.stderr],
+            [
+              1,
+              'open: 2 lines under the open paths name a word of '
+                  '../private.words. Rename each to a made-up one:\n'
+                  '  ruddr_server/NOTICES:2: orchard\n'
+                  '  ruddr_server/NOTICES:3: orchard\n',
             ],
           );
         });

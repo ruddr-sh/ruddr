@@ -22,6 +22,9 @@
 #   roles/       the roles Ruddr ships (SPEC §19)
 #   team.yaml    the team's workflow (S79), when the checkout has one
 #   install.sh, uninstall.sh and restore.sh
+#   NOTICES      the copyright and licence of all of this that others wrote
+#                (S584), which tool/notices.dart writes from the locks'
+#                packages and from what's gathered in the checkout
 # An archive holds the same in a folder named ruddr. It's built beside where
 # it goes, as <folder>.part, and moved into place whole, so a failed build
 # leaves nothing.
@@ -142,6 +145,8 @@ printf '%s\n' "Building the agents' CLI, $cli, into $work"
 (cd "$client_dir" && "$dart" compile exe "bin/$cli.dart" -o "$work/$cli") ||
   fail "building $cli failed"
 [ -x "$work/$cli" ] || fail "the build made no $cli"
+(cd "$repo_dir" && "$dart" run tool/notices.dart server \
+  --out "$work/NOTICES") || fail "writing NOTICES failed"
 
 case $out in
   *.tar.gz)

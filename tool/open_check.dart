@@ -12,8 +12,13 @@ import 'dart:io';
 /// blank lines aside. With none named, as on GitHub, it checks no words,
 /// says so and passes; one named that isn't there fails it. It reads the
 /// files git tracks, as the working tree holds them, so a scratch or an
-/// ignored file never counts, and it holds nothing to allow: a name found
-/// is a name to rename.
+/// ignored file never counts. A name found is a name to rename: it allows no
+/// file or folder.
+///
+/// A line of the words' file that starts with `leave: ` is no word, but a
+/// phrase that holds one as plain English, as a licence's text may, which
+/// can't be reworded (S584). It's left wherever it stands on one line exactly
+/// as written, its capitals too; the word beside it still counts.
 ///
 /// A kit's terminal recording (`terminal/<name>.jsonl`), whose output and
 /// input are base64, a chunk a line, is read as the recordings' sanitizer
@@ -72,9 +77,17 @@ Future<void> main(List<String> arguments) async {
   if (message != null && !message.existsSync()) {
     _fail('open: no message at $messageFile.');
   }
-  final named = [
+  final given = [
     for (final line in words.readAsLinesSync())
-      if (line.trim().isNotEmpty) line.trim().toLowerCase(),
+      if (line.trim().isNotEmpty) line.trim(),
+  ];
+  final named = [
+    for (final line in given)
+      if (!line.startsWith(_leave)) line.toLowerCase(),
+  ];
+  final left = [
+    for (final line in given)
+      if (line.startsWith(_leave)) line.substring(_leave.length),
   ];
   final listed = await Process.run('git', [
     'ls-files',
@@ -102,7 +115,10 @@ Future<void> main(List<String> arguments) async {
     // Each word a line holds, once, by its line, as text then decoded.
     final hits = <(int, String, String)>{};
     for (final (index, line) in lines.indexed) {
-      final lower = line.toLowerCase();
+      // A space in the phrase's place, so that what's around it makes no word.
+      final lower = left
+          .fold(line, (said, phrase) => said.replaceAll(phrase, ' '))
+          .toLowerCase();
       for (final word in named) {
         if (lower.contains(word)) hits.add((index + 1, word, ''));
       }
@@ -135,6 +151,9 @@ Future<void> main(List<String> arguments) async {
     '${found.map((line) => '  $line').join('\n')}',
   );
 }
+
+/// What starts a line of the words' file that holds a phrase to leave.
+const _leave = 'leave: ';
 
 /// The file the public repository's first commit adds, the number its builds
 /// count on from (tool/changelog.dart), which no other tree holds.

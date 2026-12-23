@@ -1,19 +1,106 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:ruddr_client/notices.dart' as notices;
+import 'package:ruddr_client/notices.dart' show Notice;
+
+import 'shell/carried_server.dart';
 
 /// Adds to Flutter's [LicenseRegistry], beside the NOTICES each package's
-/// LICENSE file makes, what elk's LICENSE only points at: the files of
-/// elk, the Eclipse Layout Kernel's Dart port that mermaid lays its ELK
-/// diagrams with, that are under the Eclipse Public License 2.0, where
-/// their source is, and the EPL-2.0's text, which elk ships in
-/// `licenses/EPL-2.0.txt` (L479). The app calls it once, as it starts.
-void registerLicences() {
+/// LICENSE file makes, what those miss of what the app holds, on the
+/// platform it runs on (S584):
+///
+/// - what elk's LICENSE only points at: the files of elk, the Eclipse Layout
+///   Kernel's Dart port that mermaid lays its ELK diagrams with, that are
+///   under the Eclipse Public License 2.0, where their source is, and the
+///   EPL-2.0's text, which elk ships in `licenses/EPL-2.0.txt` (L479);
+/// - what [gatheredNotices] names, and the fonts' and marks' own;
+/// - on a desktop, the server's that the app run as [executable] carries.
+///
+/// The app calls it once, as it starts. Nothing is read until the registry
+/// is.
+void registerLicences({String? executable}) {
   LicenseRegistry.addLicense(() async* {
     final text = await rootBundle.loadString(elkEplAsset);
     yield _ElkLicence(LineSplitter.split(text).where((l) => l.isNotEmpty));
   });
+  LicenseRegistry.addLicense(() async* {
+    final platform = defaultTargetPlatform;
+    final server = carriedNotices(
+      executable ?? Platform.resolvedExecutable,
+      platform,
+    );
+    final entries = await compute(_unlisted, (
+      listed: server == null
+          ? null
+          : Uint8List.sublistView(await rootBundle.load('NOTICES.Z')),
+      assets: [
+        for (final asset in gatheredNotices(platform))
+          await rootBundle.loadString(asset, cache: false),
+      ],
+      server: server,
+    ));
+    for (final Notice(:names, :text) in entries) {
+      yield LicenseEntryWithLineBreaks(names.toList(), text);
+    }
+    for (final MapEntry(key: asset, value: name) in _ownNotices.entries) {
+      yield LicenseEntryWithLineBreaks([
+        name,
+      ], await rootBundle.loadString(asset, cache: false));
+    }
+  });
+}
+
+/// The files of notices that `tool/gather_notices.dart` writes, of what an
+/// app on [platform] holds besides its packages' LICENSEs.
+List<String> gatheredNotices(TargetPlatform platform) => [
+  for (final name in [
+    'shiki',
+    'iroh',
+    'packages',
+    if (platform != TargetPlatform.fuchsia) platform.name.toLowerCase(),
+  ])
+    'assets/licenses/$name.txt',
+];
+
+/// The notices that ship beside what they're of, which the app draws with.
+const _ownNotices = {
+  'assets/fonts/geist/OFL.txt': 'Geist',
+  'assets/fonts/geist_mono/OFL.txt': 'Geist Mono',
+  'assets/fonts/literata/OFL.txt': 'Literata',
+  'assets/fonts/juliamono/OFL.txt': 'JuliaMono',
+  'assets/fonts/jetbrains_mono/OFL.txt': 'JetBrains Mono',
+  'assets/fonts/seti/ThirdPartyNotices.txt': 'Seti UI',
+  'assets/marks/serverpod/LICENSE.txt': 'Serverpod\'s mark and grammar',
+};
+
+/// The notices of [assets], then those of the file [server] that neither
+/// they nor [listed], the app's own NOTICES as Flutter packs them, hold: the
+/// server and the app share packages, and each is listed once, whatever each
+/// side says carries it.
+List<Notice> _unlisted(
+  ({Uint8List? listed, List<String> assets, String? server}) from,
+) {
+  final entries = from.assets.expand(notices.read).toList();
+  final (:listed, assets: _, :server) = from;
+  if (server == null || listed == null) return entries;
+  final held = {
+    for (final Notice(:names, :words) in [
+      ...entries,
+      ...notices.read(utf8.decode(gzip.decode(listed))),
+    ])
+      for (final name in names) (name, words),
+  };
+  return entries..addAll([
+    for (final Notice(:names, :words, :text) in notices.read(
+      File(server).readAsStringSync(),
+    ))
+      if (names.where((name) => !held.contains((name, words))).toList()
+          case final unheld when unheld.isNotEmpty)
+        Notice(unheld, text),
+  ]);
 }
 
 /// The EPL-2.0's text as elk [elkVersion] ships it.
