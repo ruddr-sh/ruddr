@@ -696,40 +696,44 @@ class MentionList extends StatelessWidget {
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       // No bar stands at either end of it, so it draws no line there: its
-      // rows go on under its own edge (polish.md, *13*; A326).
-      child: GlideScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 1,
-          children: [
-            for (final (index, each) in found.indexed) ...[
-              if (each.heading.title.isNotEmpty &&
-                  (index == 0 || each.heading != found[index - 1].heading))
-                ListSection(
-                  each.heading.title,
-                  null,
-                  padding: heading,
-                  note: each.heading.note,
-                ),
-              switch (each) {
-                AgentListed(:final found) => MentionRow(
-                  found: found,
-                  corner: rowCorner,
-                  selected: index == selected,
-                  onTap: () => onPick(index),
-                  onRest: () => onRest(index),
-                ),
-                final PickListed row => PickRow(
-                  row: row,
-                  corner: rowCorner,
-                  selected: index == selected,
-                  onTap: () => onPick(index),
-                  onRest: () => onRest(index),
-                ),
-              },
+      // rows go on under its own edge (polish.md, *13*; A326). They stand on
+      // the page, wherever its box is (L512).
+      child: StandingOn(
+        raised: false,
+        child: GlideScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 1,
+            children: [
+              for (final (index, each) in found.indexed) ...[
+                if (each.heading.title.isNotEmpty &&
+                    (index == 0 || each.heading != found[index - 1].heading))
+                  ListSection(
+                    each.heading.title,
+                    null,
+                    padding: heading,
+                    note: each.heading.note,
+                  ),
+                switch (each) {
+                  AgentListed(:final found) => MentionRow(
+                    found: found,
+                    corner: rowCorner,
+                    selected: index == selected,
+                    onTap: () => onPick(index),
+                    onRest: () => onRest(index),
+                  ),
+                  final PickListed row => PickRow(
+                    row: row,
+                    corner: rowCorner,
+                    selected: index == selected,
+                    onTap: () => onPick(index),
+                    onRest: () => onRest(index),
+                  ),
+                },
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -801,7 +805,7 @@ class MentionRow extends StatelessWidget {
             constraints: BoxConstraints(minHeight: sheet ? SheetSizes.row : 0),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: selected ? palette.hover : null,
+              color: selected ? StandingOn.hoverOf(context) : null,
               borderRadius: BorderRadius.circular(corner),
             ),
             child: Row(
@@ -944,7 +948,7 @@ class PickRow extends StatelessWidget {
             constraints: BoxConstraints(minHeight: sheet ? SheetSizes.row : 0),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: selected ? palette.hover : null,
+              color: selected ? StandingOn.hoverOf(context) : null,
               borderRadius: BorderRadius.circular(corner),
             ),
             child: Row(

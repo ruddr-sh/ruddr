@@ -18,6 +18,19 @@ Finder get mentionRows => find.descendant(
   ),
 );
 
+/// The ground an agent's row [row] finds stands on, in the @ list or in
+/// Send to an agent, as it is drawn: its own box's, the first under it.
+Color? groundOf(WidgetTester tester, Finder row) =>
+    (tester
+                .widget<Container>(
+                  find
+                      .descendant(of: row, matching: find.byType(Container))
+                      .first,
+                )
+                .decoration
+            as BoxDecoration?)
+        ?.color;
+
 /// The names of the agents the list shows, top to bottom.
 List<String> namesListed(WidgetTester tester) => [
   for (final row in tester.widgetList<Semantics>(mentionRows))

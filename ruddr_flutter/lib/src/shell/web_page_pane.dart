@@ -1336,7 +1336,6 @@ class LiveMore extends ConsumerWidget {
             ),
           )
         : Popover(
-            gap: 0,
             openOn: openOn,
             anchor: (context, toggle) => const SizedBox.shrink(),
             panel: (context, close) => _MoreMenu(

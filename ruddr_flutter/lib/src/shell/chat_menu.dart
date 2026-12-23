@@ -712,7 +712,6 @@ class ChatMenu extends HookWidget {
     final anchor = this.anchor;
     final chatMenu = Popover(
       toEnd: anchor != null,
-      gap: anchor != null ? 6 : 0,
       openOn: openOn,
       onOpen: (open) {
         menu.value = open;

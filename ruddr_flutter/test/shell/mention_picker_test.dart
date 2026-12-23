@@ -6,6 +6,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart';
+import 'package:ruddr_flutter/src/shell/mentions.dart' show MentionRow;
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
 
 import '../support/app.dart';
@@ -55,6 +57,11 @@ Future<void> writeAndSettle(WidgetTester tester, String text) async {
   await writeInComposer(tester, text);
   await settle(tester);
 }
+
+/// The @ list's row of the agent named [name].
+Finder mentionRowOf(String name) => find.byWidgetPredicate(
+  (widget) => widget is MentionRow && widget.found.row.mention.name == name,
+);
 
 /// Presses [key], and lets what it moves come to rest.
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
@@ -106,6 +113,28 @@ void main() {
             'Basalt upkeep',
             '13:52',
           ]);
+        },
+      );
+
+      testWidgets(
+        "when @ is written in its composer and the pointer rests on app-reviewer's row, "
+        "then the row stands on the page's hover, as the list stands on the page (L512).",
+        (tester) async {
+          await showDesignPages(tester, backend);
+          await writeAndSettle(tester, '@');
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.addPointer(location: Offset.zero);
+          addTearDown(mouse.removePointer);
+
+          await mouse.moveTo(tester.getCenter(mentionRowOf('app-reviewer')));
+          await settle(tester);
+
+          expect(
+            groundOf(tester, mentionRowOf('app-reviewer')),
+            Palette.light.hover,
+          );
         },
       );
 

@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/mentions.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/send_note.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
@@ -27,6 +28,7 @@ import 'note_undo_test.dart'
     show deleteNote, openKestrelsNotes, toastWords, undo;
 import 'notes_test.dart' show noteCard, reportedWhile, textField, titles;
 import '../support/keys.dart' show findTip;
+import '../support/mentions.dart' show groundOf;
 
 // A note goes to an agent (shell.md, *A note goes to an agent*; L153): Send
 // to an agent, between a note's Copy and Delete (design page 25), opens the
@@ -1043,4 +1045,52 @@ void main() {
       expect(await captureWindow(tester, 'l153/sent.dark'), desktopDrawing);
     });
   });
+
+  testWidgets(
+    "Given kestrel's chats Design pages and Release notes, its three notes open on its Notes in the light theme, "
+    "when the first note's Send to an agent opens and the pointer rests on Release notes, "
+    "then Release notes' row stands on the surface's raised hover, apart from its sheet's ground (L512).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openKestrelsNotes(
+        tester,
+        kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+      );
+      final mouse = await aMouse(tester);
+      await openSendTo(tester, emulator, mouse: mouse);
+
+      await mouse.moveTo(tester.getCenter(rowOf('Release notes')));
+      await settle(tester);
+
+      final ground = groundOf(tester, rowOf('Release notes'));
+      expect(
+        (ground: ground, apart: ground != Palette.light.surface),
+        (ground: Palette.light.hoverRaised, apart: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's chats Design pages and Release notes, its three notes open on its Notes in the dark theme, "
+    "when the first note's Send to an agent opens and the pointer rests on Release notes, "
+    "then Release notes' row stands on the surface's raised hover, apart from its sheet's ground (L512).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openKestrelsNotes(
+        tester,
+        kestrelsNotesWith([designPages, implementer, releaseNotes, oldSpike]),
+      );
+      final mouse = await aMouse(tester);
+      await openSendTo(tester, emulator, mouse: mouse);
+
+      await mouse.moveTo(tester.getCenter(rowOf('Release notes')));
+      await settle(tester);
+
+      final ground = groundOf(tester, rowOf('Release notes'));
+      expect(
+        (ground: ground, apart: ground != Palette.dark.surface),
+        (ground: Palette.dark.hoverRaised, apart: true),
+      );
+    },
+  );
 }

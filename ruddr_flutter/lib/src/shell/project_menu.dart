@@ -108,7 +108,6 @@ class ProjectMenu extends StatelessWidget {
     final anchor = this.anchor;
     return Popover(
       toEnd: anchor != null,
-      gap: anchor != null ? 6 : 0,
       openOn: openOn,
       onOpen: onOpen,
       anchor: anchor ?? (context, toggle) => const SizedBox.shrink(),
