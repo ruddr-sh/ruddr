@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.326.1
+<!-- at f71a9503 -->
+
+- fix: A page you leave while it loads no longer shows as failed when you come back. <!-- 20261223090840-A436.md -->
+- fix: Ruddr's server no longer stops when your system runs out of file watchers. <!-- 20261223115623-S601.md -->
+- fix: Your phone finds your computer through Anywhere after ruddr.sh was out of reach while it started. <!-- 20261223120541-S633.md -->
+
 ## 0.326.0
 <!-- at d879dcd3 -->
 
