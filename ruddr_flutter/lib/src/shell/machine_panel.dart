@@ -41,10 +41,18 @@ import 'on_its_way.dart';
 /// it ([BarPanel]). In the phone's sheet it is a sheet at the phone's size,
 /// its rows' facts under their names, then its [foot], Pause all.
 class MachinePanel extends HookConsumerWidget {
-  const MachinePanel({super.key, required this.onClose, this.foot});
+  const MachinePanel({
+    super.key,
+    required this.onClose,
+    this.trailing,
+    this.foot,
+  });
 
   /// What its ✕ does: it closes the panel.
   final VoidCallback onClose;
+
+  /// What stands beside its name in the phone's sheet, as Unpair….
+  final Widget? trailing;
 
   /// What stands under its figures in the phone's sheet, as Pause all.
   final Widget? foot;
@@ -135,6 +143,7 @@ class MachinePanel extends HookConsumerWidget {
       title: ref.watch(machineCalledProvider),
       system: machineSystem(machine),
       width: width,
+      trailing: trailing,
       onClose: onClose,
       // Its head, the tiles, and the detail's head and bar stand still;
       // only the picked tile's rows scroll under them, once they're taller

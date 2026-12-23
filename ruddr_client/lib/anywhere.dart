@@ -28,6 +28,19 @@ const anywhereRelays = <String>[
   'https://relay-eu.ruddr.sh/',
 ];
 
+/// How a server closes the connection of a phone it doesn't admit
+/// (anywhere.md, *How the two meet*): one that isn't paired with it, while
+/// no code of its own pairs one.
+const anywhereNotAdmitted = (errorCode: 1, reason: 'not admitted');
+
+/// Whether [closed], what iroh says ended a connection, is its server
+/// closing it as [anywhereNotAdmitted]: the server's own word, as only the
+/// holder of the key the phone dialled closes it so.
+bool closedAsNotAdmitted(String closed) =>
+    closed ==
+    'closed by peer: ${anywhereNotAdmitted.reason} '
+        '(code ${anywhereNotAdmitted.errorCode})';
+
 /// The QUIC error code a stream whose other side broke is ended with.
 const _broken = 2;
 

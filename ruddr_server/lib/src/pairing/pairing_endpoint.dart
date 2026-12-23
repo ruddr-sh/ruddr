@@ -29,7 +29,8 @@ class PairingEndpoint extends Endpoint {
   /// Pairs the app on [platform] that calls as [claim] does, with
   /// Anywhere's keys both ways (S477; anywhere.md, How the two meet): a
   /// phone names [endpointId], its own EndpointId, which its pairing
-  /// keeps; a desktop names none. Returns its token, as [claim] does, and
+  /// keeps, and its [model] (S574), as it's listed by on your desktop; a
+  /// desktop names neither. Returns its token, as [claim] does, and
   /// the server's EndpointId, which a phone checks against its QR's; none
   /// where the server holds no key. With them, where Anywhere's endpoint
   /// stands as the claim is made (S610; Pairing.anywhereAt): its home relay
@@ -44,6 +45,7 @@ class PairingEndpoint extends Endpoint {
     DevicePlatform platform,
     String? code, {
     String? endpointId,
+    String? model,
   }) async {
     final pairing = RuddrServices.pairing;
     final token = await _claim(
@@ -51,6 +53,7 @@ class PairingEndpoint extends Endpoint {
       platform,
       code,
       endpointId: endpointId,
+      model: model,
     );
     final at = pairing.anywhereAt?.call();
     return PairingToken(
@@ -63,12 +66,13 @@ class PairingEndpoint extends Endpoint {
 
   /// [claim]'s and [claimWithKeys]': the token of the app on [platform]
   /// that calls, paired with [code], or with the open claim, and keeping
-  /// [endpointId], the phone's.
+  /// [endpointId], the phone's, and its [model].
   Future<String> _claim(
     Session session,
     DevicePlatform platform,
     String? code, {
     String? endpointId,
+    String? model,
   }) async {
     if (code == null && !fromThisMachine(session)) {
       throw AgentException(
@@ -83,6 +87,8 @@ class PairingEndpoint extends Endpoint {
       code: code,
       source: RuddrServices.wifi?.sourceOf(session),
       deviceEndpointId: endpointId,
+      model: model,
+      revoke: (app) => _revoke(session, app),
     );
   }
 
@@ -100,13 +106,15 @@ class PairingEndpoint extends Endpoint {
   /// On your own Wi-Fi): a code for its QR, as [code] gives one, then one
   /// in place of each that ends; once a phone claims the one shown,
   /// `paired` with what it runs on, and the stream ends. Cancelling it
-  /// ends the code shown at once. Yours alone.
+  /// ends the code shown at once, and so does the end of the app's own
+  /// pairing. Yours alone.
   ///
   /// Throws [AgentException] `unauthorized` for a call that carries no
   /// paired app's token.
   Stream<PhonePairingEvent> pairPhone(Session session) async* {
     await RuddrServices.ownerVoice.check(session);
-    yield* RuddrServices.pairing.pairPhone();
+    final pairing = RuddrServices.pairing;
+    yield* pairing.whilePaired(session, pairing.pairPhone);
   }
 
   /// Clears every pairing (`ruddr pairing reset`, in your own terminal):
@@ -126,20 +134,74 @@ class PairingEndpoint extends Endpoint {
       );
     }
     final unpaired = await RuddrServices.pairing.reset(
-      revoke: (app) async {
-        await session.messages.authenticationRevoked(
-          '$app',
-          RevokedAuthenticationUser(),
-        );
-      },
+      revoke: (app) => _revoke(session, app),
     );
     return 'reset · $unpaired paired '
         '${unpaired == 1 ? 'app' : 'apps'} unpaired: your app pairs again '
         'as it connects, and your phone by Pair a phone\'s QR';
   }
 
+  /// Every phone paired (S574; phone.md, On your own Wi-Fi), for Pair a
+  /// phone's panel on your desktop: with its model and whether it's here
+  /// now, or when it last was, then again as that changes, until the app
+  /// itself is unpaired, as by a reset.
+  ///
+  /// Throws [AgentException] `unauthorized` for any but your desktop's app,
+  /// a paired phone's among them.
+  Stream<PairedPhonesEvent> phones(Session session) async* {
+    await _checkDesktop(session);
+    final pairing = RuddrServices.pairing;
+    yield* pairing.whilePaired(session, pairing.phones);
+  }
+
+  /// Unpairs the phone [phones] lists as [phone] (S574; unpair/p1 B): it's
+  /// refused in your voice, its streams closed, until it pairs again; every
+  /// other app stays paired. One gone already changes nothing.
+  ///
+  /// Throws [AgentException] `unauthorized` for any but your desktop's app,
+  /// a paired phone's among them.
+  Future<void> unpair(Session session, int phone) async {
+    await _checkDesktop(session);
+    await RuddrServices.pairing.unpair(
+      phone,
+      revoke: (app) => _revoke(session, app),
+    );
+  }
+
+  /// Unpairs the app that calls, itself alone (S574), as a phone's Unpair…
+  /// does: as [unpair] does a phone.
+  ///
+  /// Throws [AgentException] `unauthorized` for a call that carries no
+  /// paired app's token.
+  Future<void> leave(Session session) async {
+    await RuddrServices.ownerVoice.check(session);
+    if (Pairing.appOf(session) case final app?) {
+      await RuddrServices.pairing.leave(
+        app,
+        revoke: (app) => _revoke(session, app),
+      );
+    }
+  }
+
+  Future<void> _checkDesktop(Session session) async {
+    await RuddrServices.ownerVoice.check(session);
+    await RuddrServices.pairing.checkDesktop(session);
+  }
+
+  /// Closes the streams [app], unpaired, holds open.
+  static Future<void> _revoke(Session session, int app) => session.messages
+      .authenticationRevoked('$app', RevokedAuthenticationUser());
+
   /// Where the calling app stands with the pairing, then again each time
-  /// that changes: a phone names [pushTarget], its FCM token.
-  Stream<PairingState> watch(Session session, String? pushTarget) =>
-      RuddrServices.pairing.watch(session, pushTarget: pushTarget);
+  /// that changes: a phone names [pushTarget], its FCM token, and its
+  /// [model] (S574). A paired app is here now while it holds this open.
+  Stream<PairingState> watch(
+    Session session,
+    String? pushTarget, {
+    String? model,
+  }) => RuddrServices.pairing.watch(
+    session,
+    pushTarget: pushTarget,
+    model: model,
+  );
 }

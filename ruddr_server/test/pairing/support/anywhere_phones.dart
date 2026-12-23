@@ -246,4 +246,10 @@ final class PhoneConnection {
   /// Closes it, as a phone does that goes to the background.
   void close() =>
       _connection.close(errorCode: 0, reason: utf8.encode('in the background'));
+
+  /// The phone goes off: its connection closed from its side.
+  Future<void> goesOff() async {
+    _connection.close();
+    await closed;
+  }
 }

@@ -17,6 +17,14 @@ fields:
   ### base64url, which a phone has and a desktop doesn't. Null for one
   ### that named none.
   endpointId: String?
+  ### Its model, as its app tells it as it claims and each time it opens its
+  ### pairing's watch (S574; phone.md, On your own Wi-Fi), as `Pixel 9`. Null
+  ### for one that told none: a desktop, or a phone whose app is from before.
+  model: String?
+  ### When it was last here (S574): as its last watch of the pairing closed,
+  ### or, while it's here now, as it opened. Null for one paired before this
+  ### that hasn't been here since.
+  lastHereAt: DateTime?
 indexes:
   paired_device_token_idx:
     fields: tokenHash

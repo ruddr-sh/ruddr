@@ -3166,22 +3166,30 @@ class FakeApi implements ServerApi {
   }) async => calls.add(['registerDevice', platform, fcmToken, ?noteKey]);
 
   /// The token each call carries, as the backend last set it (S269).
+  String? get pairedToken => _pairedToken;
+  String? _pairedToken;
+
   @override
-  String? pairedToken;
+  set pairedToken(String? token) {
+    _loadingToken = null;
+    _pairedToken = token;
+  }
 
   /// The token the app was loading as it last started, which becomes
-  /// [pairedToken] once it's read.
+  /// [pairedToken] once it's read, unless one was set since, as the client's
+  /// key has it (PairedKey).
   Future<String?>? pairedTokenRead;
+  Future<String?>? _loadingToken;
 
   @override
   set pairedTokenLoading(Future<String?> loading) {
     pairedTokenRead = loading;
-    unawaited(
-      loading.then(
-        (token) => pairedToken = token,
-        onError: (Object _) => pairedToken = null,
-      ),
-    );
+    _loadingToken = loading;
+    void loaded(String? token) {
+      if (identical(_loadingToken, loading)) pairedToken = token;
+    }
+
+    unawaited(loading.then(loaded, onError: (Object _) => loaded(null)));
   }
 
   /// Whether the backend last said the app is paired, as its watch says
@@ -3190,12 +3198,13 @@ class FakeApi implements ServerApi {
   @override
   bool paired = true;
 
-  /// Each opening of the pairing's watch, in order: the push target it
-  /// named, the token it carried, and the stream the test drives.
+  /// Each opening of the pairing's watch, in order: the push target and the
+  /// model it named, the token it carried, and the stream the test drives.
   final pairingWatches =
       <
         ({
           String? target,
+          String? model,
           String? token,
           StreamController<wire.PairingState?> states,
         })
@@ -3207,12 +3216,18 @@ class FakeApi implements ServerApi {
   /// [wire.AgentException] it's refused with.
   final claimAnswers = <Object>[];
 
+  /// The model each `pairing.claimWithKeys` named, in order; none for a
+  /// desktop's, or a phone's that can't say.
+  final claimedModels = <String?>[];
+
   @override
   Future<wire.PairingToken> claimPairing(
     wire.DevicePlatform platform,
     String? code, {
     String? endpointId,
+    String? model,
   }) async {
+    claimedModels.add(model);
     calls.add(['claimPairing', platform, code, endpointId]);
     return _claimAnswer();
   }
@@ -3251,20 +3266,56 @@ class FakeApi implements ServerApi {
     wire.DevicePlatform platform,
     String code, {
     String? endpointId,
+    String? model,
   }) async {
+    claimedModels.add(model);
     calls.add(['claimPairingAt', address, platform, code, endpointId]);
     return _claimAnswer();
   }
 
   @override
-  Stream<wire.PairingState?> watchPairing(String? pushTarget) {
+  Stream<wire.PairingState?> watchPairing(String? pushTarget, {String? model}) {
     final states = StreamController<wire.PairingState?>();
     pairingWatches.add((
       target: pushTarget,
+      model: model,
       token: pairedToken,
       states: states,
     ));
     return states.stream;
+  }
+
+  /// Each opening of `pairing.phones()`, in order.
+  final phoneLists = <StreamController<wire.PairedPhonesEvent?>>[];
+
+  @override
+  Stream<wire.PairedPhonesEvent?> pairedPhones() {
+    final stream = StreamController<wire.PairedPhonesEvent?>();
+    phoneLists.add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Future<void> unpairPhone(int phone) async =>
+      calls.add(['unpairPhone', phone]);
+
+  /// What `pairing.leave()` ends with, in order: null once it's answered, a
+  /// future of its answer the test gives later, or what it fails with; an
+  /// answer at once past them.
+  final leaveAnswers = <Object?>[];
+
+  @override
+  Future<void> leavePairing() async {
+    calls.add(['leavePairing']);
+    if (leaveAnswers.isEmpty) return;
+    switch (leaveAnswers.removeAt(0)) {
+      case null:
+        return;
+      case final Future<void> later:
+        await later;
+      case final fails:
+        throw fails;
+    }
   }
 
   /// What `changes.list` answers: the server's build and its changes.

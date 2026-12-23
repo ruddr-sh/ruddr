@@ -2,7 +2,13 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:serverpod/serverpod.dart'
-    show AuthenticationInfo, Scope, Session;
+    show
+        AuthenticationInfo,
+        Expression,
+        Scope,
+        Session,
+        Transaction,
+        WhereExpressionBuilder;
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
@@ -40,9 +46,17 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 /// - **A reset** (`ruddr pairing reset`, yours, in your own terminal)
 ///   clears every pairing and code, so the open claim is free again: your
 ///   app claims it at once.
+/// - **Unpair ends one app** ([unpair]; S574; unpair/p1 B): a phone, from
+///   the list of them ([phones]) your desktop's app alone reads, or the app
+///   that asks, itself. What a reset does for every app, it does for that
+///   one, by the same piece ([_endPairings]).
+/// - **One phone, one pairing** (S574): a phone that pairs again, naming the
+///   EndpointId it paired with before, ends its pairing from before; its
+///   pushes go on with its new one.
 ///
-/// Claims, codes and resets change it one at a time, and its watchers
-/// ([watch]) are told after each claim and reset, as is [pairingsMoved].
+/// Claims, codes, unpairs and resets change it one at a time, and its
+/// watchers ([watch]) are told after each claim, unpair and reset, as is
+/// [pairingsMoved].
 final class Pairing {
   Pairing({
     required this.withSession,
@@ -131,7 +145,18 @@ final class Pairing {
   /// Each [reset], as it unpaired every app and ended every code.
   final _resets = StreamController<void>.broadcast(sync: true);
 
-  /// Each claim and each [reset], once it changed which apps are paired:
+  /// Each change of what a paired app tells of itself, or of whether it's
+  /// here, once it's kept (S574).
+  final _apps = StreamController<void>.broadcast(sync: true);
+
+  /// How many watches ([watch]) each paired app holds open, by its id: it's
+  /// here now while it holds one (S574).
+  final _here = <int, int>{};
+
+  /// Whether it [close]d.
+  var _closed = false;
+
+  /// Each claim, unpair and [reset], once it changed which apps are paired:
   /// what changes the keys ruddr.sh admits (S480; [phoneEndpointIds]).
   Stream<void> get pairingsMoved => _changes.stream;
 
@@ -147,11 +172,12 @@ final class Pairing {
   final _sources = <String, ({int wrong, DateTime? until})>{};
 
   /// Each paired app's id by its token's hash, read once, by every call
-  /// that asks while it's read; kept as claims and resets change it.
+  /// that asks while it's read; kept as claims change it, and read again
+  /// once a pairing ended.
   Future<Map<String, int>>? _paired;
 
   /// Whether a paired app holds the open claim, read once; kept as claims
-  /// and resets change it.
+  /// change it, and read again once a pairing ended.
   Future<bool>? _openHeld;
 
   /// The paired app whose token is [token], its scope [owner]; none for a
@@ -179,7 +205,10 @@ final class Pairing {
   /// pairs, which uses it up; with none, the first to claim while no app
   /// holds the open claim. Returns its token, this once: the server keeps
   /// only its hash, with the [deviceEndpointId] it names, a phone's own
-  /// EndpointId (S477). One through the Wi-Fi listener names its [source],
+  /// EndpointId (S477), and its [model] (S574). A phone paired already with
+  /// that EndpointId pairs again: its pairing from before ends, its streams
+  /// closed by [revoke], given its id, so that one phone stands once. One
+  /// through the Wi-Fi listener names its [source],
   /// the address the listener sees, and is limited (S448): refused untried
   /// while its source is held off, and when wrong, counted against the
   /// source and every code a paired app made that pairs still.
@@ -192,35 +221,50 @@ final class Pairing {
     String? code,
     String? source,
     String? deviceEndpointId,
-  }) => _serial.run(() async {
-    final token = newTokenSecret(_random);
-    final hash = tokenHashOf(token);
-    final now = _now().toUtc();
-    if (source != null) _holdOff(source, now);
-    final ({PairedDevice paired, int? code}) claimed;
-    try {
-      claimed = code == null
-          ? (
-              paired: await _claimOpen(platform, hash, now, deviceEndpointId),
-              code: null,
-            )
-          : await _claimWith(code, platform, hash, now, deviceEndpointId);
-    } on AgentException {
-      if (source != null && code != null) await _wrongTry(source, now);
-      rethrow;
-    }
-    final paired = claimed.paired;
-    (await _known())[hash] = paired.id!;
-    if (paired.way == PairingWay.open) _openHeld = Future.value(true);
-    _log('paired a ${platform.name} app (${paired.way.name})');
-    _changes.add(null);
-    if (claimed.code case final code?) {
-      _wrongTries.remove(code);
-      _ended.add((code: code, by: platform));
-    }
+    String? model,
+    Future<void> Function(int app)? revoke,
+  }) async {
+    final (token, before) = await _serial.run(() async {
+      final token = newTokenSecret(_random);
+      final now = _now().toUtc();
+      final claims = PairedDevice(
+        tokenHash: tokenHashOf(token),
+        way: PairingWay.open,
+        platform: platform,
+        pairedAt: now,
+        endpointId: deviceEndpointId,
+        model: _told(model),
+        lastHereAt: now,
+      );
+      if (source != null) _holdOff(source, now);
+      final ({PairedDevice paired, int? code, List<int> before}) claimed;
+      try {
+        claimed = code == null
+            ? (paired: await _claimOpen(claims), code: null, before: <int>[])
+            : await _claimWith(code, claims);
+      } on AgentException {
+        if (source != null && code != null) await _wrongTry(source, now);
+        rethrow;
+      }
+      final paired = claimed.paired;
+      if (claimed.before.isNotEmpty) _readAgain();
+      (await _known())[paired.tokenHash] = paired.id!;
+      if (paired.way == PairingWay.open) _openHeld = Future.value(true);
+      _log(
+        'paired a ${platform.name} app (${paired.way.name})'
+        '${claimed.before.isEmpty ? '' : ', its pairing from before ended'}',
+      );
+      _tell(_changes, null);
+      if (claimed.code case final code?) {
+        _wrongTries.remove(code);
+        _tell(_ended, (code: code, by: platform));
+      }
+      return (token, claimed.before);
+    });
+    await _closeStreams(before, revoke);
     unawaited(reachNetwork());
     return token;
-  });
+  }
 
   /// Lets your network in while a phone is paired or a Pair a phone panel is
   /// open, and shuts it out while neither holds ([network]), as each stands
@@ -244,13 +288,12 @@ final class Pairing {
 
   Future<bool> _phonePaired() => withSession(
     (session) async =>
-        await PairedDevice.db.count(
-          session,
-          where: (t) =>
-              t.platform.inSet(DevicePlatform.values.where(onPhone).toSet()),
-        ) >
-        0,
+        await PairedDevice.db.count(session, where: _onPhone) > 0,
   );
+
+  /// The paired apps that are phones'.
+  static Expression _onPhone(PairedDeviceTable t) =>
+      t.platform.inSet(DevicePlatform.values.where(onPhone).toSet());
 
   /// Whether Anywhere's endpoint admits a connection from [endpointId]
   /// (S479; anywhere.md, How the two meet): a paired phone's, the one its
@@ -324,16 +367,13 @@ final class Pairing {
     });
     for (final code in ended) {
       _log('a code ended after $wrongTriesPerCode wrong tries');
-      _ended.add((code: code, by: null));
+      _tell(_ended, (code: code, by: null));
     }
   }
 
-  Future<PairedDevice> _claimOpen(
-    DevicePlatform platform,
-    String hash,
-    DateTime now,
-    String? endpointId,
-  ) => withSession((session) async {
+  Future<PairedDevice> _claimOpen(PairedDevice claims) => withSession((
+    session,
+  ) async {
     if (await _holdsOpen(session)) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
@@ -342,30 +382,22 @@ final class Pairing {
             'terminal, run `ruddr pairing reset`',
       );
     }
-    return PairedDevice.db.insertRow(
-      session,
-      PairedDevice(
-        tokenHash: hash,
-        way: PairingWay.open,
-        platform: platform,
-        pairedAt: now,
-        endpointId: endpointId,
-      ),
-    );
+    return PairedDevice.db.insertRow(session, claims);
   });
 
-  Future<({PairedDevice paired, int? code})> _claimWith(
+  /// Pairs the app that [claims] with [code], in one transaction with the
+  /// end of the pairing its phone had [before], if any: the one that holds
+  /// the EndpointId it names, the phone's own key, which it keeps over its
+  /// pairings (S574).
+  Future<({PairedDevice paired, int? code, List<int> before})> _claimWith(
     String code,
-    DevicePlatform platform,
-    String hash,
-    DateTime now,
-    String? endpointId,
+    PairedDevice claims,
   ) => withSession((session) async {
     final row = await PairingCode.db.findFirstRow(
       session,
       where: (t) => t.codeHash.equals(tokenHashOf(typedCode(code))),
     );
-    if (row == null || (row.expiresAt?.isBefore(now) ?? false)) {
+    if (row == null || (row.expiresAt?.isBefore(claims.pairedAt) ?? false)) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
         message:
@@ -377,15 +409,22 @@ final class Pairing {
       await PairingCode.db.deleteRow(session, row, transaction: transaction);
       final paired = await PairedDevice.db.insertRow(
         session,
-        PairedDevice(
-          tokenHash: hash,
+        claims.copyWith(
           way: row.deviceId == null ? PairingWay.code : PairingWay.pushed,
-          platform: platform,
-          pairedAt: now,
-          endpointId: endpointId,
         ),
         transaction: transaction,
       );
+      final before = claims.endpointId == null
+          ? <int>[]
+          : await _endPairings(
+              session,
+              transaction,
+              (t) =>
+                  _onPhone(t) &
+                  t.endpointId.equals(claims.endpointId) &
+                  t.id.notEquals(paired.id),
+              goesOnAs: paired.id,
+            );
       if (row.deviceId case final target?) {
         await Device.db.updateWhere(
           session,
@@ -395,7 +434,11 @@ final class Pairing {
           noReturn: true,
         );
       }
-      return (paired: paired, code: row.deviceId == null ? row.id : null);
+      return (
+        paired: paired,
+        code: row.deviceId == null ? row.id : null,
+        before: before,
+      );
     });
   });
 
@@ -585,48 +628,144 @@ final class Pairing {
   /// phone no longer yours; and the open claim is free again. Returns how
   /// many apps it unpaired.
   Future<int> reset({Future<void> Function(int app)? revoke}) async {
+    final unpaired = await _unpairApps(
+      (t) => t.id.notEquals(null),
+      codes: true,
+      revoke: revoke,
+    );
+    return unpaired.length;
+  }
+
+  /// Unpairs the phone whose paired app is [phone], one [phones] lists
+  /// (S574; unpair/p1 B), as [reset] does every app: its token is refused
+  /// from now, its streams closed by [revoke], given its id, its note key
+  /// forgotten, and its EndpointId out of [phoneEndpointIds]. Every other app
+  /// stays paired, and every code pairs still. One that's no phone's, or
+  /// ended already, changes nothing.
+  Future<void> unpair(int phone, {Future<void> Function(int app)? revoke}) =>
+      _unpairApps(
+        (t) => t.id.equals(phone) & _onPhone(t),
+        revoke: revoke,
+      );
+
+  /// Unpairs [app] as it asks to leave, itself alone (S574), as [unpair]
+  /// does a phone.
+  Future<void> leave(int app, {Future<void> Function(int app)? revoke}) =>
+      _unpairApps((t) => t.id.equals(app), revoke: revoke);
+
+  /// Ends the pairings of the apps [which] names, and every code with them
+  /// when [codes] says so, as a reset does. Returns the apps it unpaired.
+  Future<List<int>> _unpairApps(
+    WhereExpressionBuilder<PairedDeviceTable> which, {
+    bool codes = false,
+    Future<void> Function(int app)? revoke,
+  }) async {
     final unpaired = await _serial.run(() async {
       final apps = await withSession(
         (session) => session.db.transaction((transaction) async {
-          final apps = await PairedDevice.db.deleteWhere(
-            session,
-            where: (t) => t.id.notEquals(null),
-            transaction: transaction,
-          );
-          await PairingCode.db.deleteWhere(
-            session,
-            where: (t) => t.id.notEquals(null),
-            transaction: transaction,
-          );
-          await Device.db.updateWhere(
-            session,
-            columnValues: (t) => [t.pairedDeviceId(null), t.noteKey(null)],
-            where: (t) =>
-                t.pairedDeviceId.notEquals(null) | t.noteKey.notEquals(null),
-            transaction: transaction,
-            noReturn: true,
-          );
+          final apps = await _endPairings(session, transaction, which);
+          if (codes) {
+            await PairingCode.db.deleteWhere(
+              session,
+              where: (t) => t.id.notEquals(null),
+              transaction: transaction,
+            );
+            // Those registered by no paired app with them.
+            await _cutPushes(
+              session,
+              transaction,
+              (t) => t.noteKey.notEquals(null),
+            );
+          }
           return apps;
         }),
       );
-      _paired = Future.value({});
-      _openHeld = Future.value(false);
-      _log('reset: ${apps.length} paired apps unpaired');
-      _changes.add(null);
-      _resets.add(null);
+      if (apps.isEmpty && !codes) return apps;
+      _readAgain();
+      _log(
+        '${codes ? 'reset: ' : ''}${apps.length} paired '
+        '${apps.length == 1 ? 'app' : 'apps'} unpaired',
+      );
+      _tell(_changes, null);
+      if (codes) _tell(_resets, null);
       return apps;
     });
-    for (final app in unpaired) {
+    await _closeStreams(unpaired, revoke);
+    // Only now, so that each phone's streams say it's unpaired before your
+    // network is shut out.
+    unawaited(reachNetwork());
+    return unpaired;
+  }
+
+  /// Ends, in [transaction], the pairings of the apps [which] names, their
+  /// ids returned, and cuts their push registrations. The one piece of a
+  /// reset, an unpair and a phone that pairs again, whose registration goes
+  /// on as its new pairing's, [goesOnAs], instead: it registers again only
+  /// as its app next starts.
+  static Future<List<int>> _endPairings(
+    Session session,
+    Transaction transaction,
+    WhereExpressionBuilder<PairedDeviceTable> which, {
+    int? goesOnAs,
+  }) async {
+    final ended = await PairedDevice.db.deleteWhere(
+      session,
+      where: which,
+      transaction: transaction,
+    );
+    final apps = [for (final app in ended) app.id!];
+    if (goesOnAs == null) {
+      await _cutPushes(
+        session,
+        transaction,
+        (t) => t.pairedDeviceId.inSet(apps.toSet()),
+      );
+    } else {
+      await Device.db.updateWhere(
+        session,
+        columnValues: (t) => [t.pairedDeviceId(goesOnAs)],
+        where: (t) => t.pairedDeviceId.inSet(apps.toSet()),
+        transaction: transaction,
+        noReturn: true,
+      );
+    }
+    return apps;
+  }
+
+  /// Cuts the push registrations [which] names, in [transaction], from their
+  /// pairings, their note keys forgotten (S449): nothing is sealed to such a
+  /// phone any more, and so nothing pushed to it.
+  static Future<void> _cutPushes(
+    Session session,
+    Transaction transaction,
+    WhereExpressionBuilder<DeviceTable> which,
+  ) => Device.db.updateWhere(
+    session,
+    columnValues: (t) => [t.pairedDeviceId(null), t.noteKey(null)],
+    where: which,
+    transaction: transaction,
+    noReturn: true,
+  );
+
+  /// Has the paired apps' tokens, and whether one holds the open claim, read
+  /// again as they're next asked: a pairing ended.
+  void _readAgain() {
+    _paired = null;
+    _openHeld = null;
+  }
+
+  /// Closes the streams of each of [apps], unpaired, by [revoke].
+  Future<void> _closeStreams(
+    List<int> apps,
+    Future<void> Function(int app)? revoke,
+  ) async {
+    for (final app in apps) {
       try {
-        await revoke?.call(app.id!);
+        await revoke?.call(app);
       } on Object catch (error) {
         _log('could not close an unpaired app\'s streams: $error');
       }
     }
-    // Only now, so that each phone's streams say it's unpaired before your
-    // network is shut out.
-    unawaited(reachNetwork());
-    return unpaired.length;
   }
 
   /// Whether an app on [platform] is a phone's.
@@ -637,6 +776,141 @@ final class Pairing {
     DevicePlatform.linux ||
     DevicePlatform.unknown => false,
   };
+
+  /// Whether an app on [platform] is a desktop's: one it doesn't know is
+  /// neither a desktop's nor a phone's.
+  static bool onDesktop(DevicePlatform platform) =>
+      platform != DevicePlatform.unknown && !onPhone(platform);
+
+  /// Refuses [session]'s call unless your desktop's app makes it (S574;
+  /// phone.md, On your own Wi-Fi): the list of your phones and the end of
+  /// one are its alone, so a phone in someone else's hands never unpairs
+  /// yours.
+  ///
+  /// Throws [AgentException] `unauthorized`.
+  Future<void> checkDesktop(Session session) async {
+    final app = appOf(session);
+    final row = app == null
+        ? null
+        : await withSession(
+            (session) => PairedDevice.db.findById(session, app),
+          );
+    if (row != null && onDesktop(row.platform)) return;
+    _log('refused a call that\'s your desktop\'s alone');
+    throw AgentException(
+      kind: AgentErrorKind.unauthorized,
+      message: 'your phones are listed and unpaired on your desktop alone',
+    );
+  }
+
+  /// Every phone paired now (S574), the first to pair first, with its model
+  /// and whether it's here, or when it last was; then again at each claim,
+  /// unpair and reset, and as one comes, tells its model or goes.
+  Stream<PairedPhonesEvent> phones() {
+    late final StreamController<PairedPhonesEvent> out;
+    final changes = <StreamSubscription<void>>[];
+    var reading = Future<void>.value();
+    void read() {
+      reading = reading.then((_) async {
+        if (out.isClosed) return;
+        try {
+          final phones = await _phonesNow();
+          if (!out.isClosed) {
+            out.add(
+              PairedPhonesEvent(
+                kind: PairedPhonesEventKind.phones,
+                phones: phones,
+              ),
+            );
+          }
+        } on Object catch (error) {
+          _log('could not read the paired phones: $error');
+        }
+      });
+    }
+
+    out = StreamController<PairedPhonesEvent>(
+      onListen: () {
+        for (final moved in [_changes, _apps]) {
+          changes.add(moved.stream.listen((_) => read()));
+        }
+        read();
+      },
+      onCancel: () async {
+        for (final change in changes) {
+          await change.cancel();
+        }
+      },
+    );
+    return out.stream;
+  }
+
+  Future<List<PairedPhone>> _phonesNow() => withSession(
+    (session) async => [
+      for (final row in await PairedDevice.db.find(
+        session,
+        where: _onPhone,
+        orderBy: (t) => t.id,
+      ))
+        PairedPhone(
+          id: row.id!,
+          platform: row.platform,
+          model: row.model,
+          here: _here.containsKey(row.id),
+          lastHereAt: row.lastHereAt,
+        ),
+    ],
+  );
+
+  /// [model] as an app told it, trimmed; none for an empty one.
+  static String? _told(String? model) => switch (model?.trim()) {
+    null || '' => null,
+    final model => model,
+  };
+
+  /// [app], paired, opened a watch (S574): it's here from now, telling its
+  /// [model], if it does.
+  void _comes(int app, String? model) {
+    _here[app] = (_here[app] ?? 0) + 1;
+    _keepHere({app}, model: _told(model));
+  }
+
+  /// A watch of [app]'s closed: with its last, it was last here now.
+  void _goes(int app) {
+    final open = (_here[app] ?? 1) - 1;
+    if (open > 0) {
+      _here[app] = open;
+      return;
+    }
+    _here.remove(app);
+    _keepHere({app});
+  }
+
+  /// Keeps now as when [apps] were last here, and the [model] one tells, in
+  /// the claims' and the unpairs' turn, then tells [phones]. Nothing for one
+  /// unpaired since.
+  Future<void> _keepHere(Set<int> apps, {String? model}) {
+    if (_closed || apps.isEmpty) return Future.value();
+    final at = _now().toUtc();
+    return _serial.run(() async {
+      try {
+        await withSession(
+          (session) => PairedDevice.db.updateWhere(
+            session,
+            columnValues: (t) => [
+              t.lastHereAt(at),
+              if (model != null) t.model(model),
+            ],
+            where: (t) => t.id.inSet(apps),
+            noReturn: true,
+          ),
+        );
+      } on Object catch (error) {
+        _log('could not keep when a paired app was here: $error');
+      }
+      _tell(_apps, null);
+    });
+  }
 
   /// Where the app whose call [session] is stands: paired, or how it can
   /// pair. One that names [pushTarget], its FCM token, is a phone, which
@@ -671,8 +945,14 @@ final class Pairing {
   }
 
   /// [stateOf] the app whose call [session] is, then again each time it
-  /// changes with a claim or a reset.
-  Stream<PairingState> watch(Session session, {String? pushTarget}) {
+  /// changes with a claim, an unpair or a reset. A paired app is here while
+  /// it holds one open, and tells its [model] as it opens it (S574).
+  Stream<PairingState> watch(
+    Session session, {
+    String? pushTarget,
+    String? model,
+  }) {
+    final app = appOf(session);
     late final StreamController<PairingState> out;
     StreamSubscription<void>? changes;
     PairingStand? told;
@@ -693,10 +973,14 @@ final class Pairing {
 
     out = StreamController<PairingState>(
       onListen: () {
+        if (app != null) _comes(app, model);
         changes = _changes.stream.listen((_) => read());
         read();
       },
-      onCancel: () => changes?.cancel(),
+      onCancel: () {
+        if (app != null) _goes(app);
+        return changes?.cancel();
+      },
     );
     return out.stream;
   }
@@ -741,6 +1025,48 @@ final class Pairing {
       ) >
       0;
 
+  /// What [open] opens, for as long as the app whose call [session] is stays
+  /// paired (S574): it ends as that app is unpaired, by a reset too. Serverpod
+  /// closes so each stream of an endpoint that requires a login
+  /// ([RevokedAuthenticationUser]); the pairing's requires none, as an app
+  /// claims there, nor the account's, which refuses an app with no token in
+  /// words of its own (S418), so their streams go through this.
+  Stream<T> whilePaired<T>(Session session, Stream<T> Function() open) {
+    final app = appOf(session);
+    // The server's own call, which no pairing ends.
+    if (app == null) return open();
+    late final StreamController<T> out;
+    StreamSubscription<T>? opened;
+    StreamSubscription<void>? changes;
+    // Not awaited: its done waits for onCancel, which ends [open]'s.
+    void end() => unawaited(out.close());
+    Future<void> look() async {
+      try {
+        if ((await _known()).containsValue(app)) return;
+      } on Object catch (error) {
+        _log('could not read whether an app is paired: $error');
+        return;
+      }
+      end();
+    }
+
+    out = StreamController<T>(
+      onListen: () {
+        changes = _changes.stream.listen((_) => look());
+        opened = open().listen(out.add, onError: out.addError, onDone: end);
+        // One unpaired since its call was taken.
+        unawaited(look());
+      },
+      onPause: () => opened?.pause(),
+      onResume: () => opened?.resume(),
+      onCancel: () async {
+        await changes?.cancel();
+        await opened?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
   /// The EndpointIds the paired phones' claims named (S477), as this
   /// server writes them (endpointIdOf): the keys ruddr.sh admits
   /// beside the server's own (S480).
@@ -755,8 +1081,18 @@ final class Pairing {
     ],
   );
 
-  /// Stops telling its watchers.
+  /// Tells [event] to what listens on [to], unless it [close]d.
+  static void _tell<T>(StreamController<T> to, T event) {
+    if (!to.isClosed) to.add(event);
+  }
+
+  /// Stops telling its watchers, as the server stops: each app here still was
+  /// last here now, and what's being kept of one is, before it's done.
   Future<void> close() async {
+    unawaited(_keepHere({..._here.keys}));
+    _closed = true;
+    await _serial.idle;
+    await _apps.close();
     await _changes.close();
     await _ended.close();
     await _resets.close();

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_client/socket_pass.dart';
@@ -10,8 +11,9 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// of its connection reaches the server's Wi-Fi listener, through the
 /// phone's own loopback pair ([pairedOver]); and admits a pairing's ticket
 /// while [admits] holds, each ticket told in [admitted]. Each reach
-/// answers once [answering] has, as a dial that takes its time; and it
-/// tells whether it was [closed], and how many times the phone [left] it.
+/// answers once [answering] has, as a dial that takes its time; it says a
+/// server doesn't admit the phone ([refusedBy]); and it tells whether it was
+/// [closed], and how many times the phone [left] it.
 final class StandInAnywhere implements AnywhereWay {
   StandInAnywhere({
     required this.behind,
@@ -60,6 +62,18 @@ final class StandInAnywhere implements AnywhereWay {
   Future<bool> admit(PairedPc pc, String ticket) async {
     admitted.add(ticket);
     return admits;
+  }
+
+  final _notAdmitted = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get notAdmitted => _notAdmitted.stream;
+
+  /// The server whose EndpointId is [server] closes the phone's connection
+  /// as it doesn't admit it: it's reached no more.
+  void refusedBy(String server) {
+    reaches = false;
+    _notAdmitted.add(server);
   }
 
   @override

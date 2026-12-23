@@ -104,6 +104,8 @@ import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
 import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
+import 'package:ruddr_client/src/protocol/pairing/paired_phones_event.dart'
+    as _iy0s4goz;
 import 'package:ruddr_client/src/protocol/pairing/pairing_qr.dart' as _irz095i3;
 import 'package:ruddr_client/src/protocol/pairing/pairing_state.dart'
     as _iqrc1nbe;
@@ -219,7 +221,8 @@ class EndpointAccount extends _isc.EndpointRef {
   /// Where the machine stands now, then again at each change: signed out;
   /// signing in, with its link and when that ends; or signed in, with its
   /// account, the plan it holds, its email and its end, or none, and that
-  /// plan as the R shows it, as Ruddr's cloud last read it.
+  /// plan as the R shows it, as Ruddr's cloud last read it. It ends as the
+  /// app that watches is unpaired (S574).
   _ida.Stream<_ilrcjoq0.RuddrAccount> watch() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ilrcjoq0.RuddrAccount>,
@@ -3229,7 +3232,8 @@ class EndpointPairing extends _isc.EndpointRef {
   /// Pairs the app on [platform] that calls as [claim] does, with
   /// Anywhere's keys both ways (S477; anywhere.md, How the two meet): a
   /// phone names [endpointId], its own EndpointId, which its pairing
-  /// keeps; a desktop names none. Returns its token, as [claim] does, and
+  /// keeps, and its [model] (S574), as it's listed by on your desktop; a
+  /// desktop names neither. Returns its token, as [claim] does, and
   /// the server's EndpointId, which a phone checks against its QR's; none
   /// where the server holds no key. With them, where Anywhere's endpoint
   /// stands as the claim is made (S610; Pairing.anywhereAt): its home relay
@@ -3243,6 +3247,7 @@ class EndpointPairing extends _isc.EndpointRef {
     _iqu4gab7.DevicePlatform platform,
     String? code, {
     String? endpointId,
+    String? model,
   }) => caller.callServerEndpoint<_iblvfvhk.PairingToken>(
     'pairing',
     'claimWithKeys',
@@ -3250,6 +3255,7 @@ class EndpointPairing extends _isc.EndpointRef {
       'platform': platform,
       'code': code,
       'endpointId': endpointId,
+      'model': model,
     },
   );
 
@@ -3269,7 +3275,8 @@ class EndpointPairing extends _isc.EndpointRef {
   /// On your own Wi-Fi): a code for its QR, as [code] gives one, then one
   /// in place of each that ends; once a phone claims the one shown,
   /// `paired` with what it runs on, and the stream ends. Cancelling it
-  /// ends the code shown at once. Yours alone.
+  /// ends the code shown at once, and so does the end of the app's own
+  /// pairing. Yours alone.
   ///
   /// Throws [AgentException] `unauthorized` for a call that carries no
   /// paired app's token.
@@ -3298,16 +3305,64 @@ class EndpointPairing extends _isc.EndpointRef {
     {},
   );
 
+  /// Every phone paired (S574; phone.md, On your own Wi-Fi), for Pair a
+  /// phone's panel on your desktop: with its model and whether it's here
+  /// now, or when it last was, then again as that changes, until the app
+  /// itself is unpaired, as by a reset.
+  ///
+  /// Throws [AgentException] `unauthorized` for any but your desktop's app,
+  /// a paired phone's among them.
+  _ida.Stream<_iy0s4goz.PairedPhonesEvent> phones() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iy0s4goz.PairedPhonesEvent>,
+        _iy0s4goz.PairedPhonesEvent
+      >(
+        'pairing',
+        'phones',
+        {},
+        {},
+      );
+
+  /// Unpairs the phone [phones] lists as [phone] (S574; unpair/p1 B): it's
+  /// refused in your voice, its streams closed, until it pairs again; every
+  /// other app stays paired. One gone already changes nothing.
+  ///
+  /// Throws [AgentException] `unauthorized` for any but your desktop's app,
+  /// a paired phone's among them.
+  _ida.Future<void> unpair(int phone) => caller.callServerEndpoint<void>(
+    'pairing',
+    'unpair',
+    {'phone': phone},
+  );
+
+  /// Unpairs the app that calls, itself alone (S574), as a phone's Unpair…
+  /// does: as [unpair] does a phone.
+  ///
+  /// Throws [AgentException] `unauthorized` for a call that carries no
+  /// paired app's token.
+  _ida.Future<void> leave() => caller.callServerEndpoint<void>(
+    'pairing',
+    'leave',
+    {},
+  );
+
   /// Where the calling app stands with the pairing, then again each time
-  /// that changes: a phone names [pushTarget], its FCM token.
-  _ida.Stream<_iqrc1nbe.PairingState> watch(String? pushTarget) =>
+  /// that changes: a phone names [pushTarget], its FCM token, and its
+  /// [model] (S574). A paired app is here now while it holds this open.
+  _ida.Stream<_iqrc1nbe.PairingState> watch(
+    String? pushTarget, {
+    String? model,
+  }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_iqrc1nbe.PairingState>,
         _iqrc1nbe.PairingState
       >(
         'pairing',
         'watch',
-        {'pushTarget': pushTarget},
+        {
+          'pushTarget': pushTarget,
+          'model': model,
+        },
         {},
       );
 }

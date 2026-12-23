@@ -1,0 +1,8 @@
+### What a `pairing.phones` event tells (S574).
+enum: PairedPhonesEventKind
+serialized: byName
+default: unknown
+values:
+  ### The phones paired now, whole: first, then at each change of one.
+  - phones
+  - unknown

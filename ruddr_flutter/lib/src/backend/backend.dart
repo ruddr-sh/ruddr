@@ -1743,6 +1743,21 @@ abstract interface class Backend {
   /// server that can't pair one refuses, as [Refused], in its words.
   Stream<PhonePairing> pairPhone();
 
+  /// The phones paired with this PC, for Pair a phone's panel on the desktop
+  /// (S574), then again as one pairs, is unpaired, comes or goes: none from a
+  /// server from before it.
+  Stream<List<PairedPhone>> pairedPhones();
+
+  /// Unpairs [phone], one of [pairedPhones] by its id, from the desktop
+  /// (S574; unpair/p1 B): it can't reach this PC until it pairs again.
+  Future<void> unpairPhone(int phone);
+
+  /// Unpairs this phone from its PC (S574; unpair/p1 B), which then stands
+  /// unpaired ([pairing]), the PC still named by [pairedPc]. A PC out of
+  /// reach is [OutOfReach], and one whose server can't yet is [Refused]:
+  /// the phone stays paired.
+  Future<void> leave();
+
   /// Renames this machine as a phone calls it, at its pairing and after
   /// (S448): its own name at first.
   Future<void> renameMachine(String name);
@@ -1819,6 +1834,15 @@ class NotFromThisPc implements Exception {
 
   @override
   String toString() => 'Another EndpointId answers: ${pc.addresses.join(', ')}';
+}
+
+/// The phone's PC out of reach as the phone asked it something it must
+/// answer, as to unpair it ([Backend.leave]; S574).
+class OutOfReach implements Exception {
+  const OutOfReach();
+
+  @override
+  String toString() => "The PC can't be reached";
 }
 
 /// The backend the app runs on, which `main` sets.

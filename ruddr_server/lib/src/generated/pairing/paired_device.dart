@@ -28,6 +28,8 @@ abstract class PairedDevice
     required this.platform,
     required this.pairedAt,
     this.endpointId,
+    this.model,
+    this.lastHereAt,
   });
 
   factory PairedDevice({
@@ -37,6 +39,8 @@ abstract class PairedDevice
     required _i8jthai3.DevicePlatform platform,
     required DateTime pairedAt,
     String? endpointId,
+    String? model,
+    DateTime? lastHereAt,
   }) = _PairedDeviceImpl;
 
   factory PairedDevice.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +55,10 @@ abstract class PairedDevice
         jsonSerialization['pairedAt'],
       ),
       endpointId: jsonSerialization['endpointId'] as String?,
+      model: jsonSerialization['model'] as String?,
+      lastHereAt: jsonSerialization['lastHereAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['lastHereAt']),
     );
   }
 
@@ -78,6 +86,16 @@ abstract class PairedDevice
   /// that named none.
   String? endpointId;
 
+  /// Its model, as its app tells it as it claims and each time it opens its
+  /// pairing's watch (S574; phone.md, On your own Wi-Fi), as `Pixel 9`. Null
+  /// for one that told none: a desktop, or a phone whose app is from before.
+  String? model;
+
+  /// When it was last here (S574): as its last watch of the pairing closed,
+  /// or, while it's here now, as it opened. Null for one paired before this
+  /// that hasn't been here since.
+  DateTime? lastHereAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -91,6 +109,8 @@ abstract class PairedDevice
     _i8jthai3.DevicePlatform? platform,
     DateTime? pairedAt,
     String? endpointId,
+    String? model,
+    DateTime? lastHereAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -102,6 +122,8 @@ abstract class PairedDevice
       'platform': platform.toJson(),
       'pairedAt': pairedAt.toJson(),
       if (endpointId != null) 'endpointId': endpointId,
+      if (model != null) 'model': model,
+      if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
     };
   }
 
@@ -115,6 +137,8 @@ abstract class PairedDevice
       'platform': platform.toJson(),
       'pairedAt': pairedAt.toJson(),
       if (endpointId != null) 'endpointId': endpointId,
+      if (model != null) 'model': model,
+      if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
     };
   }
 
@@ -156,6 +180,8 @@ class _PairedDeviceImpl extends PairedDevice {
     required _i8jthai3.DevicePlatform platform,
     required DateTime pairedAt,
     String? endpointId,
+    String? model,
+    DateTime? lastHereAt,
   }) : super._(
          id: id,
          tokenHash: tokenHash,
@@ -163,6 +189,8 @@ class _PairedDeviceImpl extends PairedDevice {
          platform: platform,
          pairedAt: pairedAt,
          endpointId: endpointId,
+         model: model,
+         lastHereAt: lastHereAt,
        );
 
   /// Returns a shallow copy of this [PairedDevice]
@@ -176,6 +204,8 @@ class _PairedDeviceImpl extends PairedDevice {
     _i8jthai3.DevicePlatform? platform,
     DateTime? pairedAt,
     Object? endpointId = _Undefined,
+    Object? model = _Undefined,
+    DateTime? lastHereAt = const _is.$UndefinedDateTime(),
   }) {
     return PairedDevice(
       id: id is int? ? id : this.id,
@@ -184,6 +214,10 @@ class _PairedDeviceImpl extends PairedDevice {
       platform: platform ?? this.platform,
       pairedAt: pairedAt ?? this.pairedAt,
       endpointId: endpointId is String? ? endpointId : this.endpointId,
+      model: model is String? ? model : this.model,
+      lastHereAt: lastHereAt is _is.UndefinedSentinel
+          ? this.lastHereAt
+          : lastHereAt,
     );
   }
 }
@@ -220,6 +254,17 @@ class PairedDeviceUpdateTable extends _is.UpdateTable<PairedDeviceTable> {
     table.endpointId,
     value,
   );
+
+  _is.ColumnValue<String, String> model(String? value) => _is.ColumnValue(
+    table.model,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> lastHereAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.lastHereAt,
+        value,
+      );
 }
 
 class PairedDeviceTable extends _is.Table<int?> {
@@ -247,6 +292,14 @@ class PairedDeviceTable extends _is.Table<int?> {
       'endpointId',
       this,
     );
+    model = _is.ColumnString(
+      'model',
+      this,
+    );
+    lastHereAt = _is.ColumnDateTime(
+      'lastHereAt',
+      this,
+    );
   }
 
   late final PairedDeviceUpdateTable updateTable;
@@ -268,6 +321,16 @@ class PairedDeviceTable extends _is.Table<int?> {
   /// that named none.
   late final _is.ColumnString endpointId;
 
+  /// Its model, as its app tells it as it claims and each time it opens its
+  /// pairing's watch (S574; phone.md, On your own Wi-Fi), as `Pixel 9`. Null
+  /// for one that told none: a desktop, or a phone whose app is from before.
+  late final _is.ColumnString model;
+
+  /// When it was last here (S574): as its last watch of the pairing closed,
+  /// or, while it's here now, as it opened. Null for one paired before this
+  /// that hasn't been here since.
+  late final _is.ColumnDateTime lastHereAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -276,6 +339,8 @@ class PairedDeviceTable extends _is.Table<int?> {
     platform,
     pairedAt,
     endpointId,
+    model,
+    lastHereAt,
   ];
 }
 

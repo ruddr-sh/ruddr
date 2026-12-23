@@ -1,7 +1,6 @@
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kDoubleTapTimeout, kLongPressTimeout;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
@@ -11,9 +10,9 @@ import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/providers_panel.dart'
     show AddSubscription;
-import 'package:ruddr_flutter/src/widgets/popover.dart' show PopPanel;
 
 import '../support/app.dart' show deliver;
+import '../support/ask_once.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/captures.dart' show paintWindow;
@@ -103,17 +102,14 @@ Finder addOn(WidgetTester tester, String vendor) {
   });
 }
 
-/// What [finder] finds in Remove's question.
-Finder inQuestion(Finder finder) =>
-    find.descendant(of: find.byType(PopPanel), matching: finder);
-
-/// The words Remove's question reads, in order.
-List<String> questionWords(WidgetTester tester) => [
-  for (final element in inQuestion(find.byType(RichText)).evaluate())
-    if ((element.widget as RichText).text.toPlainText() case final words
-        when words.isNotEmpty)
-      words,
-];
+/// Long-presses the head of [name]'s subscription in Providers' sheet, which
+/// asks whether to remove it, and lets the question come.
+Future<void> askOnPhone(WidgetTester tester, String name) async {
+  await tester.longPress(inProvidersPanel(find.text(name)));
+  await tester.pump(kLongPressTimeout);
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
 
 void main() {
   final readAt = MachinePage.readAt.subtract(const Duration(minutes: 1));
@@ -779,18 +775,56 @@ void main() {
 
       testWidgets(
         "when you long-press Second's head in Providers' sheet on the phone, "
-        'then it asks whether to remove Second, as on the desktop.',
+        "then it asks at the screen's centre whether to remove Second, in the desktop's words (unpair/p1 B).",
         (tester) async {
           await showPhone(tester, backend);
           await openProvidersSheet(tester);
           await tapInProviders(tester, inProvidersPanel(find.text('Grok')));
 
-          await tester.longPress(inProvidersPanel(find.text('Second')));
-          await tester.pump(kLongPressTimeout);
-          await tester.pump(motionLimit);
-          await tester.pump();
+          await askOnPhone(tester, 'Second');
 
-          expect(questionWords(tester).first, 'Remove Second?');
+          expect(
+            {
+              'words': questionWords(tester),
+              'centred': questionOffCentre(tester).distance < 1,
+            },
+            {
+              'words': [
+                'Remove Second?',
+                'Grok signs it out, and Ruddr forgets its login. Its chat starts '
+                    'on Main from its next launch.',
+                'Cancel',
+                'Remove',
+              ],
+              'centred': true,
+            },
+          );
+        },
+      );
+
+      testWidgets(
+        "when you long-press Second's head in Providers' sheet on the phone and tap Remove, "
+        "then the server is asked to remove Second, and the question goes, Providers' sheet still open.",
+        (tester) async {
+          await showPhone(tester, backend);
+          await openProvidersSheet(tester);
+          await tapInProviders(tester, inProvidersPanel(find.text('Grok')));
+          await askOnPhone(tester, 'Second');
+
+          await tapInProviders(tester, inQuestion(find.text('Remove')));
+
+          expect(
+            {
+              'removed': backend.removedSubscriptions,
+              'question': question.evaluate().length,
+              'sheet': providersPanel.evaluate().length,
+            },
+            {
+              'removed': [4],
+              'question': 0,
+              'sheet': 1,
+            },
+          );
         },
       );
     },

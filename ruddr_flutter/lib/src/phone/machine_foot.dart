@@ -25,6 +25,7 @@ import '../shell/time.dart';
 import '../shell/window_frame.dart' show windowFrameProvider;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
@@ -107,44 +108,50 @@ class MachineFoot extends HookConsumerWidget {
     final paint = lost || unpaired || coreMissing
         ? unreachedPaint(palette, palette.page)
         : null;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      decoration: BoxDecoration(
-        color: paint?.ground,
-        border: PixelBorder.of(
-          context,
-          top: BorderSide(color: paint?.line ?? palette.line),
+    return _AskUnpair(
+      foot: (unpair) => Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        decoration: BoxDecoration(
+          color: paint?.ground,
+          border: PixelBorder.of(
+            context,
+            top: BorderSide(color: paint?.line ?? palette.line),
+          ),
         ),
-      ),
-      child: paint != null
-          ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: lost
-                  ? switch (moved) {
-                      final pc? => PcMovedFoot(
-                        name: ref.watch(machineCalledProvider),
-                        address: pc.addresses.first,
-                      ),
-                      null => UnreachedFoot(reach: reach),
-                    }
-                  : unpaired
-                  ? const PhoneFootWords(
-                      words: unpairedWords,
-                      detail: unpairedDetail,
-                    )
-                  : const PhoneFootWords(words: "hc's core isn't running"),
-            )
-          : pairingWith != null
-          ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: OnItsWayLine(what: 'Pairing with $pairingWith'),
-            )
-          : PauseAllPopovers(
-              builder: (context, pulls) => _PauseAllFoot(
-                pulls: pulls,
-                figures: _Figures(pulls: pulls, onWhatsNew: onWhatsNew),
+        child: paint != null
+            ? Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: lost
+                    ? switch (moved) {
+                        final pc? => PcMovedFoot(
+                          name: ref.watch(machineCalledProvider),
+                          address: pc.addresses.first,
+                        ),
+                        null => UnreachedFoot(reach: reach),
+                      }
+                    : unpaired
+                    ? const PhoneFootWords(
+                        words: unpairedWords,
+                        detail: unpairedDetail,
+                      )
+                    : const PhoneFootWords(words: "hc's core isn't running"),
+              )
+            : pairingWith != null
+            ? Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: OnItsWayLine(what: 'Pairing with $pairingWith'),
+              )
+            : PauseAllPopovers(
+                builder: (context, pulls) => _PauseAllFoot(
+                  pulls: pulls,
+                  figures: _Figures(
+                    pulls: pulls,
+                    onWhatsNew: onWhatsNew,
+                    onUnpair: unpair,
+                  ),
+                ),
               ),
-            ),
+      ),
     );
   }
 }
@@ -159,10 +166,17 @@ class MachineFoot extends HookConsumerWidget {
 /// machine's half stands alone over the whole line, with no line before
 /// it (L499).
 class _Figures extends ConsumerWidget {
-  const _Figures({required this.pulls, required this.onWhatsNew});
+  const _Figures({
+    required this.pulls,
+    required this.onWhatsNew,
+    required this.onUnpair,
+  });
 
   final PauseAllPulls pulls;
   final VoidCallback? onWhatsNew;
+
+  /// Asks whether to unpair ([_AskUnpair]).
+  final VoidCallback onUnpair;
 
   /// The room at the line's ends, which each half takes its taps in, and
   /// between two of its parts at the least.
@@ -252,6 +266,7 @@ class _Figures extends ConsumerWidget {
           : const EdgeInsets.only(right: _side),
       panel: (context, close) => MachinePanel(
         onClose: close,
+        trailing: _Unpair(onPressed: onUnpair),
         foot: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -478,6 +493,66 @@ class _MachineHold extends ConsumerWidget {
       ),
       _ => const SizedBox.shrink(),
     };
+  }
+}
+
+/// Unpair… beside the PC's name at Machine's head (S574; phone.md, *On your
+/// own Wi-Fi*; design page 102, 6 and 7), which asks once ([_AskUnpair]).
+class _Unpair extends StatelessWidget {
+  const _Unpair({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TouchTarget(
+    child: HeadLink(
+      label: 'Unpair…',
+      onPressed: onPressed,
+      child: Text(
+        'Unpair…',
+        style: TextStyle(
+          fontSize: BarPanel.sheetWords,
+          fontWeight: FontWeight.w500,
+          height: Fonts.height,
+          color: Palette.of(context).ink,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Whether to unpair this phone, asked once at the screen's centre
+/// ([AskOnce]) as its [foot] has it asked: it ends this phone's pairing
+/// alone, and the phone goes back to Pair with your PC. While the PC can't be
+/// reached, the question stays and says so, and the phone stays paired.
+///
+/// It's asked from Machine's foot, over the sheet: the question stays when
+/// the PC goes out of reach as it asks, though the sheet goes with the
+/// figures that opened it (S574).
+class _AskUnpair extends ConsumerWidget {
+  const _AskUnpair({required this.foot});
+
+  final Widget Function(VoidCallback unpair) foot;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pc = ref.watch(machineCalledProvider);
+    return AskOnce(
+      title: 'Unpair from $pc?',
+      words: "This phone can't reach it until you scan a new code there.",
+      yes: 'Unpair',
+      onYes: () async {
+        try {
+          await ref.read(backendProvider).leave();
+          return null;
+        } on Refused catch (refused) {
+          return refused.reason;
+        } on OutOfReach {
+          return "$pc can't be reached";
+        }
+      },
+      anchor: (context, ask) => foot(ask),
+    );
   }
 }
 

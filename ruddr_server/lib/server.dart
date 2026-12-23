@@ -1209,6 +1209,8 @@ Future<Serverpod> run(
     log: (message) => stderr.writeln('anywhere: $message'),
   );
   pairing.endpointId = endpointKey?.id;
+  // As the server stops, each app here is kept as last here then (S574).
+  pod.experimental.shutdownTasks.addTask('Pairing', pairing.close);
   final calls = RuddrServices.calls = CallService(
     withSession: withSession,
     agents: agents,

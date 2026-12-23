@@ -3790,6 +3790,10 @@ final class ServerBackend implements Backend {
   /// token, as a stream carries the token it opened with.
   StreamSubscription<wire.PairingState?>? _pairingWatch;
 
+  /// The phone's model, as `Pixel 9`, which it tells as it claims and each
+  /// time it watches (S574); none for a desktop, or a phone that can't say.
+  String? _model;
+
   /// How many times the watch was opened anew: what an older one says, or
   /// what was read for it, is dropped once a newer one opens.
   var _watches = 0;
@@ -3870,6 +3874,7 @@ final class ServerBackend implements Backend {
     _claimsOnWiFi++;
     _watches++;
     _stopWatchingWhenBack();
+    _ways?.refused.removeListener(_refusedThere);
     _api.paired = false;
     final ending = [_pairingWatch, _keptBehind, _newTargets];
     _pairingWatch = null;
@@ -3895,7 +3900,10 @@ final class ServerBackend implements Backend {
   /// [pushTargets]. A token the server no longer takes, as after a reset,
   /// is forgotten. Each event of [keptBehind] says a token was kept behind
   /// the app, as the phone's push handler keeps one, which it takes up. A
-  /// phone pairs on the Wi-Fi through its [ways] ([pairOnWiFi]; A309).
+  /// phone pairs on the Wi-Fi through its [ways] ([pairOnWiFi]; A309), hears
+  /// through them that its server doesn't admit it any more
+  /// ([PhoneWays.refused]), and is listed there by its [model] (S574), which
+  /// its watch, opened again, tells once the phone's runner said it.
   Future<void> startPairing({
     required TokenKeep keep,
     required TargetPlatform platform,
@@ -3904,9 +3912,12 @@ final class ServerBackend implements Backend {
     Stream<String>? pushTargets,
     Stream<void>? keptBehind,
     PhoneWays? ways,
+    Future<String?> Function()? model,
   }) async {
     _keep = keep;
+    _ways?.refused.removeListener(_refusedThere);
     _ways = ways;
+    ways?.refused.addListener(_refusedThere);
     _noteKey = null;
     // A phone's first start makes its note key, kept beside its token
     // before any register gives it, as one waiting to pair registers none
@@ -3916,6 +3927,9 @@ final class ServerBackend implements Backend {
     _platform = devicePlatformOf(platform);
     _phone = phone;
     _pushTarget = pushTarget;
+    // Asked before the keychain is read, and answered before it, by the
+    // phone's runner; nothing waits for it.
+    unawaited(model?.call().then(_tellModel));
     // A phone that pairs on the Wi-Fi shows neither Home nor Pair with
     // your PC until its keychain says which (A315), unless it stood
     // unpaired already, as a pairing's runtime does (A387).
@@ -3962,6 +3976,29 @@ final class ServerBackend implements Backend {
     // its pairing, which still names that PC there (A315).
     if (_pairsByQr) pairing.value = AppPairing.unpaired;
     await _watchPairing();
+    // One refused while the keychain was read.
+    _refusedThere();
+  }
+
+  /// Takes in the phone's [model], as its runner said it: told as its watch
+  /// next opens, which is now where one opened without it.
+  void _tellModel(String? model) {
+    if (_ended || model == null || model == _model) return;
+    _model = model;
+    if (_watches > 0) unawaited(_watchPairing());
+  }
+
+  /// The PC's server said, through Anywhere, that this phone isn't paired
+  /// with it any more (S574): it stands as its watch says of one unpaired,
+  /// which none opens to say there. One heard before its first watch opens,
+  /// while its keychain is still read, waits for that: until then it knows no
+  /// token of its own, and would take the refused one for one kept since
+  /// ([_takeUpKept]).
+  void _refusedThere() {
+    if (_ended || _watches == 0 || (_ways?.refused.value ?? 0) == 0) return;
+    unawaited(
+      _heardPairing(wire.PairingState(stand: wire.PairingStand.held), _watches),
+    );
   }
 
   /// Whether it's a phone that pairs on the Wi-Fi, holding no token: one
@@ -3989,17 +4026,18 @@ final class ServerBackend implements Backend {
           // its pairing's token opens at once and names none (L497): with
           // a paired app's token the server says it's paired whatever the
           // target, which waits behind a forgetting under way, and the
-          // phone registers it once FCM gives it.
+          // phone registers it once FCM gives it. Either tells its model
+          // (S574).
           () => _phone && _token == null
               ? Stream.fromFuture(
                   _pushTarget?.call() ?? Future<String?>.value(),
                 ).asyncExpand((target) {
                   _named = target;
-                  return _api.watchPairing(target);
+                  return _api.watchPairing(target, model: _model);
                 })
               : () {
                   _named = null;
-                  return _api.watchPairing(null);
+                  return _api.watchPairing(null, model: _model);
                 }(),
           wait: wait,
           last: (state) => state == null,
@@ -4143,6 +4181,7 @@ final class ServerBackend implements Backend {
         _platform,
         code,
         endpointId: endpointId,
+        model: _model,
       )).token;
       // One that ended meanwhile keeps nothing (A387).
       if (_ended) return;
@@ -4202,6 +4241,7 @@ final class ServerBackend implements Backend {
                 _platform,
                 qr.code,
                 endpointId: endpointId,
+                model: _model,
               ),
         ticket: qr.ticket,
       );
@@ -4331,6 +4371,58 @@ final class ServerBackend implements Backend {
         );
     listener.onCancel = events.cancel;
   });
+
+  /// The server's `pairing.phones` (S574), as [pairedPhonesOf] reads it,
+  /// opened again as it drops; none from a server from before it.
+  @override
+  Stream<List<PairedPhone>> pairedPhones() => _watched(
+    _api.pairedPhones,
+    last: (event) => event == null,
+  ).expand((event) => [if (event != null) ?pairedPhonesOf(event)]);
+
+  @override
+  Future<void> unpairPhone(int phone) =>
+      _refusedIn(() => _api.unpairPhone(phone));
+
+  /// The server's `pairing.leave` (S574). Its answer stands this phone
+  /// unpaired: its watch says so too, but for one whose stream ended first,
+  /// as the last phone's to leave a Mac or a Linux PC, which shuts your
+  /// network out then (S573).
+  @override
+  Future<void> leave() async {
+    final lost = Completer<Never>();
+    void heard() {
+      if (reach.value.lost && !lost.isCompleted) {
+        lost.completeError(const OutOfReach());
+      }
+    }
+
+    reach.addListener(heard);
+    try {
+      // One out of reach already, or as it asks, isn't waited for.
+      heard();
+      await Future.any([
+        lost.future,
+        if (!lost.isCompleted) _api.leavePairing(),
+      ]);
+    } on wire.AgentException {
+      // It's unpaired already, as from the desktop a moment ago.
+    } on wire.ServerpodClientUnauthorized {
+      // As such.
+    } on wire.ServerpodClientNotFound {
+      throw const Refused(_noLeaving);
+    } on Exception {
+      throw const OutOfReach();
+    } finally {
+      reach.removeListener(heard);
+    }
+    _api.paired = false;
+    await _forgetToken();
+    if (_pairsByQr) pairing.value = AppPairing.unpaired;
+  }
+
+  /// Why a server from before it unpairs no phone by itself.
+  static const _noLeaving = "This server can't unpair one phone yet";
 
   /// The server's `machine.rename` (S448): the machine's stream tells the
   /// name it gave.

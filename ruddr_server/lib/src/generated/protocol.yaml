@@ -183,6 +183,9 @@ pairing:
   - code:
   - pairPhone:
   - reset:
+  - phones:
+  - unpair:
+  - leave:
   - watch:
 notes:
   - list:

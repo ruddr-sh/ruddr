@@ -10690,6 +10690,58 @@ class FakeBackend implements Backend {
       ..close();
   }
 
+  /// The phones paired with this PC, in the order they paired: none, unless
+  /// a test pairs some ([pairs]).
+  final phonesPaired = <PairedPhone>[];
+
+  /// Told as [phonesPaired] changes.
+  final _phonesMoved = StreamController<void>.broadcast(sync: true);
+
+  /// Has [phones] paired from now on, told to what lists them.
+  void pairs(List<PairedPhone> phones) {
+    phonesPaired
+      ..clear()
+      ..addAll(phones);
+    _phonesMoved.add(null);
+  }
+
+  @override
+  Stream<List<PairedPhone>> pairedPhones() => Stream.multi((listener) {
+    void tell() => listener.add([...phonesPaired]);
+    final moved = _phonesMoved.stream.listen((_) => tell());
+    listener.onCancel = moved.cancel;
+    tell();
+  });
+
+  /// Each phone the desktop unpaired, by its id, in order.
+  final phonesUnpaired = <int>[];
+
+  @override
+  Future<void> unpairPhone(int phone) async {
+    phonesUnpaired.add(phone);
+    pairs([...phonesPaired.where((each) => each.id != phone)]);
+  }
+
+  /// How many times this phone asked to leave its PC ([leave]).
+  var leaves = 0;
+
+  /// What a phone's leaving waits for before its PC answers; none to answer
+  /// at once.
+  Future<void>? leaving;
+
+  /// Why its PC doesn't unpair it as it leaves, [OutOfReach] or a [Refused],
+  /// while it's set.
+  Exception? leaveFails;
+
+  @override
+  Future<void> leave() async {
+    leaves++;
+    await leaving;
+    if (leaveFails case final fails?) throw fails;
+    pairedToken = null;
+    pairing.value = AppPairing.unpaired;
+  }
+
   /// Renames the machine, as the server does: its info tells the new name,
   /// or for an empty one its host's again.
   @override

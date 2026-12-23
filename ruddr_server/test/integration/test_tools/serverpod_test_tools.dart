@@ -116,6 +116,8 @@ import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
     as _im05syic;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
+import 'package:ruddr_server/src/generated/pairing/paired_phones_event.dart'
+    as _imxpmupt;
 import 'package:ruddr_server/src/generated/pairing/pairing_qr.dart'
     as _i0kf3oat;
 import 'package:ruddr_server/src/generated/pairing/pairing_state.dart'
@@ -6504,6 +6506,7 @@ class _PairingEndpoint {
     _i1330vsi.DevicePlatform platform,
     String? code, {
     String? endpointId,
+    String? model,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6520,6 +6523,7 @@ class _PairingEndpoint {
             'platform': platform,
             'code': code,
             'endpointId': endpointId,
+            'model': model,
           }),
           serializationManager: _serializationManager,
         );
@@ -6626,10 +6630,102 @@ class _PairingEndpoint {
     });
   }
 
+  _ida.Stream<_imxpmupt.PairedPhonesEvent> phones(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_imxpmupt.PairedPhonesEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'pairing',
+              method: 'phones',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'pairing',
+              methodName: 'phones',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<void> unpair(
+    _ist.TestSessionBuilder sessionBuilder,
+    int phone,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'unpair',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'unpair',
+          parameters: _ist.testObjectToJson({'phone': phone}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> leave(_ist.TestSessionBuilder sessionBuilder) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'leave',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'leave',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_ispte4hx.PairingState> watch(
     _ist.TestSessionBuilder sessionBuilder,
-    String? pushTarget,
-  ) {
+    String? pushTarget, {
+    String? model,
+  }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ispte4hx.PairingState>();
     _ist.callStreamFunctionAndHandleExceptions(
@@ -6644,7 +6740,10 @@ class _PairingEndpoint {
               createSessionCallback: (_) => _localUniqueSession,
               endpointPath: 'pairing',
               methodName: 'watch',
-              arguments: {'pushTarget': pushTarget},
+              arguments: {
+                'pushTarget': pushTarget,
+                'model': model,
+              },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );
