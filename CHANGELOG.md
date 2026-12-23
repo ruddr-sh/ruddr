@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-3
+<!-- at ffe9ad4c -->
+
+- feat: Unpairs one phone, from Pair a phone's list of your phones on your PC, or from Machine on the phone, while the others stay paired. <!-- 20261222034404-S574.md -->
+
 ## 1.0.1-2
 <!-- at c5b766fa -->
 
