@@ -50,6 +50,7 @@ class Control extends StatefulWidget {
     this.words = ControlWords.join,
     this.opaque = false,
     this.touches = true,
+    this.byKeyboard = false,
     this.least = minTouch,
     this.reach = EdgeInsets.zero,
     this.near,
@@ -145,6 +146,11 @@ class Control extends StatefulWidget {
   /// while it's open, takes none.
   final bool touches;
 
+  /// Whether a keyboard reaches it: Tab comes to it, Enter and Space do
+  /// what a click does, and while a keyboard has it there it looks as it
+  /// does under the pointer, as a release's rest (changelog.md, *Releases*).
+  final bool byKeyboard;
+
   /// Its touch room: [TouchTarget.least], [TouchTarget.reach] and
   /// [TouchTarget.near].
   final double least;
@@ -239,12 +245,17 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
 
   var _hovered = false;
 
+  /// Whether a keyboard has it ([Control.byKeyboard]).
+  var _reached = false;
+
   /// The states its face read as it was last built, which it draws by.
   final _drawn = <EasedState>{};
 
   bool get _enabled => widget.onTap != null;
 
-  bool get _lights => _hovered && _enabled || widget.on;
+  bool get _hoverLook => (_hovered || _reached) && _enabled;
+
+  bool get _lights => _hoverLook || widget.on;
 
   @override
   void initState() {
@@ -281,7 +292,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
   /// for a [Control.builder] to draw its face by; one with none draws none.
   void _easeLook() {
     if (widget.builder == null) return;
-    _ease(_hover, _hovered && _enabled);
+    _ease(_hover, _hoverLook);
     _ease(_on, widget.on);
     _ease(_lit, _lights);
   }
@@ -440,6 +451,21 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       ),
       (null, ControlSays.words) => tipped(control),
     };
+    if (widget.byKeyboard) {
+      control = FocusableActionDetector(
+        enabled: enabled,
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) => widget.onTap?.call(),
+          ),
+        },
+        onShowFocusHighlight: (reached) {
+          _reached = reached;
+          _easeLook();
+        },
+        child: control,
+      );
+    }
     if (widget.onPress case final press?) {
       control = Listener(
         onPointerDown: (event) {

@@ -38,6 +38,11 @@ enum ChangeKind {
 /// apps share their code (S272, S548); Windows, macOS or Linux.
 enum ChangeOnly { phone, windows, macOS, linux }
 
+/// Where a release has one of its changes (changelog.md, *Releases*): among
+/// its own lines, in sight and written for the people who use Ruddr, or in
+/// the rest, folded under them.
+enum ReleasePart { line, rest }
+
 /// One entry of the changelog: its sentence for you, its kind, the file it
 /// came from, which names it among the entries shown, and what landed it.
 @immutable
@@ -51,6 +56,8 @@ class Change {
     this.only,
     this.server = false,
     this.version,
+    this.release,
+    this.desktopLine = false,
   });
 
   /// Its file in changelog.d, such as `20261112183318-L82.md`: a file holds
@@ -75,8 +82,19 @@ class Change {
   final bool server;
 
   /// The version of the changelog that holds it, as `0.2.0`; null while
-  /// its file is pending (L282).
+  /// its file is pending (L282). A release's, for one a release's build
+  /// carries.
   final String? version;
+
+  /// Where a release has it, as a release's build carries it; null for one
+  /// an install of the owner's carries. It alone tells a release's build
+  /// from an install's, never what a version looks like
+  /// (first-release/c1).
+  final ReleasePart? release;
+
+  /// Whether it is a release's line that shows on the desktop alone, as one
+  /// about keys: a phone has it first under the rest ([changesHere]).
+  final bool desktopLine;
 
   /// Whether it ships on [platform]: one for the phone alone on Android and
   /// iOS ([isPhone]), one for Windows, macOS or Linux alone there, and any
@@ -99,15 +117,44 @@ class Change {
       other.at == at &&
       other.only == only &&
       other.server == server &&
-      other.version == version;
+      other.version == version &&
+      other.release == release &&
+      other.desktopLine == desktopLine;
 
   @override
-  int get hashCode =>
-      Object.hash(file, kind, text, commit, at, only, server, version);
+  int get hashCode => Object.hash(
+    file,
+    kind,
+    text,
+    commit,
+    at,
+    only,
+    server,
+    version,
+    release,
+    desktopLine,
+  );
+
+  bool get _line => release == ReleasePart.line;
+
+  /// It in its release's rest, for a device it shows no line on.
+  Change get inRest => Change(
+    file: file,
+    kind: kind,
+    text: text,
+    commit: commit,
+    at: at,
+    only: only,
+    server: server,
+    version: version,
+    release: ReleasePart.rest,
+    desktopLine: desktopLine,
+  );
 
   @override
   String toString() =>
-      'Change($file, ${kind.name}, $text${server ? ', server' : ''})';
+      'Change($file, ${kind.name}, $text${server ? ', server' : ''}'
+      '${release == null ? '' : ', $version\'s ${release!.name}'})';
 }
 
 /// The server's build and its changes (S90, `changes.list`): the commit it
@@ -150,9 +197,11 @@ List<Change> byLanding(Iterable<Change> changes) {
   return [for (final (_, change) in indexed) change];
 }
 
-/// The changes [json] lists, as the tool bakes them: newest landing first.
-/// What isn't a list of entries reads as none, and an entry without its
-/// file, type or text is left out.
+/// The changes [json] lists, as the tool bakes them: newest landing first,
+/// or for a release's build, its releases the newest first, each one's lines
+/// as it was written, then its rest, every entry marked with which of the
+/// two it is (`release`, [ReleasePart]). What isn't a list of entries reads
+/// as none, and an entry without its file, type or text is left out.
 List<Change> changesIn(String json) {
   final Object? read;
   try {
@@ -186,7 +235,60 @@ List<Change> changesIn(String json) {
           version: entry['version'] is String
               ? entry['version'] as String
               : null,
+          release: switch (entry['release']) {
+            'line' => ReleasePart.line,
+            'rest' => ReleasePart.rest,
+            _ => null,
+          },
+          desktopLine: entry['shows'] == 'desktop',
         ),
+  ];
+}
+
+/// A release, what people outside get (changelog.md, *Releases*): its
+/// version, and when it went out.
+typedef Release = ({String version, DateTime? at});
+
+/// The releases [changes] are of, as a release's build carries them, in
+/// their order, each one's day its lines', which went out with it; none for
+/// an install's. One is read whatever its changes ship on.
+List<Release> releasesIn(Iterable<Change> changes) {
+  final releases = <String, DateTime?>{};
+  for (final change in changes) {
+    if (change._line) {
+      releases.putIfAbsent(change.version ?? '', () => change.at);
+    }
+  }
+  return [
+    for (final MapEntry(key: version, value: at) in releases.entries)
+      (version: version, at: at),
+  ];
+}
+
+/// [changes] as a device on [platform] shows them: those that ship on it,
+/// in the order given, and of a release, its lines, then its rest as its
+/// fold lists it. A line for the desktop alone goes first in the rest on a
+/// phone, and what follows it is in the order of a build's list ([byKind]).
+List<Change> changesHere(Iterable<Change> changes, TargetPlatform platform) {
+  final phone = isPhone(platform);
+  final installs = <Change>[];
+  final releases = <String?, List<Change>>{};
+  for (final change in changes) {
+    if (!change.shipsOn(platform)) continue;
+    if (change.release == null) {
+      installs.add(change);
+    } else {
+      (releases[change.version] ??= []).add(change);
+    }
+  }
+  return [
+    ...installs,
+    for (final release in releases.values) ...[
+      ...release.where((c) => c._line && !(phone && c.desktopLine)),
+      for (final change in release)
+        if (change._line && phone && change.desktopLine) change.inRest,
+      ...byKind(release.where((c) => !c._line)),
+    ],
   ];
 }
 

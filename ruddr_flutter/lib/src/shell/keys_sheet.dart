@@ -96,7 +96,7 @@ class KeysSheet extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
             child: WindowSheetHead(
               title: 'Keys',
-              line: '${keyName(Keys.showKeys)} opens them anywhere',
+              about: ['${keyName(Keys.showKeys)} opens them anywhere'],
               onClose: onClose,
             ),
           ),

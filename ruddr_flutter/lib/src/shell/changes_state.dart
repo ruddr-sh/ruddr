@@ -125,6 +125,7 @@ enum WhatsNewStage {
 class KnownChanges {
   const KnownChanges({
     this.build = '',
+    this.releases = const [],
     this.own = const [],
     this.ran = const [],
     this.news = const [],
@@ -133,6 +134,7 @@ class KnownChanges {
     this.answered = false,
     this.serverBuild = '',
     this.serverBuildNumber,
+    this.serverVersion,
     this.server = const [],
     this.newsHeard = 0,
     this.whatsNew = WhatsNewStage.none,
@@ -146,8 +148,19 @@ class KnownChanges {
   /// The build running, as its install names it; empty for one of yours.
   final String build;
 
+  /// The releases the running build carries, the newest first, down to the
+  /// first, each whatever it has for this device; none for an install of
+  /// the owner's. What the build carries says which of the two it is
+  /// ([Change.release]), never what its version looks like.
+  final List<Release> releases;
+
+  /// The version of the release running, the newest its build carries; null
+  /// for an install of the owner's.
+  String? get release => releases.firstOrNull?.version;
+
   /// The changes the running build carries that ship on this platform,
-  /// newest landing first.
+  /// newest landing first; a release's, its releases the newest first, each
+  /// as this device shows it ([changesHere]).
   final List<Change> own;
 
   /// The builds this device ran, the first run first, the running one's
@@ -179,6 +192,13 @@ class KnownChanges {
   /// The number of the build the server runs, as it said last (S282);
   /// none before it said, or for a server from before it was baked.
   final int? serverBuildNumber;
+
+  /// The version of the build the server runs, as it said last, the one a
+  /// report of an agent's answer goes with (S581); from a server that
+  /// doesn't say it, the newest its changes are in, as What's new names a
+  /// build. None before it said, and for a build whose changes name none, as
+  /// one from a checkout.
+  final String? serverVersion;
 
   /// The changes the server runs, as it said last, each the server's.
   final List<Change> server;
@@ -216,15 +236,16 @@ class KnownChanges {
     required TargetPlatform platform,
   }) async {
     if (build.isEmpty) return none;
-    final own = [
-      ...changesIn(await asset() ?? '').where((c) => c.shipsOn(platform)),
-    ];
-    if (own.isEmpty) return none;
+    final baked = changesIn(await asset() ?? '');
+    if (baked.isEmpty) return none;
+    final own = changesHere(baked, platform);
+    final releases = releasesIn(baked);
     final read = await kept?.read() ?? const KeptBuilds();
     final ran = read.builds;
     if (ran.any((each) => each.build == build)) {
       return KnownChanges(
         build: build,
+        releases: releases,
         own: own,
         ran: ran,
         heardServer: read.heardServer,
@@ -239,6 +260,7 @@ class KnownChanges {
     final known = KnownChanges(
       build: build,
       firstHere: ran.isEmpty,
+      releases: releases,
       own: own,
       ran: [
         ...ran,
@@ -278,14 +300,20 @@ class KnownChanges {
   /// answer's does once What's new has shown this start's news. The first
   /// time the device hears a server, all it runs joins the first build's
   /// node instead, as a first run's, showing none. A build that knows no
-  /// changes keeps nothing of it.
+  /// changes keeps nothing of it, and neither does a release, whose lines
+  /// and rest are the whole of Ruddr's ([release]).
   KnownChanges heard(ServerChanges said) {
     final listed = _with(
       serverBuild: said.build,
       serverBuildNumber: (said.buildNumber,),
+      serverVersion: (
+        said.version ??
+            newestVersion([for (final change in said.changes) ?change.version]),
+      ),
       server: said.changes,
       answered: true,
     );
+    if (release != null) return listed;
     final running = ran.indexWhere((each) => each.build == build);
     if (running < 0 || said.build.isEmpty) return listed;
     final known = {for (final each in ran) ...each.files};
@@ -370,11 +398,13 @@ class KnownChanges {
     bool? answered,
     String? serverBuild,
     (int?,)? serverBuildNumber,
+    (String?,)? serverVersion,
     List<Change>? server,
     int? newsHeard,
     WhatsNewStage? whatsNew,
   }) => KnownChanges(
     build: build,
+    releases: releases,
     own: own,
     ran: ran ?? this.ran,
     news: news ?? this.news,
@@ -385,6 +415,9 @@ class KnownChanges {
     serverBuildNumber: serverBuildNumber == null
         ? this.serverBuildNumber
         : serverBuildNumber.$1,
+    serverVersion: serverVersion == null
+        ? this.serverVersion
+        : serverVersion.$1,
     server: server ?? this.server,
     newsHeard: newsHeard ?? this.newsHeard,
     whatsNew: whatsNew ?? this.whatsNew,
@@ -412,8 +445,10 @@ class KnownChanges {
 
   /// The timeline of Changes: a node for each build this device ran that
   /// brought an entry, the newest first, with what it brought, by kind,
-  /// and its name ([nameOf]).
+  /// and its name ([nameOf]). A release's has a node for each release,
+  /// whatever this device ran (changelog.md, *Releases*).
   List<ChangeNode> get nodes {
+    if (releases.isNotEmpty) return _releases();
     final all = entries;
     return [
       for (final each in ran.reversed)
@@ -429,6 +464,30 @@ class KnownChanges {
     ];
   }
 
+  /// A node for each release the build carries, the newest first, whose
+  /// running one is filled: one with nothing for this device has its name
+  /// and its day alone.
+  List<ChangeNode> _releases() {
+    final held = <String?, List<Change>>{};
+    for (final change in own) {
+      (held[change.version] ??= []).add(change);
+    }
+    return [
+      for (final (:version, :at) in releases)
+        ChangeNode.release(
+          version: version,
+          at: at,
+          running: version == release,
+          changes: [
+            ...?held[version]?.where((c) => c.release == ReleasePart.line),
+          ],
+          rest: [
+            ...?held[version]?.where((c) => c.release == ReleasePart.rest),
+          ],
+        ),
+    ];
+  }
+
   /// The name of a node that brought [changes], of [all] the device knows
   /// (L282; changelog.md, *Every install is a version*): the newest version
   /// they're in, or with one pending, Since the newest version of [all];
@@ -441,7 +500,15 @@ class KnownChanges {
     return newestVersion([for (final change in changes) change.version!]);
   }
 
-  /// What's new's node: the running build's, with its news.
+  /// What's new's nodes: the running build's, with its news, or each
+  /// release that is new to this device, the newest first, whole.
+  List<ChangeNode> get newsNodes {
+    if (release == null) return [?newsNode];
+    final fresh = {for (final change in news) change.version};
+    return [...nodes.where((node) => fresh.contains(node.name))];
+  }
+
+  /// What's new's node on an install: the running build's, with its news.
   ChangeNode? get newsNode {
     final files = {for (final change in news) change.file};
     final all = entries;
@@ -461,12 +528,12 @@ class KnownChanges {
   /// The commit the server runs, as short as git's; empty while unknown.
   String get serverCommit => shortCommit(serverBuild);
 
-  /// Ruddr's version as the server's build names it, the one a report of an
-  /// agent's answer goes with (S581): the newest its changes are in, as
-  /// What's new names a build; empty while unknown, and for a build whose
-  /// changes name none, as one from a checkout.
-  String get serverVersion =>
-      newestVersion([for (final change in server) ?change.version]) ?? '';
+  /// What Changes' head says the server runs: its commit on an install, and
+  /// on a release its version, once it isn't the app's; null with nothing
+  /// to say.
+  String? get serverRuns => release == null
+      ? (serverCommit.isEmpty ? null : serverCommit)
+      : (serverVersion == release ? null : serverVersion);
 }
 
 /// [build], as short as git's.
@@ -484,20 +551,40 @@ extension on RanBuild {
   );
 }
 
-/// A build on the changes' timeline, its name, and the changes it brought,
-/// in the order its list shows them.
+/// A node on the changes' timeline: a build this device ran, its name and
+/// the changes it brought, in the order its list shows them; or a release
+/// ([ChangeNode.release]), its own lines and the rest it folds.
 @immutable
 class ChangeNode {
+  /// The node of [build], one this device first ran at [firstRan].
   const ChangeNode({
     required this.build,
-    required this.firstRan,
+    required DateTime firstRan,
     required this.running,
     required this.changes,
     this.name,
-  });
+  }) : at = firstRan,
+       release = false,
+       rest = const [];
 
+  /// The node of the release [version], which went out on the day of [at].
+  const ChangeNode.release({
+    required String version,
+    required this.at,
+    required this.running,
+    required this.changes,
+    required this.rest,
+  }) : name = version,
+       build = '',
+       release = true;
+
+  /// The commit of a build; empty for a release, which its [name] alone
+  /// names.
   final String build;
-  final DateTime firstRan;
+
+  /// When a build first ran here, or the day a release went out; null for a
+  /// release whose build doesn't say.
+  final DateTime? at;
 
   /// Its version, as `0.2.0`, or Since the last one for what's pending
   /// ([KnownChanges.nameOf]); null for a build before versions, named by
@@ -507,9 +594,19 @@ class ChangeNode {
   /// Whether it is the build running, whose node is filled.
   final bool running;
 
+  /// Whether it is a release, rather than a build of the owner's.
+  final bool release;
+
+  /// What it lists: what a build brought, or a release's own lines.
   final List<Change> changes;
 
-  /// Its commit, as short as git's.
+  /// The rest of a release, folded under its lines; none for a build.
+  final List<Change> rest;
+
+  /// What tells it from the others on its timeline.
+  String get id => release ? name! : build;
+
+  /// Its commit, as short as git's; empty for a release.
   String get commit => shortCommit(build);
 }
 
@@ -635,8 +732,9 @@ class ChangesKnown extends Notifier<KnownChanges> {
 
 /// What a golden Reopen brings: the changes of the build installed, as its
 /// own asset beside its `ruddr.build` lists them, that the running build
-/// doesn't carry and that ship on [platform], by kind. None while no other
-/// build is installed.
+/// doesn't carry and that this device shows, by kind; of a release's build,
+/// each release the running one doesn't carry, whole, the newest first.
+/// None while no other build is installed.
 final reopenBringsProvider = FutureProvider<List<Change>>((ref) async {
   final install = ref.watch(installProvider);
   final installed = ref.watch(installedBuildProvider).value;
@@ -646,9 +744,13 @@ final reopenBringsProvider = FutureProvider<List<Change>>((ref) async {
   final own = {
     for (final change in ref.watch(changesAtStartProvider).own) change.file,
   };
-  final platform = defaultTargetPlatform;
-  final brings = await install.changes();
-  return byKind(
-    brings.where((c) => c.shipsOn(platform) && !own.contains(c.file)),
-  );
+  final installs = changesHere(await install.changes(), defaultTargetPlatform);
+  if (installs.firstOrNull?.release != null) {
+    final fresh = {
+      for (final change in installs)
+        if (!own.contains(change.file)) change.version,
+    };
+    return [...installs.where((change) => fresh.contains(change.version))];
+  }
+  return byKind(installs.where((change) => !own.contains(change.file)));
 });
