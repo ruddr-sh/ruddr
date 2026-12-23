@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.325.0
+<!-- at 1fa0114a -->
+
+- feat: Reports an agent's answer to Ruddr's makers from Send feedback, with no account, on your PC and your phone. <!-- 20261222155206-A403.md -->
+- fix: What you do shows as you do it: a new chat, a message, a reply in a thread, an answer. <!-- 20261222231835-A425.md -->
+
 ## 0.324.3
 <!-- at 57baa35a -->
 
