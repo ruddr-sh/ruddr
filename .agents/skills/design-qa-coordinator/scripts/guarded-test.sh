@@ -57,6 +57,9 @@
 #        going, as a land's check takes them (team.yaml's guard; S450: at a load of 27 on 15 CPUs, a server land
 #        waited 17 to 24 of its 45 to 65 minutes for 3 idle CPUs, and a commit-only land up to 21 for its 5 s check).
 #        Its place in the line and the memory and disk rules hold as with 1.
+#      GUARD_DUE_SECONDS (default 1200) - how long the run waits for room before it is due: from then on, no run of its
+#        weight that came after it starts until it has, one with GUARD_CPU_WAIT=0 too (L518: on 22 December twenty
+#        members' runs waited up to 163 minutes while newer ones took the room that came). 0 makes it due at once.
 # Its temporary files (S592) - on Linux they go in memory, in $GUARD_MEMORY/guarded-test-<uid>, unless the folder
 #   in memory is missing, isn't a tmpfs, or its free space is short of the memory the run expects, which its files
 #   count in, as its cgroup charges them to it; then they go in <repo>/.ruddr/scratch, as on a Mac. GUARD_TMP_ROOT
@@ -79,7 +82,11 @@
 #   order - while a run of a higher GUARD_CPU_WEIGHT waits for room, as a land's check does, no run of a lower one
 #     starts, so the many members' runs can't take the CPUs that free up before the land can. A waiting run keeps its
 #     place in $GUARD_STATE/waiting, renewed as it polls and dropped once it starts or ends; a place not renewed for
-#     20 s, a guard killed outright, holds no one. Runs of the same weight start as their room comes, in no order.
+#     20 s, a guard killed outright, holds no one. Runs of the same weight start as their room comes, a small one
+#     passing a large one that has no room yet, until one of them has waited GUARD_DUE_SECONDS: that one is due, and no
+#     run of its weight that came after it starts before it does, the oldest of several due first. A heavier run
+#     still goes before a due one. The line a waiting run prints says how many runs stand before it and when it is
+#     due, or since when.
 #   disk - its disk is its TMPDIR, when not in RAM, and what the build and .dart_tool folders of its working directory
 #     grew. It expects the highest its profile and command, or its GUARD_KEY, took in their last five runs, and a
 #     quarter more, or while it has no history, what its profile's runs take: with its TMPDIR in RAM, what their build
@@ -138,6 +145,7 @@ cache_days=${GUARD_CACHE_DAYS:-3}
 weight=${GUARD_CPU_WEIGHT:-20}
 wait_room=${GUARD_WAIT:-1}
 cpu_wait=${GUARD_CPU_WAIT:-1}
+due_seconds=${GUARD_DUE_SECONDS:-1200}
 echo_output=${GUARD_ECHO:-0}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 given_root=${GUARD_TMP_ROOT:-}
@@ -179,6 +187,10 @@ if ! [[ $wait_room =~ ^[01]$ ]]; then
 fi
 if ! [[ $cpu_wait =~ ^[01]$ ]]; then
   echo "GUARD: GUARD_CPU_WAIT must be 1, to wait for idle CPUs, or 0, to start on memory and disk alone, got '${cpu_wait}'" >&2
+  exit 2
+fi
+if ! [[ $due_seconds =~ ^[0-9]+$ ]]; then
+  echo "GUARD: GUARD_DUE_SECONDS must be a whole number, 0 for due at once, got '${due_seconds}'" >&2
   exit 2
 fi
 if ! [[ $echo_output =~ ^[01]$ ]]; then
@@ -269,6 +281,9 @@ if [[ $os == Darwin ]]; then
 
   # A file's modification time, in seconds.
   mtime_of() { stat -f %m -- "$1"; }
+
+  # A time, in seconds, as the hour and minute it falls on.
+  clock_at() { date -r "$1" +%H:%M; }
 
   # Whether a folder is in RAM: never here, where /tmp is on disk.
   in_ram() { return 1; }
@@ -381,6 +396,9 @@ else
 
   # A file's modification time, in seconds.
   mtime_of() { stat -c %Y -- "$1"; }
+
+  # A time, in seconds, as the hour and minute it falls on.
+  clock_at() { date -d "@$1" +%H:%M; }
 
   # Whether a folder is in RAM.
   in_ram() { [[ $(stat -f -c %T -- "$1") == tmpfs ]]; }
@@ -665,9 +683,22 @@ digest() {
 # as a full suite that runs alone, and wrote no `started`. Each run also keeps `expected_disk_mb disk_mb` in
 # $state/disk/<id>. `reserve <idle hundredths>` adds this run when the machine has room for it and prints its starting
 # CPU cap, the idle CPUs unread with GUARD_CPU_WAIT=0; `renew` refreshes its lease and `release` removes it.
-# The runs waiting for room keep `id weight expiry label` in $waiting_file: `reserve` refuses a run while one of a
-# higher weight waits, and keeps a refused run's own line there for wait_seconds; a run that reserves or releases
-# drops it.
+# The runs waiting for room keep `id weight expiry arrived due label` in $waiting_file, guards that predate the due rule
+# `id weight expiry label`: `reserve` refuses a run while one of a higher weight waits, or one of its own weight that
+# is due and came before it, and keeps a refused run's own line there for wait_seconds; a run that reserves or
+# releases drops it.
+# Says how many runs, $1, stand before this one, and when it is due, or since when, at time $2.
+standing() {
+  local who=none
+  (( $1 )) && who=$1
+  if (( $1 == 1 || $1 == 0 )); then who="$who stands"; else who="$who stand"; fi
+  if (( $2 >= due_at )); then
+    echo "${who} before it, due since ${due_clock}"
+  else
+    echo "${who} before it, due at ${due_clock}"
+  fi
+}
+
 ledger() {
   (
     lock_8
@@ -679,15 +710,29 @@ ledger() {
     wait_here() {
       {
         [[ -n $waiters ]] && printf '%s\n' "$waiters"
-        (( $1 )) && echo "$id $weight $((now + wait_seconds)) $label"
+        (( $1 )) && echo "$id $weight $((now + wait_seconds)) $arrived $due_at $label"
       } > "$waiting_file.tmp"
       mv "$waiting_file.tmp" "$waiting_file"
     }
-    if [[ $1 == reserve ]] && (( wait_room )) \
-      && awk -v w="$weight" '$2 > w {found = 1} END {exit !found}' <<< "$waiters"; then
-      echo "a land waits for room first"
-      wait_here 1
-      exit 1
+    if [[ $1 == reserve ]] && (( wait_room )); then
+      # The waiting runs that stand before this one: each of a higher weight, and each of its own that is due and came
+      # before it, by the second it came and then by id.
+      read -r heavier due < <(awk -v w="$weight" -v arrived="$arrived" -v id="$id" -v now="$now" '
+        $2 > w { heavier++ }
+        $2 == w && $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ && $5 <= now && ($4 < arrived || ($4 == arrived && $1 < id)) {
+          due++
+        }
+        END { print heavier + 0, due + 0 }' <<< "$waiters")
+      if (( heavier )); then
+        echo "a land waits for room first; $(standing $(( heavier + due )) "$now")"
+        wait_here 1
+        exit 1
+      fi
+      if (( due )); then
+        echo "a run that came before it is due; $(standing "$due" "$now")"
+        wait_here 1
+        exit 1
+      fi
     fi
     if [[ $1 == reserve ]]; then
       growth=0
@@ -720,7 +765,7 @@ ledger() {
       fi
       if (( wait_room )) && { (( avail < expect_mb + growth + min_mb || cpus_short \
         || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over ]]; }; then
-        echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; ${cpu_need}needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}"
+        echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; ${cpu_need}needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}; $(standing 0 "$now")"
         wait_here 1
         exit 1
       fi
@@ -779,6 +824,10 @@ prune_memory
 next_note=0
 # A guard that ends while it waits gives up its place at once.
 trap 'ledger release' EXIT
+# The run comes into the line now, and is due once it has waited due_seconds.
+arrived=$(date +%s)
+due_at=$(( arrived + due_seconds ))
+due_clock=$(clock_at "$due_at")
 while :; do
   size_run
   idle=0

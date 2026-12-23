@@ -185,7 +185,15 @@ void main() {
 
           expect(
             [wait, member.logLines.contains('ran')],
-            ['GUARD: waiting for room: a land waits for room first', false],
+            [
+              matches(
+                RegExp(
+                  r'^GUARD: waiting for room: a land waits for room first; '
+                  r'1 stands before it, due at [0-9]{2}:[0-9]{2}$',
+                ),
+              ),
+              false,
+            ],
           );
         },
       );
