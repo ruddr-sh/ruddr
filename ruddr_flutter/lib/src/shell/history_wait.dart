@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
@@ -21,6 +22,34 @@ enum HistoryWait {
   /// The read of what it opens with failed, its archived chat's model or a
   /// member's fill ([Thread.failed]), and is read again as you ask (A182).
   failed,
+}
+
+/// How many of a view's heights may stand above it before the page before
+/// what it read is asked for (S598): two screens ahead of you, so that the
+/// page comes before you reach it.
+const historyScreensAhead = 2;
+
+/// How near the top of what a view read its agent's face stands for the
+/// page on its way before it (S598): only where you reach the top before
+/// the page comes.
+const historyFaceReach = 600.0;
+
+/// Whether you hold the thumb of the thread that draws what's under it
+/// ([of]): held, nothing in it reads a page ahead of you, its history's
+/// pages and a run's rest alike, since letting it go opens the thread
+/// wherever it went at once (A106). Told again as you let go.
+class ThumbHeld extends InheritedWidget {
+  const ThumbHeld({super.key, required this.held, required super.child});
+
+  final ValueListenable<bool> held;
+
+  /// Whether the thumb of the thread around [context] is held, as it
+  /// changes; null where no thread's view stands around it.
+  static ValueListenable<bool>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ThumbHeld>()?.held;
+
+  @override
+  bool updateShouldNotify(ThumbHeld oldWidget) => held != oldWidget.held;
 }
 
 /// What, if anything, keeps [thread]'s history on its way, the first that

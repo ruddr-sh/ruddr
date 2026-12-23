@@ -61,8 +61,16 @@ abstract interface class Backend {
   /// The page of [chat]'s history that ends where [before] says, above its
   /// turn ([ThreadPage.before]) or above a page read before, with the
   /// decisions and pages its items hold, as they stand (S154): read as you
-  /// scroll up to it.
-  Future<ChatHistory> history(ChatId chat, String before);
+  /// scroll up to it. By [pieces], what the thread draws (S598): a page as
+  /// tall as the fill above its turn, its messages, cards and lines whole,
+  /// each run as its last four lines with a rest before them
+  /// ([RunRest]); else, and from a server before S598, or where its map
+  /// isn't cut yet, 50 items. The thread takes either.
+  Future<ChatHistory> history(
+    ChatId chat,
+    String before, {
+    bool pieces = false,
+  });
 
   /// The history above [chat]'s turn that fills the first view of the
   /// devices' chat panel (A170, `chat.fill`), as its model would hold it,

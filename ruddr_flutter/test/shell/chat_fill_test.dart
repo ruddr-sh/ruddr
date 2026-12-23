@@ -1083,7 +1083,7 @@ void main() {
     testWidgets(
       'when it is opened and its fill comes, its turn is told again under another key, as a larger view connected, its fill for that key the four turns above it, '
       'and it is scrolled up to its top, '
-      'then the page above that fill is read once, with cursor 52.',
+      'then the page above that fill is the first read, with cursor 52 (A430: two screens ahead).',
       (tester) async {
         setWindowSize(tester, tallWindow);
         await startOnSearch(tester, backend);
@@ -1102,9 +1102,7 @@ void main() {
         scroll.jumpTo(scroll.maxScrollExtent);
         await settle(tester);
 
-        expect(backend.historyRead, {
-          teamMember.id: ['52'],
-        });
+        expect(backend.historyRead[teamMember.id]?.first, '52');
       },
     );
 

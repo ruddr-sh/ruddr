@@ -91,6 +91,7 @@ class HistoryHeld {
     this.pages = const {},
     this.coming = const {},
     this.told = const {},
+    this.byPieces = const {},
     this.leftComing,
   });
 
@@ -107,6 +108,11 @@ class HistoryHeld {
   /// came, kept for it.
   final Set<HistoryKey> told;
 
+  /// Those of the pages whose records are on their way that were read by
+  /// the pieces their thread draws (S598), as a scroll up reads them: what
+  /// reads one again reads it so too.
+  final Set<HistoryKey> byPieces;
+
   /// What the chat's turn pointed at and let go of as it moved on while
   /// its model's records were on their way (S511), which its thread still
   /// draws: on their way too, until its model's records are all in
@@ -118,12 +124,14 @@ class HistoryHeld {
     Map<PageId, ChatPageState>? pages,
     Map<HistoryKey, Records>? coming,
     Set<HistoryKey>? told,
+    Set<HistoryKey>? byPieces,
     Records? Function()? leftComing,
   }) => HistoryHeld(
     decisions: decisions ?? this.decisions,
     pages: pages ?? this.pages,
     coming: coming ?? this.coming,
     told: told ?? this.told,
+    byPieces: byPieces ?? this.byPieces,
     leftComing: leftComing == null ? this.leftComing : leftComing(),
   );
 }
@@ -373,10 +381,16 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
 
   Future<void> _readAgain(ChatId chat, HistoryKey key) async {
     final backend = ref.read(backendProvider);
+    final pieces =
+        ref.read(historyHeldProvider)[chat]?.byPieces.contains(key) ?? false;
     final ChatHistory history;
     try {
       history = switch (key) {
-        (:final before?, fillKey: _) => await backend.history(chat, before),
+        (:final before?, fillKey: _) => await backend.history(
+          chat,
+          before,
+          pieces: pieces,
+        ),
         (before: _, :final fillKey?) => await backend.fill(chat, fillKey),
         _ => const ChatHistory(ThreadPage(items: [])),
       };
@@ -392,7 +406,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       return;
     }
     if (!ref.mounted || !state.containsKey(chat)) return;
-    ref.read(historyHeldProvider.notifier).read(chat, history, key: key);
+    ref
+        .read(historyHeldProvider.notifier)
+        .read(chat, history, key: key, pieces: pieces);
   }
 
   /// Where you left [chat], as its thread last told it; null for a chat
@@ -839,69 +855,140 @@ final wholeItemProvider = FutureProvider.autoDispose
 
 /// The lines a run's rest stands for (A170; [RunRest]), read as its run
 /// shows them all, as a cut item reads its whole as it opens
-/// ([wholeItemProvider]), and kept while the run shows them: of
-/// [ChatId]'s history, the pages from the rest's cursor back to the one
-/// that holds the first of its places, each call with what its result
-/// answered it, and of them the lines of its run in its places (A174);
-/// the decisions and pages they hold join what the history you read holds.
-/// A rest a server before S238 sent, with no places, reads from its first
-/// line, by its id, up to the run's line after it, else to the cursor's
-/// end.
-final runRestProvider = FutureProvider.autoDispose
-    .family<List<ThreadItem>, RestRead>((ref, of) async {
-      final backend = ref.read(backendProvider);
-      final run = of.run;
-      final from = of.from;
-      // Whether [item] is the first of the rest's lines, or one of its run
-      // before them: what the read goes back to.
-      bool reaches(ThreadItem item) => run != null && from != null
-          ? item.runId == run && (item.runAt ?? from + 1) <= from
-          : item.id == of.firstId;
-      final pages = <({String before, ChatHistory history})>[];
-      String? before = of.cursor;
-      while (before != null) {
-        final history = await backend.history(of.chat, before);
-        // A run that folded, or whose rest changed, reads no more.
-        if (!ref.mounted) return const [];
-        pages.insert(0, (before: before, history: history));
-        if (history.page.items.any(reaches)) break;
-        before = history.page.before;
-      }
-      final held = ref.read(historyHeldProvider.notifier);
-      for (final (:before, :history) in pages) {
-        held.read(of.chat, history, key: (before: before, fillKey: null));
-      }
-      final answers = {
-        for (final (:history, before: _) in pages) ...history.page.answers,
-      };
-      final items = [
-        for (final (:history, before: _) in pages) ...history.page.items,
+/// ([wholeItemProvider]), a page at a time (S598), and kept while the run
+/// shows them: of [ChatId]'s history, from the rest's cursor back, the
+/// newest page as it opens and each before it as it's asked for
+/// ([RunRestReader.readOn]), until one holds the first of its places.
+final runRestProvider = NotifierProvider.autoDispose
+    .family<RunRestReader, RestLines, RestRead>(RunRestReader.new);
+
+/// What [runRestProvider] has read of a rest's lines.
+@immutable
+class RestLines {
+  const RestLines({
+    this.lines = const [],
+    this.reading = false,
+    this.whole = false,
+    this.failed,
+  });
+
+  /// Those read, the oldest first, each call with what its result
+  /// answered it: of the pages read, the lines of its run in its places
+  /// (A174), or, a rest a server before S238 sent, with no places, from
+  /// its first line, by its id, up to the run's line after it, else to the
+  /// cursor's end. No thinking.
+  final List<ThreadItem> lines;
+
+  /// Whether a page of them is on its way.
+  final bool reading;
+
+  /// Whether they're all read: a page reached the first of them, or the
+  /// chat's start.
+  final bool whole;
+
+  /// Why the last page asked for failed, until it's asked for again.
+  final Object? failed;
+}
+
+/// Reads a rest's lines a page at a time ([runRestProvider]), each as it's
+/// asked for ([readOn]), the newest first: what shows the rest asks, once
+/// it may read (`ThumbHeld`).
+class RunRestReader extends Notifier<RestLines> {
+  RunRestReader(this.of);
+
+  final RestRead of;
+
+  /// What the pages read answered, by what they answer: an older page's
+  /// lines are answered by what came after them, on a page read before.
+  final _answers = <String, CliAnswer>{};
+
+  /// Where the next page ends; null once they're all read.
+  String? _before;
+
+  @override
+  RestLines build() {
+    _answers.clear();
+    _before = of.cursor;
+    return const RestLines();
+  }
+
+  /// Reads the newest page, or the page before those read, unless one is
+  /// on its way or they're all read; one that failed, again.
+  void readOn() {
+    if (state.reading || state.whole) return;
+    state = RestLines(lines: state.lines, reading: true);
+    unawaited(_read());
+  }
+
+  /// Whether [item] is the first of the rest's lines, or one of its run
+  /// before them: what the reads go back to.
+  bool _reaches(ThreadItem item) => switch ((of.run, of.from)) {
+    (final run?, final from?) =>
+      item.runId == run && (item.runAt ?? from + 1) <= from,
+    _ => item.id == of.firstId,
+  };
+
+  Future<void> _read() async {
+    final before = _before;
+    if (before == null) return;
+    final ChatHistory history;
+    try {
+      history = await ref.read(backendProvider).history(of.chat, before);
+    } catch (error) {
+      // A run that folded, or whose rest changed, reads no more.
+      if (!ref.mounted) return;
+      state = RestLines(lines: state.lines, failed: error);
+      return;
+    }
+    if (!ref.mounted) return;
+    ref
+        .read(historyHeldProvider.notifier)
+        .read(of.chat, history, key: (before: before, fillKey: null));
+    _answers.addAll(history.page.answers);
+    final whole =
+        history.page.before == null || history.page.items.any(_reaches);
+    _before = whole ? null : history.page.before;
+    state = RestLines(
+      lines: List.unmodifiable([
+        ..._linesOf(history.page.items, newest: before == of.cursor),
+        ...state.lines,
+      ]),
+      whole: whole,
+    );
+  }
+
+  /// The rest's lines among [items], a page before those read, or the
+  /// [newest], which ends where the run's line after it stands.
+  Iterable<ThreadItem> _linesOf(
+    List<ThreadItem> items, {
+    required bool newest,
+  }) {
+    final Iterable<ThreadItem> lines;
+    if ((of.run, of.from) case (final run?, final from?)) {
+      lines = [
+        for (final item in items)
+          if (item.runId == run)
+            if (item.runAt case final at?
+                when at >= from && at < from + of.count)
+              item,
       ];
-      final List<ThreadItem> lines;
-      if (run != null && from != null) {
-        lines = [
-          for (final item in items)
-            if (item.runId == run)
-              if (item.runAt case final at?
-                  when at >= from && at < from + of.count)
-                item,
-        ];
-      } else {
-        final first = math.max(
-          0,
-          items.indexWhere((item) => item.id == of.firstId),
-        );
-        final to = switch (of.end) {
-          final end? => items.indexWhere((item) => item.id == end),
-          null => -1,
-        };
-        lines = items.sublist(first, to < first ? items.length : to);
-      }
-      return List.unmodifiable([
-        for (final item in lines)
-          if (item is! Thinking) answeredBy(item, answers),
-      ]);
-    }, retry: (_, _) => null);
+    } else {
+      final first = math.max(
+        0,
+        items.indexWhere((item) => item.id == of.firstId),
+      );
+      final to = switch (of.end) {
+        final end? when newest => items.indexWhere((item) => item.id == end),
+        _ => -1,
+      };
+      lines = items.sublist(first, to < first ? items.length : to);
+    }
+    return [
+      for (final item in lines)
+        if (item is! Thinking) answeredBy(item, _answers),
+    ];
+  }
+}
 
 /// What [runRestProvider] reads of a rest of [chat]: its run's places,
 /// [count] of them from [from], from its [cursor] back; or, with no
@@ -939,11 +1026,17 @@ class HistoryHeldStore extends Notifier<Map<ChatId, HistoryHeld>> {
   }
 
   /// Takes what [history], a page of [chat]'s history, holds, and, read
-  /// as [key] says with its records on their way, what they'll be: what
-  /// its items point at, until the stream tells them in ([recordsIn]),
-  /// unless it told them in already. One that brings its records whole
-  /// ends those a read of it before had on their way.
-  void read(ChatId chat, ChatHistory history, {HistoryKey? key}) {
+  /// as [key] says, by [pieces] or not (S598), with its records on their
+  /// way, what they'll be: what its items point at, until the stream tells
+  /// them in ([recordsIn]), unless it told them in already. One that
+  /// brings its records whole ends those a read of it before had on their
+  /// way.
+  void read(
+    ChatId chat,
+    ChatHistory history, {
+    HistoryKey? key,
+    bool pieces = false,
+  }) {
     hold(chat, decisions: history.decisions, pages: history.pages);
     if (key == null) return;
     final held = state[chat] ?? const HistoryHeld();
@@ -957,6 +1050,9 @@ class HistoryHeldStore extends Notifier<Map<ChatId, HistoryHeld>> {
           ? held.copyWith(told: {...held.told}..remove(key))
           : held.copyWith(
               coming: {...held.coming, key: recordsOf(history.page.items)},
+              byPieces: pieces
+                  ? {...held.byPieces, key}
+                  : ({...held.byPieces}..remove(key)),
             ),
     };
   }
@@ -995,7 +1091,10 @@ class HistoryHeldStore extends Notifier<Map<ChatId, HistoryHeld>> {
     state = {
       ...state,
       chat: held.coming.containsKey(key)
-          ? held.copyWith(coming: {...held.coming}..remove(key))
+          ? held.copyWith(
+              coming: {...held.coming}..remove(key),
+              byPieces: {...held.byPieces}..remove(key),
+            )
           : held.copyWith(told: {...held.told, key}),
     };
   }

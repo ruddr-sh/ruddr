@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderMetaData, RendererBinding;
 import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -33,6 +34,7 @@ import 'decision_card.dart';
 import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
+import 'history_wait.dart';
 import 'interrupted.dart' show limitWaitSays, limitWindowWords;
 import 'kept_views.dart' show ChatVisit;
 import 'margin.dart' show CardClicks, OwnClick;
@@ -504,15 +506,21 @@ class _Side extends CustomPainter {
   bool shouldRepaint(_Side old) => old.color != color;
 }
 
-/// The lines a run's rest stands for (A170), as the run shows them all:
-/// read from where it says, as a cut item's whole is ([runRestProvider]),
-/// the history's line standing where they'll come meanwhile (loading.md),
-/// and its failure said there, the line reading them again.
 /// The line of [lines], a run's, after [line]; none for its last.
 ThreadItem? _lineAfter(List<ThreadItem> lines, ThreadItem line) =>
     lines.elementAtOrNull(lines.indexOf(line) + 1);
 
-class _RestLines extends ConsumerWidget {
+/// The lines a run's rest stands for (A170), as the run shows them all:
+/// read from where it says, as a cut item's whole is ([runRestProvider]),
+/// a page at a time (S598): the newest as it opens, and each before it
+/// once their top stands less than two of the view's heights above it
+/// ([historyScreensAhead]). They come in above those it shows, which stay
+/// where they are, under its agent's face, as a view's history does
+/// ([useHistoryFace]), which stands only where you reach their top before
+/// they come ([historyFaceReach]). A page that fails says so where they'll
+/// come, and its words read it again. Its [last] lines alone, as the run
+/// folds into its last or opens on its four, take its newest page alone.
+class _RestLines extends HookConsumerWidget {
   const _RestLines({
     super.key,
     required this.rest,
@@ -541,44 +549,145 @@ class _RestLines extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cursor = rest.wholeAt;
-    if (cursor == null) return const SizedBox.shrink();
     final RestRead of = (
       chat: chat.id,
       run: rest.runId,
       from: rest.runAt,
       count: rest.count,
       firstId: rest.firstId,
-      cursor: cursor,
+      cursor: cursor ?? '',
       end: end,
     );
-    final read = ref.watch(runRestProvider(of));
+    final read = cursor == null
+        ? const RestLines(whole: true)
+        : ref.watch(runRestProvider(of));
+    void readOn() => ref.read(runRestProvider(of).notifier).readOn();
     final last = this.last;
-    return switch (read) {
-      AsyncValue(:final value?) => GlideColumn(
-        gap: 5,
-        children: [
-          for (final line
-              in last == null
-                  ? value
-                  : value.skip(math.max(0, value.length - last)))
-            InfoLine(
-              key: ValueKey(line.id),
-              item: line,
-              chat: chat,
-              resting: resting,
-            ),
-        ],
-      ),
-      AsyncValue(:final error?, isLoading: false) => OnItsWayLine.failed(
-        ViewFailed.of(
-          "Couldn't read ${rest.count} ${rest.count == 1 ? 'line' : 'lines'}",
-          error,
-          again: () => ref.invalidate(runRestProvider(of)),
-        ),
-        chat: chat,
-      ),
-      _ => OnItsWayLine(what: 'Reading the history', chat: chat),
+    // Shown whole, it reads on as you near its top; its last lines alone
+    // are on its newest page, and its read stands in their place while
+    // it's on its way, in one line (A396).
+    final whole = last == null;
+    // Whether their top stands where the face stands for what's on its
+    // way: as near the view's top as a view's history has it, or in sight.
+    final near = useState(true);
+    final scrollable = Scrollable.maybeOf(context);
+    // Not while you hold the thread's thumb, as its own history doesn't.
+    final held = ThumbHeld.of(context);
+    // From what the frame laid out, after it: as the view scrolls, its
+    // children stand where the frame after it lays them. Its newest page
+    // as it shows, and, shown whole, each before it as you near its top;
+    // none while you hold the thread's thumb.
+    void look() {
+      if (!context.mounted || cursor == null) return;
+      final box = context.findRenderObject();
+      final view = scrollable?.context.findRenderObject();
+      if (box is! RenderBox ||
+          !box.attached ||
+          !box.hasSize ||
+          view is! RenderBox ||
+          !view.hasSize) {
+        return;
+      }
+      final above =
+          view.localToGlobal(Offset.zero).dy -
+          box.localToGlobal(Offset.zero).dy;
+      near.value = above < historyFaceReach;
+      if (held?.value ?? false) return;
+      final now = ref.read(runRestProvider(of));
+      if (now.reading || now.whole || now.failed != null) return;
+      if (now.lines.isEmpty ||
+          (whole && above < historyScreensAhead * view.size.height)) {
+        readOn();
+      }
+    }
+
+    // The listeners below, kept from the build they were added in, look as
+    // the latest build says: shown whole or its last lines alone.
+    final latest = useRef(look);
+    latest.value = look;
+    final looks = useRef(false);
+    void lookAfterFrame() {
+      if (looks.value) return;
+      looks.value = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        looks.value = false;
+        latest.value();
+      });
+    }
+
+    final position = scrollable?.position;
+    useEffect(() {
+      position?.addListener(lookAfterFrame);
+      return () => position?.removeListener(lookAfterFrame);
+    }, [position]);
+    // And as you let go of the thumb, where it went.
+    useEffect(() {
+      held?.addListener(lookAfterFrame);
+      return () => held?.removeListener(lookAfterFrame);
+    }, [held]);
+    // And once what a page brought is laid out, or it's shown otherwise.
+    useEffect(() {
+      lookAfterFrame();
+      return null;
+    }, [read.lines.length, read.reading, whole]);
+    final face = useHistoryFace(
+      chat: chat,
+      wait: whole && read.reading && near.value ? HistoryWait.reading : null,
+      failed: null,
+      again: readOn,
+      history: [for (final line in read.lines) line.id],
+      middle: false,
+    );
+    final failed = read.failed;
+    final unread = rest.count - read.lines.length;
+    final shown = switch (last) {
+      null => read.lines,
+      final last => read.lines.skip(math.max(0, read.lines.length - last)),
     };
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (failed != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
+                child: OnItsWayLine.failed(
+                  ViewFailed.of(
+                    "Couldn't read $unread ${unread == 1 ? 'line' : 'lines'}",
+                    failed,
+                    again: readOn,
+                  ),
+                  chat: chat,
+                ),
+              ),
+            if (!whole && !read.whole && read.lines.isEmpty && failed == null)
+              OnItsWayLine(what: 'Reading the history', chat: chat),
+            if (face.top case final top?)
+              Padding(padding: const EdgeInsets.only(bottom: 5), child: top),
+            GlideColumn(
+              gap: 5,
+              children: [
+                for (final line in shown)
+                  RisesIn(
+                    key: ValueKey(line.id),
+                    rise: face.risesBy(line.id) ?? kAlwaysCompleteAnimation,
+                    child: InfoLine(
+                      key: ValueKey(line.id),
+                      item: line,
+                      chat: chat,
+                      resting: resting,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        Positioned.fill(child: face.leaving),
+      ],
+    );
   }
 }
 

@@ -105,6 +105,35 @@ RunRest wordsAndStateRest(String cursor) => RunRest(
   lead: midRun,
 );
 
+/// What [container] reads of [rest] once its first page, asked for as
+/// the run shows it all, comes: the newest page alone (S598).
+Future<RestLines> readFirstPage(
+  ProviderContainer container,
+  RestRead rest,
+) async {
+  final held = container.listen(runRestProvider(rest), (_, _) {});
+  addTearDown(held.close);
+  container.read(runRestProvider(rest).notifier).readOn();
+  await pumpEventQueue();
+  return container.read(runRestProvider(rest));
+}
+
+/// The lines [container] reads of [rest], a page at a time, each asked for
+/// once the one after it came, until they're whole (S598).
+Future<List<ThreadItem>> readWhole(
+  ProviderContainer container,
+  RestRead rest,
+) async {
+  final held = container.listen(runRestProvider(rest), (_, _) {});
+  addTearDown(held.close);
+  for (var page = 0; page < 20; page++) {
+    container.read(runRestProvider(rest).notifier).readOn();
+    await pumpEventQueue();
+    if (container.read(runRestProvider(rest)).whole) break;
+  }
+  return container.read(runRestProvider(rest)).lines;
+}
+
 /// How many lines each run of [chat]'s thread counts, its rests' lines
 /// among them, in order.
 List<int> runsIn(ProviderContainer container, ChatId chat) {
@@ -481,11 +510,40 @@ void main() {
             end: null,
           );
 
-          final lines = await container.read(runRestProvider(rest).future);
+          final lines = await readWhole(container, rest);
 
           expect(
             [for (final line in lines) line.id],
             ['call-1', 'call-2', 'words', 'call-3', 'call-4', 'state'],
+          );
+        },
+      );
+
+      test(
+        'when a rest of the run\'s first six places is opened from cursor 7, '
+        'then it holds the lines of the newest page alone, the third and fourth calls and its change of S24, and more to read (S598).',
+        () async {
+          final container = ProviderContainer.test(
+            overrides: [backendProvider.overrideWithValue(backend)],
+          );
+          final RestRead rest = (
+            chat: teamMember.id,
+            run: 'call-1',
+            from: 0,
+            count: 6,
+            firstId: 'call-1',
+            cursor: '7',
+            end: null,
+          );
+
+          final read = await readFirstPage(container, rest);
+
+          expect(
+            (
+              lines: [for (final line in read.lines) line.id].join(', '),
+              whole: read.whole,
+            ),
+            (lines: 'call-3, call-4, state', whole: false),
           );
         },
       );
@@ -523,7 +581,7 @@ void main() {
             end: null,
           );
 
-          final lines = await container.read(runRestProvider(rest).future);
+          final lines = await readWhole(container, rest);
 
           expect(
             [for (final line in lines) line.id],

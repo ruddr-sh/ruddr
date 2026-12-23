@@ -830,9 +830,14 @@ final class ServerBackend implements Backend {
     return chatModelOf(model);
   }
 
+  /// Its pages by pieces come with S598's client (A433): until then, 50
+  /// items, as a server before S598 sends them.
   @override
-  Future<ChatHistory> history(ChatId chat, String before) async =>
-      chatHistoryOf(await _api.history(chat.value, before));
+  Future<ChatHistory> history(
+    ChatId chat,
+    String before, {
+    bool pieces = false,
+  }) async => chatHistoryOf(await _api.history(chat.value, before));
 
   /// One the server refuses comes as [Refused], in its words.
   @override
