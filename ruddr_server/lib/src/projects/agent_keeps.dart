@@ -5,6 +5,7 @@ import '../generated/protocol.dart';
 import '../machine/folder_paths.dart';
 import '../serial.dart';
 import 'folder_moves.dart';
+import 'repositories.dart';
 
 /// A folder an agent keeps by a folder's path, from where it is to where a
 /// rename moves it (S129).
@@ -27,27 +28,39 @@ typedef SizeOf = Future<int?> Function(String path);
 /// 2.1.328 and Codex 0.169 keep them (ClaudeKeeps, CodexKeeps), Grok's and
 /// Antigravity's as grok 2.0.9 and agy 1.5.26 do (GrokKeeps,
 /// AntigravityKeeps; S388), whose sessions a rename leaves where they are.
-/// Their trust of a folder Ruddr made for its agents is added there too
-/// ([trust]; S353).
+/// Their trust of a folder a chat runs in is added there too ([trust];
+/// S353, S604).
 final class AgentKeeps {
-  AgentKeeps({this.agents = const []});
+  AgentKeeps({this.agents = const [], this.home, Repositories? repositories})
+    : repositories = repositories ?? Repositories();
 
   /// The server's, as each agent finds its own in [environment], the
   /// server's [home] for none, the server's user of id [userId].
+  /// [repositories] says which repository a folder is in.
   factory AgentKeeps.of(
     Map<String, String> environment,
     String? home, {
     int? userId,
+    Repositories? repositories,
     void Function(String message)? log,
   }) => AgentKeeps(
     agents: [
       for (final program in agentPrograms)
         ?program.folderKeepsIn(environment, home, userId: userId, log: log),
     ],
+    home: home,
+    repositories: repositories,
   );
 
   /// Each agent's, in the registry's order.
   final List<FolderKeeps> agents;
+
+  /// Your home, never trusted for a folder inside it; none, and nothing is
+  /// held back for it.
+  final String? home;
+
+  /// What git says of the folders' repositories.
+  final Repositories repositories;
 
   /// What a rename of [from] to [to] moves: each agent's folders for each
   /// of [folders], those inside [from] its agents ran in, [from] included,
@@ -80,18 +93,36 @@ final class AgentKeeps {
     }
   }
 
-  /// Trusts [folder], one Ruddr made for its agents (S353; agents.md,
-  /// Chats with no project), for each agent in its own files, so none
-  /// asks its own trust question there. Each agent's that fails is logged,
-  /// and that agent asks.
+  /// Trusts [folder], one a chat runs in, for each agent in its own files,
+  /// so none asks its own trust question there (S353, S604;
+  /// other-agents.md): you asked for it, with whichever agent. It goes where
+  /// their Yes saves it ([_savedAt]). Each agent's that fails is logged, and
+  /// that agent asks.
   Future<void> trust(String folder) async {
+    final runsIn = await Repositories.realPath(folder);
+    final savedAt = await _savedAt(runsIn);
     for (final agent in agents) {
       try {
-        await agent.trust(folder);
+        await agent.trust(runsIn, savedAt: savedAt);
       } on Object catch (error) {
-        agent.log('could not trust $folder for ${agent.kind.name}: $error');
+        agent.log('could not trust $savedAt for ${agent.kind.name}: $error');
       }
     }
+  }
+
+  /// Where Claude 2.1.356's and Codex 0.179's Yes in [folder] saves its
+  /// trust (S604's probe): the top of its repository's main checkout, which
+  /// trusts each of its worktrees, wherever it stands; [folder] itself in no
+  /// repository. A repository that is your home, or holds it, as one for
+  /// your dotfiles is, trusts [folder] alone, which both read as well: you
+  /// asked for that one, not for all you keep.
+  Future<String> _savedAt(String folder) async {
+    final top = (await repositories.of(folder))?.top;
+    if (top == null) return folder;
+    final home = this.home;
+    final holdsHome =
+        home != null && holds(top, await Repositories.realPath(home));
+    return holdsHome ? folder : top;
   }
 }
 
@@ -123,9 +154,11 @@ abstract base class FolderKeeps {
   /// [to], each step kept in [undos].
   Future<void> carry(String from, String to, Undos undos);
 
-  /// Trusts [folder] in its own files (S353), as its own trust question's
-  /// Yes would, every other entry left as it is.
-  Future<void> trust(String folder);
+  /// Trusts [folder], where a chat runs, in its own files, at [savedAt], as
+  /// its own trust question's Yes would (S353, S604), every other entry left
+  /// as it is. What it keeps of either already stands: one trusted writes
+  /// nothing, and one you refused stays refused.
+  Future<void> trust(String folder, {required String savedAt});
 
   /// Runs [write], a read of the agent's config at [config] and its write
   /// back, once the server's writes of that file before it ended (S353):

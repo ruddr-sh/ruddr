@@ -903,6 +903,18 @@ final class AgentRecord {
     };
   }
 
+  /// Its open move whose agent reported nothing in 20 s, as one at a
+  /// question of its own at its start, until it reports or another
+  /// operation takes over (S604): it's on its way no more, and stands
+  /// Stopped by its launch's expiry, as a first launch does.
+  MoveRec? get silentMove => switch (openMove) {
+    final move?
+        when liveTerminal != null &&
+            launchOf(move.attempt)?.phase == LaunchPhase.expired =>
+      move,
+    _ => null,
+  };
+
   /// Its open asks on its live terminal.
   Iterable<AskRec> get liveAsks {
     final live = liveTerminal;
@@ -996,7 +1008,7 @@ final class AgentRecord {
         compacted: pause.compacted,
       );
     }
-    if (openMove case final move?) {
+    if (openMove case final move? when silentMove == null) {
       return Moving(
         move.kind,
         from: move.from,
@@ -1150,6 +1162,13 @@ final class AgentRecord {
 
   /// Its interruption (S146), while its record is open.
   Interruption? get interruption => openInterruption?.interruption;
+
+  /// Its interruption as its chat's row holds it: none while its launch
+  /// stands stopped with no status, a stop its row holds alone, so that no
+  /// reader of the row chooses between the two (S604). The record keeps it,
+  /// for the next try, whose row holds it again.
+  Interruption? get shownInterruption =>
+      stand == const Stopped(StopWhy.noStatus) ? null : interruption;
 
   /// Whether its open interruption is a model its plan doesn't include
   /// (S506): interrupted or stopped on it, its live terminal shows its

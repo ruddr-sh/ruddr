@@ -18,12 +18,14 @@ void main() {
       () {
         run.ask(Pick(RunsOn(model: 'opus', effort: 'high')));
         final mark = run.effects.length;
+        final resumed = run.attempt;
         run.askAll([
-          Launched(run.attempt, 't2'),
+          Launched(resumed, 't2'),
           const Reported('t2', AgentState.idle),
         ]);
 
         expect(run.effects.sublist(mark), [
+          After(AgentMachine.noStatusAfter, NoStatus(resumed)),
           TypeIn(
             't2',
             Typing.pick,

@@ -83,6 +83,63 @@ void main() {
       () => chatIds.every((chatId) => world.stateOf(chatId).pausedAt != null),
     );
 
+    // A member that stopped at its own question as it started fresh is no
+    // longer on its way: it goes with its coordinator (S604).
+    group(
+      'Given a coordinator reporting session "s604-lead", idle, '
+      'and its member review, started fresh and stopped with no status,',
+      () {
+        late PauseWorld world;
+        late AgentView coordinator;
+        late Chat member;
+
+        setUp(() async {
+          world = await PauseWorld.start(
+            builder,
+            roles: await teamRoles(),
+            attentionAfter: const Duration(milliseconds: 500),
+          );
+          coordinator = await coordinatorIn(world, session: 's604-lead');
+          member = await memberIn(
+            world,
+            coordinator,
+            name: 'review',
+            session: 's604-member',
+          );
+          await world.agents.startFresh(member.id!);
+          await until(
+            () => world.list.rowOf(member.id!)?.stopped == AgentStop.noStatus,
+            what: 'the member told as stopped',
+          );
+        });
+
+        group('when the coordinator is archived,', () {
+          setUp(() async {
+            await world.pauses.archive(coordinator.chatId);
+            await untilPaused(world, [coordinator.chatId]);
+            await until(
+              () => world.agentOf(member.id!) == null,
+              what: "the member's terminal ended",
+            );
+          });
+
+          test('then both are marked archived.', () {
+            expect(
+              [
+                for (final chatId in [coordinator.chatId, member.id!])
+                  world.stateOf(chatId).archivedAt != null,
+              ],
+              [true, true],
+            );
+          });
+
+          test('then the member is told as stopped no more.', () {
+            expect(world.list.rowOf(member.id!)?.stopped, isNull);
+          });
+        });
+      },
+    );
+
     group(
       'Given a coordinator reporting session "s101-lead" and its member review reporting "s101-member", both idle,',
       () {

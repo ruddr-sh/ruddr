@@ -140,35 +140,40 @@ final class ClaudeKeeps extends FolderKeeps {
     }
   }
 
-  /// [folder]'s entry in its config's `projects`, `hasTrustDialogAccepted`
+  /// [savedAt]'s entry in its config's `projects`, `hasTrustDialogAccepted`
   /// true, as its trust dialog's Yes saves it and as Claude 2.1.337 tells
   /// you to set it by hand; the entry's other keys and the file's kept,
   /// one of the server's writes of it at a time ([FolderKeeps.writing]).
   /// A config that isn't there yet, as before Claude's first run, is made
   /// holding that entry alone, Claude taking its defaults for the rest; one
-  /// that trusts it already is left as it is.
+  /// that trusts it or [folder] already is left as it is. False is no
+  /// refusal: Claude writes it itself before it asks, and its No, exit saves
+  /// nothing (S604's probe).
   ///
   /// Throws [AgentException] `failed` for a config that isn't a JSON
   /// object, or whose `projects` isn't one.
   @override
-  Future<void> trust(String folder) async {
+  Future<void> trust(String folder, {required String savedAt}) async {
     final config = this.config;
     if (config == null) return;
-    await FolderKeeps.writing(config, () => _trust(File(config), folder));
+    await FolderKeeps.writing(
+      config,
+      () => _trust(File(config), folder, savedAt),
+    );
   }
 
-  Future<void> _trust(File file, String folder) async {
+  Future<void> _trust(File file, String folder, String savedAt) async {
     final config = file.path;
     if (!await file.exists()) {
       await FolderKeeps.make(
         file,
         _encodeLike({
           'projects': {
-            folder: {'hasTrustDialogAccepted': true},
+            savedAt: {'hasTrustDialogAccepted': true},
           },
         }, ''),
       );
-      log('made Claude\'s config at $config, trusting $folder');
+      log('made Claude\'s config at $config, trusting $savedAt');
       return;
     }
     final read = await _readJson(file);
@@ -180,15 +185,16 @@ final class ClaudeKeeps extends FolderKeeps {
         message: 'the projects of $config aren\'t a JSON object',
       ),
     };
-    final entry = switch (projects[folder]) {
+    Map<String, Object?> entryOf(String path) => switch (projects[path]) {
       final Map<String, Object?> entry => entry,
-      _ => const <String, Object?>{},
+      _ => const {},
     };
-    if (entry['hasTrustDialogAccepted'] == true) return;
-    projects[folder] = {...entry, 'hasTrustDialogAccepted': true};
+    bool trusts(String path) => entryOf(path)['hasTrustDialogAccepted'] == true;
+    if (trusts(savedAt) || trusts(folder)) return;
+    projects[savedAt] = {...entryOf(savedAt), 'hasTrustDialogAccepted': true};
     read.json['projects'] = projects;
     await replaceFile(file, _encodeLike(read.json, read.text));
-    log('trusted $folder in Claude\'s config');
+    log('trusted $savedAt in Claude\'s config');
   }
 
   /// The folders inside [from], beside those [known] names already, that

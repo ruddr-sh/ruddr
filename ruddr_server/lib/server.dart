@@ -490,6 +490,7 @@ Future<Serverpod> run(
     environment,
     home,
     userId: system.userId,
+    repositories: projects.repositories,
     log: (message) => stderr.writeln('projects: $message'),
   );
   final agents = RuddrServices.agents = AgentService(
@@ -502,8 +503,8 @@ Future<Serverpod> run(
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
     projectFolder: projects.folderOf,
-    // A chat in no project's folder, trusted for each agent as it's made
-    // (S353).
+    // A chat's folder, trusted for each agent before one runs there (S353,
+    // S604).
     trust: keeps.trust,
     images: images,
     models: models,

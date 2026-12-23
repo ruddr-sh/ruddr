@@ -5,6 +5,7 @@ import '../agents/agent_machine.dart'
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart' show agentNames;
 import '../agents/agent_service.dart';
+import '../agents/agent_views.dart' show noStatusWords;
 import '../agents/no_effort.dart';
 import '../chats/compactions.dart';
 import '../chats/picks.dart';
@@ -1209,7 +1210,11 @@ final class TeamService {
       role: chat.role,
       agentKind: chat.agentKind,
       state: state,
-      message: state == 'ended' || state == 'paused' ? null : status?.message,
+      message: switch (state) {
+        'ended' || 'paused' => null,
+        'stopped' => noStatusWords,
+        _ => status?.message,
+      },
       roleFile: await _roleFileShown(chat),
     );
   }
@@ -1217,7 +1222,8 @@ final class TeamService {
   /// How [chat]'s agent stands, as `agent ls` and `chat ls` (S358) say
   /// it: paused or ended as its record has it (S344, S169), or ended once
   /// hc says its terminal exited; else hc's word on it, starting before
-  /// its first.
+  /// its first, and stopped once it gave none in 20 s, as its row says
+  /// (S604).
   String standOf(Chat chat) {
     final agent = agents.agentOf(chat.id!);
     final record = agents.recordOf(chat.id!);
@@ -1226,7 +1232,11 @@ final class TeamService {
     if (record?.endedAt != null || (agent != null && !agent.live)) {
       return 'ended';
     }
-    if (status == null) return 'starting';
+    if (status == null) {
+      return agents.stopOf(chat.id!) == AgentStop.noStatus
+          ? 'stopped'
+          : 'starting';
+    }
     return status.state == AgentState.unknown ? status.word : status.state.name;
   }
 

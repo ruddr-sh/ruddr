@@ -41,7 +41,7 @@ final class GrokKeeps extends FolderKeeps {
   Future<void> carry(String from, String to, Undos undos) async {}
 
   @override
-  Future<void> trust(String folder) async {}
+  Future<void> trust(String folder, {required String savedAt}) async {}
 
   /// Its sessions now, each with the folder its record names, an
   /// archived one too: its folder stays on the disk.
