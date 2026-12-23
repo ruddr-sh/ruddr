@@ -22,6 +22,7 @@ import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/live_pages.dart';
+import 'src/shell/next_versions.dart';
 import 'src/shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'src/shell/code_wrap.dart';
 import 'src/shell/search_engine.dart';
@@ -59,6 +60,12 @@ const definedServer = String.fromEnvironment('RUDDR_SERVER');
 /// The commit an install built the app from, which it names with
 /// `--dart-define=RUDDR_BUILD=<commit>`; empty for a build of your own.
 const installedBuild = String.fromEnvironment('RUDDR_BUILD');
+
+/// That build's number, which the install names beside it with
+/// `--dart-define=RUDDR_BUILD_NUMBER=<count>`; none for a build of your own.
+final installedBuildNumber = int.tryParse(
+  const String.fromEnvironment('RUDDR_BUILD_NUMBER'),
+);
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -267,6 +274,28 @@ Future<void> main(List<String> args) async {
         )
       : null;
   if (forward != null) unawaited(forward.start());
+  // The executable as the app starts: an install renames it aside and puts
+  // the new one in its place. None on macOS, where a .app changed in place
+  // breaks its signature, until its installer comes (platform.md, *macOS*;
+  // A123).
+  final install = desktop && defaultTargetPlatform != TargetPlatform.macOS
+      ? InstalledApp(Platform.resolvedExecutable)
+      : null;
+  // On Linux, an installed app looks for its next version as it starts and
+  // every 6 hours, and brings it in by the install.sh beside it (S585); a
+  // build of your own, with none, never does.
+  if (install != null && defaultTargetPlatform == TargetPlatform.linux) {
+    final folder = File(install.executable).parent.path;
+    if (installedBuildNumber case final number?
+        when installedBuild.isNotEmpty &&
+            await File('$folder/install.sh').exists()) {
+      NextVersions(
+        install: install,
+        number: number,
+        releases: LinuxReleases(folder),
+      ).start();
+    }
+  }
   // What every root of the app takes, what the device is, the demo's
   // included: the phone's roots each add their backend, their push, their
   // localhost links' way and what the device keeps as each starts, as the
@@ -290,15 +319,7 @@ Future<void> main(List<String> args) async {
     // Whether the look as the app started found its server, which asks
     // WSL at once when it didn't (startup.md).
     serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
-    // The executable as the app starts: an install renames it aside
-    // and puts the new one in its place. None on macOS, where a .app
-    // changed in place breaks its signature, until its installer comes
-    // (platform.md, *macOS*; A123).
-    installProvider.overrideWithValue(
-      desktop && defaultTargetPlatform != TargetPlatform.macOS
-          ? InstalledApp(Platform.resolvedExecutable)
-          : null,
-    ),
+    installProvider.overrideWithValue(install),
     // A Mac's window, whose appearance its web views draw their pages
     // in, takes the theme too (A374).
     macAppearanceProvider.overrideWithValue(
