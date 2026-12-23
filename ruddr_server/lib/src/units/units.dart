@@ -1259,13 +1259,7 @@ final class Units implements OwedLines, TeamUnits {
           '$member\'s',
         );
       }
-      final overUnit = over == null ? null : _unitIn(teamId, over);
-      if (overUnit != null && _isOver(overUnit)) {
-        throw _invalid(
-          '${overUnit.name} is ${overUnit.status.name}: build '
-          'over a unit not landed yet',
-        );
-      }
+      final overUnit = _baseOf(teamId, over);
       final landsFirst = afterLand == null ? null : _unitIn(teamId, afterLand);
       final place = await _placeAfter(teamId, member, afterUnit);
       await files.keep(staged, files.briefOf(teamId, name));
@@ -1331,13 +1325,15 @@ final class Units implements OwedLines, TeamUnits {
   /// in the land queue, whole, with the units its call named ([_moveLand],
   /// S243); with [out], its land comes out of the queue ([_landOut], L276).
   /// With [review], its review moves to that member ([_moveReview], S395).
+  /// With [over], it's built over that unit from then, or over none for
+  /// `none` ([_moveBase], L519).
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for none
-  /// or more than one of [after], [first], [to], [out] and [review], a
-  /// unit that started and isn't queued to land, or an [after] of another
-  /// member's; as [_moveLand] and [_landOut] for one queued to land, and
-  /// [_moveReview] for [review]; `notFound` for a unit or a member the
-  /// team hasn't.
+  /// or more than one of [after], [first], [to], [out], [review] and
+  /// [over], a unit that started and isn't queued to land, or an [after]
+  /// of another member's; as [_moveLand] and [_landOut] for one queued to
+  /// land, [_moveReview] for [review] and [_moveBase] for [over];
+  /// `notFound` for a unit or a member the team hasn't.
   Future<String> move(
     String token,
     String unit, {
@@ -1346,6 +1342,7 @@ final class Units implements OwedLines, TeamUnits {
     String? to,
     bool out = false,
     String? review,
+    String? over,
   }) async {
     final caller = await _coordinator(token);
     final teamId = caller.id!;
@@ -1355,11 +1352,17 @@ final class Units implements OwedLines, TeamUnits {
           to != null,
           out,
           review != null,
+          over != null,
         ].where((given) => given).length !=
         1) {
       throw _invalid(
         'move takes one of --after <unit>, --first, --to <member>, --out, '
-        '--review <member>',
+        '--review <member>, --over <unit>',
+      );
+    }
+    if (over != null) {
+      return _locked(
+        () => _moveBase(_unitIn(teamId, unit), over == 'none' ? null : over),
       );
     }
     if (review != null) {
@@ -1445,6 +1448,48 @@ final class Units implements OwedLines, TeamUnits {
           1;
       return '${moved.name} · ${moved.member}\'s ${_ordinal(position)}';
     });
+  }
+
+  /// Builds [unit] over the unit named [over] from now, or over none for
+  /// null (L519): its next done is checked, and its review and its land
+  /// apply its patch, over that one's chain ([_overChain]). The base is as
+  /// [add]'s ([_baseOf]). It holds for a unit not landed yet that no
+  /// review or land holds: queued, held, in hand, fixing or parked; it
+  /// writes no step, as its base is no step of its work, and the unit's row
+  /// says it. Returns the CLI's line, as `S595 · built over S590`, or
+  /// `S595 · built over no unit`.
+  ///
+  /// Throws [AgentException] `invalid` for a unit in review, whose
+  /// reviewer has its tree as it was, passed, landed or dropped, or built
+  /// over that one already; as [_baseOf] for [over].
+  Future<String> _moveBase(TeamUnit unit, String? over) async {
+    final stands = unit.status == UnitStatus.held ? unit.heldFrom : unit.status;
+    if (stands == UnitStatus.review) {
+      throw _invalid(
+        '${unit.name} is ${_statusOf(unit)}: its reviewer has its tree as '
+        'it was, so its findings or its pass come first',
+      );
+    }
+    if (!const {
+      UnitStatus.queued,
+      UnitStatus.working,
+      UnitStatus.fixing,
+      UnitStatus.parked,
+    }.contains(stands)) {
+      throw _invalid(
+        '${unit.name} is ${_statusOf(unit)}: a unit takes another base '
+        'before its review, or after its findings',
+      );
+    }
+    final base = _baseOf(unit.coordinatorChatId, over, unit: unit);
+    if (base?.name == unit.overUnit) {
+      throw _invalid(
+        '${unit.name} is built over ${unit.overUnit ?? 'no unit'} already',
+      );
+    }
+    final moved = await _write(unit.copyWith(overUnit: base?.name));
+    _changed(moved);
+    return '${moved.name} · built over ${moved.overUnit ?? 'no unit'}';
   }
 
   /// Moves [unit]'s review to member [reviewer] (S395): one waiting in its
@@ -2305,17 +2350,32 @@ final class Units implements OwedLines, TeamUnits {
     // sibling's land leaves one, has its migration made again to know it
     // applies, and nothing kept (S496): its review and its land make it
     // again over their own trees.
-    final words = await worktrees.check(
+    final conflict = await worktrees.conflictOf(
       place.folder,
       [...await _patchesOf(chain), patch],
       at: base ?? 'HEAD',
       what: ReviewWorktrees.reviewOf([named.name]),
       migrations: MigrationRemake.remake,
     );
-    if (words != null) {
+    if (conflict case ReviewWorktreeException(
+      message: final words,
+      :final files,
+    )) {
+      final over = await _baseItAppliesOver(
+        named,
+        chain,
+        patch,
+        files,
+        place,
+        base ?? 'HEAD',
+      ).timeout(_hintWithin, onTimeout: () => null);
       throw _invalid(
         '${named.name}\'s patch doesn\'t apply on ${place.head}'
-        '${chain.isEmpty ? '' : ' over ${_namesOf(chain)}'}: $words',
+        '${chain.isEmpty ? '' : ' over ${_namesOf(chain)}'}: $words'
+        '${over == null ? '' : '\nit applies over ${over.name}, not landed '
+                  'yet: ask your coordinator for ruddr unit move '
+                  '${named.name} --over ${over.name}, then hand it in '
+                  'again'}',
       );
     }
     // What it leaves and the tests it changes, refused here so no review
@@ -11442,6 +11502,119 @@ final class Units implements OwedLines, TeamUnits {
           (first, unit) => unit.place < first ? unit.place : first,
         ) -
         1;
+  }
+
+  /// The unit of team [teamId] named [over] that a unit is built over, as
+  /// `unit add --over` and `unit move --over` name it (L519): null for no
+  /// [over]; for an [unit] there, never [unit] itself, nor one built over
+  /// it, by way of others too ([_circleOf]).
+  ///
+  /// Throws [AgentException]: `notFound` for a unit the team hasn't;
+  /// `invalid` for one landed or dropped, or one that would build [unit]
+  /// over itself.
+  TeamUnit? _baseOf(int teamId, String? over, {TeamUnit? unit}) {
+    if (over == null) return null;
+    final base = _unitIn(teamId, over);
+    if (_isOver(base)) {
+      throw _invalid(
+        '${base.name} is ${base.status.name}: build over a unit not landed '
+        'yet',
+      );
+    }
+    if (unit == null) return base;
+    if (base.id == unit.id) {
+      throw _invalid('${unit.name} isn\'t built over itself');
+    }
+    if (_circleOf(base, unit) case final via?) {
+      throw _invalid(
+        '${base.name} is built over ${unit.name}'
+        '${via.isEmpty ? '' : ' by way of ${_namesOf(via)}'}: ${unit.name} '
+        'isn\'t built over itself',
+      );
+    }
+    return base;
+  }
+
+  /// The units [base] is built over on the way to [unit], [base] left out,
+  /// when [base] is built over [unit] (L519): empty for one built over it
+  /// directly; null for one not built over it at all.
+  List<TeamUnit>? _circleOf(TeamUnit base, TeamUnit unit) {
+    final via = <TeamUnit>[];
+    final seen = {base.id};
+    var at = base;
+    while (at.overUnit != null) {
+      final over = _named(at.coordinatorChatId, at.overUnit!);
+      if (over == null) return null;
+      if (over.id == unit.id) return via;
+      if (!seen.add(over.id)) return null;
+      via.add(over);
+      at = over;
+    }
+    return null;
+  }
+
+  /// How long a done's refusal looks for the base its patch applies over
+  /// ([_baseItAppliesOver]) before it goes out without one (L519): a done
+  /// answers within the CLI's wait.
+  static const _hintWithin = Duration(seconds: 5);
+
+  /// The unit of [unit]'s team not landed yet that [patch], which doesn't
+  /// apply on [place]'s HEAD [at] over [unit]'s [chain], conflicting in
+  /// [files], applies over, its own chain first (L519): one with a patch
+  /// that changes one of [files], as only such a patch can be what [patch]
+  /// was made over, not [unit] nor one in [chain], nor one built over
+  /// [unit] ([_circleOf]), the last done first; null for none, and once
+  /// [_hintWithin] has passed.
+  Future<TeamUnit?> _baseItAppliesOver(
+    TeamUnit unit,
+    List<TeamUnit> chain,
+    String patch,
+    List<String> files,
+    _Place place,
+    String at,
+  ) async {
+    if (files.isEmpty) return null;
+    final looking = Stopwatch()..start();
+    final skip = {unit.id, for (final each in chain) each.id};
+    final candidates = <TeamUnit>[];
+    for (final each in _units.values) {
+      if (each.coordinatorChatId != unit.coordinatorChatId ||
+          _isOver(each) ||
+          each.round == 0 ||
+          skip.contains(each.id) ||
+          _circleOf(each, unit) != null) {
+        continue;
+      }
+      final String text;
+      try {
+        text = await File(await _patchToLand(each)).readAsString();
+      } on FileSystemException {
+        continue;
+      }
+      if (patchedFilesOf(text).any(
+        (file) => files.contains(file.to) || files.contains(file.from),
+      )) {
+        candidates.add(each);
+      }
+    }
+    candidates.sort(
+      (a, b) => (b.doneAt ?? b.addedAt).compareTo(a.doneAt ?? a.addedAt),
+    );
+    for (final base in candidates) {
+      if (looking.elapsed >= _hintWithin) return null;
+      final words = await worktrees.check(
+        place.folder,
+        [
+          ...await _patchesOf([..._overChain(base), base]),
+          patch,
+        ],
+        at: at,
+        what: ReviewWorktrees.reviewOf([unit.name]),
+        migrations: MigrationRemake.remake,
+      );
+      if (words == null) return base;
+    }
+    return null;
   }
 
   /// The units [unit] is built over, base first, whose patches apply before

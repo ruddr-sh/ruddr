@@ -474,9 +474,9 @@ const commandHelps = [
     'unit',
     'move',
     'Moves a unit not started yet, or a land that waits, in its queue, '
-        'or a review to another reviewer.',
+        'a review to another reviewer, or a unit onto another base.',
     '''
-  $cliName unit move <unit> --after <unit> | --first | --to <member> | --out | --review <member>
+  $cliName unit move <unit> --after <unit> | --first | --to <member> | --out | --review <member> | --over <unit>
       Moves a unit not started yet in its member's queue, or to another
       member's, last: `S79 · <member>'s 1st`. A unit queued to land moves
       its land in the land queue, whole, with the units its call named:
@@ -492,7 +492,9 @@ const commandHelps = [
       its member goes to the new one at its next done. The new reviewer's
       next `unit next` carries the findings and questions it missed, and
       the old one's findings and pass are refused. A review its reviewer
-      holds doesn't move, nor a light unit's, nor one queued to land.''',
+      holds doesn't move, nor a light unit's, nor one queued to land.
+      --over builds a unit not in review or passed over another not landed
+      yet, as add's does, or over none with `none`: `S79 · built over S78`.''',
   ),
   CommandHelp('unit', 'drop', 'Drops a unit from its member\'s queue.', '''
   $cliName unit drop <unit>

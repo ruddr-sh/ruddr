@@ -44,6 +44,7 @@ final class UnitCommand extends RuddrFamily {
           'to': CliOption.value,
           'out': CliOption.flag,
           'review': CliOption.value,
+          'over': CliOption.value,
         },
         validate: (raw, args) => requireArguments(
           [
@@ -52,6 +53,7 @@ final class UnitCommand extends RuddrFamily {
                 args.value('to') != null,
                 args.flag('out'),
                 args.value('review') != null,
+                args.value('over') != null,
               ].where((given) => given).length ==
               1,
         ),
@@ -64,6 +66,7 @@ final class UnitCommand extends RuddrFamily {
         args.value('to'),
         out: args.flag('out'),
         review: args.value('review'),
+        over: args.value('over'),
       ),
     );
     action(

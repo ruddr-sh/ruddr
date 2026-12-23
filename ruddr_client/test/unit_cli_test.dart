@@ -143,6 +143,7 @@ void main() {
               "to": null,
               "out": false,
               "review": null,
+              "over": null,
             },
           },
         ],
@@ -173,6 +174,7 @@ void main() {
               "to": null,
               "out": true,
               "review": null,
+              "over": null,
             },
           },
         ],
@@ -203,6 +205,38 @@ void main() {
               "to": null,
               "out": false,
               "review": "server-reviewer-2",
+              "over": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit in hand, when unit move names --over, then its request builds it over that unit, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "move", "S595", "--over", "S590"],
+        replies: ["S595 · built over S590"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S595 · built over S590\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/move",
+            "body": {
+              "token": "test-token",
+              "unit": "S595",
+              "after": null,
+              "first": false,
+              "to": null,
+              "out": false,
+              "review": null,
+              "over": "S590",
             },
           },
         ],
