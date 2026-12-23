@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:ruddr_client/cli_answer.dart';
+
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
@@ -289,16 +291,19 @@ final class CodexAdapter implements TranscriptAdapter {
     Map<dynamic, dynamic> item,
     DateTime at,
   ) {
-    final output = toolText(
-      '${item['aggregated_output'] ?? ''}',
-      limit: toolLimit,
-    );
+    final printed = '${item['aggregated_output'] ?? ''}';
+    final output = toolText(printed, limit: toolLimit);
     final script = _command(item['command']);
     // The session of a command left running, which this record ends.
     final session = switch (item['process_id']) {
       null => null,
       final id => '$id',
     };
+    // What the CLI printed, or of one cut, the lines the app reads of it,
+    // wherever they stand (S615).
+    final result = output.truncated
+        ? cliAnswerOf(printed) ?? ''
+        : output.text.trim();
     if (teamCallOf(script) case final call?) {
       // One line holds the call and what the CLI printed.
       return ItemEntry(
@@ -310,7 +315,7 @@ final class CodexAdapter implements TranscriptAdapter {
           toolCallId: id,
           text: call.text,
           toName: call.toName,
-          result: output.text.trim(),
+          result: result,
           truncated: output.truncated,
           wholeLength: output.whole,
         ),
@@ -328,7 +333,7 @@ final class CodexAdapter implements TranscriptAdapter {
           toolCallId: id,
           text: call.line,
           stateBlock: call.block,
-          result: output.text.trim(),
+          result: result,
           truncated: output.truncated,
           wholeLength: output.whole,
         ),

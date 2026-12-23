@@ -291,7 +291,10 @@ abstract class ChatItem
   /// Groups the blocks of one assistant message.
   String? messageId;
 
-  /// A tool's text is cut at 4 KB, and [truncated] says so.
+  /// A tool's text is cut at 4 KB, and [truncated] says so. In a chat's
+  /// model and its history, a tool's result holds only the lines the app
+  /// reads of its output, a refusal of the agents' CLI and a last line that
+  /// is a path, and none without them (S615).
   String? text;
 
   bool truncated;
@@ -448,7 +451,9 @@ abstract class ChatItem
 
   /// A team line's result, the line the agents' CLI printed, when the same
   /// transcript line holds it (Codex). Claude's comes as the toolResult
-  /// with the line's toolCallId.
+  /// with the line's toolCallId, which holds here the lines the app reads
+  /// of its whole output; a chat's model and its history send them as its
+  /// [text] (S615).
   String? result;
 
   /// A compaction line ([ChatItemKind.compaction]): why it ran, and the

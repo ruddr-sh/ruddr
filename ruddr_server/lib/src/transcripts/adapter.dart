@@ -10,7 +10,9 @@ import 'launch_reads.dart' show VersionNamed;
 /// the live tail agree on every id.
 abstract interface class TranscriptAdapter {
   /// The entry for [line], a whole line without its newline. A line that is
-  /// not JSON is [Skipped].
+  /// not JSON is [Skipped]. A tool's result, or a call that holds its own,
+  /// tells in [ChatItem.result] the lines the app reads of the whole output
+  /// (`cliAnswerOf`), before its text is cut at [toolTextLimit] (S615).
   TranscriptEntry parse(String line);
 
   /// What a line that queues a message, takes one from the queue, or shows

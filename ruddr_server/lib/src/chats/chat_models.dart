@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:ruddr_client/cli_answer.dart';
+
 import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
@@ -565,13 +567,24 @@ final class ChatModels {
   /// with a text, a summary or a result over [cutAt] characters, cut to
   /// them, the whole length of the longest said, for `chat.item` to read
   /// it whole by its [ChatItem.wholeAt] as it opens; any other whole, as
-  /// one no transcript's line holds, which nothing could read whole.
+  /// one no transcript's line holds, which nothing could read whole. Of a
+  /// tool's output, its result's text or what a call holds of its own, only
+  /// the lines the app reads go, and none without them, however short it is
+  /// (S615; `cliAnswerOf`): the app draws nothing else of it.
   static ChatItem cut(ChatItem item) {
-    if (item.wholeAt == null || !modelCuts(item)) return item;
-    return item.copyWith(
-      text: _cutText(item.text),
-      toolSummary: _cutText(item.toolSummary),
-      result: _cutText(item.result),
+    final sent = switch (item) {
+      ChatItem(kind: ChatItemKind.toolResult) => item.copyWith(
+        text: item.result,
+        result: null,
+      ),
+      ChatItem(:final result?) => item.copyWith(result: cliAnswerOf(result)),
+      _ => item,
+    };
+    if (item.wholeAt == null || !modelCuts(item)) return sent;
+    return sent.copyWith(
+      text: _cutText(sent.text),
+      toolSummary: _cutText(sent.toolSummary),
+      result: _cutText(sent.result),
       wholeLength: longestOf(item),
     );
   }
