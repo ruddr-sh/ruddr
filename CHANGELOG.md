@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.322.1
+<!-- at 0a651e47 -->
+
+- fix: Runs the check of a team that names its own `check:` on a checker, whatever its land touches, so its land never holds every other commit on the machine. <!-- 20261222085004-S582.md -->
+- fix: Starts the check that runs in a commit's turn at once, whatever room the guard's other runs set aside, so a docs commit never waits there while holding every other commit. <!-- 20261222085004-S582.md -->
+- fix: Ruddr no longer closes by itself on Windows as you leave a page that's still speaking to it. <!-- 20261222154320-A422.md -->
+
 ## 0.322.0
 <!-- at 78128a13 -->
 
