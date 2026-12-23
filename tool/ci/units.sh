@@ -20,9 +20,11 @@
 # counts them, as dart test's json report does as it starts, and each
 # file's dart test writes its json report, which joins that file once the
 # file ended, so the check reads which files passed whole when it ends
-# them at their first failure. With --fail-fast, as the units part's lines
-# give it (S487), each file's dart test stops at its first failure, so the
-# file ends then and its output, which names that failure, comes at once.
+# them at their first failure; the files under way as it's ended join it as
+# far as they came, so a test that hangs shows as started (L525). With
+# --fail-fast, as the units part's lines give it (S487), each file's dart
+# test stops at its first failure, so the file ends then and its output,
+# which names that failure, comes at once.
 #
 # Its files run in runners side by side, each a dart test -j 1 of one file
 # at a time, a new one for each file (S460). dart:io starts a command by
@@ -157,10 +159,20 @@ work=$(mktemp -d)
 # The pid, runner, file and start of each run going; each runner's folder.
 declare -A runner_of index_of started_at
 copies=()
-# The runs still going when it ends early, and its own files.
+# The runs still going when it ends early, what they reported so far, and
+# its own files. A report joins as whole lines alone, as its last may be cut
+# short, and only once it counts its files, by which a land's check reads
+# each report.
 stop() {
+  local pid json
   if [ "${#runner_of[@]}" != 0 ]; then
     kill "${!runner_of[@]}" 2> /dev/null || true
+    for pid in "${!index_of[@]}"; do
+      json=$work/${index_of[$pid]}.json
+      if grep -qs '"type":"allSuites"' "$json"; then
+        head -n "$(wc -l < "$json")" "$json" >> "$report_to"
+      fi
+    done
   fi
   rm -rf "$work" "${copies[@]}"
 }

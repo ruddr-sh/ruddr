@@ -13,12 +13,13 @@
 # failed (S619), it runs the batches that hold them, whole, and those of
 # them it leaves out: their company, in their order.
 #
-# Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores. With
-# RUDDR_TESTS_REPORT, its json report goes there, and its tests run without
-# it, as a test that runs a job of its own would write that job's over it
-# (L486). Cursor's SDK, which Grok's reader runs on, comes from npm before
-# them all, so no test waits for it: each run fetches its own, as one kept
-# between runs would be ours to hand out (S575).
+# Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores, and its
+# batches RUDDR_TEST_BATCHES, 40 unless set, as the check has them (L525).
+# With RUDDR_TESTS_REPORT, its json report goes there, and its tests run
+# without it, as a test that runs a job of its own would write that job's
+# over it (L486). Cursor's SDK, which Grok's reader runs on, comes from npm
+# before them all, so no test waits for it: each run fetches its own, as
+# one kept between runs would be ours to hand out (S575).
 set -euo pipefail
 # The part's tests, in its package's folder: their one list, which
 # ruddr_server/tool/ci_parts.dart reads too, for what they read by path
@@ -49,7 +50,8 @@ if [ "$#" != 0 ]; then
   given=(-- "$@")
 fi
 # shellcheck disable=SC2086 # each folder a word
-paths=$(dart run tool/test_batches.dart --batches 40 $tests "${given[@]}")
+paths=$(dart run tool/test_batches.dart \
+  --batches "${RUDDR_TEST_BATCHES:-40}" $tests "${given[@]}")
 # shellcheck disable=SC2086 # each path a word
 dart test -j "${RUDDR_TEST_JOBS:-2}" -x here \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \

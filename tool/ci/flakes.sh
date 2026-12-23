@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# One machine's runs of the hunt for flaky tests (L525;
+# .github/workflows/flakes.yml): each run of <part>'s tests given, one
+# after another, whatever fails, in the folder's reports.
+#
+#   tool/ci/flakes.sh server <folder> 1/4 5/5
+#   tool/ci/flakes.sh server <folder> alone:test/chats/a_test.dart
+#   tool/ci/flakes.sh app <folder> batch:test/shell/a_test.dart,test/model/b_test.dart
+#
+# <part> is server, units, app or client, and a run is, as
+# ruddr_server/tool/ci_flakes.dart deals them:
+#
+#   3/11          the part's job 3 of 11, as the CI deals its files. Each
+#                 total puts other files beside each file, and the server
+#                 part's batches grow with it, 10 a job, so other files
+#                 share its isolate too; at the CI's own 4 jobs they're the
+#                 check's 40;
+#   alone:<file>  that file by itself, from its package's folder;
+#   batch:<file>,<file>…  those files in one run, as a land runs its
+#                 failing files again: the server part's in the batches of
+#                 the check's 40 that hold them, the app's in batches of
+#                 theirs, the units' in runners side by side.
+#
+# The nth run writes its tests' json report to <folder>/<n>.json and, once
+# it ended, its exit and its seconds to <folder>/<n>.ended. One still going
+# after FLAKES_LIMIT, 20 minutes unless set, twice a job's longest, is
+# ended, so a test that hangs costs its run alone, and whatever a run left
+# going is ended before the next starts. It exits 0 whatever its runs
+# found: their table is the hunt's result.
+set -euo pipefail
+part=$1
+mkdir -p "$2"
+folder=$(realpath "$2")
+shift 2
+limit=${FLAKES_LIMIT:-20m}
+jobs=${RUDDR_TEST_JOBS:-2}
+cd "$(dirname "$0")/../.."
+# Ends what's left of the process group $1, a run's: a KILL 10 seconds after
+# the TERM, should it still be there. timeout waits for the run's script
+# alone, which its TERM ends at once, while dart test goes on till the
+# tests it's running end, or till a second TERM.
+end_rest() {
+  local signal tries
+  for signal in TERM KILL; do
+    kill "-$signal" -- "-$1" 2> /dev/null || return 0
+    for ((tries = 0; tries < 100; tries++)); do
+      kill -0 -- "-$1" 2> /dev/null || return 0
+      sleep 0.1
+    done
+  done
+}
+run_group=
+trap '[ -z "$run_group" ] || end_rest "$run_group"' EXIT
+at=0
+for run in "$@"; do
+  at=$((at + 1))
+  report=$folder/$at.json
+  job=1/1
+  batches=40
+  files=()
+  case $run in
+    alone:* | batch:*) IFS=, read -r -a files <<< "${run#*:}" ;;
+    *)
+      job=$run
+      batches=$((10 * ${run#*/}))
+      ;;
+  esac
+  case $part:$run in
+    client:*)
+      command=(env -C ruddr_client dart test -j "$jobs"
+        --file-reporter "json:$report" "${files[@]:-test}")
+      ;;
+    server:alone:*)
+      command=(env -C ruddr_server dart test -j 1 -x here
+        --file-reporter "json:$report" "${files[@]}")
+      ;;
+    server:*)
+      command=(env "RUDDR_TESTS_REPORT=$report" "RUDDR_TEST_BATCHES=$batches"
+        tool/ci/server.sh "${job%/*}" "${job#*/}" "${files[@]}")
+      ;;
+    *)
+      command=(env "RUDDR_TESTS_REPORT=$report"
+        "tool/ci/$part.sh" "${job%/*}" "${job#*/}" "${files[@]}")
+      ;;
+  esac
+  echo "flakes.sh: run $at of $#, $part $run"
+  began=$SECONDS
+  status=0
+  # In a process group of its own, as job control gives a job; without it,
+  # a job in the background, and all it starts, ignores an INT.
+  set -m
+  timeout -k 30 "$limit" "${command[@]}" < /dev/null &
+  run_group=$!
+  set +m
+  wait "$run_group" || status=$?
+  took=$((SECONDS - began))
+  end_rest "$run_group"
+  run_group=
+  echo "flakes.sh: run $at ended with exit $status in $took s"
+  echo "$status $took" > "$folder/$at.ended"
+done

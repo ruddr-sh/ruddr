@@ -1,0 +1,177 @@
+# Flakes (L525): a hunt for flaky tests on GitHub's runners, started by
+# hand while no unit is being checked. Every part's tests run several times
+# over the 20 machines GitHub gives at once, each round with other files
+# beside each file; or the files given, as many times as asked. Its summary
+# is a table of the tests that failed at least once and passed at least
+# once, each with how often and its first failure. The deal and the table
+# are ruddr_server/tool/ci_flakes.dart's, each machine's runs
+# tool/ci/flakes.sh's.
+#
+# It gives way to the checks. Each run of Checks starts this workflow too,
+# as a run whose jobs are all skipped, so it takes no machine: joining the
+# hunt's concurrency group is all it does, which cancels the hunt under
+# way, its waiting jobs and its running ones. The hunt's table then tells
+# what ran. A hunt started while a check runs ends at once, saying so.
+#
+# A hunt ends green whatever it finds, as GitHub writes to the account that
+# started it about each run that fails.
+name: Flakes
+
+run-name: >-
+  ${{ github.event_name == 'workflow_run'
+  && format('Gives way to the check of {0}', github.event.workflow_run.head_branch)
+  || format('A hunt, {0} times over {1}', inputs.times, inputs.files || 'every test') }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      times:
+        description: How many times each test runs.
+        type: number
+        default: 5
+        required: true
+      files:
+        description: >-
+          Only these test files, from the repository's root, apart by
+          spaces, as ruddr_server/test/chats/a_test.dart. Every part's
+          tests with none.
+        type: string
+        default: ''
+      company:
+        description: >-
+          With files, what runs beside each: nothing (alone), or as a land
+          runs them again (batch), a server file in its batch of the
+          check's 40, the others together.
+        type: choice
+        options:
+          - alone
+          - batch
+        default: alone
+  workflow_run:
+    workflows: [Checks]
+    types: [requested]
+
+permissions:
+  actions: read
+  contents: read
+
+# Bash with -e and pipefail, as GitHub runs a step whose shell is named.
+defaults:
+  run:
+    shell: bash
+
+# A second hunt waits for the first; a check's run ends it.
+concurrency:
+  group: flakes
+  cancel-in-progress: ${{ github.event_name == 'workflow_run' }}
+
+jobs:
+  deal:
+    name: deal
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.deal.outputs.jobs }}
+    steps:
+      # A check already running has jobs to come, which the hunt's would
+      # stand before.
+      - name: No check is running
+        id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          going=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?per_page=50" \
+            --jq '[.workflow_runs[] | select(.status != "completed") | .head_branch] | join(", ")')
+          if [ -n "$going" ]; then
+            echo "Nothing ran: the check of $going is running. Start the hunt once it ends." |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "none=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.checks.outputs.none == 'true'
+      - uses: ./.github/actions/setup
+        if: steps.checks.outputs.none == 'true'
+        with:
+          packages: ruddr_client ruddr_server
+      # What was asked comes through the environment, never written into the
+      # command. What can't be dealt is said in the summary, the run green.
+      - name: What each machine runs
+        id: deal
+        if: steps.checks.outputs.none == 'true'
+        env:
+          TIMES: ${{ inputs.times }}
+          FILES: ${{ inputs.files }}
+          COMPANY: ${{ inputs.company }}
+        run: |
+          read -r -a files <<< "$FILES"
+          cd ruddr_server
+          if said=$(dart run tool/ci_flakes.dart deal "$TIMES" "$COMPANY" "${files[@]}"); then
+            echo "jobs=$said" >> "$GITHUB_OUTPUT"
+          else
+            echo "${said:-Nothing ran: the deal failed, and its log says why.}" |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # A machine whose setup fails, or that's lost, fails its job and not the
+  # hunt, whose table says which runs didn't end.
+  hunt:
+    name: ${{ matrix.job.name }}
+    needs: deal
+    if: needs.deal.outputs.jobs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.deal.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          needs: ${{ matrix.job.needs }}
+          packages: ${{ matrix.job.packages }}
+      - name: Its runs
+        env:
+          PART: ${{ matrix.job.part }}
+          FOLDER: ${{ runner.temp }}/flakes/${{ matrix.job.folder }}
+          RUNS: ${{ matrix.job.runs }}
+        run: |
+          read -r -a runs <<< "$RUNS"
+          tool/ci/flakes.sh "$PART" "$FOLDER" "${runs[@]}"
+      - name: Its reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flakes-${{ matrix.job.folder }}
+          path: ${{ runner.temp }}/flakes
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # It runs for a hunt that gave way too, on what ran.
+  table:
+    name: table
+    needs: [deal, hunt]
+    if: always() && needs.deal.outputs.jobs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_server
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: flakes-*
+          path: ${{ runner.temp }}/flakes
+          merge-multiple: true
+      - name: The table
+        env:
+          JOBS: ${{ needs.deal.outputs.jobs }}
+        run: |
+          echo "$JOBS" > "$RUNNER_TEMP/deal.json"
+          cd ruddr_server
+          dart run tool/ci_flakes.dart table "$RUNNER_TEMP/deal.json" "$RUNNER_TEMP/flakes" |
+            tee -a "$GITHUB_STEP_SUMMARY"

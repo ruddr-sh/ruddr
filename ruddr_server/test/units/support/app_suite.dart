@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../../../tool/ci_parts.dart' show ciPartTestsIn;
+import '../../../tool/ci_part_tests.dart';
 import '../../support/executables.dart';
 import '../../team/support/team_support.dart' show gitRepository;
 
