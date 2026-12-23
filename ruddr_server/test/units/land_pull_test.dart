@@ -590,7 +590,7 @@ projects:
 
       group(
         'Given a team whose project app lands on main, pushed to its remote, with a part app, of app/, whose check waits at a gate of its own, '
-        'and S80, writing server/s80.txt, passed, landed by pull request, its CI running, '
+        'and S80, writing app/s80.txt, passed, landed by pull request, its CI running, '
         'and S81, writing app/s81.txt, passed, landed after it as before, its check at its gate,',
         () {
           late PullLands lands;
@@ -602,7 +602,7 @@ projects:
               sessionBuilder,
               projects: (scripts) => _withAppGate(scripts),
               passed: {
-                'S80': {'server/s80.txt': 'S80\n'},
+                'S80': {'app/s80.txt': 'S80\n'},
                 'S81': {'app/s81.txt': 'S81\n'},
               },
             );
@@ -641,7 +641,7 @@ projects:
               });
 
               test(
-                'then S80 was pushed again on S81\'s commit, and runs its CI again.',
+                'then S80 was pushed again on S81\'s commit, which touches its part app, and runs its CI again (S620).',
                 () {
                   expect(again, isNot(head80));
                   expect(phase, LandPhase.checking);
@@ -1407,11 +1407,11 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, pushed to its remote, with a part app, of app/, whose check waits at a gate of its own, '
+        'Given a team whose project app lands on main, pushed to its remote, with a part app, of app/, whose check waits at a gate of its own, and a part server, of server/, whose check passes, '
         'and S80, writing server/s80.txt, passed, landed by pull request, its CI passed, '
         'and S79, writing server/s79.txt, passed, landed as before after it, so main moved, '
         'and a minute passed since, so S80 runs its CI again at its turn, '
-        'and S81, writing app/s81.txt, passed, landed as before,',
+        'and S81, writing app/s81.txt and server/s81.txt, passed, landed as before,',
         () {
           late PullLands lands;
           late GatedCheck check;
@@ -1419,11 +1419,13 @@ projects:
           setUpAll(() async {
             lands = await PullLands.start(
               sessionBuilder,
-              projects: (scripts) => _withAppGate(scripts),
+              projects: (scripts) =>
+                  '${_withAppGate(scripts)}'
+                  '      server: { paths: [server/], check: \'true\' }\n',
               passed: {
                 'S79': {'server/s79.txt': 'S79\n'},
                 'S80': {'server/s80.txt': 'S80\n'},
-                'S81': {'app/s81.txt': 'S81\n'},
+                'S81': {'app/s81.txt': 'S81\n', 'server/s81.txt': 'S81\n'},
               },
             );
             await lands.land('S80');
@@ -1461,10 +1463,13 @@ projects:
                 afterRerun = await lands.pool.landed();
               });
 
-              test('then S81 waits to commit, as S80\'s turn came first.', () {
-                expect(landed, ['feat: Add S79']);
-                expect(phase, LandPhase.committing);
-              });
+              test(
+                'then S81 waits to commit, as S80\'s turn came first and S81\'s commit touches its part server (S620).',
+                () {
+                  expect(landed, ['feat: Add S79']);
+                  expect(phase, LandPhase.committing);
+                },
+              );
 
               test('then main holds S79, S80 and S81, in that order.', () {
                 expect(afterRerun, [

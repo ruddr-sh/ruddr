@@ -4403,13 +4403,31 @@ final class Units implements OwedLines, TeamUnits {
     return {
       for (final part in land.place.parts ?? const <LandPart>[])
         if (touched.contains(part.name) &&
-            ((part.check?.trim().isNotEmpty ?? false) ||
-                (part.tests?.trim().isNotEmpty ?? false)) &&
+            _partChecks(part) &&
             (moved.contains(part.name) ||
                 (part.reads ?? const <String>[]).any(moved.contains)))
           part.name,
     };
   }
+
+  /// Whether [part] checks, with a check or tests of its own (S469).
+  static bool _partChecks(LandPart part) =>
+      (part.check?.trim().isNotEmpty ?? false) ||
+      (part.tests?.trim().isNotEmpty ?? false);
+
+  /// Whether [land], by pull request, runs its CI again at its turn once
+  /// commits touching [moved], parts by their names, merged on its branch
+  /// since its run (S620; lands.md; SPEC §19: two units green alone never
+  /// land broken together): when they touch a part of its own, one that
+  /// part reads, or one that reads it, both ways, as the lands this
+  /// machine checks share them ([_sharedWith]), since its CI checks the
+  /// parts its patch touches with those they read, and a part's check may
+  /// read those that read it, as the client's analyzes the app; in a
+  /// project none of whose parts checks, whatever they touch, as its CI is
+  /// then its whole check. Else it merges as its run passed.
+  static bool _pullRunsAgain(UnitLand land, Set<String> moved) =>
+      !(land.place.parts ?? const <LandPart>[]).any(_partChecks) ||
+      _sharedWith(land, moved).isNotEmpty;
 
   /// The parts [land] touches that it shares with a land touching
   /// [other], parts by their names (S456; SPEC §19, Checkers, a pool):
@@ -4749,8 +4767,9 @@ final class Units implements OwedLines, TeamUnits {
   /// of lands of one part could send one back for ever.
   ///
   /// One by pull request whose CI runs again at its turn (S425) holds back
-  /// each land on its branch it passed before, as any commit there would
-  /// have it run again ([_pullRebased]).
+  /// so each land on its branch it passed before whose commit would have
+  /// it run again once more ([_pullRunsAgain]; S620): a land that shares
+  /// none of its parts, either way, commits meanwhile.
   ///
   /// One checked over [land] holds none (S456): it waits for [land] to
   /// commit ([_overOpen]).
@@ -4763,8 +4782,9 @@ final class Units implements OwedLines, TeamUnits {
             other.phase != LandPhase.committing &&
             _byPassed(other, land) < 0 &&
             _sameBranch(other, land) &&
-            (other.pullRequest != null ||
-                _rechecked(other, _partsOf(land).toSet()).isNotEmpty),
+            (other.pullRequest != null
+                ? _pullRunsAgain(other, _partsOf(land).toSet())
+                : _rechecked(other, _partsOf(land).toSet()).isNotEmpty),
       )
       .firstOrNull;
 
@@ -6776,9 +6796,7 @@ final class Units implements OwedLines, TeamUnits {
     if (land.place.teamCheck ?? false) return false;
     final checking = {
       for (final part in land.place.parts ?? const <LandPart>[])
-        if ((part.check?.trim().isNotEmpty ?? false) ||
-            (part.tests?.trim().isNotEmpty ?? false))
-          part.name,
+        if (_partChecks(part)) part.name,
     };
     return checking.isNotEmpty && !parts.any(checking.contains);
   }
@@ -7331,7 +7349,11 @@ final class Units implements OwedLines, TeamUnits {
   /// first in the queue's order among those that wait ([_byTurn]), on each
   /// branch where none of them is under way (S425; lands.md: the oldest
   /// green merges first, and Ruddr rebases only the one whose turn it
-  /// is). [open] are the open lands in that order. Within the units' lock.
+  /// is), but for one that runs its CI again at its turn, which its merge
+  /// wouldn't have run once more (S620; [_pullRunsAgain]): two that share
+  /// no part, either way, are under way side by side, each merging at its
+  /// turn. [open]
+  /// are the open lands in that order. Within the units' lock.
   ///
   /// One whose CI is read now, as a minute's reads go together, holds the
   /// lands after it on its branch till its read ends: it may be green.
@@ -7349,7 +7371,9 @@ final class Units implements OwedLines, TeamUnits {
             (other) =>
                 other.pullRequest != null &&
                 _taken.containsKey(other.key) &&
-                _sameBranch(other, land),
+                _sameBranch(other, land) &&
+                !(other.phase == LandPhase.checking &&
+                    !_pullRunsAgain(other, _partsOf(land).toSet())),
           )) {
         continue;
       }
@@ -7896,16 +7920,25 @@ final class Units implements OwedLines, TeamUnits {
       land.units.isEmpty ? 'your commit' : _landNames(land).join(' ');
 
   /// [land], by pull request, at its turn, on its branch's tip now (S425;
-  /// lands.md: CI runs again at its turn only if something merged since):
-  /// as it stands when its branch didn't move since its run, or its merge
-  /// started; else rebased there, its patch applied three-way as a land
-  /// applies it ([_rebased]), committed, and pushed, forced, its CI run
+  /// S620; lands.md: CI runs again at its turn only where what merged
+  /// since touches it): as it stands when its branch didn't move since its
+  /// run, or its merge started. Else its patch is applied three-way there,
+  /// as a land applies it ([_rebased]), so one that doesn't apply goes
+  /// back before its merge. When what merged since touches none of its
+  /// parts, nor one they read, nor one that reads them ([_pullRunsAgain]),
+  /// and no migration of its
+  /// was made again, a tree its run never saw (S496), it merges as it
+  /// stands, its tip the new one, no push and no run, as GitHub squashes
+  /// its patch onto the tip and main's protection asks for no branch up to
+  /// date. Else it's committed there, and pushed, forced, its CI run
   /// again, and null: it stays under way, GitHub's, ahead of the lands on
-  /// its branch it passed before ([_heldBack]), till its run passes, and
-  /// goes back to its member once it fails ([_pullChecked]).
+  /// its branch it passed before whose merge would have it run once more
+  /// ([_heldBack]), till its run passes, and goes back to its member once
+  /// it fails ([_pullChecked]).
   ///
   /// Throws [_CheckFails] for a patch that doesn't apply on the new tip;
-  /// [LandException] for a branch gone, or a push that failed.
+  /// [LandException] for a branch gone, git that failed, or a push that
+  /// failed.
   Future<UnitLand?> _pullRebased(UnitLand land, List<String> names) async {
     if (_commitsStarted(land)) return land;
     final place = land.place;
@@ -7919,6 +7952,13 @@ final class Units implements OwedLines, TeamUnits {
     if (now == tip) return land;
     // Rebased on what its remote has, as GitHub merges into that.
     await _onRemote(place, now);
+    final changed = await landing.changed(place.folder, tip, now);
+    final again =
+        changed.isNotEmpty &&
+        _pullRunsAgain(
+          land,
+          _partsTouched(_partPaths(place), changed).toSet(),
+        );
     final ({
       String path,
       List<String> threeWay,
@@ -7943,6 +7983,7 @@ final class Units implements OwedLines, TeamUnits {
         patch: error.patch,
       );
     }
+    final remade = prepared.migrations.any((each) => each?.made ?? false);
     land = await _keptMigrations(
       land,
       names,
@@ -7956,6 +7997,17 @@ final class Units implements OwedLines, TeamUnits {
     } on _CheckFails {
       await _saveLand(land.copyWith(tip: now));
       rethrow;
+    }
+    if (!again && !remade) {
+      _log(
+        'the land of ${_namesOrCommit(land)} merges as its run passed: '
+        'what merged on ${place.branch} since its run, from '
+        '${tip.substring(0, 7)} to ${now.substring(0, 7)}, touches no part '
+        'of its own, nor one they read, nor one that reads them',
+      );
+      return _saveLand(
+        _appliedThreeWay(land, prepared.threeWay).copyWith(tip: now),
+      );
     }
     final head = await landing.commit(
       prepared.path,
@@ -7991,24 +8043,28 @@ final class Units implements OwedLines, TeamUnits {
     _log(
       'the land of ${_namesOrCommit(land)} runs its CI on GitHub again: '
       '${place.branch} moved since its run, from ${tip.substring(0, 7)} to '
-      '${now.substring(0, 7)}',
+      '${now.substring(0, 7)}'
+      '${remade && !again ? ', and its migration was made again' : ''}',
     );
     return null;
   }
 
   /// [land], by pull request, ready to merge (S425): refused while
-  /// [holder]'s index stages changes to its files, as a land's commit is,
-  /// or while its branch's remote isn't at its tip ([_onRemote]), as
-  /// GitHub squashes it onto the remote's.
+  /// [holder]'s index stages changes to its files, those its head changes
+  /// on the tip it was pushed on, which may be older than its tip now
+  /// (S620; [_pullRebased]), as a land's commit is, or while its branch's
+  /// remote isn't at its tip ([_onRemote]), as GitHub squashes it onto the
+  /// remote's.
   ///
   /// Throws [LandException] saying why nothing was merged.
   Future<void> _mergeReady(UnitLand land, String? holder) async {
     final tip = land.tip!;
     if (holder != null) {
+      final head = land.pullRequest!.head!;
       final (:changed, :already) = await landing.alreadyIn(
         holder,
-        from: tip,
-        to: land.pullRequest!.head!,
+        from: await landing.parentOf(land.place.folder, head) ?? tip,
+        to: head,
       );
       if (await landing.staged(holder, [
         for (final path in changed)

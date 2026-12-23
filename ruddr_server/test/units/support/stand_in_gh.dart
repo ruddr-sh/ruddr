@@ -8,7 +8,8 @@ import '../../support/executables.dart' show writeExecutable;
 // only): a stand-in `gh` that keeps each pull request in a folder of its
 // own, reads its branch's head from the repository's `origin`, a bare one
 // here, answers its checks as the test writes them for that head, and
-// merges one squashed there, as GitHub merges into the base branch. It
+// merges one squashed there, as GitHub merges into the base branch: its
+// changes onto the base's tip, whether or not it's on that tip. It
 // runs in the Linux tests alone, as a stand-in for a system tool does
 // (AGENTS.md).
 
@@ -183,7 +184,14 @@ case "$1 $2" in
     parent=$(git -C "$origin" rev-parse "$base")
     subject=$(option --subject "$@")
     body=$(option --body "$@")
-    commit=$(git -C "$origin" commit-tree "$head^{tree}" -p "$parent" \
+    # Squashed as GitHub squashes: its changes merged onto the base's tip,
+    # three-way from where they meet, a conflict refused (S620).
+    if ! tree=$(git -C "$origin" merge-tree --write-tree --no-messages \
+      "$parent" "$head"); then
+      echo "GraphQL: Pull Request is not mergeable" >&2
+      exit 1
+    fi
+    commit=$(git -C "$origin" commit-tree "$tree" -p "$parent" \
       -m "$subject" ${body:+-m "$body"}) || exit 1
     git -C "$origin" update-ref "$base" "$commit" "$parent" || exit 1
     echo "$head" > "$here/prs/$number/head"
