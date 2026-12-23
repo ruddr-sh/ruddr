@@ -1,0 +1,13 @@
+GCC 12.3, Ubuntu 22.04's, stops at this assertion, in a branch that only a
+map with a lock takes. The class asserts the same elsewhere.
+
+--- a/Source/ThirdParty/ANGLE/src/libANGLE/ResourceMap.h
++++ b/Source/ThirdParty/ANGLE/src/libANGLE/ResourceMap.h
+@@ -460,7 +460,6 @@
+     {
+         // This should only possible when lock is needed. Otherwise we could just grow
+         // mFlatResources.
+-        static_assert(kNeedsLock);
+         if (handle < kLocklessFlatResourcesLimit)
+         {
+             ResourceType **additionalResources =

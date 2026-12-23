@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>not run</title>
+<!-- What each part shows drew: a box, text, a canvas and a script. picture.py
+looks for the three colours. -->
+<style>
+  body { margin: 0; background: #0a7d3c; color: #fff; font: 28px sans-serif; }
+  #box { width: 200px; height: 200px; background: #e8a400; margin: 30px; }
+  p, canvas { margin: 30px; }
+</style>
+<div id="box"></div>
+<p>Drawn by WPE WebKit, in the app's own folder.</p>
+<canvas id="canvas" width="200" height="60"></canvas>
+<p id="agent"></p>
+<script>
+  const pen = document.getElementById('canvas').getContext('2d');
+  pen.fillStyle = '#c2185b';
+  pen.fillRect(0, 0, 200, 60);
+  document.getElementById('agent').textContent = navigator.userAgent;
+  document.title = 'script ran ' + [1, 2, 3].map((x) => x * 2).join('-');
+</script>

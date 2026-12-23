@@ -1,0 +1,42 @@
+flutter_inappwebview_linux 0.1.0-beta.1 on Ubuntu 22.04, against WPE WebKit
+2.54: its own tests stay out, CMake 3.22 has no DOWNLOAD_EXTRACT_TIMESTAMP,
+clang 14 doesn't know the warning, and 2.54 renamed the setting.
+
+--- a/example/linux/CMakeLists.txt
++++ b/example/linux/CMakeLists.txt
+@@ -70,7 +70,7 @@
+ )
+
+ # Enable the test target.
+-set(include_flutter_inappwebview_linux_tests TRUE)
++set(include_flutter_inappwebview_linux_tests FALSE)
+
+ # Generated plugin build rules, which manage building the plugins and adding
+ # them to the application.
+--- a/linux/CMakeLists.txt
++++ b/linux/CMakeLists.txt
+@@ -158,13 +158,10 @@
+ FetchContent_Declare(
+   nlohmann_json
+   URL https://github.com/nlohmann/json/releases/download/v${NLOHMANN_JSON_VERSION}/json.tar.xz
+-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+ )
+ # Don't build tests/examples
+ set(JSON_BuildTests OFF CACHE INTERNAL "")
+ FetchContent_MakeAvailable(nlohmann_json)
+-# Suppress deprecated literal operator warnings from nlohmann_json
+-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-deprecated-literal-operator")
+ message(STATUS "flutter_inappwebview_linux: nlohmann/json ${NLOHMANN_JSON_VERSION} configured")
+
+ # Plugin source files
+--- a/linux/in_app_webview/in_app_webview_settings.cc
++++ b/linux/in_app_webview/in_app_webview_settings.cc
+@@ -402,7 +402,7 @@
+
+   // Apply disable animations setting
+   if (disableAnimations.has_value()) {
+-    wpe_settings_set_boolean(wpe_settings, WPE_SETTING_DISABLE_ANIMATIONS,
++    wpe_settings_set_boolean(wpe_settings, WPE_SETTING_REDUCED_MOTION,
+                              disableAnimations.value(), WPE_SETTINGS_SOURCE_APPLICATION, &error);
+     g_clear_error(&error);
+   }

@@ -18,11 +18,21 @@ on:
           - windows-latest
           - windows-11-arm
           - ubuntu-latest
+          - ubuntu-24.04
         required: true
       script:
         description: The script, a path in the repository from its root, as tool/ci/look.sh.
         type: string
         required: true
+      # 330 is for ruddr_flutter/linux/webkit/build.sh, which compiles a
+      # browser engine: GitHub stops any job at six hours.
+      minutes:
+        description: How long it may take, in minutes.
+        type: choice
+        options:
+          - '60'
+          - '330'
+        default: '60'
 
 permissions:
   contents: read
@@ -37,7 +47,7 @@ jobs:
   look:
     name: ${{ inputs.script }} on ${{ inputs.os }}
     runs-on: ${{ inputs.os }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ fromJSON(inputs.minutes) }}
     steps:
       # Each file's line ends as the repository holds them, a script's
       # LF, where Windows' git would write CRLF, which bash can't run.
