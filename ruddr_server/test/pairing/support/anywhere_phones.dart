@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 import 'package:test/test.dart';
 
+import '../../chats/support/fake_clock.dart';
 import '../../hc/support/waits.dart';
 import '../../server_start_test.dart' show StartedServer;
 import '../../support/iroh_library.dart';
@@ -86,14 +87,19 @@ const anywhereBound = 'your phones reach this server through Anywhere as';
 /// Anywhere's endpoint in the test's own process (S479), on a key of its
 /// own and this machine's iroh library: following [account], passing each
 /// stream on to [wifiPort], admitting whom [admits] says and dialing
-/// [relays]; each line it logs in [said]. It closes as the test ends.
+/// [relays]; each line it logs in [said], and told to [hears] as it logs
+/// it, where given. Its tries and a lost relay's time go by [clock], one
+/// the test moves, or one that never moves. It closes as the test ends.
 Future<AnywhereEndpoint> endpointFollowing(
   Stream<RuddrAccount> account, {
   required int wifiPort,
   required Future<bool> Function(String endpointId) admits,
   required List<String> relays,
   required StringBuffer said,
+  FakeClock? clock,
+  void Function(String line)? hears,
 }) async {
+  final time = clock ?? FakeClock(DateTime.utc(2026, 12, 23, 9));
   final key = await EndpointKey.inFolder(await newScratch('anywhere-key'));
   final endpoint = AnywhereEndpoint(
     key: key!,
@@ -101,7 +107,12 @@ Future<AnywhereEndpoint> endpointFollowing(
     admits: admits,
     library: irohLibrary(),
     relays: relays,
-    log: said.writeln,
+    log: (line) {
+      said.writeln(line);
+      hears?.call(line);
+    },
+    now: time.now,
+    timer: time.timer,
   )..follow(account);
   addTearDown(endpoint.close);
   return endpoint;
@@ -231,4 +242,8 @@ final class PhoneConnection {
 
   /// Why the connection closed, once it has.
   Future<String> get closed => _connection.closed();
+
+  /// Closes it, as a phone does that goes to the background.
+  void close() =>
+      _connection.close(errorCode: 0, reason: utf8.encode('in the background'));
 }

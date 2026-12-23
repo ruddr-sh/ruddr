@@ -10,10 +10,12 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
 import 'package:ruddr_server/src/pairing/anywhere_record.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
+import 'package:ruddr_server/src/said_duration.dart';
 import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:test/test.dart';
 
 import '../account/support/account_world.dart';
+import '../chats/support/fake_clock.dart';
 import '../hc/support/waits.dart';
 import 'support/anywhere_phones.dart';
 import 'support/iroh_relays.dart';
@@ -492,11 +494,12 @@ void main() {
         });
 
         test(
-          'then the endpoint says it runs direct, its relays dialed again at the next renewal, and binds again.',
+          'then the endpoint says it runs direct, its relays dialed again in a minute, and binds again.',
           () {
             final denial = denialAndBindLog.indexWhere(
               (line) => line.contains(
-                'it runs direct, its relays dialed again at the next renewal',
+                'it runs direct, and dials its relays again in '
+                '${saidDuration(AnywhereEndpoint.tries.first)}',
               ),
             );
             expect(
@@ -639,7 +642,7 @@ void main() {
           });
 
           test(
-            'then the endpoint binds no more, keeping what\'s connected direct and dialing no relay until the next renewal (S479).',
+            'then the endpoint binds no more, keeping what\'s connected direct and dialing no relay until its next try (S479, S608).',
             () {
               expect(bindsAfter, bindsBefore);
             },
@@ -943,7 +946,714 @@ void main() {
       });
     },
   );
+
+  /// A machine signed in, its account holding Anywhere (mechanics).
+  Future<AccountWorld> holdingAnywhere() async {
+    final world = await AccountWorld.make(
+      machineId: '5d41402abc4b2a76b9719d911017c592',
+    );
+    await world.serverStarts();
+    world.cloud.holding = MachinePlanName.anywhere;
+    world.appWatches(world.account.watch());
+    await world.signsIn(
+      () => world.account.signIn(),
+      credential: 'credential-of-devbox',
+      account: account,
+    );
+    return world;
+  }
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key until the test lets it admit them, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay\'s denial come and the endpoint bound again direct,',
+    () {
+      late AccountWorld world;
+      late FakeClock clock;
+      late StringBuffer said;
+      late RelayGate gate;
+      late LocalRelay relay;
+      late AnywhereEndpoint endpoint;
+      var admits = false;
+
+      setUpAll(() async {
+        world = await holdingAnywhere();
+        gate = await RelayGate.admitting((_) => admits);
+        relay = await LocalRelay.start(gate);
+        clock = FakeClock(DateTime.utc(2026, 12, 23, 9));
+        said = StringBuffer();
+        endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: clock,
+        );
+        recordFollowing(world, endpoint);
+        await untilDirect(said, denials: 1);
+      });
+
+      group('when a minute passes on its clock,', () {
+        late int asksBefore;
+        late int asksAfter;
+        late String log;
+
+        setUpAll(() async {
+          asksBefore = gate.asksAbout(endpoint.key.id);
+          clock.moveTo(clock.now().add(AnywhereEndpoint.tries[0]));
+          await untilDirect(said, denials: 2);
+          asksAfter = gate.asksAbout(endpoint.key.id);
+          log = '$said';
+        });
+
+        test(
+          'then the endpoint dials its relay again, the gate asked about its key once more, and runs direct again, its next try in five minutes.',
+          () {
+            expect(
+              [asksAfter, log],
+              [
+                greaterThan(asksBefore),
+                contains(
+                  'it runs direct, and dials its relays again in '
+                  '${saidDuration(AnywhereEndpoint.tries[1])}',
+                ),
+              ],
+            );
+          },
+        );
+
+        group(
+          'and five minutes more pass, the gate admitting every key by then,',
+          () {
+            late String log;
+            late int asksBefore;
+            late int asksAfter;
+
+            setUpAll(() async {
+              admits = true;
+              asksBefore = gate.asksAbout(endpoint.key.id);
+              clock.moveTo(clock.now().add(AnywhereEndpoint.tries[1]));
+              await until(
+                () => '$said'.contains('a relay let this server in again'),
+                what: 'the relay to let the endpoint in',
+              );
+              asksAfter = gate.asksAbout(endpoint.key.id);
+              log = '$said';
+            });
+
+            test(
+              'then the endpoint dials its relay again, the gate asked about its key once more, and says the relay let it in again.',
+              () {
+                expect(
+                  [asksAfter, log],
+                  [
+                    greaterThan(asksBefore),
+                    contains(
+                      'a relay let this server in again: phones reach it through '
+                      '${relay.url} too',
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay\'s denial come and the endpoint bound again direct, and a phone connected to it directly, its stream echoed,',
+    () {
+      late FakeClock clock;
+      late StringBuffer said;
+      late RelayGate gate;
+      late AnywhereEndpoint endpoint;
+      late PhoneConnection connection;
+
+      setUpAll(() async {
+        final world = await holdingAnywhere();
+        gate = await RelayGate.start(admits: false);
+        final relay = await LocalRelay.start(gate);
+        clock = FakeClock(DateTime.utc(2026, 12, 23, 9));
+        said = StringBuffer();
+        endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: clock,
+        );
+        recordFollowing(world, endpoint);
+        await untilDirect(said, denials: 1);
+        connection = await (await AnywherePhone.make()).dial(
+          await anywhereSaid('$said'),
+        );
+        await echoOf(connection.port);
+      });
+
+      group('when the minute to its next try passes on its clock,', () {
+        late int asksBefore;
+        late Object? echoed;
+        late int asksAfter;
+
+        setUpAll(() async {
+          asksBefore = gate.asksAbout(endpoint.key.id);
+          clock.moveTo(clock.now().add(AnywhereEndpoint.tries[0]));
+          await until(
+            () => '$said'.contains('a phone is connected'),
+            what: 'the endpoint to hold its try for the phone',
+          );
+          echoed = await echoOf(
+            connection.port,
+          ).then<Object?>((echo) => echo, onError: (Object error) => error);
+          asksAfter = gate.asksAbout(endpoint.key.id);
+        });
+
+        test(
+          'then the phone\'s connection stays open, its stream echoed again, and the gate isn\'t asked about the server\'s key again.',
+          () {
+            expect([echoed, asksAfter], ['ping', asksBefore]);
+          },
+        );
+
+        group('and the phone\'s connection closes,', () {
+          late int asksBefore;
+
+          setUpAll(() async {
+            asksBefore = gate.asksAbout(endpoint.key.id);
+            connection.close();
+            await until(
+              () => gate.asksAbout(endpoint.key.id) > asksBefore,
+              what: 'the gate to be asked about the server\'s key again',
+            );
+          });
+
+          test(
+            'then the endpoint dials its relay again, the gate asked about its key once more.',
+            () {
+              expect(gate.asksAbout(endpoint.key.id), greaterThan(asksBefore));
+            },
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate admits every key until the test says otherwise, which ruddr.sh holds as its own, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay letting it in, and a phone connected to it directly, its stream echoed,',
+    () {
+      late StringBuffer said;
+      late LocalRelay relay;
+      late PhoneConnection connection;
+      var admits = true;
+
+      int bindsIn(String log) =>
+          log.split('\n').where((line) => line.contains(anywhereBound)).length;
+
+      setUpAll(() async {
+        final world = await holdingAnywhere();
+        relay = await LocalRelay.start(
+          await RelayGate.admitting((_) => admits),
+        );
+        world.cloud.relays.add(relay.url);
+        said = StringBuffer();
+        final endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: FakeClock(DateTime.utc(2026, 12, 23, 9)),
+        );
+        recordFollowing(world, endpoint);
+        await until(
+          () => world.cloud.homeRelays.isNotEmpty,
+          what: 'the relay to let the endpoint in',
+        );
+        connection = await (await AnywherePhone.make()).dial(
+          await anywhereSaid('$said'),
+        );
+        await echoOf(connection.port);
+      });
+
+      group(
+        'when the gate starts denying every key, and the relay stops and starts again,',
+        () {
+          late Object? echoed;
+          late String log;
+
+          setUpAll(() async {
+            admits = false;
+            await relay.stop();
+            await relay.again();
+            await until(
+              () => '$said'.contains('a relay refused this server'),
+              what: 'the relay\'s denial',
+            );
+            echoed = await echoOf(
+              connection.port,
+            ).then<Object?>((echo) => echo, onError: (Object error) => error);
+            log = '$said';
+          });
+
+          test(
+            'then the phone\'s connection stays open, its stream echoed again, and the endpoint says it runs direct once no phone is connected.',
+            () {
+              expect(
+                [echoed, log],
+                ['ping', contains('it runs direct once no phone is connected')],
+              );
+            },
+          );
+
+          group('and the phone\'s connection closes,', () {
+            late int bindsBefore;
+            late List<String> lines;
+
+            setUpAll(() async {
+              bindsBefore = bindsIn('$said');
+              connection.close();
+              await until(
+                () => bindsIn('$said') > bindsBefore,
+                what: 'the endpoint to bind again',
+              );
+              lines = '$said'.split('\n');
+            });
+
+            test('then the endpoint binds again once, direct alone.', () {
+              final binds = lines.where((line) => line.contains(anywhereBound));
+              expect(
+                [binds.length, binds.last],
+                [bindsBefore + 1, isNot(contains('and through'))],
+              );
+            });
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay\'s denial come and the endpoint bound again direct,',
+    () {
+      late AccountWorld world;
+      late FakeClock clock;
+      late StringBuffer said;
+      late AnywhereEndpoint endpoint;
+
+      setUp(() async {
+        world = await holdingAnywhere();
+        final relay = await LocalRelay.start(
+          await RelayGate.start(admits: false),
+        );
+        clock = FakeClock(DateTime.utc(2026, 12, 23, 9));
+        said = StringBuffer();
+        endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: clock,
+        );
+        recordFollowing(world, endpoint);
+        await untilDirect(said, denials: 1);
+      });
+
+      test(
+        'when its account holds nothing at its next renewal, '
+        'then the endpoint closes, as the account holds no Anywhere, and no try of its relays waits on its clock.',
+        () async {
+          world.cloud.holding = null;
+          await world.nextWait();
+          await until(
+            () => '$said'.contains('Anywhere\'s endpoint closed'),
+            what: 'the endpoint to close',
+          );
+
+          expect(
+            ['$said', clock.waiting],
+            [
+              contains(
+                'Anywhere\'s endpoint closed: this machine\'s account holds no Anywhere',
+              ),
+              isEmpty,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the server closes its endpoint, '
+        'then no try of its relays waits on its clock.',
+        () async {
+          await endpoint.close();
+
+          expect(clock.waiting, isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate admits every key, which ruddr.sh holds as its own, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay letting it in,',
+    () {
+      late FakeClock clock;
+      late StringBuffer said;
+      late LocalRelay relay;
+
+      setUp(() async {
+        final world = await holdingAnywhere();
+        relay = await LocalRelay.start(await RelayGate.start(admits: true));
+        world.cloud.relays.add(relay.url);
+        clock = FakeClock(DateTime.utc(2026, 12, 23, 9));
+        said = StringBuffer();
+        final endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: clock,
+        );
+        recordFollowing(world, endpoint);
+        // Bound with its relay, it times its reach until it's connected.
+        await until(
+          () => world.cloud.homeRelays.isNotEmpty && clock.waiting.isEmpty,
+          what: 'the relay to let the endpoint in',
+        );
+      });
+
+      test(
+        'when the relay stops, 31 seconds pass on its clock, and the relay starts again, '
+        'then the endpoint says the relay is lost once 30 seconds passed, and back after 31 seconds away.',
+        () async {
+          final away = AnywhereEndpoint.lostFor + const Duration(seconds: 1);
+          await relay.stop();
+          await until(
+            () => clock.waiting.isNotEmpty,
+            what: 'the endpoint to time its relay\'s loss',
+          );
+          clock.moveTo(clock.now().add(away));
+          await until(
+            () => '$said'.contains('is lost for'),
+            what: 'the endpoint to say its relay is lost',
+          );
+          await relay.again();
+          await until(
+            () => '$said'.contains('is back'),
+            what: 'the endpoint to say its relay is back',
+          );
+          final lines = '$said'.split('\n');
+
+          expect(
+            lines.where((line) => line.contains('Anywhere\'s relay')),
+            [
+              'Anywhere\'s relay ${relay.url} is lost for '
+                  '${saidDuration(AnywhereEndpoint.lostFor)} now: a phone that '
+                  'can\'t reach this server directly reaches it once it\'s back',
+              'Anywhere\'s relay ${relay.url} is back, after '
+                  '${saidDuration(away)} away',
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the relay stops and starts again before 30 seconds pass on its clock, and a minute passes then, '
+        'then the endpoint says nothing of its relay\'s loss.',
+        () async {
+          await relay.stop();
+          await until(
+            () => clock.waiting.isNotEmpty,
+            what: 'the endpoint to time its relay\'s loss',
+          );
+          await relay.again();
+          await until(
+            () => clock.waiting.isEmpty,
+            what: 'the endpoint to find its relay back',
+          );
+          clock.moveTo(clock.now().add(const Duration(minutes: 1)));
+
+          expect('$said', isNot(contains('Anywhere\'s relay')));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key until the test lets it admit them, which ruddr.sh holds as its own, ruddr.sh failing each call that sets a home relay until the test says otherwise, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay\'s denial come and the endpoint bound again direct,',
+    () {
+      late AccountWorld world;
+      late FakeClock clock;
+      late StringBuffer said;
+      late LocalRelay relay;
+      var admits = false;
+
+      setUp(() async {
+        world = await holdingAnywhere();
+        admits = false;
+        relay = await LocalRelay.start(
+          await RelayGate.admitting((_) => admits),
+        );
+        world.cloud.relays.add(relay.url);
+        world.cloud.failing.add('machine.setHomeRelay');
+        clock = FakeClock(DateTime.utc(2026, 12, 23, 9));
+        said = StringBuffer();
+        final endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: clock,
+        );
+        recordFollowing(world, endpoint);
+        await untilDirect(said, denials: 1);
+      });
+
+      test(
+        'when ruddr.sh answers again, the gate admits every key, and a minute passes on its clock, '
+        'then the relay lets the endpoint in again, and ruddr.sh holds that relay as its home relay (S608).',
+        () async {
+          world.cloud.failing.clear();
+          admits = true;
+          clock.moveTo(clock.now().add(AnywhereEndpoint.tries.first));
+          await until(
+            () => world.cloud.homeRelays.isNotEmpty,
+            what: 'ruddr.sh to hold the endpoint\'s home relay',
+          );
+
+          expect(
+            [world.cloud.homeRelays, '$said'],
+            [
+              [relay.url],
+              contains('a relay let this server in again'),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay\'s denial come and the endpoint bound again direct,',
+    () {
+      late FakeClock clock;
+      late StringBuffer said;
+
+      setUp(() async {
+        final world = await holdingAnywhere();
+        final relay = await LocalRelay.start(
+          await RelayGate.start(admits: false),
+        );
+        clock = FakeClock(DateTime.utc(2026, 12, 23, 9));
+        said = StringBuffer();
+        final endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: clock,
+        );
+        recordFollowing(world, endpoint);
+        await untilDirect(said, denials: 1);
+      });
+
+      test(
+        'when the waits to its next tries pass on its clock one after the other, a minute, five minutes and fifteen, the relay refusing it at each, '
+        'then after its third denial and its fourth it says it dials its relays again in fifteen minutes, and its next try waits fifteen minutes (S608).',
+        () async {
+          for (final (denial, wait) in [
+            (2, AnywhereEndpoint.tries[0]),
+            (3, AnywhereEndpoint.tries[1]),
+            (4, AnywhereEndpoint.tries[2]),
+          ]) {
+            await until(
+              () => clock.waiting.isNotEmpty,
+              what: 'the endpoint to time its next try',
+            );
+            clock.moveTo(clock.now().add(wait));
+            await untilDirect(said, denials: denial);
+          }
+          await until(
+            () => clock.waiting.isNotEmpty,
+            what: 'the endpoint to time its next try',
+          );
+          final denials = '$said'
+              .split('\n')
+              .where((line) => line.contains('a relay refused this server'));
+
+          expect(
+            [
+              denials.skip(2),
+              clock.waiting.single.difference(clock.now()),
+            ],
+            [
+              everyElement(
+                endsWith(
+                  'dials its relays again in '
+                  '${saidDuration(AnywhereEndpoint.tries.last)}',
+                ),
+              ),
+              AnywhereEndpoint.tries.last,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate admits every key until the test says otherwise, which ruddr.sh holds as its own, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay letting it in, and a phone connected to it directly, its stream echoed,',
+    () {
+      late StringBuffer said;
+      late LocalRelay relay;
+      late PhoneConnection connection;
+      var admits = true;
+
+      setUp(() async {
+        final world = await holdingAnywhere();
+        admits = true;
+        relay = await LocalRelay.start(
+          await RelayGate.admitting((_) => admits),
+        );
+        world.cloud.relays.add(relay.url);
+        said = StringBuffer();
+        final endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+          clock: FakeClock(DateTime.utc(2026, 12, 23, 9)),
+        );
+        recordFollowing(world, endpoint);
+        await until(
+          () => world.cloud.homeRelays.isNotEmpty,
+          what: 'the relay to let the endpoint in',
+        );
+        connection = await (await AnywherePhone.make()).dial(
+          await anywhereSaid('$said'),
+        );
+        await echoOf(connection.port);
+      });
+
+      test(
+        'when the relay restarts denying every key, then admits them again as iroh dials it again, letting the endpoint in, and then restarts denying them once more, '
+        'then the endpoint says the relay refused it a second time, and that it runs direct once no phone is connected and dials its relays again a minute after, as at a first denial (S608).',
+        () async {
+          admits = false;
+          await relay.stop();
+          await relay.again();
+          await until(
+            () => '$said'.contains('a relay refused this server'),
+            what: 'the relay\'s first denial',
+          );
+          admits = true;
+          await until(
+            () => '$said'.contains('a relay let this server in again'),
+            what: 'the relay to let the endpoint in again',
+          );
+          admits = false;
+          await relay.stop();
+          await relay.again();
+          await until(
+            () => 'a relay refused this server'.allMatches('$said').length == 2,
+            what: 'the relay\'s second denial',
+          );
+          final denials = '$said'
+              .split('\n')
+              .where((line) => line.contains('a relay refused this server'));
+
+          expect(
+            denials.last,
+            endsWith(
+              'it runs direct once no phone is connected, and dials its '
+              'relays again ${saidDuration(AnywhereEndpoint.tries.first)} '
+              'after',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate denies every key, '
+    'and Anywhere\'s endpoint following the account on a clock the test moves, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, and the server closing the endpoint as it says the relay refused it,',
+    () {
+      late FakeClock clock;
+      late Future<void> closed;
+
+      setUp(() async {
+        final world = await holdingAnywhere();
+        final relay = await LocalRelay.start(
+          await RelayGate.start(admits: false),
+        );
+        clock = FakeClock(DateTime.utc(2026, 12, 23, 9));
+        final closing = Completer<void>();
+        closed = closing.future;
+        late final AnywhereEndpoint endpoint;
+        endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: StringBuffer(),
+          clock: clock,
+          hears: (line) {
+            if (line.contains('a relay refused this server') &&
+                !closing.isCompleted) {
+              closing.complete(endpoint.close());
+            }
+          },
+        );
+        recordFollowing(world, endpoint);
+      });
+
+      test(
+        'when the relay refuses it, and the endpoint has closed, '
+        'then no try of its relays waits on its clock (S608).',
+        () async {
+          await untilDone(
+            closed,
+            'the relay to refuse it, and the endpoint to close',
+          );
+
+          expect(clock.waiting, isEmpty);
+        },
+      );
+    },
+  );
 }
+
+/// Until [said], an endpoint's log, holds [denials] of a relay's denials,
+/// each followed by a bind, as the endpoint binds again direct after each
+/// (mechanics only).
+Future<void> untilDirect(StringBuffer said, {required int denials}) => until(
+  () {
+    final lines = '$said'.split('\n');
+    final denied = [
+      for (var at = 0; at < lines.length; at++)
+        if (lines[at].contains('a relay refused this server')) at,
+    ];
+    return denied.length >= denials &&
+        lines.lastIndexWhere((line) => line.contains(anywhereBound)) >
+            denied[denials - 1];
+  },
+  what: 'the relay\'s denial $denials and the endpoint bound again, direct',
+);
 
 /// Anywhere's record of [world]'s machine (S480), following its account,
 /// the claims and resets [pairings] tells, none unless given, and
