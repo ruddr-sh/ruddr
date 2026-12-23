@@ -54,7 +54,9 @@ import '../whole_file.dart';
 ///   in the order asked, so the last of each stands: the machine's keys
 ///   ([sendKeys]), its home relay ([sendHomeRelay]) and a pairing ticket
 ///   ([sendPairingTicket]). One that fails is logged by its kind, and none
-///   is tried again: each is sent again as what it tells comes again.
+///   is tried again here: the keys and the home relay say what came of
+///   them ([Told]), and Anywhere's record tells them again until they're
+///   taken (S633; AnywhereRecord).
 ///
 /// Where the machine stands changes at once, and the app's [watch] tells
 /// it then; nothing waits on the cloud to change it. What the cloud answers
@@ -355,38 +357,46 @@ final class CloudAccount {
   /// Tells the cloud the machine's keys, whole (S480; anywhere.md, What
   /// ruddr.sh does): [server], its Anywhere endpoint's EndpointId, and
   /// [phones], its paired phones', each as 64 lowercase hex characters,
-  /// which the relays admit while its account holds Anywhere. Whether the
-  /// cloud took them; never while it isn't signed in, when nothing is
-  /// sent.
-  Future<bool> sendKeys({
+  /// which the relays admit while its account holds Anywhere. What came
+  /// of it ([Told]): [Told.refused] while it isn't signed in, when nothing
+  /// is sent.
+  Future<Told> sendKeys({
     required String server,
     required List<String> phones,
-  }) => _tell('its keys', (credential) async {
-    await client.machine.setKeys(
-      credential: credential,
-      server: server,
-      phones: phones,
-    );
-    return true;
-  }).then((took) => took ?? false);
+  }) => _tell(
+    'its keys',
+    (credential) async {
+      await client.machine.setKeys(
+        credential: credential,
+        server: server,
+        phones: phones,
+      );
+      return Told.taken;
+    },
+    failed: Told.notNow,
+  ).then((told) => told ?? Told.refused);
 
   /// Tells the cloud the machine's home relay, [url], as Anywhere's
-  /// endpoint took it (S480): what a phone's lookup finds. Whether the
-  /// cloud took it; never while it isn't signed in, when nothing is sent.
-  /// The cloud takes its own relays alone: one it refuses is no relay of
-  /// its yet, as every one is until they're deployed, and is logged, never
-  /// tried again.
-  Future<bool> sendHomeRelay(String url) => _tell('its home relay', (
-    credential,
-  ) async {
-    try {
-      await client.machine.setHomeRelay(credential: credential, url: url);
-      return true;
-    } on cloud.HomeRelayRefused {
-      _log('Ruddr\'s cloud holds no relay at $url yet: it isn\'t told it');
-      return false;
-    }
-  }).then((took) => took ?? false);
+  /// endpoint took it (S480): what a phone's lookup finds. What came of
+  /// it ([Told]): [Told.refused] while it isn't signed in, when nothing is
+  /// sent. The cloud takes its own relays alone: one it refuses is no relay
+  /// of its yet, as every one is until they're deployed, and is logged,
+  /// [Told.refused] too.
+  Future<Told> sendHomeRelay(String url) => _tell(
+    'its home relay',
+    (
+      credential,
+    ) async {
+      try {
+        await client.machine.setHomeRelay(credential: credential, url: url);
+        return Told.taken;
+      } on cloud.HomeRelayRefused {
+        _log('Ruddr\'s cloud holds no relay at $url yet: it isn\'t told it');
+        return Told.refused;
+      }
+    },
+    failed: Told.notNow,
+  ).then((told) => told ?? Told.refused);
 
   /// A pairing ticket for a code's QR (S480; anywhere.md, How the two meet):
   /// while the machine's account holds Anywhere, 16 random bytes, as 22
@@ -419,12 +429,14 @@ final class CloudAccount {
 
   /// [call]'s answer, with the credential the machine holds as its turn
   /// comes, after every tell asked before it; null while it isn't signed
-  /// in, and when it fails, logged as telling [what], or the cloud refused
-  /// the credential, which forgets the sign-in.
+  /// in, or the cloud refused the credential, which forgets the sign-in, or
+  /// the machine no longer holds it as the call fails. When it fails while
+  /// it does, logged as telling [what], [failed].
   Future<T?> _tell<T>(
     String what,
-    Future<T> Function(String credential) call,
-  ) => _tells.run(() async {
+    Future<T> Function(String credential) call, {
+    T? failed,
+  }) => _tells.run(() async {
     final String credential;
     switch (_stage) {
       case _SignedIn(credential: final held):
@@ -439,6 +451,7 @@ final class CloudAccount {
     } on Object catch (error) {
       if (_heldNow(credential) != null) {
         _log('Ruddr\'s cloud couldn\'t be told $what now: ${_why(error)}');
+        return failed;
       }
     }
     return null;
@@ -833,6 +846,22 @@ final class CloudAccount {
       'Ruddr\'s cloud doesn\'t take this machine\'s name',
     _ => 'Ruddr\'s cloud refused the sign-in (${reason.name})',
   };
+}
+
+/// What came of a tell of Anywhere's to the cloud (S633;
+/// CloudAccount.sendKeys, CloudAccount.sendHomeRelay).
+enum Told {
+  /// The cloud took it.
+  taken,
+
+  /// It couldn't be told now, as with the cloud out of reach or failing:
+  /// another try may take it.
+  notNow,
+
+  /// No try takes it as the machine stands: the cloud refused it, or the
+  /// credential, which signed the machine out, or the machine isn't signed
+  /// in.
+  refused,
 }
 
 /// How an ask of what the account holds went.
