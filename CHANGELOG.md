@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-7
+<!-- at e371a1d1 -->
+
+- fix: An agent goes by its chat's name in every thread, row and list: one with a team no longer shows as coordinator <!-- 20261223193540-L539.md -->
+
 ## 1.1.0-6
 <!-- at d48a7779 -->
 
