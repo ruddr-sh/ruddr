@@ -1722,8 +1722,21 @@ class FakeBackend implements Backend {
   /// its first words again.
   final threadsRetitled = <(ChatThreadId, String?)>[];
 
-  /// Why the server refuses what you start or write in a thread, in its
-  /// words; none is refused unless set.
+  /// What a launch waits for before the server starts its agent, and tells
+  /// its chat, when set, as a slow machine's start does (A425).
+  Future<void>? launchesAfter;
+
+  /// Why the server refuses to start a chat, in its words; none is refused
+  /// unless set.
+  String? launchRefusal;
+
+  /// What starting a thread, writing in one and resolving one wait for
+  /// before the server takes them, its answer and what it tells with it,
+  /// when set, as over a slow connection (A425).
+  Future<void>? threadsAfter;
+
+  /// Why the server refuses what you start or write in a thread, or a
+  /// resolve of one, in its words; none is refused unless set.
   String? threadRefusal;
 
   /// Chat [chat]'s threads as the server lists them now.
@@ -1875,6 +1888,7 @@ class FakeBackend implements Backend {
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
   }) async {
+    await threadsAfter;
     threadsStarted.add((chat, text, topic: topic, fromItem: fromItem));
     if (chips.isNotEmpty) chipsSent.add((chat, chips));
     if (threadRefusal case final reason?) throw Refused(reason);
@@ -1944,6 +1958,7 @@ class FakeBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
   }) async {
+    await threadsAfter;
     // Typed once for its id, as the server types it (S301).
     if (_sentIds.contains(sendId)) {
       return _threadOf(thread) ?? (throw Refused('no thread $thread'));
@@ -1985,7 +2000,9 @@ class FakeBackend implements Backend {
 
   @override
   Future<ChatThread> resolveThread(ChatThreadId thread) async {
+    await threadsAfter;
     threadsResolved.add(thread);
+    if (threadRefusal case final reason?) throw Refused(reason);
     final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
     final resolved = ChatThread(
       id: row.id,
@@ -3209,6 +3226,8 @@ class FakeBackend implements Backend {
     String? name,
     List<MessageChip> chips = const [],
   }) async {
+    await launchesAfter;
+    if (launchRefusal case final reason?) throw Refused(reason);
     // No project's own folder, or one in it, is in no project, as the
     // server places it (S353).
     final noProject =
@@ -3217,10 +3236,10 @@ class FakeBackend implements Backend {
         !folders.contains(folder) &&
         !_chats.any((c) => c.folder == folder) &&
         !_projects.any((p) => p.folder == folder)) {
-      throw StateError('no folder at $folder');
+      throw Refused('no folder at $folder');
     }
     if (role != null && !roleFiles.any((file) => file.name == role)) {
-      throw StateError('no role $role');
+      throw Refused('no role $role');
     }
     launched.add((kind, folder, task, seed, role));
     launchedOn.add((model, effort));
@@ -6493,6 +6512,8 @@ class FakeBackend implements Backend {
   @override
   Future<PageEntry> resolvePageNote(PageId id, String note) async {
     pageNotesResolved.add((id, note));
+    await notedAfter;
+    if (pageRefusals[id] case final reason?) throw Refused(reason);
     final page = _pages.where((each) => each.id == id).firstOrNull;
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
@@ -8414,7 +8435,7 @@ class FakeBackend implements Backend {
         words: kept.text,
         images: _keptOnPage(page, images),
         chips: kept.chips,
-        path: standing == null ? _linesOfGitHub(on) : null,
+        path: standing == null ? on.notePath : null,
         text: standing == null
             ? [
                 for (final comment in on.comments)
@@ -8427,16 +8448,6 @@ class FakeBackend implements Backend {
       ),
     );
   });
-
-  /// The lines GitHub's [thread] is on, as a note in it names them: its
-  /// file alone for one on the whole file, or outdated.
-  static String _linesOfGitHub(ReviewGitHubThread thread) =>
-      switch ((thread.line, thread.startLine)) {
-        (null, _) => thread.path,
-        (final line?, final start?) when start != line =>
-          '${thread.path}:$start-$line',
-        (final line?, _) => '${thread.path}:$line',
-      };
 
   /// Each Draft comment in a note's thread, as `reviews.askDraft` took it
   /// (S258): Draft comment asks it for your words on GitHub.
@@ -8642,7 +8653,7 @@ class FakeBackend implements Backend {
           id: 'n$number',
           note: 'n$number',
           words: '',
-          path: _linesOfGitHub(on),
+          path: on.notePath,
           github: on.id,
         ),
       ),

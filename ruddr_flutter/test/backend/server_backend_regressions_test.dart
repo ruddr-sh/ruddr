@@ -95,24 +95,36 @@ void main() {
     },
   );
 
-  test('Given a launch refused for a missing folder, '
-      'when the first message starts the agent, '
-      'then the server error reaches the launch failure path.', () async {
-    final failure = wire.AgentException(
-      kind: wire.AgentErrorKind.invalid,
-      message: 'Folder missing.',
-    );
-    final backend = ServerBackend(FailingApi(failure));
+  test(
+    'Given a launch refused for a missing folder, '
+    'when the first message starts the agent, '
+    "then the launch is refused in the server's words, as a send is (A425's answer 1).",
+    () async {
+      final failure = wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: 'Folder missing.',
+      );
+      final backend = ServerBackend(FailingApi(failure));
 
-    final started = backend.launch(
-      kind: AgentKind.claude,
-      folder: '/missing',
-      task: 'Hello.',
-      seed: 'as56',
-    );
+      final started = backend.launch(
+        kind: AgentKind.claude,
+        folder: '/missing',
+        task: 'Hello.',
+        seed: 'as56',
+      );
 
-    await expectLater(started, throwsA(same(failure)));
-  });
+      await expectLater(
+        started,
+        throwsA(
+          isA<Refused>().having(
+            (refused) => refused.reason,
+            'reason',
+            'Folder missing.',
+          ),
+        ),
+      );
+    },
+  );
 
   test('Given an answer refused by the server, '
       'when you allow the request, '

@@ -21,8 +21,9 @@ import 'up_one_level_test.dart' show openP8FromItsCard;
 // Done and Answer take your press in its own frame (the owner, 2026-11-21:
 // "Clicking "Done" on a decision is still not immediate, which invites
 // clicking again"; L197): the button reads as taken in the frame you press
-// it and takes no other press until the server takes it or refuses it. A
-// check's card says why its Done didn't go.
+// it and takes no other press until the server takes it or refuses it; a
+// check's card folds as answered in that frame (A425). A check's card says
+// why its Done didn't go.
 
 /// Opens P8 from its card in Design pages' chat, and picks A.
 Future<void> openP8AndPickA(WidgetTester tester, FakeBackend backend) async {
@@ -124,17 +125,24 @@ void main() {
       )..decidedAfter = takes.future;
     });
 
-    testWidgets('when its Done is clicked, '
-        'then in the next frame Done reads as taken, taking no press.', (
-      tester,
-    ) async {
-      await showObservacoes(tester, backend);
+    testWidgets(
+      'when its Done is clicked, '
+      'then in the next frame its card reads Done · waits on Observações, as answered (A425).',
+      (tester) async {
+        await showObservacoes(tester, backend);
 
-      await tester.tap(cardDone);
-      await tester.pump();
+        await tester.tap(cardDone);
+        await tester.pump();
 
-      expect(takesPress(tester, cardDone), isFalse);
-    });
+        expect(
+          find.descendant(
+            of: find.byType(DecisionCardView),
+            matching: find.text('Done · waits on Observações'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('when its Done is clicked twice and the server takes it, '
         'then the server took the one answer.', (tester) async {

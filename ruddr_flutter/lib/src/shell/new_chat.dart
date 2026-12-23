@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/agents.dart';
@@ -14,6 +15,7 @@ import '../model/role.dart';
 import '../model/thread.dart';
 import '../model/shortcuts.dart';
 import 'bring_in.dart';
+import 'chat_models.dart' show chatModelsProvider;
 import 'chat_name.dart' show keptNamesProvider;
 import 'composer.dart' show MessageBox, composerDraftsProvider;
 import 'composer_images.dart' show composerImagesProvider;
@@ -51,6 +53,9 @@ class NewChat {
     this.pickedEffort,
     this.started,
     this.starting,
+    this.going,
+    this.late = false,
+    this.listed = const {},
     this.name,
     this.row,
     this.wrote,
@@ -164,6 +169,20 @@ class NewChat {
   /// what it runs on (A177).
   final Future<ChatId>? starting;
 
+  /// Its first message, on its way as its agent starts (A425): in its
+  /// thread and as its row's line from the frame you send it, as its chat
+  /// will hold it, until its chat takes its place.
+  final YourMessage? going;
+
+  /// Whether its start has been on its way past [Acts.wait] with no answer
+  /// from the server (A425's answer 2): its row says On its way in its
+  /// time's place.
+  final bool late;
+
+  /// The chats listed as its first message went, which the chat it starts
+  /// isn't one of ([broughtFor]).
+  final Set<ChatId> listed;
+
   /// The name you gave it, which its chat starts with and its agent's own
   /// titles never replace, as after a rename; null for none, New chat until
   /// its agent titles it (agents.md, *A new chat takes its name as you make
@@ -188,7 +207,9 @@ class NewChat {
 
   /// [chat] as the row of [row] draws it, the id it goes by, by when you
   /// last wrote in it ([wrote]); the row reads its box's words itself, as
-  /// they are ([draftWordsOf]).
+  /// they are ([draftWordsOf]). Once its first message goes, as its chat's
+  /// row will be (A425's answer 3): at work, on its agent, your message its
+  /// line since you sent it.
   Chat chatAs(ChatId row) => Chat(
     id: row,
     name: name ?? 'New chat',
@@ -198,10 +219,13 @@ class NewChat {
     palette:
         project?.palette ??
         (inNoProject ? ProjectPalette.noProject : ProjectPalette.teal),
-    latest: 'Not started',
-    latestAt: wrote ?? at,
+    state: going == null ? AgentState.idle : AgentState.working,
+    latest: going?.text ?? 'Not started',
+    latestAt: going?.at ?? wrote ?? at,
     seed: seed,
     folder: folder,
+    kind: going == null ? AgentKind.claude : kind ?? AgentKind.claude,
+    role: going == null ? null : role,
   );
 
   /// It with the roles the server [listed] for its project, those it can
@@ -242,6 +266,9 @@ class NewChat {
     Object? pickedEffort = _same,
     ChatId? started,
     Object? starting = _same,
+    Object? going = _same,
+    bool? late,
+    Set<ChatId>? listed,
     Object? name = _same,
     ChatId? row,
     DateTime? wrote,
@@ -267,6 +294,9 @@ class NewChat {
     starting: identical(starting, _same)
         ? this.starting
         : starting as Future<ChatId>?,
+    going: identical(going, _same) ? this.going : going as YourMessage?,
+    late: late ?? this.late,
+    listed: listed ?? this.listed,
     name: identical(name, _same) ? this.name : name as String?,
     row: row ?? this.row,
     wrote: wrote ?? this.wrote,
@@ -352,7 +382,8 @@ class NewChatNotifier extends Notifier<NewChat?> {
 
   @override
   NewChat? build() {
-    // Once its chat is in the list, the chat takes its place.
+    // Once its chat is in the list, and its model ([modelCame]), the chat
+    // takes its place.
     ref.listen(chatsProvider, (_, chats) => _settle(chats.value));
     // Its roles again as a write of Roles and teams is asked, read once it
     // lands, as its Role's teams are (A234): on the phone it stays under
@@ -570,7 +601,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// row*; A206), by when you last wrote in it, which places the row. One
   /// whose first message is on its way is kept too, its row showing again
   /// with the words its box takes back should its start fail; its chat
-  /// takes its place once it starts. One that goes and never started takes
+  /// takes its place once the list holds it. One that goes and never started takes
   /// what its ◎ set with it (A375): a started one's box is its chat's,
   /// under the same key.
   void leave() {
@@ -578,8 +609,17 @@ class NewChatNotifier extends Notifier<NewChat?> {
     state = null;
     if (draft == null) return;
     final drafts = ref.read(newChatDraftsProvider.notifier);
-    if (draft.started != null ||
-        (draft.starting == null &&
+    // One that started keeps its row until the list holds its chat, which
+    // takes its place (A425).
+    final listed =
+        ref
+            .read(chatsProvider)
+            .value
+            ?.any((chat) => chat.id == draft.started) ??
+        false;
+    if ((draft.started != null && listed) ||
+        (draft.started == null &&
+            draft.starting == null &&
             draftWordsOf(
               ref.read(composerDraftsProvider)[draft.key],
             ).isEmpty)) {
@@ -626,32 +666,89 @@ class NewChatNotifier extends Notifier<NewChat?> {
           .read(draftSyncProvider)
           .send(chat, text, images: images, chips: chips);
     }
-    final launch = _launch(draft, draft.folder, text, images, chips);
-    state = draft.copyWith(starting: launch);
+    final launching = _launch(draft, draft.folder, text, images, chips);
+    // Its start, which later messages wait for: the chat the launch names,
+    // or the one the list brings first ([_settle]).
+    final launched = Completer<ChatId>();
+    final launch = launched.future..ignore();
+    _launched[launch] = launched;
+    // In the frame you send it, its row and its thread show your message
+    // on its way, as its chat will (A425): its chat takes its place as the
+    // launch names it, or as the list brings it before that, among those
+    // that weren't there as you sent it ([_settle]).
+    final at = ref.read(clockProvider).now();
+    state = draft.copyWith(
+      starting: launch,
+      listed: {...?ref.read(chatsProvider).value?.map((each) => each.id)},
+      going: YourMessage(
+        id: 'going:${draft.seed}',
+        at: at,
+        text: writtenFor(
+          text,
+          chips,
+          ref.read(agentProvider(draft.kind ?? AgentKind.claude)),
+        ),
+        sending: Sending(
+          behind: false,
+          images: images,
+          words: text,
+          chips: chips,
+        ),
+      ),
+    );
+    // Its own wait, which no other start's touches: one sent while it's
+    // on its way, or after its answer was lost, has a wait of its own. It
+    // ends as its launch does, or as the notifier goes.
+    final late = Timer(Acts.wait, () {
+      if (state case final now? when identical(now.starting, launch)) {
+        if (now.started == null) state = now.copyWith(late: true);
+      } else {
+        ref.read(newChatDraftsProvider.notifier)._late(launch);
+      }
+    });
+    ref.onDispose(late.cancel);
     final ChatId chat;
     try {
-      chat = await launch;
-    } catch (_) {
-      // Its start failed: what it starts with is yours to change again,
-      // open or left, its row showing the words its box takes back.
+      chat = await launching;
+    } on Refused catch (error, stack) {
+      late.cancel();
+      if (!launched.isCompleted) launched.completeError(error, stack);
+      // The server refused its start: what it starts with is yours to
+      // change again, open or left, its row showing the words its box
+      // takes back.
       if (state case final now? when identical(now.starting, launch)) {
-        state = now.copyWith(starting: null);
+        state = now.copyWith(starting: null, going: null, late: false);
       }
       ref.read(newChatDraftsProvider.notifier)._failed(launch);
       rethrow;
+    } catch (_) {
+      // Its answer was lost on its way, as the connection dropped under
+      // it, and the server may have started it: it stays on its way,
+      // saying so past its wait, until the list brings its chat
+      // ([broughtFor]), never as one that wasn't sent (A425's answer 2).
+      return;
     }
+    late.cancel();
+    if (!launched.isCompleted) launched.complete(chat);
+    _started(draft, chat);
+  }
+
+  /// [draft]'s agent started in [chat], as the launch answered or the list
+  /// brought it first: its chat carries on in its place.
+  void _started(NewChat draft, ChatId chat) {
+    if (ref.read(chatKeysProvider)[chat] == draft.key) return;
     ref.read(chatKeysProvider.notifier).keep(chat, draft.key);
     final now = state;
     if (now == null || now.key != draft.key) {
-      // Left as it started: its chat takes its row.
-      ref.read(newChatDraftsProvider.notifier)._drop(draft.key);
+      // Left as it started: its chat takes its row once the list holds it.
+      ref.read(newChatDraftsProvider.notifier)._startedIn(draft.key, chat);
       return;
     }
     // A name given as it started renames its chat, as its header would.
     if (now.name != draft.name) {
       ref.read(keptNamesProvider.notifier).keep(chat, now.name ?? '');
     }
-    state = now.copyWith(started: chat);
+    state = now.copyWith(started: chat, late: false);
     _settle(ref.read(chatsProvider).value);
   }
 
@@ -695,15 +792,62 @@ class NewChatNotifier extends Notifier<NewChat?> {
         );
   }
 
-  /// Opens its chat in its place once the list holds it.
+  /// Opens its chat in its place once the list holds it, and its model
+  /// with it, so that its thread opens from it at once. A chat the list
+  /// brings as its first message is on its way, before the launch answers,
+  /// that wasn't there as you sent it, from its seed, is its own (A425's
+  /// answer 3).
+  /// The model of [chat] came, as the chats' store tells it
+  /// ([ChatModels]): the one this one started takes its place once listed,
+  /// its thread read with your message in it, so that the message never
+  /// leaves for a frame. The store tells it, as the store follows the chat
+  /// open, which follows this one.
+  void modelCame(ChatId chat) {
+    if (state?.started == chat) _settle(ref.read(chatsProvider).value);
+  }
+
   void _settle(List<Chat>? chats) {
-    final started = state?.started;
-    if (started == null || !(chats ?? const []).any((c) => c.id == started)) {
+    final draft = state;
+    if (draft == null) return;
+    var started = draft.started;
+    if (started == null && draft.starting != null) {
+      final brought = broughtFor(draft, chats);
+      if (brought == null) return;
+      _startedBy(draft, brought);
+      return _started(draft, brought);
+    }
+    if (started == null ||
+        !(chats ?? const []).any((c) => c.id == started) ||
+        !ref.read(chatModelsProvider).containsKey(started)) {
       return;
     }
     ref.read(openChatIdProvider.notifier).open(started);
   }
 }
+
+/// What completes each first message's start ([NewChat.starting]) once its
+/// chat is known: the launch's answer, or the list bringing the chat first,
+/// as when that answer was lost.
+final _launched = Expando<Completer<ChatId>>('launched');
+
+/// [draft]'s start known as [chat], for the messages that wait for it.
+void _startedBy(NewChat draft, ChatId chat) {
+  if (_launched[draft.starting ?? Object()] case final launched?
+      when !launched.isCompleted) {
+    launched.complete(chat);
+  }
+}
+
+/// [draft]'s chat among [chats], as the list brought it before its start
+/// answered, or with that answer lost: one that wasn't listed as its first
+/// message went, from its seed (A425's answer 3); null with none.
+ChatId? broughtFor(NewChat draft, List<Chat>? chats) =>
+    (chats ?? const <Chat>[])
+        .where(
+          (chat) => !draft.listed.contains(chat.id) && chat.seed == draft.seed,
+        )
+        .firstOrNull
+        ?.id;
 
 /// The words of a new chat's box, [text], as its row says them after
 /// Draft: (A206): those you wrote, the markers of its images left out; none
@@ -726,7 +870,49 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
   var _rows = 0;
 
   @override
-  List<NewChat> build() => const [];
+  List<NewChat> build() {
+    ref.listen(chatsProvider, (_, chats) => _settle(chats.value));
+    return const [];
+  }
+
+  /// The one known by [key], left, started in [chat]: its row stands until
+  /// the list holds the chat, which takes its place (A425).
+  void _startedIn(Object key, ChatId chat) {
+    state = List.unmodifiable([
+      for (final each in state)
+        each.key == key ? each.copyWith(started: chat, late: false) : each,
+    ]);
+    _settle(ref.read(chatsProvider).value);
+  }
+
+  /// Each left one whose chat [chats] holds goes, its chat's row in its
+  /// place; one whose start hasn't answered, as its answer was lost, starts
+  /// in the chat [chats] brings for it ([broughtFor]). The one open again
+  /// is its new chat's to settle.
+  void _settle(List<Chat>? chats) {
+    if (state.isEmpty || chats == null) return;
+    final open = ref.read(newChatProvider)?.key;
+    final listed = {for (final chat in chats) chat.id};
+    var changed = false;
+    final kept = <NewChat>[];
+    for (final draft in state) {
+      var now = draft;
+      if (now.key != open && now.started == null && now.starting != null) {
+        if (broughtFor(now, chats) case final chat?) {
+          _startedBy(now, chat);
+          ref.read(chatKeysProvider.notifier).keep(chat, now.key);
+          now = now.copyWith(started: chat, late: false);
+          changed = true;
+        }
+      }
+      if (now.key != open && listed.contains(now.started)) {
+        changed = true;
+        continue;
+      }
+      kept.add(now);
+    }
+    if (changed) state = List.unmodifiable(kept);
+  }
 
   /// An id for a row no chat has, nor another new chat's.
   ChatId _nextRow() => ChatId(NewChat.id.value - ++_rows);
@@ -751,7 +937,16 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
   /// hasn't started.
   void _failed(Future<ChatId> launch) => state = List.unmodifiable([
     for (final each in state)
-      identical(each.starting, launch) ? each.copyWith(starting: null) : each,
+      identical(each.starting, launch)
+          ? each.copyWith(starting: null, going: null, late: false)
+          : each,
+  ]);
+
+  /// The one whose first message went as [launch] has been on its way
+  /// past its wait (A425).
+  void _late(Future<ChatId> launch) => state = List.unmodifiable([
+    for (final each in state)
+      identical(each.starting, launch) ? each.copyWith(late: true) : each,
   ]);
 
   /// Discards the one known by [key], as its row's menu does: its words,
@@ -787,7 +982,8 @@ ProviderListenable<bool> draftWrittenOf(Object key) => composerDraftsProvider
 /// The rows of the new chats you left with words in their boxes, as the
 /// list places them among the chats (A206): each while its box holds words,
 /// and the one open again while it stands there ([draftStands]), where it
-/// stands until you leave it, as an opened chat's row does. The list
+/// stands until you leave it, as an opened chat's row does; one left as
+/// its first message went, while that message is on its way. The list
 /// filters them as it does the chats (`listedIn`).
 final draftRowsProvider = Provider<List<Chat>>((ref) {
   final open = ref.watch(newChatProvider);
@@ -800,7 +996,9 @@ final draftRowsProvider = Provider<List<Chat>>((ref) {
     for (final draft in drafts)
       if (identical(draft, open)
           ? draftStands(draft, written: ref.watch(draftWrittenOf(draft.key)))
-          : ref.watch(draftWrittenOf(draft.key)))
+          // One left as its first message went keeps its row while the
+          // message is on its way, its box emptied as it went (A425).
+          : draft.going != null || ref.watch(draftWrittenOf(draft.key)))
         draft.chatAs(draft.row!),
   ];
 });

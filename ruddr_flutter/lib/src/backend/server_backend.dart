@@ -1274,23 +1274,27 @@ final class ServerBackend implements Backend {
     String? name,
     List<MessageChip> chips = const [],
   }) async {
-    final agent = await _api.launch(
-      wire.LaunchRequest(
-        kind: wireKindOf(kind),
-        cwd: folder,
-        task: task,
-        // Those you picked in it, in its agent's own form (S230).
-        chips: wireChipsOf(chips),
-        // A first message without images goes as one did before them.
-        images: images.isEmpty ? null : wireImagesOf(images),
-        avatarSeed: seed,
-        role: role,
-        // A model by its name in its agent's list, which the server
-        // launches as its id (S85).
-        model: model,
-        effort: effort,
-        // Yours, which its agent's titles never replace (L178).
-        name: name,
+    // Refused as the server refuses it, as a folder that isn't there; a
+    // server out of reach of hc fails as it does (A425).
+    final agent = await _sent(
+      () => _api.launch(
+        wire.LaunchRequest(
+          kind: wireKindOf(kind),
+          cwd: folder,
+          task: task,
+          // Those you picked in it, in its agent's own form (S230).
+          chips: wireChipsOf(chips),
+          // A first message without images goes as one did before them.
+          images: images.isEmpty ? null : wireImagesOf(images),
+          avatarSeed: seed,
+          role: role,
+          // A model by its name in its agent's list, which the server
+          // launches as its id (S85).
+          model: model,
+          effort: effort,
+          // Yours, which its agent's titles never replace (L178).
+          name: name,
+        ),
       ),
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;

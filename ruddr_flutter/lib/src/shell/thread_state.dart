@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
@@ -22,6 +23,7 @@ import 'chat_models.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'sent_once.dart';
+import 'thread_acts.dart' show onItsWay, writing;
 import 'time.dart';
 
 /// The items of [thread] that arrived after its newest page and call you
@@ -290,6 +292,48 @@ class _Landing {
 
 /// Whether [item] is a message of yours on its way from this window.
 bool _onItsWay(ThreadItem item) => item is YourMessage && item.sending != null;
+
+/// Each of the chats' threads as it last stood once read, for the window's
+/// life, which it opens from as it opens again (A425).
+final threadsKeptProvider = Provider<Map<ChatThreadId, Thread>>((_) => {});
+
+/// The threads you started from this window, each with what you started
+/// it with on its way, as its card draws it (A425): under the id each
+/// stands by until the server names it ([starting]), then under the id it
+/// named, until that thread's own takes it.
+final threadStartsProvider =
+    NotifierProvider<ThreadStarts, Map<ChatThreadId, List<ThreadItem>>>(
+      ThreadStarts.new,
+    );
+
+class ThreadStarts extends Notifier<Map<ChatThreadId, List<ThreadItem>>> {
+  @override
+  Map<ChatThreadId, List<ThreadItem>> build() => const {};
+
+  /// Starts [thread] with [items], your words in it on their way.
+  void put(ChatThreadId thread, List<ThreadItem> items) =>
+      state = {...state, thread: List.unmodifiable(items)};
+
+  /// The server named [thread], one on its way, [named]: what it started
+  /// with begins the named one.
+  void named(ChatThreadId thread, ChatThreadId named) {
+    final items = state[thread];
+    state = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (key != thread) key: value,
+      named: ?items,
+    };
+  }
+
+  /// [thread]'s own took what it started with, or the start didn't go.
+  void taken(ChatThreadId thread) {
+    if (!state.containsKey(thread)) return;
+    state = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (key != thread) key: value,
+    };
+  }
+}
 
 /// The thread of each open chat: its newest page, then what arrives live,
 /// and older pages as you scroll up to them (SPEC §12.4).
@@ -620,6 +664,54 @@ class ThreadNotifier extends Notifier<Thread> {
       }
     });
     if (thread case final thread?) {
+      // A thread you started (A425): what you sent in it stands on its way
+      // from the frame you sent it, and nothing is read of one the server
+      // hasn't named yet; the one it named begins with it, its page taking
+      // its place as it comes.
+      final started = ref.read(threadStartsProvider)[thread];
+      if (onItsWay(thread)) {
+        ref.listen(threadStartsProvider.select((all) => all[thread]), (
+          _,
+          items,
+        ) {
+          if (items != null) state = state.copyWith(items: items);
+        });
+        return Thread(items: started ?? const [], loaded: true, atStart: true);
+      }
+      if (started != null) {
+        final starts = ref.read(threadStartsProvider.notifier);
+        scheduleMicrotask(() => starts.taken(thread));
+        // Its first page holds them, as the server started it with them.
+        _startedWith = {for (final item in started) item.id};
+      }
+      // It opens from memory, as a chat does (chat.md, *Every chat opens
+      // at once*; A425): as it last stood, what you sent on its way left
+      // to its own, while its newest page is read again, what came
+      // meanwhile taking its place at once.
+      final keptAll = ref.read(threadsKeptProvider);
+      final kept = keptAll[thread];
+      listenSelf((_, now) {
+        if (now.loaded && now.ended == null) keptAll[thread] = now;
+      });
+      if (kept != null && started == null) {
+        final standing = [
+          for (final item in kept.items)
+            if (!_onItsWay(item)) item,
+        ];
+        ref.listen(threadProvider(chat), (_, _) {});
+        final live = heard.changes.stream.listen(
+          (change) => _arrive(_ownOf(change, thread)),
+        );
+        ref.onDispose(live.cancel);
+        unawaited(
+          _readNewest(backend, known: standing, sent: const {}, news: false),
+        );
+        return Thread(
+          items: _place([...standing, ...heard.liveOf(thread)], _pieces),
+          loaded: true,
+          atStart: kept.atStart,
+        );
+      }
       // What comes in it, the chat's live tail brings: the chat's thread
       // stays open while it does.
       ref.listen(threadProvider(chat), (_, _) {});
@@ -629,8 +721,11 @@ class ThreadNotifier extends Notifier<Thread> {
       ref.onDispose(live.cancel);
       unawaited(_readNewest(backend, known: const [], sent: const {}));
       // A thread of the chat starts with what the live tail brought it
-      // that no page holds, as a reply you queued in it before it opened.
-      return Thread(items: _place(heard.liveOf(thread), _pieces));
+      // that no page holds, as a reply you queued in it before it opened,
+      // after what you started it with, on its way.
+      return Thread(
+        items: _place([...?started, ...heard.liveOf(thread)], _pieces),
+      );
     }
     // The chat's Allow?s and its agent's stops are the window's own pieces
     // of the thread, kept as long as the window is.
@@ -1095,6 +1190,11 @@ class ThreadNotifier extends Notifier<Thread> {
   /// What [item] is known by where a page meets what the thread holds: its
   /// id and its time, as a page's card come back to the chat keeps its id at
   /// a later time (S114, L146).
+  /// What a thread you started stood with as it opened (A425), your
+  /// message on its way among them, which its first page holds as the
+  /// server started it: they give the page their place.
+  Set<String> _startedWith = const {};
+
   static (String, int) _taken(ThreadItem item) =>
       (item.id, item.at.microsecondsSinceEpoch);
 
@@ -1675,11 +1775,15 @@ class ThreadNotifier extends Notifier<Thread> {
             0;
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
+    final startedWith = _startedWith;
+    _startedWith = const {};
     for (final item in [
       for (final item in from.items)
         if (!stands.contains(item.id)) ..._beside(item, rests),
     ]) {
-      if (stands.contains(item.id) || _isLeft(item, left)) {
+      if (stands.contains(item.id) ||
+          _isLeft(item, left) ||
+          startedWith.contains(item.id)) {
         continue;
       }
       if (restarts &&
@@ -2232,17 +2336,41 @@ class ThreadNotifier extends Notifier<Thread> {
     try {
       lost = await answerLost(() async {
         switch (thread) {
-          // In a thread of the chat, tagged with it (S94).
+          // In a thread of the chat, tagged with it (S94): an act of yours
+          // on its row, which counts the reply and opens it again in the
+          // frame you send it (A425), as your words show on their way.
           case final thread?:
-            await ref
-                .read(backendProvider)
-                .writeInThread(
-                  thread,
-                  text,
-                  images: images,
-                  chips: chips,
-                  sendId: sendId,
-                );
+            // As your acts on it make it: a reply on the way before this
+            // one counts already, so this one counts after it.
+            final acts = ref.read(actsProvider.notifier);
+            final row = switch (ref
+                .read(chatModelsProvider)[chat]
+                ?.threads
+                .where((each) => each.id == thread)
+                .firstOrNull) {
+              final told? => acts.over(chatThreadActs, [
+                told,
+              ], (each) => each.id).single,
+              null => null,
+            };
+            final at = ref.read(clockProvider).now();
+            await acts.act(
+              [if (row != null) writing(row, at: at)],
+              () => ref
+                  .read(backendProvider)
+                  .writeInThread(
+                    thread,
+                    text,
+                    images: images,
+                    chips: chips,
+                    sendId: sendId,
+                  ),
+              // The server's answer counts its reply: it stands until the
+              // server's row reaches that count.
+              landed: (written) => [
+                if (row != null) writing(row, at: at, counted: written.replies),
+              ],
+            );
           case null:
             await ref
                 .read(draftSyncProvider)

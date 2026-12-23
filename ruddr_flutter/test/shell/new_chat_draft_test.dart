@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
@@ -179,8 +180,8 @@ class HeldStarts extends FakeBackend {
     );
   }
 
-  /// Lets the start fail, as a server that went down does.
-  void fail() => _gate.completeError(StateError('The server is down.'));
+  /// Lets the start fail, as a server that can't start it refuses to.
+  void fail() => _gate.completeError(const Refused("couldn't start the agent"));
 }
 
 void main() {
@@ -482,10 +483,8 @@ void main() {
       await showChatIn(tester, ChatState.search.id);
       backend.fail();
       await tester.pump();
-      final failed = tester.takeException();
       await tester.pump(motionLimit);
 
-      expect(failed, isA<StateError>());
       expect(rowReads(tester, 'New chat'), (
         line: 'Draft: Next: the empty state for Search.',
         time: '14:31',
@@ -547,14 +546,17 @@ void main() {
           await tester.pump();
           backend.fail();
           await tester.pump();
-          final failed = tester.takeException();
           await settle(tester);
           final putBack = boxWords(tester);
+          final notSent = find
+              .text("Not sent: couldn't start the agent")
+              .evaluate()
+              .length;
           await showChatIn(tester, ChatState.search.id);
 
           expect(
-            (failed: failed is StateError, putBack: putBack),
-            (failed: true, putBack: 'Next: the empty state for Search.'),
+            (notSent: notSent, putBack: putBack),
+            (notSent: 1, putBack: 'Next: the empty state for Search.'),
           );
           expect(rowReads(tester, 'New chat'), (
             line: 'Draft: Next: the empty state for Search.',

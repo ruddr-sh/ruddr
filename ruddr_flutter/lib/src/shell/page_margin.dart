@@ -1143,6 +1143,9 @@ class NoteCard extends HookConsumerWidget {
                     ),
                   ),
                   ?ThreadReplies.of(replies, unread: note.unread, style: small),
+                  // Your act on it past its wait (A425's answer 2).
+                  if (ref.watch(pageThreadLateProvider((page, note.id))))
+                    Text('On its way', style: small),
                 ],
               ),
               if (on case final on?)
@@ -1494,7 +1497,15 @@ class _NoteHead extends HookConsumerWidget {
       title: switch (noteOnOf(ref, page, note)) {
         (:final element, :final rest) => CardOn(
           element: element,
-          rest: [if (rest.isNotEmpty) rest, stampLabel(at, now)].join(' · '),
+          rest: [
+            if (rest.isNotEmpty) rest,
+            // Your act on it past its wait, in its time's place (A425's
+            // answer 2).
+            if (ref.watch(pageThreadLateProvider((page, note.id))))
+              'On its way'
+            else
+              stampLabel(at, now),
+          ].join(' · '),
         ),
       },
       actions: [

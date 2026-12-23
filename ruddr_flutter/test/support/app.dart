@@ -187,6 +187,38 @@ Future<void> closeSidePanel(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Holds every answer and note of yours [backend] takes on a decision, and
+/// what it tells with it, for as long as the test runs or until it
+/// completes, as a slow server does (A425): made in the test's own zone,
+/// where its frames run.
+Completer<void> holdAnswers(FakeBackend backend) {
+  final held = Completer<void>();
+  addTearDown(() => held.isCompleted ? null : held.complete());
+  backend.decidedAfter = held.future;
+  return held;
+}
+
+/// Holds every chat [backend] starts, and what it tells of it, for as long
+/// as the test runs or until it completes, as a slow machine does (A425):
+/// made in the test's own zone, where its frames run.
+Completer<void> holdLaunches(FakeBackend backend) {
+  final held = Completer<void>();
+  addTearDown(() => held.isCompleted ? null : held.complete());
+  backend.launchesAfter = held.future;
+  return held;
+}
+
+/// Holds every thread [backend] starts, writes in or resolves, and what it
+/// tells with it, for as long as the test runs or until it completes, as a
+/// slow server does (A425): made in the test's own zone, where its frames
+/// run.
+Completer<void> holdThreadActs(FakeBackend backend) {
+  final held = Completer<void>();
+  addTearDown(() => held.isCompleted ? null : held.complete());
+  backend.threadsAfter = held.future;
+  return held;
+}
+
 /// Holds each decision's latest version [backend] sends on its way, for as
 /// long as the test runs or until it completes, made in the test's own
 /// zone, where its frames run.

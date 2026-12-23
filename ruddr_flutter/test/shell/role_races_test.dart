@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -90,13 +91,18 @@ void main() {
 
       backend.letThrough();
       await deliver(tester);
-      backend.firstStart.completeError(StateError('The server went away.'));
+      backend.firstStart.completeError(
+        const Refused("couldn't start the agent"),
+      );
       await deliver(tester);
-      final failure = tester.takeException();
+      final notSent = find
+          .text("Not sent: couldn't start the agent")
+          .evaluate()
+          .length;
       await ctrlEnter(tester);
       await deliver(tester);
 
-      expect(failure, isA<StateError>());
+      expect(notSent, 1);
       expect(
         backend.launched.map((launch) => (launch.$1, launch.$3, launch.$5)),
         [(AgentKind.codex, 'Coordinate the change.', 'coordinator')],

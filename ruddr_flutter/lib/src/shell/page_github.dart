@@ -334,6 +334,12 @@ class GitHubThreadFold extends ConsumerWidget {
                     ),
                     if (reviewThreadDrafted(thread, of))
                       const DraftChip()
+                    // Your Resolve here past its wait, where it stands
+                    // (A425's answer 2).
+                    else if (ref.watch(
+                      pageThreadLateProvider((page, github.id)),
+                    ))
+                      Text('On its way', style: small)
                     else
                       ?ThreadReplies.of(
                         stands,
@@ -525,6 +531,12 @@ class _GitHubHead extends ConsumerWidget {
             ),
           ),
           const GitHubTag(),
+          // Your Resolve here past its wait (A425's answer 2).
+          if (ref.watch(pageThreadLateProvider((page, thread.github!.id))))
+            Text(
+              'On its way',
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
         ],
       ),
       // Its box's Preview, and Note and Comment, which say where its words
@@ -1347,24 +1359,75 @@ class SheetGitHubThread extends HookConsumerWidget {
 
 /// Resolves GitHub's thread [thread] on [page] here (S304; review.md, *A
 /// GitHub thread*: "Resolve resolves it here and leaves GitHub's thread as
-/// it is"): your note in it, begun with no words when there's none yet.
-/// Once the server takes it, the margin or the sheet that showed it goes
-/// back to the page's threads, as a note's Resolve does ([_resolveIn]).
-/// One the server refuses is reported. Read through [container], as the
-/// card that asked folds away meanwhile.
+/// it is"): your note in it, begun with no words when there's none yet, an
+/// act of yours ([resolvingHere]; A425). In the frame you ask, it stands
+/// resolved, and the margin or the sheet that showed it goes back to the
+/// page's threads, as a note's Resolve does ([_resolveIn]). One the server
+/// refuses stands open again, and is reported. Read through [container],
+/// as the card that asked folds away meanwhile.
 Future<void> _resolveHereIn(
   ProviderContainer container,
   PageId page,
   ReviewThread thread,
-) => _reported(
-  container.read(backendProvider).resolveHere(page, thread.github!.id).then((
-    _,
-  ) {
-    final shown = container.read(sidePanelProvider).shownBesidePage;
-    if (shown == PageNoteShows(thread.key) ||
-        (thread.note != null && shown == PageNoteShows(thread.note!.id))) {
-      container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
-    }
-  }),
-  'while resolving a thread',
-);
+) {
+  final github = thread.github!;
+  final going = container
+      .read(actsProvider.notifier)
+      .act(
+        [resolvingHere(page, github, at: container.read(clockProvider).now())],
+        () => container.read(backendProvider).resolveHere(page, github.id),
+        what: github.id,
+      );
+  final shown = container.read(sidePanelProvider).shownBesidePage;
+  if (shown == PageNoteShows(thread.key) ||
+      (thread.note != null && shown == PageNoteShows(thread.note!.id))) {
+    container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+  }
+  return _reported(going, 'while resolving a thread');
+}
+
+/// [page]'s view as your Resolve here of GitHub's thread [github] [at]
+/// makes it, as the server will (S304): your note in it resolved, begun
+/// with no words, on its lines, where there's none yet. The server's view
+/// brings it once your note in it stands resolved.
+Touch<AgentPageView> resolvingHere(
+  PageId page,
+  ReviewGitHubThread github, {
+  required DateTime at,
+}) {
+  PageNote? yoursIn(AgentPageView view) =>
+      view.notes.where((note) => note.first.github == github.id).firstOrNull;
+  return Touch(
+    pageViewActs,
+    page,
+    makes: (held) {
+      final standing = yoursIn(held);
+      if (standing != null) {
+        return resolvingNote(page, standing.id, at: at).over(held);
+      }
+      final begun = 'going:github:${github.id}';
+      return held
+          .gained(
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: at,
+              id: begun,
+              note: begun,
+              words: '',
+              path: github.notePath,
+              github: github.id,
+            ),
+          )
+          .gained(
+            PageEntry(
+              kind: PageEntryKind.resolve,
+              at: at,
+              note: begun,
+              upTo: 0,
+              byYou: true,
+            ),
+          );
+    },
+    shows: (held) => !(yoursIn(held)?.open ?? true),
+  );
+}

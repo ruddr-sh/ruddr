@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/chat_model.dart' show ChatModel, ChatPageState;
@@ -115,11 +118,89 @@ class PageViewFollow extends KeptFollow<PageId, AgentPageView> {
   @override
   Map<PageId, AgentPageView> get kept => ref.read(pageViewsKeptProvider);
 
+  /// What the server tells of it, as your acts on it on their way make it
+  /// ([pageViewActs]; A425): a note you resolve stands resolved from the
+  /// frame you ask.
   @override
   Stream<AgentPageView> follow() {
     ref.watch(agentPageProvider(key).select((page) => page?.latestVersion));
-    return ref.watch(backendProvider).watchAgentPage(key);
+    return listedWithActs(
+      ref,
+      pageViewActs,
+      ref.watch(backendProvider).watchAgentPage(key).map((view) => [view]),
+      (view) => view.page,
+    ).map((views) => views.single);
   }
+}
+
+/// Whether your act on [page]'s thread [thread], its note's number or
+/// GitHub's thread's id, has been on its way past [Acts.wait], its answer
+/// not come: its card says On its way in its time's place (A425's answer
+/// 2). Each act on a page's thread names the thread ([Act.what]).
+final pageThreadLateProvider = Provider.family<bool, (PageId, Object)>(
+  (ref, of) => ref.watch(
+    actsProvider.select(
+      (acts) => acts.any(
+        (act) =>
+            act.late &&
+            act.what == of.$2 &&
+            act.touchesKey(pageViewActs, of.$1),
+      ),
+    ),
+  ),
+);
+
+/// [page]'s view as your words written in its note [note] make it, as the
+/// server will once it takes them (threads.md: "Writing opens it again";
+/// A425): open again where it stood resolved, from the frame you send
+/// them. The server's view brings it once the note stands open there, or
+/// is gone.
+Touch<AgentPageView> writingIn(PageId page, String note) {
+  bool open(AgentPageView view) =>
+      view.notes.where((each) => each.id == note).firstOrNull?.open ?? true;
+  return Touch(
+    pageViewActs,
+    page,
+    makes: (held) => open(held) ? held : held.openedAgain(note),
+    shows: open,
+  );
+}
+
+/// [page]'s view as your resolve of its note [note] [at] makes it, as the
+/// server will (S81, S304): your resolve in its thread, read as far as its
+/// last words of yours or its agent's, so that its card folds into
+/// Resolved in the frame you ask. The server's view brings it once the
+/// note no longer stands open, by your resolve or another meanwhile.
+Touch<AgentPageView> resolvingNote(
+  PageId page,
+  String note, {
+  required DateTime at,
+}) {
+  bool resolved(AgentPageView view) =>
+      !(view.notes.where((each) => each.id == note).firstOrNull?.open ?? false);
+  return Touch(
+    pageViewActs,
+    page,
+    makes: (held) {
+      final found = held.notes.where((each) => each.id == note).firstOrNull;
+      if (found == null || !found.open) return held;
+      return held.gained(
+        PageEntry(
+          kind: PageEntryKind.resolve,
+          at: at,
+          note: note,
+          upTo: found.thread.fold<int>(
+            0,
+            (last, each) => each.yours || each.kind == PageEntryKind.agentNote
+                ? math.max(last, entryNumberOf(each.id))
+                : last,
+          ),
+          byYou: true,
+        ),
+      );
+    },
+    shows: resolved,
+  );
 }
 
 /// The entry your words sent with [sendId] made, as page [id]'s view

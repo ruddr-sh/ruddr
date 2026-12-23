@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
@@ -13,7 +14,7 @@ import '../model/page.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/shortcuts.dart' show trimmedWithChips;
-import 'chat_models.dart' show liveChatModelsProvider;
+import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -1108,6 +1109,19 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     null => false,
   };
 
+  /// The questions of [page] on you but [answered].
+  List<Decision> _leftOnPage(PageId page, Decision answered) => [
+    for (final question in ref.read(pageQuestionsProvider(page)))
+      if (question.onYou && question.id != answered.id) question,
+  ];
+
+  /// Whether a question on you is left on the page the panel shows, but
+  /// [answered], for an answer to pass on to there.
+  bool leftOnPage(Decision answered) => switch (state.pageShown) {
+    final page? => _leftOnPage(page, answered).isNotEmpty,
+    null => false,
+  };
+
   /// Passes on from [answered], a question of the page the panel shows,
   /// which the server just took your answer [answer] to (design page 2's
   /// round 2, rpage; navigation.md, *Your answer passes on where you opened
@@ -1116,17 +1130,20 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// the first, as the page goes to it. With none left it goes back to the
   /// page's threads, as its ‹ does, not waiting on its agent's reply (the
   /// owner, 2026-11-20; L180). What passed shows as a band over the next
-  /// one ([passedOnProvider]).
-  void passOnPage(Decision answered, String answer) {
+  /// one ([passedOnProvider]). It passes on in the frame you answer
+  /// (A425), but with none left, unless [leaves], stays until the server
+  /// takes it, so that a refusal is said where you are.
+  bool passOnPage(Decision answered, String answer, {bool leaves = true}) {
     final page = state.pageShown;
-    if (page == null) return;
+    if (page == null) return false;
     final order = ref.read(pageReadingProvider(page)).questions;
     int inOrder(DecisionId id) => order[id] ?? 1 << 30;
-    final left = [
-      for (final question in ref.read(pageQuestionsProvider(page)))
-        if (question.onYou && question.id != answered.id) question,
-    ]..sort((a, b) => inOrder(a.id).compareTo(inOrder(b.id)));
-    if (left.isEmpty) return focusOnPage(const PageList());
+    final left = _leftOnPage(page, answered)
+      ..sort((a, b) => inOrder(a.id).compareTo(inOrder(b.id)));
+    if (left.isEmpty) {
+      if (leaves) focusOnPage(const PageList());
+      return leaves;
+    }
     final at = inOrder(answered.id);
     final next = left.firstWhere(
       (question) => inOrder(question.id) > at,
@@ -1141,6 +1158,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       left: left.length,
       onPage: true,
     );
+    return true;
   }
 
   /// Passes on from [answered], which the server just took your answer
@@ -1154,22 +1172,28 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// owner, 2026-11-20: "whenever I answer a decision, the panel keeps
   /// opened in front of me until the agent acknowledges"; navigation.md,
   /// *Your answer passes on where you opened it*; L180). What passed shows
-  /// as a band over the next one ([passedOnProvider]).
-  void passOn(Decision answered, String answer) {
+  /// as a band over the next one ([passedOnProvider]). It passes on in the
+  /// frame you answer (A425), but with none left, unless [leaves], it stays
+  /// until the server takes it, so that a refusal is said where you are.
+  /// Whether it passed on, or left.
+  bool passOn(Decision answered, String answer, {bool leaves = true}) {
     final shown = state;
     if (shown.pageShown != null &&
         shown.pageShows == PageQuestionShows(answered.id)) {
-      return passOnPage(answered, answer);
+      return passOnPage(answered, answer, leaves: leaves);
     }
     if (shown.decisionShown != answered.id ||
         shown.page != PanelPage.decision) {
-      return;
+      return false;
     }
     final passed = ref.read(passedOnProvider.notifier);
     final place = placeOf(ref.read, answered);
     final from = passesFrom(ref.read, answered);
     final next = nextOnYou(place, answered);
-    if (next == null) return leave();
+    if (next == null) {
+      if (leaves) leave();
+      return leaves;
+    }
     // It goes back where the one you answered would have (L175).
     open(next.id, keepList: true);
     // Once the panel shows it, as the band goes once it shows another.
@@ -1182,6 +1206,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       left: leftOnYou(place, answered, pages),
       withNotes: answersWithNotes(pages ?? const [], answered),
     );
+    return true;
   }
 
   /// Shows the site at [url] under Pages, in place of the list it held
@@ -2396,26 +2421,95 @@ final decisionFieldProvider =
 /// it gives: from the frame you press Done or Answer until the server takes
 /// it or refuses it (the owner, 2026-11-21: "Clicking "Done" on a decision
 /// is still not immediate, which invites clicking again"; L197). Their
-/// buttons read as taken meanwhile, and take no other press.
-final answersGoingProvider =
-    NotifierProvider<AnswersGoing, Map<DecisionId, DecisionGiving>>(
-      AnswersGoing.new,
-    );
+/// buttons read as taken meanwhile, and take no other press. Each is an
+/// act of yours on its way ([actsProvider]; A425), which answers the
+/// decision in the frame you give it ([answering]).
+final answersGoingProvider = Provider<Map<DecisionId, DecisionGiving>>(
+  (ref) => {
+    for (final act in ref.watch(actsProvider))
+      if (!act.answered && act.what is DecisionGiving)
+        for (final touch in act.touches)
+          if (identical(touch.on, decisionActs))
+            touch.key as DecisionId: act.what! as DecisionGiving,
+  },
+);
 
-class AnswersGoing extends Notifier<Map<DecisionId, DecisionGiving>> {
-  @override
-  Map<DecisionId, DecisionGiving> build() => const {};
+/// Whether your answer to decision [id] has been on its way past
+/// [Acts.wait] with no answer from the server (A425's answer 2).
+final answerLateProvider = Provider.family<bool, DecisionId>(
+  (ref, id) =>
+      ref.watch(actsProvider.select((acts) => lateIn(acts, decisionActs, id))),
+);
 
-  void _go(DecisionId id, DecisionGiving giving) =>
-      state = {...state, id: giving};
-
-  void _went(DecisionId id) => state = {
-    for (final MapEntry(:key, :value) in state.entries)
-      if (key != id) key: value,
+/// [decision], at [view], as your answer of [options] makes it, in the
+/// frame you give it, as the server will once it takes it (S76): open, it
+/// waits on its agent with your answer, which its options' titles name;
+/// one that waits [withNotes] for Send notes waits on no one, with it
+/// (S136). Its card folds, its counts fall and its panel passes on at once
+/// ([decisionsProvider]). The server's row brings it once it holds your
+/// answer, or once the decision is no longer open, as its agent settled it
+/// meanwhile, whose word stands.
+Touch<Decision> answering(
+  Decision decision,
+  DecisionView view,
+  List<String> options, {
+  required bool withNotes,
+  ActsOn<Decision> on = decisionActs,
+}) {
+  final titles = {
+    for (final option in view.options) option.id: option.title ?? '',
   };
+  final answered = List<TitledOption>.unmodifiable([
+    for (final option in options) TitledOption(option, titles[option] ?? ''),
+  ]);
+  return Touch(
+    on,
+    decision.id,
+    makes: (held) => !held.open
+        ? held
+        : held.copyWith(
+            waitsOn: () => withNotes ? null : WaitsOn.agent,
+            waitsSince: () => null,
+            answered: () => answered,
+          ),
+    shows: (held) =>
+        !held.open ||
+        (held.answered != null &&
+            listEquals([
+              for (final option in held.answered!) option.id,
+            ], options)),
+  );
 }
 
 class DecisionFieldNotifier extends Notifier<DecisionField> {
+  /// An answer read for its page's notes ([withPageNotes]) before it goes:
+  /// another meanwhile, from the card or the panel, sends nothing.
+  bool _answering = false;
+
+  /// Your answer of [options] to [decision] at [view], as it touches the
+  /// decisions' list and, where its chat's model holds it, the chat's card
+  /// ([answering]): it stands in each until each tells it.
+  List<Touch<Decision>> _answeringIn(
+    Decision decision,
+    DecisionView view,
+    List<String> options, {
+    required bool withNotes,
+  }) => [
+    answering(decision, view, options, withNotes: withNotes),
+    if (ref
+            .read(chatModelsProvider)[decision.chat]
+            ?.decisions
+            .containsKey(decision.id) ??
+        false)
+      answering(
+        decision,
+        view,
+        options,
+        withNotes: withNotes,
+        on: chatDecisionActs,
+      ),
+  ];
+
   DecisionFieldNotifier(this.id);
 
   final DecisionId id;
@@ -2485,25 +2579,30 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// with the server's reason if it refuses. A note stands on its way in
   /// the thread ([goingProvider]) until the entry it made takes its place;
   /// an answer lost on the way, a note's or an answer's, goes again under
-  /// its id until the server answers (A338). An answer to a question of a page whose notes go
-  /// together waits with them for Send notes ([withPageNotes]). An answer
-  /// while another is on its way sends nothing, and leaves the field as it
-  /// is. An answer reads as taken from the frame you give it until the
-  /// server takes it or refuses it ([answersGoingProvider]; L197). Answers,
-  /// once the server takes it, what an answer answered with, as `A`,
-  /// `none` or a check's word, `Done` or `Approve`; null for a note, or for
-  /// what didn't go.
+  /// its id until the server answers (A338). An answer to a question of a
+  /// page whose notes go together waits with them for Send notes
+  /// ([withPageNotes]). An answer while another is on its way sends
+  /// nothing, and leaves the field as it is. An answer is an act of yours
+  /// ([answering]; A425): from the frame you give it, the decision stands
+  /// answered, its card folded and its counts fallen, its buttons read as
+  /// taken ([answersGoingProvider]; L197), and [passes] is told its word,
+  /// as `A`, `none` or a check's `Done` or `Approve`, for the panel to pass
+  /// on. One the server refuses stands again as it was, and says why
+  /// ([_refused]). Answers that word once the server takes it; null for a
+  /// note, or for what didn't go.
   Future<String?> give(
     Decision decision,
     DecisionView view, {
     bool done = false,
+    void Function(String answer)? passes,
   }) async {
     final giving = givingOf(state, decision, view, done: done);
     // The server takes one answer at a time: another while one is on its
     // way sends nothing, as the server would refuse it once it took the
     // first.
     if (giving == null ||
-        (!giving.note && ref.read(answersGoingProvider).containsKey(id))) {
+        (!giving.note &&
+            (_answering || ref.read(answersGoingProvider).containsKey(id)))) {
       return null;
     }
     final given = state;
@@ -2513,7 +2612,6 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     // Trimmed as every note is, a picture's space kept (A343).
     final kept = trimmedWithChips(text, const []).text;
     final backend = ref.read(backendProvider);
-    if (!giving.note) _go(giving);
     // What didn't go comes back with its images, each where its token
     // stood.
     DecisionField back() => images.isEmpty
@@ -2521,54 +2619,71 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         : given.copyWith(
             words: boxImages.placeBack(decisionDraft(id), text, images),
           );
+    var went = false;
+    var marked = false;
     try {
-      final withNotes = !giving.note && await withPageNotes(decision);
-      await switch (giving) {
-        DecisionGiving(note: true) =>
-          ref
-              .read(goingProvider.notifier)
-              .send(
-                decisionDraft(id),
-                (sendId) => backend.noteDecision(
-                  id,
-                  version: view.version,
-                  pin: giving.pin,
-                  text: kept,
-                  images: images,
-                  sendId: sendId,
-                ),
-                landed: (sendId, {made}) =>
-                    decisionEntrySent(id, sendId, made: made),
-                words: kept,
-                images: images,
+      if (giving.note) {
+        await ref
+            .read(goingProvider.notifier)
+            .send(
+              decisionDraft(id),
+              (sendId) => backend.noteDecision(
+                id,
+                version: view.version,
                 pin: giving.pin,
+                text: kept,
+                images: images,
+                sendId: sendId,
               ),
-        _ => sendUnderId(
-          backend.reach,
-          (sendId) => backend.answerDecision(
-            id,
-            version: view.version,
-            options: giving.options,
-            note: kept.isEmpty ? null : kept,
-            images: images,
-            withNotes: withNotes,
-            sendId: sendId,
-          ),
-          again: () => ref.read(sendsAgainProvider),
-        ),
-      };
-      return switch (giving) {
-        DecisionGiving(note: true) => null,
+              landed: (sendId, {made}) =>
+                  decisionEntrySent(id, sendId, made: made),
+              words: kept,
+              images: images,
+              pin: giving.pin,
+            );
+        return null;
+      }
+      _answering = marked = true;
+      final withNotes = await withPageNotes(decision);
+      final word = switch (giving) {
         _ when decision.kind == DecisionKind.check => decision.checkAnswer.word,
         DecisionGiving(options: []) => 'none',
         DecisionGiving(:final options) => options.join(', '),
       };
+      final going = ref
+          .read(actsProvider.notifier)
+          .act(
+            _answeringIn(decision, view, giving.options, withNotes: withNotes),
+            () => sendUnderId(
+              backend.reach,
+              (sendId) => backend.answerDecision(
+                id,
+                version: view.version,
+                options: giving.options,
+                note: kept.isEmpty ? null : kept,
+                images: images,
+                withNotes: withNotes,
+                sendId: sendId,
+              ),
+              again: () => ref.read(sendsAgainProvider),
+            ),
+            what: giving,
+          );
+      _answering = false;
+      went = true;
+      passes?.call(word);
+      await going;
+      return word;
     } on Refused catch (refused) {
-      if (ref.mounted) _giveBack(back(), refused.reason);
+      if (ref.mounted) _refused(decision, back(), refused.reason);
     } catch (error, stack) {
       // What failed before it went, as the window's list of pages that
-      // tells whether it waits with them: nothing went.
-      if (ref.mounted) _giveBack(back(), "the server didn't take it");
+      // tells whether it waits with them: nothing went. One that went and
+      // lost its answer stays on its way, saying so past its wait (A425's
+      // answer 2).
+      if (ref.mounted && !went) {
+        _refused(decision, back(), "the server didn't take it");
+      }
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,
@@ -2578,7 +2693,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         ),
       );
     } finally {
-      if (!giving.note) _went();
+      if (marked) _answering = false;
     }
     return null;
   }
@@ -2586,41 +2701,60 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// Gives [check] its one answer, Done or Approve, at [view], the version
   /// you see, with no note, whatever the field holds, as its card's button
   /// does, unless another answer to it is on its way; on a page whose
-  /// notes go together, it waits with them ([withPageNotes]). It reads as
-  /// taken from the frame you give it until the server takes it or refuses
-  /// it ([answersGoingProvider]; L197), an answer lost on the way sent again
+  /// notes go together, it waits with them ([withPageNotes]). It's an act
+  /// of yours, as an answer is ([give]): answered in the frame you give it,
+  /// [passes] told its word then, an answer lost on the way sent again
   /// under its id until the server answers (A338). Answers its word, as
   /// `Done`, once the server takes it; null for what didn't go: one the
-  /// server refuses, as one settled meanwhile, leaves the check as it
-  /// stands, and says why under its field and on its card.
-  Future<String?> done(Decision check, DecisionView view) async {
-    if (ref.read(answersGoingProvider).containsKey(id)) return null;
+  /// server refuses, as one settled meanwhile, stands again as the check
+  /// stood, and says why under its field and on its card.
+  Future<String?> done(
+    Decision check,
+    DecisionView view, {
+    void Function(String answer)? passes,
+  }) async {
+    if (_answering || ref.read(answersGoingProvider).containsKey(id)) {
+      return null;
+    }
     // Why the last didn't go goes, as you give again.
     if (state.refusal != null) state = state.copyWith();
-    _go(const DecisionGiving.answer([], ''));
     final backend = ref.read(backendProvider);
+    final word = check.checkAnswer.word;
+    var went = false;
+    _answering = true;
     try {
       final withNotes = await withPageNotes(check);
-      await sendUnderId(
-        backend.reach,
-        (sendId) => backend.answerDecision(
-          id,
-          version: view.version,
-          options: const [],
-          withNotes: withNotes,
-          sendId: sendId,
-        ),
-        again: () => ref.read(sendsAgainProvider),
-      );
-      return check.checkAnswer.word;
+      final going = ref
+          .read(actsProvider.notifier)
+          .act(
+            _answeringIn(check, view, const [], withNotes: withNotes),
+            () => sendUnderId(
+              backend.reach,
+              (sendId) => backend.answerDecision(
+                id,
+                version: view.version,
+                options: const [],
+                withNotes: withNotes,
+                sendId: sendId,
+              ),
+              again: () => ref.read(sendsAgainProvider),
+            ),
+            what: const DecisionGiving.answer([], ''),
+          );
+      _answering = false;
+      went = true;
+      passes?.call(word);
+      await going;
+      return word;
     } on Refused catch (refused) {
-      if (ref.mounted) state = state.copyWith(refusal: refused.reason);
+      if (ref.mounted) _refused(check, null, refused.reason);
       return null;
     } catch (error, stack) {
       // What failed before it went, as the window's list of pages that
-      // tells whether it waits with them: nothing went.
-      if (ref.mounted) {
-        state = state.copyWith(refusal: "the server didn't take it");
+      // tells whether it waits with them: nothing went. One that went and
+      // lost its answer stays on its way, saying so past its wait.
+      if (ref.mounted && !went) {
+        _refused(check, null, "the server didn't take it");
       }
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -2632,18 +2766,23 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       );
       return null;
     } finally {
-      _went();
+      _answering = false;
     }
   }
 
-  /// Marks your answer, [giving], as on its way to the server.
-  void _go(DecisionGiving giving) =>
-      ref.read(answersGoingProvider.notifier)._go(id, giving);
-
-  /// Marks your answer as no longer on its way: the server took it or
-  /// refused it.
-  void _went() {
-    if (ref.mounted) ref.read(answersGoingProvider.notifier)._went(id);
+  /// The server refused your answer to [decision], for [reason]: it stands
+  /// again as it was, its card back in its chat and its counts with it,
+  /// your words in its field as [given] held them, or, for a check's one
+  /// answer, as the field holds them now, why under it; a panel that passed
+  /// on from it stays where you are, its band saying it wasn't answered and
+  /// why (A425's answer 1).
+  void _refused(Decision decision, DecisionField? given, String reason) {
+    if (given != null) {
+      _giveBack(given, reason);
+    } else {
+      state = state.copyWith(refusal: reason);
+    }
+    ref.read(passedOnProvider.notifier).refused(decision.id, reason);
   }
 
   /// Whether an answer to [decision] waits with its page's notes for Send
@@ -3091,24 +3230,35 @@ String? answerOf(Decision decision) => switch (decision.answered) {
 /// coordinator`, or `Answered A · waits for Send notes` while your answer
 /// waits with its page's notes (S136); or, for a note alone, `Waits on
 /// coordinator`. Null for one settled, or that goes on without you.
-String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
-    switch (decision) {
-      Decision(answerWaits: true) => switch (answerOf(decision)) {
-        final given? when decision.kind == DecisionKind.check =>
-          '$given · waits for Send notes',
-        final answer => 'Answered $answer · waits for Send notes',
-      },
-      Decision(onAgent: true) => switch (answerOf(decision)) {
-        final given? when decision.kind == DecisionKind.check =>
-          '$given · waits on $agent',
-        final answer? => 'Answered $answer · waits on $agent',
-        null => 'Waits on $agent',
-      },
-      Decision(state: DecisionState.waiting) when replied =>
-        'Waits on you · $agent replied',
-      Decision(state: DecisionState.waiting) => 'Waits on you',
-      _ => null,
-    };
+String? waitsWords(
+  Decision decision,
+  String agent, {
+  bool replied = false,
+  bool late = false,
+}) => switch (decision) {
+  // Your answer on its way past its wait, its answer lost (A425's
+  // answer 2): it says so, and never reads as taken.
+  Decision(answered: _?) when late => switch (answerOf(decision)) {
+    final given? when decision.kind == DecisionKind.check =>
+      '$given · on its way',
+    final answer => 'Answered $answer · on its way',
+  },
+  Decision(answerWaits: true) => switch (answerOf(decision)) {
+    final given? when decision.kind == DecisionKind.check =>
+      '$given · waits for Send notes',
+    final answer => 'Answered $answer · waits for Send notes',
+  },
+  Decision(onAgent: true) => switch (answerOf(decision)) {
+    final given? when decision.kind == DecisionKind.check =>
+      '$given · waits on $agent',
+    final answer? => 'Answered $answer · waits on $agent',
+    null => 'Waits on $agent',
+  },
+  Decision(state: DecisionState.waiting) when replied =>
+    'Waits on you · $agent replied',
+  Decision(state: DecisionState.waiting) => 'Waits on you',
+  _ => null,
+};
 
 /// What the side panel passed on from as you answered (design page 2's
 /// round 2, p2): the decision you [answered], with what, [answer], as `A`;
@@ -3117,7 +3267,8 @@ String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
 /// [left], where you answered it, a page's questions counted once, or on
 /// its page, [onPage]; and whether your answer waits with its page's notes
 /// for Send notes, [withNotes] (S136). Its band stands over [to] while it
-/// shows.
+/// shows. It passes on in the frame you answer (A425): one the server
+/// refuses then says why, [refusal], its band saying it wasn't answered.
 @immutable
 class PassedOn {
   const PassedOn({
@@ -3128,7 +3279,12 @@ class PassedOn {
     required this.left,
     this.onPage = false,
     this.withNotes = false,
+    this.refusal,
   });
+
+  /// Why the server refused the answer it passed on from; null while it
+  /// didn't.
+  final String? refusal;
 
   final Decision answered;
   final String answer;
@@ -3215,6 +3371,24 @@ class PassedOnNotifier extends Notifier<PassedOn?> {
 
   @override
   set state(PassedOn? passed) => super.state = passed;
+
+  /// The server refused your answer to [answered], for [reason]: the band
+  /// that passed on from it, while it shows, says so, the panel staying
+  /// where you are (A425's answer 1).
+  void refused(DecisionId answered, String reason) {
+    final passed = state;
+    if (passed == null || passed.answered.id != answered) return;
+    state = PassedOn(
+      answered: passed.answered,
+      answer: passed.answer,
+      to: passed.to,
+      from: passed.from,
+      left: passed.left,
+      onPage: passed.onPage,
+      withNotes: passed.withNotes,
+      refusal: reason,
+    );
+  }
 
   /// Whether the panel or the phone's screen shows decision [id].
   bool _shows(DecisionId id) {

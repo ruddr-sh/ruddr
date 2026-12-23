@@ -198,6 +198,14 @@ class ReviewGitHubThread {
   /// The commit its first comment was written on.
   final String commit;
 
+  /// The lines it is on, as a note of yours in it names them (S258): its
+  /// file alone for one on the whole file, or outdated.
+  String get notePath => switch ((line, startLine)) {
+    (null, _) => path,
+    (final line?, final start?) when start != line => '$path:$start-$line',
+    (final line?, _) => '$path:$line',
+  };
+
   /// Its lines' text where it was written, [originalStartLine] to
   /// [originalLine] at [commit], as the server read them (S323), one a
   /// line; none for one on the whole file, or from a server before S323.

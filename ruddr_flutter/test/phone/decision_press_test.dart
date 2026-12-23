@@ -12,9 +12,10 @@ import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 
 // Done and Answer take your press in its own frame on the phone too (the
-// owner, 2026-11-21; L197): an option's Answer and a check's Done read as
-// taken in the frame you tap them and take no other tap until the server
-// takes the answer or refuses it.
+// owner, 2026-11-21; L197): in the frame you tap them, the decision stands
+// answered (A425), an option's Answer leaving as the field for a note takes
+// its place and a check's Done going, and neither takes another tap until
+// the server takes the answer or refuses it.
 
 /// Opens P13 from its card in Design pages' chat, and swipes to A's page.
 Future<void> openP13AtA(WidgetTester tester, FakeBackend backend) async {
@@ -40,57 +41,58 @@ int takenFor(FakeBackend backend, DecisionId decision) =>
     backend.decided.where((each) => each.$1 == decision).length;
 
 void main() {
-  group(
-    "Given Design pages' chat on the phone, P13's card in it, P13 the one decision waiting on you, "
-    'and the server slow to take answers,',
-    () {
-      late FakeBackend backend;
-      late Completer<void> takes;
+  group("Given Design pages' chat on the phone, P13's card in it, P13 the one decision waiting on you, "
+      'and the server slow to take answers,', () {
+    late FakeBackend backend;
+    late Completer<void> takes;
 
-      setUp(() {
-        // Sync, as it is made outside the test's clock: it hands on as it
-        // completes.
-        takes = Completer.sync();
-        backend = PhoneDecisionPage.backend(
-          decisions: PhoneDecisionPage.p13Alone,
-          threads: {
-            DecisionsPage.designPages.id: PhoneDecisionPage.designPagesThread,
-          },
-        )..decidedAfter = takes.future;
-      });
+    setUp(() {
+      // Sync, as it is made outside the test's clock: it hands on as it
+      // completes.
+      takes = Completer.sync();
+      backend = PhoneDecisionPage.backend(
+        decisions: PhoneDecisionPage.p13Alone,
+        threads: {
+          DecisionsPage.designPages.id: PhoneDecisionPage.designPagesThread,
+        },
+      )..decidedAfter = takes.future;
+    });
 
-      testWidgets('when you open P13 from its card, swipe to A and tap Answer, '
-          'then in the next frame Answer reads as taken, taking no tap.', (
-        tester,
-      ) async {
+    testWidgets(
+      'when you open P13 from its card, swipe to A and tap Answer, '
+      'then in the next frame its foot asks for a note for Design pages, as P13 answered (A425).',
+      (tester) async {
         await openP13AtA(tester, backend);
 
         await tester.tap(screenAnswer);
         await tester.pump();
 
-        expect(takesPress(tester, screenAnswer), isFalse);
-      });
+        expect(
+          onDecision(find.text('Add a note for Design pages')),
+          findsOneWidget,
+        );
+      },
+    );
 
-      testWidgets(
-        'when you open P13 from its card, swipe to A, tap Answer twice and the server takes it, '
-        'then the server took the one answer.',
-        (tester) async {
-          await openP13AtA(tester, backend);
-          final answer = tester.getCenter(screenAnswer);
+    testWidgets(
+      'when you open P13 from its card, swipe to A, tap Answer twice and the server takes it, '
+      'then the server took the one answer.',
+      (tester) async {
+        await openP13AtA(tester, backend);
+        final answer = tester.getCenter(screenAnswer);
 
-          await tester.tapAt(answer);
-          await tester.pump();
-          await tester.tapAt(answer);
-          await tester.pump();
-          takes.complete();
-          await tester.pump();
-          await settle(tester);
+        await tester.tapAt(answer);
+        await tester.pump();
+        await tester.tapAt(answer);
+        await tester.pump();
+        takes.complete();
+        await tester.pump();
+        await settle(tester);
 
-          expect(takenFor(backend, PhoneDecisionPage.p13.id), 1);
-        },
-      );
-    },
-  );
+        expect(takenFor(backend, PhoneDecisionPage.p13.id), 1);
+      },
+    );
+  });
 
   group("Given the screen of Observações's screen check, on the phone, "
       'and the server slow to take answers,', () {
@@ -106,16 +108,31 @@ void main() {
       )..decidedAfter = takes.future;
     });
 
-    testWidgets('when you tap Done, '
-        'then in the next frame Done reads as taken, taking no tap.', (
-      tester,
-    ) async {
-      await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
+    testWidgets(
+      'when you tap Done, '
+      'then in the next frame its Done stands as it gave it, taking no tap again (A425; L197).',
+      (tester) async {
+        await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
 
+        await tester.tap(screenDone);
+        await tester.pump();
+
+        expect(tester.widget<Button>(screenDone).onPressed, isNull);
+      },
+    );
+
+    testWidgets('when you tap Done and the server refuses it, '
+        'then its Done stands again, taking a tap.', (tester) async {
+      backend.refusals[DecisionsPage.screenCheck.id] = 'C1 is settled already';
+      await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
       await tester.tap(screenDone);
       await tester.pump();
 
-      expect(takesPress(tester, screenDone), isFalse);
+      takes.complete();
+      await tester.pump();
+      await settle(tester);
+
+      expect(takesPress(tester, screenDone), isTrue);
     });
   });
 }

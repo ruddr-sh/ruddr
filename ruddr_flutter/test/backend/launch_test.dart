@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +61,50 @@ Future<ServerBackend> watchRows(FakeApi api) async {
 }
 
 void main() {
+  test("Given the server refusing a launch in a folder that isn't there, "
+      "when a new chat's agent is started, "
+      "then it is refused, with the server's reason (A425).", () async {
+    final api = FakeApi()
+      ..launchRefusal = wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: 'no folder at /scratch/kestrel',
+      );
+    final backend = ServerBackend(api);
+
+    final refused = await launch(
+      backend,
+    ).then<Object?>((_) => null, onError: (Object error) => error);
+
+    expect(
+      refused,
+      isA<Refused>().having(
+        (refused) => refused.reason,
+        'reason',
+        'no folder at /scratch/kestrel',
+      ),
+    );
+  });
+
+  test('Given the server out of reach of hc, '
+      "when a new chat's agent is started, "
+      'then it fails as out of reach, not as refused (A425).', () async {
+    final api = FakeApi()
+      ..launchRefusal = wire.AgentException(
+        kind: wire.AgentErrorKind.unavailable,
+        message: 'hc is not running',
+      );
+    final backend = ServerBackend(api);
+
+    final failed = await launch(
+      backend,
+    ).then<Object?>((_) => null, onError: (Object error) => error);
+
+    expect(
+      (refused: failed is Refused, outOfReach: failed is wire.AgentException),
+      (refused: false, outOfReach: true),
+    );
+  });
+
   test('Given a launched chat its rows listed without an agent, '
       'when you press its stop key, '
       'then the key fails as having no agent.', () async {

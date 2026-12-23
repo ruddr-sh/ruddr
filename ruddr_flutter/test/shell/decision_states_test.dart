@@ -621,40 +621,28 @@ void main() {
       );
 
       testWidgets(
-        "when the panel's Done is clicked twice before the server takes the first, and the check opened again, "
-        'then the panel shows no Not sent line.',
+        "when the panel's Done is clicked, "
+        "then in the next frame the panel's Done stands as it gave it, taking no click again (A425; L197).",
         (tester) async {
           await showCheck(tester);
 
           await tester.tap(footButton('Done'));
           await tester.pump();
-          await tester.tap(footButton('Done'));
-          await tester.pump();
-          backend.release.complete();
-          await deliver(tester);
-          await settle(tester);
-          await openAgain(tester, DecisionsPage.screenCheck.id);
 
-          expect(inPanel(find.textContaining('Not sent')), findsNothing);
+          expect(tester.widget<Button>(footButton('Done')).onPressed, isNull);
         },
       );
 
       testWidgets(
-        "when the card's Done is clicked, and then the panel's before the server takes it, and the check opened again, "
-        'then the panel shows no Not sent line.',
+        "when the card's Done is clicked, "
+        "then in the next frame the panel's Done stands as it gave it, taking no click again (A425; L197).",
         (tester) async {
           await showCheck(tester);
 
           await tester.tap(cardsDone());
           await tester.pump();
-          await tester.tap(footButton('Done'));
-          await tester.pump();
-          backend.release.complete();
-          await deliver(tester);
-          await settle(tester);
-          await openAgain(tester, DecisionsPage.screenCheck.id);
 
-          expect(inPanel(find.textContaining('Not sent')), findsNothing);
+          expect(tester.widget<Button>(footButton('Done')).onPressed, isNull);
         },
       );
 
@@ -673,6 +661,31 @@ void main() {
           await settle(tester);
 
           expect(backend.asked, 1);
+        },
+      );
+
+      testWidgets(
+        "when the card's Done is clicked, the server takes it, and the check opened again, "
+        'then the server was asked for one answer, and the panel shows no Not sent line.',
+        (tester) async {
+          await showCheck(tester);
+
+          await tester.tap(cardsDone());
+          await tester.pump();
+          backend.release.complete();
+          await deliver(tester);
+          await settle(tester);
+          await openAgain(tester, DecisionsPage.screenCheck.id);
+
+          expect(
+            (
+              asked: backend.asked,
+              notSent: inPanel(
+                find.textContaining('Not sent'),
+              ).evaluate().length,
+            ),
+            (asked: 1, notSent: 0),
+          );
         },
       );
     },

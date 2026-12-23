@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
@@ -17,6 +18,7 @@ import '../model/chat_model.dart' show ModelPart;
 import '../model/chat_thread.dart';
 import '../model/files.dart' show FilesLines;
 import '../model/quoted_words.dart';
+import '../model/shortcuts.dart' show MessageChip, writtenFor;
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -62,6 +64,7 @@ import 'live_line.dart' show LiveLine;
 import 'thread_view.dart' show ThreadNote, pressStopKey;
 import 'chat_name.dart' show NameInPlace, foldedName;
 import 'warm_chat.dart' show WarmScope;
+import 'thread_acts.dart';
 import 'time.dart';
 import 'read_selection.dart';
 
@@ -77,16 +80,35 @@ export 'margin.dart' show ThreadCardLook;
 // another place (AGENTS.md, Code, one core).
 
 /// Chat [ChatId]'s threads, in the order they were started (S94), as its
-/// model holds them (A131), which the store keeps current; none for a chat
-/// the store holds no model of.
+/// model holds them (A131), which the store keeps current, and as your acts
+/// on their way make them: one you start, write in or resolve, in the frame
+/// you do it ([chatThreadActs]; A425). None for a chat the store holds no
+/// model of, and none you started in it.
 final chatThreadsProvider = Provider.autoDispose
-    .family<List<ChatThread>, ChatId>(
-      (ref, chat) => ref.watch(
+    .family<List<ChatThread>, ChatId>((ref, chat) {
+      final held = ref.watch(
         chatModelProvider(
           chat,
         ).select((model) => model?.threads ?? const <ChatThread>[]),
-      ),
-    );
+      );
+      ref.watch(actsProvider);
+      return ref
+          .read(actsProvider.notifier)
+          .over(
+            chatThreadActs,
+            held,
+            (thread) => thread.id,
+            holds: (added) => added.chat == chat,
+          );
+    });
+
+/// Whether an act of yours on [ChatThreadId] has been on its way past its
+/// wait, its answer not come (A425's answer 2): its time says On its way.
+final threadLateProvider = Provider.family<bool, ChatThreadId>(
+  (ref, thread) => ref.watch(
+    actsProvider.select((acts) => lateIn(acts, chatThreadActs, thread)),
+  ),
+);
 
 /// A chat's thread, by the chat and the thread, as [chatThreadsProvider]
 /// tells it; null while it doesn't.
@@ -432,7 +454,7 @@ class ChatThreadLine extends ConsumerWidget {
 }
 
 /// A thread's line itself (`.tl`, `.tl.sel`, `.tl.done`).
-class _LinePill extends StatelessWidget {
+class _LinePill extends ConsumerWidget {
   const _LinePill({
     required this.thread,
     required this.selected,
@@ -446,7 +468,7 @@ class _LinePill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     final done = !thread.open;
@@ -487,7 +509,11 @@ class _LinePill extends StatelessWidget {
           ],
         ),
         if (!done && thread.lastAt != null)
-          Text(stampLabel(thread.lastAt!, now)),
+          Text(
+            ref.watch(threadLateProvider(thread.id))
+                ? 'On its way'
+                : stampLabel(thread.lastAt!, now),
+          ),
       ],
     );
     return Control(
@@ -748,6 +774,13 @@ class ChatThreads extends ConsumerWidget {
     final shows = ref.watch(sidePanelProvider.select((p) => p.threadShows));
     final threads = ref.watch(chatThreadsProvider(chat));
     final phone = FormFactor.of(context) == FormFactor.phone;
+    // The threads waiting on you are read as the panel opens, and stay
+    // while it shows them, so that each opens at once (A425).
+    for (final thread in threads) {
+      if (threadStanding(thread) == Standing.waiting) {
+        ref.listen(chatThreadItemsProvider((chat, thread.id)), (_, _) {});
+      }
+    }
     // An @ in them names its team first, wherever its panel shows.
     if (shows case ThreadFocus(:final thread, panel: true)) {
       if (threads.where((each) => each.id == thread).firstOrNull
@@ -1645,9 +1678,14 @@ class _CardHead extends ConsumerWidget {
     final palette = Palette.of(context);
     final now = ref.watch(clockProvider).now();
     final at = thread.lastAt ?? thread.openedAt;
+    // An act of yours on it past its wait says it's on its way in its
+    // time's place (A425's answer 2).
+    final when = ref.watch(threadLateProvider(thread.id))
+        ? 'On its way'
+        : stampLabel(at, now);
     final count = look == ThreadCardLook.open
-        ? stampLabel(at, now)
-        : '${repliesLabel(thread)} · ${stampLabel(at, now)}';
+        ? when
+        : '${repliesLabel(thread)} · $when';
     final panel = ref.read(sidePanelProvider.notifier);
     final renames = !inPanel || look == ThreadCardLook.whole;
     final title = ThreadTitle(
@@ -1704,17 +1742,147 @@ class _CardHead extends ConsumerWidget {
   }
 }
 
-/// Resolves [thread] as you, as its agent's `ruddr thread resolve` does;
-/// one the server refuses is let be, the thread standing as it was. Read
-/// through [container], as the card that asked moves to Settled meanwhile.
+/// Resolves [thread] as you, as its agent's `ruddr thread resolve` does,
+/// an act of yours ([resolving]; A425): it stands resolved in the frame you
+/// ask, its card moving to Settled then. One the server refuses stands
+/// again as it was, its card where it stood. Read through [container], as
+/// the card that asked moves to Settled meanwhile.
 Future<void> resolveThread(
   ProviderContainer container,
   ChatThreadId thread,
 ) async {
   try {
-    await container.read(backendProvider).resolveThread(thread);
+    await container.read(actsProvider.notifier).act([
+      resolving(thread, at: container.read(clockProvider).now()),
+    ], () => container.read(backendProvider).resolveThread(thread));
   } on Object catch (_) {
     // The thread stays open, its card where it stood.
+  }
+}
+
+/// Starts a thread in [chat] with your words, [text], with their [images]
+/// and [chips], titled [title], from the chat's message [from] or on the
+/// [quoted] words you selected in it, an act of yours ([starting]; A425):
+/// in the frame you send it, its card stands among the chat's threads with
+/// your words in it on their way ([threadStartsProvider]), open in the
+/// panel as the server's answer opened it, and the server's thread takes
+/// its place as it names it, its words what you sent. One the server
+/// refuses leaves, the panel back on the chat's threads, and its refusal
+/// goes on, as the box that sent it gives your words back; one whose answer
+/// is lost stays on its way, and is reported. Read through
+/// [container], as the box that sent it can go meanwhile, as you open
+/// another chat.
+Future<void> startThreadIn(
+  ProviderContainer container,
+  ChatId chat,
+  String text, {
+  String title = '',
+  ThreadItem? from,
+  QuotedWords? quoted,
+  List<YourImage> images = const [],
+  List<MessageChip> chips = const [],
+}) async {
+  final now = container.read(clockProvider).now();
+  final kind = container
+      .read(chatsProvider)
+      .value
+      ?.where((each) => each.id == chat)
+      .firstOrNull
+      ?.kind;
+  final touch = starting(
+    chat,
+    at: now,
+    text: text,
+    title: title,
+    known: container.read(chatModelsProvider)[chat]?.threads ?? const [],
+    fromItem: from?.id,
+    fromAt: from?.at,
+    words: quoted,
+  );
+  final going = touch.key! as ChatThreadId;
+  final starts = container.read(threadStartsProvider.notifier);
+  final panel = container.read(sidePanelProvider.notifier);
+  starts.put(going, [
+    ?from,
+    YourMessage(
+      id: 'going:thread:${going.value}',
+      at: now,
+      text: kind == null
+          ? text
+          : writtenFor(text, chips, container.read(agentProvider(kind))),
+      sending: Sending(
+        behind: false,
+        images: images,
+        words: text,
+        chips: chips,
+      ),
+    ),
+  ]);
+  // Wherever it stands, the thread the server names takes its place: in
+  // the panel, as it shows the one on its way, and with what it began.
+  var named = false;
+  void name(ChatThreadId thread) {
+    if (named) return;
+    named = true;
+    starts.named(going, thread);
+    final shown = container.read(sidePanelProvider).threadsOf;
+    final focus = container.read(sidePanelProvider).threadShows;
+    if (shown == chat && focus is ThreadFocus && focus.thread == going) {
+      panel.openThread(chat, thread, panel: focus.panel);
+    }
+  }
+
+  panel.openThread(chat, going);
+  try {
+    await container
+        .read(actsProvider.notifier)
+        .act(
+          [touch],
+          () => container
+              .read(backendProvider)
+              .startThread(
+                chat,
+                text,
+                topic: title.trim().isEmpty ? null : title.trim(),
+                fromItem: from?.id,
+                images: images,
+                chips: chips,
+                quoted: quoted,
+              ),
+          // The server's thread stands from its answer until the stream
+          // tells it.
+          landed: (started) {
+            name(started.id);
+            return [
+              Touch<ChatThread>(
+                chatThreadActs,
+                started.id,
+                adds: started,
+                makes: (held) => held,
+                shows: (held) => true,
+              ),
+            ];
+          },
+          found: (thread) => name(thread! as ChatThreadId),
+        );
+  } on Refused {
+    starts.taken(going);
+    final focus = container.read(sidePanelProvider).threadShows;
+    if (focus is ThreadFocus && focus.thread == going) {
+      panel.listThreads(chat);
+    }
+    rethrow;
+  } catch (error, stack) {
+    // Its answer lost, as the connection dropped: it stays on its way,
+    // saying so past its wait (A425's answer 2), your words in it.
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription('while starting a thread'),
+      ),
+    );
   }
 }
 
@@ -2318,21 +2486,16 @@ class ReplyCard extends HookConsumerWidget {
                   ? 'Start the thread…'
                   : 'Your thread on these words…',
               lists: listsForChat(ref, chat),
-              onSend: (text, images, chips) async {
-                final topic = quoted == null ? title.text.trim() : '';
-                final started = await ref
-                    .read(backendProvider)
-                    .startThread(
-                      chat,
-                      text,
-                      topic: topic.isEmpty ? null : topic,
-                      fromItem: from,
-                      images: images,
-                      chips: chips,
-                      quoted: quoted,
-                    );
-                panel.openThread(chat, started.id);
-              },
+              onSend: (text, images, chips) => startThreadIn(
+                ProviderScope.containerOf(context, listen: false),
+                chat,
+                text,
+                title: quoted == null ? title.text.trim() : '',
+                from: item,
+                quoted: quoted,
+                images: images,
+                chips: chips,
+              ),
             ),
           ),
         ),
@@ -2580,7 +2743,6 @@ class NewThreadBox extends HookConsumerWidget {
       });
       return null;
     }, [asked, warm]);
-    final panel = ref.read(sidePanelProvider.notifier);
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 9, 10, 9),
       decoration: BoxDecoration(
@@ -2617,19 +2779,17 @@ class NewThreadBox extends HookConsumerWidget {
             focus: box,
             hint: 'Start a thread…',
             lists: listsForChat(ref, chat),
-            onSend: (text, images, chips) async {
+            onSend: (text, images, chips) {
               final topic = title.text.trim();
-              final started = await ref
-                  .read(backendProvider)
-                  .startThread(
-                    chat,
-                    text,
-                    topic: topic.isEmpty ? null : topic,
-                    images: images,
-                    chips: chips,
-                  );
               title.clear();
-              panel.openThread(chat, started.id);
+              return startThreadIn(
+                ProviderScope.containerOf(context, listen: false),
+                chat,
+                text,
+                title: topic,
+                images: images,
+                chips: chips,
+              );
             },
           ),
         ],

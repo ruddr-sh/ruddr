@@ -998,7 +998,8 @@ void main() {
         view: DecisionsPage.p8View,
         chat: DecisionsPage.designPages.name,
         shown: null,
-        whenGiven: () => (_) {},
+        whenGiven: () =>
+            (_, {required leaves}) => false,
       ),
       backend: backend,
     );

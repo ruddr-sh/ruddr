@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
@@ -6,8 +8,10 @@ import '../shell/page_margin_test.dart' show webWith;
 import '../shell/page_one_margin_test.dart' show marginBackend;
 import '../shell/page_pane_test.dart' show threadOn;
 import '../support/app.dart';
+import '../support/motion.dart' show motionLimit;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/phone.dart' show narrowPhone;
 import '../support/semantics.dart';
 import 'page_notes_test.dart' show inSheet, n1OnPhone, n4OnPhone;
 
@@ -70,6 +74,39 @@ void main() {
             [0, 1],
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open on the phone 360 wide, the decisions page with your two open notes, n4 its agent's reply its last word, the server holding your resolves, "
+    "when n4's thread is open in the sheet and its Resolve tapped, "
+    "then in the frame you tap it the sheet's list holds n4 under its Resolved (A425).",
+    (tester) async {
+      final backend = marginBackend()..notedAfter = Completer<void>().future;
+      await startPhoneWithPage(
+        tester,
+        backend,
+        webWith(n4: n4OnPhone, n1: n1OnPhone),
+        size: narrowPhone,
+      );
+      await showChat(tester, PagesPage.chat.id);
+      await tester.tap(find.text('Open page'));
+      await letPageSettle(tester);
+      await backToTheList(tester);
+      await tester.tap(n4Row);
+      await letPageSettle(tester);
+
+      await tester.tap(inSheet(find.bySemanticsLabel('Resolve')));
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        [
+          threadOn(PagesPage.n4.text!),
+          inSheet(find.textContaining('Resolved')),
+        ].map((each) => each.evaluate().length),
+        [0, 1],
       );
     },
   );
