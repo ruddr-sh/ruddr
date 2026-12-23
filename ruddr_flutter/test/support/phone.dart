@@ -168,8 +168,8 @@ Future<void> pumpFrame(
   await tester.pump();
 }
 
-/// The page's ground and the window's type, as a frame lays its content on
-/// them.
+/// The page's ground, as a frame lays its content on it, in the window's type
+/// the app's root gives it.
 class Ground extends StatelessWidget {
   const Ground({super.key, required this.child});
 
@@ -177,13 +177,7 @@ class Ground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: Palette.of(context).page,
-      child: DefaultTextStyle(
-        style: Theme.of(context).textTheme.bodyMedium!,
-        child: child,
-      ),
-    );
+    return ColoredBox(color: Palette.of(context).page, child: child);
   }
 }
 

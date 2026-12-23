@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'shell/agent_card.dart';
@@ -59,29 +59,26 @@ class Shell extends ConsumerWidget {
     final gestureBar = MediaQuery.viewPaddingOf(context).bottom;
     final taken = gestureBar - MediaQuery.paddingOf(context).bottom;
     return BetweenBars(
-      child: DefaultTextStyle(
-        style: Theme.of(context).textTheme.bodyMedium!,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              // What you type into rides on the keyboard once it reaches it,
-              // and the thread, which rests on its foot, keeps its newest
-              // line in view over it.
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: math.max(0, keyboard - gestureBar - StatusBar.height),
-                ),
-                child: const WindowBody(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            // What you type into rides on the keyboard once it reaches it,
+            // and the thread, which rests on its foot, keeps its newest
+            // line in view over it.
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: math.max(0, keyboard - gestureBar - StatusBar.height),
               ),
+              child: const WindowBody(),
             ),
-            // The status bar stays where it is, over the gesture bar, as the
-            // keyboard rises over it: a layer of its own, which what moves
-            // above it, as the rail's glide, paints none of (A210).
-            const RepaintBoundary(child: StatusBar()),
-            SizedBox(height: math.max(0, taken)),
-          ],
-        ),
+          ),
+          // The status bar stays where it is, over the gesture bar, as the
+          // keyboard rises over it: a layer of its own, which what moves
+          // above it, as the rail's glide, paints none of (A210).
+          const RepaintBoundary(child: StatusBar()),
+          SizedBox(height: math.max(0, taken)),
+        ],
       ),
     );
   }
