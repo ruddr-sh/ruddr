@@ -24,6 +24,7 @@ import '../../agents/support/timer_gate.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/scratch_files.dart' show takeAway;
 
 const gib = 1024 * 1024 * 1024;
 const mib = 1024 * 1024;
@@ -126,7 +127,7 @@ final class MachineWorld {
     void Function(MachineService machine)? beforeStart,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
-    addTearDown(() => folder.delete(recursive: true));
+    addTearDown(() => takeAway(folder));
     final core = await FakeHcCore.start();
     addTearDown(core.stop);
     final terminals = FakeTerminals(core, now: now);

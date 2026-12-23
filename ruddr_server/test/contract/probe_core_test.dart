@@ -10,6 +10,7 @@ import '../../tool/live/probe_core.dart';
 import '../../tool/live/session.dart';
 import '../../tool/live/shape.dart';
 import '../support/executables.dart' show writeExecutable;
+import '../support/scratch_files.dart' show takeAway;
 import 'support/kit.dart';
 import 'support/trust_claude.dart';
 
@@ -212,7 +213,7 @@ void main() {
         )!;
       });
 
-      tearDownAll(() => scratch.delete(recursive: true));
+      tearDownAll(() => takeAway(scratch));
 
       group(
         'when a scratch core launches it as a chat and the probe settles it,',

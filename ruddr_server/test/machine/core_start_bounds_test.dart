@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../support/executables.dart' show writeExecutable;
+import '../support/scratch_files.dart' show takeAway;
 import 'support/core_starts.dart';
 import 'support/scratch_session.dart';
 
@@ -132,7 +133,7 @@ void main() {
 
       setUpAll(() async {
         final folder = await Directory.systemTemp.createTemp('s232.');
-        addTearDown(() => folder.delete(recursive: true));
+        addTearDown(() => takeAway(folder));
         final gate = '${folder.path}/gate';
         final made = await Process.run('mkfifo', [gate]);
         if (made.exitCode != 0) throw StateError('${made.stderr}');
@@ -229,7 +230,7 @@ void main() {
 
       setUpAll(() async {
         final folder = await Directory.systemTemp.createTemp('s232.');
-        addTearDown(() => folder.delete(recursive: true));
+        addTearDown(() => takeAway(folder));
         final root = folder.path;
         final gate = '$root/gate';
         final made = await Process.run('mkfifo', [gate]);

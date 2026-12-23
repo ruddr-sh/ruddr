@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:test/test.dart';
 
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/scratch_files.dart' show takeAway;
 
 /// A request the fake GitHub got: its method, its path with its query, its
 /// headers, their names in lower case, and its body as it came.
@@ -777,7 +778,7 @@ final class FakeGh {
 
   static Future<FakeGh> make({required String? token}) async {
     final folder = await Directory.systemTemp.createTemp('fake-gh.');
-    addTearDown(() => folder.delete(recursive: true));
+    addTearDown(() => takeAway(folder));
     final gh = FakeGh._(folder.path);
     writeExecutable(gh.path, _script);
     await gh.setToken(token);

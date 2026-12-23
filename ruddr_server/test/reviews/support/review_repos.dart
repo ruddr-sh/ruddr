@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart' show scratchGit;
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/scratch_files.dart' show takeAway;
 
 /// Runs git with [args] in [repository], as the tests' committer, its
 /// dates [at] when given, as `2026-11-15T09:00:00Z`, and returns what it
@@ -105,7 +106,7 @@ final class HeldGit {
     final held = HeldGit._(folder.path);
     addTearDown(() async {
       await held.release();
-      await folder.delete(recursive: true);
+      await takeAway(folder);
     });
     writeExecutable(
       '${folder.path}/git',

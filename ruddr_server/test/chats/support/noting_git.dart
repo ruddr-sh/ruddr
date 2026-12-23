@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../support/executables.dart';
+import '../../support/scratch_files.dart' show takeAway;
 
 /// A git that notes each call's arguments in its [calls] file, one call a
 /// line, then runs git with them (S352): a read of the commits linked to
@@ -36,7 +37,7 @@ final class NotingGit {
   /// Makes one, its folder of its own.
   static Future<NotingGit> make() async {
     final folder = await Directory.systemTemp.createTemp('git.');
-    addTearDown(() => folder.delete(recursive: true));
+    addTearDown(() => takeAway(folder));
     final git = NotingGit._(folder);
     final held = '${folder.path}/held';
     final opened = '${folder.path}/open';

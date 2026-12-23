@@ -11,6 +11,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart';
 import '../reviews/support/work_records.dart';
+import '../support/scratch_files.dart' show takeAway;
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
 
@@ -198,7 +199,7 @@ void main() {
 
         setUpAll(() async {
           scratch = await Directory.systemTemp.createTemp('sled.');
-          addTearDown(() => scratch.delete(recursive: true));
+          addTearDown(() => takeAway(scratch));
           world = await FilesWorld.start(
             sessionBuilder,
             languages: Languages([sledLanguage('${scratch.path}/server.log')]),
@@ -428,7 +429,7 @@ void main() {
 
         setUpAll(() async {
           scratch = await Directory.systemTemp.createTemp('sled.');
-          addTearDown(() => scratch.delete(recursive: true));
+          addTearDown(() => takeAway(scratch));
           log = '${scratch.path}/server.log';
           world = await FilesWorld.start(
             sessionBuilder,
@@ -487,7 +488,7 @@ void main() {
 
         setUpAll(() async {
           scratch = await Directory.systemTemp.createTemp('sled.');
-          addTearDown(() => scratch.delete(recursive: true));
+          addTearDown(() => takeAway(scratch));
           log = '${scratch.path}/server.log';
           gate = '${scratch.path}/gate';
           world = await FilesWorld.start(

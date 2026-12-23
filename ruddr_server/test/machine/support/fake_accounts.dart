@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/scratch_files.dart' show takeAway;
 
 /// The accounts' stand-in, which stays for the failures no live run can
 /// produce, and only for them (S179; test/contract/kits/README.md, What
@@ -26,7 +27,7 @@ final class FakeAccounts {
 
   static Future<FakeAccounts> start() async {
     final folder = await Directory.systemTemp.createTemp('accounts.');
-    addTearDown(() => folder.delete(recursive: true));
+    addTearDown(() => takeAway(folder));
     return FakeAccounts._(folder.path);
   }
 
