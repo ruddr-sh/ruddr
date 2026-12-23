@@ -248,9 +248,9 @@ final class AgentService {
   /// own when it has one; without it, yours alone.
   final Future<String?> Function(int projectId)? projectFolder;
 
-  /// Trusts a folder Ruddr made for its agents, a chat's in no project
-  /// (S353; AgentKeeps.trust), for each agent in its own files, so none
-  /// asks its own trust question there; none, and each asks it.
+  /// Trusts a folder a chat's agent is about to run in (S353, S604;
+  /// AgentKeeps.trust), for each agent in its own files, so none asks its
+  /// own trust question there; none, and each asks it.
   final Future<void> Function(String folder)? trust;
 
   /// Your messages' images, each chat's in its folder (S72); a message
@@ -5068,8 +5068,6 @@ final class AgentService {
     } finally {
       if (session != null) _bringing.remove(session);
     }
-    // Its own folder trusted for each agent before its agent runs there.
-    if (noProject) await _trustMade(chat.cwd);
     // What its process ran with, which the wait reads while it runs
     // (S48): a session running outside always waits.
     LaunchChoices? commandLine;
@@ -5135,9 +5133,10 @@ final class AgentService {
     return folder;
   }
 
-  /// Trusts [folder], one made for a chat's agents ([trust]); one it
-  /// couldn't is logged, and its agent asks its own question there.
-  Future<void> _trustMade(String folder) async {
+  /// Trusts [folder] before each launch there ([trust]; S604): you asked
+  /// for it, so no agent asks you again. One it couldn't is logged, and its
+  /// agent asks its own question there.
+  Future<void> _trust(String folder) async {
     try {
       await trust?.call(folder);
     } on Object catch (error) {
@@ -5321,6 +5320,7 @@ final class AgentService {
       await _keepSessionChoices(chatId, fresh.found.path, commandLine);
     }
     final kept = _chats[chatId]!;
+    await _trust(cwd);
     final String? rulesFolder;
     final ({int subscription, String file})? credential;
     try {
@@ -6053,6 +6053,7 @@ final class AgentService {
     // A member's, as a child of its coordinator's terminal (S54).
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
+    await _trust(chat.cwd);
     // Its rules first, as a first launch writes them: one that can't be
     // written runs nothing, as a token's file that can't (S385).
     final rulesFolder = await _writeRules(
@@ -10508,6 +10509,7 @@ final class AgentService {
     // Your pick that waits is what it comes back on (S85; picker.md, When a
     // pick applies), and what its session runs from then.
     final pick = launch.pick;
+    await _trust(chat.cwd);
     // Its rules as its role's file holds it now, for an agent that reads
     // them in its folder (S337), written first, so one that fails leaves no
     // token's file behind; then the subscription it ran on (S203): a

@@ -151,6 +151,29 @@ final class FakeTerminals {
     });
   }
 
+  /// Pushes a status event for [terminal] whose program reported a record
+  /// of its own by [id], [state] with its [kind], and no status, as Codex
+  /// 0.179 does at each question it starts with, `startup/trust` its folder's
+  /// (S604's probe, hc 0.1.18).
+  void record(
+    String terminal,
+    String id,
+    String state, {
+    required String kind,
+  }) {
+    final records = {
+      id: {'state': state, 'kind': kind},
+    };
+    this.records[terminal]!
+      ..['records'] = records
+      ..['reported'] = true;
+    push(terminal, 'status', {
+      'status': null,
+      'records': records,
+      'reported': true,
+    });
+  }
+
   /// Sets [labels] on [terminal] as `hc label` does, an empty value removing
   /// one, and pushes the `labels` event.
   void label(String terminal, Map<String, String> labels) {

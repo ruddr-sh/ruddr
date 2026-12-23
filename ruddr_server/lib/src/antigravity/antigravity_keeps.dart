@@ -40,7 +40,7 @@ final class AntigravityKeeps extends FolderKeeps {
   Future<void> carry(String from, String to, Undos undos) async {}
 
   @override
-  Future<void> trust(String folder) async {}
+  Future<void> trust(String folder, {required String savedAt}) async {}
 
   /// Its conversations now, each with the folder its summary names.
   @override

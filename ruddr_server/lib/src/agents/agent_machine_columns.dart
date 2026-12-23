@@ -355,7 +355,7 @@ abstract final class _Columns {
       freshing:
           record.choices.fresh || (move?.kind == MoveKind.fresh && !joining),
       archivedAt: record.archivedAt,
-      interruption: record.interruption,
+      interruption: record.shownInterruption,
       pick: record.choices.pick ?? move?.pick,
       // A move's role waits till its launch is in: its agent runs in it
       // from there, as its row's role says (S133, as before).

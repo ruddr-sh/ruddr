@@ -249,7 +249,10 @@ abstract final class _Rules {
         _ => null,
       };
       switch (launch.phase) {
+        // A move's whose agent said nothing in 20 s still joins once it
+        // does, as when you answer what it stopped at (S604).
         case LaunchPhase.launched:
+        case LaunchPhase.expired when move != null:
           final t = s.record.terminalAt(launch.terminal);
           if (t == null) continue;
           if (t.live && t.firstStatus) {
@@ -300,14 +303,7 @@ abstract final class _Rules {
       );
     }
     // A Resume that succeeds supersedes its pause.
-    if (s.record.pauses.any((it) => it.phase == PausePhase.done)) {
-      s.record = s.record.copyWith(
-        pauses: [
-          for (final it in s.record.pauses)
-            if (it.phase != PausePhase.done) it,
-        ],
-      );
-    }
+    s.dropPauses();
     // What a pause or a relaunch met is on the new terminal now: it goes
     // in first (compaction-path/p4 A). A fresh session has nothing to
     // compact: it answers them.
@@ -398,25 +394,13 @@ abstract final class _Rules {
   static void moveFailed(_Step s, MoveRec move, {required bool refused}) {
     s.moveRec(move.copyWith(phase: MovePhase.failed));
     s.moveFailed = true;
-    // What its launch took waits for the next, unless newer came meanwhile.
-    final choices = s.record.choices;
-    s.record = s.record.copyWith(
-      choices: choices.copyWith(
-        pick: choices.pick ?? move.pick,
-        role: choices.role ?? move.role,
-      ),
-    );
+    s.giveBack(move);
     if (move.kind == MoveKind.tryAgain) return;
     s.closeInterruption();
     if (move.from is Ended ||
         !s.record.hasSession ||
         (!refused && s.record.cause.who == Asker.you)) {
-      s.record = s.record.copyWith(
-        pauses: [
-          for (final it in s.record.pauses)
-            if (it.phase != PausePhase.done) it,
-        ],
-      );
+      s.dropPauses();
       return;
     }
     final cause = switch (move.from) {

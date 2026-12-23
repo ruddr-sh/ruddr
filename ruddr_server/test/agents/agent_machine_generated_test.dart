@@ -707,8 +707,7 @@ abstract final class _Rules {
       final due = switch (it.phase) {
         LaunchPhase.lost when it.first && it.waits => NoTerminal(it.attempt),
         LaunchPhase.launched
-            when it.first &&
-                it.waits &&
+            when it.waits &&
                 terminal != null &&
                 terminal.live &&
                 !terminal.firstStatus =>
@@ -911,8 +910,14 @@ abstract final class _Rules {
       if (wire.archivedAt != after.archivedAt) 'archivedAt',
       if (wire.hadTerminal != after.hadTerminal) 'hadTerminal',
       if (after.live != null && !after.hadTerminal) 'a terminal never had',
+      // A launch stopped with no status is told alone, its interruption
+      // kept in the record for the next try (S604).
       if (jsonEncode(wire.interruption?.toJson()) !=
-          jsonEncode(after.interruption?.toJson()))
+          jsonEncode(
+            stand == const Stopped(StopWhy.noStatus)
+                ? null
+                : after.interruption?.toJson(),
+          ))
         'interruption',
       // What waits, else its open move's, until its agent runs on it
       // (S237), as its row names it.
@@ -987,8 +992,23 @@ abstract final class _Rules {
     if (stop == AgentStop.error && stand != const Stopped(StopWhy.error)) {
       return 'an error while ${after.phase.name}';
     }
+    if (_silent(after) && stand is Moving) {
+      return 'on its way, its agent silent for 20 s';
+    }
+    if (stand == const Stopped(StopWhy.noStatus) &&
+        stop != AgentStop.noStatus) {
+      return 'stopped with no status, told as $stop';
+    }
     return null;
   }
+
+  /// Whether its open move's agent said nothing in 20 s, its terminal live
+  /// still (S604).
+  static bool _silent(AgentRecord after) => switch (after.openMove) {
+    final move? when after.liveTerminal != null =>
+      after.launchOf(move.attempt)?.phase == LaunchPhase.expired,
+    _ => false,
+  };
 
   /// Its event for you never goes back, nor goes, across every move and
   /// restart; and it's at work only in its turn's stands, never blocked
@@ -1291,7 +1311,10 @@ abstract final class _Rules {
         // Your message, or your note, pauses an ended one at its end, its
         // resume asked once that's stored (S111, S168: as before; S462).
         !((move is YourMessage || move is YourNote) && before.stand is Ended) &&
-        before.stand is! Moving) {
+        before.stand is! Moving &&
+        // A move's agent that ends before it said a word leaves it paused on
+        // its session, silent for 20 s or not (S604).
+        !_silent(before)) {
       return 'paused by ${move.name} from ${before.phase.name}';
     }
     final started =

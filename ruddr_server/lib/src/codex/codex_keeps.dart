@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:toml/toml.dart';
@@ -106,42 +107,119 @@ final class CodexKeeps extends FolderKeeps {
     );
   });
 
-  /// [folder]'s `[projects."…"]` table in its `config.toml`, `trust_level
-  /// = "trusted"`, as its trust question's Yes saves it: added as text at
-  /// the file's end, the rest byte for byte, as [carry] adds one, one of
-  /// the server's writes of it at a time ([FolderKeeps.writing]). The
-  /// file, and its home, are made when they aren't there yet, as before
-  /// Codex's first run; a table of [folder] there already is left as it
-  /// is.
+  /// [savedAt]'s `[projects."…"]` table in its `config.toml`, `trust_level
+  /// = "trusted"`, as its trust question's Yes saves it, one of the
+  /// server's writes of it at a time ([FolderKeeps.writing]), the rest byte
+  /// for byte ([_trusting]). The file, and its home, are made when they
+  /// aren't there yet, as before Codex's first run. A `trust_level` of
+  /// [folder], which Codex reads first, or of [savedAt] is left as it is,
+  /// an `untrusted` one refused still; a table with none says nothing, and
+  /// Codex asks (S604's probe).
   ///
-  /// Throws [AgentException] `failed` for a file that isn't TOML.
+  /// Throws [AgentException] `failed` for a file that isn't TOML, or with no
+  /// place for the trust in it.
   @override
-  Future<void> trust(String folder) async {
+  Future<void> trust(String folder, {required String savedAt}) async {
     final home = this.home;
     if (home == null) return;
     final config = '$home/config.toml';
-    await FolderKeeps.writing(config, () => _trust(File(config), folder));
+    await FolderKeeps.writing(
+      config,
+      () => _trust(File(config), folder, savedAt),
+    );
   }
 
-  Future<void> _trust(File file, String folder) async {
+  Future<void> _trust(File file, String folder, String savedAt) async {
     final config = file.path;
     if (!await file.exists()) {
       await FolderKeeps.make(file, '');
-      log('made Codex\'s config at $config, to trust $folder in');
+      log('made Codex\'s config at $config, to trust $savedAt in');
     }
     final text = await file.readAsString();
-    final kept = _tablesIn(config, text)[folder];
-    if (kept != null) {
-      if (kept is! Map<String, Object?> || kept['trust_level'] != 'trusted') {
-        log('Codex\'s table of $folder is there, not trusting it');
+    final tables = _tablesIn(config, text);
+    for (final path in {folder, savedAt}) {
+      if (tables[path] case {'trust_level': final level?}) {
+        if (level != 'trusted') {
+          log('Codex\'s table of $path says $level: left as it is');
+        }
+        return;
       }
-      return;
     }
-    final table = _projectTable(folder, const {'trust_level': 'trusted'});
-    final block = '${text.isEmpty || text.endsWith('\n') ? '' : '\n'}\n$table';
-    await file.writeAsString(block, mode: FileMode.append, flush: true);
-    log('trusted $folder in Codex\'s config');
+    final trusting = _trusting(config, text, savedAt);
+    if (trusting.startsWith(text)) {
+      await file.writeAsString(
+        trusting.substring(text.length),
+        mode: FileMode.append,
+        flush: true,
+      );
+    } else {
+      await replaceFile(file, trusting);
+    }
+    log('trusted $savedAt in Codex\'s config');
   }
+
+  /// [text], [config]'s, trusting [path], all else as it's written: at the
+  /// first place where TOML then reads that trust, and the rest as before.
+  /// That's a table of its own at the end, as [carry] adds one; for one
+  /// there with no `trust_level`, under its head; for `projects` written on
+  /// one line, which takes no table after it, inside its braces.
+  ///
+  /// Throws [AgentException] `failed` when none is.
+  static String _trusting(String config, String text, String path) {
+    const trusted = 'trust_level = "trusted"';
+    final before = _tablesIn(config, text);
+    final kept = switch (before[path]) {
+      final Map<String, Object?> kept => kept,
+      _ => null,
+    };
+    final meant = _read({
+      ...TomlDocument.parse(text).toMap(),
+      'projects': {
+        ...before,
+        path: {...?kept, 'trust_level': 'trusted'},
+      },
+    });
+
+    Iterable<String> places() sync* {
+      final gap = text.isEmpty || text.endsWith('\n') ? '' : '\n';
+      yield '$text$gap\n${_projectTable(path, const {'trust_level': 'trusted'})}';
+      final inline = kept == null
+          ? '${tomlString(path)} = { $trusted }'
+          : trusted;
+      var start = 0;
+      for (final line in text.split('\n')) {
+        final end = start + line.length;
+        final head = line.trimLeft();
+        if (head.startsWith('[') && line.contains(path)) {
+          yield text.replaceRange(end, end, '\n$trusted');
+        } else if (line.contains('projects') || line.contains(path)) {
+          for (final brace in '}'.allMatches(line).toList().reversed) {
+            final inside = line.substring(0, brace.start).trimRight();
+            final at = start + inside.length;
+            yield text.replaceRange(at, at, inline);
+            yield text.replaceRange(at, at, ', $inline');
+          }
+        }
+        start = end + 1;
+      }
+    }
+
+    for (final place in places()) {
+      try {
+        if (_read(TomlDocument.parse(place).toMap()) == meant) return place;
+      } on TomlException {
+        continue;
+      }
+    }
+    throw AgentException(
+      kind: AgentErrorKind.failed,
+      message: '$config has no place for the trust of $path',
+    );
+  }
+
+  /// [toml], a config as TOML reads it, to compare with another.
+  static String _read(Map<String, Object?> toml) =>
+      jsonEncode(toml, toEncodable: (value) => '$value');
 
   /// The `[projects."…"]` tables of [text], [config]'s, by their folders,
   /// as TOML reads them (the toml package, as the server reads Codex's

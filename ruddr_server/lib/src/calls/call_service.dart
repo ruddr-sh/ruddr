@@ -4,6 +4,7 @@ import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart';
+import '../agents/agent_views.dart' show noStatusWords;
 import '../chats/chat_list.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
@@ -548,7 +549,7 @@ final class CallService {
     final words = switch (row.stopped) {
       AgentStop.error => 'an error',
       AgentStop.exited => 'its program exited',
-      AgentStop.noStatus => 'no status after its launch',
+      AgentStop.noStatus => noStatusWords,
       _ => switch (row.status?.blockKind) {
         final kind? => 'blocked on a $kind',
         null => 'blocked',

@@ -46,6 +46,10 @@ AgentView agentViewOf(
   stopped: stopOf(terminal, now: now, attentionAfter: attentionAfter),
 );
 
+/// A stop with no status, as a coordinator's line and `ruddr agent ls` say
+/// it.
+const noStatusWords = 'no status after its launch';
+
 /// Why [terminal]'s agent stopped at [now], or null while it runs, as the
 /// fleet's view has it: hc's word. A chat's row says its machine's
 /// (S213; AgentMachine.stopOf).

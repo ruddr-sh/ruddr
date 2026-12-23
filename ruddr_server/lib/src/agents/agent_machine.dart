@@ -466,7 +466,7 @@ abstract final class AgentMachine {
       },
       comingIn: stand is Starting ? stand.comingIn : null,
       archivedAt: record.archivedAt,
-      interruption: record.interruption,
+      interruption: record.shownInterruption,
       // What its row names until its agent runs on it: the one that waits,
       // else its open move's (S237).
       pick: rowOf(record).pick,
@@ -518,6 +518,12 @@ abstract final class AgentMachine {
         live != null &&
         (live.blockLooked || programOf(record.kind)?.limitQuestion == null);
     return switch (record.stand) {
+      // Its launch's, whatever it went on from (S604).
+      Stopped(why: StopWhy.noStatus) => (
+        kind: AgentStop.noStatus,
+        terminal: live?.address,
+        at: null,
+      ),
       _ when limit && live != null => null,
       Stopped(why: StopWhy.error) => switch (live) {
         TerminalRec(:final address, errorAt: final at?) => (
@@ -527,11 +533,6 @@ abstract final class AgentMachine {
         ),
         _ => null,
       },
-      Stopped(why: StopWhy.noStatus) => (
-        kind: AgentStop.noStatus,
-        terminal: live?.address,
-        at: null,
-      ),
       // A launch whose answer hc lost, ended with no terminal ever (§8.3).
       _
           when live == null &&
@@ -597,8 +598,10 @@ final class _Step {
   }
 
   /// A new operation (a move, a pause, a compaction) counts the attempt
-  /// up: an older launch still waiting is over, its wait gone.
+  /// up: an older launch still waiting is over, its wait gone, and so is a
+  /// move whose agent reported nothing ([AgentRecord.silentMove]).
   int pass() {
+    leaveSilent();
     final attempt = record.attempt + 1;
     record = record.copyWith(
       attempt: attempt,
@@ -609,6 +612,37 @@ final class _Step {
     );
     return attempt;
   }
+
+  /// Its move whose agent reported nothing, if one is open, is over
+  /// ([AgentRecord.silentMove]; S604): its launch was in, so the pause it
+  /// came from is over too, and what it took waits for the next one.
+  void leaveSilent() {
+    final move = record.silentMove;
+    if (move == null) return;
+    moveRec(move.copyWith(phase: MovePhase.over));
+    giveBack(move);
+    dropPauses();
+  }
+
+  /// What [move]'s launch took waits for the next, unless newer came
+  /// meanwhile.
+  void giveBack(MoveRec move) {
+    final choices = record.choices;
+    record = record.copyWith(
+      choices: choices.copyWith(
+        pick: choices.pick ?? move.pick,
+        role: choices.role ?? move.role,
+      ),
+    );
+  }
+
+  /// Its pauses done are behind it: it stands paused by none.
+  void dropPauses() => record = record.copyWith(
+    pauses: [
+      for (final it in record.pauses)
+        if (it.phase != PausePhase.done) it,
+    ],
+  );
 
   // Each kind's record, opened or changed by its id.
 

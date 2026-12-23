@@ -423,7 +423,9 @@ abstract final class _Commands {
   }
 
   /// A pause opens, and waits for its turn's end. The pause takes its
-  /// interruption, as a rule, and any that opens under it.
+  /// interruption, as a rule, and any that opens under it. One of a start
+  /// that reported nothing has no turn to wait for (S604): its terminal
+  /// ends at once, and with no session to come back on, it is Ended.
   static void _pausing(
     _Step s,
     PauseCause why, {
@@ -432,7 +434,9 @@ abstract final class _Commands {
   }) {
     final live = s.record.liveTerminal!;
     final terminal = live.address;
+    final silent = s.record.silentMove != null;
     final attempt = s.pass();
+    final session = s.record.hasSession;
     final left = sessionLeft ?? s.world.waits.noSession;
     s.pause(
       PauseRec(
@@ -440,14 +444,19 @@ abstract final class _Commands {
         attempt: attempt,
         cause: why,
         goal: why == PauseCause.archive ? PauseGoal.archived : PauseGoal.paused,
+        phase: silent && !session ? PausePhase.ended : PausePhase.open,
         hurriedAt: now ? live.reports : null,
         // Until its agent names its session, a resume's too, as before.
-        deadline: s.record.liveTerminal!.named
+        deadline: s.record.liveTerminal!.named || silent
             ? null
             : s.arm(left.isNegative ? Duration.zero : left, NoSession(attempt)),
       ),
     );
-    if (now) s.effect(Interrupt(terminal));
+    if (silent) {
+      if (session) mark(s, s.record.openPause!);
+    } else if (now) {
+      s.effect(Interrupt(terminal));
+    }
   }
 
   /// Pause now on a pause under way.
@@ -538,7 +547,10 @@ abstract final class _Commands {
       case Interrupted() || Stopped(why: StopWhy.gaveUp):
         return _try(s);
       case Stopped():
-        return _resumeStopped(s);
+        return switch (record.silentMove) {
+          final move? => _startAgain(s, move),
+          null => _resumeStopped(s),
+        };
       case final Moving moving:
         if (moving.lost && moving.step == MoveStep.launching) {
           // A second resume shares the first, as its replay.
@@ -596,6 +608,23 @@ abstract final class _Commands {
     } else {
       resumeFrom(s, s.stand);
     }
+    return null;
+  }
+
+  /// Resume of [move], whose agent reported nothing (S604): the same move
+  /// again, with what it took, its terminal ended first.
+  static Refused? _startAgain(_Step s, MoveRec move) {
+    if (s.world.projectHeld) return const Refused(AgentMachine.heldByRename);
+    final terminal = s.record.liveTerminal!.address;
+    s.pass();
+    _open(
+      s,
+      move.kind,
+      from: move.from,
+      step: MoveStep.stopping,
+      stops: terminal,
+    );
+    s.effect(EndTerminal(terminal));
     return null;
   }
 
@@ -780,6 +809,10 @@ abstract final class _Commands {
         // model you pick, whose resume brings it, after its note, as a
         // held message goes in once its chat is ready.
         hold(s);
+      case Stopped() when record.silentMove != null:
+        // Never into the question its start may stand at (S604): it goes in
+        // once its agent is ready, as while it was on its way.
+        hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held > 0:
         // Behind what's held for it, in its line (§22).
@@ -929,6 +962,9 @@ abstract final class _Commands {
       // include (S506): it waits, as yours does, for the try your pick
       // brings, and goes in once its chat is ready.
       case Interrupted() || Stopped() when record.onModelNotInPlan:
+        hold(s);
+      // Nor into the question its start may stand at (S604), as yours.
+      case Stopped() when record.silentMove != null:
         hold(s);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held == 0:
@@ -1159,6 +1195,7 @@ abstract final class _Commands {
     }
     final live = s.record.liveTerminal;
     if (live == null) return const Refused('no agent running to stop');
+    s.leaveSilent();
     // Its end is Stop's, never its own (S213).
     s.terminal(live.copyWith(endAsked: true));
     s.effect(EndTerminal(live.address));

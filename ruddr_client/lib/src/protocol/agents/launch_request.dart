@@ -82,8 +82,9 @@ abstract class LaunchRequest
 
   _i36msw6e.AgentKind kind;
 
-  /// A folder the agent already trusts (SPEC §8.3): absolute, or under the
-  /// server's home with a leading ~. No project's own,
+  /// The folder it runs in, trusted for it before it runs (SPEC §8.3;
+  /// S604): absolute, or under the server's home with a leading ~. No
+  /// project's own,
   /// `~/.ruddr/agents/no_project`, starts it in no project (S353;
   /// agents.md, Chats with no project), in a folder of its own the server
   /// makes and trusts there, `~/.ruddr/agents/no_project/<its number>`.

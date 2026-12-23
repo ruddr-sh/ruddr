@@ -148,6 +148,31 @@ abstract final class _Recovery {
     );
   }
 
+  /// The wait for a first status of a launch a server before S604 stored
+  /// with none, as it armed a first launch's alone: 20 s from its terminal's
+  /// start, [createdAt], so one that stood at a question as the server was
+  /// updated is told at once.
+  static void _armSilent(_Step s, String address, DateTime createdAt) {
+    if (s.record.terminalAt(address)?.firstStatus ?? true) return;
+    for (final it in s.record.launches.toList()) {
+      if (it.terminal != address ||
+          it.phase != LaunchPhase.launched ||
+          !it.waits ||
+          it.deadline != null) {
+        continue;
+      }
+      final due = createdAt.add(s.world.waits.noStatus).difference(s.now);
+      s.launch(
+        it.copyWith(
+          deadline: s.arm(
+            due.isNegative ? Duration.zero : due,
+            NoStatus(it.attempt),
+          ),
+        ),
+      );
+    }
+  }
+
   static void _found(
     _Step s,
     TerminalRec live,
@@ -155,6 +180,7 @@ abstract final class _Recovery {
     required bool restart,
   }) {
     _word(s, live, found, heard: !restart);
+    if (restart) _armSilent(s, live.address, found.createdAt);
     // Its stored tasks are what a server before last read: no launch at its
     // rest goes by them until this server reads its transcript (S239).
     if (restart) {

@@ -1417,7 +1417,8 @@ abstract final class _Handle {
   // A launch's.
 
   /// hc's answer: its terminal [address] opens, on the session it had as
-  /// its move sent it; the first launch waits for its agent's first report.
+  /// its move sent it, and waits for its agent's first report: a first
+  /// launch, a resume and a fresh start alike (S604).
   static LaunchRec launched(
     LaunchRec launch,
     String address,
@@ -1441,9 +1442,7 @@ abstract final class _Handle {
       phase: LaunchPhase.launched,
       terminal: address,
       comingIn: null,
-      deadline: launch.first
-          ? opens.arm(opens.waits.noStatus, NoStatus(launch.attempt))
-          : null,
+      deadline: opens.arm(opens.waits.noStatus, NoStatus(launch.attempt)),
     );
   }
 

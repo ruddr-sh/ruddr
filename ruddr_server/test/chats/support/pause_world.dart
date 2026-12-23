@@ -120,7 +120,8 @@ final class PauseWorld {
   /// chat in no project has its folder (S353), the user's unless given.
   /// hc's gateway subscribes again, a snapshot squaring every record, each
   /// time nothing comes for [heartbeatTimeout], hc's own wait unless given
-  /// (S474).
+  /// (S474). An agent with no status [attentionAfter] its launch has
+  /// stopped.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -158,6 +159,7 @@ final class PauseWorld {
     String? rulesFolders,
     String? home,
     Duration? heartbeatTimeout,
+    Duration attentionAfter = const Duration(seconds: 20),
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -183,6 +185,7 @@ final class PauseWorld {
       hooksDirectory: hooksDirectory,
       withSession: agentSessions ?? withSession,
       settleAfter: settleAfter,
+      attentionAfter: attentionAfter,
       compactionLimit: picking?.compactionLimit ?? AgentMachine.notSeenWithin,
       roles: roles,
       outside: outside,
