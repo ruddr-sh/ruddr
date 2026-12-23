@@ -1090,14 +1090,16 @@ class _NameButtonState extends State<_NameButton> {
 /// 13, 5; `.wn.tip`): Reopen brings and how many, then each change, by
 /// kind, with no timeline; or a release's version, its lines, and how many
 /// smaller changes come with them, in words, with nothing to open. One
-/// taller than the window has room for scrolls.
+/// taller than the window has room for scrolls. With no [changes] to list,
+/// it names its [version] alone, as wide as its words.
 class ReopenBrings extends StatelessWidget {
-  const ReopenBrings({super.key, required this.changes});
+  const ReopenBrings({super.key, required this.changes, this.version});
 
-  /// Its width, its line around it.
+  /// Its width with changes to list, its line around it.
   static const width = 480.0 + 2;
 
   final List<Change> changes;
+  final String? version;
 
   @override
   Widget build(BuildContext context) {
@@ -1107,10 +1109,16 @@ class ReopenBrings extends StatelessWidget {
       height: Fonts.height,
       color: palette.ink3,
     );
-    final first = changes.first;
+    final alone = changes.isEmpty;
+    final first = changes.firstOrNull;
+    final release = switch (first) {
+      null => version,
+      Change(release: null) => null,
+      Change(:final version) => version,
+    };
     final rest = changes.where((c) => c.release == ReleasePart.rest).length;
     return Container(
-      width: width,
+      width: alone ? null : width,
       padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
       decoration: BoxDecoration(
         color: palette.surface,
@@ -1120,11 +1128,14 @@ class ReopenBrings extends StatelessWidget {
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: alone
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            padding: EdgeInsets.fromLTRB(12, 0, 12, alone ? 2 : 6),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
@@ -1137,9 +1148,9 @@ class ReopenBrings extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  first.release == null
+                  release == null
                       ? changesCount(changes.length)
-                      : 'Ruddr ${first.version}',
+                      : 'Ruddr $release',
                   style: head,
                 ),
               ],
@@ -1147,36 +1158,37 @@ class ReopenBrings extends StatelessWidget {
           ),
           // As tall as what it holds, up to the window's room, past which it
           // scrolls.
-          Flexible(
-            child: GlideScrollView(
-              bars: BarsAt.both,
-              scrollbar: true,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final change in changes)
-                    if (change.release != ReleasePart.rest)
-                      ChangeLine(
-                        change: change,
-                        place: ChangesPlace.tip,
-                        onRail: false,
+          if (!alone)
+            Flexible(
+              child: GlideScrollView(
+                bars: BarsAt.both,
+                scrollbar: true,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final change in changes)
+                      if (change.release != ReleasePart.rest)
+                        ChangeLine(
+                          change: change,
+                          place: ChangesPlace.tip,
+                          onRail: false,
+                        ),
+                    if (rest > 0)
+                      Padding(
+                        // Its words stand under the lines', past their icons.
+                        padding: EdgeInsets.fromLTRB(
+                          ChangeLine.wordsIn,
+                          ChangesPlace.tip._entryRoom,
+                          0,
+                          ChangesPlace.tip._entryRoom,
+                        ),
+                        child: Text(smallerChanges(rest), style: head),
                       ),
-                  if (rest > 0)
-                    Padding(
-                      // Its words stand under the lines', past their icons.
-                      padding: EdgeInsets.fromLTRB(
-                        ChangeLine.wordsIn,
-                        ChangesPlace.tip._entryRoom,
-                        0,
-                        ChangesPlace.tip._entryRoom,
-                      ),
-                      child: Text(smallerChanges(rest), style: head),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

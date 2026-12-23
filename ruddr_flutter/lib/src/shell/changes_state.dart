@@ -730,6 +730,16 @@ class ChangesKnown extends Notifier<KnownChanges> {
   }
 }
 
+/// The version a golden Reopen brings, for its tip to name when it has no
+/// change to list; null while no other build is installed, or for one that
+/// can't be told.
+final reopenVersionProvider = FutureProvider<String?>((ref) async {
+  // Asked again for each build.
+  ref.watch(installedBuildProvider);
+  if (!ref.watch(newBuildProvider)) return null;
+  return ref.watch(installProvider)?.version();
+});
+
 /// What a golden Reopen brings: the changes of the build installed, as its
 /// own asset beside its `ruddr.build` lists them, that the running build
 /// doesn't carry and that this device shows, by kind; of a release's build,

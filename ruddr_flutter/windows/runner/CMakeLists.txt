@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME} WIN32
   "main.cpp"
   "sign_in_start.cpp"
   "stale_win.cpp"
+  "store_updates.cpp"
   "utils.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
@@ -37,7 +38,8 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
-# The calls' Windows notifications, through C++/WinRT (call_notifications.cpp).
+# The calls' Windows notifications and the Microsoft Store, through C++/WinRT
+# (call_notifications.cpp, store_updates.cpp).
 target_link_libraries(${BINARY_NAME} PRIVATE "runtimeobject.lib")
 # C++20's coroutines in C++17. Without them C++/WinRT takes the older
 # <experimental/coroutine>, which Visual Studio 2026 refuses and a later one

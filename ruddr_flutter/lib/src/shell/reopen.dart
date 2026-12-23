@@ -36,19 +36,25 @@ final ownBuildProvider = Provider<String>(
   (ref) => const String.fromEnvironment('RUDDR_BUILD'),
 );
 
-/// Where the app is installed: what was installed there last, and the app
-/// to start there.
+/// Where the app is installed: what was installed there last, or waits to
+/// be, and the app to start there.
 abstract interface class Install {
-  /// The build installed there, as its `ruddr.build` names it, then each
-  /// one installed after it; null while none is named.
+  /// The build Reopen opens there, by a name no other build has, as its
+  /// `ruddr.build` gives, then each one after it; null while none is named.
   Stream<String?> get build;
 
-  /// The changes the build installed there carries, in its asset; none
-  /// without one.
+  /// That build's version, as `1.1.0`, for Reopen's tip to name alone while
+  /// it has none of its [changes] to list; null for one that can't be told.
+  Future<String?> version();
+
+  /// The changes that build carries; none when they can't be read.
   Future<List<Change>> changes();
 
-  /// Starts the app installed there with [args], in a window of its own.
-  Future<void> start(List<String> args);
+  /// Starts the app installed there to the view [args] name. True once it
+  /// starts in a window of its own, for this one to close; false when this
+  /// one stays, for Reopen to ask again, as when it's the platform that ends
+  /// the app to put the new one in, and it didn't.
+  Future<bool> start(List<String> args);
 }
 
 /// The install the app runs from, which `main` sets on a desktop. A phone
@@ -152,9 +158,15 @@ class InstalledApp implements Install {
     }
   }
 
+  /// Its changes alone say what it brings.
   @override
-  Future<void> start(List<String> args) =>
-      Process.start(executable, args, mode: ProcessStartMode.detached);
+  Future<String?> version() async => null;
+
+  @override
+  Future<bool> start(List<String> args) async {
+    await Process.start(executable, args, mode: ProcessStartMode.detached);
+    return true;
+  }
 }
 
 /// What Reopen starts the installed app with: the view as it stands, for
@@ -745,15 +757,18 @@ class Reopener extends Notifier<bool> {
     // Each chat's live pages are in their file for the next window, as they
     // stand (L105).
     await ref.read(livePagesProvider.notifier).kept();
+    var started = false;
     try {
-      await install.start(args);
+      started = await install.start(args);
     } catch (error, stack) {
+      _report(error, stack, 'while starting the installed app');
+    }
+    if (started) {
+      frame.close();
+    } else {
       // The window stays, for Reopen to try again.
       state = false;
-      _report(error, stack, 'while starting the installed app');
-      return;
     }
-    frame.close();
   }
 
   /// Where [page] stands in the panel now, as its pane tells; none without
@@ -783,7 +798,8 @@ class Reopener extends Notifier<bool> {
 /// Reopen in the window's bar, once another build is installed: golden, as
 /// a primary button is (shell.md, Reopen is golden). Resting on it lists
 /// what it brings, when the build installed carries changes the running one
-/// doesn't (design page 13, 5): under it, its right edge on Reopen's.
+/// doesn't (design page 13, 5), or names its version alone when those can't
+/// be read: under it, its right edge on Reopen's.
 class ReopenButton extends ConsumerWidget {
   const ReopenButton({super.key});
 
@@ -802,12 +818,14 @@ class ReopenButton extends ConsumerWidget {
       onPressed: () => unawaited(ref.read(reopenProvider.notifier).reopen()),
     );
     final brings = ref.watch(reopenBringsProvider).value ?? const [];
-    if (brings.isEmpty) return button;
+    final version = ref.watch(reopenVersionProvider).value;
+    if (brings.isEmpty && version == null) return button;
     return Popover(
       hover: true,
       toEnd: true,
       anchor: (context, toggle) => button,
-      panel: (context, close) => ReopenBrings(changes: brings),
+      panel: (context, close) =>
+          ReopenBrings(changes: brings, version: version),
     );
   }
 }
