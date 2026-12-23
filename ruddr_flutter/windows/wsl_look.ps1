@@ -2,9 +2,9 @@
 # what it draws. Nothing here is held or failed: each step says what Windows
 # showed, said and returned, and one that breaks says so and lets the next
 # go on. In turn: WSL as the runner has it; taken out, as on a new PC; the
-# rights asked for, refused and given; an Ubuntu three ways; a sign-in; and
-# last a feature of Windows turned off, which waits for a restart no runner
-# has.
+# rights asked for, refused by a rule, unanswered and given; an Ubuntu three
+# ways; three sign-ins, the last with a person's own No; and last a feature
+# of Windows turned off, which waits for a restart no runner has.
 param([Parameter(Mandatory = $true)] [string] $Out)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -183,9 +183,27 @@ function Invoke-Step {
     Write-Host "  $_"
     Add-Report "`n**The look itself failed here:** $_"
   } finally {
-    # Nothing of it goes on under the next step.
+    # Nothing of it goes on under the next step, nor stands over its pictures.
     Invoke-Part 'end of the step' { Stop-Step $process }
+    Invoke-Part 'what it left' { Stop-Left }
   }
+}
+
+# Ends what a step left on the screen, and says what it was: Windows' prompt,
+# which goes neither with the one who asked nor by itself, and a wsl.exe of
+# its own, with who started it.
+function Stop-Left {
+  $left = @(Get-CimInstance Win32_Process -Filter "Name='consent.exe' OR Name='wsl.exe'")
+  if ($left.Count -eq 0) { return }
+  $words = foreach ($one in $left) {
+    $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($one.ParentProcessId)"
+    $by = 'one that has gone'
+    if ($parent) { $by = "$($parent.Name) $($parent.CommandLine)" }
+    "$($one.CreationDate.ToString('HH:mm:ss')) $($one.CommandLine), started by $by"
+  }
+  Add-Report "`nIt left these going, ended before the next step:`n`n``````text`n$($words -join "`n")`n``````"
+  foreach ($one in $left) { & cmd.exe /c "taskkill /F /PID $($one.ProcessId) >nul 2>&1" }
+  Start-Sleep -Seconds 1
 }
 
 # Makes $name, one of $groups, with a password no one is told, and its
@@ -230,11 +248,12 @@ function Set-Prompts([int] $administrator, [int] $plain) {
   Set-ItemProperty $policies PromptOnSecureDesktop 0 -Type DWord
 }
 
-# Refuses the prompt that stands, as Escape does. One that doesn't take the
-# key goes by itself, refused, once its time is up.
-$refuse = {
+# Ends the prompt that stands, unanswered. Windows lets no program's key
+# reach it, and it doesn't go by itself: a person's own No is in the third
+# sign-in, below.
+$end = {
   Start-Sleep -Seconds 2
-  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+  & cmd.exe /c 'taskkill /F /IM consent.exe >nul 2>&1'
 }
 
 # harbor has an administrator's account, as most people on their own PC, and
@@ -317,7 +336,30 @@ try {
 $install = '& $wsl --install --no-distribution'
 $inside = "--cd $work --exec bash ./wsl_look_ubuntu.sh"
 
+# $name started again, with no user named: what runs in it, returned as the
+# step's own, then its start's errors, which only root is shown.
+function Get-Again([string] $name) {
+  return @(
+    "& `$wsl --terminate $name"
+    "& `$wsl -d $name $inside state"
+    '$came = $LASTEXITCODE'
+    "& `$wsl -d $name -u root $inside errors"
+    '$global:LASTEXITCODE = $came'
+  ) -join "`r`n"
+}
+
 Set-Content -Path $report -Value "# WSL's install, on $([System.Environment]::OSVersion.VersionString)" -Encoding UTF8
+
+# Windows' own first page, its privacy settings, covers a new person's whole
+# screen, as it does the runner's on Windows 11.
+Invoke-Part 'privacy page' {
+  $first = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+  New-Item $first -Force | Out-Null
+  Set-ItemProperty $first DisablePrivacyExperience 1 -Type DWord
+  Get-Process -Name WWAHost, UserOOBEBroker -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep -Seconds 3
+  Save-Screen '00-desktop'
+}
 
 # 1. WSL as the runner has it, then none, as on a new PC.
 Invoke-Step 'runner-states' 'The PC as the runner has it.' $states -As harbor
@@ -326,11 +368,11 @@ Invoke-Step 'uninstall' 'WSL taken out, which leaves the small wsl.exe a new Win
 Invoke-Step 'none-states' 'The PC with no WSL.' $states -As harbor
 Invoke-Step 'none-words' "What a new Windows' own wsl.exe says." $words -As harbor -Seconds 400 -Shots 10
 
-# 2. The rights: refused, by a rule and by the person, then given.
+# 2. The rights: refused by a rule, unanswered, then given.
 Set-Prompts 5 0
 Invoke-Step 'refused-by-rule' "An app asks for WSL's install, and Windows refuses by its own rule." $ask -As tide -Shots 5
-Invoke-Step 'no-ask' 'wsl.exe --install run with no rights, and none asked for by the app.' $install -As harbor -Seconds 300 -Shots 5, 20 -Meanwhile $refuse
-Invoke-Step 'refused' "An app asks for WSL's install, and the person refuses." $ask -As harbor -Seconds 300 -Shots 5, 20 -Meanwhile $refuse
+Invoke-Step 'no-ask' 'wsl.exe --install run with no rights, and none asked for by the app.' $install -As harbor -Seconds 60 -Shots 5, 20 -Meanwhile $end
+Invoke-Step 'unanswered' "An app asks for WSL's install, and Windows' prompt ends with no answer." $ask -As harbor -Seconds 60 -Shots 5, 20 -Meanwhile $end
 Set-Prompts 0 0
 Invoke-Step 'given' "An app asks for WSL's install, and is given it." $ask -As harbor -Seconds 900 -Shots 5, 20, 60
 if (-not (Test-Path "$env:ProgramFiles\WSL\wsl.exe")) {
@@ -343,9 +385,9 @@ Invoke-Step 'empty-words' 'What WSL says with no distribution.' $words -As harbo
 # a person's own terminal gets it.
 Invoke-Step 'ubuntu' 'Ubuntu, never launched.' '& $wsl --install Ubuntu --no-launch' -As harbor -Seconds 900 -Shots 10
 Invoke-Step 'ubuntu-user' 'Its user, made by root in its first start.' "& `$wsl -d Ubuntu -u root $inside user reef" -As harbor -Shots 3, 10
-Invoke-Step 'ubuntu-state' 'Started again, with no user named.' "& `$wsl --terminate Ubuntu; & `$wsl -d Ubuntu $inside state" -As harbor -Seconds 180 -Shots 5
+Invoke-Step 'ubuntu-state' 'Started again, with no user named.' (Get-Again 'Ubuntu') -As harbor -Seconds 360 -Shots 5
 Invoke-Step 'ubuntu-registry' 'What Windows keeps of it.' $states -As harbor
-Invoke-Step 'ubuntu-opened' 'The person opens it later, in a terminal.' '& $wsl -d Ubuntu' -As harbor -Seconds 30 -Shots 8, 20 -Console
+Invoke-Step 'ubuntu-opened' 'The person opens it later, in a terminal.' '& $wsl -d Ubuntu' -As harbor -Seconds 30 -Shots 1, 8, 20 -Console
 Invoke-Step 'ubuntu-told' 'The same, once the registry says it has asked its questions.' @'
 Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' |
   Where-Object { $_.GetValue('DistributionName') -eq 'Ubuntu' } |
@@ -374,13 +416,26 @@ $seed = @(
 [System.IO.File]::WriteAllText("$folder\Ubuntu-seed.user-data", $seed)
 & $wsl --install Ubuntu --name Ubuntu-seed --no-launch
 '@ -As harbor -Seconds 900
-Invoke-Step 'seed-first' 'Its first start, until cloud-init is done.' '& $wsl -d Ubuntu-seed -u root --exec cloud-init status --wait --long' -As harbor -Seconds 300
-Invoke-Step 'seed-state' 'Started again, with no user named.' "& `$wsl --terminate Ubuntu-seed; & `$wsl -d Ubuntu-seed $inside state" -As harbor -Seconds 180
+Invoke-Step 'seed-first' 'Its first start, until cloud-init is done, and why it did or did not run.' "& `$wsl -d Ubuntu-seed -u root $inside seed" -As harbor -Seconds 400
+Invoke-Step 'seed-state' 'Started again, with no user named.' (Get-Again 'Ubuntu-seed') -As harbor -Seconds 360
 Invoke-Step 'seed-opened' 'The person opens it later, in a terminal.' '& $wsl -d Ubuntu-seed' -As harbor -Seconds 30 -Shots 8, 20 -Console
 Invoke-Step 'asks' 'Ubuntu as a terminal installs it, with nothing told.' '& $wsl --install Ubuntu --name Ubuntu-asks' -As harbor -Seconds 180 -Shots 5, 30, 60, 100, 150 -Console
 Invoke-Step 'three-registry' 'What Windows keeps of the three.' $states -As harbor
 
-# 4. A sign-in, as harbor's next one after a restart, over Remote Desktop
+# Whether this PC runs WSL's machine at all, asked with nothing to download:
+# a distribution of an empty /etc, which is all WSL asks of one. Windows' own
+# tar makes it, by its path, since Git's takes C: for a computer's name.
+Invoke-Step 'smallest' "A distribution of an empty /etc, put in to see whether WSL's machine starts." @'
+New-Item -ItemType Directory -Force "$env:TEMP\smallest\etc" | Out-Null
+& "$env:SystemRoot\System32\tar.exe" -cf "$env:TEMP\smallest.tar" -C "$env:TEMP\smallest" etc
+"tar returned $LASTEXITCODE, its archive there: $(Test-Path "$env:TEMP\smallest.tar")"
+& $wsl --import ruddr-smallest "$env:LOCALAPPDATA\ruddr-smallest" "$env:TEMP\smallest.tar" --version 2
+$came = $LASTEXITCODE
+& $wsl --unregister ruddr-smallest | Out-Null
+$global:LASTEXITCODE = $came
+'@ -As harbor
+
+# 4. Sign-ins, each as harbor's next one after a restart, over Remote Desktop
 # from the runner to itself, which only a Windows Server takes. Two more ways
 # back can't be tried here: RegisterApplicationRestart opens an app after a
 # restart alone, and a package's startup task needs a package.
@@ -396,13 +451,33 @@ Set-ItemProperty $once RuddrLook "powershell.exe -NoProfile -ExecutionPolicy Byp
 $global:LASTEXITCODE = 0
 '@ -As harbor
 $again = Join-Path $work 'again.txt'
+# The third is a person's own No: the program that opens asks for WSL's
+# install, and Escape reaches Windows' prompt through Remote Desktop, as a
+# keyboard's does.
+[System.IO.File]::WriteAllText("$work\asks.ps1", (@(
+      '$wsl = "$env:SystemRoot\System32\wsl.exe"',
+      '"asking" | Add-Content "$PSScriptRoot\again.txt"',
+      '$(', $ask, ') | Add-Content "$PSScriptRoot\again.txt"'
+    ) -join "`r`n"))
+Add-Type -Namespace Look -Name Keys -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
+'@
+function Test-Prompt { [bool](Get-Process -Name consent -ErrorAction SilentlyContinue) }
 $times = @()
-if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) { $times = 'first', 'second' }
+if ((Get-CimInstance Win32_OperatingSystem).ProductType -ne 1) { $times = 'first', 'second', 'third' }
 foreach ($time in $times) {
+  if ($time -eq 'third') {
+    Set-Prompts 5 0
+    Invoke-Step 'run-once-asks' 'RunOnce, told to open the program that asks.' @'
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce' RuddrLook "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $PWD\asks.ps1"
+$global:LASTEXITCODE = 0
+'@ -As harbor
+  }
   $script:number++
   $step = '{0:00}-sign-in-{1}' -f $script:number, $time
   Write-Host "${step}: harbor signs in"
-  Add-Report "`n## $step`n`nharbor signs in, the $time time since RunOnce was told."
+  Add-Report "`n## $step`n`nharbor signs in, the $time time since RunOnce was first told."
   $left = Get-SecondsLeft
   if ($left -lt 60) {
     Add-Report "`nNot reached in this run's time."
@@ -422,6 +497,25 @@ foreach ($time in $times) {
     $came = Wait-Until ([math]::Min(120, $left)) { @(Read-Words $again).Count -gt $lines }
     Start-Sleep -Seconds 5
     Invoke-Part 'picture' { Save-Screen $step }
+    if ($time -eq 'third') {
+      Invoke-Part 'key' {
+        $stood = Wait-Until 30 { Test-Prompt }
+        Start-Sleep -Seconds 2
+        Save-Screen "$step-prompt"
+        if (-not $stood) {
+          Add-Report "`nNo prompt of Windows' stood in 30 s, so no key was typed. Picture: $step-prompt.png."
+          return
+        }
+        (New-Object -ComObject WScript.Shell).AppActivate($desktop.Id) | Out-Null
+        Start-Sleep -Seconds 1
+        [Look.Keys]::keybd_event(0x1B, 0x01, 0, [UIntPtr]::Zero)
+        [Look.Keys]::keybd_event(0x1B, 0x01, 2, [UIntPtr]::Zero)
+        $gone = Wait-Until 20 { -not (Test-Prompt) }
+        Start-Sleep -Seconds 2
+        Save-Screen "$step-answered"
+        Add-Report "`nWindows' prompt stood. Escape, typed into Remote Desktop, ended it: $gone. Pictures: $step-*.png."
+      }
+    }
     $sessions = & cmd.exe /c 'quser 2>&1'
     Add-Report "`nThe program opened: $came. Picture: $step.png.`n`n``````text`n$($sessions -join "`n")`n$(@(Read-Words $again) -join "`n")`n``````"
   } catch {
@@ -436,6 +530,8 @@ foreach ($time in $times) {
       Start-Sleep -Seconds 5
       Stop-Step $desktop
     }
+    Invoke-Part 'what it left' { Stop-Left }
+    Set-Prompts 0 0
   }
 }
 
