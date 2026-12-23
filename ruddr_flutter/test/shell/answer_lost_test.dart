@@ -11,6 +11,8 @@ import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
+import 'package:ruddr_flutter/src/shell/decision_card.dart'
+    show DecisionCardView;
 import 'package:ruddr_flutter/src/shell/changes_state.dart'
     show installedBuildNumberProvider;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
@@ -36,8 +38,7 @@ import '../support/semantics.dart';
 import '../support/state_strip.dart'
     show inState, letMotionEnd, openState, showRound2, tapAndLetEnd;
 import 'decision_field_test.dart' show takenBy;
-import 'decision_press_test.dart'
-    show cardDone, showObservacoes, takenFor, takesPress;
+import 'decision_press_test.dart' show cardDone, showObservacoes, takenFor;
 import 'page_answers_test.dart' show actionOf, drawnWords, editBox, openP9;
 import 'page_margin_test.dart' show newNoteCard, webWith;
 import 'page_notes_test.dart' show drawnAt, restOn, threadWordsIn, wordsIn;
@@ -1372,22 +1373,35 @@ void main() {
         ),
       );
 
-      testWidgets('when its Done is clicked, '
-          'then Done reads as taken while it is on its way, taking no press.', (
-        tester,
-      ) async {
-        loseNextAnswer(backend);
-        await showObservacoes(
-          tester,
-          backend,
-          overrides: builds(backend, app: 1300, server: 1300),
-        );
+      testWidgets(
+        'when its Done is clicked, '
+        'then its card reads Done · waits on Observações while it is on its way, with no Done to press (A425).',
+        (tester) async {
+          loseNextAnswer(backend);
+          await showObservacoes(
+            tester,
+            backend,
+            overrides: builds(backend, app: 1300, server: 1300),
+          );
 
-        await tester.tap(cardDone);
-        await settle(tester);
+          await tester.tap(cardDone);
+          await settle(tester);
 
-        expect(takesPress(tester, cardDone), isFalse);
-      });
+          expect(
+            (
+              waits: find
+                  .descendant(
+                    of: find.byType(DecisionCardView),
+                    matching: find.text('Done · waits on Observações'),
+                  )
+                  .evaluate()
+                  .length,
+              done: cardDone.evaluate().length,
+            ),
+            (waits: 1, done: 0),
+          );
+        },
+      );
 
       testWidgets('when its Done is clicked, and the server then takes it, '
           'then the server took the one answer.', (tester) async {

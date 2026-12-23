@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
@@ -162,7 +163,8 @@ class SlowStarts extends FakeBackend {
   void letThrough() => _gate.complete();
 }
 
-/// A backend that fails to start agents, as a server that is down does.
+/// A backend that fails to start agents, as a server that can't start
+/// them refuses to.
 class FailingStarts extends FakeBackend {
   FailingStarts({super.chats});
 
@@ -183,7 +185,7 @@ class FailingStarts extends FakeBackend {
     List<MessageChip> chips = const [],
   }) async {
     tried++;
-    throw StateError('The server is down.');
+    throw const Refused("couldn't start the agent");
   }
 }
 
@@ -528,7 +530,10 @@ void main() {
       await sendFromComposer(tester, 'Next: the empty state for Search.');
       await tester.pump();
 
-      expect(tester.takeException(), isA<StateError>());
+      expect(
+        find.textContaining('Not sent: no folder at ', findRichText: true),
+        findsOneWidget,
+      );
       expect(backend.launched, isEmpty);
     });
 
@@ -1135,13 +1140,9 @@ void main() {
 
         await sendFromComposer(tester, 'Next: the empty state for Search.');
         await tester.pump();
-        final first = tester.takeException();
         await ctrlEnter(tester);
         await tester.pump();
-        final second = tester.takeException();
 
-        expect(first, isA<StateError>());
-        expect(second, isA<StateError>());
         expect(backend.tried, 2);
       });
     },

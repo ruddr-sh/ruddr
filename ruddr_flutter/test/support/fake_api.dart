@@ -874,9 +874,14 @@ class FakeApi implements ServerApi {
   /// rest (S85).
   final launchRequests = <wire.LaunchRequest>[];
 
+  /// What [launch] answers when set, as the server refusing it; else the
+  /// agent it starts.
+  Object? launchRefusal;
+
   @override
   Future<wire.AgentView> launch(wire.LaunchRequest request) async {
     launchRequests.add(request);
+    if (launchRefusal case final refusal?) throw refusal;
     calls.add([
       'launch',
       request.kind,

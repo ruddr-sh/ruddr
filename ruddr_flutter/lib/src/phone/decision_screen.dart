@@ -95,8 +95,14 @@ class DecisionScreen extends HookConsumerWidget {
                   );
                   final navigator = Navigator.of(context);
                   final screen = ModalRoute.of(context);
-                  return (answer) =>
-                      _passOn(container, navigator, screen, decision, answer);
+                  return (answer, {required leaves}) => _passOn(
+                    container,
+                    navigator,
+                    screen,
+                    decision,
+                    answer,
+                    leaves: leaves,
+                  );
                 },
               ),
             ),
@@ -171,33 +177,41 @@ class _More extends ConsumerWidget {
 /// over [screen], the screen's route, as its More's menu, closes first, so
 /// the screen is the one ← would close, and its slide shows: taken off the
 /// shell's pages with a menu still over it, it would leave at once.
-void _passOn(
+/// Whether it passed on: with none to pass to, it stays until the server
+/// takes it, unless it [leaves], so that a refusal is said where you are
+/// (A425).
+bool _passOn(
   ProviderContainer container,
   NavigatorState navigator,
   Route<Object?>? screen,
   Decision answered,
-  String answer,
-) {
+  String answer, {
+  bool leaves = true,
+}) {
   if (!navigator.mounted ||
       container.read(phoneDecisionProvider) != answered.id) {
-    return;
+    return false;
+  }
+  final panel = container.read(sidePanelProvider.notifier);
+  final onPage = panel.onPageShown(answered.id);
+  final place = placeOf(container.read, answered);
+  final next = onPage ? null : nextOnYou(place, answered);
+  if (!leaves && (onPage ? !panel.leftOnPage(answered) : next == null)) {
+    return false;
   }
   if (screen != null && screen.isActive && !screen.isCurrent) {
     navigator.popUntil((route) => route == screen);
   }
-  final panel = container.read(sidePanelProvider.notifier);
-  if (panel.onPageShown(answered.id)) {
+  if (onPage) {
     // From an option's page too, which Back would take to the question's.
     navigator.pop();
     panel.passOnPage(answered, answer);
-    return;
+    return true;
   }
-  final place = placeOf(container.read, answered);
   final from = passesFrom(container.read, answered);
-  final next = nextOnYou(place, answered);
   if (next == null) {
     navigator.pop();
-    return;
+    return true;
   }
   openOnPhoneWith(container.read, next.id);
   // Once it shows, as the line goes once another does.
@@ -210,6 +224,7 @@ void _passOn(
     left: leftOnYou(place, answered, pages),
     withNotes: answersWithNotes(pages ?? const [], answered),
   );
+  return true;
 }
 
 /// The app bar's words (`.ab-t`): the decision's code and topic, and under

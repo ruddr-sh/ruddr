@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -808,6 +809,26 @@ void main() {
             ),
             (onGitHub: false, posted: 0),
           );
+        },
+      );
+
+      testWidgets(
+        'when Resolve is clicked on its head, the server holding it, and 10 s pass, '
+        "then its row in the list's Threads says On its way (A425's answer 2).",
+        (tester) async {
+          backend.notedAfter = Completer<void>().future;
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openGitHubThread(tester);
+          await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
+
+          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+          await tester.pump();
+          await tester.pump(Acts.wait);
+          await letPageSettle(tester);
+          await showThreads(tester);
+
+          expect(reviewListed(tester), contains('On its way'));
         },
       );
 

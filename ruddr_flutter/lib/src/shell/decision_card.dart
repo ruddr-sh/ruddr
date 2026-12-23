@@ -132,22 +132,31 @@ class DecisionCardView extends ConsumerWidget {
     }
 
     // Its one answer, Done or Approve, answers the check at once, with no
-    // note, and reads as taken in the frame you press it, taking no other
-    // press until the server takes it or refuses it (L197): one the server
-    // refuses, as one settled meanwhile, leaves the card as the check
-    // stands, saying why under its foot. Once the server takes it, a panel
-    // that shows the check passes on, as its own button does (design page
-    // 2's round 2, p2).
+    // note: in the frame you press it, the card folds as answered and a
+    // panel that shows the check passes on, as its own button does (design
+    // page 2's round 2, p2; A425), taking no other press until the server
+    // takes it or refuses it (L197). One the server refuses, as one settled
+    // meanwhile, brings the card back as the check stands, saying why under
+    // its foot.
     void done() {
       final panel = ref.read(sidePanelProvider.notifier);
       unawaited(
-        ref.read(decisionFieldProvider(id).notifier).done(decision, view).then((
-          answer,
-        ) {
-          if (answer != null && context.mounted) {
-            panel.passOn(decision, answer);
-          }
-        }),
+        ref
+            .read(decisionFieldProvider(id).notifier)
+            .done(
+              decision,
+              view,
+              passes: (answer) {
+                if (context.mounted) {
+                  panel.passOn(decision, answer, leaves: false);
+                }
+              },
+            )
+            .then((answer) {
+              if (answer != null && context.mounted) {
+                panel.passOn(decision, answer);
+              }
+            }),
       );
     }
 
@@ -165,6 +174,7 @@ class DecisionCardView extends ConsumerWidget {
       decision,
       ref.watch(agentNameProvider(decision.chat)),
       replied: repliedTo(decision, view) != null,
+      late: ref.watch(answerLateProvider(id)),
     );
     final waitsPill = waits == null
         ? null

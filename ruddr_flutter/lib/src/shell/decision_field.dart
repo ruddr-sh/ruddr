@@ -28,6 +28,12 @@ import 'decision_thread.dart' show awayFromNotes;
 import 'decisions_state.dart';
 import 'pages_state.dart';
 
+/// Where an answer passes on from where it stood as you gave it, with what
+/// it answered: in the frame you give it, [leaves] false, it passes on only
+/// to one left to pass to, and says whether it did (A425); once the server
+/// takes it, where it didn't, it passes on, or leaves where none is left.
+typedef PassOn = bool Function(String answer, {required bool leaves});
+
 /// A decision's one foot, wherever it is answered: the side panel, beside a
 /// page, the whole window, a page's sheet and the phone's own screens
 /// (design page 108, A418, A424; decisions.md, *A decision has one foot, the
@@ -76,10 +82,9 @@ class DecisionFoot extends HookConsumerWidget {
   /// its options, nor settled, built or withdrawn.
   final FootAnswer? answer;
 
-  /// Asked as an answer goes, for what comes once the server takes it,
-  /// called then with what it answered: where it stands as it goes is
-  /// where it passes on from.
-  final ValueChanged<String> Function() whenGiven;
+  /// Asked as an answer goes, for where it passes on: where it stands as
+  /// it goes is where it passes on from ([PassOn]).
+  final PassOn Function() whenGiven;
 
   /// The name of the chat that lists its agent's, which waits for it, as the
   /// line under the box says on the desktop; null where its head says it.
@@ -121,9 +126,12 @@ class DecisionFoot extends HookConsumerWidget {
     );
     // Your answer locks the options until its agent replies: the foot is
     // the box then, for a note (design page 2's round 2); and a closed
-    // one's is, a note reopening it (A383).
+    // one's is, a note reopening it (A383). While it's on its way, though
+    // the decision reads answered from the frame you give it (A425), what
+    // answered stands as it gave it, taking no press, until the server
+    // takes it or refuses it (L197).
     final closed = !decision.open;
-    final answer = decision.locked || closed
+    final answer = (decision.locked && !going) || closed
         ? null
         : this.answer ?? _checkAnswerOf(decision);
     // Its words go with the answer you picked, and as a note until then.
@@ -143,20 +151,33 @@ class DecisionFoot extends HookConsumerWidget {
       unawaited(notifier.give(decision, view));
     }
 
-    // What answers: once the server takes it, the phone's box lets the keys
-    // go, closing the keyboard (L174), and the foot passes on as
-    // [whenGiven] says; one it refuses stays, with why under the box, and
-    // one while another answer is on its way sends nothing.
+    // What answers: the foot passes on as [whenGiven] says, in the frame
+    // you give it, as it stands answered then, or with none to pass to,
+    // once the server takes it (A425), so that a refusal is said where you
+    // are; one while another answer is on its way sends nothing. The
+    // phone's box lets the keys go as it passes on, closing the keyboard
+    // (L174), and stays up where it waits for the server, so that one it
+    // refuses finds it as it was.
     Future<void> give(List<String> options) async {
       if (ref.read(answersGoingProvider).containsKey(id)) return;
       final given = whenGiven();
       // The field picks just what it answers, whatever an answer that
       // didn't go, or one that waits for Send notes, left picked.
       if (options.isNotEmpty) notifier.pickJust(options);
-      final answer = await notifier.give(decision, view, done: options.isEmpty);
-      if (answer == null) return;
+      var passed = false;
+      final answer = await notifier.give(
+        decision,
+        view,
+        done: options.isEmpty,
+        passes: (answer) {
+          if (!context.mounted) return;
+          passed = given(answer, leaves: false);
+          if (passed && onPhone) focus.unfocus();
+        },
+      );
+      if (answer == null || passed) return;
       if (onPhone && context.mounted) focus.unfocus();
-      given(answer);
+      given(answer, leaves: true);
     }
 
     final onAnswer = switch (answer?.options) {

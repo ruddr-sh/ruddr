@@ -96,9 +96,9 @@ class DecisionPane extends HookConsumerWidget {
   /// stands down a column.
   final DecisionPager? pager;
 
-  /// Asked as an answer goes, for what comes once the server takes it
+  /// Asked as an answer goes, for where it passes on
   /// ([DecisionFoot.whenGiven]); null for the panel, which passes on.
-  final ValueChanged<String> Function(Decision decision)? whenGiven;
+  final PassOn Function(Decision decision)? whenGiven;
 
   /// Whether it has its header: none as an older version on the phone's
   /// screen, whose app bar says which (A114).
@@ -463,14 +463,12 @@ class _Decision extends HookConsumerWidget {
         children: [passing, own],
       ),
     };
-    // What comes once the server takes your answer: its place's, or the
-    // panel's, which passes on.
-    ValueChanged<String> whenGiven() {
+    // Where your answer passes on: its place's, or the panel's.
+    PassOn whenGiven() {
       if (pane.whenGiven case final whenGiven?) return whenGiven(decision);
       final panel = ref.read(sidePanelProvider.notifier);
-      return (answer) {
-        if (context.mounted) panel.passOn(decision, answer);
-      };
+      return (answer, {required leaves}) =>
+          context.mounted && panel.passOn(decision, answer, leaves: leaves);
     }
 
     // The phone's note goes on the question, so nothing there says where to
@@ -1895,19 +1893,33 @@ class _PassedBand extends ConsumerWidget {
     final waits = passed.withNotes
         ? 'for Send notes'
         : 'on ${ref.watch(agentNameProvider(answered.chat))}';
-    final words = passed.onPage
-        ? '$code answered with ${passed.answer}. Next here, '
-              '${left == 1 ? 'the one left' : '1 of the $left left'}.'
-        : '$code answered with ${passed.answer}, and it waits $waits. Next, '
-              '${left == 1 ? 'the one left here' : 'the newest of the $left left here'}.';
+    final words = switch (passed.refusal) {
+      // Refused once it passed on (A425's answer 1): it says so where you
+      // are, and takes you back with a click.
+      final reason? => "$code wasn't answered: $reason",
+      null when passed.onPage =>
+        '$code answered with ${passed.answer}. Next here, '
+            '${left == 1 ? 'the one left' : '1 of the $left left'}.',
+      null =>
+        '$code answered with ${passed.answer}, and it waits $waits. Next, '
+            '${left == 1 ? 'the one left here' : 'the newest of the $left left here'}.',
+    };
     // In the same panel, as passing on kept you where you answered it
     // (navigation.md, *Your answer passes on where you opened it*), going
     // back where it would have (L175).
-    void openAnswered() => FormFactor.of(context) == FormFactor.phone
-        ? openOnPhone(ref, answered.id)
-        : ref
-              .read(sidePanelProvider.notifier)
-              .open(answered.id, keepList: true);
+    // On the phone, its own screen; on a page, its question there (A425).
+    void openAnswered() {
+      if (FormFactor.of(context) == FormFactor.phone) {
+        openOnPhone(ref, answered.id);
+        return;
+      }
+      final panel = ref.read(sidePanelProvider.notifier);
+      if (passed.onPage) {
+        panel.showOnPage(PageQuestionShows(answered.id));
+      } else {
+        panel.open(answered.id, keepList: true);
+      }
+    }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1918,7 +1930,11 @@ class _PassedBand extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: Glyph(Glyphs.check, size: 14, color: palette.ink3),
+            child: Glyph(
+              passed.refusal == null ? Glyphs.check : Glyphs.alert,
+              size: 14,
+              color: palette.ink3,
+            ),
           ),
           Expanded(
             child: Text(
@@ -1930,7 +1946,7 @@ class _PassedBand extends ConsumerWidget {
               ),
             ),
           ),
-          if (!passed.onPage)
+          if (!passed.onPage || passed.refusal != null)
             MouseRegion(
               cursor: SystemMouseCursors.click,
               child: Unselected(
@@ -3017,7 +3033,7 @@ class _PageFoot extends ConsumerWidget {
   /// The option whose page shows; null for the question's.
   final DecisionBlock? option;
 
-  final ValueChanged<String> Function() whenGiven;
+  final PassOn Function() whenGiven;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -3047,12 +3063,15 @@ class _PageFoot extends ConsumerWidget {
       view: view,
       shown: look.shown,
       answer: answer,
+      // What you ticked is unticked as it passes on, or as the server
+      // takes it.
       whenGiven: () {
         final given = whenGiven();
         final ticks = ref.read(phoneTicksProvider(decision.id).notifier);
-        return (answer) {
-          ticks.clear();
-          given(answer);
+        return (answer, {required leaves}) {
+          final passed = given(answer, leaves: leaves);
+          if (passed || leaves) ticks.clear();
+          return passed;
         };
       },
     );

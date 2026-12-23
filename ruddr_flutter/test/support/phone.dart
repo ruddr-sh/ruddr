@@ -27,6 +27,10 @@ import 'app.dart';
 /// Android phone's screen.
 const phoneDrawing = Size(412, 915);
 
+/// The narrowest phone the app is drawn for, upright, as A425's acts are
+/// tested at.
+const narrowPhone = Size(360, 780);
+
 /// The phone's drawing turned sideways (design page 8's round 2, side).
 const phoneSideways = Size(915, 412);
 

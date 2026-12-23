@@ -33,7 +33,8 @@ import 'message_text.dart' show messageLineSpans;
 import '../widgets/share_bar.dart';
 import 'files_state.dart' show FilesTree;
 import 'page_pane.dart' show ThreadReplies, reviewThreadStandsOf;
-import 'pages_state.dart' show agentPageProvider, noteStandingOf;
+import 'pages_state.dart'
+    show agentPageProvider, noteStandingOf, pageThreadLateProvider;
 import 'path_tree.dart';
 import 'review_code.dart' show CodeLines, ReviewCheck, pathAt;
 import 'review_history.dart';
@@ -1184,8 +1185,9 @@ class ReviewScopeChip extends StatelessWidget {
 /// a green check once resolved, its words muted then. GitHub's thread on
 /// a PR's lines (A197) has GitHub's mark, The file for one on the whole
 /// file, its first comment's words, its author's before them, and Draft
-/// at its end while a draft for GitHub stands in it.
-class _ThreadRow extends StatelessWidget {
+/// at its end while a draft for GitHub stands in it. Your Resolve of it
+/// past its wait says On its way in its check's place (A425's answer 2).
+class _ThreadRow extends ConsumerWidget {
   const _ThreadRow({
     super.key,
     required this.thread,
@@ -1208,10 +1210,16 @@ class _ThreadRow extends StatelessWidget {
   final ReviewGitHub? github;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final note = thread.note;
     final github = thread.github;
+    final late = switch ((page, github?.id ?? note?.id)) {
+      (final page?, final thread?) => ref.watch(
+        pageThreadLateProvider((page.id, thread)),
+      ),
+      _ => false,
+    };
     final (int, int, String)? named = switch (lines) {
       (:final first, :final last, :final file, side: _) => (first, last, file),
       null when outdated || github != null => switch (reviewThreadWrittenOf(
@@ -1280,7 +1288,9 @@ class _ThreadRow extends StatelessWidget {
         ),
         style: TextStyle(color: open ? palette.ink2 : palette.ink4),
       ),
-      trailing: !open
+      trailing: late
+          ? Text('On its way', style: small)
+          : !open
           ? Glyph(Glyphs.check, size: 12, color: palette.positive)
           : drafted
           ? const DraftChip()

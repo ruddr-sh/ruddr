@@ -161,13 +161,24 @@ class ChatList extends HookConsumerWidget {
       ),
       _ => false,
     };
+    // Once the chat it started is listed, its row carries on in the new
+    // chat's, under its key, as the chat area still shows the new chat
+    // until the chat's model comes (A425).
+    final started = switch (draft?.started) {
+      final chat? when chats.any((each) => each.id == chat) => chat,
+      _ => null,
+    };
     final drafted = switch (draft) {
       final made?
-          when !stands && (project == null || made.project?.id == project) =>
+          when !stands &&
+              started == null &&
+              (project == null || made.project?.id == project) =>
         made.chat,
       _ => null,
     };
-    final shows = draft != null ? (stands ? draft.row! : NewChat.id) : open;
+    final shows = draft != null
+        ? (stands ? draft.row! : started ?? NewChat.id)
+        : open;
     final selected = !selecting
         ? null
         : drafted ??
@@ -1075,7 +1086,13 @@ class ChatRow extends HookConsumerWidget {
           ),
     );
     final goesOn = wait == null ? null : limitWaitTime(wait, now);
+    // A new chat whose start has been on its way past its wait says so in
+    // its time's place (A425's answer 2).
+    final startsLate = chat.id == NewChat.id
+        ? ref.watch(newChatProvider.select((draft) => draft?.late ?? false))
+        : this.left?.late ?? false;
     final time = switch ((archivedAt, at)) {
+      _ when startsLate => 'On its way',
       _ when reads != RowReads.news =>
         waited == null ? '' : waitLabel(waited, now),
       (final archived?, _) => archivedLabel(archived, now),

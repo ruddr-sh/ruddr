@@ -36,6 +36,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
 
+import 'acts.dart';
 import 'reach.dart';
 
 /// What the window reads from the server (SPEC §12.3), behind one interface.
@@ -1994,10 +1995,35 @@ class TriedPalettes extends Notifier<TriedPalette?> {
   }
 }
 
-/// Every decision, in the order their agents opened them. Until the first
-/// list arrives there are none to show.
+/// The chats' threads your acts change on their way, by their ids (A425):
+/// one you start, write in or resolve.
+const chatThreadActs = ActsOn<ChatThread>('chat threads');
+
+/// The pages' views your acts change on their way, by their pages' ids
+/// (A425): a note of yours you resolve, or GitHub's thread you resolve
+/// here.
+const pageViewActs = ActsOn<AgentPageView>('page views');
+
+/// The decisions your acts change on their way, by their ids (A425): an
+/// answer, which folds its card and passes its panel on in the frame you
+/// give it.
+const decisionActs = ActsOn<Decision>('decisions');
+
+/// The decisions your acts change on their way in the chats' models, which
+/// a chat's cards read, by their ids (A425): the same answer as
+/// [decisionActs]', which stands there until the chat's model tells it too.
+const chatDecisionActs = ActsOn<Decision>('chat decisions');
+
+/// Every decision, in the order their agents opened them, as your acts on
+/// their way make them ([decisionActs]). Until the first list arrives there
+/// are none to show.
 final decisionsProvider = StreamProvider<List<Decision>>(
-  (ref) => ref.watch(backendProvider).watchDecisions(),
+  (ref) => listedWithActs(
+    ref,
+    decisionActs,
+    ref.watch(backendProvider).watchDecisions(),
+    (decision) => decision.id,
+  ),
 );
 
 /// Each agent's models and efforts ([Backend.agentModels]), as the server

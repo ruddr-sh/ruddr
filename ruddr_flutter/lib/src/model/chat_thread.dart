@@ -154,6 +154,42 @@ class ChatThread {
     lines,
   );
 
+  /// It with what's given changed, the rest as it is, as an act of yours
+  /// makes it until the server tells it so (A425): a value getter sets a
+  /// part that can be none.
+  ChatThread copyWith({
+    int? replies,
+    ValueGetter<DateTime?>? lastAt,
+    bool? lastByAgent,
+    bool? yoursIn,
+    ValueGetter<DateTime?>? resolvedAt,
+    ValueGetter<bool?>? resolvedByAgent,
+    bool? waitsOnYou,
+  }) => ChatThread(
+    id: id,
+    chat: chat,
+    number: number,
+    topic: topic,
+    openedAt: openedAt,
+    fromItem: fromItem,
+    fromAt: fromAt,
+    words: words,
+    byAgent: byAgent,
+    replies: replies ?? this.replies,
+    lastAt: lastAt == null ? this.lastAt : lastAt(),
+    lastByAgent: lastByAgent ?? this.lastByAgent,
+    yoursIn: yoursIn ?? this.yoursIn,
+    agentAt: agentAt,
+    readAt: readAt,
+    resolvedAt: resolvedAt == null ? this.resolvedAt : resolvedAt(),
+    resolvedByAgent: resolvedByAgent == null
+        ? this.resolvedByAgent
+        : resolvedByAgent(),
+    waitsOnYou: waitsOnYou ?? this.waitsOnYou,
+    unread: unread,
+    lines: lines,
+  );
+
   @override
   String toString() => 'ChatThread($code, $topic)';
 }

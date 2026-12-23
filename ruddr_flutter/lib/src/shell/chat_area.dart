@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../model/thread.dart' show Bubble;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -59,6 +60,7 @@ import 'state_strip.dart';
 import 'team.dart';
 import 'thread_state.dart';
 import 'thread_view.dart';
+import 'time.dart' show clockProvider;
 import 'warm_chat.dart';
 import 'window_bar.dart';
 
@@ -1008,42 +1010,63 @@ class ChatBody extends HookConsumerWidget {
           )
         // The hint that your first message starts it stands at the foot.
         // Where the room under the head is less than it and the card need,
-        // as over the phone's keyboard, they scroll together.
-        : GlideScrollView.slivers(
-            slivers: [
-              SliverToBoxAdapter(child: card),
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: Sizes.of(context).threadPadding,
-                  // Centred on whole pixels, as the thread's column is.
-                  child: WholePixelAlign(
-                    alignment: Alignment.bottomCenter,
-                    // It names the role the message starts, as the page
-                    // names the coordinator, and fades to another's as it
-                    // is chosen.
-                    child: AnimatedSwitcher(
-                      duration: Motion.of(context).short,
-                      switchInCurve: Motion.curve,
-                      switchOutCurve: Motion.reverseCurve,
-                      layoutBuilder: (current, previous) => Stack(
+        // as over the phone's keyboard, they scroll together. The room is
+        // read as it is laid out, never asked of what it holds, which your
+        // message, laid out to the room it has, couldn't answer.
+        : LayoutBuilder(
+            builder: (context, room) => GlideScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: room.maxHeight),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    card,
+                    Padding(
+                      padding: Sizes.of(context).threadPadding,
+                      // Centred on whole pixels, as the thread's column is.
+                      child: WholePixelAlign(
                         alignment: Alignment.bottomCenter,
-                        children: [...previous, ?current],
-                      ),
-                      child: Text(
-                        "Your first message starts this chat's ${draft.role ?? 'agent'}.",
-                        key: ValueKey(draft.role),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
+                        // It names the role the message starts, as the page
+                        // names the coordinator, and fades to another's as it
+                        // is chosen.
+                        child: AnimatedSwitcher(
+                          duration: Motion.of(context).short,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.bottomCenter,
+                            children: [...previous, ?current],
+                          ),
+                          // Once it went, your first message stands there on
+                          // its way, as its chat's thread will hold it (A425).
+                          child: switch (draft.going) {
+                            final going? => Align(
+                              key: const ValueKey(#going),
+                              alignment: AlignmentDirectional.bottomEnd,
+                              child: BubbleView(
+                                chat: null,
+                                bubble: Bubble([going]),
+                                now: ref.watch(clockProvider).now(),
+                              ),
+                            ),
+                            null => Text(
+                              "Your first message starts this chat's ${draft.role ?? 'agent'}.",
+                              key: ValueKey(draft.role),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: FontSizes.s,
+                                color: palette.ink3,
+                              ),
+                            ),
+                          },
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ],
+            ),
           );
     final composer = ChatComposer(
       known: known,

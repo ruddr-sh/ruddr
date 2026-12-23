@@ -624,6 +624,7 @@ class AgentPageView {
     this.missing = const [],
     this.thread = const [],
     this.unread = const {},
+    this.opened = const {},
   });
 
   final PageId page;
@@ -644,12 +645,17 @@ class AgentPageView {
   /// numbers, as the server marks them for every device (S63).
   final Set<String> unread;
 
+  /// The notes your words on their way in them open again, by their
+  /// numbers, as the server will once it takes them (threads.md: "Writing
+  /// opens it again"; A425): never the server's, only your acts' on it.
+  final Set<String> opened;
+
   /// The page's notes, as [pageNotesOf] reads them from its thread, each
   /// marked while it has a reply you haven't read: read once for each view,
   /// whoever asks, as a review's thousands of threads are read on every
   /// pick otherwise (A306).
   List<PageNote> get notes =>
-      _notes[this] ??= pageNotesOf(thread, unread: unread);
+      _notes[this] ??= pageNotesOf(thread, unread: unread, opened: opened);
   static final _notes = Expando<List<PageNote>>('notes');
 
   /// It with [entry], the next of its thread, as the server streams it: a
@@ -712,8 +718,21 @@ class AgentPageView {
       missing: missing,
       thread: List.unmodifiable(thread),
       unread: Set.unmodifiable(unread),
+      opened: opened,
     );
   }
+
+  /// It with [note] open again, as your words on their way in it make it
+  /// ([opened]).
+  AgentPageView openedAgain(String note) => AgentPageView(
+    page: page,
+    version: version,
+    file: file,
+    missing: missing,
+    thread: thread,
+    unread: unread,
+    opened: Set.unmodifiable({...opened, note}),
+  );
 
   /// It with each of [entries] after its thread, in their order, as
   /// [gained] takes each.
@@ -746,7 +765,8 @@ class AgentPageView {
       other.file == file &&
       listEquals(other.missing, missing) &&
       listEquals(other.thread, thread) &&
-      setEquals(other.unread, unread);
+      setEquals(other.unread, unread) &&
+      setEquals(other.opened, opened);
 
   @override
   int get hashCode => Object.hash(
@@ -756,6 +776,7 @@ class AgentPageView {
     Object.hashAll(missing),
     Object.hashAll(thread),
     Object.hashAllUnordered(unread),
+    Object.hashAllUnordered(opened),
   );
 }
 
@@ -891,10 +912,12 @@ class PageNote {
 /// words of yours in it, its note or a write, came after the last it was
 /// closed up to (pages.md, *S52's rule* 3 and 4; S52's `_isOpen`). Your
 /// reads join no thread: each keeps how far its note's replies were read.
-/// Those [unread] names are marked as having a reply you haven't read.
+/// Those [unread] names are marked as having a reply you haven't read, and
+/// those [opened] names stand open, your words on their way in them.
 List<PageNote> pageNotesOf(
   List<PageEntry> thread, {
   Set<String> unread = const {},
+  Set<String> opened = const {},
 }) {
   final firsts = <String, PageEntry>{};
   final threads = <String, List<PageEntry>>{};
@@ -983,7 +1006,9 @@ List<PageNote> pageNotesOf(
         id: id,
         first: first,
         thread: List.unmodifiable(threads[id]!),
-        resolvedIn: yours[id]! > closedUpTo[id]! ? null : closedBy[id],
+        resolvedIn: yours[id]! > closedUpTo[id]! || opened.contains(id)
+            ? null
+            : closedBy[id],
         unread: unread.contains(id),
         readUpTo: readUpTo[id] ?? 0,
       ),

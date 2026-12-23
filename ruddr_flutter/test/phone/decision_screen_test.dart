@@ -1836,20 +1836,57 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given the screen of Observações's screen check, and a server that refuses answers to it as settled already, "
-    'when you tap Done, '
-    'then the screen stays, saying why it was not sent.',
-    (tester) async {
-      final backend = PhoneDecisionPage.backend();
-      backend.refusals[DecisionsPage.screenCheck.id] = 'C1 is settled already';
-      await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
+  group(
+    "Given the screen of Observações's screen check, and a server that refuses answers to it as settled already,",
+    () {
+      late FakeBackend backend;
 
-      await tapAndSettle(tester, onDecision(find.text('Done')));
+      setUp(() {
+        backend = PhoneDecisionPage.backend();
+        backend.refusals[DecisionsPage.screenCheck.id] =
+            'C1 is settled already';
+      });
 
-      expect(
-        onDecision(find.text('Not sent: C1 is settled already')),
-        findsOneWidget,
+      testWidgets(
+        'when you tap Done, '
+        "then the screen it passed on to says C1 wasn't answered, and why (A425's answer 1).",
+        (tester) async {
+          await showPhoneDecision(
+            tester,
+            backend,
+            DecisionsPage.screenCheck.id,
+          );
+
+          await tapAndSettle(tester, onDecision(find.text('Done')));
+
+          expect(
+            onDecision(find.text("C1 wasn't answered: C1 is settled already")),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you tap Done, and then Open C1 on the line saying it wasn't answered, "
+        "then C1's screen says why it was not sent.",
+        (tester) async {
+          await showPhoneDecision(
+            tester,
+            backend,
+            DecisionsPage.screenCheck.id,
+          );
+          await tapAndSettle(tester, onDecision(find.text('Done')));
+
+          await tapAndSettle(tester, onDecision(find.text('Open C1')));
+
+          expect(
+            find.descendant(
+              of: screenOf(DecisionsPage.screenCheck.id),
+              matching: find.text('Not sent: C1 is settled already'),
+            ),
+            findsOneWidget,
+          );
+        },
       );
     },
   );

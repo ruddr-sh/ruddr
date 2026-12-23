@@ -1195,6 +1195,7 @@ class _NoteField extends HookConsumerWidget {
       // box gone before the server answers.
       final boxes = ref.read(threadBoxesProvider.notifier);
       final goings = ref.read(goingProvider.notifier);
+      final acts = ref.read(actsProvider.notifier);
       final previews = ref.read(boxPreviewsProvider.notifier);
       // The box emptied as its words went, which ended its edit of a
       // draft: once they're taken, it may edit another you opened since,
@@ -1231,31 +1232,37 @@ class _NoteField extends HookConsumerWidget {
         }
       } else {
         // On its way in its thread until the server takes it or refuses
-        // it, an answer lost on the way sent again under its id (A338).
-        await goings.send(
-          key,
-          (sendId) => note == null && github != null
-              ? backend.noteOnGitHub(
-                  page,
-                  github,
-                  kept.text,
-                  draft: false,
-                  images: images,
-                  chips: kept.chips,
-                  sendId: sendId,
-                )
-              : backend.writeInPageNote(
-                  page,
-                  note ?? '',
-                  kept.text,
-                  images: images,
-                  chips: kept.chips,
-                  sendId: sendId,
-                ),
-          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
-          words: kept.text,
-          images: images,
-          chips: kept.chips,
+        // it, an answer lost on the way sent again under its id (A338),
+        // an act of yours that opens the note again from the frame you
+        // send it, as the server will ([writingIn]; A425).
+        await acts.act(
+          [if (note != null) writingIn(page, note)],
+          what: note,
+          () => goings.send(
+            key,
+            (sendId) => note == null && github != null
+                ? backend.noteOnGitHub(
+                    page,
+                    github,
+                    kept.text,
+                    draft: false,
+                    images: images,
+                    chips: kept.chips,
+                    sendId: sendId,
+                  )
+                : backend.writeInPageNote(
+                    page,
+                    note ?? '',
+                    kept.text,
+                    images: images,
+                    chips: kept.chips,
+                    sendId: sendId,
+                  ),
+            landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+            words: kept.text,
+            images: images,
+            chips: kept.chips,
+          ),
         );
       }
       previews.done(key);

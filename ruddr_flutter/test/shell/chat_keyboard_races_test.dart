@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/terminal.dart';
 import 'leaving_chat_test.dart' as leaving;
 import 'new_chat_test.dart' as launching;
 import 'queue_test.dart' as queue;
@@ -172,9 +173,9 @@ void main() {
   );
 
   testWidgets(
-    'Given a launched chat has stopped on an error at its terminal and its screen is open before the launch reply returns, '
-    'when that reply replaces the chat view and Enter precedes the next frame, '
-    'then the leaving screen sends no key.',
+    'Given a launched chat listed before the launch reply returns, stopped on an error at its terminal, its screen open with the keys, '
+    'when that reply comes and Enter precedes the next frame, '
+    "then its screen stays, under the key its listed row took, and takes the Enter (A425's answer 3).",
     (tester) async {
       final backend = LaunchReplyLater(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend);
@@ -187,6 +188,7 @@ void main() {
       await deliver(tester);
       final container = containerOf(tester);
       final started = container.read(chatsProvider).requireValue.last;
+      final listedKey = container.read(chatKeysProvider)[started.id];
       // Its terminal joins its row at hc's first report, then it stops.
       backend.ready(started.id);
       backend.chats = [
@@ -198,7 +200,6 @@ void main() {
       backend.screens[started.id] = 'The agent stopped.';
       await deliver(tester);
       await screens.showScreenWithKeys(tester, started.id);
-      final keyBefore = container.read(chatKeysProvider)[started.id];
 
       backend.reply.complete();
       await tester.idle();
@@ -207,9 +208,9 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(keyBefore, isNull);
-      expect(keyAfter, isNotNull);
-      expect(backend.typedIn(started.id), isEmpty);
+      expect(listedKey, isNotNull);
+      expect(keyAfter, same(listedKey));
+      expect(backend.typedIn(started.id), keyBytes.enter);
     },
   );
 }

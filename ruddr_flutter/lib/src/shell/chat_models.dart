@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
@@ -14,6 +15,7 @@ import '../model/page.dart';
 import '../model/thread.dart';
 import 'chat_view_size.dart';
 import 'draft_sync.dart';
+import 'new_chat.dart' show newChatProvider;
 import 'open_chat.dart';
 import 'staged.dart';
 
@@ -160,6 +162,43 @@ Records recordsOf(Iterable<ThreadItem> items) {
 }
 
 class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
+  /// The models as the stream keeps them, told to your acts on the chats'
+  /// threads on their way as they change, as the server's word on what
+  /// they brought ([chatThreadActs]; A425).
+  @override
+  set state(Map<ChatId, ChatModel> models) {
+    final was = stateOrNull;
+    super.state = models;
+    // The new chat you started takes its place once its model is here
+    // (A425).
+    final started = ref.read(newChatProvider)?.started;
+    if (was != null &&
+        started != null &&
+        models.containsKey(started) &&
+        !was.containsKey(started)) {
+      ref.read(newChatProvider.notifier).modelCame(started);
+    }
+    // Your acts on what the models hold hear each telling, so that one
+    // made later knows what they hold as it's made (A425).
+    if (identical(was, models)) return;
+    final acts = ref.read(actsProvider.notifier)
+      ..heard(chatThreadActs, [
+        for (final model in models.values) ...model.threads,
+      ], (thread) => thread.id);
+    // An answer stands on a chat's card until the chat's model tells it,
+    // whichever of it and the decisions' list comes first; a model the
+    // window no longer holds has nothing to wait for.
+    acts.heard(
+      chatDecisionActs,
+      [
+        for (final model in models.values)
+          for (final held in model.decisions.values) held.decision,
+      ],
+      (decision) => decision.id,
+      absentBrings: true,
+    );
+  }
+
   /// The changes it takes, as it takes them, for the threads that follow
   /// their chats' ([changesOf]).
   late StreamController<ChatModelChange> _changes;
@@ -1125,10 +1164,32 @@ class HistoryHeldStore extends Notifier<Map<ChatId, HistoryHeld>> {
 final chatDecisionProvider = Provider.autoDispose
     .family<ChatDecision?, (ChatId, DecisionId)>((ref, of) {
       final (chat, id) = of;
+      // As your acts on their way make it, as the window's list of them
+      // does (A425): a card you answer folds in the frame you answer it,
+      // and stays folded until the place it's read from, [on], tells it.
+      ChatDecision acted(ChatDecision held, ActsOn<Decision> on) {
+        // What it makes of it changes only as such an act comes or goes.
+        final touching = ref.watch(
+          actsProvider.select(
+            (acts) => [
+              for (final act in acts)
+                if (act.touchesKey(on, id)) act.number,
+            ].join(' '),
+          ),
+        );
+        if (touching.isEmpty) return held;
+        final made = ref.read(actsProvider.notifier).over(on, [
+          held.decision,
+        ], (each) => each.id).single;
+        return identical(made, held.decision)
+            ? held
+            : ChatDecision(made, held.view);
+      }
+
       final held = ref.watch(
         chatModelsProvider.select((models) => models[chat]?.decisions[id]),
       );
-      if (held != null) return held;
+      if (held != null) return acted(held, chatDecisionActs);
       final read = ref.watch(
         historyHeldProvider.select((held) => held[chat]?.decisions[id]),
       );
@@ -1140,7 +1201,7 @@ final chatDecisionProvider = Provider.autoDispose
         ),
       );
       return row == null || row == read.decision
-          ? read
+          ? acted(read, decisionActs)
           : ChatDecision(row, read.view);
     });
 
