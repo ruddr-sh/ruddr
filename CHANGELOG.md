@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.324.1
+<!-- at ee8e05bf -->
+
+- fix: Goes back to your Wi-Fi by itself as your phone comes home, where it stayed on Ruddr's relay. <!-- 20261223025529-A435.md -->
+- fix: Your messages, replies and answers no longer wait while the team's work is being moved or landed. <!-- 20261223030716-S599.md -->
+
 ## 0.324.0
 <!-- at 9cc4fd9d -->
 
