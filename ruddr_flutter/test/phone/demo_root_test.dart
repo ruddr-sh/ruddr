@@ -79,14 +79,15 @@ Finder get leave => find.byWidgetPredicate(
 /// The phone's app over its roots, as [platform]'s phone, Android's
 /// unless given, that holds no token launches it, [keep] its keychain, an
 /// empty one unless given, its paired runtimes made with [starts], and each
-/// root but the demo's starting from what [kept] reads: on Pair with your
-/// PC.
+/// root but the demo's starting from what [kept] reads, under [overrides]:
+/// on Pair with your PC.
 Future<PhoneRuntimes> openOnPairing(
   WidgetTester tester, {
   TargetPlatform platform = TargetPlatform.android,
   TokenKeep? keep,
   PairedStarts? starts,
   Future<List<Override>> Function()? kept,
+  List<Override> overrides = const [],
 }) async {
   final runtimes = await launchRoots(
     keep ?? MemoryTokens(),
@@ -94,7 +95,12 @@ Future<PhoneRuntimes> openOnPairing(
     platform: platform,
     kept: kept,
   );
-  await showRoots(tester, runtimes, scanner: StillScanner());
+  await showRoots(
+    tester,
+    runtimes,
+    scanner: StillScanner(),
+    overrides: overrides,
+  );
   return runtimes;
 }
 

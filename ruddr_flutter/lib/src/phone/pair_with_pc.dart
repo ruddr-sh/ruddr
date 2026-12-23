@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/phone_pairing.dart';
+import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/out_of_reach.dart' show PhoneFootAction, PhoneFootWords;
 import '../shell/pair_phone.dart' show keyWords;
 import '../shell/pairing_state.dart' show pairedPcProvider;
@@ -90,6 +92,37 @@ final pairingLeftProvider = Provider<VoidCallback?>((ref) => null);
 /// that paired nothing, as a pairing left or a reset ends it, and gives way
 /// to an unpaired one that draws the same (A387). None in any other root.
 final pairingRestsProvider = Provider<VoidCallback?>((ref) => null);
+
+/// Ruddr's privacy page, which Privacy opens, at Machine's sheet's foot and
+/// at Pair with your PC's (design pages 77 and 101; L498): the stores want
+/// it reachable inside the app, not only in their listings.
+const privacyPage = 'https://ruddr.sh/privacy';
+
+/// Privacy's words, wherever it stands.
+const privacyLabel = 'Privacy';
+
+/// Opens [privacyPage] in the phone's browser, outside the app, as the
+/// account's links open (account.dart). A browser that doesn't open is
+/// reported, as a sign-in's is, with no words drawn.
+Future<void> openPrivacyPage(WidgetRef ref) async {
+  final open = ref.read(launchLinkProvider);
+  try {
+    final opened = await open(
+      Uri.parse(privacyPage),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened) throw StateError('no browser opened $privacyPage');
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription("while opening Ruddr's privacy page"),
+      ),
+    );
+  }
+}
 
 /// Try a demo, at Pair with your PC's foot (stores-demo/p3 A; A391): the
 /// phone's roots, which open the demo in a root of its own. None where no
@@ -215,21 +248,27 @@ String _firstWords(String? kept) => switch (kept) {
 /// Scan the code or Type it instead, in the screen's middle. It needs no
 /// sign-in. At its foot, apart from them, "No PC near you? Try a demo",
 /// where the phone's roots open the demo ([tryDemoProvider]; design page
-/// 100's `#pair-foot`; stores-demo/p3 A): Scan and Type it stand where
-/// they stood without it, and on a screen too short for both, as a phone
-/// turned on its side, the foot comes after them as it scrolls.
+/// 100's `#pair-foot`; stores-demo/p3 A), and Privacy, muted, on the
+/// foot's last line under it, whatever the demo ([openPrivacyPage]; page
+/// 101's `.sf-foot`; L498): Scan and Type it stand in the screen's middle,
+/// and on a screen too short for them and the foot, as a phone turned on
+/// its side, the foot comes after them as it scrolls.
 class PairWithPcScreen extends HookConsumerWidget {
   const PairWithPcScreen({super.key});
 
   /// The width of its two buttons (`.nw-first .btn`).
   static const _buttonWidth = 260.0;
 
-  /// How far Try a demo stands over the screen's foot (page 100's
-  /// `.dm-foot`).
+  /// How far the foot's last line stands over the screen's foot (page
+  /// 101's `.sf-foot`).
   static const _footRoom = 40.0;
 
-  /// The line Try a demo stands on, a touch high.
+  /// Each line of the foot, a touch high at least.
   static const _footLine = minTouch;
+
+  /// How far apart the foot's lines stand (page 101's `.sf-foot`'s gap,
+  /// less the room each line's words take above and below them).
+  static const _footGap = 2.0;
 
   /// Try a demo's words: its question, then what it does.
   static const noPcWords = 'No PC near you? ';
@@ -256,11 +295,28 @@ class PairWithPcScreen extends HookConsumerWidget {
         if (identical(held._keeper, keeper)) held.offset = 0;
       };
     }, [held, scroll]);
+    // The foot's lines: Try a demo where the roots open the demo, then
+    // Privacy.
+    final lines = [
+      if (tryDemo != null)
+        PhoneFootAction(
+          lead: noPcWords,
+          label: tryDemoLabel,
+          fontSize: 14,
+          onTap: tryDemo,
+        ),
+      PhoneFootAction(
+        label: privacyLabel,
+        fontSize: 14,
+        muted: true,
+        onTap: () => openPrivacyPage(ref),
+      ),
+    ];
     // The foot's room under the group, and as much over it, so that the
-    // group stands in the screen's middle with the foot or without it.
-    final foot = tryDemo == null
-        ? 0.0
-        : _footLine + _footRoom + MediaQuery.paddingOf(context).bottom;
+    // group stands in the screen's middle, with one line in the foot or
+    // two; words larger than a line's room grow the foot.
+    final bottom = _footRoom + MediaQuery.paddingOf(context).bottom;
+    final footLines = lines.length * _footLine;
     return CustomScrollView(
       controller: scroll,
       slivers: [
@@ -268,7 +324,7 @@ class PairWithPcScreen extends HookConsumerWidget {
           hasScrollBody: false,
           child: Column(
             children: [
-              SizedBox(height: foot),
+              SizedBox(height: footLines + bottom),
               Expanded(
                 child: Center(
                   child: Padding(
@@ -277,23 +333,24 @@ class PairWithPcScreen extends HookConsumerWidget {
                   ),
                 ),
               ),
-              if (tryDemo != null)
-                Container(
-                  height: foot,
-                  alignment: Alignment.topCenter,
-                  child: SizedBox(
-                    height: _footLine,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: PhoneFootAction(
-                        lead: noPcWords,
-                        label: tryDemoLabel,
-                        fontSize: 14,
-                        onTap: tryDemo,
+              Padding(
+                padding: EdgeInsets.only(bottom: bottom),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: footLines),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: 1,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: _footGap,
+                        children: lines,
                       ),
                     ),
                   ),
                 ),
+              ),
             ],
           ),
         ),

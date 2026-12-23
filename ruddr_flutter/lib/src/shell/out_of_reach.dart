@@ -374,11 +374,12 @@ class PhoneFootWords extends StatelessWidget {
 }
 
 /// What a foot offers on the phone: [label], in ink, after [lead], muted,
-/// when given, the whole of it taking the tap, [onTap], at [fontSize]. At
-/// Home's foot's end ([PhoneFootWords.action]), as Scan again (design page
-/// 84's `.nw-again`) and the demo's Leave (page 100's `.dm-band`) do; at
-/// Pair with your PC's, "No PC near you? Try a demo" (page 100's
-/// `.dm-try`).
+/// when given, the whole of it taking the tap, [onTap], at [fontSize]; the
+/// label [muted] too, when it is. At Home's foot's end
+/// ([PhoneFootWords.action]), as Scan again (design page 84's `.nw-again`)
+/// and the demo's Leave (page 100's `.dm-band`) do; at Pair with your PC's,
+/// "No PC near you? Try a demo" (page 100's `.dm-try`), and Privacy, muted,
+/// under it (page 101's `.sf-foot`; L498).
 class PhoneFootAction extends StatelessWidget {
   const PhoneFootAction({
     super.key,
@@ -386,6 +387,7 @@ class PhoneFootAction extends StatelessWidget {
     required this.onTap,
     this.lead,
     this.fontSize = 13,
+    this.muted = false,
   });
 
   final String label;
@@ -395,6 +397,9 @@ class PhoneFootAction extends StatelessWidget {
   final String? lead;
 
   final double fontSize;
+
+  /// Whether its label is muted, as [lead] is, rather than in ink.
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
@@ -427,8 +432,8 @@ class PhoneFootAction extends StatelessWidget {
               ),
               style: TextStyle(
                 fontSize: fontSize,
-                fontWeight: FontWeight.w500,
-                color: palette.ink,
+                fontWeight: muted ? FontWeight.w400 : FontWeight.w500,
+                color: muted ? palette.ink3 : palette.ink,
               ),
             ),
           ),

@@ -32,7 +32,8 @@ import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
-import 'pair_with_pc.dart' show PcMovedFoot, leaveDemoProvider;
+import 'pair_with_pc.dart'
+    show PcMovedFoot, leaveDemoProvider, openPrivacyPage, privacyLabel;
 
 /// The machine at Home's foot (the shell page's home, its pin 4; shell.md,
 /// *The status bar*): the status bar's line, shorter, under a rule, in its
@@ -480,7 +481,11 @@ class _MachineHold extends ConsumerWidget {
 /// its install stamped the running build with ([installedVersionProvider]),
 /// or Ruddr alone for a build without one, as one of your own; and What's
 /// new at its end, [onWhatsNew], which opens What's new over Home, as the
-/// app's name opens it on the desktop.
+/// app's name opens it on the desktop. Under it, a line of its own with
+/// Privacy at its start, as What's new is drawn, which opens Ruddr's
+/// privacy page in the phone's browser ([openPrivacyPage]; design pages 77
+/// and 101, pin 18; L498), its end left for Send feedback. Each line is a
+/// touch high at least.
 class _RuddrVersion extends ConsumerWidget {
   const _RuddrVersion({required this.onWhatsNew});
 
@@ -490,35 +495,50 @@ class _RuddrVersion extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final version = ref.watch(installedVersionProvider);
-    return Row(
+    final link = TextStyle(
+      fontSize: BarPanel.sheetWords,
+      fontWeight: FontWeight.w500,
+      height: Fonts.height,
+      color: palette.ink,
+    );
+    Widget line(List<Widget> children) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: minTouch),
+      child: Row(children: children),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Text(
-            ['Ruddr', if (version.isNotEmpty) version].join(' '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: BarPanel.sheetWords,
-              height: Fonts.height,
-              color: palette.ink3,
-            ),
-          ),
-        ),
-        TouchTarget(
-          child: HeadLink(
-            label: "What's new",
-            onPressed: onWhatsNew,
+        line([
+          // Whole at any size of text, on two lines where one is too short.
+          Expanded(
             child: Text(
-              "What's new",
+              ['Ruddr', if (version.isNotEmpty) version].join(' '),
               style: TextStyle(
                 fontSize: BarPanel.sheetWords,
-                fontWeight: FontWeight.w500,
                 height: Fonts.height,
-                color: palette.ink,
+                color: palette.ink3,
               ),
             ),
           ),
-        ),
+          TouchTarget(
+            child: HeadLink(
+              label: "What's new",
+              onPressed: onWhatsNew,
+              child: Text("What's new", style: link),
+            ),
+          ),
+        ]),
+        line([
+          TouchTarget(
+            child: HeadLink(
+              label: privacyLabel,
+              onPressed: () => openPrivacyPage(ref),
+              child: Text(privacyLabel, style: link),
+            ),
+          ),
+          const Spacer(),
+        ]),
       ],
     );
   }
