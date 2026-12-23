@@ -260,6 +260,75 @@ class WarmChat extends Notifier<Warmth> {
   }
 }
 
+/// The list of chats the pointer is over, Chats' or a project's own, its
+/// rows or its archived ones ([OverList]); null while it's elsewhere, or out
+/// of the window (L532).
+final listPointerProvider = NotifierProvider<ListPointer, Object?>(
+  ListPointer.new,
+);
+
+class ListPointer extends Notifier<Object?> {
+  @override
+  Object? build() => null;
+
+  /// The pointer comes over [list].
+  void enters(Object list) => state = list;
+
+  /// The pointer leaves [list], or [list] goes from under it; another it
+  /// came over first keeps it.
+  void leaves(Object list) {
+    if (ref.mounted && state == list) state = null;
+  }
+}
+
+/// Whether the list names what each chat runs on, its agent's mark on each
+/// avatar and its model and effort in each row's line (picker.md, *The list
+/// names it on a hover, and with Ctrl*): while Ctrl is held and the pointer
+/// is over the list (L532). Held anywhere else, as for a shortcut while you
+/// type, Ctrl changes nothing in the list, and builds none of its rows.
+final namesRunsOnProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(warmChatProvider.select((warm) => warm.peeking)) &&
+      ref.watch(listPointerProvider) != null,
+);
+
+/// What of the list of chats [child] is, its rows or its archived ones:
+/// the pointer over it tells [listPointerProvider], as it comes, as it
+/// leaves, and as [child] goes from under it (L532).
+class OverList extends ConsumerStatefulWidget {
+  const OverList({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<OverList> createState() => _OverListState();
+}
+
+class _OverListState extends ConsumerState<OverList> {
+  late final ListPointer _pointer;
+
+  @override
+  void initState() {
+    super.initState();
+    _pointer = ref.read(listPointerProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    // Out of the frame that takes it away, in which no provider may change.
+    final pointer = _pointer;
+    scheduleMicrotask(() => pointer.leaves(this));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => _pointer.enters(this),
+    onExit: (_) => _pointer.leaves(this),
+    child: widget.child,
+  );
+}
+
 /// The warm chat the window shows in place of yours, as its preview (design
 /// page 6, *A chat on hover*, A), while Ctrl is held (L141): at once, its
 /// thread drawn from its model (A131), but while its panel shows a page,

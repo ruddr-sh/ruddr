@@ -53,6 +53,7 @@ import 'status_bar.dart';
 import 'team.dart';
 import 'time.dart';
 import 'web_page_pane.dart' show LiveNewPage, liveNewPageProvider;
+import 'warm_chat.dart' show OverList;
 import 'window_keys.dart' show Keys;
 
 // A chat's menu and what it does (agents.md, *A chat's menu*; design page
@@ -1131,37 +1132,41 @@ class ArchivedChats extends HookConsumerWidget {
       fades: true,
       child: archived.isEmpty
           ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ArchivedFoot(
-                  count: archived.length,
-                  open: open,
-                  onTap: () => openIn.value = open ? null : (project: project),
-                ),
-                Fold(
-                  child: open
-                      ? ProjectNames(
-                          shown: project == null,
-                          child: GlideColumn(
-                            gap: Sizes.of(context).rowsGap,
-                            selected: selected == null
-                                ? null
-                                : ValueKey(selected.id),
-                            selection: const RowSelection(),
-                            children: [
-                              for (final chat in archived)
-                                ChatRow(
-                                  key: ValueKey(chat.id),
-                                  chat: chat,
-                                  selected: chat.id == selected?.id,
-                                ),
-                            ],
-                          ),
-                        )
-                      : null,
-                ),
-              ],
+          // Its foot and its rows are the list's too (L532).
+          : OverList(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ArchivedFoot(
+                    count: archived.length,
+                    open: open,
+                    onTap: () =>
+                        openIn.value = open ? null : (project: project),
+                  ),
+                  Fold(
+                    child: open
+                        ? ProjectNames(
+                            shown: project == null,
+                            child: GlideColumn(
+                              gap: Sizes.of(context).rowsGap,
+                              selected: selected == null
+                                  ? null
+                                  : ValueKey(selected.id),
+                              selection: const RowSelection(),
+                              children: [
+                                for (final chat in archived)
+                                  ChatRow(
+                                    key: ValueKey(chat.id),
+                                    chat: chat,
+                                    selected: chat.id == selected?.id,
+                                  ),
+                              ],
+                            ),
+                          )
+                        : null,
+                  ),
+                ],
+              ),
             ),
     );
   }
