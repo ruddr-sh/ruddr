@@ -116,6 +116,112 @@ void main() {
       );
 
       group(
+        'Given a coordinator whose server-implementer, working on something else, has S79 and S82 queued, between them S80, since landed, and S81, dropped, '
+        'and after S82 its S84, in review, and S85, held,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Map<String, int> placesBefore;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await world.status(implementer, 'working');
+            for (final (name, title) in [
+              ('S79', 'The first'),
+              ('S80', 'The second'),
+              ('S81', 'The third'),
+              ('S82', 'The fourth'),
+              ('S84', 'The sixth'),
+              ('S85', 'The seventh'),
+            ]) {
+              await world.units.add(
+                coordinator.token,
+                member: 'server-implementer',
+                brief: briefOf(name, title),
+              );
+            }
+            await world.units.drop(coordinator.token, 'S81');
+            // S80's row as its land left it, S84's as its hand-in left it
+            // and S85's as its hold did (mechanics only).
+            final s80 = await world.unitOf(coordinator, 'S80');
+            final s84 = await world.unitOf(coordinator, 'S84');
+            final s85 = await world.unitOf(coordinator, 'S85');
+            await world.restart(
+              whileDown: () => world.chats.withSession(
+                (session) => TeamUnit.db.update(session, [
+                  s80.copyWith(
+                    status: UnitStatus.landed,
+                    landedAt: DateTime.now().toUtc(),
+                  ),
+                  s84.copyWith(status: UnitStatus.review, round: 1),
+                  s85.copyWith(
+                    status: UnitStatus.held,
+                    heldFrom: UnitStatus.queued,
+                  ),
+                ]),
+              ),
+            );
+            placesBefore = {
+              for (final name in ['S80', 'S81', 'S82', 'S84', 'S85'])
+                name: (await world.unitOf(coordinator, name)).place,
+            };
+          });
+
+          group('when it adds S83 after S79,', () {
+            late String printed;
+            late List<String> queue;
+            late Map<String, int> placesAfter;
+
+            setUpAll(() async {
+              printed = await world.units.add(
+                coordinator.token,
+                member: 'server-implementer',
+                brief: briefOf('S83', 'The fifth'),
+                after: 'S79',
+              );
+              queue = await world.queueOf(coordinator, 'server-implementer');
+              placesAfter = {
+                for (final name in ['S80', 'S81', 'S82', 'S84', 'S85'])
+                  name: (await world.unitOf(coordinator, name)).place,
+              };
+            });
+
+            test('then it prints S83 second in the member\'s queue.', () {
+              expect(printed, 'S83 · queued for server-implementer · 2nd');
+            });
+
+            test('then the member\'s queue is S79, S83, S82 and S85.', () {
+              expect(queue, ['S79', 'S83', 'S82', 'S85']);
+            });
+
+            test(
+              'then S82, queued, and S85, held, moved down one place, and S80, landed, S81, dropped, and S84, in review, kept theirs (S597).',
+              () {
+                expect(placesAfter, {
+                  'S80': placesBefore['S80'],
+                  'S81': placesBefore['S81'],
+                  'S82': placesBefore['S82']! + 1,
+                  'S84': placesBefore['S84'],
+                  'S85': placesBefore['S85']! + 1,
+                });
+              },
+            );
+          });
+        },
+      );
+
+      group(
         'Given a coordinator with S79 and S80 queued for its server-implementer, which works on something else,',
         () {
           late UnitWorld world;

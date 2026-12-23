@@ -402,6 +402,7 @@ import 'transcripts/scanned_wake.dart' as _i47bjhfp;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
 import 'transcripts/tool_kind.dart' as _ix9yl91h;
 import 'units/land_entry.dart' as _igor8ojn;
+import 'units/land_entry_index.dart' as _iab2orfa;
 import 'units/land_flake.dart' as _ie1tql5m;
 import 'units/land_part.dart' as _imflvbqj;
 import 'units/land_phase.dart' as _i5xd60fo;
@@ -765,6 +766,7 @@ export 'transcripts/scanned_wake.dart';
 export 'transcripts/subscription_line.dart';
 export 'transcripts/tool_kind.dart';
 export 'units/land_entry.dart';
+export 'units/land_entry_index.dart';
 export 'units/land_flake.dart';
 export 'units/land_part.dart';
 export 'units/land_phase.dart';
@@ -1142,6 +1144,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9oje0rk.SubscriptionLine>,
           _is.getType<_ix9yl91h.ToolKind>,
           _is.getType<_igor8ojn.LandEntry>,
+          _is.getType<_iab2orfa.LandEntryIndex>,
           _is.getType<_ie1tql5m.LandFlake>,
           _is.getType<_imflvbqj.LandPart>,
           _is.getType<_i5xd60fo.LandPhase>,
@@ -1505,6 +1508,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9oje0rk.SubscriptionLine?>,
           _is.getType<_ix9yl91h.ToolKind?>,
           _is.getType<_igor8ojn.LandEntry?>,
+          _is.getType<_iab2orfa.LandEntryIndex?>,
           _is.getType<_ie1tql5m.LandFlake?>,
           _is.getType<_imflvbqj.LandPart?>,
           _is.getType<_i5xd60fo.LandPhase?>,
@@ -2074,6 +2078,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'SubscriptionLine',
           'ToolKind',
           'LandEntry',
+          'LandEntryIndex',
           'LandFlake',
           'LandPart',
           'LandPhase',
@@ -4097,6 +4102,104 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'land_entry_index',
+      dartName: 'LandEntryIndex',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'landId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'entry',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'unit',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'patch',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'remade',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'protocol:LandRemade?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'land_entry_index_land_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'landId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'land_entry_index_commit_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'commit',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'land_entry_index_unit_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'unit',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'patch',
             ),
           ],
           type: 'btree',
@@ -8672,6 +8775,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _igor8ojn.LandEntry) {
       return _igor8ojn.LandEntry.fromJson(data) as T;
     }
+    if (t == _iab2orfa.LandEntryIndex) {
+      return _iab2orfa.LandEntryIndex.fromJson(data) as T;
+    }
     if (t == _ie1tql5m.LandFlake) {
       return _ie1tql5m.LandFlake.fromJson(data) as T;
     }
@@ -9925,6 +10031,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_igor8ojn.LandEntry?>()) {
       return (data != null ? _igor8ojn.LandEntry.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iab2orfa.LandEntryIndex?>()) {
+      return (data != null ? _iab2orfa.LandEntryIndex.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ie1tql5m.LandFlake?>()) {
       return (data != null ? _ie1tql5m.LandFlake.fromJson(data) : null) as T;
@@ -11650,6 +11760,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
       _ix9yl91h.ToolKind => 'ToolKind',
       _igor8ojn.LandEntry => 'LandEntry',
+      _iab2orfa.LandEntryIndex => 'LandEntryIndex',
       _ie1tql5m.LandFlake => 'LandFlake',
       _imflvbqj.LandPart => 'LandPart',
       _i5xd60fo.LandPhase => 'LandPhase',
@@ -12382,6 +12493,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ToolKind';
       case _igor8ojn.LandEntry():
         return 'LandEntry';
+      case _iab2orfa.LandEntryIndex():
+        return 'LandEntryIndex';
       case _ie1tql5m.LandFlake():
         return 'LandFlake';
       case _imflvbqj.LandPart():
@@ -13481,6 +13594,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'LandEntry') {
       return deserialize<_igor8ojn.LandEntry>(data['data']);
     }
+    if (dataClassName == 'LandEntryIndex') {
+      return deserialize<_iab2orfa.LandEntryIndex>(data['data']);
+    }
     if (dataClassName == 'LandFlake') {
       return deserialize<_ie1tql5m.LandFlake>(data['data']);
     }
@@ -13643,6 +13759,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i6c78sgh.ChatTranscript.t;
       case _iwjhxx40.KeptScan:
         return _iwjhxx40.KeptScan.t;
+      case _iab2orfa.LandEntryIndex:
+        return _iab2orfa.LandEntryIndex.t;
       case _ivp2r9oe.NightlyRun:
         return _ivp2r9oe.NightlyRun.t;
       case _i3jseyln.TeamUnit:

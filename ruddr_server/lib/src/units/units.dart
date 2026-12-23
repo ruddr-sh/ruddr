@@ -7,7 +7,13 @@ import 'dart:math' show Random, max, min;
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:ruddr_client/review_moves.dart';
 import 'package:serverpod/serverpod.dart'
-    show ColumnOrderingOperations, ColumnSelections, Session, Transaction;
+    show
+        Column,
+        ColumnOrderingOperations,
+        ColumnSelections,
+        QueryParameters,
+        Session,
+        Transaction;
 
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart' show AgentService, WithSession;
@@ -529,8 +535,17 @@ final class Units implements OwedLines, TeamUnits {
   /// Reads the units, the lines not told yet, the implementers told
   /// resting with nothing to start (S439) and the lands not ended.
   Future<void> start() async {
-    final (units, lines, idle, steps, lands, stepping) = await withSession(
-      (session) async => (
+    final (units, lines, idle, steps, lands, stepping) = await withSession((
+      session,
+    ) async {
+      // The index of what landed made again first, in the start's own read
+      // of its rows (S597).
+      await session.db.transaction((transaction) async {
+        for (final statement in _indexAgain) {
+          await session.db.unsafeExecute(statement, transaction: transaction);
+        }
+      });
+      return (
         await TeamUnit.db.find(session, orderBy: (t) => t.id),
         await UnitLine.db.find(
           session,
@@ -561,8 +576,8 @@ final class Units implements OwedLines, TeamUnits {
               t.stepsEndedAt.equals(null),
           orderBy: (t) => t.id,
         ),
-      ),
-    );
+      );
+    });
     _open
       ..clear()
       ..addAll({for (final land in lands) land.key: land});
@@ -870,38 +885,39 @@ final class Units implements OwedLines, TeamUnits {
     Set<String> commits,
   ) async {
     if (commits.isEmpty) return const {};
-    // Each entry is a commit of its own since S227, and only a land's last
-    // is its row's: the lands that committed are read, and their entries'.
-    final lands = await withSession(
-      (session) => UnitLand.db.find(
-        session,
-        where: (t) => t.commit.notEquals(null),
-        orderBy: (t) => t.id,
+    // By the index of the lands' entries (S597), never their rows, and
+    // only the columns it reads: each entry is a commit of its own since
+    // S227, and a land's units from before landed as its one commit. The
+    // last land that made a commit names its units.
+    final rows = await withSession(
+      (session) => session.db.unsafeQuery(
+        'SELECT "landId", "unit", "patch", "commit" FROM "land_entry_index" '
+        'WHERE "commit" IN (SELECT "value" FROM json_each(\$1)) '
+        'ORDER BY "landId", "id"',
+        parameters: QueryParameters.positional([
+          jsonEncode([...commits]),
+        ]),
       ),
     );
-    final landed = <String, List<({TeamUnit unit, String patch})>>{};
-    for (final land in lands) {
-      if (land.entries case final entries?) {
-        for (final entry in entries) {
-          final commit = entry.commit;
-          if (commit == null || !commits.contains(commit)) continue;
-          landed[commit] = [
-            if (_units[entry.unit] case final unit?)
-              (unit: unit, patch: entry.patch),
-          ];
-        }
-      } else if (land.commit case final commit? when commits.contains(commit)) {
-        landed[commit] = [
-          for (final (at, id) in land.units.indexed)
-            if (_units[id] case final unit?)
-              (
-                unit: unit,
-                patch: at < land.patches.length ? land.patches[at] : '',
-              ),
-        ];
+    final byCommit =
+        <String, ({int land, List<({int? unit, String patch})> entries})>{};
+    for (final [land as int, unit as int?, patch as String, commit as String]
+        in rows) {
+      final kept = byCommit[commit];
+      if (kept == null || kept.land != land) {
+        byCommit[commit] = (land: land, entries: [(unit: unit, patch: patch)]);
+      } else {
+        kept.entries.add((unit: unit, patch: patch));
       }
     }
-    return landed;
+    return {
+      for (final MapEntry(key: commit, value: (land: _, :entries))
+          in byCommit.entries)
+        commit: [
+          for (final (:unit, :patch) in entries)
+            if (_units[unit] case final unit?) (unit: unit, patch: patch),
+        ],
+    };
   }
 
   @override
@@ -1996,22 +2012,21 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// The patch [unit]'s last land kept for its round, its migration made
-  /// again over that land's tip (S496); null for none.
+  /// again over that land's tip (S496); null for none. By the index of the
+  /// lands' entries (S597): the last land's entry of its round's patch.
   Future<LandRemade?> _remadeOf(TeamUnit unit) async {
-    final lands = await withSession(
-      (session) => UnitLand.db.find(
+    final round = await _patchToLand(unit);
+    final entry = await withSession(
+      (session) => LandEntryIndex.db.findFirstRow(
         session,
-        where: (t) => t.coordinatorChatId.equals(unit.coordinatorChatId),
-        orderBy: (t) => t.id.desc(),
+        where: (t) =>
+            t.unit.equals(unit.id) &
+            t.patch.equals(round) &
+            t.entry.notEquals(null),
+        orderByList: (t) => [t.landId.desc(), t.entry],
       ),
     );
-    final round = await _patchToLand(unit);
-    for (final land in lands) {
-      for (final entry in land.entries ?? const <LandEntry>[]) {
-        if (entry.unit == unit.id && entry.patch == round) return entry.remade;
-      }
-    }
-    return null;
+    return entry?.remade;
   }
 
   /// `ruddr team report [--since <since>]` (S357; SPEC §20): the caller's
@@ -3421,6 +3436,7 @@ final class Units implements OwedLines, TeamUnits {
             ),
             transaction: transaction,
           );
+          await _indexed(session, row, transaction: transaction);
           return (
             row,
             [
@@ -5370,9 +5386,13 @@ final class Units implements OwedLines, TeamUnits {
         return (
           halves: [
             for (final each in halves)
-              await UnitLand.db.insertRow(
+              await _indexedRow(
                 session,
-                each,
+                await UnitLand.db.insertRow(
+                  session,
+                  each,
+                  transaction: transaction,
+                ),
                 transaction: transaction,
               ),
           ],
@@ -5679,12 +5699,22 @@ final class Units implements OwedLines, TeamUnits {
         );
       }
       await worktrees.forgetLand(land.place.folder, land.key, names);
-      // The row its key finds, never one that took its id.
+      // The row its key finds, never one that took its id, and its
+      // entries in the index of what landed (S597).
       await withSession(
-        (session) => UnitLand.db.deleteWhere(
-          session,
-          where: (t) => t.key.equals(land.key),
-        ),
+        (session) => session.db.transaction((transaction) async {
+          final gone = await UnitLand.db.deleteWhere(
+            session,
+            where: (t) => t.key.equals(land.key),
+            transaction: transaction,
+          );
+          if (gone.isEmpty) return;
+          await LandEntryIndex.db.deleteWhere(
+            session,
+            where: (t) => t.landId.inSet({for (final row in gone) row.id!}),
+            transaction: transaction,
+          );
+        }),
       );
     } on Object catch (error) {
       _log('could not delete land ${land.key} of ${names.join(' ')}: $error');
@@ -5884,13 +5914,118 @@ final class Units implements OwedLines, TeamUnits {
       transaction: transaction,
     );
     if (row == null) return null;
-    return UnitLand.db.updateRow(
+    final saved = await UnitLand.db.updateRow(
       session,
       land.copyWith(id: row.id),
       columns: columns,
       transaction: transaction,
     );
+    // Its entries in the index of what landed, as [land] holds them, once
+    // the write takes any (S597).
+    if (columns == null || _indexedIn(columns(UnitLand.t))) {
+      await _indexed(
+        session,
+        land.copyWith(id: row.id),
+        transaction: transaction,
+      );
+    }
+    return saved;
   }
+
+  /// Whether [columns] write what the index of the lands' entries keeps
+  /// of a land ([_indexOf]).
+  static bool _indexedIn(List<Column> columns) {
+    final t = UnitLand.t;
+    final kept = {t.entries, t.units, t.patches, t.commit};
+    return columns.any(kept.contains);
+  }
+
+  /// [land]'s entries as the index of what landed keeps them (S597;
+  /// [LandEntryIndex]): each entry, by its place, with the patch its land
+  /// made again, and its commit once its land's own is written, as a land
+  /// still committing its entries has landed none of them; for a land from
+  /// before S227, which has none, each of its units with its patch, the
+  /// land's commit theirs.
+  static List<LandEntryIndex> _indexOf(UnitLand land) => switch (land.entries) {
+    final entries? => [
+      for (final (at, entry) in entries.indexed)
+        LandEntryIndex(
+          landId: land.id!,
+          entry: at,
+          unit: entry.unit,
+          patch: entry.patch,
+          commit: land.commit == null ? null : entry.commit,
+          remade: entry.remade,
+        ),
+    ],
+    null => [
+      for (final (at, unit) in land.units.indexed)
+        LandEntryIndex(
+          landId: land.id!,
+          unit: unit,
+          patch: at < land.patches.length ? land.patches[at] : '',
+          commit: land.commit,
+        ),
+    ],
+  };
+
+  /// [land], a row just written, once its entries are in the index of what
+  /// landed ([_indexed]).
+  static Future<UnitLand> _indexedRow(
+    Session session,
+    UnitLand land, {
+    required Transaction transaction,
+  }) async {
+    await _indexed(session, land, transaction: transaction);
+    return land;
+  }
+
+  /// Keeps [land]'s entries in the index of what landed, in [transaction]
+  /// ([_indexOf]): its rows there written again, a few for a land's
+  /// entries, so nothing of its row before is read.
+  static Future<void> _indexed(
+    Session session,
+    UnitLand land, {
+    required Transaction transaction,
+  }) async {
+    final now = _indexOf(land);
+    await LandEntryIndex.db.deleteWhere(
+      session,
+      where: (t) => t.landId.equals(land.id!),
+      transaction: transaction,
+    );
+    if (now.isEmpty) return;
+    await LandEntryIndex.db.insert(session, now, transaction: transaction);
+  }
+
+  /// The index of what landed made again from the lands' rows (S597), as
+  /// the units start, so a land written by a server from before it, or by
+  /// one that missed a write, is found as its row holds it: in SQL, where
+  /// the rows are, so none of them is decoded here (0.06 s for 2,184
+  /// entries). Each entry of a land, its place among them, its commit once
+  /// its land's is written ([_indexOf]); each unit of a land from before
+  /// S227, with its patch, its commit the land's.
+  static const _indexAgain = [
+    'DELETE FROM "land_entry_index"',
+    'INSERT INTO "land_entry_index" '
+        '("landId", "entry", "unit", "patch", "commit", "remade") '
+        'SELECT l."id", e."key", json_extract(e."value", \'\$.unit\'), '
+        'json_extract(e."value", \'\$.patch\'), '
+        'CASE WHEN l."commit" IS NULL THEN NULL '
+        'ELSE json_extract(e."value", \'\$.commit\') END, '
+        'json_extract(e."value", \'\$.remade\') '
+        'FROM "unit_land" l, json_each(l."entries") e '
+        'WHERE l."entries" IS NOT NULL '
+        'ORDER BY l."id", e."key"',
+    'INSERT INTO "land_entry_index" '
+        '("landId", "entry", "unit", "patch", "commit", "remade") '
+        'SELECT l."id", NULL, u."value", coalesce(p."value", \'\'), '
+        'l."commit", NULL '
+        'FROM "unit_land" l, json_each(l."units") u '
+        'LEFT JOIN json_each(l."patches") p ON p."key" = u."key" '
+        'WHERE l."entries" IS NULL '
+        'ORDER BY l."id", u."key"',
+  ];
 
   /// [waited], unless the units close first.
   ///
@@ -10907,7 +11042,9 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// The place after [after] in [member]'s queue, else after its last,
-  /// the places after it moved down one.
+  /// the places after it moved down one: those of its units still queued
+  /// or held alone (S597), in one statement and one tell, as no queue
+  /// holds the others again.
   Future<int> _placeAfter(int teamId, String member, TeamUnit? after) async {
     final theirs = [
       for (final unit in _units.values)
@@ -10921,13 +11058,32 @@ final class Units implements OwedLines, TeamUnits {
           1;
     }
     final place = after.place + 1;
-    for (final unit in theirs) {
-      if (unit.place >= place) {
-        await _save(unit.copyWith(place: unit.place + 1));
-      }
+    final moved = [
+      for (final unit in theirs)
+        if (unit.place >= place && _placedAgain.contains(unit.status))
+          unit.copyWith(place: unit.place + 1),
+    ];
+    if (moved.isEmpty) return place;
+    await withSession(
+      (session) => session.db.unsafeExecute(
+        'UPDATE "team_unit" SET "place" = "place" + 1 '
+        'WHERE "id" IN (SELECT "value" FROM json_each(\$1))',
+        parameters: QueryParameters.positional([
+          jsonEncode([for (final unit in moved) unit.id]),
+        ]),
+      ),
+    );
+    for (final unit in moved) {
+      _units[unit.id!] = unit;
+      _told(unit);
     }
+    await state?.unitsChanged(moved);
     return place;
   }
+
+  /// What a unit's add or move places again after it ([_placeAfter]):
+  /// those still waiting to start, queued or held (S597).
+  static const _placedAgain = {UnitStatus.queued, UnitStatus.held};
 
   /// The place before [member]'s first.
   Future<int> _placeFirst(int teamId, String member) async {

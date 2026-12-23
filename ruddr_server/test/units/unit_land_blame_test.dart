@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
@@ -193,6 +194,161 @@ void main() {
                 [('S81', 'server-implementer', 1)],
               ],
             ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, '
+      'and S80, built by server-implementer, passed in its round 2, whose land committed its entry, then failed before its own commit was written, '
+      'and its row left as it was, the units started again,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late String committed;
+
+        setUpAll(() async {
+          world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          coordinator = await world.coordinator();
+          final implementer = await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+          final reviewer = await world.member(
+            coordinator,
+            'reviewer',
+            name: 'server-reviewer',
+          );
+          final repository = world.repositoryOf(coordinator);
+          await world.git(repository, ['checkout', '-q', '-b', 'stop']);
+          await File(
+            world.teamYaml,
+          ).writeAsString('$quietTeam\nprojects:\n  app:\n    branch: stop\n');
+          await world.inReview(
+            coordinator,
+            implementer,
+            reviewer,
+            'S80',
+            round: 2,
+          );
+          await world.units.pass(reviewer.token, 'S80');
+          await world.endTurn(reviewer);
+          committed = await committedNotLanded(
+            world,
+            sessionBuilder,
+            coordinator,
+            'S80',
+            message: 'feat: Add S80\'s line',
+          );
+        });
+
+        test(
+          'when a device follows the coordinator\'s review of stop, '
+          'then its commit in Landed since main names no unit: the land never wrote it landed (S597).',
+          () async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+
+            final view = (await untilDone(
+              world.decisions.reviews.get(pageId).first,
+              'the review\'s first event',
+            )).view!;
+
+            expect(
+              [
+                for (final commit in view.commits)
+                  if (commit.folder == '') [commit.sha, unitsOf(commit.landed)],
+              ],
+              [
+                [committed, null],
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, '
+      'and S80, built by server-implementer, adding the line "S80 round 2" to notes.txt from its round 2, landed, '
+      'and its lands\' entries then out of their index, as a server from before S597 left them, the units started again,',
+      () {
+        late UnitWorld world;
+        late Teammate coordinator;
+        late String s80;
+
+        setUpAll(() async {
+          world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          coordinator = await world.coordinator();
+          final implementer = await world.member(
+            coordinator,
+            'implementer',
+            name: 'server-implementer',
+          );
+          final reviewer = await world.member(
+            coordinator,
+            'reviewer',
+            name: 'server-reviewer',
+          );
+          final repository = world.repositoryOf(coordinator);
+          await world.git(repository, ['checkout', '-q', '-b', 'stop']);
+          await File(
+            world.teamYaml,
+          ).writeAsString('$quietTeam\nprojects:\n  app:\n    branch: stop\n');
+          await world.inReview(
+            coordinator,
+            implementer,
+            reviewer,
+            'S80',
+            round: 2,
+          );
+          await world.units.pass(reviewer.token, 'S80');
+          await world.endTurn(reviewer);
+          await world.units.land(coordinator.token, [
+            'S80',
+          ], message: 'feat: Add S80\'s line');
+          await world.units.lands;
+          await world.git(repository, ['checkout', '--', '.']);
+          s80 = (await world.landsOf(
+            coordinator,
+          )).single.entries!.single.commit!;
+          // As a server from before S597 left them (mechanics only).
+          await world.restart(
+            whileDown: () => LandEntryIndex.db.deleteWhere(
+              sessionBuilder.build(),
+              where: (t) => t.id.notEquals(null),
+            ),
+          );
+        });
+
+        test(
+          'when a device follows the coordinator\'s review of stop, '
+          'then its commit is still S80\'s, landed by S80, server-implementer\'s, in round 2 (S597).',
+          () async {
+            final pageId = (await world.decisions.reviews.openForChat(
+              coordinator.chatId,
+            )).id!;
+
+            final view = (await untilDone(
+              world.decisions.reviews.get(pageId).first,
+              'the review\'s first event',
+            )).view!;
+
+            expect(
+              [
+                for (final commit in view.commits)
+                  [commit.sha, unitsOf(commit.landed)],
+              ],
+              [
+                [
+                  s80,
+                  [('S80', 'server-implementer', 2)],
+                ],
+              ],
+            );
           },
         );
       },
@@ -978,8 +1134,9 @@ void main() {
 /// Lands [coordinator]'s passed units [names] as a land from before S227
 /// did, its row as that land kept it: their round's patches applied in
 /// [coordinator]'s folder as one commit with [message] on its branch, and
-/// a row naming them and that commit alone (mechanics only). Returns the
-/// commit.
+/// a row naming them and that commit alone, written while the units are
+/// down, as such a land's row is there when a server of now starts
+/// (mechanics only). Returns the commit.
 Future<String> landedBefore227(
   UnitWorld world,
   TestSessionBuilder sessionBuilder,
@@ -1002,27 +1159,84 @@ Future<String> landedBefore227(
   await world.git(repository, ['commit', '-q', '-m', message]);
   final commit = await world.git(repository, ['rev-parse', 'HEAD']);
   final branch = await world.git(repository, ['branch', '--show-current']);
-  await UnitLand.db.insertRow(
-    sessionBuilder.build(),
-    UnitLand(
-      key: 'b227b227b227b227',
-      coordinatorChatId: coordinator.chatId,
-      units: [for (final unit in units) unit.id!],
-      patches: patches,
-      shas: [for (final unit in units) unit.patchSha!],
-      message: message,
-      checks: const [],
-      place: LandPlace(
-        project: 'app',
-        folder: repository,
-        branch: branch,
-        push: const [],
-      ),
-      phase: LandPhase.landed,
-      queuedAt: DateTime.now().toUtc(),
-      endedAt: DateTime.now().toUtc(),
-      commit: commit,
+  final row = UnitLand(
+    key: 'b227b227b227b227',
+    coordinatorChatId: coordinator.chatId,
+    units: [for (final unit in units) unit.id!],
+    patches: patches,
+    shas: [for (final unit in units) unit.patchSha!],
+    message: message,
+    checks: const [],
+    place: LandPlace(
+      project: 'app',
+      folder: repository,
+      branch: branch,
+      push: const [],
     ),
+    phase: LandPhase.landed,
+    queuedAt: DateTime.now().toUtc(),
+    endedAt: DateTime.now().toUtc(),
+    commit: commit,
+  );
+  await world.restart(
+    whileDown: () => UnitLand.db.insertRow(sessionBuilder.build(), row),
+  );
+  return commit;
+}
+
+/// Commits [coordinator]'s passed unit [name]'s round's patch in
+/// [coordinator]'s folder with [message] on its branch, as a land does its
+/// entry, and writes that land's row as it left it once it failed before
+/// its own commit was written: its entry's commit there, the land's none,
+/// written while the units are down (mechanics only). Returns the commit.
+Future<String> committedNotLanded(
+  UnitWorld world,
+  TestSessionBuilder sessionBuilder,
+  Teammate coordinator,
+  String name, {
+  required String message,
+}) async {
+  final repository = world.repositoryOf(coordinator);
+  final unit = await world.unitOf(coordinator, name);
+  final patch =
+      '${world.directory}/units/${coordinator.chatId}/'
+      '${unit.name}.r${unit.round}.patch';
+  await world.git(repository, ['apply', '--index', patch]);
+  await world.git(repository, ['commit', '-q', '-m', message]);
+  final commit = await world.git(repository, ['rev-parse', 'HEAD']);
+  final branch = await world.git(repository, ['branch', '--show-current']);
+  final at = DateTime.now().toUtc();
+  final row = UnitLand(
+    key: 'f597f597f597f597',
+    coordinatorChatId: coordinator.chatId,
+    units: [unit.id!],
+    patches: [patch],
+    shas: [unit.patchSha!],
+    message: message,
+    entries: [
+      LandEntry(
+        unit: unit.id,
+        patch: patch,
+        sha: unit.patchSha!,
+        message: message,
+        flags: const [],
+        readyAt: at,
+        commit: commit,
+      ),
+    ],
+    checks: const [],
+    place: LandPlace(
+      project: 'app',
+      folder: repository,
+      branch: branch,
+      push: const [],
+    ),
+    phase: LandPhase.failed,
+    queuedAt: at,
+    endedAt: at,
+  );
+  await world.restart(
+    whileDown: () => UnitLand.db.insertRow(sessionBuilder.build(), row),
   );
   return commit;
 }
