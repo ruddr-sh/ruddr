@@ -319,8 +319,10 @@ class _Rows extends StatelessWidget {
 /// A login's row in the Collaborators list (design page 98's `.pk`): its
 /// avatar, its login, "you" after yours, how many pull requests it has
 /// open, "none open" for none, then its ✕, which takes it off the list, a
-/// member from GitHub as a login you added (page 98's n10 and n18), on the
-/// hover's ground as you rest on the row.
+/// member from GitHub as a login you added (page 98's n10 and n18). Its ✕
+/// shows only as the pointer rests on the row, on the hover's ground, and
+/// fades in and out with it (page 98's n23; motion.md), its room kept so
+/// that its count stays where it is.
 class CollaboratorRow extends HookWidget {
   const CollaboratorRow({
     super.key,
@@ -408,6 +410,7 @@ class CollaboratorRow extends HookWidget {
                       glyph: Glyphs.x,
                       label: removeTip(login.login),
                       color: palette.ink3,
+                      shown: hovered.value,
                       onPressed: onRemove,
                     ),
                   ),

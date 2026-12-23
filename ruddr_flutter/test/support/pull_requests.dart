@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/github_face.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
 import 'package:ruddr_flutter/src/widgets/whole_pixels.dart' show PixelLine;
 
 import 'app.dart';
@@ -800,15 +801,48 @@ Future<void> openCollaborators(WidgetTester tester) async {
   await waitOutMotion(tester);
 }
 
+/// The ✕ of [login]'s row in the sheet, shown or not.
+Finder removeOf(String login) => find.descendant(
+  of: collaboratorRow(login),
+  matching: find.byType(IconButtonGhost),
+);
+
+/// How far the ✕ of [login]'s row in the sheet has faded in, from 0,
+/// hidden, to 1: its glyph's fades, its own as it shows and hides among
+/// them.
+double removeShownOf(WidgetTester tester, String login) => opacityOf(
+  tester,
+  find.descendant(of: removeOf(login), matching: find.byType(Glyph)).first,
+);
+
+/// Rests a mouse on [login]'s row in the sheet, which shows its ✕, and
+/// leaves it there; the mouse.
+Future<TestGesture> restOnCollaborator(
+  WidgetTester tester,
+  String login,
+) async {
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(tester.getCenter(collaboratorRow(login)));
+  return mouse;
+}
+
+/// Rests a mouse on [login]'s row in the sheet until its ✕ has faded in,
+/// and clicks the ✕; the mouse, which stays there.
+Future<TestGesture> clickRemove(WidgetTester tester, String login) async {
+  final mouse = await restOnCollaborator(tester, login);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  final remove = tester.getCenter(removeOf(login));
+  await mouse.moveTo(remove);
+  await mouse.down(remove);
+  await mouse.up();
+  return mouse;
+}
+
 /// Clicks the ✕ of [login]'s row in the sheet, which takes it off the
 /// list, and lets the lanes take its pull requests to Community.
 Future<void> takeOff(WidgetTester tester, String login) async {
-  await tester.tap(
-    find.descendant(
-      of: collaboratorRow(login),
-      matching: find.byType(IconButtonGhost),
-    ),
-  );
+  await clickRemove(tester, login);
   await waitOutMotion(tester);
 }
 

@@ -5,20 +5,20 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
-import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 
 import '../support/app.dart' show mouseIn;
 import '../support/fixtures.dart' show MadeUp;
 import '../support/keys.dart' show tipSays;
 import '../support/motion.dart'
-    show eachFrame, motionLimit, settle, stepsEachFrameTo;
+    show eachFrame, midMotion, motionLimit, settle, stepsEachFrameTo;
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_requests.dart';
 
 // A project's Collaborators list on the fake (A385; the GitHub page's
 // Collaborators; design page 98's sheet): the sheet its PRs view's head
-// opens, its groups and their rows, and its three changes, each moving the
-// login's pull requests between the lanes.
+// opens, its groups and their rows, each row's ✕ shown as the pointer rests
+// on it (L490), and its three changes, each moving the login's pull requests
+// between the lanes.
 
 void main() {
   group(
@@ -211,19 +211,116 @@ void main() {
         await startOnHarbor(tester, backend);
         await openCollaborators(tester);
         final mouse = await mouseIn(tester);
-        final remove = find.descendant(
-          of: collaboratorRow('tolsen'),
-          matching: find.byType(IconButtonGhost),
-        );
 
-        await mouse.moveTo(tester.getCenter(remove));
+        await mouse.moveTo(tester.getCenter(removeOf('tolsen')));
         await tester.pump();
 
         expect(
-          tipSays(remove, 'Remove tolsen from collaborators'),
+          tipSays(removeOf('tolsen'), 'Remove tolsen from collaborators'),
           findsOneWidget,
         );
       });
+
+      testWidgets(
+        'when Collaborators list is clicked with no pointer over its sheet, '
+        "then no row's ✕ shows, a member's nor dependabot's (n23).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          await openCollaborators(tester);
+
+          expect(
+            {
+              for (final login in ['tolsen', 'pallas-o', 'dependabot'])
+                login: removeShownOf(tester, login),
+            },
+            {'tolsen': 0, 'pallas-o': 0, 'dependabot': 0},
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on tolsen's row in its sheet, "
+        "then tolsen's ✕ alone shows, mira-k's and dependabot's hidden (n23).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          await openCollaborators(tester);
+
+          await restOnCollaborator(tester, 'tolsen');
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          expect(
+            {
+              for (final login in ['tolsen', 'mira-k', 'dependabot'])
+                login: removeShownOf(tester, login),
+            },
+            {'tolsen': 1, 'mira-k': 0, 'dependabot': 0},
+          );
+        },
+      );
+
+      testWidgets("when the pointer rests on dependabot's row in its sheet, "
+          "then dependabot's ✕ shows, as an added login's does (n23).", (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+        await openCollaborators(tester);
+
+        await restOnCollaborator(tester, 'dependabot');
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(removeShownOf(tester, 'dependabot'), 1);
+      });
+
+      testWidgets(
+        "when the pointer comes to rest on tolsen's row in its sheet, "
+        "then tolsen's ✕ fades in, partly midway and whole by motion.md's limit.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          await openCollaborators(tester);
+
+          await restOnCollaborator(tester, 'tolsen');
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = removeShownOf(tester, 'tolsen');
+          await tester.pump(motionLimit - midMotion);
+
+          expect(
+            (
+              midway: midway > 0 && midway < 1,
+              end: removeShownOf(tester, 'tolsen'),
+            ),
+            (midway: true, end: 1.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on tolsen's row in its sheet and then leaves it for the sheet's head, "
+        "then tolsen's ✕ is hidden again once motion.md's limit has passed.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          await openCollaborators(tester);
+          final mouse = await restOnCollaborator(tester, 'tolsen');
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          await mouse.moveTo(
+            tester.getCenter(
+              find.descendant(
+                of: collaboratorsSheet,
+                matching: find.text('Collaborators'),
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(motionLimit);
+
+          expect(removeShownOf(tester, 'tolsen'), 0);
+        },
+      );
 
       testWidgets(
         'when quillon is typed in Add a login… and Enter pressed, '
@@ -348,12 +445,7 @@ void main() {
               tester.getBottomLeft(collaboratorRow('quillon')).dy -
               tester.getBottomLeft(collaboratorRow('dependabot')).dy;
 
-          await tester.tap(
-            find.descendant(
-              of: collaboratorRow('quillon'),
-              matching: find.byType(IconButtonGhost),
-            ),
-          );
+          await clickRemove(tester, 'quillon');
           final places = await eachFrame(
             tester,
             motionLimit,
