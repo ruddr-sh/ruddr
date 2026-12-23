@@ -9,6 +9,7 @@ import '../backend/backend.dart';
 import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/pairing.dart';
+import '../phone/pair_with_pc.dart' show pairScreenProvider;
 import '../phone/push.dart';
 import 'call_toast.dart';
 import 'chat_menu.dart';
@@ -27,6 +28,7 @@ import 'rail_state.dart';
 import 'system_notifications.dart';
 import 'window_frame.dart';
 import '../widgets/glyph.dart' show Glyphs;
+import '../widgets/once_moved.dart';
 
 /// How long without input, keyboard or mouse, before the PC counts as left
 /// (calls.md, *A42's answers*): the window's focus alone keeps no call from
@@ -143,8 +145,8 @@ class Calls extends HookConsumerWidget {
         case null:
       }
     });
-    _usePush(ref, latestShows);
-    _usePairedToast(ref);
+    final pairedTold = _usePairedToast(ref);
+    _usePush(ref, latestShows, pairedTold: pairedTold);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -276,8 +278,9 @@ void Function(Call) _useNotifications(
 /// pairing page, 10), naming the machine as the phone calls it, once it's
 /// read and reached: a pairing again, as Scan again's, brings it back from
 /// out of reach, and waits for the reading of the PC it paired with. The
-/// desktop, which tells itself as it claims, never does.
-void _usePairedToast(WidgetRef ref) {
+/// desktop, which tells itself as it claims, never does. Whether it has said
+/// so, now or before.
+bool _usePairedToast(WidgetRef ref) {
   final backend = ref.watch(backendProvider);
   final paired =
       ref.watch(appPairingProvider) == AppPairing.paired &&
@@ -285,11 +288,15 @@ void _usePairedToast(WidgetRef ref) {
   final machineRead = ref.watch(
     machineProvider.select((machine) => machine.hasValue && !machine.isLoading),
   );
+  final told = useState(false);
   useEffect(() {
     if (!paired || !machineRead) return null;
     var gone = false;
     unawaited(() async {
-      if (!await backend.pairedUntold() || gone) return;
+      final untold = await backend.pairedUntold();
+      if (gone) return;
+      told.value = true;
+      if (!untold) return;
       // Shown while it's paired and the window is up, then noted: nothing
       // waits between the two.
       ref
@@ -302,16 +309,23 @@ void _usePairedToast(WidgetRef ref) {
     }());
     return () => gone = true;
   }, [backend, paired, machineRead]);
+  return told.value;
 }
 
-/// The phone's push (calls.md, *A42's answers* and its precision 2): its
-/// token registered at each start and refresh, the permission to notify
-/// asked for, each notification you tap opening its item, and, in front,
-/// each notification of a call FCM says stopped waiting on you taken down
-/// (S112; L139). Coming to the front takes none down: only a call's gone,
-/// your own swipe or your tap does (the owner, 2026-11-15). Decisions show
-/// as [shows] says now.
-void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
+/// The phone's push (calls.md, *A42's answers* and its precision 2): once
+/// the phone is paired, its token registered at each start and refresh, and
+/// the permission to notify asked for, once: as the app starts, or, as the
+/// phone pairs in it, once Home stands there alone and has said so
+/// ([pairedTold]), never while you type its PC's address (A415); each
+/// notification you tap opening its item, and, in front, each notification
+/// of a call FCM says stopped waiting on you taken down (S112; L139). Coming
+/// to the front takes none down: only a call's gone, your own swipe or your
+/// tap does (the owner, 2026-11-15). Decisions show as [shows] says now.
+void _usePush(
+  WidgetRef ref,
+  ObjectRef<DecisionShows> shows, {
+  required bool pairedTold,
+}) {
   final push = ref.watch(pushProvider);
   final backend = ref.watch(backendProvider);
   // Registering a push target is yours alone (S269): it goes once the phone
@@ -341,9 +355,31 @@ void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
     final tokens = push.tokens.listen((token) => unawaited(register(token)));
     return () => unawaited(tokens.cancel());
   }, [push, backend, registers]);
+  // Whether it wasn't paired as the app started, so that it pairs in it.
+  final pairs = useRef(false);
+  if (!registers && pairing != AppPairing.reading) pairs.value = true;
+  final pairsHere = pairs.value && pairing == AppPairing.paired;
+  // Whether Home stands there alone, what paired it gone, Pair with your PC
+  // or Scan or Type it over it, and says it paired.
+  final homeSays =
+      pairedTold &&
+      pairing != AppPairing.unpaired &&
+      ref.watch(pairScreenProvider) == null;
+  final asks = registers && (!pairsHere || homeSays);
+  final asked = useRef<Push?>(null);
+  useEffect(() {
+    if (push == null || !asks || push == asked.value) return null;
+    void ask() {
+      asked.value = push;
+      unawaited(push.askPermission());
+    }
+
+    if (pairsHere) return onceMoved(ref.context, ask);
+    ask();
+    return null;
+  }, [push, asks]);
   useEffect(() {
     if (push == null) return null;
-    unawaited(push.askPermission());
     // A pairing code pushed while the app is in front pairs it (S269).
     final codes = push.codes.listen(
       (code) => unawaited(backend.pairWith(code).catchError((Object _) {})),

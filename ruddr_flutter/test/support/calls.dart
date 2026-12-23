@@ -177,10 +177,14 @@ class FakePresence implements PcPresence {
 /// Android's permission, the notifications showing, each tap on one, and
 /// each call's gone FCM tells the app in front.
 class FakePush implements Push {
-  FakePush({this.first});
+  FakePush({this.first, this.onAsked});
 
   /// The token FCM has for the phone at its start, or none.
   final String? first;
+
+  /// Told as the app asks the phone for its permission to notify, for a
+  /// test to read what shows then.
+  final void Function()? onAsked;
 
   /// How many times the app asked Android for its permission to notify.
   var asked = 0;
@@ -207,7 +211,10 @@ class FakePush implements Push {
   bool get tokensHeard => _tokens.hasListener;
 
   @override
-  Future<void> askPermission() async => asked++;
+  Future<void> askPermission() async {
+    asked++;
+    onAsked?.call();
+  }
 
   @override
   Stream<CallItem> get tapped => _tapped.stream;
