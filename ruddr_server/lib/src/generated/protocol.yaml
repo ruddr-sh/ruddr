@@ -205,6 +205,7 @@ projects:
   - list:
   - artifacts:
   - watchArtifacts:
+  - watchNumbers:
   - watch:
   - make:
   - setColor:

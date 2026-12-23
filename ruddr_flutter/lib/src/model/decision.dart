@@ -1,11 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/call_words.dart' show DecisionKind;
+import 'package:ruddr_client/standing.dart';
 
 import 'chat.dart';
 import 'project.dart';
 
 // How a decision is answered, which a call's words read too (A386).
 export 'package:ruddr_client/call_words.dart' show DecisionKind;
+
+// Whom it waits on, and so whose turn it is, which the server counts a
+// project's decisions by too (S621).
+export 'package:ruddr_client/standing.dart' show DecisionTurn, WaitsOn;
 
 /// A decision's id: its row's on the server.
 extension type const DecisionId(int value) {}
@@ -53,11 +58,6 @@ enum CheckAnswer {
   /// `approved`.
   final String youGave;
 }
-
-/// Whom an open decision waits on (design page 2's round 2, S76): you as it
-/// opens, and again once its agent replies; its agent once you answer it or
-/// write a note, until it replies.
-enum WaitsOn { you, agent }
 
 /// An option as a decision's row names it: its letter or number and its
 /// title.
@@ -246,7 +246,12 @@ class Decision {
   /// be sent while its page's notes go together (S81's `_questionWaits`):
   /// it came after the last Send notes or answer, and its agent wasn't
   /// given it.
-  bool unsent(int number) => number > sentUpTo && number > watchedUpTo;
+  bool unsent(int number) => waitsToBeSent(
+    number,
+    together: true,
+    sentUpTo: sentUpTo,
+    watchedUpTo: watchedUpTo,
+  );
 
   /// Whether its agent was given your note or answer numbered [number] on
   /// it, as the server marks it once a watch returns it or hc takes it
@@ -262,16 +267,21 @@ class Decision {
   bool get open =>
       state == DecisionState.waiting || state == DecisionState.notBlocking;
 
+  /// Whose turn it is, by whom it waits on and whether it holds your
+  /// answer; none once it isn't open ([decisionTurnOf]).
+  DecisionTurn? get turn =>
+      decisionTurnOf(open: open, waitsOn: waitsOn, answered: answered != null);
+
   /// Whether it is open and waits on you: as it opened, or since its agent
   /// replied (design page 2's round 2); not while your answer waits with
   /// its page's notes, since what waits then is your Send ([answerWaits]).
-  bool get onYou => open && waitsOn != WaitsOn.agent && !answerWaits;
+  bool get onYou => turn == DecisionTurn.you;
 
   /// Whether your answer to it, a page's question, waits with its page's
   /// notes for Send notes (S136; decisions.md, *An answer waits with
   /// them*): open, it waits on no one, with your answer. Its options stay
   /// yours meanwhile: another answer replaces it, and Delete takes it back.
-  bool get answerWaits => open && waitsOn == null && answered != null;
+  bool get answerWaits => turn == DecisionTurn.send;
 
   /// The options your answer that waits for Send notes holds, by id
   /// ([answerWaits]): what its options show picked, on the desktop and the
@@ -281,7 +291,7 @@ class Decision {
 
   /// Whether it is open and waits on its agent, with your answer or your
   /// note, until it replies.
-  bool get onAgent => open && waitsOn == WaitsOn.agent;
+  bool get onAgent => turn == DecisionTurn.agent;
 
   /// Whether its agent waits for it and it waits on you: what Needs you
   /// holds (design page 2's round 2: it leaves as you answer).

@@ -50,6 +50,16 @@ class ProjectsEndpoint extends Endpoint {
     ),
   );
 
+  /// Project [projectId]'s numbers, as its views show them in the rail
+  /// (S621): how many of its pages, of its decisions and of its work's rows
+  /// wait on you, and whether one of its terminals printed, at once, then
+  /// again each time one changes, with none of the lists they count.
+  Stream<ProjectNumbersEvent> watchNumbers(Session session, int projectId) =>
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.railNumbers.watch(projectId),
+      );
+
   /// Every project, in the order they were made, then each one made and
   /// each colour picked, on every device at once (S106).
   Stream<ProjectEvent> watch(Session session) =>

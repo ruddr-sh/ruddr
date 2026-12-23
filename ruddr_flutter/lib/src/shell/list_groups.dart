@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:ruddr_client/standing.dart' show Standing;
 
 import '../model/decision.dart';
 import '../model/review.dart' show linesLabel;
@@ -13,24 +14,13 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 
+// The three groups, which the server counts a project's pages by too
+// (S621).
+export 'package:ruddr_client/standing.dart' show Standing;
+
 // What every list shares (navigation.md, *Every list in three groups*;
 // design page 14's `.dl-h` and `.dl-f`): the three groups, each under its
 // section's heading, and the rows that fold a part of one away.
-
-/// Where something stands in a list, the group it is under (navigation.md,
-/// *Every list in three groups*): waiting on you, answered and waiting on
-/// its agent, or settled. Each list shows its groups in this order, each
-/// while it holds any.
-enum Standing {
-  waiting('Waiting on you'),
-  answered('Answered'),
-  settled('Settled');
-
-  const Standing(this.label);
-
-  /// Its section's name, as its heading says it.
-  final String label;
-}
 
 /// Where [decision] stands: waiting while it waits on you, a Not blocking
 /// one too, answered while it waits on its agent or your answer waits with

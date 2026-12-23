@@ -1,0 +1,8 @@
+### What `projects.watchNumbers` streams of a project's numbers in the rail
+### (S621; SPEC §12.1): all of them first, as the server holds them, then
+### all of them again each time one changes.
+class: ProjectNumbersEvent
+fields:
+  kind: ProjectNumbersEventKind
+  ### A snapshot's and a change's: the numbers as they are now.
+  numbers: ProjectNumbers?

@@ -1,0 +1,19 @@
+### The numbers a project's views show in the rail (S621; shell.md, A
+### Projects view), each what its view's list would count, so that the rail
+### shows them with no list read.
+class: ProjectNumbers
+fields:
+  ### Pages' count: how many of its pages wait on you, an archived chat's
+  ### too, none its agent dropped and none a review: with a question or a
+  ### thread waiting on you, or notes of yours to send.
+  pages: int
+  ### Decisions' count: how many of its decisions wait on you, Not
+  ### blocking ones among them.
+  decisions: int
+  ### Code's count: how many rows of its Work wait on you, from the rows
+  ### the server holds, then as each is read again. Null while it doesn't
+  ### hold them yet, or can't read them.
+  work: int?
+  ### Terminals' dot: whether one of its terminals printed since you last
+  ### looked at it. Null until hc tells the server its terminals.
+  printed: bool?

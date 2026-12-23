@@ -140,6 +140,8 @@ import 'package:ruddr_server/src/generated/projects/project_event.dart'
     as _i7kvaj6h;
 import 'package:ruddr_server/src/generated/projects/project_folder.dart'
     as _ig2k17o8;
+import 'package:ruddr_server/src/generated/projects/project_numbers_event.dart'
+    as _i0rrdthp;
 import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
 import 'package:ruddr_server/src/generated/reviews/review_blame.dart'
@@ -7293,6 +7295,39 @@ class _ProjectsEndpoint {
                 'projectId': projectId,
                 'cards': cards,
               },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_i0rrdthp.ProjectNumbersEvent> watchNumbers(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i0rrdthp.ProjectNumbersEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'projects',
+              method: 'watchNumbers',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'projects',
+              methodName: 'watchNumbers',
+              arguments: {'projectId': projectId},
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );

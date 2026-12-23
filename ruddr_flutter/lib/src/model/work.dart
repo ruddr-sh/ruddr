@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/standing.dart' show workWaitsOnYou;
 
 import 'chat.dart';
 import 'page.dart';
@@ -132,7 +133,10 @@ class WorkRow {
   /// reviews that wait on you"): under Waiting on you, or, its review
   /// closed, under Reviewed with a thread for you (S291), as its dot and
   /// every count of Code's say.
-  bool get waitsOnYou => group == ReviewGroup.waitingOnYou || waits != null;
+  bool get waitsOnYou => workWaitsOnYou(
+    waitingOnYou: group == ReviewGroup.waitingOnYou,
+    asksYou: waits != null,
+  );
 
   @override
   bool operator ==(Object other) =>
