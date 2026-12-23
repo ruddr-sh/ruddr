@@ -68,7 +68,8 @@ import 'whole_chat.dart';
 import 'time.dart';
 import 'window_keys.dart' show Keys;
 
-/// How near the top of what's read the page before it is read.
+/// How near the foot of what's read away from the foot the page after it
+/// is read.
 const _reach = 600.0;
 
 /// How much longer than its window a thread with older history scrolls, at
@@ -458,8 +459,9 @@ class ThreadView extends HookConsumerWidget {
     }
 
     // Whether you hold the thread's thumb (below): held, it reads no page,
-    // since letting it go opens the thread wherever it went at once (A106).
-    final thumbHeld = useRef(false);
+    // nor does a run's rest in it ([ThumbHeld]), since letting it go opens
+    // the thread wherever it went at once (A106).
+    final thumbHeld = useValueNotifier(false);
     void readOlder() {
       if (!context.mounted || !laidOut() || thumbHeld.value) return;
       // Only from what the last frame laid out: what the thread holds since
@@ -481,7 +483,11 @@ class ThreadView extends HookConsumerWidget {
       // thread reads on whatever the pages before brought, as lines that
       // join a folded run (L104).
       final up = position.pixels > position.minScrollExtent + .5;
-      final top = position.maxScrollExtent - position.pixels < _reach;
+      // It reads ahead of you, two screens up (S598), and its face stands
+      // only where you reach the top before the page comes.
+      final above = position.maxScrollExtent - position.pixels;
+      final ahead = above < historyScreensAhead * position.viewportDimension;
+      final top = above < historyFaceReach;
       // Said once it knows whether it asks for the page before, after the
       // ask: a page that comes is drawn and the next asked for in one frame,
       // so that the line where its history will stand holds between the
@@ -500,7 +506,7 @@ class ThreadView extends HookConsumerWidget {
         tell();
         return;
       }
-      if (up && top) {
+      if (up && ahead) {
         // A page that fails is read again once its wait ends, as the thread
         // builds again, while the view still stands here.
         ref.read(threadProvider(chat.id).notifier).loadOlder().ignore();
@@ -1315,15 +1321,18 @@ class ThreadView extends HookConsumerWidget {
               WidgetsBinding.instance.addPostFrameCallback((_) => tellPlace());
               return false;
             },
-            child: ReadSelection(
-              chat: chat.id,
-              child: _AtOnce(
-                atOnce: atOnce,
-                child: WaitsFor(
-                  wait: face.middle,
-                  chat: chat,
-                  rises: true,
-                  builder: (_) => view,
+            child: ThumbHeld(
+              held: thumbHeld,
+              child: ReadSelection(
+                chat: chat.id,
+                child: _AtOnce(
+                  atOnce: atOnce,
+                  child: WaitsFor(
+                    wait: face.middle,
+                    chat: chat,
+                    rises: true,
+                    builder: (_) => view,
+                  ),
                 ),
               ),
             ),

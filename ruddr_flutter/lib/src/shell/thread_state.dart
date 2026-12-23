@@ -402,9 +402,15 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// A page of what it holds: its thread's; or the chat's, above its turn
   /// as you scroll up to it, through its history, which brings the
-  /// decisions and pages its items hold for their cards (S154), or its
-  /// turn, its model's, which no read brings.
-  Future<ThreadPage> _pageOf(Backend backend, {String? before}) async {
+  /// decisions and pages its items hold for their cards (S154), by the
+  /// pieces its thread draws when [pieces] (S598), as a scroll up reads
+  /// it, else as the chat's map cuts its stretches; or its turn, its
+  /// model's, which no read brings.
+  Future<ThreadPage> _pageOf(
+    Backend backend, {
+    String? before,
+    bool pieces = false,
+  }) async {
     if (thread case final thread?) {
       return backend.threadPage(thread, before: before);
     }
@@ -413,11 +419,16 @@ class ThreadNotifier extends Notifier<Thread> {
       if (model == null) throw StateError('no model of chat ${chat.value}');
       return _split(model.turn).page;
     }
-    final history = await backend.history(chat, before);
+    final history = await backend.history(chat, before, pieces: pieces);
     if (ref.mounted) {
       ref
           .read(historyHeldProvider.notifier)
-          .read(chat, history, key: (before: before, fillKey: null));
+          .read(
+            chat,
+            history,
+            key: (before: before, fillKey: null),
+            pieces: pieces,
+          );
     }
     return history.page;
   }
@@ -2383,8 +2394,9 @@ class ThreadNotifier extends Notifier<Thread> {
     _waits.clear();
   }
 
-  /// Reads the page before the oldest item, unless the thread reaches the
-  /// chat's start or a page is on its way. One that fails waits as a newest
+  /// Reads the page before the oldest item, by the pieces its thread draws
+  /// (S598), unless the thread reaches the chat's start or a page is on
+  /// its way. One that fails waits as a newest
   /// page does ([_Again]), or until the stream reconnects or brings
   /// anything, and is read again the next time after that; one that comes
   /// after the newest page was read again is dropped. The page's items come before the thread's, in the page's
@@ -2406,7 +2418,11 @@ class ThreadNotifier extends Notifier<Thread> {
     state = state.copyWith(loadingOlder: true);
     final ThreadPage page;
     try {
-      page = await _pageOf(ref.read(backendProvider), before: _before);
+      page = await _pageOf(
+        ref.read(backendProvider),
+        before: _before,
+        pieces: true,
+      );
     } catch (_) {
       // It stays on its way, as the thread reads it, until its wait ends.
       if (ref.mounted && read.lands) {

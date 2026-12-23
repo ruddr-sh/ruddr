@@ -251,6 +251,24 @@ class FakeBackend implements Backend {
   /// [pageSize] unless given.
   final int threadPageSize;
 
+  /// How many pieces a page of a chat's history read by pieces holds
+  /// (S598; [history]), as a server since S598 cuts them; null, as a
+  /// server before it, for pages of [pageSize] items however they're asked.
+  int? historyPieces;
+
+  /// How long each page of a chat's history takes to come, as the server
+  /// takes it: none unless set.
+  Duration historyTakes = Duration.zero;
+
+  /// How each page of a chat's history was asked for, in order, by chat:
+  /// the cursor it ends at, and whether by pieces.
+  final historyAsked = <ChatId, List<({String before, bool pieces})>>{};
+
+  /// Why every read of a chat's history fails, in the server's words,
+  /// while it's set, as a read it can't make now, which may go once asked
+  /// again; none fails unless it is.
+  String? historyRefusal;
+
   /// What the next read of a chat's thread waits for before the server
   /// answers it, by chat, as a read the server takes its time with; none
   /// once taken.
@@ -797,6 +815,82 @@ class FakeBackend implements Backend {
     return ThreadPage(
       items: List.unmodifiable(items.sublist(start, end)),
       before: start == 0 ? null : '$start',
+    );
+  }
+
+  /// The page of [chat]'s history by pieces that ends at [before] (S598),
+  /// [count] pieces ([piecesBefore]), read as [page] is.
+  Future<ThreadPage> _piecesBefore(
+    ChatId chat,
+    String before,
+    int count,
+  ) async {
+    (pagesAsked[chat] ??= []).add(before);
+    if (threadReadsWait.remove(chat) case final wait?) await wait;
+    return piecesBefore(chat, int.parse(before), count);
+  }
+
+  /// The page of [chat]'s history by pieces that ends at item [end], as a
+  /// server since S598 cuts it: the [count] pieces its thread draws above
+  /// there ([entriesOf]), ending at a piece's top; a message, card or line
+  /// whole, and a run of more than four lines as its last four with a rest
+  /// before them, which stands for the lines above those and reads back
+  /// to them from where the fourth-last is ([RunRest.wholeAt]). Its turns
+  /// stand as in a turn of yours as it begins, ended after the agent's
+  /// words.
+  ThreadPage piecesBefore(ChatId chat, int end, int count) {
+    final items = _paged(chat);
+    final at = {for (final (index, item) in items.indexed) item.id: index};
+    final entries = entriesOf(items, fromStart: true);
+    // Where each piece starts, the first at the chat's start.
+    final starts = [
+      for (final (index, entry) in entries.indexed)
+        index == 0 ? 0 : at[entry.items.first.id]!,
+    ];
+    final last = starts.lastIndexWhere((start) => start < end);
+    if (last < 0) return const ThreadPage(items: []);
+    final first = math.max(0, last - count + 1);
+    final page = <ThreadItem>[];
+    for (var piece = first; piece <= last; piece++) {
+      final to = piece == last ? end : starts[piece + 1];
+      final lines = switch (entries[piece]) {
+        Run(:final lines) => [
+          for (final line in lines)
+            if (at[line.id]! < to) line,
+        ],
+        _ => const <ThreadItem>[],
+      };
+      if (lines.length <= 4) {
+        page.addAll(items.sublist(starts[piece], to));
+        continue;
+      }
+      final shown = at[lines[lines.length - 4].id]!;
+      final rest = lines.first;
+      page
+        ..addAll([
+          for (final item in items.sublist(starts[piece], at[rest.id]!))
+            if (item is! Thinking) item,
+        ])
+        ..add(
+          RunRest(
+            id: 'rest:${rest.id}',
+            at: rest.at,
+            count: lines.length - 4,
+            firstId: rest.id,
+            runId: rest.runId,
+            runAt: rest.runAt,
+            wholeAt: '$shown',
+          ),
+        )
+        ..addAll(items.sublist(shown, to));
+    }
+    final start = starts[first];
+    return ThreadPage(
+      items: List.unmodifiable(page),
+      before: start == 0 ? null : '$start',
+      lead: start == 0
+          ? null
+          : PageLead(yours: true, turnEnded: items[start - 1] is AgentMessage),
     );
   }
 
@@ -1486,13 +1580,28 @@ class FakeBackend implements Backend {
     return history;
   }
 
-  /// It reads the page that ends there ([page]), and holds the decisions
-  /// and pages its items hold; while they follow ([historyRecordsFollow]),
-  /// none, its `follows` naming them, until [historyRecordsCome] tells them.
+  /// It reads the page that ends there, after [historyTakes], unless it's
+  /// refused ([historyRefusal]): by pieces
+  /// where it's asked so and [historyPieces] says how many, else as [page]
+  /// reads it; and holds the decisions and pages its items hold; while
+  /// they follow ([historyRecordsFollow]), none, its `follows` naming them,
+  /// until [historyRecordsCome] tells them.
   @override
-  Future<ChatHistory> history(ChatId chat, String before) async {
+  Future<ChatHistory> history(
+    ChatId chat,
+    String before, {
+    bool pieces = false,
+  }) async {
     (historyRead[chat] ??= []).add(before);
-    final read = await page(chat, before: before);
+    (historyAsked[chat] ??= []).add((before: before, pieces: pieces));
+    if (historyTakes > Duration.zero) await Future<void>.delayed(historyTakes);
+    if (historyRefusal case final reason?) {
+      throw Refused(reason, passes: true);
+    }
+    final read = switch (historyPieces) {
+      final count? when pieces => await _piecesBefore(chat, before, count),
+      _ => await page(chat, before: before),
+    };
     if (_recordsFollow(chat)) {
       _historyHeldBack[(chat, before)] = read.items;
       return ChatHistory(read, follows: const {ModelPart.records});

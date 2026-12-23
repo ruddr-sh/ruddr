@@ -24,6 +24,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
+import '../support/steps_history.dart';
 import '../support/system.dart';
 
 // A thing's head carries its links (navigation.md; design page 14, rule
@@ -188,6 +189,60 @@ void main() {
       expect(find.byType(DecisionHistory), findsOneWidget);
     });
   });
+
+  group(
+    "Given Design pages, P8's card after its first of ten turns of 1,331 steps, its history read twelve pieces a page, P8 open beside the chat,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(DecisionsPage.rows),
+          threads: {
+            DecisionsPage.designPages.id: stepsTurns(
+              10,
+              cardAfter: 1,
+              card: (at) => DecisionCard(
+                id: DecisionsPage.p8Card.id,
+                at: at,
+                decision: DecisionsPage.p8.id,
+              ),
+            ),
+          },
+        )..historyPieces = 12;
+      });
+
+      testWidgets('when you click P8\'s code in its head, '
+          'then P8\'s card is in view in the thread (S598).', (tester) async {
+        await _startIn(tester, backend, DecisionsPage.designPages.id);
+        await _open(tester, DecisionsPage.p8.id);
+
+        await _follow(tester, _codeInHead('P8'));
+
+        expect(_shown(_p8Card), findsOneWidget);
+      });
+
+      testWidgets(
+        'when you click P8\'s code in its head, '
+        'then the thread reads back to it in three pages, each by pieces, where pages of fifty would take some 240 (S598).',
+        (tester) async {
+          await _startIn(tester, backend, DecisionsPage.designPages.id);
+          await _open(tester, DecisionsPage.p8.id);
+
+          await _follow(tester, _codeInHead('P8'));
+
+          expect(
+            [
+              for (final asked
+                  in backend.historyAsked[DecisionsPage.designPages.id]!)
+                asked.pieces,
+            ],
+            [true, true, true],
+          );
+        },
+      );
+    },
+  );
 
   testWidgets('Given the system\'s animations off, Design pages, P8\'s card '
       'on the page before its newest, P8 open beside the chat, '
