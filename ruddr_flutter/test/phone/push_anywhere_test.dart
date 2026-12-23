@@ -160,8 +160,8 @@ void main() {
   test(
     "Given the phone keeping the PC Studio-PC with its server's EndpointId, its ways in answering at neither, "
     "and the push handler's own dial through Anywhere never answering, "
-    "when a push's handler reads a call with the app gone, within a tenth of a second, "
-    'then it reads none, so its notification names the kind alone, and its own way is closed.',
+    "when a push's handler reads a call with the app gone, within two seconds, "
+    'then it reads none, so its notification names the kind alone, and the one way of its own it dialled is closed.',
     () async {
       final [port, behind] = await freePorts(2);
       final keep = MemoryTokens(
@@ -174,21 +174,60 @@ void main() {
           endpointId: testServerId,
         ),
       );
-      final own = StandInAnywhere(
-        behind: behind,
-        answering: Completer<void>().future,
-      );
+      final made = <StandInAnywhere>[];
 
       final call = await withServerBehind(
         (api) =>
             readCallBehind(CallsPage.searchDecision.item, api: api, keep: keep),
         keep: keep,
         built: () => null,
-        anywhere: AnywhereBehind(own: () => own),
-        within: const Duration(milliseconds: 100),
+        anywhere: AnywhereBehind(
+          own: () {
+            final own = StandInAnywhere(
+              behind: behind,
+              answering: Completer<void>().future,
+            );
+            made.add(own);
+            return own;
+          },
+        ),
+        // Long past its look at its ways in, which refuse at once, so its
+        // time ends with its dial under way.
+        within: const Duration(seconds: 2),
       );
 
-      expect((call, own.closed), (null, true));
+      expect(
+        (call, made.length, made.where((own) => !own.closed).length),
+        (null, 1, 0),
+      );
+    },
+  );
+
+  test(
+    "Given the push handler's way through Anywhere closed, as its push's time ended before it dialled, with the app gone, "
+    'when it is asked to reach the PC Studio-PC by its server\'s EndpointId, '
+    'then it reaches none, and makes no way of its own.',
+    () async {
+      var made = 0;
+      final way = AnywhereBehind(
+        own: () {
+          made++;
+          return StandInAnywhere(behind: 1);
+        },
+      );
+      await way.close();
+
+      final reached = await way.reach(
+        const PairedPc(
+          addresses: ['127.0.0.2', '127.0.0.1'],
+          port: 1,
+          key: testPcKey,
+          name: 'Studio-PC',
+          endpointId: testServerId,
+        ),
+      );
+
+      expect((reached, made), (false, 0));
     },
   );
 }

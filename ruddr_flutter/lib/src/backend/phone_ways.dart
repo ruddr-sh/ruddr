@@ -92,13 +92,10 @@ final class PinnedHttps extends HttpOverrides {
   bool _pinned(Uri url) => switch (pc) {
     final pc? =>
       url.isScheme('https') &&
-          (_throughAnywhere(url) ||
+          (PhoneWays.throughAnywhere(url) ||
               pc.port == url.port && pc.addresses.contains(url.host)),
     null => false,
   };
-
-  /// Whether [url] goes through Anywhere ([PhoneWays.anywhere]).
-  static bool _throughAnywhere(Uri url) => url.host == PhoneWays.anywhere.host;
 
   Future<ConnectionTask<Socket>> _connect(
     Uri url,
@@ -111,7 +108,7 @@ final class PinnedHttps extends HttpOverrides {
         SocketException('A phone that paired with no PC reaches none'),
       );
     }
-    if (_throughAnywhere(url)) return _overAnywhere(url);
+    if (PhoneWays.throughAnywhere(url)) return _overAnywhere(url);
     if (_pinned(url)) {
       return SecureSocket.startConnect(
         url.host,
@@ -310,6 +307,10 @@ final class PhoneWays {
   /// no network names, whose connections are streams of the connection to
   /// its PC's server ([PinnedHttps]).
   static final anywhere = Uri.parse('https://anywhere.invalid/');
+
+  /// Whether [url] goes through Anywhere ([anywhere]): the one rule its
+  /// calls' way ([PinnedHttps]) and its streams' wait (ClientApi) take.
+  static bool throughAnywhere(Uri url) => url.host == anywhere.host;
 
   final TokenKeep _keep;
 

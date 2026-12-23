@@ -500,9 +500,17 @@ final class AnywhereBehind implements AnywhereWay {
   final Duration answerWithin;
 
   /// Its own way, made as it first dials one: none while the app's
-  /// answered every ask.
+  /// answered every ask, and none once it's closed.
   AnywhereWay? _made;
-  AnywhereWay get _own => _made ??= _makeOwn();
+
+  /// Whether it was closed ([close]): it makes no way of its own after,
+  /// as a push whose time ended before it dialled would leave one bound
+  /// on the phone's key that nothing closes (A332's flag).
+  var _closed = false;
+
+  /// Its own way: the one it made, else one made now; none once it's
+  /// closed.
+  AnywhereWay? get _own => _made ?? (_closed ? null : _made = _makeOwn());
 
   /// Whether the app's way answered its last reach, which its streams then
   /// go through.
@@ -519,13 +527,20 @@ final class AnywhereBehind implements AnywhereWay {
       return answer == true;
     }
     _lent = false;
-    return _own.reach(pc);
+    return await _own?.reach(pc) ?? false;
   }
 
   @override
   Future<Socket> open(PairedPc pc) async {
     final server = pc.endpointId;
-    if (!_lent || server == null) return _own.open(pc);
+    if (!_lent || server == null) {
+      return switch (_own) {
+        final own? => own.open(pc),
+        null => throw SocketException(
+          'Anywhere reaches no server of ${pc.name} now',
+        ),
+      };
+    }
     final ours = ReceivePort();
     if (await _ask(_openAsk, server, also: ours.sendPort) case (
       answer: final SendPort theirs,
@@ -538,12 +553,16 @@ final class AnywhereBehind implements AnywhereWay {
 
   /// A pairing's admission asks ruddr.sh alone, which dials nothing.
   @override
-  Future<bool> admit(PairedPc pc, String ticket) => _own.admit(pc, ticket);
+  Future<bool> admit(PairedPc pc, String ticket) async =>
+      await _own?.admit(pc, ticket) ?? false;
 
-  /// Closes its own way, where it made one; never the app's, which goes on
-  /// as the app does.
+  /// Closes its own way, where it made one, and makes none after; never
+  /// the app's, which goes on as the app does.
   @override
-  Future<void> close() async => _made?.close();
+  Future<void> close() async {
+    _closed = true;
+    await _made?.close();
+  }
 
   /// What the app's way answers [what] of [server], [also] given with it;
   /// none where no app runs to answer it.

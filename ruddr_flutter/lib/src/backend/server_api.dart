@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
-import 'phone_ways.dart' show PinnedHttps;
+import 'phone_ways.dart' show PhoneWays, PinnedHttps;
 import 'server_address.dart';
 
 /// The server's endpoints the app calls (SPEC §12.3), as one interface, so
@@ -1154,10 +1154,25 @@ class ClientApi implements ServerApi {
   /// would wait out before it tried again.
   static const streamConnectTimeout = Duration(seconds: 5);
 
+  /// How long a stream's connect waits through Anywhere
+  /// ([PhoneWays.anywhere]): the time a relayed link's connect takes,
+  /// with room for its losses. Its TLS, its upgrade and the stream's
+  /// opening take a round trip or more each across the relay: up to 2.9 s
+  /// at a 600 ms round trip with 3% loss (S528), and each loss more waits
+  /// out another retransmission. Shorter, a slow link would reconnect
+  /// again and again; the Wi-Fi's and the tailnet's keep
+  /// [streamConnectTimeout].
+  static const anywhereStreamConnectTimeout = Duration(seconds: 10);
+
   /// The generated client of the server at [host], as the app makes each
-  /// one: its streams' connect gives up after [streamConnectTimeout].
-  static wire.Client _made(String host) =>
-      wire.Client(host, streamingConnectionTimeout: streamConnectTimeout);
+  /// one: its streams' connect gives up after [streamConnectTimeout], or
+  /// [anywhereStreamConnectTimeout] through Anywhere.
+  static wire.Client _made(String host) => wire.Client(
+    host,
+    streamingConnectionTimeout: PhoneWays.throughAnywhere(Uri.parse(host))
+        ? anywhereStreamConnectTimeout
+        : streamConnectTimeout,
+  );
 
   final LocalServer? _local;
   wire.Client _client;
