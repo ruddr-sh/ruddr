@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../said_duration.dart';
 import 'mac_reader.dart';
 
 /// A machine's boot: an id that tells one boot from another, and how long
@@ -100,12 +101,12 @@ final class LateStart {
     final left = wait - now.uptime;
     if (left <= Duration.zero) return _go(null);
     _log(
-      'the machine has been up ${_said(now.uptime)} since its boot: hc and '
-      'the agents\' resume wait ${_said(left)} more, or for an app',
+      'the machine has been up ${saidDuration(now.uptime)} since its boot: hc and '
+      'the agents\' resume wait ${saidDuration(left)} more, or for an app',
     );
     _waiting = _timer(
       left,
-      () => _go('the machine has been up ${_said(wait)}'),
+      () => _go('the machine has been up ${saidDuration(wait)}'),
     );
   }
 
@@ -157,13 +158,6 @@ final class LateStart {
     } on FileSystemException catch (error) {
       _log("this start's boot couldn't be kept: ${error.message}");
     }
-  }
-
-  static String _said(Duration duration) {
-    final seconds = duration.inSeconds;
-    return seconds < 60
-        ? '${seconds}s'
-        : '${seconds ~/ 60}m${seconds % 60 == 0 ? '' : ' ${seconds % 60}s'}';
   }
 }
 

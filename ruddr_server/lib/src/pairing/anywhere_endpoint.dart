@@ -10,6 +10,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
     show MachinePlanName;
 
 import '../generated/protocol.dart';
+import '../said_duration.dart';
 import '../serial.dart';
 import 'endpoint_key.dart';
 
@@ -31,10 +32,21 @@ import 'endpoint_key.dart';
 ///   S480): a relay admits only the keys ruddr.sh holds, and a sign-in
 ///   replaces the machine's record there, its keys with it. Until then,
 ///   and after each sign-out, it runs direct alone.
-/// - **A relay's denial** stops its dialing: it binds again with no
-///   relays, direct alone, until ruddr.sh says Anywhere holds until
-///   another end, as each day's renewal does, or until it takes its keys
-///   again, as each retry would be a call to ruddr.sh.
+/// - **A relay's denial** stops its dialing, as each of iroh's redials
+///   would be a call to ruddr.sh: it binds again with no relays, direct
+///   alone, and dials them again by itself after a minute, then five, then
+///   every fifteen ([tries]), and as ruddr.sh says Anywhere holds until
+///   another end, as each day's renewal does, while Anywhere holds. A relay
+///   refuses a key both when ruddr.sh doesn't hold it and when its question
+///   to ruddr.sh fails, so a denial alone proves nothing.
+/// - **A phone connected never notices it:** binding again ends every
+///   connection, so a denial, or a try, that comes while a phone is
+///   connected waits for its last connection to close, iroh's own redials
+///   going on until then.
+/// - **Its relay lost for longer than [lostFor]**, or out of reach that
+///   long as it binds, is said once as it passes that, and once as it's
+///   back, with how long it was away. iroh loses it often, for a few
+///   seconds each time, and says nothing of those.
 /// - **Whom it admits** ([admits]; Pairing.admitsOnAnywhere): asked as a
 ///   connection opens, and again at each stream it opens. One it doesn't
 ///   admit is closed there, before any of its bytes reach the Wi-Fi
@@ -47,8 +59,10 @@ import 'endpoint_key.dart';
 /// - **One connection per phone:** every call and every stream of a phone
 ///   is a stream on it.
 /// - **Its home relay,** the one of [relays] it keeps its connection to,
-///   is told as it takes another ([homeRelays]; S480), for ruddr.sh's
-///   lookup.
+///   is told for ruddr.sh's lookup once that relay lets it in, as it takes
+///   another, and again as one lets it in after a refusal ([homeRelays];
+///   S480): iroh names a relay before the relay checks its key, and one
+///   that refused it is no way to it.
 final class AnywhereEndpoint {
   AnywhereEndpoint({
     required this.key,
@@ -57,7 +71,11 @@ final class AnywhereEndpoint {
     required this.library,
     this.relays = deployedRelays,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {});
+    DateTime Function()? now,
+    Timer Function(Duration after, void Function() then)? timer,
+  }) : _log = log ?? ((_) {}),
+       _now = now ?? DateTime.now,
+       _timer = timer ?? Timer.new;
 
   /// The protocol a phone dials it with ([anywhereAlpn]).
   static const alpn = anywhereAlpn;
@@ -66,6 +84,18 @@ final class AnywhereEndpoint {
   /// Ruddr's three, São Paulo's alone up until Ruddr opens to others
   /// ([anywhereRelays]).
   static const deployedRelays = anywhereRelays;
+
+  /// How long after a relay's denial it dials its relays again by itself:
+  /// after the first, the second and the third in a row, and the third's
+  /// after each one more.
+  static const tries = [
+    Duration(minutes: 1),
+    Duration(minutes: 5),
+    Duration(minutes: 15),
+  ];
+
+  /// How long its relay goes lost before it says so.
+  static const lostFor = Duration(seconds: 30);
 
   /// The variable that names the relays it dials in place of
   /// [deployedRelays] ([relaysIn]), as a server a test starts names its
@@ -112,15 +142,21 @@ final class AnywhereEndpoint {
 
   final void Function(String message) _log;
 
+  /// The time, as the tries and a lost relay's time away read it.
+  final DateTime Function() _now;
+
+  /// Makes the timer of a try, and of a lost relay's [lostFor].
+  final Timer Function(Duration after, void Function() then) _timer;
+
   /// Its binds and closes, one after another.
   final _turns = Serial();
   Endpoint? _endpoint;
   StreamSubscription<RuddrAccount>? _following;
   StreamSubscription<List<RelayStatus>>? _relayStatus;
-  StreamSubscription<EndpointAddr>? _addresses;
   final _homeRelays = StreamController<String>.broadcast();
 
-  /// The home relay it told last ([homeRelays]).
+  /// The home relay it told last ([homeRelays]); none since a relay
+  /// refused it.
   String? _homeRelay;
   var _closed = false;
 
@@ -128,9 +164,35 @@ final class AnywhereEndpoint {
   /// while it doesn't hold it.
   DateTime? _until;
 
-  /// The end of the Anywhere a relay denied this server under, until the
-  /// cloud says it holds with another: while set, it dials no relay.
+  /// Where its relays stand since their last denial.
+  var _relays = _Relays.dialed;
+
+  /// How many denials came in a row, each after a try: none since it was
+  /// let in, or Anywhere ended.
+  var _denials = 0;
+
+  /// The end of the Anywhere the last denial came under: a renewal that
+  /// says another is a try.
   DateTime? _deniedUnder;
+
+  /// The next try, while it runs direct.
+  Timer? _nextTry;
+
+  /// How many of its endpoint's connections are open, admitted.
+  var _connections = 0;
+
+  /// The relay it was connected to last; none until it's connected.
+  String? _relayUp;
+
+  /// The relays it dials, as a loss names them before it was connected.
+  String _dialed = '';
+
+  /// When its relay was lost, until it's back; none while it's connected.
+  DateTime? _lostAt;
+
+  /// The timer of [lostFor] from [_lostAt]; whether it fired, as [_lostSaid].
+  Timer? _lostTimer;
+  var _lostSaid = false;
 
   /// Whether ruddr.sh took the server's keys under the machine's sign-in
   /// now ([keysTaken]): until then, it dials no relay.
@@ -139,9 +201,11 @@ final class AnywhereEndpoint {
   /// The QUIC error code a connection it doesn't admit is closed with.
   static const _notAdmitted = 1;
 
-  /// Each home relay it takes, its URL as iroh writes it, once it's another
-  /// than the one it told before (S480; anywhere.md, What ruddr.sh does):
-  /// what ruddr.sh's lookup gives a phone. None while it dials no relay.
+  /// Each home relay it takes, its URL as iroh writes it, once the relay
+  /// lets it in (S480, S608; anywhere.md, What ruddr.sh does): what
+  /// ruddr.sh's lookup gives a phone. Told again as it's another than the
+  /// one it told before, and as a relay lets it in after a refusal. None
+  /// while it dials no relay, nor while a relay refuses it.
   Stream<String> get homeRelays => _homeRelays.stream;
 
   /// Binds as [account], the machine's account as the server watches it,
@@ -161,12 +225,14 @@ final class AnywhereEndpoint {
   /// from then on, bound again with them where it ran direct alone for want
   /// of them. Done once that's done. A take after the first under a
   /// sign-in, as at a claim or a reset, changes nothing: a relay's denial
-  /// holds until the next renewal (anywhere.md), and what's connected direct
-  /// stays.
+  /// holds until its next try, and what's connected direct stays.
   Future<void> keysTaken() => _turns.run(() async {
     if (_keysTaken) return;
     _keysTaken = true;
-    if (_closed || _deniedUnder != null || relays.isEmpty || _until == null) {
+    if (_closed ||
+        _relays != _Relays.dialed ||
+        relays.isEmpty ||
+        _until == null) {
       return;
     }
     await _shut(null);
@@ -174,51 +240,199 @@ final class AnywhereEndpoint {
   });
 
   /// Binds while [until], the end of the account's Anywhere, is there, or
-  /// closes while none is; and dials the relays again once it's another
-  /// than the one a relay denied it under. Signed out, [signedIn] false, the
-  /// keys ruddr.sh held for it are gone with its record there.
+  /// closes while none is, its relays' denials forgotten; and tries its
+  /// relays once it's another than the one a relay denied it under. Signed
+  /// out, [signedIn] false, the keys ruddr.sh held for it are gone with its
+  /// record there.
   Future<void> _heldUntil(DateTime? until, {required bool signedIn}) async {
     _until = until;
     if (!signedIn) _keysTaken = false;
     if (until == null) {
+      _relays = _Relays.dialed;
+      _denials = 0;
+      _deniedUnder = null;
+      _nextTry?.cancel();
       return _shut('this machine\'s account holds no Anywhere');
     }
-    if (_deniedUnder case final denied? when denied != until) {
-      _deniedUnder = null;
-      _log('ruddr.sh says Anywhere holds: its relays are dialed again');
-      await _shut(null);
+    if (_deniedUnder case final denied?
+        when denied != until && _relays == _Relays.direct) {
+      return _try('ruddr.sh says Anywhere holds');
     }
     await _bind();
   }
 
-  /// A relay's denial of [endpoint], for [reason]: it binds again with no
-  /// relay until the next renewal.
+  /// A relay's denial of [endpoint], for [reason]: it runs direct, and
+  /// tries its relays again after the next of [tries]; once its last
+  /// connection closes, where a phone is connected.
   Future<void> _denied(Endpoint endpoint, String reason) async {
-    if (!identical(_endpoint, endpoint) || _deniedUnder != null) return;
+    if (!identical(_endpoint, endpoint) || _relays != _Relays.dialed) return;
+    _denials++;
     _deniedUnder = _until;
+    // The relay it told refused it: the one that lets it in is told again.
+    _homeRelay = null;
+    _found();
+    final after = saidDuration(_tryAfter);
+    if (_connections > 0) {
+      _relays = _Relays.refused;
+      _log(
+        'a relay refused this server ($reason): it runs direct once no phone '
+        'is connected, and dials its relays again $after after',
+      );
+      return;
+    }
     _log(
-      'a relay refused this server ($reason): it runs direct, its relays '
-      'dialed again at the next renewal',
+      'a relay refused this server ($reason): it runs direct, and dials its '
+      'relays again in $after',
     );
+    await _direct();
+  }
+
+  /// The wait before the next try, after [_denials] in a row.
+  Duration get _tryAfter =>
+      tries[(_denials < tries.length ? _denials : tries.length) - 1];
+
+  /// Binds again with no relays, its next try timed.
+  Future<void> _direct() async {
+    _relays = _Relays.direct;
     await _shut(null);
     await _bind();
+    _nextTry?.cancel();
+    // Closed meanwhile, it tries nothing more.
+    if (_closed) return;
+    final after = _tryAfter;
+    _nextTry = _timer(after, () {
+      unawaited(
+        _turns.run(() async {
+          if (_relays != _Relays.direct) return;
+          await _try('${saidDuration(after)} after a relay refused it');
+        }),
+      );
+    });
+  }
+
+  /// Dials its relays again while it runs direct and Anywhere holds, for
+  /// [why], logged: at once, or once its last connection closes, where a
+  /// phone is connected.
+  Future<void> _try(String why) async {
+    if (_closed ||
+        _until == null ||
+        (_relays != _Relays.direct && _relays != _Relays.due)) {
+      return;
+    }
+    _nextTry?.cancel();
+    if (_connections > 0) {
+      if (_relays == _Relays.direct) {
+        _log(
+          '$why, and a phone is connected: its relays are dialed again once '
+          'no phone is',
+        );
+      }
+      _relays = _Relays.due;
+      return;
+    }
+    _log('$why: its relays are dialed again');
+    _relays = _Relays.dialed;
+    await _shut(null);
+    await _bind();
+  }
+
+  /// The last of [endpoint]'s connections closed: what waited for it, a
+  /// denial's fall to direct or a try, goes on.
+  Future<void> _closedAll(Endpoint endpoint) async {
+    if (!identical(_endpoint, endpoint) || _connections > 0) return;
+    switch (_relays) {
+      case _Relays.refused:
+        await _direct();
+      case _Relays.due:
+        await _try('no phone is connected now');
+      case _Relays.dialed || _Relays.direct:
+        break;
+    }
+  }
+
+  /// What the relays of [endpoint] tell, [statuses]: a denial; a relay
+  /// connected, which lets it in after a denial, ends a loss, and is its
+  /// home relay ([homeRelays]); or none connected, a loss once one was.
+  void _told(Endpoint endpoint, List<RelayStatus> statuses) {
+    if (!identical(_endpoint, endpoint) || _closed) return;
+    for (final status in statuses) {
+      if (status.authDeniedReason case final reason?) {
+        unawaited(_turns.run(() => _denied(endpoint, reason)));
+        return;
+      }
+    }
+    final up = statuses.where((status) => status.connected).firstOrNull;
+    if (up == null) {
+      if (_relayUp != null) _lost();
+      return;
+    }
+    if (_denials > 0 &&
+        (_relays == _Relays.dialed || _relays == _Relays.refused)) {
+      _denials = 0;
+      _deniedUnder = null;
+      _relays = _Relays.dialed;
+      _log(
+        'a relay let this server in again: phones reach it through '
+        '${up.url} too',
+      );
+    }
+    if (_lostAt case final lost? when _lostSaid) {
+      _log(
+        'Anywhere\'s relay ${up.url} is back, '
+        'after ${saidDuration(_now().difference(lost))} away',
+      );
+    }
+    _found();
+    _relayUp = up.url;
+    if (up.url != _homeRelay && !_homeRelays.isClosed) {
+      _homeRelay = up.url;
+      _homeRelays.add(up.url);
+    }
+  }
+
+  /// Its relays out of reach from now, as one is lost or it binds, unless
+  /// they are already, or it dials them only to try them after a denial:
+  /// said once [lostFor] passes.
+  void _lost() {
+    if (_lostAt != null || _relays != _Relays.dialed || _denials > 0) return;
+    _lostAt = _now();
+    final relay = _relayUp ?? _dialed;
+    _lostTimer = _timer(lostFor, () {
+      if (_lostAt == null || _closed) return;
+      _lostSaid = true;
+      _log(
+        'Anywhere\'s relay $relay is lost for ${saidDuration(lostFor)} '
+        'now: a phone that can\'t reach this server directly reaches it '
+        'once it\'s back',
+      );
+    });
+  }
+
+  /// Its relay's loss ends, said or not.
+  void _found() {
+    _lostTimer?.cancel();
+    _lostTimer = null;
+    _lostAt = null;
+    _lostSaid = false;
   }
 
   /// Closes it, its connections with it, for good.
   Future<void> close() async {
     _closed = true;
+    _nextTry?.cancel();
+    _found();
     await _following?.cancel();
     await _turns.run(() => _shut(null));
     await _homeRelays.close();
   }
 
   /// Binds it, unless it's bound or closed for good, with its relays once
-  /// ruddr.sh took its keys, unless one denied it since: logged, and once
-  /// bound, with the sockets a phone reaches it on directly and the relays
-  /// it dials.
+  /// ruddr.sh took its keys, unless one denied it since its last try:
+  /// logged, and once bound, with the sockets a phone reaches it on
+  /// directly and the relays it dials.
   Future<void> _bind() async {
     if (_closed || _endpoint != null) return;
-    final dialed = _keysTaken && _deniedUnder == null
+    final dialed = _keysTaken && _relays == _Relays.dialed
         ? relays
         : const <String>[];
     final Endpoint endpoint;
@@ -241,23 +455,11 @@ final class AnywhereEndpoint {
       '${dialed.isEmpty ? '' : ', and through ${dialed.join(' and ')}'}',
     );
     if (dialed.isNotEmpty) {
-      _relayStatus = endpoint.homeRelayStatus().listen((statuses) {
-        for (final status in statuses) {
-          if (status.authDeniedReason case final reason?) {
-            unawaited(_turns.run(() => _denied(endpoint, reason)));
-            return;
-          }
-        }
-      });
-      // Its address names its home relay once it took one (S480).
-      _addresses = endpoint.watchAddr().listen((address) {
-        final relay = address.relayUrls.firstOrNull?.value;
-        if (relay == null || relay == _homeRelay || _homeRelays.isClosed) {
-          return;
-        }
-        _homeRelay = relay;
-        _homeRelays.add(relay);
-      });
+      _dialed = dialed.join(' and ');
+      _lost();
+      _relayStatus = endpoint.homeRelayStatus().listen(
+        (statuses) => _told(endpoint, statuses),
+      );
     }
     unawaited(_accept(endpoint));
   }
@@ -267,10 +469,11 @@ final class AnywhereEndpoint {
     final endpoint = _endpoint;
     if (endpoint == null) return;
     _endpoint = null;
+    _connections = 0;
+    _relayUp = null;
+    _found();
     await _relayStatus?.cancel();
     _relayStatus = null;
-    await _addresses?.cancel();
-    _addresses = null;
     await endpoint.close();
     if (why != null) _log('Anywhere\'s endpoint closed: $why');
   }
@@ -287,14 +490,15 @@ final class AnywhereEndpoint {
         continue;
       }
       if (incoming == null) return;
-      unawaited(_take(incoming));
+      unawaited(_take(endpoint, incoming));
     }
   }
 
-  /// [incoming]'s connection, once its handshake is done, while it's
-  /// admitted: each stream it opens passed on to the Wi-Fi listener. A
-  /// handshake that fails, as with another protocol, ends it.
-  Future<void> _take(Incoming incoming) async {
+  /// [incoming]'s connection to [endpoint], once its handshake is done,
+  /// while it's admitted: counted open until it closes, and each stream it
+  /// opens passed on to the Wi-Fi listener. A handshake that fails, as
+  /// with another protocol, ends it.
+  Future<void> _take(Endpoint endpoint, Incoming incoming) async {
     final Connection connection;
     try {
       connection = await incoming.accept();
@@ -303,6 +507,20 @@ final class AnywhereEndpoint {
     }
     final id = endpointIdOf(connection.remoteId.asBytes());
     if (!await _admitted(id, connection)) return;
+    if (!identical(_endpoint, endpoint)) return;
+    _connections++;
+    unawaited(
+      connection
+          .closed()
+          .then<void>((_) {}, onError: (Object _) {})
+          .then(
+            (_) => _turns.run(() async {
+              if (!identical(_endpoint, endpoint)) return;
+              _connections--;
+              await _closedAll(endpoint);
+            }),
+          ),
+    );
     while (true) {
       final SendStream send;
       final RecvStream received;
@@ -352,4 +570,22 @@ final class AnywhereEndpoint {
   /// A QUIC stream as a side of a pass ([quicStreamSide]).
   static PassSide streamSide(SendStream send, RecvStream received) =>
       quicStreamSide(send, received);
+}
+
+/// Where an endpoint's relays stand since their last denial.
+enum _Relays {
+  /// Dialed, as they are until a relay denies it.
+  dialed,
+
+  /// Denied while a phone is connected: still dialed, iroh's redials going
+  /// on, until its last connection closes, as running direct binds again.
+  refused,
+
+  /// Not dialed after a denial, the endpoint bound again direct, until its
+  /// next try.
+  direct,
+
+  /// Its try due while a phone is connected: dialed again once its last
+  /// connection closes.
+  due,
 }

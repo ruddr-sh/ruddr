@@ -83,19 +83,28 @@ final class RelayGate {
 /// iroh-relay in its development mode, plain http on a free port of
 /// 127.0.0.1, with no QUIC address discovery, asking [gate] about each
 /// endpoint that connects; started once it serves, and stopped by its pid
-/// as the test ends, or as its test [stop]s it.
+/// as the test ends, or as its test [stop]s it, then started [again] on
+/// the same port.
 final class LocalRelay {
-  LocalRelay._(this.url, this._process);
+  LocalRelay._(this.url, this._config, this._port, this._process);
 
   /// Its address, as an endpoint's relays name it.
   final String url;
 
-  final Process _process;
+  final String _config;
+  final int _port;
+  Process _process;
 
   /// Stops it, as a relay that goes down, once it ended.
   Future<void> stop() async {
     _process.kill();
     await untilDone(_process.exitCode, 'the relay to stop');
+  }
+
+  /// Starts it again once it stopped, on the same port with the same
+  /// gate, as a relay that's back up, once it serves.
+  Future<void> again() async {
+    _process = await _serve(_config, _port);
   }
 
   static Future<LocalRelay> start(RelayGate gate) async {
@@ -115,9 +124,19 @@ relay_urls = ["$url"]
 [access.http]
 url = "${gate.url}"
 ''');
+    return LocalRelay._(
+      url,
+      config.path,
+      port,
+      await _serve(config.path, port),
+    );
+  }
+
+  /// iroh-relay on [config], serving on [port], stopped as the test ends.
+  static Future<Process> _serve(String config, int port) async {
     final relay = await Process.start(
       irohRelay(),
-      ['--dev', '-c', config.path],
+      ['--dev', '-c', config],
       environment: {
         'IROH_RELAY_HTTP_BEARER_TOKEN': 'the-relays-test-token',
         'RUST_LOG': 'iroh_relay=info',
@@ -136,6 +155,6 @@ url = "${gate.url}"
       () => '$said'.contains('relay: serving on 127.0.0.1:$port'),
       what: 'the relay to serve',
     );
-    return LocalRelay._(url, relay);
+    return relay;
   }
 }
