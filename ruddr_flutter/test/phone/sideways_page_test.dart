@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/composer_images.dart' show ImageChips;
-import 'package:ruddr_flutter/src/shell/decision_field.dart'
-    show PhoneDecisionFoot;
+import 'package:ruddr_flutter/src/shell/decision_field.dart' show DecisionFoot;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
 import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
@@ -43,7 +42,7 @@ const sideways = Size(915, 412);
 Finder get p9Box => find.descendant(
   of: theSheet,
   matching: find.descendant(
-    of: find.byType(PhoneDecisionFoot),
+    of: find.byType(DecisionFoot),
     matching: find.byType(EditableText),
   ),
 );

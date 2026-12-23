@@ -365,6 +365,7 @@ class BoxLook {
     this.words = const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
     this.wordsFoot = 0,
     this.sendFoot = 0,
+    this.clipFoot = 0,
     this.cursorHeight,
     this.lineHeight,
     this.muted = false,
@@ -398,12 +399,14 @@ class BoxLook {
 
   /// A decision's, at its foot (the decisions page's `.dfield`).
   static const decision = BoxLook(
-    padding: EdgeInsets.fromLTRB(8, 4, 4, 4),
-    radius: Radii.ofHeight * 36,
-    least: 36,
+    padding: EdgeInsets.fromLTRB(9, 8, 7, 7),
+    radius: Radii.ofHeight * 41,
+    least: 41,
     fontSize: FontSizes.m,
     lines: 6,
+    send: 26,
     wordsFoot: 1,
+    clipFoot: 1,
   );
 
   /// The phone's decision's, round and larger (the decisions page's phone,
@@ -417,6 +420,7 @@ class BoxLook {
     send: 28,
     wordsFoot: 4,
     sendFoot: 4,
+    clipFoot: 4,
   );
 
   /// A note's text in Notes (app.css's `.note`), under its title: its words
@@ -491,10 +495,11 @@ class BoxLook {
   /// The room around the words, inside the field.
   final EdgeInsets words;
 
-  /// How far the words and Send stand above the row's foot, so that on one
-  /// line they share its middle.
+  /// How far the words, Send and the clip stand above the row's foot, so
+  /// that on one line they share its middle.
   final double wordsFoot;
   final double sendFoot;
+  final double clipFoot;
 
   /// How tall the caret is; the type's own when null.
   final double? cursorHeight;
@@ -559,6 +564,7 @@ class BoxLook {
     words: words,
     wordsFoot: wordsFoot,
     sendFoot: sendFoot,
+    clipFoot: clipFoot,
     cursorHeight: cursorHeight,
     lineHeight: lineHeight,
     muted: muted,
@@ -951,7 +957,8 @@ class _FieldPosition extends ScrollPositionWithSingleContext {
 }
 
 /// When a box shows Send: always, while it holds words, or never, where
-/// its place's own buttons give what it holds, as a decision's do.
+/// its place's own buttons give what it holds, as a decision's do once you
+/// picked an option.
 enum BoxSend { always, whileWritten, none }
 
 /// One of a place's calls a box's words go through, as [MessageBox.onSend]
@@ -1221,7 +1228,6 @@ class MessageBox extends HookConsumerWidget {
     this.chips = true,
     this.send = BoxSend.always,
     this.lead,
-    this.trailing,
     this.ground,
     this.floats = false,
     this.growsUp = true,
@@ -1311,12 +1317,8 @@ class MessageBox extends HookConsumerWidget {
   /// When it shows Send.
   final BoxSend send;
 
-  /// What leads its words in a thread's row, as a decision's pin chip.
+  /// What leads its words in a thread's row, as a decision's pin.
   final Widget? lead;
-
-  /// What stands after its words in a thread's row, as a decision's
-  /// buttons do in Send's place.
-  final Widget? trailing;
 
   /// Its ground, the well's when null.
   final Color? ground;
@@ -2115,8 +2117,11 @@ class MessageBox extends HookConsumerWidget {
     // zoom too.
     final sendControl = SendButton(
       // Faded while the words start with a command the agent's terminal
-      // keeps, which it sends nothing for.
-      onPressed: kept != null && !cardOpens ? null : sendPressed,
+      // keeps, which it sends nothing for, and, where its place gives what it
+      // holds, while it holds nothing, as a decision's ↑.
+      onPressed: kept != null && !cardOpens || onSend == null && !written()
+          ? null
+          : sendPressed,
       // A right-click stages on the desktop, a long press on the phone,
       // with its short tick (page 22, 1 and 6).
       onSecondaryTap: onStage != null && desktop
@@ -2285,7 +2290,7 @@ class MessageBox extends HookConsumerWidget {
       // whose coming and going glides the words' room as it does over
       // them.
       final beside = this.beside;
-      final alone = send == BoxSend.none && trailing == null && beside == null;
+      final alone = send == BoxSend.none && beside == null;
       final sendsHere = sends && beside == null;
       final without = alone ? look.padding.left - look.padding.right : 0.0;
       final words = TweenAnimationBuilder<double>(
@@ -2327,7 +2332,7 @@ class MessageBox extends HookConsumerWidget {
         children: [
           if (ownClip)
             Padding(
-              padding: const EdgeInsets.only(right: 4),
+              padding: EdgeInsets.only(right: 4, bottom: look.clipFoot),
               child: clipButton,
             ),
           ?lead,
@@ -2356,8 +2361,6 @@ class MessageBox extends HookConsumerWidget {
                   : const SizedBox(height: 0),
             ),
           ],
-          if (trailing != null) const SizedBox(width: 8),
-          ?trailing,
         ],
       );
       // The images' row opens in over the words and folds away as they

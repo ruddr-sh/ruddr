@@ -2681,10 +2681,11 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   }
 }
 
-/// What [field] gives [decision] at [view], as its button says it: an answer
-/// of what you picked, your words going with it, a note of your words alone,
-/// or, of several, an answer of none with neither; for a check, [done]
-/// answers it, your words as its note. Null when there's nothing to give.
+/// What [field] gives [decision] at [view]: an answer of what you picked,
+/// your words going with it, or with none picked a note of your words
+/// alone; and [done], its answer with nothing picked, a check's Done or
+/// Approve, or, of several, none of them, your words as its note. Null when
+/// there's nothing to give.
 DecisionGiving? givingOf(
   DecisionField field,
   Decision decision,
@@ -2694,7 +2695,9 @@ DecisionGiving? givingOf(
   // Its words as written: they're trimmed as they go, once their pictures
   // are tokens, as every note is ([DecisionFieldNotifier.give]; A343).
   final words = field.words;
-  final worded = words.trim().isNotEmpty;
+  final note = words.trim().isEmpty
+      ? null
+      : DecisionGiving.note(field.pin, words);
   // In the decision's order, however they were picked.
   final picked = [
     for (final option in view.options)
@@ -2703,18 +2706,13 @@ DecisionGiving? givingOf(
   // Your answer with its agent takes no other until it replies: only notes
   // go (design page 2's round 2); and a closed one takes a note alone,
   // which reopens it (A383).
+  if (decision.locked || !decision.open) return note;
   return switch (decision.kind) {
-    _ when decision.locked || !decision.open =>
-      worded ? DecisionGiving.note(field.pin, words) : null,
-    DecisionKind.check when done => DecisionGiving.answer(const [], words),
     DecisionKind.one || DecisionKind.several when picked.isNotEmpty =>
       DecisionGiving.answer(picked, words),
-    _ when worded => DecisionGiving.note(field.pin, words),
-    // Your answer that waits is given, its picks showing until you pick
-    // again: nothing answers none under them (L218).
-    DecisionKind.several when !field.repicked && decision.answerWaits => null,
-    DecisionKind.several => const DecisionGiving.answer([], ''),
-    _ => null,
+    DecisionKind.check ||
+    DecisionKind.several when done => DecisionGiving.answer(const [], words),
+    _ => note,
   };
 }
 

@@ -79,7 +79,7 @@ final p9CheckView = DecisionView(
 );
 
 /// The foot of the question the sheet shows.
-Finder get sheetFoot => inSheet(find.byType(PhoneDecisionFoot));
+Finder get sheetFoot => inSheet(find.byType(DecisionFoot));
 
 /// What [finder] finds in [sheetFoot].
 Finder inFoot(Finder finder) =>
@@ -449,14 +449,61 @@ void main() {
 
       await settle(tester);
 
-      expect(phone.onDecision(find.byType(PhoneDecisionFoot)), findsOneWidget);
+      expect(phone.onDecision(find.byType(DecisionFoot)), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone, P9 whole in its sheet, a question of several choices, '
+    'when nothing is picked, '
+    "then Answer none stands under the box, as wide as it, the box's ↑ off (A424).",
+    (tester) async {
+      await startOnPhone(tester, pageWith(PagesPage.p9Several));
+
+      await openP9InItsSheet(tester);
+
+      final box = tester.getRect(sheetBoxWhole);
+      final none = tester.getRect(footButton('Answer none'));
+      expect(
+        (
+          under: none.top >= box.bottom,
+          left: none.left,
+          right: none.right,
+          sends: tester.widget<SendButton>(sheetArrow).onPressed,
+        ),
+        (under: true, left: box.left, right: box.right, sends: null),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given P13 on its own screen on the phone, at its question's page, "
+    'when words are written, '
+    'then its ↑, off until then, is on (A424).',
+    (tester) async {
+      await phone.showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(),
+        PhoneDecisionPage.p13.id,
+      );
+      bool on() =>
+          tester
+              .widget<SendButton>(phone.onDecision(find.byType(SendButton)))
+              .onPressed !=
+          null;
+      final empty = on();
+
+      await tester.enterText(phone.decisionField, overlaySized);
+      await tester.pump();
+
+      expect((empty: empty, written: on()), (empty: false, written: true));
     },
   );
 
   testWidgets(
     'Given Design pages open in a desktop window narrowed to 500 points, P9 whole in its sheet, '
-    "when its foot shows, "
-    "then it is the phone's, as the window's frame is the phone's, not the desktop's.",
+    'when B is picked, '
+    "then its foot is as the phone's, as the window's frame is: Answer B as wide as the box, no pin and no line of who waits.",
     (tester) async {
       await startPhoneWithPage(
         tester,
@@ -464,17 +511,47 @@ void main() {
         webWith(n4: n4OnPhone, n1: n1OnPhone),
         size: const Size(500, 800),
       );
-
       await openP9InItsSheet(tester);
+
+      await pickInSheet(tester, p9B);
 
       expect(
         (
-          phone: sheetFoot.evaluate().length,
-          desktop: inSheet(find.byType(DecisionFoot)).evaluate().length,
+          wide: tester.getSize(footButton('Answer B')).width,
+          pins: inFoot(find.bySemanticsLabel(_pinSays)).evaluate().length,
+          waits: inFoot(find.textContaining('waits for it')).evaluate().length,
         ),
-        (phone: 1, desktop: 0),
+        (wide: tester.getSize(sheetBoxWhole).width, pins: 0, waits: 0),
       );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
+
+  testWidgets(
+    "Given P13's screen on A's page, "
+    'when you tap the dot of its question, '
+    "then by motion.md's limit from its page turning its box rests at the foot, Answer gone.",
+    (tester) async {
+      await phone.showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(),
+        PhoneDecisionPage.p13.id,
+      );
+      await phone.swipeLeft(tester);
+      double box() => tester.getRect(phone.decisionField).bottom;
+      final overAnswer = box();
+
+      await tester.tap(phone.onDecision(find.bySemanticsLabel('The question')));
+      await phone.pumpUntilPagesTurn(tester);
+      await tester.pump(motionLimit);
+      final atLimit = box();
+      await settle(tester);
+
+      expect(box(), greaterThan(overAnswer));
+      expect(atLimit, box());
+    },
+  );
 }
+
+/// What the desktop's pin says of itself.
+final _pinSays = RegExp('^(Pinned to|Your words go with)');

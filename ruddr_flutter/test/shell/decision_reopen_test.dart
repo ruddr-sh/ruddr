@@ -43,7 +43,7 @@ final p8SettledView = DecisionsPage.p8View.copyWith(
   ],
 );
 
-/// The labels of the buttons in the field at the panel decision's foot.
+/// The labels of what answers at the panel decision's foot.
 List<String> footButtons(WidgetTester tester) => [
   for (final button in tester.widgetList<Button>(inFoot(find.byType(Button))))
     button.label,
@@ -69,24 +69,24 @@ void main() {
       expect(inFoot(find.text('Write to reopen it')), findsOneWidget);
     });
 
-    testWidgets('when it shows, '
-        "then the field's one button is Send.", (tester) async {
-      await showDecision(tester, backend, DecisionsPage.p8.id);
-
-      expect(footButtons(tester), ['Send']);
-    });
-
     testWidgets(
       'when it shows, '
-      'then under the field nothing says who waits, its pin chip and its words alone in its foot.',
+      'then its foot is its box alone, with its ↑ and nothing that answers.',
       (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
-        expect(wordsIn(tester, decisionFoot), [
-          'question',
-          'Write to reopen it',
-          'Send',
-        ]);
+        expect(footSend, findsOneWidget);
+        expect(footButtons(tester), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'when it shows, '
+      'then under its box nothing says who waits, its words alone in its foot.',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+
+        expect(wordsIn(tester, decisionFoot), ['Write to reopen it']);
       },
     );
 

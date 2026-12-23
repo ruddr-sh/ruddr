@@ -1001,7 +1001,7 @@ class _Dots extends StatelessWidget {
 }
 
 /// The foot under the pages (`.pd-foot`): the decision's one foot on the
-/// phone ([PhoneDecisionFoot]), the same on every page, and under its box
+/// phone ([DecisionFoot]), the same on every page, and under its box
 /// what the page gives (decisions.md, *The phone answers on the option's
 /// screen*). On the question's page the box's ↑ sends your words as a note
 /// on the question, and a check has Done under it; on an option's, Answer,
@@ -1040,7 +1040,7 @@ class _Foot extends ConsumerWidget {
       ),
       final option => FootAnswer(key: option.id, options: [option.id]),
     };
-    return PhoneDecisionFoot(
+    return DecisionFoot(
       decision: decision,
       view: view,
       answer: answer,

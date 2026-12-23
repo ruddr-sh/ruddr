@@ -3,7 +3,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'cross_fade.dart';
 import 'glide_size.dart';
+import 'pointer_gate.dart';
 
 /// Another view in the place of the last (motion.md, *Another view fades
 /// in*): the view that comes fades in as it moves [rise] of its height, up
@@ -14,9 +16,12 @@ import 'glide_size.dart';
 ///
 /// [expand]ed, both fill the room it's given. Else it takes the size of the
 /// view that comes, gliding there from the last one's, and the one that
-/// goes is cut to it as it fades; each is laid out in the room it's given,
-/// so that a view whose list scrolls in what's left of it, as Machine's
-/// does, scrolls there as it goes too (L211). It cuts what its views draw
+/// goes is cut to that room as it glides, so that it shows for as long as
+/// its room does (A424); each is laid out in the room it's given, so that a
+/// view whose list scrolls in what's left of it, as Machine's does, scrolls
+/// there as it goes too (L211). Its size glides down from its top, each view
+/// as wide as it; or with [axis] across, to its end, each as wide as
+/// itself, as the button under a decision's box. It cuts what its views draw
 /// past it only while one of them moves, coming or going: at rest, and as a
 /// view comes [atOnce], what a view draws past its edges, as a row's ground
 /// reaching past its words, stands whole (A354).
@@ -30,7 +35,9 @@ import 'glide_size.dart';
 /// Providers' place (providers-split/p1 A); the swap's size still glides.
 ///
 /// What's in the view that goes knows it goes ([goingOf]): its ‹ lets go of
-/// Android's Back at once, which the view that comes takes (A225).
+/// Android's Back at once, which the view that comes takes (A225). It takes
+/// no click nor tap as it goes, and a press under way in it comes to
+/// nothing ([TapsWhileShown]).
 ///
 /// A view that comes going forward or back, in a swap that isn't
 /// [expand]ed, comes at the top of what scrolls around it, as a panel's or
@@ -42,6 +49,7 @@ class ViewSwap extends StatefulWidget {
     super.key,
     required this.rise,
     this.expand = true,
+    this.axis = Axis.vertical,
     this.moves,
     this.duration,
     this.atOnce = false,
@@ -50,6 +58,11 @@ class ViewSwap extends StatefulWidget {
 
   final double rise;
   final bool expand;
+
+  /// The way its size glides, not [expand]ed: down from its top, or across
+  /// to its end.
+  final Axis axis;
+
   final bool atOnce;
 
   /// How [view] moves as it comes, [coming], or goes, as [animation] runs
@@ -106,14 +119,15 @@ class _ViewSwapState extends State<ViewSwap> {
 
   @override
   Widget build(BuildContext context) {
-    final ViewSwap(:child, :rise, :expand, :moves, :duration, :atOnce) = widget;
+    final ViewSwap(:child, :rise, :expand, :axis, :moves, :duration, :atOnce) =
+        widget;
     final swap = AnimatedSwitcher(
       duration: duration ?? Motion.of(context).medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) => expand
           ? Stack(fit: StackFit.expand, children: [...previous, ?current])
-          : _Swapping(children: [...previous, ?current]),
+          : _Swapping(axis: axis, children: [...previous, ?current]),
       // The view that comes moves too; the one that goes only fades. Each
       // knows whether it goes, and the one that goes stands where it stood,
       // however it moves.
@@ -155,10 +169,44 @@ class _ViewSwapState extends State<ViewSwap> {
         // Only a swap glides its size: what the view does inside it, such
         // as a fold opening, moves as its own motion says.
         : GlideSize(
-            alignment: Alignment.topCenter,
+            alignment: switch (axis) {
+              Axis.vertical => Alignment.topCenter,
+              Axis.horizontal => Alignment.centerRight,
+            },
             glidesOn: child.key,
             child: swap,
           );
+  }
+}
+
+/// [child], which takes the last one's place under its own key as a small
+/// change of state does (motion.md): a [ViewSwap] that only fades, over
+/// [Motion.short], its room gliding along [axis] with it, as the R's menu
+/// turns from one face to the next and a decision's answers change under its
+/// box. As reduced motion turns on or off it is built anew, at rest, as
+/// [CrossFade] is, so that the next takes the time motion gives it now in
+/// both: one built before would still fade out over its own time.
+class SwapInPlace extends StatelessWidget {
+  const SwapInPlace({
+    super.key,
+    this.axis = Axis.vertical,
+    required this.child,
+  });
+
+  final Axis axis;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = Motion.of(context).short;
+    return ViewSwap(
+      key: ValueKey(duration),
+      rise: 0,
+      expand: false,
+      axis: axis,
+      duration: duration,
+      child: child,
+    );
   }
 }
 
@@ -214,7 +262,7 @@ class _RenderMoves extends RenderProxyBox {
 }
 
 /// A view of a [ViewSwap], which tells what's in it whether it [going]s,
-/// or the view it's in does.
+/// or the view it's in does, and takes no click nor tap as it does.
 class _View extends StatelessWidget {
   const _View({required this.going, required this.child});
 
@@ -222,8 +270,10 @@ class _View extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      _Going(going: going || ViewSwap.goingOf(context), child: child);
+  Widget build(BuildContext context) => _Going(
+    going: going || ViewSwap.goingOf(context),
+    child: TapsWhileShown(shown: !going, child: child),
+  );
 }
 
 class _Going extends InheritedWidget {
@@ -237,13 +287,22 @@ class _Going extends InheritedWidget {
 
 /// The views of a [ViewSwap] that isn't expanded, the one that comes last:
 /// it takes the size of that one, each laid out in the room it's given, the
-/// ones that go as wide as it, and cuts what goes past it while one of
-/// them moves.
+/// ones that go as wide as it, or with [axis] across, as wide as themselves,
+/// at its end; and while one of them moves it cuts what goes past the room
+/// its [GlideSize] shows of it.
 class _Swapping extends MultiChildRenderObjectWidget {
-  const _Swapping({required super.children});
+  const _Swapping({required this.axis, required super.children});
+
+  final Axis axis;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderSwapping();
+  _RenderSwapping createRenderObject(BuildContext context) =>
+      _RenderSwapping(axis);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSwapping renderObject) {
+    renderObject.axis = axis;
+  }
 }
 
 class _SwappingData extends ContainerBoxParentData<RenderBox> {}
@@ -252,6 +311,15 @@ class _RenderSwapping extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _SwappingData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _SwappingData> {
+  _RenderSwapping(this._axis);
+
+  Axis _axis;
+  set axis(Axis value) {
+    if (value == _axis) return;
+    _axis = value;
+    markNeedsLayout();
+  }
+
   final _clip = LayerHandle<ClipRectLayer>();
 
   @override
@@ -276,21 +344,29 @@ class _RenderSwapping extends RenderBox
     }
     coming.layout(constraints.loosen(), parentUsesSize: true);
     size = constraints.constrain(coming.size);
-    final going = BoxConstraints(
-      minWidth: size.width,
-      maxWidth: size.width,
-      maxHeight: constraints.maxHeight,
-    );
+    final across = _axis == Axis.horizontal;
+    final going = across
+        ? constraints.loosen()
+        : BoxConstraints(
+            minWidth: size.width,
+            maxWidth: size.width,
+            maxHeight: constraints.maxHeight,
+          );
     for (var view = firstChild; view != coming; view = childAfter(view)) {
-      view!.layout(going);
+      view!.layout(going, parentUsesSize: across);
+      if (across) {
+        (view.parentData! as _SwappingData).offset = Alignment.centerRight
+            .alongOffset(size - view.size as Offset);
+      }
     }
+    (coming.parentData! as _SwappingData).offset = Offset.zero;
   }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
 
-  /// Whether it cuts what its views draw past its size: while one of them
+  /// Whether it cuts what its views draw past [_room]: while one of them
   /// moves, as one that rises in draws below it, or one that goes draws
   /// what's laid out for it, as tall as it was, past it. A view that stands
   /// draws past its edges only what it means to, as a row's ground reaching
@@ -304,6 +380,10 @@ class _RenderSwapping extends RenderBox
     return false;
   }
 
+  /// The room it shows its views in: its own size, or while that glides, as
+  /// much as the glide shows of it, which the view that goes shares.
+  Rect get _room => GlideSize.roomOf(this);
+
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!_cuts) {
@@ -314,7 +394,7 @@ class _RenderSwapping extends RenderBox
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,
-      Offset.zero & size,
+      _room,
       defaultPaint,
       oldLayer: _clip.layer,
     );
@@ -322,7 +402,7 @@ class _RenderSwapping extends RenderBox
 
   @override
   Rect? describeApproximatePaintClip(RenderObject child) =>
-      _cuts ? Offset.zero & size : null;
+      _cuts ? _room : null;
 
   @override
   void dispose() {

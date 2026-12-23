@@ -32,6 +32,15 @@ class GlideSize extends StatefulWidget {
 
   final Widget child;
 
+  /// The room the [GlideSize] around [child], its child's, shows of it as it
+  /// glides, from [child]'s own corner, once laid out; [child]'s size with
+  /// none around it.
+  static Rect roomOf(RenderBox child) => switch (child.parent) {
+    final _RenderGlide glide =>
+      -(child.parentData! as BoxParentData).offset & glide.size,
+    _ => Offset.zero & child.size,
+  };
+
   @override
   State<GlideSize> createState() => _GlideSizeState();
 }

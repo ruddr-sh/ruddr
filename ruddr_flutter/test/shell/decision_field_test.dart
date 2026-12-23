@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
-import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
+import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -48,24 +48,29 @@ void main() {
     });
 
     testWidgets('when it shows, '
-        "then the field's Send can't be clicked.", (tester) async {
+        "then its box's ↑ is off, with nothing to send.", (tester) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       expect(
-        tester.getSemantics(inFoot(find.text('Send'))),
-        isSemantics(isButton: true, isEnabled: false),
+        tester.getSemantics(inFoot(find.bySemanticsLabel('Send'))),
+        isSemantics(label: 'Send', isButton: true, isEnabled: false),
       );
+      expect(sendFaceOf(tester).off, isTrue);
     });
 
-    testWidgets('when it shows, '
-        'then its chip pins a note to the question.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.p8.id);
+    testWidgets(
+      'when it shows, '
+      'then its pin is an icon, whose tip says a note goes on the question (small-r3, A424).',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
 
-      expect(
-        tester.getSemantics(pinChip),
-        isSemantics(label: 'Pinned to question'),
-      );
-    });
+        expect(
+          tester.getSemantics(footPin),
+          isSemantics(label: 'Pinned to the question', isButton: true),
+        );
+        expect(wordsIn(tester, footPin), isEmpty);
+      },
+    );
 
     testWidgets('when it shows, '
         'then under the field it says Design pages waits for it.', (
@@ -86,54 +91,64 @@ void main() {
       expect(footButton('Answer A'), findsOneWidget);
     });
 
+    testWidgets(
+      'when A is clicked, '
+      'then its pin stands where it stood, off, as your words go with your answer (small-r3, A424).',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+        final stood = tester.getRect(footPin);
+
+        await tester.tap(inPanel(find.text('Docked, with Pop out')));
+        await settle(tester);
+
+        expect(
+          tester.getSemantics(footPin),
+          isSemantics(
+            label: 'Your words go with your answer',
+            isEnabled: false,
+          ),
+        );
+        expect(tester.getRect(footPin), stood);
+      },
+    );
+
+    testWidgets(
+      'when A is clicked, '
+      'then halfway through Answer A is fading in, over the room its line kept, and its box stands where it stood.',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+        final box = inFoot(find.byType(MessageBox));
+        final stood = tester.getRect(box);
+
+        await tester.tap(inPanel(find.text('Docked, with Pop out')));
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          opacityOf(tester, footButton('Answer A')),
+          inExclusiveRange(0, 1),
+        );
+        expect(tester.getRect(box), stood);
+      },
+    );
+
     testWidgets('when A is clicked, '
-        'then the pin chip folds away.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.p8.id);
-
-      await tester.tap(inPanel(find.text('Docked, with Pop out')));
-      await settle(tester);
-
-      expect(pinChip, findsNothing);
-    });
-
-    testWidgets('when A is clicked, '
-        'then halfway through the pin chip shows partly as it folds.', (
+        'then halfway through the ↑ shows partly, as it folds away.', (
       tester,
     ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
-      final open = foldShownAcross(tester, pinChip);
+      final shown = find.ancestor(
+        of: footSend,
+        matching: find.byType(ClipRect),
+      );
+      final whole = tester.getSize(shown.first).width;
 
       await tester.tap(inPanel(find.text('Docked, with Pop out')));
       await tester.pump();
       await tester.pump(midMotion);
 
-      expect(foldShownAcross(tester, pinChip), inExclusiveRange(0, open));
+      expect(tester.getSize(shown.first).width, inExclusiveRange(0, whole));
     });
-
-    testWidgets(
-      'when A is clicked, '
-      "then halfway through the field's button is between Send's width and Answer A's, as it glides.",
-      (tester) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
-        // The glide around the field's button, not the field's own.
-        final button = find
-            .ancestor(
-              of: inFoot(find.byType(Button)),
-              matching: find.byType(GlideSize),
-            )
-            .first;
-        final send = tester.getSize(button).width;
-
-        await tester.tap(inPanel(find.text('Docked, with Pop out')));
-        await tester.pump();
-        await tester.pump(midMotion);
-        final halfway = tester.getSize(button).width;
-        await settle(tester);
-        final answer = tester.getSize(button).width;
-
-        expect(halfway, inExclusiveRange(send, answer));
-      },
-    );
 
     testWidgets('when A is clicked, '
         'then nothing moves any more within motion.md\'s limit.', (
@@ -149,15 +164,18 @@ void main() {
     });
 
     testWidgets('when words are written, '
-        "then the field's Send is in ink, as it sends a note alone.", (
+        "then its box's ↑ is in ink, as it sends a note alone (L344).", (
       tester,
     ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       await writeInDecision(tester, 'Which screen is primary?');
+      await settle(tester);
 
-      final send = footButton('Send');
-      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+      expect(sendFaceOf(tester), (
+        ground: paletteOf(tester, footSend).ink,
+        off: false,
+      ));
     });
 
     testWidgets('when words are written and Send is clicked, '
@@ -247,11 +265,11 @@ void main() {
       },
     );
 
-    testWidgets('when B is chosen in the chip\'s menu and a note sent, '
+    testWidgets('when B is chosen in the pin\'s menu and a note sent, '
         'then the note goes pinned to B.', (tester) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
-      await tester.tap(pinChip);
+      await tester.tap(footPin);
       await settle(tester);
       await tester.tap(
         find.descendant(
@@ -268,14 +286,14 @@ void main() {
       ]);
     });
 
-    testWidgets("when the chip's menu opens, "
+    testWidgets("when the pin's menu opens, "
         'then it offers the question, each option and the captures shown.', (
       tester,
     ) async {
       setSystemBrightness(tester, Brightness.light);
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
-      await tester.tap(pinChip);
+      await tester.tap(footPin);
       await settle(tester);
 
       expect(
@@ -298,12 +316,12 @@ void main() {
       );
     });
 
-    testWidgets("when a.desktop.2560.light is chosen in the chip's menu, "
-        'then the chip pins the next note to that capture.', (tester) async {
+    testWidgets("when a.desktop.2560.light is chosen in the pin's menu, "
+        "then the pin names it, as the next note's.", (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
-      await tester.tap(pinChip);
+      await tester.tap(footPin);
       await settle(tester);
       await tester.tap(
         find.descendant(
@@ -314,7 +332,7 @@ void main() {
       await settle(tester);
 
       expect(
-        tester.getSemantics(pinChip),
+        tester.getSemantics(footPin),
         isSemantics(label: 'Pinned to a.desktop.2560.light'),
       );
     });
@@ -340,17 +358,17 @@ void main() {
     });
 
     testWidgets('when words are written and A is clicked again, '
-        "then the field's Send is back in ink, for the note kept.", (
-      tester,
-    ) async {
+        "then its box's ↑ is back in ink, for the note kept.", (tester) async {
       await showWithA(tester);
 
       await writeInDecision(tester, 'Which screen is primary?');
       await tester.tap(inPanel(find.text('Docked, with Pop out')));
       await settle(tester);
 
-      final send = footButton('Send');
-      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+      expect(sendFaceOf(tester), (
+        ground: paletteOf(tester, footSend).ink,
+        off: false,
+      ));
     });
 
     testWidgets('when A is clicked again, '
@@ -367,13 +385,19 @@ void main() {
     });
 
     testWidgets('when A is clicked again, '
-        "then the field's button reads Send again.", (tester) async {
+        'then its ↑ is back in its box, and nothing answers.', (tester) async {
       await showWithA(tester);
 
       await tester.tap(inPanel(find.text('Docked, with Pop out')));
       await settle(tester);
 
-      expect(footButton('Send'), findsOneWidget);
+      expect(
+        (
+          sends: footSend.evaluate().length,
+          answers: inFoot(find.byType(Button)).evaluate().length,
+        ),
+        (sends: 1, answers: 0),
+      );
     });
 
     testWidgets('when B is clicked, '
@@ -579,15 +603,133 @@ void main() {
       ]);
     });
 
-    testWidgets('when words are written, '
-        "then the field's button reads Send, for a note.", (tester) async {
-      await showDecision(tester, backend, DecisionsPage.p3.id);
+    testWidgets(
+      'when words are written, '
+      'then its ↑ is on for a note, and Answer none still stands under it (small-r3, A424).',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p3.id);
 
-      await writeInDecision(tester, 'Is the spike a day or a week?');
-      await settle(tester);
+        await writeInDecision(tester, 'Is the spike a day or a week?');
+        await settle(tester);
 
-      expect(footButton('Send'), findsOneWidget);
-    });
+        expect(
+          (
+            off: sendFaceOf(tester).off,
+            none: footButton('Answer none').evaluate().length,
+          ),
+          (off: false, none: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when words are written and Answer none is clicked, '
+      'then your answer of none of them goes, with those words (small-r3, A424).',
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p3.id);
+
+        await writeInDecision(tester, 'Neither before the spike.');
+        await clickFoot(tester, 'Answer none');
+
+        expect(takenBy(backend), [
+          [
+            DecisionEntryKind.answer,
+            <String>[],
+            null,
+            1,
+            'Neither before the spike.',
+          ],
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when words are written and Enter is pressed in a desktop window, '
+      'then a note goes with them, and no answer.',
+      (tester) async {
+        await showDecision(
+          tester,
+          backend,
+          DecisionsPage.p3.id,
+          frame: FakeFrame(),
+        );
+
+        await writeInDecision(tester, 'Is the spike a day or a week?');
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await deliver(tester);
+
+        expect(takenBy(backend), [
+          [
+            DecisionEntryKind.note,
+            <String>[],
+            'q',
+            1,
+            'Is the spike a day or a week?',
+          ],
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when 1 is ticked and then 2, '
+      "then halfway through what answers is between Answer 1's width and Answer 1, 2's, its end where it was.",
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p3.id);
+        await tester.tap(
+          inPanel(find.text('Captures and the live view in the app')),
+        );
+        await settle(tester);
+        final room = find
+            .ancestor(
+              of: inFoot(find.byType(Button)),
+              matching: find.byType(GlideSize),
+            )
+            .first;
+        final one = tester.getRect(room);
+
+        await tester.tap(inPanel(find.text('The B harness in Larch')));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final halfway = tester.getRect(room);
+        await settle(tester);
+        final two = tester.getRect(room);
+
+        expect(halfway.width, inExclusiveRange(one.width, two.width));
+        expect([halfway.right, two.right], everyElement(one.right));
+      },
+    );
+
+    testWidgets(
+      'when 1 and 2 are ticked and then 2 unticked, '
+      "then what answers narrows as it fades, at Answer 1's width by motion.md's limit.",
+      (tester) async {
+        await showDecision(tester, backend, DecisionsPage.p3.id);
+        await tester.tap(
+          inPanel(find.text('Captures and the live view in the app')),
+        );
+        await tester.tap(inPanel(find.text('The B harness in Larch')));
+        await settle(tester);
+        final room = find
+            .ancestor(
+              of: inFoot(find.byType(Button)),
+              matching: find.byType(GlideSize),
+            )
+            .first;
+        final two = tester.getSize(room).width;
+
+        await tester.tap(inPanel(find.text('The B harness in Larch')));
+        await tester.pump();
+        await tester.pump(midMotion);
+        final halfway = tester.getSize(room).width;
+        await tester.pump(motionLimit - midMotion);
+        final atLimit = tester.getSize(room).width;
+        await settle(tester);
+        final one = tester.getSize(room).width;
+
+        expect(halfway, inExclusiveRange(one, two));
+        expect(atLimit, one);
+      },
+    );
 
     testWidgets('when 2 and then 1 are ticked, '
         "then the field's button reads Answer 1, 2.", (tester) async {
@@ -741,7 +883,7 @@ void main() {
     });
 
     testWidgets('when Done is clicked, '
-        "then the field's Send is in ink, as it sends notes alone.", (
+        'then its foot is its box with its ↑, for notes alone.', (
       tester,
     ) async {
       await showDecision(tester, backend, DecisionsPage.screenCheck.id);
@@ -749,8 +891,13 @@ void main() {
       await clickFoot(tester, 'Done');
       await settle(tester);
 
-      final send = footButton('Send');
-      expect(faceOf(tester, send), inkFace(paletteOf(tester, send)));
+      expect(
+        (
+          sends: footSend.evaluate().length,
+          answers: inFoot(find.byType(Button)).evaluate().length,
+        ),
+        (sends: 1, answers: 0),
+      );
     });
 
     testWidgets('when it shows, '
@@ -815,22 +962,27 @@ void main() {
     );
   });
 
-  testWidgets('Given reduced motion, P8 in the side panel, nothing picked, '
-      'when A is clicked, '
-      'then one frame folds the pin chip away and nothing moves.', (
-    tester,
-  ) async {
-    setReducedMotion(tester);
-    await showDecision(tester, DecisionsPage.backend(), DecisionsPage.p8.id);
+  testWidgets(
+    'Given reduced motion, P8 in the side panel, nothing picked, '
+    'when A is clicked, '
+    'then one frame puts Answer A in its place, the ↑ gone, and nothing moves.',
+    (tester) async {
+      setReducedMotion(tester);
+      await showDecision(tester, DecisionsPage.backend(), DecisionsPage.p8.id);
 
-    await tester.tap(inPanel(find.text('Docked, with Pop out')));
-    await tester.pump();
+      await tester.tap(inPanel(find.text('Docked, with Pop out')));
+      await tester.pump();
 
-    expect(
-      (pinChip.evaluate().length, tester.hasRunningAnimations),
-      (0, false),
-    );
-  });
+      expect(
+        (
+          answers: footButton('Answer A').evaluate().length,
+          sends: footSend.evaluate().length,
+          moves: tester.hasRunningAnimations,
+        ),
+        (answers: 1, sends: 0, moves: false),
+      );
+    },
+  );
 
   testWidgets('Given the phone, P8 at v1 in a field, '
       'when words are written and Enter is pressed, '
@@ -846,6 +998,7 @@ void main() {
         view: DecisionsPage.p8View,
         chat: DecisionsPage.designPages.name,
         shown: null,
+        whenGiven: () => (_) {},
       ),
       backend: backend,
     );
@@ -875,41 +1028,6 @@ void main() {
       await settle(tester);
     }
 
-    // In the phone's frame, the phone's one foot (design page 108, A418).
-    Finder inPhoneFoot(Finder finder) => find.descendant(
-      of: inPanel(find.byType(PhoneDecisionFoot)),
-      matching: finder,
-    );
-
-    /// The ground the box's ↑ stands on, as it rests.
-    Color? arrowGround(WidgetTester tester) =>
-        (tester
-                    .widget<DecoratedBox>(
-                      inPhoneFoot(
-                        find.descendant(
-                          of: find.byType(SendButton),
-                          matching: find.byType(DecoratedBox),
-                        ),
-                      ),
-                    )
-                    .decoration
-                as BoxDecoration)
-            .color;
-
-    /// Whether the box's ↑ is faded, as it is while it can't send.
-    bool arrowFaded(WidgetTester tester) =>
-        tester
-            .widget<Opacity>(
-              inPhoneFoot(
-                find.descendant(
-                  of: find.byType(SendButton),
-                  matching: find.byType(Opacity),
-                ),
-              ).first,
-            )
-            .opacity <
-        1;
-
     testWidgets('when words are written, '
         "then the box's ↑ is in ink, as it sends a note alone (L344, A418).", (
       tester,
@@ -917,15 +1035,17 @@ void main() {
       await showOnPhone(tester);
 
       await tester.enterText(
-        inPhoneFoot(find.byType(EditableText)),
+        inFoot(find.byType(EditableText)),
         'Which screen is primary?',
       );
       await tester.pump();
 
-      expect(
-        arrowGround(tester),
-        paletteOf(tester, inPhoneFoot(find.byType(SendButton))).ink,
-      );
+      await settle(tester);
+
+      expect(sendFaceOf(tester), (
+        ground: paletteOf(tester, footSend).ink,
+        off: false,
+      ));
     });
 
     testWidgets('when A is tapped, '
@@ -937,7 +1057,7 @@ void main() {
       await tester.tap(inPanel(find.text('Docked, with Pop out')));
       await settle(tester);
 
-      final answer = inPhoneFoot(find.widgetWithText(Button, 'Answer A'));
+      final answer = inFoot(find.widgetWithText(Button, 'Answer A'));
       expect(faceOf(tester, answer), goldFace(paletteOf(tester, answer)));
     });
 
@@ -950,27 +1070,20 @@ void main() {
         await tester.tap(inPanel(find.text('Docked, with Pop out')));
         await settle(tester);
         await tester.enterText(
-          inPhoneFoot(find.byType(EditableText)),
+          inFoot(find.byType(EditableText)),
           'Which screen is primary?',
         );
         await tester.pump();
         await tester.tap(inPanel(find.text('Docked, with Pop out')));
         await settle(tester);
 
-        final arrow = inPhoneFoot(find.byType(SendButton));
         expect(
           (
-            arrows: arrow.evaluate().length,
-            ground: arrowGround(tester),
-            faded: arrowFaded(tester),
-            answers: inPhoneFoot(
-              find.textContaining('Answer'),
-            ).evaluate().length,
+            face: sendFaceOf(tester),
+            answers: inFoot(find.textContaining('Answer')).evaluate().length,
           ),
           (
-            arrows: 1,
-            ground: paletteOf(tester, arrow).ink,
-            faded: false,
+            face: (ground: paletteOf(tester, footSend).ink, off: false),
             answers: 0,
           ),
         );

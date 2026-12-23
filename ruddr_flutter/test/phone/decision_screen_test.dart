@@ -986,6 +986,7 @@ void main() {
         onDecision(find.byType(EditableText)),
         'Why not tabs?',
       );
+      await tester.pump();
       await tapAndSettle(tester, onDecision(find.byType(SendButton)));
 
       final (id, note) = backend.decided.single;
@@ -1005,6 +1006,7 @@ void main() {
         onDecision(find.byType(EditableText)),
         'Why not tabs?',
       );
+      await tester.pump();
       await tapAndSettle(tester, onDecision(find.byType(SendButton)));
 
       expect(
@@ -1305,6 +1307,29 @@ void main() {
             tester.getTopLeft(find.byType(DecisionScreen)).dx,
             inExclusiveRange(0, phoneDrawing.width),
           );
+        },
+      );
+
+      testWidgets(
+        "when you drag back to the question's page, "
+        'then a little in Answer still shows, partly, as its room folds away with it.',
+        (tester) async {
+          await writeOnA(tester);
+
+          await tester.drag(
+            onDecision(find.byType(PageView)),
+            const Offset(300, 0),
+          );
+          await tester.pump();
+          await tester.pump(midMotion ~/ 2);
+
+          expect([
+            opacityOf(tester, answerButton),
+            drawnShareOf(
+              tester,
+              find.ancestor(of: answerButton, matching: find.byType(Button)),
+            ),
+          ], everyElement(inExclusiveRange(0, 1)));
         },
       );
 

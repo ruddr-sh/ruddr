@@ -228,4 +228,116 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    "Given a swap that isn't expanded, standing a view 200 high, "
+    'when one 40 high comes in its place, '
+    'then midway the view that goes shows below 40, as far as the room that glides to it.',
+    (tester) async {
+      await tester.pumpWidget(
+        swapOf(
+          const ColoredBox(
+            key: ValueKey('tall'),
+            color: Color(0xFF000000),
+            child: SizedBox(width: double.infinity, height: 200),
+          ),
+          rise: 0,
+          atOnce: false,
+        ),
+      );
+
+      await tester.pumpWidget(
+        swapOf(
+          const SizedBox(key: ValueKey('low'), height: 40),
+          rise: 0,
+          atOnce: false,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(midMotion);
+      final painted = await paintWindow(tester);
+
+      final swap = tester.getRect(find.byType(ViewSwap));
+      expect(swap.height, inExclusiveRange(40, 200));
+      expect(
+        (
+          within:
+              painted.at(
+                Offset(swap.center.dx, (swap.top + 40 + swap.bottom) / 2),
+              ) !=
+              blank,
+          past: painted.at(Offset(swap.center.dx, swap.bottom + 2)),
+        ),
+        (within: true, past: blank),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a swap that glides across, standing a view 120 wide, '
+    'when one 60 wide comes in its place, '
+    'then midway the room is between them, its end and the end of each view where they were.',
+    (tester) async {
+      Widget across(double width) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: Align(
+            alignment: Alignment.topRight,
+            child: ViewSwap(
+              rise: 0,
+              expand: false,
+              axis: Axis.horizontal,
+              child: SizedBox(key: ValueKey(width), width: width, height: 28),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(across(120));
+      final stood = tester.getRect(find.byType(ViewSwap));
+
+      await tester.pumpWidget(across(60));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      final room = tester.getRect(find.byType(ViewSwap));
+      final goes = tester.getRect(find.byKey(const ValueKey(120.0)));
+      final comes = tester.getRect(find.byKey(const ValueKey(60.0)));
+      expect(room.width, inExclusiveRange(60, 120));
+      expect((goes.width, comes.width), (120, 60));
+      expect([room.right, goes.right, comes.right], everyElement(stood.right));
+    },
+  );
+
+  testWidgets('Given a swap standing a view that takes taps, '
+      'when another view comes in its place and the one that goes is tapped as it fades, '
+      'then it takes nothing.', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      swapOf(
+        GestureDetector(
+          key: const ValueKey('taps'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => taps++,
+          child: const SizedBox(width: double.infinity, height: 40),
+        ),
+        rise: 0,
+        atOnce: false,
+      ),
+    );
+
+    await tester.pumpWidget(
+      swapOf(
+        const SizedBox(key: ValueKey('other'), height: 40),
+        rise: 0,
+        atOnce: false,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(midMotion);
+    await tester.tapAt(tester.getCenter(find.byType(ViewSwap)));
+    await tester.pumpAndSettle();
+
+    expect(taps, 0);
+  });
 }

@@ -638,7 +638,7 @@ void main() {
       });
 
       testWidgets('when P9 is answered with A and B and opened again, '
-          'then its foot offers Send for a note, and no Answer none.', (
+          'then its foot offers its ↑ for a note, and no Answer none.', (
         tester,
       ) async {
         await startWithPage(tester, backend, webWith());
@@ -649,12 +649,38 @@ void main() {
 
         expect(
           (
-            send: footButton('Send').evaluate().length,
+            send: footSend.evaluate().length,
             none: footButton('Answer none').evaluate().length,
           ),
           (send: 1, none: 0),
         );
       });
+
+      testWidgets(
+        'when P9 is answered with A and B, opened again, both unticked and Answer none clicked, the server slow to take it, '
+        'then Answer none stands as it gave it, and takes no click (L197).',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openP9(tester);
+          await answerWithAll(tester, titles: [p9A, p9B], options: 'A, B');
+          await openP9(tester);
+          final takes = Completer<void>();
+          addTearDown(takes.complete);
+          backend.decidedAfter = takes.future;
+
+          await tester.tap(inPanel(find.text(p9A)));
+          await settle(tester);
+          await tester.tap(inPanel(find.text(p9B)));
+          await settle(tester);
+          await tester.tap(footButton('Answer none'));
+          await settle(tester);
+
+          expect(
+            tester.widget<Button>(footButton('Answer none')).onPressed,
+            isNull,
+          );
+        },
+      );
 
       testWidgets(
         'when P9 is answered with A and B, opened again, B clicked and Answer A clicked, '

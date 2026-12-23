@@ -373,6 +373,7 @@ void main() {
           decisionField,
           'Keep the fixes to one line each.',
         );
+        await tester.pump();
         await tester.tap(onDecision(find.bySemanticsLabel('Send')));
         await letBeatsPass(tester, 1);
 
