@@ -306,6 +306,11 @@ final class AutoResume {
   /// The chats whose limit's question Ruddr looks for, or answers, now.
   final _answering = <int>{};
 
+  /// By chat, the agent whose limit's question Ruddr last pressed its
+  /// answer on, and when that limit stopped it: that stop's question takes
+  /// no other key, whatever its screen still shows (S653).
+  final _answerPressed = <int, ({String agentId, DateTime failedAt})>{};
+
   /// The answer each chat's process took while its move was only planned,
   /// by its option's words (S219): its line goes in its run once the move
   /// holds as it's claimed, and goes with the process the move ends.
@@ -1560,6 +1565,9 @@ final class AutoResume {
   /// only while a read of its screen just before the key shows that same
   /// option on that same key: a menu that changed since the read that
   /// chose it takes no key, and is looked at again within the same time.
+  /// Pressed, it's never pressed again for that stop, though a later look
+  /// find the question still there: a screen that isn't drawn again proves
+  /// nothing of the key, which a question asked by then would take (S653).
   /// Once the screen moved past the question, the answer is kept, its try
   /// timed [goesOnWithin] past the reset, and its line goes in the run.
   Future<void> _answer(
@@ -1588,11 +1596,20 @@ final class AutoResume {
           _log('chat $chatId\'s limit question changed before its answer');
           return _Pressed.changed;
         }
+        final pressing = (agentId: agentId, failedAt: failedAt);
+        if (_answerPressed[chatId] == pressing) return _Pressed.not;
+        _answerPressed[chatId] = pressing;
         try {
           await agents.keys(agentId, answer.key);
           return _Pressed.pressed;
         } on Object catch (error) {
           _log('chat $chatId\'s limit question took no answer: $error');
+          // Refused, nothing was pressed; hc's answer lost, it may have been.
+          if (error case AgentException(
+            :final kind,
+          ) when kind != AgentErrorKind.unavailable) {
+            _answerPressed.remove(chatId);
+          }
           return _Pressed.not;
         }
       });

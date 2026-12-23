@@ -104,6 +104,11 @@ final class FakeTerminals {
   /// What `terminal.read` answers, by terminal.
   final screens = <String, String>{};
 
+  /// The terminals whose agent draws its screen again and again, as one at
+  /// work does, by terminal: how many seconds its spinner counts, one more
+  /// at each `terminal.read`, over what [screens] holds.
+  final drawing = <String, int>{};
+
   /// hc's `terminal.wait`s for a terminal's next print (S393), each held
   /// until the test answers it.
   final waits = PrintWaits();
@@ -353,6 +358,23 @@ final class FakeTerminals {
     if (file.existsSync()) file.deleteSync();
   }
 
+  /// hc's answer to words typed into [terminal] now, as it tells it once it
+  /// watched for a turn to begin on them: the turn and the state they went
+  /// in at, and whether its agent works or its turn moved on by the answer;
+  /// null for one that never reported.
+  Map<String, Object?> Function() _asSent(String terminal) {
+    final record = records[terminal]!;
+    String? state() => (record['status'] as Map?)?['state'] as String?;
+    final (turn, status) = (record['turn'] as int, state());
+    return () => {
+      'turn': turn,
+      'status': status,
+      'started': record['reported'] == true
+          ? state() == 'working' || (record['turn'] as int) > turn
+          : null,
+    };
+  }
+
   Object? _onCall(String method, Map<String, Object?> params) {
     final terminal = params['terminal'] as String?;
     switch (method) {
@@ -386,12 +408,12 @@ final class FakeTerminals {
           throw FakeHcError(refuseSend!, 'refused: $refuseSend');
         }
         onSend?.call();
-        final sent = {'turn': records[terminal]!['turn'], 'status': 'idle'};
-        if (answeringSend?.call(terminal!, params['text'] as String)
+        final sent = _asSent(terminal!);
+        if (answeringSend?.call(terminal, params['text'] as String)
             case final Future<void> answering) {
-          return answering.then((_) => sent);
+          return answering.then((_) => sent());
         }
-        return sent;
+        return sent();
       case 'terminal.interrupt':
         Future<void>.delayed(Duration.zero, () => onInterrupt?.call(terminal!));
         return {'key': 'esc', 'outcome': 'stopped'};
@@ -444,7 +466,11 @@ final class FakeTerminals {
         }
         onRead?.call(terminal!);
         final read = {
-          'text': screens[terminal] ?? '',
+          'text': [
+            if (drawing[terminal] case final seconds?)
+              '✻ Wandering… (${drawing[terminal!] = seconds + 1}s)',
+            screens[terminal] ?? '',
+          ].join('\n'),
           'complete': true,
           'how': 'screen',
         };

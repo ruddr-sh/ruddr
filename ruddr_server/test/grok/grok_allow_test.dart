@@ -212,7 +212,7 @@ void main() {
 
         test(
           'when you reject its card with the words "Leave that file alone.", and it leaves its block at turn 1 as those keys go in, '
-          'then your words go nowhere, and an empty line follows the keys.',
+          'then your words go nowhere, and no key follows them (S653).',
           () async {
             world.terminals.onKeys = (terminal, keys) {
               if (keys.contains('backspace')) {
@@ -229,7 +229,7 @@ void main() {
             expect(
               [world.terminals.pressed, sentInto(world, agent.id)],
               [
-                ['${agent.id} down a backspace', '${agent.id} enter'],
+                ['${agent.id} down a backspace'],
                 isEmpty,
               ],
             );

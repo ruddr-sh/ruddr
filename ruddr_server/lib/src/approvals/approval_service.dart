@@ -6,6 +6,7 @@ import 'package:meta/meta.dart';
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
+import '../agents/enter_pressed.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import '../timing/call_timing.dart';
@@ -38,6 +39,7 @@ final class ApprovalService {
     this.lines,
     this.ackWait = const Duration(seconds: 10),
     this.wordsWithin = const Duration(seconds: 10),
+    this.screenEvery = const Duration(milliseconds: 250),
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -54,10 +56,13 @@ final class ApprovalService {
   /// `answering`. The hook reads replies every 300 ms.
   final Duration ackWait;
 
-  /// How long a deny's reason, the words an agent's own dialog takes after
-  /// its keys (AgentProgram.dialogAnswer), waits for hc to report the agent
-  /// out of its block, as hc refuses words to a blocked program.
+  /// How long what follows a deny's keys, its reason's words or Enter alone
+  /// (AgentProgram.dialogAnswer), waits for the agent to be past its dialog
+  /// ([_pastDialog]).
   final Duration wordsWithin;
+
+  /// How often the agent's screen is read meanwhile.
+  final Duration screenEvery;
   final DateTime Function() _now;
   final void Function(String message) _log;
 
@@ -348,52 +353,46 @@ final class ApprovalService {
       switch (words) {
         case null:
           break;
-        case '':
-          await gateway.keys(address, const ['enter']);
         // Into its dialog's own box, which the reject's keys just opened, as
         // Grok's takes your words (S317): the one input the server forces
         // into a blocked agent, your own answer to its dialog, only once
         // hc, asked again after those keys, shows that turn still blocked
         // (SPEC §10, §15); hc's `if` takes no `blocked`, so that check is
-        // the guard. At that turn out of its block, the empty line skips
-        // the words, as the other agents' path does; a turn that moved on
-        // takes no key, since Enter would choose the next dialog's marked
-        // option.
+        // the guard. Out of its block, or its turn moved on, it takes no
+        // more key, since Enter would choose the marked option of the
+        // dialog it shows by then (S653).
         case final words when program.dialogTakesWords:
           final fresh = await gateway.get(address);
-          final sameTurn =
-              keys.turn == turn && fresh.turn == turn && _ours(fresh);
-          if (sameTurn && fresh.status?.state == 'blocked') {
+          if (keys.turn == turn &&
+              fresh.turn == turn &&
+              _ours(fresh) &&
+              EnterPressed.isBlocked(fresh)) {
             await gateway.call('terminal.send', {
               'terminal': address,
               'text': words,
               'force': true,
             });
-          } else if (sameTurn) {
-            _log(
-              '$address: out of its block at turn $turn after its dialog\'s '
-              'keys, so its words were skipped',
-            );
-            await gateway.keys(address, const ['enter']);
           } else {
             _log(
               '$address: the dialog of turn $turn moved on after its keys, '
               'so its words were skipped, with no key',
             );
           }
-        // hc refuses words to a program it reports blocked: they go once
-        // its question has gone, as its hooks tell hc; else an empty line
-        // skips it, with no reason, rather than leave it asking for one.
-        // As its program takes them typed (S335, S369;
-        // AgentProgram.typable).
-        case final words when await _leftBlock(address):
-          await gateway.send(address, program.typable(words));
+        // At the question it asks once a deny took, as Antigravity's: your
+        // words, as its program takes them typed (S335, S369;
+        // AgentProgram.typable), or, for a deny with none, Enter alone,
+        // which skips it.
+        case final words when await _pastDialog(address, program):
+          if (words.isEmpty) {
+            await gateway.keys(address, const ['enter']);
+          } else {
+            await gateway.send(address, program.typable(words));
+          }
         case _:
           _log(
-            '$address: still blocked $wordsWithin after its dialog\'s '
-            'keys, so it was skipped with no reason',
+            '$address: still at its dialog $wordsWithin after its keys, so '
+            'nothing followed them',
           );
-          await gateway.keys(address, const ['enter']);
       }
       if (keys.turn != turn) {
         _log(
@@ -414,13 +413,28 @@ final class ApprovalService {
     return ApprovalAnswer(outcome: ApprovalOutcome.done, allow: allow);
   }
 
-  /// Whether hc reports [address] out of `blocked`, now or within
-  /// [wordsWithin], as hc's mirror tells each change.
-  Future<bool> _leftBlock(String address) async {
-    bool left(HcTerminal? terminal) => terminal?.status?.state != 'blocked';
-    return left(
-      await gateway.mirroredWhen(address, left, within: wordsWithin),
-    );
+  /// Whether [address]'s agent, [program]'s, is past the dialog its keys
+  /// just answered, within [wordsWithin]: its screen shows that dialog no
+  /// more, and hc, asked then, reports it out of `blocked`. Until both, an
+  /// Enter would choose the dialog's marked option, its Yes (S653).
+  Future<bool> _pastDialog(String address, AgentProgram program) async {
+    final waited = Stopwatch()..start();
+    while (true) {
+      await gateway.mirroredWhen(
+        address,
+        (terminal) => !EnterPressed.isBlocked(terminal),
+        within: wordsWithin - waited.elapsed,
+      );
+      final screen = (await gateway.read(address)).text;
+      // hc's word comes last, asked after the screen: its mirror may hear
+      // of a block after hc's answer to a read it came before.
+      if (program.dialogAnswer(allow: true, screen: screen) == null &&
+          !EnterPressed.isBlocked(await gateway.get(address))) {
+        return true;
+      }
+      if (waited.elapsed >= wordsWithin) return false;
+      await Future<void>.delayed(screenEvery);
+    }
   }
 
   void _onChange(HcChange change) {

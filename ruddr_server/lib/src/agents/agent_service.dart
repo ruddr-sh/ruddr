@@ -53,6 +53,7 @@ import 'chat_rows.dart';
 import 'taught_skills.dart';
 import 'compaction_log.dart';
 import 'credential_files.dart';
+import 'enter_pressed.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
@@ -3205,21 +3206,22 @@ final class AgentService {
   /// [going]'s chat's transcript holds its line or its enqueue
   /// ([transcriptHolds]), [pasteHold] at most (L103, S335), whatever hc
   /// answers meanwhile. Every [pasteEvery] from the call, the agent's
-  /// screen is read: once hc answered it, which it does once its paste and
-  /// its Enter went, Claude no longer shows `Pasting…` under its box, and
-  /// the box still holds the message, its `[Image #N]` and its words, its
-  /// Enter was lost, and Enter is pressed again, at most once every
-  /// [enterAgainEvery] from hc's answer to the one before (L426;
-  /// docs/probes/l103-probe.txt); before hc's answer
-  /// the box holds it as it waits for hc's own Enter, which another would
-  /// double (S365). Once hc answered it,
-  /// so its paste and its Enter went, one with no images lets go as a
-  /// read shows it out of the box, its paste over: it went in, and its line
+  /// screen is read, and Enter is pressed again only once the one before is
+  /// proven lost ([EnterPressed.lost], S653), its agent's box holding the
+  /// message, its `[Image #N]` and its words, with no `Pasting…` under it:
+  /// never because nothing has shown yet, as its agent may have taken it
+  /// and ask for a permission by now, which an Enter would answer. It's
+  /// pressed at most once every [enterAgainEvery] from hc's answer to the
+  /// one before (L426; docs/probes/l103-probe.txt), and never before hc's
+  /// first answer, which comes once its paste and its Enter went (S365).
+  /// Then one with no images lets go as a read asked for since shows it out
+  /// of the box, its paste over: it went in, and its line
   /// follows; a paste of words shows at once, where an image's takes
   /// seconds. Nothing in by then lets go: one a read [pasteEvery] or more
   /// after its last Enter shows still in the box, the hold's last or one
-  /// more, is left there ([_GoingIn.leftInBox]); else it stays as it is.
-  /// That one more read comes too when no read answered within the hold,
+  /// more, is left there ([_GoingIn.leftInBox]), unless its agent, at rest,
+  /// began a turn on it, its screen not drawn since; else it stays as it
+  /// is. That one more read comes too when no read answered within the hold,
   /// as on a machine too slow to read it then (L504), so a message its box
   /// still holds never stays on its way.
   /// Refused, it holds nothing more.
@@ -3234,10 +3236,20 @@ final class AgentService {
     // hc's answer: true once it typed it, false once it refused it, which
     // [refused] tells at once.
     bool? answered;
+    // Its last Enter, whose loss alone lets another go (S653); null before
+    // hc's answer, and once one's answer is lost, which leaves no proof.
+    EnterPressed? enter;
     final refusal = Completer<void>();
     unawaited(
       typed.then<void>(
-        (_) => answered = true,
+        (answer) {
+          answered = true;
+          enter = switch (answer) {
+            final HcSendResult sent => EnterPressed.typed(sent),
+            final EnterPressed before => before,
+            _ => null,
+          };
+        },
         onError: (Object _) {
           answered = false;
           refusal.complete();
@@ -3265,6 +3277,9 @@ final class AgentService {
         // longer than the hold.
         Duration rest() => pasteHold - watch.elapsed;
         if (rest() <= Duration.zero) break;
+        // A read tells of an Enter only when asked for after it (S365).
+        final went = answered == true;
+        final last = enter;
         final String screen;
         try {
           screen = (await gateway.read(agentId).timeout(rest())).text;
@@ -3272,23 +3287,27 @@ final class AgentService {
           continue;
         }
         if (going.isIn) continue;
+        last?.read(screen);
         held = going.heldIn(screen);
         if (held != true) {
-          if (going.images == 0 &&
-              answered == true &&
-              !going.lost.pasting(screen)) {
+          if (going.images == 0 && went && !going.lost.pasting(screen)) {
             break;
           }
           continue;
         }
-        // Its Enter lost only once hc pressed it (S365).
-        if (answered != true) continue;
         if (pressed != null && pressed.elapsed < enterAgainEvery) continue;
+        if (last == null || !await _enterLost(agentId, last, within: rest())) {
+          continue;
+        }
+        if (going.isIn || _closed) continue;
         if (rest() <= Duration.zero) break;
         held = null;
+        enter = null;
         _log('pressing Enter again for chat $chatId\'s message in its box');
         try {
-          await gateway.keys(agentId, const ['enter']).timeout(rest());
+          enter = EnterPressed.alone(
+            await gateway.keys(agentId, const ['enter']).timeout(rest()),
+          );
         } on Object catch (error) {
           _log('could not press Enter again in $agentId: $error');
         }
@@ -3322,6 +3341,13 @@ final class AgentService {
         if (going.isIn || _closed) return;
       }
       if (held == true) {
+        final last = enter;
+        if (last != null &&
+            last.took(gateway.terminals[agentId]) &&
+            !last.drawnSince) {
+          _log('chat $chatId\'s message went in, its screen not drawn since');
+          return;
+        }
         _log('chat $chatId\'s message is still in its agent\'s box: not sent');
         _leftIn[chatId] = going;
         await going.leftInBox?.call();
@@ -3521,6 +3547,38 @@ final class AgentService {
       _log('could not read $agentId\'s box for its message: $error');
       return false;
     }
+  }
+
+  /// Whether [enter] was lost (S653), its message in its box on the screen
+  /// just read, as hc tells [agentId]'s terminal when asked now: the server's
+  /// mirror may hear of a block after hc's answer to a read it came before.
+  /// Never for a terminal hc doesn't give [within] it.
+  Future<bool> _enterLost(
+    String agentId,
+    EnterPressed enter, {
+    required Duration within,
+  }) async {
+    try {
+      return enter.lost(await gateway.get(agentId).timeout(within));
+    } on Object catch (error) {
+      _log('could not ask hc about $agentId before its Enter: $error');
+      return false;
+    }
+  }
+
+  /// The Enter a message of yours went in with, which its Send again
+  /// found still in [agentId]'s box (S335): its watch ([_goIn]) presses
+  /// another once that one is proven lost, as for any message (S653).
+  /// Refused while [agentId] is blocked, as hc refuses to type then.
+  EnterPressed _enterAlone(String agentId) {
+    final terminal = gateway.terminals[agentId];
+    if (EnterPressed.isBlocked(terminal)) {
+      throw HcException(
+        'blocked',
+        '$agentId is blocked (${terminal?.status?.kind ?? 'waiting'})',
+      );
+    }
+    return EnterPressed.before(terminal);
   }
 
   /// Chat [chatId]'s message of yours typed into [terminal] as its record's
@@ -7071,7 +7129,8 @@ final class AgentService {
       terminal,
       () async {
         // Yours goes behind none left in the box (S335), but for its own
-        // Send again, which, the box still holding it, takes Enter alone.
+        // Send again, which, the box still holding it, takes Enter alone,
+        // pressed as its watch proves the one before lost (S653).
         if (going != null) {
           await _notBehindLeft(
             terminal,
@@ -7083,7 +7142,7 @@ final class AgentService {
         if (attempt.leftInBox &&
             going != null &&
             await _stillInBox(terminal, going)) {
-          return gateway.keys(terminal, const ['enter']);
+          return _enterAlone(terminal);
         }
         return _send(terminal, text, caller: caller);
       },
@@ -7107,7 +7166,11 @@ final class AgentService {
       typed.then<void>(
         (_) {},
         onError: (Object error) {
-          if (_refused(error)) attempt.mayHaveGone = false;
+          if (_refused(error)) {
+            attempt.mayHaveGone = false;
+            // Its box holds it as before its Send again.
+            if (attempt.leftInBox && going != null) _leftIn[chatId] = going;
+          }
           if (error is HcException) attempt.refusedByHc = true;
         },
       ),
@@ -7746,6 +7809,11 @@ final class AgentService {
     }
     await _hc(() => gateway.keys(agentId, [press]));
   }
+
+  /// Whether hc, asked now, reports [agentId] blocked, on a dialog that
+  /// would take a key the server presses by itself (S653).
+  Future<bool> blockedNow(String agentId) async =>
+      EnterPressed.isBlocked(await gateway.get(agentId));
 
   /// Presses [keys], by hc's names, in [agentId]'s terminal in one
   /// `terminal.keys` call, nothing awaited between them: the server's own,

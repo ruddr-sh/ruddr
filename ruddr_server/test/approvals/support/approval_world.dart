@@ -38,6 +38,7 @@ final class ApprovalWorld {
     this.lines,
     this.ackWait,
     this.movedPastAfter,
+    this.wordsWithin,
     this.now,
     this._clock,
     this._lineWrites,
@@ -49,12 +50,15 @@ final class ApprovalWorld {
 
   /// Starts a server on a new fake core. Claude's own dialog shows
   /// [dialogAfter] after hc reports it, or once the test says after a
-  /// [block], an answer waits [ackWait] for the hook's ack, and an agent out
-  /// of `blocked` for [movedPastAfter] with no ack moved past its ask.
+  /// [block], an answer waits [ackWait] for the hook's ack, an agent out of
+  /// `blocked` for [movedPastAfter] with no ack moved past its ask, and what
+  /// follows a deny's keys waits [wordsWithin] for the agent to be past its
+  /// dialog.
   static Future<ApprovalWorld> start(
     TestSessionBuilder sessionBuilder, {
     Duration ackWait = const Duration(seconds: 2),
     Duration movedPastAfter = defaultMovedPastAfter,
+    Duration wordsWithin = const Duration(seconds: 10),
     DateTime Function()? now,
   }) async {
     final core = await FakeHcCore.start();
@@ -65,6 +69,7 @@ final class ApprovalWorld {
       FakeTerminals(core),
       ackWait,
       movedPastAfter,
+      wordsWithin,
       now ?? DateTime.now,
       _LineWrites(),
     );
@@ -76,6 +81,7 @@ final class ApprovalWorld {
     FakeTerminals terminals,
     Duration ackWait,
     Duration movedPastAfter,
+    Duration wordsWithin,
     DateTime Function() now,
     _LineWrites lineWrites,
   ) async {
@@ -119,6 +125,7 @@ final class ApprovalWorld {
       agents: agents,
       lines: lines,
       ackWait: ackWait,
+      wordsWithin: wordsWithin,
       now: now,
     );
     // Each live chat's one tail, which its streams follow (S520).
@@ -134,6 +141,7 @@ final class ApprovalWorld {
       lines,
       ackWait,
       movedPastAfter,
+      wordsWithin,
       now,
       clock,
       lineWrites,
@@ -163,6 +171,7 @@ final class ApprovalWorld {
   final ChatStreams streams;
   final Duration ackWait;
   final Duration movedPastAfter;
+  final Duration wordsWithin;
   final DateTime Function() now;
   final _AgentsClock _clock;
   final _LineWrites _lineWrites;
@@ -191,6 +200,7 @@ final class ApprovalWorld {
       terminals,
       ackWait,
       movedPastAfter,
+      wordsWithin,
       now,
       _LineWrites(),
     );

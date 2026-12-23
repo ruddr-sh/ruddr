@@ -98,7 +98,7 @@ final class Player {
   /// Plays [recording], hc's events for one terminal, on [terminal] of
   /// [terminals], in order, through the first that [through] holds of when
   /// given, or, given [after], those after the first it holds of, and
-  /// keeps their labels and status as [terminal]'s, as hc keeps what it
+  /// keeps their labels, status and turn as [terminal]'s, as hc keeps what it
   /// sent. With [transcript] and [session], the replay's own, the
   /// labels naming where the agent wrote its transcript and which session
   /// it ran name those instead.
@@ -153,6 +153,8 @@ final class Player {
         case ('status', {'status': final Map status}):
           record['status'] = status;
           record['reported'] = true;
+        case ('turn', {'turn': final int turn}):
+          record['turn'] = turn;
       }
       terminals.push(terminal, type, data);
       if (through?.call(event) ?? false) return;

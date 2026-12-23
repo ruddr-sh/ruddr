@@ -24,7 +24,7 @@ import 'compactions.dart';
 ///    turn first, its record's pick move types the agent's own commands
 ///    back to back, what comes for it meanwhile held: Claude's
 ///    `/model <id>`, then `/effort <level>`, each only when it differs, its
-///    "Switch model?" or "Change effort level?" answered with Enter, its
+///    "Switch model?" or "Change effort level?" answered with one Enter, its
 ///    first choice; Codex's one `/model <id> --reasoning=<level>`, for its
 ///    session only ([_type]);
 /// 3. the agent took it once its session names the pick (its status line,
@@ -150,8 +150,12 @@ final class Picks {
   /// you picked again since, and waits until [took] says the session names
   /// what it asked, within [takeWithin], its screen read every
   /// [screenEvery] meanwhile and its agent's question about it, as [asks]
-  /// reads it, answered with Enter: Claude's. Refused for an agent that ended, or one that named nothing in
-  /// time; not typed for one hc didn't take. A command typed goes on to
+  /// reads it, answered with one Enter: Claude's. A question that still
+  /// shows after it proves nothing of that Enter, so none follows it until
+  /// a read shows the question gone, nor does any go in while the agent is
+  /// blocked, on a permission that would take it as Yes (S653). Refused for
+  /// an agent that ended, or one that named nothing in time; not typed for
+  /// one hc didn't take. A command typed goes on to
   /// its answer, whatever you pick meanwhile, so the next one starts from
   /// what the session names.
   Future<_Typed> _command(
@@ -170,6 +174,7 @@ final class Picks {
     );
     if (!typed) return _Typed.notTyped;
     final waited = Stopwatch()..start();
+    var answered = false;
     while (true) {
       if (took()) return _Typed.took;
       // What an agent whose transcript the server writes keeps of its
@@ -180,7 +185,10 @@ final class Picks {
       }
       try {
         final screen = await agents.screen(agentId);
-        if (asks(screen.text)) {
+        if (!asks(screen.text)) {
+          answered = false;
+        } else if (!answered && !await agents.blockedNow(agentId)) {
+          answered = true;
           await agents.pressAll(agentId, const ['enter']);
         }
       } on Object catch (error) {
