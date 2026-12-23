@@ -3,6 +3,8 @@ import FlutterMacOS
 import window_manager
 
 class MainFlutterWindow: NSWindow {
+  private var head: WindowHead?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
@@ -11,6 +13,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     hearApp(on: flutterViewController.engine.binaryMessenger)
+    head = WindowHead(of: self, messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
@@ -22,7 +25,7 @@ class MainFlutterWindow: NSWindow {
     hiddenWindowAtLaunch()
   }
 
-  /// The app's one channel into its runner, `ruddr/send_key`, named for its
+  /// The app's first channel into its runner, `ruddr/send_key`, named for its
   /// first use: `take`, whether a page's own view takes ⌘+Enter, read from
   /// the key itself (SendKeyMonitor; L356), and `theme`, the window's
   /// theme (A374).

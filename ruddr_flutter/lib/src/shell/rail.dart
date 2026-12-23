@@ -63,7 +63,7 @@ class Rail extends ConsumerWidget {
         children: [
           // The app's name is the door to Changes, and What's new opens from
           // it after a Reopen (design page 13): its ground reaches 6 px
-          // before the mark.
+          // before the mark. On a Mac it begins after macOS's own lights.
           if (bar)
             WindowDrag(
               child: SizedBox(
@@ -72,6 +72,7 @@ class Rail extends ConsumerWidget {
                   padding: const EdgeInsets.only(left: 2),
                   child: Row(
                     children: [
+                      const LightsRoom(),
                       const ChangesDoor(child: _Lockup()),
                       const Spacer(),
                       plus,

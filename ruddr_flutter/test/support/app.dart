@@ -336,18 +336,28 @@ Finder findGlyph(GlyphData data) =>
     find.byWidgetPredicate((widget) => widget is Glyph && widget.data == data);
 
 /// What the title bar, or a notification's Open, can ask of the window.
-enum FrameCall { startDragging, minimize, toggleMaximized, bringForward, close }
+enum FrameCall {
+  startDragging,
+  minimize,
+  toggleMaximized,
+  doubleClickHead,
+  bringForward,
+  close,
+}
 
 /// A desktop window frame that records what the title bar asked of it,
 /// [maximized] and [focused] as the test sets them, and that keeps the
 /// rail's and the panel's widths for the next app started on it, the drawn
-/// ones unless given.
+/// ones unless given. With [lights], it is a Mac's, whose own three reach
+/// that far from the window's edge.
 class FakeFrame implements WindowFrame {
   FakeFrame({
     bool maximized = false,
     bool focused = true,
     this.sideWidths = const SideWidths(),
-  }) : maximized = ValueNotifier(maximized),
+    double? lights,
+  }) : lights = lights == null ? null : ValueNotifier(lights),
+       maximized = ValueNotifier(maximized),
        focused = ValueNotifier(focused);
 
   final calls = <FrameCall>[];
@@ -358,6 +368,9 @@ class FakeFrame implements WindowFrame {
 
   @override
   void keepSideWidths(SideWidths widths) => sideWidths = widths;
+
+  @override
+  final ValueNotifier<double>? lights;
 
   @override
   final ValueNotifier<bool> maximized;
@@ -373,6 +386,12 @@ class FakeFrame implements WindowFrame {
 
   @override
   Future<void> toggleMaximized() async => calls.add(FrameCall.toggleMaximized);
+
+  @override
+  Future<void> doubleClickHead() async {
+    if (lights == null) return toggleMaximized();
+    calls.add(FrameCall.doubleClickHead);
+  }
 
   @override
   Future<void> bringForward() async => calls.add(FrameCall.bringForward);

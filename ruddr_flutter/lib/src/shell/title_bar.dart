@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app.dart';
 import '../model/chat.dart';
+import '../shell.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
+import 'chat_area.dart';
 import 'empty_states.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -21,13 +23,22 @@ import 'window_frame.dart';
 /// window narrow enough for it: the app's mark, the open chat or the new
 /// one with its project, or the open project's view, the app's name, and
 /// the window's buttons, with Reopen before them once another build is
-/// installed. The mark's dot is live ([LiveMark]). Dragging it
-/// moves the window, and a double click maximizes or restores it. A wider
-/// window has no title bar: its rows are its bar ([WindowBody]).
+/// installed; on a Mac, macOS's own lights are before the mark instead. The
+/// mark's dot is live ([LiveMark]). Dragging it moves the window, and a
+/// double click does what one on a head does
+/// ([WindowFrame.doubleClickHead]). A wider window has no title bar: its
+/// rows are its bar ([WindowBody]).
 class TitleBar extends ConsumerWidget {
   const TitleBar({super.key, required this.frame});
 
   final WindowFrame frame;
+
+  /// How tall [frame]'s window has it, over its line, in the window's own
+  /// pixels: as the buttons the app draws there, or on a Mac as the head
+  /// that macOS centres its lights on.
+  static double heightIn(WindowFrame frame) => frame.lights == null
+      ? WindowButtons.size.height
+      : (ChatArea.header - const BorderSide().width) * Shell.zoom;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,11 +53,11 @@ class TitleBar extends ConsumerWidget {
       bottom: BorderSide(color: palette.line),
     );
     return Container(
-      // As tall as the window's buttons, its line under them, ending on a
-      // whole pixel of the screen, so that what's under it starts on one.
+      // Its line under it, ending on a whole pixel of the screen, so that
+      // what's under it starts on one.
       height:
           onWholePixels(
-            WindowButtons.size.height / Zoom.factorOf(context),
+            heightIn(frame) / Zoom.factorOf(context),
             MediaQuery.devicePixelRatioOf(context),
           ) +
           line.dimensions.vertical,
@@ -61,11 +72,12 @@ class TitleBar extends ConsumerWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onPanStart: (_) => frame.startDragging(),
-                onDoubleTap: frame.toggleMaximized,
+                onDoubleTap: frame.doubleClickHead,
                 child: Padding(
                   padding: const EdgeInsets.only(left: 12),
                   child: Row(
                     children: [
+                      const LightsRoom(),
                       const LiveMark(),
                       const SizedBox(width: 8),
                       Expanded(
@@ -121,11 +133,12 @@ class TitleBar extends ConsumerWidget {
               child: ref.watch(newBuildProvider) ? const ReopenButton() : null,
             ),
             // At the top of the bar, at their own size.
-            Align(
-              alignment: Alignment.topCenter,
-              widthFactor: 1,
-              child: WindowButtons(frame: frame),
-            ),
+            if (frame.lights == null)
+              Align(
+                alignment: Alignment.topCenter,
+                widthFactor: 1,
+                child: WindowButtons(frame: frame),
+              ),
           ],
         ),
       ),

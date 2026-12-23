@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'mac_window.dart';
 import 'side_widths.dart';
 import 'window_place.dart';
 
@@ -18,6 +19,16 @@ abstract interface class WindowFrame {
 
   /// Maximizes the window, or restores it once maximized.
   Future<void> toggleMaximized();
+
+  /// What a double click on an empty part of a head does: maximizes the
+  /// window, or restores it; on a Mac, what its setting says.
+  Future<void> doubleClickHead();
+
+  /// How far from the window's left edge the system's own buttons reach, a
+  /// Mac's three lights, in the window's own pixels, as macOS brings them
+  /// and, in full screen, takes them away: 0 then. Null on Windows and
+  /// Linux, where the app draws the window's buttons.
+  ValueListenable<double>? get lights;
 
   /// Whether the window is maximized, as it changes, which Maximize's tip
   /// tells.
@@ -47,13 +58,25 @@ abstract interface class WindowFrame {
 final windowFrameProvider = Provider<WindowFrame?>((ref) => null);
 
 /// The window as window_manager drives it, with the system's title bar
-/// hidden so the app draws its own. It opens where it was left, kept in
+/// hidden so the app draws its own, but for a Mac's lights, which stay
+/// macOS's ([MacWindow]). It opens where it was left, kept in
 /// [PlaceFile] as it moves, resizes, maximizes and restores, inside its
 /// screen's work area ([placeOf]), and with the rail and the side panel as
 /// wide as they were left, kept in [SideWidthsFile].
 class DesktopFrame with WindowListener implements WindowFrame {
-  DesktopFrame._(this._places, this._place, this._widths, this.sideWidths)
-    : _maximized = ValueNotifier(_place.maximized);
+  DesktopFrame._(
+    this._places,
+    this._place,
+    this._widths,
+    this.sideWidths,
+    this._mac,
+  ) : _maximized = ValueNotifier(_place.maximized);
+
+  /// A Mac's window, on a Mac alone.
+  final MacWindow? _mac;
+
+  @override
+  ValueListenable<double>? get lights => _mac?.lights;
 
   final PlaceFile? _places;
 
@@ -65,27 +88,30 @@ class DesktopFrame with WindowListener implements WindowFrame {
   @override
   final SideWidths sideWidths;
 
-  /// Hides the system's title bar and puts the window where it opens, kept
-  /// in [places], and reads the rail's and the panel's widths kept in
-  /// [widths], before the app's first frame. The window stays hidden until
-  /// [show].
+  /// Hides the system's title bar, its buttons too but on a Mac, puts the
+  /// window where it opens, kept in [places], and reads the rail's and the
+  /// panel's widths kept in [widths], before the app's first frame. The
+  /// window stays hidden until [show].
   static Future<DesktopFrame> start({
     PlaceFile? places,
     SideWidthsFile? widths,
   }) async {
     await windowManager.ensureInitialized();
+    final onMac = defaultTargetPlatform == TargetPlatform.macOS;
     await windowManager.waitUntilReadyToShow(
-      const WindowOptions(
+      WindowOptions(
         titleBarStyle: TitleBarStyle.hidden,
-        windowButtonVisibility: false,
+        windowButtonVisibility: onMac,
       ),
     );
+    final mac = onMac ? await MacWindow.start() : null;
     final place = await _open(places);
     final frame = DesktopFrame._(
       places,
       place ?? _unplaced,
       widths,
       await _keptWidths(widths),
+      mac,
     );
     windowManager.addListener(frame);
     return frame;
@@ -272,6 +298,12 @@ class DesktopFrame with WindowListener implements WindowFrame {
     _toggling = toggle.then((_) {}, onError: (Object _) {});
     return toggle;
   }
+
+  @override
+  Future<void> doubleClickHead() => switch (_mac) {
+    final mac? => mac.doubleClick(),
+    null => toggleMaximized(),
+  };
 
   /// Whether it opened maximized, then as window_manager reports it
   /// maximizing and restoring.

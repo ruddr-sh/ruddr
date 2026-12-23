@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 /// view's plugin comes from pub and stays as it is, so the window reads the
 /// key, as WebView2's host does on Windows (L355).
 abstract final class MacSendKey {
-  /// The app's one channel into its runner, named for its first use:
+  /// The app's first channel into its runner, named for its first use:
   /// `take` from the app, `pressed` from the runner, each naming its view as
   /// its controller's `getViewId()` gives it, and the window's `theme`
   /// (`MacAppearance`; A374).

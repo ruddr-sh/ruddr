@@ -428,6 +428,12 @@ class _Frame implements WindowFrame {
   Future<void> toggleMaximized() async {}
 
   @override
+  Future<void> doubleClickHead() async {}
+
+  @override
+  ValueListenable<double>? get lights => null;
+
+  @override
   final ValueListenable<bool> maximized = ValueNotifier(true);
 
   @override

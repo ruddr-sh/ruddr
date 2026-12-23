@@ -16,7 +16,7 @@ import '../support/webview.dart' show MacRunner, MacWebViewCreation;
 
 // A Mac's window takes the app's theme as its appearance (navigation.md,
 // *Ctrl+Shift+L turns the theme*; A374): the app tells its runner the
-// theme the device keeps as the window starts and at each turn, on its one
+// theme the device keeps as the window starts and at each turn, on its first
 // channel into it, and the window's web views, a page's and a site's,
 // which read their pages' `prefers-color-scheme` from its appearance
 // alone, draw in it, with nothing to wait for of their own.

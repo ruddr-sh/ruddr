@@ -1,0 +1,473 @@
+// Drives a real window of the app as you would, with macOS's own events, and
+// says what each step did (A404; check_window.sh builds and starts it).
+//
+// It sees the app from outside: where its window stands, as the window
+// server tells it (CGWindowList), and what the pasteboard gets. What only
+// the app knows, it asks it (integration_test/mac_window.dart).
+import ApplicationServices
+import Cocoa
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let bundle = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
+let folder = URL(fileURLWithPath: CommandLine.arguments[2])
+var failed = 0
+var pictures = 0
+
+func say(_ ok: Bool, _ step: String, _ saw: String) {
+  if !ok { failed += 1 }
+  print("\(ok ? "ok" : "NO")  \(step): \(saw)")
+}
+
+func wait(_ seconds: Double) { RunLoop.current.run(until: Date(timeIntervalSinceNow: seconds)) }
+
+/// Whether [is_] comes true within [seconds].
+func until(_ seconds: Double, _ is_: () -> Bool) -> Bool {
+  let end = Date(timeIntervalSinceNow: seconds)
+  while Date() < end {
+    if is_() { return true }
+    wait(0.1)
+  }
+  return is_()
+}
+
+func picture(_ name: String) {
+  pictures += 1
+  let file = folder.appendingPathComponent(String(format: "%02d-%@.png", pictures, name))
+  let shot = Process()
+  shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+  shot.arguments = ["-x", file.path]
+  try? shot.run()
+  shot.waitUntilExit()
+}
+
+// The app, and what it says.
+
+final class App {
+  let process = Process()
+  private let input = Pipe()
+  private let output = Pipe()
+  private let lock = NSLock()
+  private var heard: [String] = []
+  private var rest = ""
+
+  /// The app started with [setting] as its Mac's double click, for it alone.
+  init(setting: String) {
+    process.executableURL = bundle.appendingPathComponent("Contents/MacOS/Ruddr")
+    process.arguments = ["-AppleActionOnDoubleClick", setting]
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    let log = folder.appendingPathComponent("app.log")
+    if !FileManager.default.fileExists(atPath: log.path) {
+      FileManager.default.createFile(atPath: log.path, contents: nil)
+    }
+    let kept = try! FileHandle(forWritingTo: log)
+    kept.seekToEndOfFile()
+    output.fileHandleForReading.readabilityHandler = { [weak self] from in
+      let data = from.availableData
+      kept.write(data)
+      self?.hear(String(decoding: data, as: UTF8.self))
+    }
+    try! process.run()
+  }
+
+  private func hear(_ text: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    rest += text
+    var lines = rest.components(separatedBy: "\n")
+    rest = lines.removeLast()
+    for line in lines {
+      if let at = line.range(of: "A404 ") { heard.append(String(line[at.upperBound...])) }
+    }
+  }
+
+  var words: [String] {
+    lock.lock()
+    defer { lock.unlock() }
+    return heard
+  }
+
+  func send(_ line: String) { input.fileHandleForWriting.write(Data((line + "\n").utf8)) }
+
+  /// What the app says from [line] on, up to the word that ends its answer.
+  func ask(_ line: String, end: String = "done") -> [String] {
+    let before = words.count
+    send(line)
+    _ = until(10) { self.words.dropFirst(before).contains { $0.hasPrefix(end) } }
+    return Array(words.dropFirst(before))
+  }
+
+  /// Its window as the window server has it: where, and whether it's on the
+  /// screen.
+  var window: (at: CGRect, shown: Bool)? {
+    let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    let mine = all.compactMap { each -> (CGRect, Bool)? in
+      guard each[kCGWindowOwnerPID as String] as? Int32 == process.processIdentifier,
+        each[kCGWindowLayer as String] as? Int == 0,
+        let bounds = each[kCGWindowBounds as String],
+        let at = CGRect(dictionaryRepresentation: bounds as! CFDictionary),
+        at.width > 300, at.height > 300
+      else { return nil }
+      return (at, each[kCGWindowIsOnscreen as String] as? Bool ?? false)
+    }
+    return mine.first { $0.1 } ?? mine.first
+  }
+
+  var at: CGRect { window?.at ?? .null }
+  var shown: Bool { window?.shown ?? false }
+
+  /// Where the app says each thing is, on the screen.
+  func spots() -> [String: CGPoint] {
+    var spots: [String: CGPoint] = [:]
+    let origin = at.origin
+    for line in ask("where") {
+      let words = line.split(separator: " ")
+      if words.count == 4, words[0] == "at", let x = Double(words[2]), let y = Double(words[3]) {
+        spots[String(words[1])] = CGPoint(x: origin.x + x, y: origin.y + y)
+      }
+    }
+    return spots
+  }
+
+  func state() -> String {
+    ask("state", end: "state").first { $0.hasPrefix("state") } ?? "nothing said"
+  }
+}
+
+// The system's own events.
+
+func post(_ type: CGEventType, _ at: CGPoint, clicks: Int64 = 1) {
+  let event = CGEvent(
+    mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type,
+    mouseCursorPosition: at, mouseButton: .left)!
+  event.setIntegerValueField(.mouseEventClickState, value: clicks)
+  event.post(tap: .cghidEventTap)
+  wait(0.03)
+}
+
+func move(_ to: CGPoint) {
+  post(.mouseMoved, to)
+  wait(0.3)
+}
+
+func click(_ at: CGPoint) {
+  move(at)
+  post(.leftMouseDown, at)
+  post(.leftMouseUp, at)
+  wait(1)
+}
+
+func doubleClick(_ at: CGPoint) {
+  move(at)
+  for clicks in [Int64(1), 2] {
+    post(.leftMouseDown, at, clicks: clicks)
+    post(.leftMouseUp, at, clicks: clicks)
+  }
+  wait(1.5)
+}
+
+func drag(_ from: CGPoint, by: CGVector) {
+  move(from)
+  post(.leftMouseDown, from)
+  wait(0.1)
+  for step in 1...20 {
+    let part = CGFloat(step) / 20
+    post(.leftMouseDragged, CGPoint(x: from.x + by.dx * part, y: from.y + by.dy * part))
+  }
+  wait(0.2)
+  post(.leftMouseUp, CGPoint(x: from.x + by.dx, y: from.y + by.dy))
+  wait(1)
+}
+
+func press(_ key: CGKeyCode, _ flags: CGEventFlags) {
+  for down in [true, false] {
+    let event = CGEvent(
+      keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: key, keyDown: down)!
+    event.flags = flags
+    event.post(tap: .cghidEventTap)
+    wait(0.05)
+  }
+  wait(1)
+}
+
+// Its lights and its place in the Dock, by accessibility.
+
+func value(_ of: AXUIElement, _ name: String) -> AnyObject? {
+  var found: AnyObject?
+  AXUIElementCopyAttributeValue(of, name as CFString, &found)
+  return found
+}
+
+func frame(_ of: AXUIElement) -> CGRect {
+  var at = CGPoint.zero
+  var size = CGSize.zero
+  if let place = value(of, kAXPositionAttribute) { AXValueGetValue(place as! AXValue, .cgPoint, &at) }
+  if let room = value(of, kAXSizeAttribute) { AXValueGetValue(room as! AXValue, .cgSize, &size) }
+  return CGRect(origin: at, size: size)
+}
+
+func light(_ app: App, _ name: String) -> CGRect? {
+  let running = AXUIElementCreateApplication(app.process.processIdentifier)
+  guard let windows = value(running, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
+  for window in windows {
+    if let button = value(window, name) { return frame(button as! AXUIElement) }
+  }
+  return nil
+}
+
+func middle(_ of: CGRect) -> CGPoint { CGPoint(x: of.midX, y: of.midY) }
+
+/// Presses the app's place in the Dock, as a click there does.
+func pressDock() -> Bool {
+  guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first,
+    let lists = value(AXUIElementCreateApplication(dock.processIdentifier), kAXChildrenAttribute)
+      as? [AXUIElement]
+  else { return false }
+  for list in lists {
+    for item in value(list, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    where value(item, kAXTitleAttribute) as? String == "Ruddr" {
+      let pressed = AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
+      wait(1.5)
+      return pressed
+    }
+  }
+  return false
+}
+
+func by(_ from: CGRect, _ to: CGRect) -> String {
+  "the window went \(Int(to.minX - from.minX)), \(Int(to.minY - from.minY))"
+}
+
+/// [found], which [step] can't go on without: missing, the step is a NO.
+func need<Found>(_ found: Found?, _ step: String) -> Found? {
+  if found == nil { say(false, step, "what it presses isn't there") }
+  return found
+}
+
+/// Drags [from] and says whether the window went along, as it should when
+/// [moves].
+@discardableResult
+func dragStep(_ app: App, _ step: String, _ from: CGPoint?, moves: Bool) -> Bool {
+  guard let from = need(from, step) else { return false }
+  let before = app.at
+  let away = CGVector(dx: 90, dy: 40)
+  drag(from, by: away)
+  let after = app.at
+  let went = abs(after.minX - before.minX - away.dx) < 25 && abs(after.minY - before.minY - away.dy) < 15
+  let ok = moves ? went : after == before
+  say(ok, step, by(before, after))
+  return ok
+}
+
+func start(_ setting: String) -> App {
+  let app = App(setting: setting)
+  let ready = until(60) { app.words.contains("ready") && app.shown }
+  say(ready, "the app starts, a double click set to \(setting)", "its window at \(app.at)")
+  if !ready {
+    picture("no-window")
+    app.process.terminate()
+    exit(1)
+  }
+  wait(2)
+  return app
+}
+
+print("may post events: \(AXIsProcessTrusted()) · may picture the screen: \(CGPreflightScreenCaptureAccess())")
+let screen = NSScreen.main!
+print("the screen: \(screen.frame.size), free \(screen.visibleFrame)")
+
+// 1. The lights, and the heads.
+
+let app = start("Maximize")
+picture("window")
+var origin = app.at.origin
+let lights = [kAXCloseButtonAttribute, kAXMinimizeButtonAttribute, kAXZoomButtonAttribute].map {
+  light(app, $0).map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } ?? .null
+}
+say(
+  !lights.contains(.null) && abs(lights[2].maxX - 79) < 6 && abs(lights[0].midY - 26) < 3,
+  "the lights", lights.map { "x \($0.minX) to \($0.maxX), centred \($0.midY)" }.joined(separator: "; "))
+
+var spots = app.spots()
+dragStep(app, "a drag on the list's head's empty part", spots["list-empty"], moves: true)
+spots = app.spots()
+dragStep(app, "a drag on the list's +", spots["list-plus"], moves: false)
+picture("after-drags")
+spots = app.spots()
+if let plus = need(spots["list-plus"], "a press on the list's +") {
+  let before = app.at
+  click(plus)
+  let state = app.state()
+  say(state.contains("new=true") && app.at == before, "a press on the list's +", "\(state); \(by(before, app.at))")
+  picture("plus-pressed")
+}
+
+// 2. A page's head, and its first line, half under the title bar.
+
+for (name, ask, button, then) in [
+  ("beside its chat", "dock", "Expand", "page=whole"),
+  ("given the window", "whole", "Collapse", "page=docked"),
+] {
+  _ = app.ask("chat")
+  _ = app.ask(ask)
+  wait(4)
+  picture("page-\(ask)")
+  dragStep(app, "a drag on the empty part of the head of a page \(name)", app.spots()["page-empty"], moves: true)
+  dragStep(app, "a drag on its \(button)", app.spots()["page-button"], moves: false)
+  if let line = need(app.spots()["page-line"], "a drag along its first line") {
+    NSPasteboard.general.clearContents()
+    let before = app.at
+    let from = CGPoint(x: line.x + 4, y: line.y + 8)
+    drag(from, by: CGVector(dx: 260, dy: 2))
+    picture("page-\(ask)-line")
+    press(8, .maskCommand)  // ⌘C
+    let words = NSPasteboard.general.string(forType: .string) ?? ""
+    say(
+      app.at == before && words.contains("first line"), "a drag along its first line",
+      "it copied “\(words)”; \(by(before, app.at))")
+  }
+  if let at = need(app.spots()["page-button"], "a press on its \(button)") {
+    let was = app.state()
+    let before = app.at
+    click(at)
+    let state = app.state()
+    say(
+      app.at == before && !was.contains(then) && state.contains(then), "a press on its \(button)",
+      "from \(was) to \(state); \(by(before, app.at))")
+    picture("page-\(ask)-pressed")
+  }
+}
+
+// 3. A double click, set to Zoom, then below to Minimize.
+
+_ = app.ask("chat")
+wait(1)
+let small = app.at
+if let empty = need(app.spots()["list-empty"], "a double click on the list's head, set to Zoom") {
+  doubleClick(empty)
+  let large = app.at
+  say(
+    large.width > small.width && large.height > small.height, "a double click on the list's head, set to Zoom",
+    "from \(small.size) to \(large.size)")
+  picture("zoomed")
+  if let again = need(app.spots()["list-empty"], "a second one") {
+    doubleClick(again)
+    say(large != small && app.at == small, "a second one", "back to \(app.at)")
+  }
+}
+if let plus = need(app.spots()["list-plus"], "a double click on the list's +") {
+  let before = app.at
+  doubleClick(plus)
+  say(app.at == before, "a double click on the list's +", by(before, app.at))
+}
+
+// 4. The yellow light and the green one, and full screen.
+
+if let yellow = need(light(app, kAXMinimizeButtonAttribute), "the yellow light") {
+  click(middle(yellow))
+  let gone = until(4) { !app.shown }
+  picture("minimized")
+  say(gone, "the yellow light", gone ? "the window went to the Dock" : "the window is still there")
+  let pressed = pressDock()
+  say(gone && pressed && until(4) { app.shown }, "the Dock's click on it", pressed ? "the window is \(app.shown ? "back" : "gone")" : "Ruddr isn't in the Dock")
+}
+if let green = need(light(app, kAXZoomButtonAttribute), "the green light") {
+  let before = app.at
+  click(middle(green))
+  let full = until(8) { app.at.size == screen.frame.size && app.words.contains("lights 0.0") }
+  wait(2)
+  picture("full-screen")
+  say(full, "the green light", "the window is \(app.at.size) of \(screen.frame.size); \(app.state())")
+  // A strip of a toolbar's over the app's head would take this press.
+  _ = app.ask("chat")
+  if let plus = need(app.spots()["list-plus"], "in full screen, a press on the list's +") {
+    click(plus)
+    let state = app.state()
+    say(state.contains("new=true"), "in full screen, a press on the list's +", state)
+  }
+  if let head = need(app.spots()["list-empty"], "a double click there") {
+    doubleClick(head)
+    say(app.at.size == screen.frame.size, "a double click there", "the window is \(app.at.size)")
+  }
+  press(3, [.maskCommand, .maskControl])  // ⌃⌘F
+  let back = until(8) { app.at == before && app.words.last { $0.hasPrefix("lights") } != "lights 0.0" }
+  wait(2)
+  picture("after-full-screen")
+  say(full && back, "leaving it", "the window is \(app.at), was \(before); \(app.state())")
+  dragStep(app, "then a drag on the list's +", app.spots()["list-plus"], moves: false)
+  dragStep(app, "then a drag on the list's head's empty part", app.spots()["list-empty"], moves: true)
+}
+
+// 5. The red light, what still comes with the window closed, and the Dock.
+
+/// Closes the window by its red light, and says whether it went and Ruddr
+/// didn't.
+func closeStep(_ app: App, _ step: String) -> Bool {
+  guard app.shown, let red = need(light(app, kAXCloseButtonAttribute), step) else {
+    if !app.shown { say(false, step, "no window was open") }
+    return false
+  }
+  click(middle(red))
+  let gone = until(4) { !app.shown }
+  let state = app.state()
+  let ok = gone && app.process.isRunning && state.contains("front=false")
+  say(
+    ok, step,
+    "the window is \(gone ? "gone" : "still there"), Ruddr \(app.process.isRunning ? "runs on" : "ended"); \(state)")
+  return ok
+}
+
+_ = app.ask("chat")
+let open = app.state().split(separator: " ").first { $0.hasPrefix("chat=") } ?? "no chat"
+let left = app.at
+if closeStep(app, "the red light") {
+  picture("closed")
+  // App Nap takes an app some half a minute after its last window goes.
+  let before = app.words.count
+  for _ in 0..<60 {
+    app.send("call \(Int(Date().timeIntervalSince1970 * 1000))")
+    wait(1)
+  }
+  let late = app.words.dropFirst(before).filter { $0.hasPrefix("late ") }.compactMap { Int($0.dropFirst(5)) }
+  say(
+    late.count == 60 && (late.max() ?? .max) < 500, "a minute closed, the chat it showed calling each second",
+    "\(late.count) of 60 would show, the latest \(late.max() ?? -1) ms after it was sent")
+  let pressed = pressDock()
+  let back = until(4) { app.shown }
+  picture("back")
+  let state = app.state()
+  say(
+    pressed && back && app.at == left && state.contains("\(open) "), "the Dock's click",
+    "\(pressed ? "" : "Ruddr isn't in the Dock; ")the window is \(back ? "back at \(app.at), was \(left)" : "gone"); \(state)")
+}
+
+// 6. ⌘Q, with the window closed.
+
+if closeStep(app, "the red light again, for ⌘Q") {
+  NSRunningApplication(processIdentifier: app.process.processIdentifier)?.activate()
+  wait(1)
+  let ran = app.process.isRunning
+  press(12, .maskCommand)  // ⌘Q
+  let ended = until(8) { !app.process.isRunning }
+  say(
+    ran && ended && app.process.terminationStatus == 0, "⌘Q with the window closed",
+    !ran ? "Ruddr had ended before the key" : ended ? "Ruddr ended, with \(app.process.terminationStatus)" : "Ruddr runs on")
+} else {
+  say(false, "⌘Q with the window closed", "the window wasn't closed, so the key wasn't pressed")
+}
+if app.process.isRunning { app.process.terminate() }
+
+// 7. The other setting.
+
+let second = start("Minimize")
+if let empty = need(second.spots()["list-empty"], "a double click on the list's head, set to Minimize") {
+  doubleClick(empty)
+  let gone = until(4) { !second.shown } && second.process.isRunning
+  picture("double-click-minimize")
+  say(gone, "a double click on the list's head, set to Minimize", gone ? "the window went to the Dock" : "the window is still there")
+}
+second.process.terminate()
+
+print(failed == 0 ? "every step ok" : "\(failed) NO")
+exit(failed == 0 ? 0 : 1)

@@ -165,7 +165,7 @@ class MacAppearance {
   const MacAppearance();
 
   /// Has the window take [choice]'s appearance: `theme`, with its name, on
-  /// the app's one channel into its runner ([MacSendKey.channel]).
+  /// the app's first channel into its runner ([MacSendKey.channel]).
   Future<void> take(ThemeChoice choice) =>
       MacSendKey.channel.invokeMethod<void>('theme', choice.name);
 }

@@ -154,6 +154,9 @@ class AppPlace {
   /// The chat it shows, in front or behind.
   final ChatId? chat;
 
+  /// This place with the app behind.
+  AppPlace get behind => AppPlace(platform: platform, front: false, chat: chat);
+
   @override
   bool operator ==(Object other) =>
       other is AppPlace &&
