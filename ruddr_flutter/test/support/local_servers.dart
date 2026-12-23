@@ -72,7 +72,11 @@ typedef MadeCall = ({String path, String? key});
 /// given; each WebSocket's end is told to [ended]; and it answers a stream
 /// [tells] holds, by its endpoint and method, as
 /// `machine.signInSubscription`, with the event it holds. Its stop, which
-/// closes its WebSockets and itself, as a server that goes away does.
+/// closes its WebSockets and itself, as a server that goes away does: from
+/// its first step it answers nothing more on them, so a message that comes
+/// in as they close, or one whose answer waited for what [opens] gives,
+/// goes unanswered, never into a socket it closed, and one upgraded
+/// meanwhile is closed at once (L527).
 Future<Future<void> Function()> fakeRuddr(
   int port, {
   String build = '',
@@ -98,7 +102,13 @@ Future<Future<void> Function()> fakeRuddr(
       ? await HttpServer.bind(at, port)
       : await HttpServer.bindSecure(at, port, secure);
   final sockets = <WebSocket>[];
+  var stopped = false;
   Future<void> stop() async {
+    // It answers nothing from here on: a socket's close waits for its close
+    // frame to go out, while what comes in meanwhile still arrives, and its
+    // state still reads open; the app's own close goes on being read till
+    // it comes.
+    stopped = true;
     for (final socket in sockets) {
       await socket.close();
     }
@@ -112,20 +122,27 @@ Future<Future<void> Function()> fakeRuddr(
       if (stallsStreams) return;
       await upgrades?.call();
       final socket = await WebSocketTransformer.upgrade(request);
+      if (stopped) {
+        await socket.close();
+        return;
+      }
       sockets.add(socket);
-      socket.listen(
-        (data) => _answerStreams(
-          socket,
-          data as String,
-          pairing: pairing,
-          refusing: refusing,
-          revoking: revoking,
-          opened: opened,
-          opens: opens,
-          tells: tells,
-        ),
-        onDone: () => ended?.add(null),
-      );
+      socket.listen((data) {
+        if (stopped) return;
+        unawaited(
+          _answerStreams(
+            socket,
+            data as String,
+            stopped: () => stopped,
+            pairing: pairing,
+            refusing: refusing,
+            revoking: revoking,
+            opened: opened,
+            opens: opens,
+            tells: tells,
+          ),
+        );
+      }, onDone: () => ended?.add(null));
       return;
     }
     final body = await utf8.decoder.bind(request).join();
@@ -160,10 +177,12 @@ Future<Future<void> Function()> fakeRuddr(
 /// `pairing.watch`'s [pairing] when given, its refusal of those of
 /// [refusing], or that it has none such, each opening told to [opened];
 /// those of [revoking] closed with an error after their first event; and
-/// what [tells] holds for the others, each once what [opens] gives comes.
+/// what [tells] holds for the others, each once what [opens] gives comes,
+/// unless the stand-in has [stopped] meanwhile.
 Future<void> _answerStreams(
   WebSocket socket,
   String data, {
+  required bool Function() stopped,
   wire.PairingStand? pairing,
   Set<String> refusing = const {},
   Set<String> revoking = const {},
@@ -183,7 +202,7 @@ Future<void> _answerStreams(
       );
       opened?.add(stream);
       await opens?.call(stream);
-      if (socket.readyState != WebSocket.open) return;
+      if (stopped() || socket.readyState != WebSocket.open) return;
       if (refusing.contains('$endpoint.$method')) {
         socket.add(
           wire.OpenMethodStreamResponse.buildMessage(
