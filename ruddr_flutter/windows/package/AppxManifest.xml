@@ -14,6 +14,7 @@
   xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities">
 
   <Identity
@@ -91,4 +92,22 @@
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
+
+  <Extensions>
+    <!-- Your phone's way in on your own Wi-Fi (phone.md): the one port the
+         app listens on (lib/src/shell/wifi_relay.dart's wifiPort), on
+         networks marked Private and a workplace's own, never on Public ones.
+         Windows keeps the answer to an ask of its own by the app's path,
+         which holds the version here, and so would ask after each update. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="ruddr.exe">
+        <desktop2:Rule
+          Direction="in"
+          IPProtocol="TCP"
+          LocalPortMin="8744"
+          LocalPortMax="8744"
+          Profile="domainAndPrivate" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
 </Package>

@@ -2,14 +2,18 @@
 # What the Windows package does on a real Windows (A406; platform.md, *How
 # people get it*), on a GitHub runner alone, through the Look workflow
 # (.github/workflows/look.yml): it installs, sets its server up in WSL,
-# shows a call and opens it by a click, starts WSL as at your sign-in, takes
-# an update and is removed. It draws what it saw into <folder>:
+# shows a call and opens it by a click, starts WSL as at your sign-in, has
+# the firewall let your phone in, takes an update and is removed. It draws
+# what it saw into <folder>:
 #
 #   ruddr_flutter/windows/package_look.sh <folder>
 #
-#   report.md   a line for each thing checked: held, failed, or not shown
-#   *.png       the screen at each step
-#   *.log       what the builds and WSL said
+#   report.md     a line for each thing checked: held, failed, or not shown
+#   firewall.txt  every rule Windows' firewall holds for the package, once
+#                 it's installed, listens, is updated and removed, and what
+#                 a network marked Public brings (A410)
+#   *.png         the screen at each step
+#   *.log         what the builds and WSL said
 #
 # It gives the runner's WSL an Ubuntu with systemd, and builds the server
 # there (package/look_wsl.sh). Where that WSL doesn't run, or the server

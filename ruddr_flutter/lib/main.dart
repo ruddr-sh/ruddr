@@ -248,7 +248,8 @@ Future<void> main(List<String> args) async {
   }
   // This PC's addresses, or this Mac's; and on Windows, your Wi-Fi forwarded
   // to the server in WSL from Pair a phone's first Allow on, listening as the
-  // app starts (A310). A Mac's server and a Linux PC's answer your network
+  // app starts (A310), its opening the Allow in a package, which holds the
+  // firewall's rule (A410). A Mac's server and a Linux PC's answer your network
   // themselves (S573).
   final network = switch (defaultTargetPlatform) {
     TargetPlatform.windows => WindowsNetwork(),
@@ -262,6 +263,7 @@ Future<void> main(List<String> args) async {
           firewall: WindowsFirewall(),
           relay: WifiRelay(),
           kept: WifiKeptFile.here(),
+          packaged: package != null,
         )
       : null;
   if (forward != null) unawaited(forward.start());

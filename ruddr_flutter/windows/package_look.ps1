@@ -82,6 +82,145 @@ function Close-Ruddr {
   Wait-Until 30 { -not (Get-Ruddr) } | Out-Null
 }
 
+# Every rule in the store $store of Windows' firewall that names the package,
+# whatever the rule itself is called: its name, direction, action, whether
+# it's on, its networks, its port, its program and its package.
+function Get-FirewallRules([string] $store) {
+  $programs = @{}
+  foreach ($filter in Get-NetFirewallApplicationFilter -PolicyStore $store) {
+    $programs[$filter.InstanceID] = $filter
+  }
+  foreach ($rule in Get-NetFirewallRule -PolicyStore $store) {
+    $filter = $programs[$rule.InstanceID]
+    if ("$($rule.Name) $($rule.DisplayName) $($rule.Group) $($filter.Program) $($filter.Package)" -notmatch 'ruddr') { continue }
+    $port = $rule | Get-NetFirewallPortFilter
+    [pscustomobject] @{
+      Store     = $store
+      Name      = $rule.Name
+      Shown     = $rule.DisplayName
+      Direction = "$($rule.Direction)"
+      Action    = "$($rule.Action)"
+      On        = "$($rule.Enabled)"
+      Networks  = "$($rule.Profile)"
+      Port      = "$($port.Protocol) $($port.LocalPort)"
+      Program   = $filter.Program
+      Package   = $filter.Package
+    }
+  }
+}
+
+function Add-Firewall([string] $moment, [string] $words) {
+  Add-Content -Path (Join-Path $Out 'firewall.txt') -Value "== $moment`n$words`n" -Encoding UTF8
+}
+
+# Writes what Windows holds for the package at $moment into firewall.txt,
+# whatever the checks of it say after, which read it in $script:rules: null
+# where a store couldn't be read, so that none takes it for no rule.
+function Save-Firewall([string] $moment) {
+  $script:rules = @()
+  foreach ($store in 'PersistentStore', 'ActiveStore') {
+    try {
+      $held = @(Get-FirewallRules $store)
+      $words = ($held | Format-List | Out-String -Width 400).Trim()
+      if (-not $words) { $words = 'none' }
+      if ($null -ne $script:rules) { $script:rules += $held }
+    } catch {
+      $script:rules = $null
+      $words = "the look couldn't read it: $_"
+    }
+    Add-Firewall "$moment, $store" $words
+  }
+}
+
+function Get-SavedRules {
+  if ($null -eq $script:rules) { throw "the firewall couldn't be read" }
+  $script:rules
+}
+
+# The rules last saved that aren't among $before, saved earlier: those that
+# Windows made of its own since.
+function Get-MadeSince($before) {
+  if ($null -eq $before) { throw "the firewall couldn't be read" }
+  $known = @($before | ForEach-Object { "$($_.Store) $($_.Name)" })
+  Get-SavedRules | Where-Object { $known -notcontains "$($_.Store) $($_.Name)" }
+}
+
+# Has the app listen as it starts, as it does once Pair a phone was opened,
+# and what it kept before dropped, so that this start's is what is read;
+# then waits for $says in what it keeps, and draws the screen as $as, with
+# the windows on it, Windows' own ask among them.
+function Open-Listening([string] $as, [string] $says) {
+  New-Item -ItemType Directory -Force $kept | Out-Null
+  [System.IO.File]::WriteAllText("$kept\wifi.json", '{"allowed":true}')
+  $read = (Open-Ruddr) -and (Wait-Until 60 {
+      try { (Get-Content "$kept\wifi.json" -Raw).Contains($says) } catch { $false }
+    })
+  Start-Sleep -Seconds 5
+  Save-Screen $as
+  $windows = Get-Process | Where-Object { $_.MainWindowTitle } |
+    ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
+  Add-Firewall "$as, the windows" ($windows -join "`n")
+  Add-Firewall "$as, what the app read for itself" (Get-Content "$kept\wifi.json" -Raw -ErrorAction SilentlyContinue)
+  return $read
+}
+
+# Checks the firewall with $version of the package installed: Windows has the
+# rule for that version's program, and none for another's; the app reads for
+# itself that it may answer; and as it listens, Windows makes no rule of its
+# own, as its ask's answer does.
+function Test-Firewall([string] $version) {
+  Save-Firewall "$version installed"
+  $program = Join-Path (Get-AppxPackage -Name $name).InstallLocation 'ruddr.exe'
+  Add-Firewall "$version's program" $program
+  Test-Held "Windows' firewall lets $version answer on TCP 8744 alone, on Private networks and a workplace's." {
+    $own = @(Get-SavedRules | Where-Object { $_.Program -eq $program })
+    $own.Count -gt 0 -and -not ($own | Where-Object {
+        $_.Direction -ne 'Inbound' -or $_.Action -ne 'Allow' -or $_.On -ne 'True' -or
+        $_.Port -ne 'TCP 8744' -or $_.Networks -ne 'Domain, Private'
+      })
+  }
+  Test-Held "It holds no rule for another version than $version." {
+    -not (Get-SavedRules | Where-Object { $_.Program -like '*\ruddr.exe' -and $_.Program -ne $program })
+  }
+  $before = $script:rules
+  Test-Held "$version reads for itself, as it starts, that the firewall lets it answer." {
+    Open-Listening "firewall-$version" '"let":"allowed"'
+  }
+  Close-Ruddr
+  Save-Firewall "$version listened"
+  Test-Held "Windows makes no rule of its own as $version listens on a Private network." {
+    -not (Get-MadeSince $before)
+  }
+}
+
+# What Windows does as $version listens on a network marked Public, as a
+# café's, where the package's rule doesn't hold: whether it asks of its own,
+# in the picture and among the windows, and which rules it makes then. It
+# only says so. What Windows made goes after, so that what the package
+# leaves is its own; and the network is Private again.
+function Show-Public([string] $version) {
+  try {
+    Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Public
+    Save-Firewall "$version, on a Public network"
+    $before = $script:rules
+    $read = Open-Listening 'firewall-public' '"public":true'
+    Close-Ruddr
+    Start-Sleep -Seconds 2
+    Save-Firewall "$version listened on a Public network"
+    $made = @(Get-MadeSince $before)
+    $said = @($made | ForEach-Object { "$($_.Action) $($_.Port) on $($_.Networks), $($_.Store)" }) -join '; '
+    if (-not $said) { $said = 'none' }
+    Note 'note' "On a Public network, the app read for itself that its mark keeps the phone out: $read. The rules Windows made of its own as it listened: $said. Whether it asked is in firewall-public.png and firewall.txt."
+    $made | Where-Object { $_.Store -eq 'PersistentStore' } |
+      ForEach-Object { Remove-NetFirewallRule -Name $_.Name }
+  } catch {
+    Note 'note' "The look at a Public network failed: $_"
+  } finally {
+    Close-Ruddr
+    Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private -ErrorAction SilentlyContinue
+  }
+}
+
 # The pairing's token, as the package keeps it: each file's hash.
 function Get-Tokens {
   Get-ChildItem -Path "$data\LocalCache\Roaming" -Recurse -Filter '*.secure' -ErrorAction SilentlyContinue |
@@ -182,6 +321,24 @@ Test-Held 'Its startup task is registered, and on.' {
 }
 Close-Ruddr
 
+# The way in for your phone. The runner's network is marked Private first,
+# as a Wi-Fi of yours is; a Public one keeps the phone out.
+try {
+  Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
+} catch {
+  Note 'note' "The runner's network couldn't be marked Private: $_"
+}
+# The firewall as on a PC of yours: on, and asking as an app listens that no
+# rule lets in. A Windows Server, as the runner is, comes with that ask off.
+try {
+  Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block -NotifyOnListen True
+} catch {
+  Note 'note' "The runner's firewall couldn't be set as a PC's: $_"
+}
+Add-Firewall "the runner's own settings" (Get-NetFirewallProfile |
+    Format-List Name, Enabled, DefaultInboundAction, NotifyOnListen | Out-String).Trim()
+Test-Firewall '1.0.0'
+
 # Its start at sign-in, run in the package as its startup task runs it: no
 # runner can sign out and in.
 if ($Distro) {
@@ -264,12 +421,18 @@ if ($Distro) {
   Test-Held 'And its pairing.' { $tokens -and ((Get-Tokens) -join ' ') -eq $tokens }
 }
 Close-Ruddr
+Test-Firewall '1.0.2'
+Show-Public '1.0.2'
 
 # Taken out.
 Get-AppxPackage -Name $name | Remove-AppxPackage
 Test-Held 'Removed, it leaves no app, no files and no startup task.' {
   Wait-Until 60 { -not (Get-AppxPackage -Name $name) -and -not (Test-Path $data) -and -not (Test-Path $task) }
 }
+Test-Held "It leaves no rule in Windows' firewall." {
+  Wait-Until 60 { -not (Get-FirewallRules 'PersistentStore') -and -not (Get-FirewallRules 'ActiveStore') }
+}
+Save-Firewall 'removed'
 if ($Distro) {
   Test-Held "The server's backups stay." { [bool](Get-ChildItem "$real\backups") }
 }

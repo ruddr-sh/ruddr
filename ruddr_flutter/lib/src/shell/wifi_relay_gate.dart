@@ -21,10 +21,12 @@ import 'wifi_forward.dart';
 /// Pair a phone's panel as Windows' firewall lets it be: on Windows, the
 /// first time, Ruddr asks before Windows does ([WifiAsk]), and told no, it
 /// says how to undo it ([WifiBlocked]); once Windows lets the app answer
-/// on your Wi-Fi, and off Windows, [ready], the code. It opens on how the
-/// forwarding last stood, reads Windows' rules afresh, and turns only when
-/// they differ (the coordinator on A310, 2), what comes cross-fading in as
-/// the panel glides to its height (motion.md).
+/// on your Wi-Fi, and off Windows, [ready], the code. In a package of
+/// Windows' own, which holds the firewall's rule, nothing asks, and it opens
+/// on the code (A410). It opens on how the forwarding last stood, reads
+/// Windows' rules afresh, and turns only when they differ (the coordinator
+/// on A310, 2), what comes cross-fading in as the panel glides to its height
+/// (motion.md).
 class WifiRelayGate extends HookConsumerWidget {
   const WifiRelayGate({super.key, required this.onClose, required this.ready});
 
@@ -63,7 +65,7 @@ class _Gate extends HookWidget {
     return ViewSwap(
       rise: 0,
       expand: false,
-      child: switch (_faceOf(state)) {
+      child: switch (_faceOf(state, packaged: forward.packaged)) {
         _Face.ask => WifiAsk(
           key: const ValueKey(_Face.ask),
           onNotNow: onClose,
@@ -85,11 +87,12 @@ class _Gate extends HookWidget {
 
   /// The ask before Allow, while Windows asks, and once its rules went;
   /// the steps while they block; else the code, the last read allowing it
-  /// or none read yet.
-  static _Face _faceOf(WifiForwardState state) {
-    if (!state.allowed || state.waiting) return _Face.ask;
+  /// or none read yet. In a package, never the ask: with its rule gone,
+  /// Windows keeps the phone out as one that blocks does.
+  static _Face _faceOf(WifiForwardState state, {required bool packaged}) {
+    if (!packaged && (!state.allowed || state.waiting)) return _Face.ask;
     return switch (state.last?.let) {
-      WifiLet.unasked => _Face.ask,
+      WifiLet.unasked => packaged ? _Face.blocked : _Face.ask,
       WifiLet.blocked => _Face.blocked,
       WifiLet.allowed || null => _Face.ready,
     };
