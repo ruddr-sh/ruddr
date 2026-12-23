@@ -37,6 +37,7 @@ import 'chat_menu.dart';
 import 'chat_models.dart';
 import 'composer.dart';
 import 'empty_states.dart';
+import 'first_minutes.dart';
 import 'input_while_shown.dart';
 import 'kept_views.dart';
 import 'mentions.dart';
@@ -169,6 +170,7 @@ class ChatArea extends HookConsumerWidget {
       bringInProvider.select((shown) => shown != null),
     );
     final roles = ref.watch(rolesViewProvider.select((shown) => shown != null));
+    final first = ref.watch(firstMinutesProvider);
     final Widget view = switch ((draft, chat)) {
       // Bring in, in place of a chat, a new one or a project's view, which
       // it leaves as it opens (design page 17, A first start).
@@ -192,6 +194,13 @@ class ChatArea extends HookConsumerWidget {
           page: page.$2,
         ),
       },
+      // A first start's minutes, in the chat's place until they're done,
+      // under what you open meanwhile, which they come back from as it goes
+      // (startup.md, *The first minutes*).
+      _ when first != null => FirstMinutesView(
+        key: const ValueKey(FirstMinutesView),
+        minutes: first,
+      ),
       (null, final chat?) => viewOf(chat),
       (null, null) => KeyedSubtree(
         key: const ValueKey<ChatId?>(null),

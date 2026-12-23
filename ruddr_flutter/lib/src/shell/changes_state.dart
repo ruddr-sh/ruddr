@@ -135,6 +135,7 @@ class KnownChanges {
     this.server = const [],
     this.newsHeard = 0,
     this.whatsNew = WhatsNewStage.none,
+    this.firstHere = false,
   });
 
   /// A build that knows no changes: one of your own, or one without its
@@ -191,6 +192,12 @@ class KnownChanges {
   /// (L437).
   final WhatsNewStage whatsNew;
 
+  /// Whether no build of Ruddr ran on this device before this start, as
+  /// the builds it keeps tell (A401; startup.md, *The first minutes*): a
+  /// first start shows its first minutes before its server answers. A
+  /// build that knows no changes can't tell, and tells none.
+  final bool firstHere;
+
   /// The asset a build carries, which `bake --for app` writes.
   static const asset = 'assets/changes.json';
 
@@ -230,6 +237,7 @@ class KnownChanges {
     final brought = ran.isEmpty ? own : news;
     final known = KnownChanges(
       build: build,
+      firstHere: ran.isEmpty,
       own: own,
       ran: [
         ...ran,
@@ -379,6 +387,7 @@ class KnownChanges {
     server: server ?? this.server,
     newsHeard: newsHeard ?? this.newsHeard,
     whatsNew: whatsNew ?? this.whatsNew,
+    firstHere: firstHere,
   );
 
   /// Every change known, newest landing first: the running build's own,

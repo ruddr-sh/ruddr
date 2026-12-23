@@ -1583,6 +1583,25 @@ abstract interface class Backend {
   /// in its words.
   Future<void> startCore();
 
+  /// Adds [what], a tool its gap names, hc or an agent's command, to this
+  /// machine with its maker's own installer (A401; startup.md, *The first
+  /// minutes*), or tries again after a failure: returns as the install
+  /// starts, and [watchMachine]'s `adding` tells the rest, its gap leaving
+  /// once it's in. One the server refuses is [Refused], in its words.
+  Future<void> addToMachine(String what);
+
+  /// Starts [agent]'s own sign-in (A401), with the kind of account you
+  /// chose, [way], one of the machine's `signInWays` for an agent that
+  /// takes more than one: the address of its maker's page, for your browser
+  /// to open, as [signIn] gives ruddr.sh's, or none when the agent opened
+  /// that page itself, as Codex does on a Mac; its login reads in once
+  /// you're in, as [watchMachine]'s `signedOut` then tells. One the server
+  /// refuses is [Refused], in its words.
+  Future<String?> signInAgent(AgentKind agent, {String? way});
+
+  /// Stops the agent's sign-in under way (A401).
+  Future<void> cancelAgentSignIn();
+
   /// Asks this machine's server to restart from the build the Mac app
   /// carries (S309), as an app whose server runs another asks once as it
   /// starts: the server the app carries stops as a planned stop does, and

@@ -90,10 +90,18 @@ const unreachedFigures = .45;
 /// to open again at once, unless [onTap] does more, as asking WSL whether
 /// it runs (`StartupState.tryNow`).
 class UnreachedButton extends HookConsumerWidget {
-  const UnreachedButton({super.key, required this.reach, this.onTap});
+  const UnreachedButton({
+    super.key,
+    required this.reach,
+    this.onTap,
+    this.wraps = false,
+  });
 
   final ServerReach reach;
   final VoidCallback? onTap;
+
+  /// Whether its words take as many lines as they need ([FootWords.wraps]).
+  final bool wraps;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -110,6 +118,7 @@ class UnreachedButton extends HookConsumerWidget {
       ].join(' · '),
       tip: 'Try again now',
       onTap: onTap ?? ref.read(serverReachProvider.notifier).tryNow,
+      wraps: wraps,
     );
   }
 }
@@ -125,12 +134,16 @@ class FootButton extends HookWidget {
     required this.detail,
     required this.tip,
     required this.onTap,
+    this.wraps = false,
   });
 
   final String words;
   final String detail;
   final String tip;
   final VoidCallback onTap;
+
+  /// Whether its words take as many lines as they need ([FootWords.wraps]).
+  final bool wraps;
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +163,7 @@ class FootButton extends HookWidget {
               child: FootWords(
                 words: words,
                 detail: detail,
+                wraps: wraps,
                 ground: hovered.value
                     ? palette.levelWarn.withValues(alpha: .14)
                     : null,
@@ -167,7 +181,11 @@ class FootButton extends HookWidget {
 /// nothing is wrong, as the theme Ctrl+Shift+L turned to says itself
 /// (navigation.md), [words] in the ink, then [detail] muted; or, while
 /// something is [going], Ruddr's face moving beside [words], muted
-/// (`.reach.go`); on [ground], as a pointer over it tints it.
+/// (`.reach.go`); on [ground], as a pointer over it tints it. One that
+/// [wraps], in the narrow frame's foot, takes as many lines as its words
+/// and [detail] need, at most as wide as its room, [detail] under the words
+/// where it doesn't fit beside them, its icon by their first line (A401's
+/// round 5 ruling); else it stands on the bar's one line.
 class FootWords extends StatelessWidget {
   const FootWords({
     super.key,
@@ -176,6 +194,7 @@ class FootWords extends StatelessWidget {
     this.going = false,
     this.glyph,
     this.ground,
+    this.wraps = false,
   });
 
   final String words;
@@ -183,51 +202,74 @@ class FootWords extends StatelessWidget {
   final bool going;
   final GlyphData? glyph;
   final Color? ground;
+  final bool wraps;
+
+  /// How tall its one line is.
+  static const lineHeight = 22.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final detail = this.detail;
-    return Container(
-      height: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: ground,
-        borderRadius: BorderRadius.circular(Radii.control(22)),
+    final mark = switch ((going, glyph)) {
+      (true, _) => const WaitFace(size: 14, working: true),
+      (false, final glyph?) => Glyph(glyph, size: 14, color: palette.ink2),
+      (false, null) => Glyph(
+        Glyphs.offline,
+        size: 14,
+        color: palette.levelWarn,
       ),
+    };
+    final wordsStyle = TextStyle(
+      fontSize: FontSizes.s,
+      color: going ? palette.ink2 : palette.ink,
+    );
+    final detailStyle = TextStyle(
+      fontSize: FontSizes.s,
+      color: palette.ink2,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final decoration = BoxDecoration(
+      color: ground,
+      borderRadius: BorderRadius.circular(Radii.control(lineHeight)),
+    );
+    if (wraps) {
+      return Container(
+        constraints: const BoxConstraints(minHeight: lineHeight),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: decoration,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 1), child: mark),
+            // Its detail beside its words while it fits there, else under
+            // them, each wrapping as it needs.
+            Flexible(
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  Text(words, style: wordsStyle),
+                  if (detail != null) Text(detail, style: detailStyle),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      height: lineHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: decoration,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
-          switch ((going, glyph)) {
-            (true, _) => const WaitFace(size: 14, working: true),
-            (false, final glyph?) => Glyph(
-              glyph,
-              size: 14,
-              color: palette.ink2,
-            ),
-            (false, null) => Glyph(
-              Glyphs.offline,
-              size: 14,
-              color: palette.levelWarn,
-            ),
-          },
-          Text(
-            words,
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              color: going ? palette.ink2 : palette.ink,
-            ),
-          ),
-          if (detail != null)
-            Text(
-              detail,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                color: palette.ink2,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
+          mark,
+          Text(words, style: wordsStyle),
+          if (detail != null) Text(detail, style: detailStyle),
         ],
       ),
     );

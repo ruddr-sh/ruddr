@@ -2008,6 +2008,14 @@ Machine machineOf(wire.Machine machine) => Machine(
   coreAnswers: machine.coreAnswers,
   windowsStopped: machine.windowsStopped,
   proxyPort: machine.proxyPort,
+  // Each gap's agent, what Ruddr adds, the agents' logins and the kinds of
+  // account they sign in with come with S580's fields (A401): until the
+  // wire has them, a reading tells none, and a first start goes on as
+  // before them.
+  missing: List.unmodifiable([
+    for (final gap in machine.missing ?? const <wire.MachineGap>[])
+      MachineGap(what: gap.what, words: gap.words),
+  ]),
 );
 
 /// [event] as Pair a phone shows it (S448; phone.md, *On your own Wi-Fi*):

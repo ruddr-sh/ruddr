@@ -1,0 +1,1216 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+
+import '../backend/backend.dart';
+import '../model/agents.dart';
+import '../model/chat.dart';
+import '../model/machine.dart';
+import '../model/phone_platform.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/view_swap.dart';
+import 'bring_in.dart';
+import 'changes_state.dart';
+import 'chat_area.dart' show viewRise;
+import 'machine_state.dart';
+import 'message_text.dart' show launchLinkProvider;
+import 'new_chat.dart';
+import 'on_its_way.dart';
+import 'open_chat.dart';
+import 'rail_state.dart';
+import 'roles_view.dart';
+import 'startup.dart';
+
+// The first minutes (startup.md, *The first minutes*; release/p2 B; design
+// page 104, *The first minutes*): one thing at a time, in the chat's place,
+// over a line of what's done and what's next: WSL on Windows, Ruddr, An
+// agent and Your first chat. Ruddr's server and hc go in by themselves,
+// named only when one fails; an agent goes in from one of four tiles, then
+// signs in in your browser; then a new chat on it opens by itself, or your
+// running agents, as a first start shows them. What's there already is
+// passed by itself.
+
+/// A stop on the line, in its words.
+enum FirstStop {
+  /// WSL, on Windows alone: done, until its own unit installs it.
+  wsl('WSL'),
+
+  /// Ruddr's server, and hc with its core.
+  ruddr('Ruddr'),
+
+  /// An agent of yours, in and signed in.
+  agent('An agent'),
+
+  /// The chat it ends on.
+  firstChat('Your first chat');
+
+  const FirstStop(this.words);
+
+  final String words;
+}
+
+/// What a stop shows over the line: one sentence, at most one thing to do.
+sealed class FirstStep {
+  const FirstStep();
+}
+
+/// Ruddr's server is set up, then hc goes in and its core starts, with
+/// nothing to press.
+final class RuddrSettingUp extends FirstStep {
+  const RuddrSettingUp();
+}
+
+/// What of Ruddr's stop failed.
+enum RuddrFailure { server, hc, core }
+
+/// Ruddr's stop failed at [what], in its own [words]: Try again.
+final class RuddrFailed extends FirstStep {
+  const RuddrFailed(this.what, [this.words]);
+
+  final RuddrFailure what;
+  final String? words;
+
+  /// Its sentence, the failure's words after what failed, where it has
+  /// some: hc's core that didn't answer in its time has none.
+  String get sentence {
+    final failed = switch (what) {
+      RuddrFailure.server => "Ruddr's server couldn't be installed",
+      RuddrFailure.hc => "hc couldn't be installed",
+      RuddrFailure.core => "hc's core couldn't start",
+    };
+    return words == null ? '$failed.' : '$failed: $words';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is RuddrFailed && other.what == what && other.words == words;
+
+  @override
+  int get hashCode => Object.hash(what, words);
+}
+
+/// One of the agents to pick, as the registry describes it, with the name
+/// of its command's gap, which [Backend.addToMachine] adds.
+typedef AgentTile = ({AgentDescriptor agent, String what});
+
+/// Which agent do you use: a tile for each the registry lists, the one
+/// [installing] at work, or the one that [failed], with its installer's
+/// words.
+final class AgentPick extends FirstStep {
+  const AgentPick(this.tiles, {this.installing, this.failed});
+
+  final List<AgentTile> tiles;
+  final AgentKind? installing;
+  final ({AgentKind agent, String words})? failed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentPick &&
+      listEquals(other.tiles, tiles) &&
+      other.installing == installing &&
+      other.failed == failed;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(tiles), installing, failed);
+}
+
+/// Sign in to [agent], in your browser: [waiting] there, or [refused], in
+/// the server's words.
+final class AgentSignIn extends FirstStep {
+  const AgentSignIn(
+    this.agent, {
+    this.ways = const [],
+    this.waiting = false,
+    this.refused,
+  });
+
+  final AgentDescriptor agent;
+  final List<AgentSignInWay> ways;
+  final bool waiting;
+  final String? refused;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentSignIn &&
+      other.agent == agent &&
+      listEquals(other.ways, ways) &&
+      other.waiting == waiting &&
+      other.refused == refused;
+
+  @override
+  int get hashCode =>
+      Object.hash(agent, Object.hashAll(ways), waiting, refused);
+}
+
+/// Where a first start stands: its line's [stops], the one it's [at], its
+/// work there [underWay], and what that stop shows, [step].
+@immutable
+final class FirstMinutes {
+  const FirstMinutes({
+    required this.stops,
+    required this.at,
+    required this.step,
+    this.underWay = false,
+  });
+
+  final List<FirstStop> stops;
+  final FirstStop at;
+  final FirstStep step;
+  final bool underWay;
+
+  /// How far its line fills, in stops from the first: to the one it's at,
+  /// and halfway on to the next while its work there is under way.
+  double get filled => stops.indexOf(at) + (underWay ? .5 : 0);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FirstMinutes &&
+      listEquals(other.stops, stops) &&
+      other.at == at &&
+      other.step == step &&
+      other.underWay == underWay;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(stops), at, step, underWay);
+}
+
+/// Where this window's first start stands (startup.md, *The first
+/// minutes*); null while none shows. Worked out from what the app knows,
+/// the startup's state, the machine's reading and the chats, it keeps
+/// nothing of its own but what you pressed:
+///
+/// - **Before the server answers,** it shows only where no build of Ruddr
+///   ran before ([KnownChanges.firstHere]), so a later start with a slow
+///   server never flashes it.
+/// - **Once it answers,** it shows while the server holds no chat and a
+///   stop isn't done: hc missing, or no agent signed in. Someone who closed
+///   Ruddr halfway comes back to the stop they left. A server whose
+///   reading tells no agents' logins, from before S580, shows none of it.
+/// - **Once it's done, it goes on by itself,** from a view that showed: to
+///   your running agents, as a first start does (agents.md), or else to a
+///   new chat on the agent you picked. A start that showed none goes on as
+///   always.
+final firstMinutesProvider = NotifierProvider<FirstMinutesState, FirstMinutes?>(
+  FirstMinutesState.new,
+);
+
+class FirstMinutesState extends Notifier<FirstMinutes?> {
+  /// Whether it showed this run, which it goes on from by itself once done.
+  var _showed = false;
+
+  /// Whether it's over for this run: gone on from, or, as what it reads
+  /// was all known, never to show.
+  var _over = false;
+
+  /// The agent you picked from the tiles.
+  AgentKind? _picked;
+
+  /// What you asked to add, until the server's reading has it under way or
+  /// the server refuses it; and an add whose ask the server refused, in its
+  /// words, until another is asked.
+  String? _adding;
+  ({String what, String words})? _addRefused;
+
+  /// The server's failed add you asked again past, which stands no more
+  /// while the server tells it still.
+  MachineAdding? _retried;
+
+  /// The sign-in asked last, until the server refuses it, ends it, or
+  /// Cancel lets it go; whether the server's reading said it waits in your
+  /// browser since; whether Cancel was pressed since; and its refusal, in
+  /// the server's words.
+  Object? _asking;
+  var _sawWaiting = false;
+  var _cancelled = false;
+  String? _refused;
+
+  @override
+  FirstMinutes? build() {
+    // A phone pairs with a PC, which has had its own.
+    if (isPhone(defaultTargetPlatform)) return null;
+    final known = ref.watch(changesAtStartProvider);
+    final machine = ref.watch(machineProvider).value;
+    final chats = ref.watch(chatsProvider).value;
+    final startup = ref.watch(startupProvider);
+    final agents = ref.watch(agentsProvider).value;
+    if (_over) return null;
+    // A failed add asked again stands no more until the server tells
+    // another add: one under way, or done.
+    if (_retried != null && machine?.adding != _retried) _retried = null;
+    // What you asked to add is the server's to tell once its reading has
+    // it under way: an add a restart dropped leaves its tile free.
+    if (_adding != null && machine?.adding?.what == _adding) _adding = null;
+    final shown = _shown(
+      firstHere: known.firstHere,
+      machine: machine,
+      chats: chats,
+      startup: startup,
+      agents: agents,
+    );
+    if (shown != null) {
+      _showed = true;
+    } else if (_settled(machine, chats, agents)) {
+      _over = true;
+      // A server that tells no logins leaves the start as it was before.
+      if (_showed && machine?.signedOut != null) scheduleMicrotask(_goOn);
+    }
+    return shown;
+  }
+
+  /// Whether what it reads is all known, the server's reading, its chats
+  /// and the registry's agents, so that one not shown now never shows this
+  /// run.
+  static bool _settled(Machine? machine, List<Chat>? chats, Agents? agents) =>
+      machine != null &&
+      (machine.signedOut == null || (chats != null && agents != null));
+
+  FirstMinutes? _shown({
+    required bool firstHere,
+    required Machine? machine,
+    required List<Chat>? chats,
+    required Startup startup,
+    required Agents? agents,
+  }) {
+    final stops = [
+      if (defaultTargetPlatform == TargetPlatform.windows) FirstStop.wsl,
+      FirstStop.ruddr,
+      FirstStop.agent,
+      FirstStop.firstChat,
+    ];
+    FirstMinutes ruddr() {
+      final failed = _ruddrFailed(machine, startup);
+      return FirstMinutes(
+        stops: stops,
+        at: FirstStop.ruddr,
+        step: failed ?? const RuddrSettingUp(),
+        underWay: failed == null,
+      );
+    }
+
+    if (machine == null) return firstHere || _showed ? ruddr() : null;
+    final signedOut = machine.signedOut;
+    if (signedOut == null) return null;
+    if (chats == null || agents == null) return _showed ? ruddr() : null;
+    if (chats.isNotEmpty) return null;
+    final kinds = agents.kinds;
+    final here = [
+      for (final kind in kinds)
+        if (machine.gapOf(kind) == null) kind,
+    ];
+    // Ruddr's stop stands while hc is missing or the startup works at it,
+    // its core's start too, before an agent signed in passes the rest.
+    if (machine.hcGap != null ||
+        _ruddrAtWork(startup) ||
+        machine.coreAnswers == false) {
+      return ruddr();
+    }
+    if (here.any((kind) => !signedOut.contains(kind))) return null;
+    final signingOn = [
+      for (final kind in here)
+        if (signedOut.contains(kind)) kind,
+    ];
+    if (signingOn.isNotEmpty) {
+      final kind = signingOn.contains(_picked) ? _picked! : signingOn.first;
+      _signingInOn = kind;
+      if (machine.signingIn == kind) {
+        _sawWaiting = true;
+      } else if (_sawWaiting) {
+        // The server ended the sign-in it waited on, the agent still
+        // signed out: that ask is over, and Sign in asks afresh.
+        _asking = null;
+        _sawWaiting = false;
+      }
+      final waiting =
+          !_cancelled &&
+          (machine.signingIn == kind || (_asking != null && !_sawWaiting));
+      return FirstMinutes(
+        stops: stops,
+        at: FirstStop.agent,
+        step: AgentSignIn(
+          agents.of(kind),
+          ways: machine.waysOf(kind),
+          waiting: waiting,
+          refused: _refused,
+        ),
+        underWay: waiting,
+      );
+    }
+    final tiles = [
+      for (final kind in kinds)
+        if (machine.gapOf(kind) case final gap?)
+          (agent: agents.of(kind), what: gap.what),
+    ];
+    final adding = machine.adding;
+    final serverFailed = adding?.failed != null && adding != _retried;
+    ({AgentKind agent, String words})? failed;
+    AgentKind? installing;
+    for (final tile in tiles) {
+      if (_addRefused case (:final what, :final words) when what == tile.what) {
+        failed = (agent: tile.agent.kind, words: words);
+      } else if (serverFailed && adding!.what == tile.what) {
+        failed = (agent: tile.agent.kind, words: adding.failed!);
+      } else if ((adding?.what == tile.what && adding?.failed == null) ||
+          _adding == tile.what) {
+        installing = tile.agent.kind;
+      }
+    }
+    return FirstMinutes(
+      stops: stops,
+      at: FirstStop.agent,
+      step: AgentPick(tiles, installing: installing, failed: failed),
+      underWay: installing != null,
+    );
+  }
+
+  /// The agent its sign-in stop is on now.
+  AgentKind? _signingInOn;
+
+  /// Whether the startup works at Ruddr's stop still: its server set up,
+  /// started, or its core started, or one of them failed.
+  static bool _ruddrAtWork(Startup startup) => switch (startup) {
+    StartupOnItsWay(step: StartStep.setup || StartStep.server) => true,
+    StartupOnItsWay(step: StartStep.core) => true,
+    StartupSetupFailed(update: false) => true,
+    StartupCoreRefused() => true,
+    _ => false,
+  };
+
+  /// What of Ruddr's stop failed, and why: the server's set-up, in
+  /// install.sh's words, hc's install, in its installer's, or its core's
+  /// start, in the server's; none while nothing did.
+  RuddrFailed? _ruddrFailed(Machine? machine, Startup startup) {
+    if (startup case StartupSetupFailed(:final why, update: false)) {
+      return RuddrFailed(RuddrFailure.server, why);
+    }
+    if (_addRefused case (
+      :final what,
+      :final words,
+    ) when what == MachineGap.hc) {
+      return RuddrFailed(RuddrFailure.hc, words);
+    }
+    if (machine?.adding case MachineAdding(
+      what: MachineGap.hc,
+      :final failed?,
+    ) when machine?.adding != _retried) {
+      return RuddrFailed(RuddrFailure.hc, failed);
+    }
+    if (startup case StartupCoreRefused(:final why)) {
+      return RuddrFailed(RuddrFailure.core, why);
+    }
+    // hc here, its core not answering once the startup stopped waiting on
+    // it.
+    if (machine != null &&
+        machine.hcGap == null &&
+        machine.coreAnswers == false &&
+        startup is StartupIdle) {
+      return const RuddrFailed(RuddrFailure.core);
+    }
+    return null;
+  }
+
+  /// Picks [kind] from the tiles, which adds it with its maker's
+  /// installer.
+  void pick(AgentKind kind) {
+    final gap = ref.read(machineProvider).value?.gapOf(kind);
+    if (gap == null) return;
+    _picked = kind;
+    unawaited(_add(gap.what));
+  }
+
+  /// Tries again what failed: Ruddr's server's set-up, hc's install or its
+  /// core's start, or the agent's install.
+  void tryAgain() {
+    switch (state?.step) {
+      case RuddrFailed(what: RuddrFailure.server):
+        ref.read(startupProvider.notifier).setUp();
+      case RuddrFailed(what: RuddrFailure.hc):
+        unawaited(_add(MachineGap.hc));
+      case RuddrFailed(what: RuddrFailure.core):
+        ref.read(startupProvider.notifier).startCore();
+      case AgentPick(:final failed?, :final tiles):
+        final tile = tiles.where((each) => each.agent.kind == failed.agent);
+        if (tile.firstOrNull case final tile?) unawaited(_add(tile.what));
+      case _:
+    }
+  }
+
+  /// Asks the server to add [what]; one it refuses says so, in its words.
+  Future<void> _add(String what) async {
+    _retried = ref.read(machineProvider).value?.adding;
+    _adding = what;
+    _addRefused = null;
+    ref.invalidateSelf();
+    try {
+      await ref.read(backendProvider).addToMachine(what);
+    } on Object catch (error) {
+      if (!ref.mounted || _adding != what) return;
+      _adding = null;
+      _addRefused = (what: what, words: whyOf(error) ?? '$error');
+      ref.invalidateSelf();
+    }
+  }
+
+  /// Signs the agent its stop is on in, with the kind of account you chose,
+  /// [way], for one that takes more than one: the server starts its own
+  /// sign-in, and your browser opens at its maker's page, unless the agent
+  /// opened it itself, or Cancel was pressed before the server answered. A
+  /// press while one is asked asks nothing more.
+  Future<void> signIn({String? way}) async {
+    if (_asking != null) return;
+    final kind = _signingInOn;
+    if (kind == null) return;
+    final asking = _asking = Object();
+    _sawWaiting = false;
+    _cancelled = false;
+    _refused = null;
+    ref.invalidateSelf();
+    final open = ref.read(launchLinkProvider);
+    try {
+      final link = await ref.read(backendProvider).signInAgent(kind, way: way);
+      if (!ref.mounted || !identical(_asking, asking) || link == null) return;
+      await open(Uri.parse(link), mode: LaunchMode.externalApplication);
+    } on Object catch (error) {
+      if (!ref.mounted || !identical(_asking, asking)) return;
+      _asking = null;
+      _refused = whyOf(error) ?? '$error';
+      ref.invalidateSelf();
+    }
+  }
+
+  /// Stops the sign-in under way, as Cancel does: Sign in comes back, and
+  /// the one asked opens nothing as the server answers it.
+  Future<void> cancelSignIn() async {
+    _asking = null;
+    _cancelled = true;
+    ref.invalidateSelf();
+    try {
+      await ref.read(backendProvider).cancelAgentSignIn();
+    } on Object {
+      // The server out of reach, which the bar's foot says.
+    }
+  }
+
+  /// Goes on from the view, once done: to your running agents, which Bring
+  /// in's look at what runs now opens by itself, else to a new chat on the
+  /// agent you picked, or on the first signed in; nothing when you opened
+  /// something meanwhile.
+  Future<void> _goOn() async {
+    final opened = await ref.read(bringInProvider.notifier).look();
+    if (!ref.mounted || opened || _elseOpen()) return;
+    final machine = ref.read(machineProvider).value;
+    final agents = ref.read(agentsProvider).value;
+    final signedOut = machine?.signedOut ?? const <AgentKind>[];
+    final signedIn = [
+      for (final kind in agents?.kinds ?? const <AgentKind>[])
+        if (machine?.gapOf(kind) == null && !signedOut.contains(kind)) kind,
+    ];
+    final chats = ref.read(newChatProvider.notifier)..open();
+    final kind = signedIn.contains(_picked) ? _picked : signedIn.firstOrNull;
+    if (kind != null) chats.runOn(kind);
+  }
+
+  /// Whether a new chat, a chat, a project's view, Bring in or Roles and
+  /// teams is open, which you opened meanwhile.
+  bool _elseOpen() =>
+      ref.read(newChatProvider) != null ||
+      ref.read(openChatIdProvider) != null ||
+      ref.read(openPageProvider) != null ||
+      ref.read(bringInProvider) != null ||
+      ref.read(rolesViewProvider) != null;
+}
+
+/// The first minutes in the chat's place (design page 104, *The first
+/// minutes*): Ruddr's face, one sentence, at most one thing to do, and the
+/// line under them, which stands in one place throughout as each stop's
+/// words cross-fade over it (motion.md: another view fades in).
+class FirstMinutesView extends HookConsumerWidget {
+  const FirstMinutesView({super.key, required this.minutes});
+
+  final FirstMinutes minutes;
+
+  /// How far down the window's room its words start where there's room
+  /// for them, giving way first where there isn't, how far over the
+  /// window's foot its line stands (page 104's `.fs-c` and `.fs-p`), and
+  /// how far in from the room's sides both stand.
+  static const top = 176.0;
+  static const lineFoot = 92.0;
+  static const sides = 40.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final step = _keyOf(minutes.step);
+    final last = useRef(step);
+    final rise = useRef(0.0);
+    if (step != last.value) {
+      rise.value = _orderOf(step) < _orderOf(last.value) ? -viewRise : viewRise;
+      last.value = step;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          // The next step's words rise from below, an earlier one's come
+          // down from above, as the last one's fade.
+          child: ViewSwap(
+            rise: rise.value,
+            child: KeyedSubtree(
+              key: ValueKey(step),
+              child: _StepView(step: minutes.step),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(sides, 24, sides, lineFoot),
+          child: Center(child: FirstLine(minutes: minutes)),
+        ),
+      ],
+    );
+  }
+
+  /// What tells one step's view from another's, which cross-fade: its kind,
+  /// and the agent a sign-in names.
+  static Object _keyOf(FirstStep step) => switch (step) {
+    RuddrSettingUp() || RuddrFailed() => FirstStop.ruddr,
+    AgentPick() => FirstStop.agent,
+    AgentSignIn(:final agent) => (FirstStop.agent, agent.kind),
+  };
+
+  /// Where a step's view, by [_keyOf], comes in a first start's order.
+  static int _orderOf(Object step) => switch (step) {
+    FirstStop.ruddr => 0,
+    FirstStop.agent => 1,
+    _ => 2,
+  };
+}
+
+/// A stop's face, its words and what it offers to press.
+class _StepView extends ConsumerWidget {
+  const _StepView({required this.step});
+
+  final FirstStep step;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final first = ref.read(firstMinutesProvider.notifier);
+    final windows = defaultTargetPlatform == TargetPlatform.windows;
+    final (heading, sentence) = switch (step) {
+      RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),
+      final RuddrFailed failed => ('Setting up Ruddr', failed.sentence),
+      AgentPick(failed: (:final agent, :final words)?, :final tiles) => (
+        _pickHeading,
+        "${tiles.firstWhere((tile) => tile.agent.kind == agent).agent.program} "
+            "couldn't be installed: $words",
+      ),
+      AgentPick() => (
+        _pickHeading,
+        windows
+            ? 'Ruddr installs it in WSL, and you sign in with your own plan.'
+            : 'Ruddr installs it, and you sign in with your own plan.',
+      ),
+      AgentSignIn(:final agent, :final refused) => (
+        'Sign in to ${agent.program}',
+        refused ??
+            "With your own plan, on its maker's page in your browser. Ruddr "
+                'never sees your password.',
+      ),
+    };
+    // Page 104's room over its words, which a short window's room takes
+    // first, then a scroll, so that nothing it offers stands out of reach.
+    return LayoutBuilder(
+      builder: (context, room) => SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: FirstMinutesView.sides),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: room.maxHeight),
+          child: IntrinsicHeight(
+            child: _words(context, first, heading, sentence),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The step's face, its words and what it offers, under the room over
+  /// them, which gives way first.
+  Widget _words(
+    BuildContext context,
+    FirstMinutesState first,
+    String heading,
+    String sentence,
+  ) => Column(
+    children: [
+      Flexible(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: FirstMinutesView.top),
+          child: const SizedBox(height: double.infinity),
+        ),
+      ),
+      const Padding(
+        padding: EdgeInsets.only(bottom: 20),
+        child: WaitFace(size: 56, working: false),
+      ),
+      _Heading(heading),
+      const SizedBox(height: 8),
+      _Sentence(sentence),
+      if (step case AgentPick(:final tiles, :final installing))
+        Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: _Tiles(
+            tiles: tiles,
+            installing: installing,
+            onPick: first.pick,
+          ),
+        ),
+      switch (step) {
+        RuddrFailed() || AgentPick(failed: _?) => _Buttons([
+          Button(
+            label: 'Try again',
+            look: ButtonLook.primary,
+            onPressed: first.tryAgain,
+          ),
+        ]),
+        AgentSignIn(waiting: true) => _Buttons([
+          _Waits(underWay('Sign in, in your browser')),
+          Button(
+            label: 'Cancel',
+            look: ButtonLook.ghost,
+            onPressed: () => unawaited(first.cancelSignIn()),
+          ),
+        ]),
+        // An agent that takes more than one kind of account asks which,
+        // Ruddr never picking one for you.
+        AgentSignIn(:final ways) when ways.isNotEmpty => _WayTiles(
+          ways: ways,
+          onPick: (way) => unawaited(first.signIn(way: way.id)),
+        ),
+        AgentSignIn() => _Buttons([
+          Button(
+            label: 'Sign in',
+            look: ButtonLook.primary,
+            onPressed: () => unawaited(first.signIn()),
+          ),
+        ]),
+        _ => const SizedBox.shrink(),
+      },
+    ],
+  );
+
+  static const _pickHeading = 'Which agent do you use?';
+
+  /// What Ruddr's stop says it sets up: its server, inside WSL on
+  /// Windows.
+  static String get _ruddrSentence => switch (defaultTargetPlatform) {
+    TargetPlatform.windows =>
+      'Its server, inside WSL. Then it looks for your agents.',
+    TargetPlatform.macOS =>
+      'Its server, on this Mac. Then it looks for your agents.',
+    _ => 'Its server, on this PC. Then it looks for your agents.',
+  };
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    words,
+    textAlign: TextAlign.center,
+    style: TextStyle(
+      fontSize: 22,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -.22,
+      color: Palette.of(context).ink,
+    ),
+  );
+}
+
+class _Sentence extends StatelessWidget {
+  const _Sentence(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 400),
+    child: Text(
+      words,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: FontSizes.m,
+        height: 1.5,
+        color: Palette.of(context).ink3,
+      ),
+    ),
+  );
+}
+
+/// What a stop offers to press, in a row under its words.
+class _Buttons extends StatelessWidget {
+  const _Buttons(this.children);
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 22),
+    child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: children),
+  );
+}
+
+/// Words that stand in a button's place while something waits on you
+/// elsewhere, beside Ruddr's moving face (page 104's `.go`).
+class _Waits extends StatelessWidget {
+  const _Waits(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 28,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        const WaitFace(size: 16, working: true),
+        Text(
+          words,
+          style: TextStyle(
+            fontSize: FontSizes.m,
+            color: Palette.of(context).ink2,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The agents' tiles (page 104's `.fs-4`): each its mark over its name,
+/// which a click adds; the one [installing] says so beside Ruddr's moving
+/// face, the others dimmed and taking no click meanwhile.
+class _Tiles extends StatelessWidget {
+  const _Tiles({
+    required this.tiles,
+    required this.installing,
+    required this.onPick,
+  });
+
+  final List<AgentTile> tiles;
+  final AgentKind? installing;
+  final void Function(AgentKind kind) onPick;
+
+  /// In rows, as many to a row as its room holds, centred.
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    spacing: 10,
+    runSpacing: 10,
+    children: [
+      for (final (:agent, what: _) in tiles)
+        AgentTileView(
+          agent: agent,
+          installing: installing == agent.kind,
+          dimmed: installing != null && installing != agent.kind,
+          onPressed: installing == null ? () => onPick(agent.kind) : null,
+        ),
+    ],
+  );
+}
+
+/// One agent's tile: its mark over its name, or, while it goes in, Ruddr's
+/// moving face over "Installing…".
+class AgentTileView extends StatelessWidget {
+  const AgentTileView({
+    super.key,
+    required this.agent,
+    required this.installing,
+    required this.dimmed,
+    required this.onPressed,
+  });
+
+  final AgentDescriptor agent;
+  final bool installing;
+  final bool dimmed;
+  final VoidCallback? onPressed;
+
+  /// How wide each tile stands.
+  static const width = 118.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    return AnimatedOpacity(
+      opacity: dimmed ? .45 : 1,
+      duration: motion.short,
+      curve: Motion.curve,
+      child: _Tile(
+        width: width,
+        padding: const EdgeInsets.fromLTRB(8, 18, 8, 14),
+        label: agent.program,
+        onPressed: onPressed,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 10,
+          children: [
+            SizedBox.square(
+              dimension: 24,
+              child: installing
+                  ? const Center(child: WaitFace(size: 20, working: true))
+                  : Glyph(agentMarkOf(agent), size: 24, color: palette.ink),
+            ),
+            Text(
+              installing ? underWay('Installing') : agent.program,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _Tile.words(
+                context,
+              ).copyWith(color: installing ? palette.ink2 : palette.ink),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The kinds of account an agent signs in with, a tile each where Sign in
+/// stands (page 104's `.fs-2`), as Grok Build's Cursor account and Grok
+/// account: a click signs in with that one.
+class _WayTiles extends StatelessWidget {
+  const _WayTiles({required this.ways, required this.onPick});
+
+  final List<AgentSignInWay> ways;
+  final void Function(AgentSignInWay way) onPick;
+
+  /// How wide each tile stands, and how tall at least.
+  static const width = 160.0;
+  static const height = 44.0;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final way in ways)
+          _Tile(
+            width: width,
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            label: way.name,
+            onPressed: () => onPick(way),
+            child: Center(
+              child: Text(
+                way.name,
+                textAlign: TextAlign.center,
+                style: _Tile.words(context),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// A tile to click, on the raised ground, which a hover lifts while it
+/// takes a click: an agent's, or a kind of account's.
+class _Tile extends StatefulWidget {
+  const _Tile({
+    required this.width,
+    this.height,
+    required this.padding,
+    required this.label,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final double width;
+  final double? height;
+  final EdgeInsets padding;
+  final String label;
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  /// What a tile's words stand in.
+  static TextStyle words(BuildContext context) => TextStyle(
+    fontSize: FontSizes.m,
+    height: 1.2,
+    fontWeight: FontWeight.w500,
+    color: Palette.of(context).ink,
+  );
+
+  @override
+  State<_Tile> createState() => _TileState();
+}
+
+class _TileState extends State<_Tile> {
+  var _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final onPressed = widget.onPressed;
+    return MouseRegion(
+      cursor: onPressed == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Semantics(
+        button: true,
+        enabled: onPressed != null,
+        label: widget.label,
+        child: GestureDetector(
+          onTap: onPressed,
+          child: AnimatedContainer(
+            duration: motion.short,
+            curve: Motion.curve,
+            width: widget.width,
+            constraints: BoxConstraints(minHeight: widget.height ?? 0),
+            padding: widget.padding,
+            decoration: BoxDecoration(
+              color: _hovered && onPressed != null
+                  ? palette.hoverRaised
+                  : palette.surface,
+              borderRadius: BorderRadius.circular(Radii.card),
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The line of what's done and what's next (page 104's `.fs-p`): a dot
+/// and a name for each stop, on a track that fills to the stop it's at,
+/// and on toward the next while its work there is under way. A done stop
+/// has its check in soft ink, the one it's at stands in ink, the next ones
+/// are soft. Each fills and turns as it changes, at the app's pace.
+class FirstLine extends StatelessWidget {
+  const FirstLine({super.key, required this.minutes});
+
+  final FirstMinutes minutes;
+
+  /// How wide the line stands.
+  static const width = 468.0;
+
+  /// How big a stop's dot is.
+  static const dot = 16.0;
+
+  /// How far under its dot a stop's words stand, and how far apart two
+  /// stops' words stand at least, beside each other.
+  static const _under = 9.0;
+  static const _apart = 8.0;
+
+  /// How wide [words] stand on one line, as the stop it's at draws them.
+  static double _wordsWide(BuildContext context, String words) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: words,
+        style: _StopWords.styleOf(context, current: true),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final wide = painter.width;
+    painter.dispose();
+    return wide;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    final stops = minutes.stops;
+    final at = stops.indexOf(minutes.at);
+    final span = stops.length - 1;
+    return LayoutBuilder(
+      builder: (context, room) {
+        // As wide as drawn, or as the room there is, when less.
+        final across = room.constrainWidth(width);
+        // Each stop's words under its dot where they all fit beside each
+        // other; else the stop it's at keeps its words, under its dot as
+        // near as the line holds them, ending in … where even they don't
+        // fit, as a phone's head's name does, and the others their dots
+        // alone.
+        final slot = across / stops.length;
+        final beside = stops.every(
+          (stop) => _wordsWide(context, stop.words) <= slot - _apart,
+        );
+        return SizedBox(
+          width: across,
+          child: Stack(
+            children: [
+              // The track runs from the first stop's middle to the last's.
+              Positioned(
+                left: across / stops.length / 2,
+                right: across / stops.length / 2,
+                top: dot / 2 - 1,
+                height: 2,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(Radii.round),
+                  child: ColoredBox(
+                    color: palette.line,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(
+                          end: span == 0 ? 0 : minutes.filled / span,
+                        ),
+                        duration: motion.long,
+                        curve: Motion.curve,
+                        builder: (context, filled, _) => FractionallySizedBox(
+                          key: const ValueKey(#filled),
+                          widthFactor: filled.clamp(0, 1),
+                          heightFactor: 1,
+                          child: ColoredBox(color: palette.ink3),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Each stop's dot on the track, whatever lines its words
+                  // take.
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (index, stop) in stops.indexed)
+                        Expanded(
+                          child: _StopView(
+                            stop: stop,
+                            done: index < at,
+                            current: index == at,
+                            named: beside,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (!beside && at >= 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: _under),
+                      child: Align(
+                        alignment: Alignment(
+                          -1 + 2 * (at + .5) / stops.length,
+                          0,
+                        ),
+                        child: _StopWords(stops[at], current: true),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A stop on the line: its dot, checked once done, and its name.
+class _StopView extends StatelessWidget {
+  const _StopView({
+    required this.stop,
+    required this.done,
+    required this.current,
+    required this.named,
+  });
+
+  final FirstStop stop;
+  final bool done;
+  final bool current;
+
+  /// Whether its words stand under its dot, beside the others'.
+  final bool named;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final motion = Motion.of(context);
+    return Column(
+      spacing: FirstLine._under,
+      children: [
+        AnimatedContainer(
+          duration: motion.short,
+          curve: Motion.curve,
+          width: FirstLine.dot,
+          height: FirstLine.dot,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done ? palette.ink3 : palette.page,
+            border: Border.all(
+              color: current
+                  ? palette.ink
+                  : done
+                  ? palette.ink3
+                  : palette.line2,
+              width: current ? 5 : 1.5,
+            ),
+            // The page's ground around it, over the track.
+            boxShadow: [BoxShadow(color: palette.page, spreadRadius: 5)],
+          ),
+          child: done
+              ? Center(
+                  child: Glyph(Glyphs.check, size: 10, color: palette.page),
+                )
+              : null,
+        ),
+        if (named) _StopWords(stop, current: current),
+      ],
+    );
+  }
+}
+
+/// A stop's words under its dot, in ink at the stop it's at, soft at the
+/// others, on one line, ending in … where it holds them not.
+class _StopWords extends StatelessWidget {
+  const _StopWords(this.stop, {required this.current});
+
+  final FirstStop stop;
+  final bool current;
+
+  /// What a stop's words stand in, over the app's own, whose font they
+  /// keep.
+  static TextStyle styleOf(BuildContext context, {required bool current}) {
+    final palette = Palette.of(context);
+    return DefaultTextStyle.of(context).style.merge(
+      TextStyle(
+        fontSize: FontSizes.s,
+        height: 16 / FontSizes.s,
+        fontWeight: current ? FontWeight.w600 : FontWeight.w400,
+        color: current ? palette.ink : palette.ink3,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedDefaultTextStyle(
+    duration: Motion.of(context).short,
+    curve: Motion.curve,
+    style: styleOf(context, current: current),
+    child: Text(
+      stop.words,
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+}

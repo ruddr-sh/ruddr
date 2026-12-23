@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app.dart';
@@ -122,15 +123,16 @@ Future<void> lowerKeyboard(
 
 /// Starts [frame] as the app's frame, under the app's root as the app has
 /// it, on [backend], telling the time by [clock], or by the page's when none
-/// is given, and drawing new avatars from [seeds] when given. The phone's
-/// own frame is the phone team's: these tests hold the shared widgets in one
-/// that stands for it.
+/// is given, and drawing new avatars from [seeds] when given, with what
+/// else the test [overrides]. The phone's own frame is the phone team's:
+/// these tests hold the shared widgets in one that stands for it.
 Future<void> pumpFrame(
   WidgetTester tester,
   Widget frame, {
   Backend? backend,
   Clock? clock,
   String Function()? seeds,
+  List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -139,6 +141,7 @@ Future<void> pumpFrame(
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),
         onPhoneProvider.overrideWithValue(startsOnPhone(tester)),
+        ...overrides,
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
