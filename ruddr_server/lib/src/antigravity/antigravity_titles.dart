@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../file_watch.dart';
+import '../said_duration.dart';
 import '../transcripts/session_titles.dart';
 
 /// Antigravity's titles for its conversations, its sessions' titles
@@ -20,7 +22,8 @@ final class AntigravityTitles implements TitleIndex {
   /// isn't there yet or its watch stopped, it's looked for every [lookAgain]
   /// on a timer from [timer], the clock's unless given; once it's watched
   /// again it's read whole once, for what came meanwhile, and from then on
-  /// a file is read only on its event.
+  /// a file is read only on its event. While its watch fails, as one that
+  /// can't start does ([watched]), each of those looks reads it whole.
   AntigravityTitles(
     String home, {
     this.lookAgain = const Duration(seconds: 5),
@@ -47,6 +50,9 @@ final class AntigravityTitles implements TitleIndex {
   final _titled = StreamController<String>.broadcast();
   StreamSubscription<FileSystemEvent>? _watch;
   Timer? _timer;
+
+  /// Whether its watch failed and none told an event since: said once.
+  var _failing = false;
   var _closed = false;
 
   /// What a conversation's file ends in.
@@ -73,40 +79,55 @@ final class AntigravityTitles implements TitleIndex {
   }
 
   /// Watches the folder for the files agy writes, renames or deletes;
-  /// whether it watches it now. A watch that stops has [_follow] look for
-  /// the folder again.
+  /// false when it isn't there. A watch that fails, as it starts or later,
+  /// has it looked for again after [lookAgain] ([_failed]), and one that
+  /// ends, at once ([_unwatched]).
   bool _watchFolder() {
-    if (!Directory(folder).existsSync()) return false;
-    try {
-      _watch = Directory(folder).watch().listen(
-        (event) {
-          for (final path in [
-            event.path,
-            if (event case FileSystemMoveEvent(:final destination?))
-              destination,
-          ]) {
-            unawaited(_readFile(path, tell: true));
-          }
-        },
-        onError: (Object error) {
-          _log('stopped watching $folder: $error');
-          _unwatched();
-        },
-        onDone: _unwatched,
+    final directory = Directory(folder);
+    if (!directory.existsSync()) return false;
+    _watch = watched(directory.watch).listen(
+      (event) {
+        _failing = false;
+        for (final path in [
+          event.path,
+          if (event case FileSystemMoveEvent(:final destination?)) destination,
+        ]) {
+          unawaited(_readFile(path, tell: true));
+        }
+      },
+      onError: _failed,
+      onDone: _unwatched,
+    );
+    return true;
+  }
+
+  /// Its watch failed with [error], as one does that can't start: said
+  /// once, till a watch tells an event again. The folder is watched and
+  /// read whole again after [lookAgain], never at once, as the next watch
+  /// may fail the same.
+  void _failed(Object error) {
+    if (!_failing) {
+      _log(
+        'could not watch $folder, reading it every '
+        '${saidDuration(lookAgain)}: $error',
       );
-      return true;
-    } on FileSystemException catch (error) {
-      _log('could not watch $folder: $error');
-      return false;
     }
+    _failing = true;
+    _drop();
+    _timer = _timerOf(lookAgain, () => _follow(scanned: false));
   }
 
   /// Its watch ended, as its folder went: it looks for it again.
   void _unwatched() {
+    _drop();
+    _follow(scanned: false);
+  }
+
+  /// Lets its watch go.
+  void _drop() {
     final watch = _watch;
     _watch = null;
     unawaited(watch?.cancel());
-    _follow(scanned: false);
   }
 
   /// Reads every conversation's file, dropping the titles of those gone.

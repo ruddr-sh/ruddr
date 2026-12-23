@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/file_watchers.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
 
@@ -24,7 +25,8 @@ const badge =
 /// The server follows a project's main by itself (S46; decisions.md, S46's
 /// review): a settled decision is built as one of its linked commits gets
 /// there, and its row goes out on `decisions.watch` with no read of it. It
-/// watches the project's `refs/heads`, else, for refs it can't watch, reads
+/// watches the project's `refs/heads`, else, for refs it can't watch, as in
+/// a reftable, or with no file watcher left on the machine (S601), reads
 /// main every so often, while one of the project's settled decisions has
 /// commits linked, none on main yet.
 void main() {
@@ -237,6 +239,49 @@ void main() {
             () async {
               await landIn(repository, 'dock');
               await until(() => events.length > 1);
+
+              expect(changesIn(events), [
+                [DecisionEventKind.changed, 'p1', DecisionState.built],
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given no file watcher left on the machine, and shell/p1 "Where does the live app\'s window go?" in the git repository "app", settled on A and linked to a commit "Dock the window" on the branch "dock", not on main, on a server that reads a main it can\'t watch every 50 ms, and the app watching the decisions,',
+        () {
+          late String repository;
+          late List<DecisionEvent> events;
+
+          setUpAll(() async {
+            FileWatchers.allTaken();
+            final world = await DecisionWorld.start(
+              sessionBuilder,
+              mainEvery: const Duration(milliseconds: 50),
+            );
+            repository = await gitRepository(name: 'app');
+            final coordinator = await world.coordinatorInRepository(
+              repository,
+            );
+            await settledIn(world, coordinator, 'shell', window);
+            final docked = await commitIn(
+              repository,
+              'Dock the window',
+              branch: 'dock',
+            );
+            await world.decisions.link(coordinator.token, 'shell/p1', [
+              docked,
+            ]);
+            events = await watching(world);
+          });
+
+          test(
+            'when "dock" lands on main, '
+            'then the app is told its row, built, with no read of it.',
+            () async {
+              await landIn(repository, 'dock');
+              await until(() => events.length > 1, what: 'the row built');
 
               expect(changesIn(events), [
                 [DecisionEventKind.changed, 'p1', DecisionState.built],

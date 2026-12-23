@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../file_watch.dart';
+import '../said_duration.dart';
 import '../serial.dart';
 import 'pager.dart';
 
@@ -52,7 +54,7 @@ final class FileTail {
   final Duration existsPoll;
 
   /// How often to look at its length besides the modify events, in case a
-  /// file system drops them.
+  /// file system drops them, or its watch fails or can't start.
   final Duration safetyPoll;
 
   /// A line longer than this is handed on as a [TailLine] without text.
@@ -142,9 +144,13 @@ final class FileTail {
       }
     }
     if (_closed) return;
-    _watch = file
-        .watch(events: FileSystemEvent.modify)
-        .listen((_) => _drain(), onError: (Object error) => _log('$error'));
+    _watch = watched(() => file.watch(events: FileSystemEvent.modify)).listen(
+      (_) => _drain(),
+      onError: (Object error) => _log(
+        'could not watch $path, reading it every '
+        '${saidDuration(safetyPoll)}: $error',
+      ),
+    );
     _timer = Timer.periodic(safetyPoll, (_) => _drain());
     await _drain();
   }

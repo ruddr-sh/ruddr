@@ -62,7 +62,8 @@ final class FilesWorld {
   /// [wslDistro], or outside WSL without one; Files runs [git], with
   /// [gitEnvironment] beside the scratch configuration, as a test's held
   /// git; its server's home [home], which a leading `~` names; its chats
-  /// made at [now]'s time when given.
+  /// made at [now]'s time when given; what it can't watch read every
+  /// [unwatchedEvery].
   static Future<FilesWorld> start(
     TestSessionBuilder sessionBuilder, {
     Languages languages = Languages.none,
@@ -72,6 +73,7 @@ final class FilesWorld {
     Map<String, String> gitEnvironment = const {},
     String? home,
     DateTime Function()? now,
+    Duration unwatchedEvery = const Duration(seconds: 10),
   }) async {
     final projects = ProjectService(
       withSession: <T>(action) => action(sessionBuilder.build()),
@@ -135,6 +137,7 @@ final class FilesWorld {
         environment: {...scratchGit, ...gitEnvironment},
       ),
       timer: timers.create,
+      unwatchedEvery: unwatchedEvery,
       log: (line) => world.logLines.add(line),
     );
     addTearDown(files.close);

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../file_watch.dart';
+
 /// What a follow watches a folder with: [Directory.watch]'s events, unless
 /// a test gives its own (S130), as one that holds a watch's end.
 typedef FolderWatch = Stream<FileSystemEvent> Function(Directory folder);
@@ -21,7 +23,8 @@ final class RefFollow {
 
   /// Follows [ref], as `refs/heads/main`, of the repository whose common
   /// git folder is [gitDir], calling [moved] as it may have moved; a watch
-  /// that fails says so to [failed], and reads every [every] from then on.
+  /// that fails, one that can't start too ([watched]), says so to [failed],
+  /// and reads every [every] from then on.
   /// Its folder is watched by [watch], [Directory.watch] unless given.
   static Future<RefFollow> start({
     required String gitDir,
@@ -59,7 +62,7 @@ final class RefFollow {
     }
 
     if (await folder.exists()) {
-      follow._watch = (watch ?? _watchOf)(folder)
+      follow._watch = watched(() => (watch ?? _watchOf)(folder))
           .where((event) => _names(event, name))
           .listen(
             (_) => moved(),
