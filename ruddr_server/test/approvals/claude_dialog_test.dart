@@ -120,9 +120,7 @@ void main() {
           world = await ApprovalWorld.start(sessionBuilder);
           agent = await world.launch();
           world.block(agent.id, turn: 3, what: 'touch notes.txt');
-          await until(
-            () => world.pendingIds(agent.id).contains('dialog:${agent.id}:3'),
-          );
+          await world.dialogShows(agent.id);
         });
 
         test(
@@ -183,9 +181,7 @@ void main() {
                     '   3. Yes, and switch to auto mode',
                     ' ❯ 3. Yes, and switch to auto mode',
                   );
-          await until(
-            () => world.pendingIds(agent.id).contains('dialog:${agent.id}:3'),
-          );
+          await world.dialogShows(agent.id);
         });
 
         test(

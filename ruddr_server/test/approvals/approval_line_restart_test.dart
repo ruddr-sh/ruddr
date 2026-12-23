@@ -150,7 +150,7 @@ void main() {
             agent = await world.launch();
             world.block(agent.id, turn: 5);
             id = 'dialog:${agent.id}:5';
-            await until(() => world.pendingIds(agent.id).contains(id));
+            await world.dialogShows(agent.id);
             await world.approvals.answer(id, allow: true);
             await world.stop();
           });

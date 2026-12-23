@@ -200,7 +200,7 @@ void main() {
           agent = await world.launch();
           world.block(agent.id, turn: 5);
           id = 'dialog:${agent.id}:5';
-          await until(() => world.pendingIds(agent.id).contains(id));
+          await world.dialogShows(agent.id);
         });
 
         test(
@@ -259,10 +259,7 @@ void main() {
           agent = await world.launch();
           world.block(agent.id, turn: 5);
           id = 'dialog:${agent.id}:5';
-          await until(
-            () => world.pendingIds(agent.id).contains(id),
-            what: 'its card',
-          );
+          await world.dialogShows(agent.id);
           events = await watching(world, agent.chatId);
         });
 
@@ -552,7 +549,7 @@ void main() {
           agent = await world.launch();
           world.block(agent.id, turn: 5, what: 'x' * 200);
           id = 'dialog:${agent.id}:5';
-          await until(() => world.pendingIds(agent.id).contains(id));
+          await world.dialogShows(agent.id);
         });
 
         test(

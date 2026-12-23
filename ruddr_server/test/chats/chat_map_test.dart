@@ -1145,12 +1145,7 @@ void main() {
           late List<ChatEvent> events;
 
           setUpAll(() async {
-            // An ask that waits however long the test takes: its agent
-            // never moves past it.
-            world = await ApprovalWorld.start(
-              sessionBuilder,
-              movedPastAfter: hangAfter,
-            );
+            world = await ApprovalWorld.start(sessionBuilder);
             agent = await world.launch();
             final transcript = await world.transcriptOf(agent);
             await world.write(transcript, [
@@ -1165,15 +1160,8 @@ void main() {
               () => events.any((event) => event.kind == ChatEventKind.resync),
             );
             await world.streams.map(agent.chatId);
-            // hc reports the block about 30 ms before the hook's ask
-            // (SPEC §10), and Claude's own dialog waits for an ask its
-            // dialogAfter, which is this world's 100 ms: blocked first,
-            // the ask on a loaded machine came later, the dialog showed,
-            // and its line, No answer, came beside the Allow?'s (S457).
-            // So this fixture asks first, and the dialog, which shows
-            // only while no ask is pending, never does.
-            id = await world.ask(agent.id, what: 'ls -la');
             world.block(agent.id, turn: 1);
+            id = await world.ask(agent.id, what: 'ls -la');
             await until(
               () => events.any((event) => event.kind == ChatEventKind.approval),
             );

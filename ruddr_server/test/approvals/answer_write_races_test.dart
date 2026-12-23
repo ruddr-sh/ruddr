@@ -108,9 +108,7 @@ void main() {
         world = await ApprovalWorld.start(sessionBuilder);
         agent = await world.launch();
         world.block(agent.id, turn: 5);
-        await until(
-          () => world.pendingIds(agent.id).contains('dialog:${agent.id}:5'),
-        );
+        await world.dialogShows(agent.id);
         written = Completer<void>();
         answered = Completer<void>();
         final normal = world.core.onCall;

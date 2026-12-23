@@ -155,6 +155,7 @@ void main() {
                 world.agents.gateway.terminals[agent.id]!.statusMs!;
             world.block(agent.id, turn: 2);
             await until(() => world.stateOf(agent.id) == 'blocked');
+            world.dialogWaitEnds();
             now = DateTime.fromMillisecondsSinceEpoch(workedAt).add(
               const Duration(seconds: 2),
             );
@@ -185,7 +186,7 @@ void main() {
           agent = await first.launch();
           first.block(agent.id, turn: 5);
           id = 'dialog:${agent.id}:5';
-          await until(() => first.pendingIds(agent.id).contains(id));
+          await first.dialogShows(agent.id);
           allowed = await first.approvals.answer(id, allow: true);
         });
 
@@ -227,7 +228,7 @@ void main() {
           agent = await world.launch();
           world.block(agent.id, turn: 5);
           id = 'dialog:${agent.id}:5';
-          await until(() => world.pendingIds(agent.id).contains(id));
+          await world.dialogShows(agent.id);
           final normal = world.core.onCall;
           var loseReply = true;
           world.core.onCall = (method, params) {
@@ -276,7 +277,7 @@ void main() {
           agent = await world.launch();
           world.block(agent.id, turn: 5);
           id = 'dialog:${agent.id}:5';
-          await until(() => world.pendingIds(agent.id).contains(id));
+          await world.dialogShows(agent.id);
           final normal = world.core.onCall;
           world.core.onCall = (method, params) {
             if (method == 'terminal.get') {
@@ -321,7 +322,6 @@ void main() {
             'ruddr.ack.$id': 'allow',
             'ruddr.ask.$id': '',
           });
-          await Future<void>.delayed(ApprovalWorld.dialogAfter * 2);
         });
 
         test(
@@ -329,7 +329,7 @@ void main() {
           'then no replacement dialog card appears for the acknowledged request.',
           () async {
             final second = await first.restart();
-            await Future<void>.delayed(ApprovalWorld.dialogAfter * 2);
+            await second.dialogWaitPasses();
 
             expect(second.pendingIds(agent.id), isEmpty);
           },

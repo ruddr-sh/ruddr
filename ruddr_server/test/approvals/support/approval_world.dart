@@ -39,6 +39,7 @@ final class ApprovalWorld {
     this.ackWait,
     this.movedPastAfter,
     this.now,
+    this._clock,
     this._lineWrites,
   ) : streams = ChatStreams(
         agents: agents,
@@ -47,9 +48,9 @@ final class ApprovalWorld {
       );
 
   /// Starts a server on a new fake core. Claude's own dialog shows
-  /// [dialogAfter] after hc reports it, an answer waits [ackWait] for the
-  /// hook's ack, and an agent out of `blocked` for [movedPastAfter] with no
-  /// ack moved past its ask.
+  /// [dialogAfter] after hc reports it, or once the test says after a
+  /// [block], an answer waits [ackWait] for the hook's ack, and an agent out
+  /// of `blocked` for [movedPastAfter] with no ack moved past its ask.
   static Future<ApprovalWorld> start(
     TestSessionBuilder sessionBuilder, {
     Duration ackWait = const Duration(seconds: 2),
@@ -87,13 +88,14 @@ final class ApprovalWorld {
     );
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());
+    final clock = _AgentsClock(now);
     final agents = AgentService(
       gateway: gateway,
       hooksDirectory: '/srv/ruddr/hooks',
       withSession: withSession,
       dialogAfter: dialogAfter,
       movedPastAfter: movedPastAfter,
-      now: now,
+      now: clock.read,
     );
     final lines = ApprovalLines(
       agents: agents,
@@ -133,6 +135,7 @@ final class ApprovalWorld {
       ackWait,
       movedPastAfter,
       now,
+      clock,
       lineWrites,
     );
     transcripts.start();
@@ -145,7 +148,8 @@ final class ApprovalWorld {
     return world;
   }
 
-  /// How long hc must report Claude's dialog before its card shows.
+  /// How long hc must report an agent's own dialog before its card shows,
+  /// by the clock its server reads.
   static const dialogAfter = Duration(milliseconds: 100);
 
   final TestSessionBuilder sessionBuilder;
@@ -160,6 +164,7 @@ final class ApprovalWorld {
   final Duration ackWait;
   final Duration movedPastAfter;
   final DateTime Function() now;
+  final _AgentsClock _clock;
   final _LineWrites _lineWrites;
   var _stopped = false;
 
@@ -275,7 +280,44 @@ final class ApprovalWorld {
   /// Claude's dialog, its screen, where the test drew none, Claude's own
   /// tool prompt as its kit recorded it (`screens/permission.json`): its
   /// cursor on "1. Yes", over "Yes, and …" and "No", Esc its cancel.
+  ///
+  /// The dialog's own card then waits, however slow the machine, until the
+  /// test says its wait ends ([dialogWaitEnds]), as [ask] does once its
+  /// hook's card is there, and [dialogShows]. So an ask that lands late, as
+  /// after a stall, finds no card of the dialog's before it.
   void block(String agentId, {required int turn, String what = 'ls -la'}) {
+    _clock.stop();
+    _report(agentId, turn: turn, what: what);
+  }
+
+  /// Ends the wait a [block] left its dialog in: its card shows
+  /// [dialogAfter] after the block, or at once where that has passed, while
+  /// no hook asks.
+  void dialogWaitEnds() => _clock.goOn();
+
+  /// Ends the wait a [block] of [agentId] left its dialog in
+  /// ([dialogWaitEnds]), and waits for the dialog's card.
+  Future<void> dialogShows(String agentId) async {
+    dialogWaitEnds();
+    final id = dialogId(agentId, terminals.records[agentId]!['turn']! as int);
+    await until(
+      () => pendingIds(agentId).contains(id),
+      what: 'the card of its own dialog, $id',
+    );
+  }
+
+  /// Waits until a dialog hc reported before this call would have its card:
+  /// another Claude's, reported now, has its own, whose wait began later.
+  Future<void> dialogWaitPasses() async {
+    final later = await launch();
+    _report(later.id, turn: 1, what: 'true');
+    await until(
+      () => pendingIds(later.id).isNotEmpty,
+      what: 'a later dialog\'s card',
+    );
+  }
+
+  void _report(String agentId, {required int turn, required String what}) {
     terminals.screens.putIfAbsent(
       agentId,
       () =>
@@ -292,13 +334,15 @@ final class ApprovalWorld {
   }
 
   /// Asks for Bash on [what] in [agentId] as the PermissionRequest hook
-  /// does, and waits for its card in the fleet. Returns the request's id.
+  /// does, and waits for its card in the fleet; then the wait a [block]
+  /// left its dialog in ends ([dialogWaitEnds]). Returns the request's id.
   Future<String> ask(String agentId, {String what = 'ls -la'}) async {
     final id = 'a${DateTime.now().microsecondsSinceEpoch}000';
     terminals.label(agentId, {
       'ruddr.ask.$id': jsonEncode({'tool': 'Bash', 'what': what}),
     });
     await until(() => pendingIds(agentId).contains(id));
+    dialogWaitEnds();
     return id;
   }
 
@@ -367,6 +411,23 @@ final class ApprovalWorld {
           if (key.startsWith(prefix) && value.isNotEmpty)
             (params['terminal'] as String, key, value),
   ];
+}
+
+/// The clock a world's agents read: the world's, which stands still from a
+/// block until the test says its dialog's wait ends. The server's own timer
+/// looks at the dialog again each time its wait would be over, so its card
+/// comes by that timer once the clock goes on.
+final class _AgentsClock {
+  _AgentsClock(this._now);
+
+  final DateTime Function() _now;
+  DateTime? _stoppedAt;
+
+  DateTime read() => _stoppedAt ?? _now();
+
+  void stop() => _stoppedAt ??= _now();
+
+  void goOn() => _stoppedAt = null;
 }
 
 /// Whether a test holds the writes of the Allow?s' lines, and until when.

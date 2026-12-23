@@ -18,6 +18,28 @@ Future<String> scratchFolder(String name, {String? parent}) async {
   return folder.path;
 }
 
+/// A folder on another disk than [folder]'s, to make a [scratchFolder] in:
+/// memory's, or, where [folder] is there itself, as a guarded run's
+/// temporary files are (S592), the disk's own. Null with one disk alone in
+/// reach.
+String? onAnotherDisk(String folder) {
+  final disk = _diskOf(folder);
+  return const [
+    '/dev/shm',
+    '/var/tmp',
+  ].where((other) => ![null, disk].contains(_diskOf(other))).firstOrNull;
+}
+
+/// The number of the device [path] is on, which no rename crosses; null for
+/// a path that isn't there.
+String? _diskOf(String path) {
+  final said = Process.runSync('stat', [
+    if (Platform.isMacOS) ...['-f', '%d'] else ...['-c', '%d'],
+    path,
+  ]);
+  return said.exitCode == 0 ? '${said.stdout}'.trim() : null;
+}
+
 /// Writes [files] in [folder], each by its path there, holding its text.
 Future<void> writeFiles(String folder, Map<String, String> files) async {
   for (final MapEntry(key: path, value: text) in files.entries) {

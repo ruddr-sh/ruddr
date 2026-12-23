@@ -197,15 +197,17 @@ void main() {
     },
   );
 
+  final anotherDisk = onAnotherDisk(Directory.systemTemp.path);
+
   group(
-    'Given a data folder on this disk, and a backups folder on another, in /dev/shm, as Windows\' is to WSL\'s,',
+    'Given a data folder on one disk, and a backups folder on another, as Windows\' is to WSL\'s,',
     () {
       late String data;
       late String folder;
 
       setUpAll(() async {
         data = await scratchFolder('data');
-        folder = await scratchFolder('backups', parent: '/dev/shm');
+        folder = await scratchFolder('backups', parent: anotherDisk);
         makeDatabase('$data/ruddr.db', const ['a note']);
         await writeFiles(data, {'pages/2/1/page.md': 'a page'});
       });
@@ -261,7 +263,7 @@ void main() {
         });
       });
     },
-    skip: Platform.isLinux ? false : '/dev/shm, another disk, is Linux\'s',
+    skip: anotherDisk == null ? 'one disk alone is in reach' : false,
   );
 
   group(
