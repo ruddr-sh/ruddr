@@ -9,9 +9,11 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
+import '../model/role.dart' show TeamTemplate;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import 'demo_script.dart';
+import 'demo_terminal.dart';
 import 'demo_world.dart';
 
 /// A step of an agent's turn: what it writes, a beat after the step before.
@@ -38,7 +40,8 @@ typedef _Turn = List<_Step> Function();
 /// idle. What you send while it works, or while it waits on your Allow?,
 /// queues, and goes in as its next turn once that turn ends; a chat at work
 /// as the demo opens works on until a message of yours waits behind it. A
-/// new chat is ready a beat after it starts, then answers its task, and its
+/// new chat is ready a beat after it starts, as each of a team you start
+/// is, its terminal with it; then it answers its task, and its
 /// reply titles it from your task's first words, unless you named it. An
 /// Allow? you allow goes on to its call and a reply, one you deny brings a
 /// reply saying it won't; an answered decision's agent settles it on your
@@ -46,7 +49,7 @@ typedef _Turn = List<_Step> Function();
 /// reply as it reaches the agent. Interrupt ends the turn there, and so
 /// does its agent's going, its chat deleted, archived or paused. Once the
 /// demo [end]s, no step comes.
-class DemoBackend extends FakeBackend {
+class DemoBackend extends FakeBackend with DemoTerminals {
   /// The demo on its world as [clock] reads the time now.
   DemoBackend({
     Clock clock = const Clock(),
@@ -60,7 +63,7 @@ class DemoBackend extends FakeBackend {
   DemoBackend._on(DemoWorld world, Clock clock, Machine machine, this._bundle)
     : _clock = clock,
       super(
-        chats: world.chats,
+        chats: DemoTerminals.withTerminals(world.chats),
         threads: world.threads,
         projects: DemoWorld.projects,
         decisions: world.decisions,
@@ -126,6 +129,10 @@ class DemoBackend extends FakeBackend {
 
   /// The chats whose agent answered a message of yours already.
   final _answered = <ChatId>{};
+
+  /// Whether the agent of each chat's session that Start fresh left had
+  /// answered a message of yours, which Undo puts back with it (A399).
+  final _answeredLeft = <ChatId, bool>{};
 
   /// The lines of your notes and answers their agents took, by their ids,
   /// as `decision:1:n3`: one written again is taken once.
@@ -264,6 +271,28 @@ class DemoBackend extends FakeBackend {
     }
   }
 
+  /// [chat]'s session left it, as the fake's Start fresh or its Undo takes
+  /// it (A399): the turn its agent was at ends there, what it ran coming
+  /// back, and none of its steps or the turns behind it come after.
+  /// Whether its agent answered you is the session's too: a fresh one's
+  /// hasn't yet.
+  @override
+  void sessionLeft(ChatId chat, FakeSession session, {required bool kept}) {
+    super.sessionLeft(chat, session, kept: kept);
+    _stop(chat);
+    _endRunning(chat);
+    final answered = _answered.remove(chat);
+    if (kept) _answeredLeft[chat] = answered;
+  }
+
+  /// Puts the session Start fresh left back as the fake does, with whether
+  /// its agent had answered you.
+  @override
+  Future<void> undoFresh(ChatId chat) async {
+    await super.undoFresh(chat);
+    if (_answeredLeft.remove(chat) ?? false) _answered.add(chat);
+  }
+
   /// Whether [row]'s agent has gone, archived or paused, and takes no turn.
   static bool _gone(Chat row) => row.paused || row.archivedAt != null;
 
@@ -311,6 +340,23 @@ class DemoBackend extends FakeBackend {
       });
     }
     return id;
+  }
+
+  /// Starts a team as the fake does, each of its agents ready a beat
+  /// later, its terminal with it, as a new chat's is (A399).
+  @override
+  Future<ChatId> startTeam(String folder, TeamTemplate team) async {
+    final lead = await super.startTeam(folder, team);
+    if (_ended) return lead;
+    for (final chat in chats) {
+      if (chat.id != lead && chat.coordinator != lead) continue;
+      final id = chat.id;
+      _readies[id] = Timer(beat, () {
+        _readies.remove(id);
+        ready(id);
+      });
+    }
+    return lead;
   }
 
   /// Takes your answer as the fake does, then its agent goes on: to the
@@ -463,8 +509,17 @@ class DemoBackend extends FakeBackend {
         thinking: codex ? null : settle?.thinking,
         calls: [
           codex
-              ? DemoCall.command('ruddr decision settle $named $on')
-              : DemoCall.claude('Bash', ToolKind.run, 'Settle $named on $on'),
+              ? DemoCall.command(
+                  'ruddr decision settle $named $on',
+                  printed: '$named · settled on $on',
+                )
+              : DemoCall.claude(
+                  'Bash',
+                  ToolKind.run,
+                  'Settle $named on $on',
+                  runs: 'ruddr decision settle $named $on',
+                  printed: '$named · settled on $on',
+                ),
         ],
         reply: settle?.replies[on] ?? 'Settled on $on.',
       ),
@@ -559,6 +614,8 @@ class DemoBackend extends FakeBackend {
     };
     void called(int index) {
       super.write(chat, [made(index)]);
+      // What it ran shows in its agent's terminal as it ends (A399).
+      if (calls[index].call.ran case final ran?) agentRan(chat, ran);
       if (codex && index == 0) once?.call();
     }
 

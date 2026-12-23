@@ -2,27 +2,36 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
+import 'demo_terminal.dart' show DemoRun;
 import 'demo_world.dart';
 
 /// A call in a demo agent's turn, as its agent makes it: Claude's tool on
-/// what it names, or Codex's command or its patch of a file.
+/// what it names, or Codex's command or its patch of a file. One that runs
+/// a command in its agent's terminal says what it prints there ([ran]).
 final class DemoCall {
   /// Claude's [tool], of [kind], on [summary]: a file's path when [file],
-  /// in the chat's own folder when [inFolder], else what it does.
+  /// in the chat's own folder when [inFolder], else what it does; a Bash
+  /// call's command its agent's terminal shows, [runs], and what it
+  /// [printed].
   const DemoCall.claude(
     this.tool,
     this.kind,
     this.summary, {
     this.file = false,
     this.inFolder = false,
+    this.runs,
+    this.printed,
   }) : _by = _By.claude;
 
-  /// Codex's command [summary].
-  const DemoCall.command(this.summary)
+  /// Codex's command [summary], and what it [printed] in its agent's
+  /// terminal; none for what the terminal's shell answers to it itself, as
+  /// `ls`.
+  const DemoCall.command(this.summary, {this.printed})
     : tool = 'command',
       kind = ToolKind.run,
       file = false,
       inFolder = false,
+      runs = summary,
       _by = _By.command;
 
   /// Codex's patch of the file at [summary].
@@ -31,6 +40,8 @@ final class DemoCall {
       kind = ToolKind.edit,
       file = true,
       inFolder = false,
+      runs = null,
+      printed = null,
       _by = _By.edit;
 
   final String tool;
@@ -38,7 +49,22 @@ final class DemoCall {
   final String summary;
   final bool file;
   final bool inFolder;
+
+  /// The command it runs in its agent's terminal; none for a call that
+  /// runs none there.
+  final String? runs;
+
+  /// What [runs] printed there; none for what the shell answers itself.
+  final String? printed;
+
   final _By _by;
+
+  /// What its agent's terminal shows of it; none for a call that runs no
+  /// command.
+  DemoRun? get ran => switch (runs) {
+    final command? => (command: command, printed: printed),
+    null => null,
+  };
 
   /// It as its chat's thread gets it, by its id [id], at [at], in [folder],
   /// the chat's, [running] until its result comes.
@@ -115,7 +141,10 @@ abstract final class DemoScript {
       thinking: '',
       calls: [
         DemoCall.edit('/work/harbor/docs/setup.md'),
-        DemoCall.command('npm run docs:check'),
+        DemoCall.command(
+          'npm run docs:check',
+          printed: 'docs: 4 pages checked, 0 problems',
+        ),
       ],
       reply:
           'setup.md names npm run dev now, and the docs check passes. The '
@@ -155,14 +184,26 @@ abstract final class DemoScript {
     ),
     DemoWorld.searchId: DemoTurn(
       thinking: '',
-      calls: [DemoCall.command('npm run lint -- src/search')],
+      calls: [
+        DemoCall.command(
+          'npm run lint -- src/search',
+          printed: '0 problems in src/search',
+        ),
+      ],
       reply:
           'The search code passes its lint, and three words still take '
           'about 40 ms to find.',
     ),
     DemoWorld.pricingTableId: DemoTurn(
       thinking: '',
-      calls: [DemoCall.command('npm run captures -- pricing')],
+      calls: [
+        DemoCall.command(
+          'npm run captures -- pricing',
+          printed:
+              'cards.light.png  cards.dark.png\n'
+              'table.light.png  table.dark.png',
+        ),
+      ],
       reply:
           'Both layouts are captured again, in light and dark. The cards '
           'read best on a phone.',
@@ -184,7 +225,15 @@ abstract final class DemoScript {
   /// for, then its reply.
   static const allowed = <String, DemoTurn>{
     'tile-tests': DemoTurn(
-      calls: [DemoCall.claude('Bash', ToolKind.run, 'Run the tile tests')],
+      calls: [
+        DemoCall.claude(
+          'Bash',
+          ToolKind.run,
+          'Run the tile tests',
+          runs: 'npm test -- tiles',
+          printed: 'Tests: 42 passed, 42 total',
+        ),
+      ],
       reply:
           'The tile tests pass, all 42: zoom 14 and 14.5 keep keys of their '
           'own now.',
@@ -246,7 +295,10 @@ abstract final class DemoScript {
           thinking: '',
           calls: [
             DemoCall.command('ls'),
-            DemoCall.command("sed -n '1,80p' README.md"),
+            DemoCall.command(
+              "sed -n '1,80p' README.md",
+              printed: '# A made-up project, for the demo',
+            ),
           ],
           reply: _starts,
         )
