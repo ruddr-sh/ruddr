@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.322.0
+<!-- at 78128a13 -->
+
+- feat: Shows Copy and Start a thread right where you let go of words you select in a chat. <!-- 20261222163156-A417.md -->
+- feat: Your phone reaches your PC from any network, through Ruddr's relay when no direct way opens, on Anywhere. <!-- 20261222221725-L517.md -->
+
 ## 0.321.3
 <!-- at 0ee18f68 -->
 
