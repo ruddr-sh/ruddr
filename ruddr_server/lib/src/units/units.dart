@@ -3672,25 +3672,36 @@ final class Units implements OwedLines, TeamUnits {
     final path =
         '${registry.substring(0, registry.lastIndexOf('/') + 1)}'
         '$version/definition.json';
-    final lands = await withSession(
-      (session) => UnitLand.db.find(session, orderBy: (t) => t.id.desc()),
-    );
-    for (final land in lands) {
-      for (final entry in land.entries ?? const <LandEntry>[]) {
-        if (!(entry.remade?.replaced.contains(version) ?? false)) continue;
-        final String text;
-        try {
-          text = await File(entry.patch).readAsString();
-        } on FileSystemException {
-          continue;
-        }
-        for (final file in patchedFilesOf(text)) {
-          if (file.from == null && file.to == path) {
-            return [
-              for (final hunk in file.hunks)
-                for (final line in hunk.lines) line.text,
-            ].join('\n');
-          }
+    // By the index of the lands' entries (S605), those made again alone,
+    // never the lands' rows: the last land's first.
+    final entries = await withSession((session) async {
+      final remade = {
+        for (final row in await session.db.unsafeQuery(
+          'SELECT "id" FROM "land_entry_index" WHERE "remade" IS NOT NULL',
+        ))
+          row.first as int,
+      };
+      if (remade.isEmpty) return const <LandEntryIndex>[];
+      return LandEntryIndex.db.find(
+        session,
+        where: (t) => t.id.inSet(remade),
+        orderByList: (t) => [t.landId.desc(), t.entry],
+      );
+    });
+    for (final entry in entries) {
+      if (!(entry.remade?.replaced.contains(version) ?? false)) continue;
+      final String text;
+      try {
+        text = await File(entry.patch).readAsString();
+      } on FileSystemException {
+        continue;
+      }
+      for (final file in patchedFilesOf(text)) {
+        if (file.from == null && file.to == path) {
+          return [
+            for (final hunk in file.hunks)
+              for (final line in hunk.lines) line.text,
+          ].join('\n');
         }
       }
     }
@@ -8612,21 +8623,14 @@ final class Units implements OwedLines, TeamUnits {
   /// one of their units landed or was dropped ([_isCleared]): safe to
   /// repeat.
   Future<void> _landCleared(UnitLand land, List<String> names) async {
-    final failed = await withSession(
-      (session) => UnitLand.db.find(
-        session,
-        where: (t) =>
-            t.coordinatorChatId.equals(land.coordinatorChatId) &
-            t.phase.equals(LandPhase.failed) &
-            (t.id < land.id!),
-      ),
+    final failed = await _failedLandsOf(
+      land.coordinatorChatId,
+      land.units.toSet(),
+      before: land.id,
     );
     for (final each in [
       for (final before in failed)
-        if (before.worktree != null &&
-            before.units.any((id) => land.units.contains(id)) &&
-            _isCleared(before))
-          before,
+        if (_isCleared(before)) before,
       land,
     ]) {
       await _removeLand(each, each == land ? names : _landNames(each));
@@ -8645,22 +8649,48 @@ final class Units implements OwedLines, TeamUnits {
           unit.name,
         );
       }
-      final failed = await withSession(
-        (session) => UnitLand.db.find(
-          session,
-          where: (t) =>
-              t.coordinatorChatId.equals(unit.coordinatorChatId) &
-              t.phase.equals(LandPhase.failed),
-        ),
-      );
-      for (final land in failed) {
-        if (land.worktree != null && land.units.contains(unit.id)) {
-          await _removeLand(land, _landNames(land));
-        }
+      for (final land in await _failedLandsOf(unit.coordinatorChatId, {
+        unit.id!,
+      })) {
+        await _removeLand(land, _landNames(land));
       }
     } on Object catch (error) {
       _log('could not clear what ${unit.name} made: $error');
     }
+  }
+
+  /// The failed lands of coordinator chat [teamId]'s team, before the land
+  /// whose id is [before] when given, of any of [units] and with a
+  /// worktree still, as what they made for their checks waits for one of
+  /// their units to land or be dropped: found by the index of the lands'
+  /// entries (S605), never by reading the team's lands' rows.
+  Future<List<UnitLand>> _failedLandsOf(
+    int teamId,
+    Set<int> units, {
+    int? before,
+  }) async {
+    if (units.isEmpty) return const [];
+    return withSession((session) async {
+      final lands = {
+        for (final entry in await LandEntryIndex.db.find(
+          session,
+          where: (t) => before == null
+              ? t.unit.inSet(units)
+              : t.unit.inSet(units) & (t.landId < before),
+        ))
+          entry.landId,
+      };
+      if (lands.isEmpty) return const <UnitLand>[];
+      return UnitLand.db.find(
+        session,
+        where: (t) =>
+            t.id.inSet(lands) &
+            t.coordinatorChatId.equals(teamId) &
+            t.phase.equals(LandPhase.failed) &
+            t.worktree.notEquals(null),
+        orderBy: (t) => t.id,
+      );
+    });
   }
 
   /// Removes [land]'s worktree and its check's files, of its units

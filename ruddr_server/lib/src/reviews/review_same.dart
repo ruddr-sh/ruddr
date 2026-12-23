@@ -15,24 +15,39 @@ import '../languages/languages.dart';
 // language's own depth, by its syntax tree, waits for the contract each
 // language plugs into.
 
+/// What each change of [files], a part of a review, changes, by its id, as
+/// same changes are told ([withSameOf]; S605): its key's hash, a change
+/// with no key ([sameChangeKeyOf]) none. Read once as the part is read, so
+/// a review read again in part tells its same changes over all its parts
+/// with no part's lines read again.
+Map<String, String> sameChangesIn(List<ReviewFile> files) => {
+  for (final file in files)
+    for (final change in file.changes)
+      if (sameChangeKeyOf(file.path, change.lines) case final key?)
+        change.id: _hashOf(key),
+};
+
 /// [files], a review's, with each change that makes the same change as
-/// another of them keyed by it ([ReviewChange.same]): their edits the same
-/// ([sameChangeKeyOf]), wherever they are; the others' keys none.
-List<ReviewFile> withSameChanges(List<ReviewFile> files) {
-  final keyOf = <String, String>{};
+/// another of the review's keyed by it ([ReviewChange.same]), as [parts],
+/// what each of its parts' changes change ([sameChangesIn]), tell them:
+/// those whose edits are the same, wherever they are, the others' keys
+/// none.
+List<ReviewFile> withSameOf(
+  List<ReviewFile> files,
+  List<Map<String, String>> parts,
+) {
+  // A change's id carries its part's key ([changeIdsOf]): no two parts
+  // share one.
+  final keyOf = {for (final part in parts) ...part};
   final count = <String, int>{};
-  for (final file in files) {
-    for (final change in file.changes) {
-      final key = sameChangeKeyOf(file.path, change.lines);
-      if (key == null) continue;
-      keyOf[change.id] = key;
-      count[key] = (count[key] ?? 0) + 1;
-    }
+  for (final key in keyOf.values) {
+    count[key] = (count[key] ?? 0) + 1;
   }
   String? sameOf(ReviewChange change) => switch (keyOf[change.id]) {
-    final key? when count[key]! > 1 => _hashOf(key),
+    final key? when count[key]! > 1 => key,
     _ => null,
   };
+
   return [
     for (final file in files)
       file.copyWith(
