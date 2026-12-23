@@ -41,16 +41,22 @@ void main() {
 
       setUp(() => backend = searchAfterFourCalls());
 
-      testWidgets('when you open Retry fix and come back to Search, '
-          'then its run still shows all its lines.', (tester) async {
-        await pumpApp(tester, backend: backend);
-        await openSearchRun(tester);
+      testWidgets(
+        'when you open Retry fix and come back to Search, '
+        'then its run rests on its last line again, folded as the chat opens (A396).',
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await openSearchRun(tester);
 
-        await showChat(tester, ChatState.retryFix.id);
-        await showChat(tester, ChatState.search.id);
+          await showChat(tester, ChatState.retryFix.id);
+          await showChat(tester, ChatState.search.id);
 
-        expect(inThread('call 1'), findsOneWidget);
-      });
+          expect(
+            [inThread('call 1'), inThread('call 4')],
+            [findsNothing, findsOneWidget],
+          );
+        },
+      );
 
       testWidgets(
         'when you open Retry fix, Design pages, Observações and Contagens in turn and come back to Search, '
