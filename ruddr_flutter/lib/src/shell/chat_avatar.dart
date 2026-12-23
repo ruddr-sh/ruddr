@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -7,6 +9,7 @@ import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/cross_fade.dart';
+import '../widgets/glyph.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
@@ -66,7 +69,9 @@ bool callsYou(AvatarMark? mark) => switch (mark) {
 /// once it reaches you, as Needs you lists it, or a member's news since you
 /// saw its chat or the coordinator's, marks it. Without [dot], with
 /// [waits], a ring a pick of its model or effort waiting for its turn's
-/// end, as its header's avatar has (picker.md). Another face drawn for it,
+/// end, as its header's avatar has (picker.md). With [agentMark], its
+/// agent's mark, bare at its foot on the left, facing the dot, while it's
+/// true ([AgentFoot]). Another face drawn for it,
 /// as a new chat's before its first message, cross-fades in over the one
 /// before, wherever it shows (A177); another chat in its place comes at
 /// once.
@@ -78,6 +83,7 @@ class ChatAvatar extends HookConsumerWidget {
     this.dot = true,
     this.held = false,
     this.waits = false,
+    this.agentMark,
     this.ring,
     this.moving,
   });
@@ -101,6 +107,11 @@ class ChatAvatar extends HookConsumerWidget {
   /// waits ([Chat.pickWaits]): what it runs on, or its role; it fades in
   /// and out with it.
   final bool waits;
+
+  /// Whether it shows its agent's mark at its foot ([AgentFoot]), as a
+  /// list's avatar does while Ctrl is held (small-r2/p3, 4); it fades in
+  /// and out with it. Null where it never does, as everywhere but the list.
+  final bool? agentMark;
 
   /// The ground it sits on (app.css's `--ring`).
   final Color? ring;
@@ -129,27 +140,81 @@ class ChatAvatar extends HookConsumerWidget {
         ),
       ),
     );
-    if (!waits) return avatar;
+    final agentMark = this.agentMark;
+    if (!waits && agentMark == null) return avatar;
     final ground = ring ?? Palette.of(context).surface;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         avatar,
-        // Over the corner, 3 px past it, where a dot would be: the ground
-        // inside a 1.5 px ring, ringed by the ground (`.agring`).
-        Positioned(
-          right: -3,
-          bottom: -3,
-          width: 10,
-          height: 10,
-          child: ShownFade(
-            shown: chat.pickWaits,
-            child: PickRing(ground: ground),
+        if (waits)
+          // Over the corner, 3 px past it, where a dot would be: the ground
+          // inside a 1.5 px ring, ringed by the ground (`.agring`).
+          Positioned(
+            right: -3,
+            bottom: -3,
+            width: 10,
+            height: 10,
+            child: ShownFade(
+              shown: chat.pickWaits,
+              child: PickRing(ground: ground),
+            ),
           ),
-        ),
+        if (agentMark != null)
+          // Over its other corner, 2 px past it, as the dot faces it
+          // (design page 97's `.av .mk`).
+          Positioned(
+            left: -2,
+            bottom: -2,
+            width: AgentFoot.box,
+            height: AgentFoot.box,
+            child: ShownFade(
+              shown: agentMark,
+              rest: const SizedBox.shrink(),
+              child: AgentFoot(
+                mark: agentMarkOf(ref.watch(agentProvider(chat.kind))),
+                ground: ground,
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// An agent's own [mark] at an avatar's foot (picker.md, *The list names it
+/// on a hover, and with Ctrl*; design page 97 v4): bare, with no ground of
+/// its own (n11: "Can we remove the icon background?"), in quiet ink, a
+/// hairline of [ground], what the avatar sits on, around it keeping it
+/// apart from the face (`.av .mk svg`'s drop shadows).
+class AgentFoot extends StatelessWidget {
+  const AgentFoot({super.key, required this.mark, required this.ground});
+
+  final GlyphData mark;
+  final Color ground;
+
+  /// The square it stands centred in, over the avatar's corner.
+  static const box = 12.0;
+
+  /// How big the mark is drawn, and how far its hairline reaches past it.
+  static const _size = 8.5;
+  static const _hairline = .8;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Stack(
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.dilate(
+            radiusX: _hairline,
+            radiusY: _hairline,
+          ),
+          child: Glyph(mark, size: _size, color: ground),
+        ),
+        Glyph(mark, size: _size, color: Palette.of(context).ink2),
+      ],
+    ),
+  );
 }
 
 /// The ring a pick waiting for its agent's turn's end shows (design page 12,
