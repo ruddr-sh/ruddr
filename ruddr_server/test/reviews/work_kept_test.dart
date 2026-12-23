@@ -210,7 +210,7 @@ void main() {
         );
 
         group(
-          'when the app follows its project\'s work until it\'s read, and "test: Test the picker" is committed on picker,',
+          'when the app follows its project\'s work until it\'s read, and "test: Test the picker" is committed on picker, until its row comes with nothing uncommitted,',
           () {
             late List<WorkEvent> events;
             late int read;
@@ -225,21 +225,50 @@ void main() {
                 at: '2026-11-15T09:30:00Z',
                 files: {'test/picker_test.dart': numberedLines(2)},
               );
+              // The commit's add moves the folder's index before its
+              // commit moves its branch: a follow that reads between the
+              // two tells the row with the new file uncommitted first, as
+              // the folder then held it, and the commit's row after it
+              // (L536).
               await until(
-                () => events.length > read,
+                () => events
+                    .skip(read)
+                    .any(
+                      (event) =>
+                          event.row?.folders.every(
+                            (folder) => !folder.uncommitted,
+                          ) ??
+                          false,
+                    ),
                 within: const Duration(seconds: 30),
+                what: 'its row with nothing uncommitted',
               );
             });
 
             test(
-              'then its row comes again on its own, with its two files, and no snapshot after the first.',
+              'then its row comes again on its own, once for the commit, or first for its add and then for the commit (L536), the last with its two files, all committed, and no snapshot after the first.',
               () {
-                expect(toldIn(events.skip(read).toList()), [
+                final after = events.skip(read).toList();
+                expect(
                   [
-                    WorkEventKind.changed,
-                    ['chat:${coordinator.chatId}', 2, ReviewGroup.toReview],
+                    {for (final event in after) (event.kind, event.row?.key)},
+                    toldIn([after.last]),
+                    [
+                      for (final folder in after.last.row!.folders)
+                        folder.uncommitted,
+                    ],
                   ],
-                ]);
+                  [
+                    {(WorkEventKind.changed, 'chat:${coordinator.chatId}')},
+                    [
+                      [
+                        WorkEventKind.changed,
+                        ['chat:${coordinator.chatId}', 2, ReviewGroup.toReview],
+                      ],
+                    ],
+                    [false],
+                  ],
+                );
               },
             );
           },
