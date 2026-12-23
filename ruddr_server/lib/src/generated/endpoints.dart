@@ -4751,6 +4751,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'model': _is.ParameterDescription(
+              name: 'model',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4762,6 +4767,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['platform'],
                     params['code'],
                     endpointId: params['endpointId'],
+                    model: params['model'],
                   ),
         ),
         'code': _is.MethodConnector(
@@ -4784,6 +4790,35 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
                   .reset(session),
         ),
+        'unpair': _is.MethodConnector(
+          name: 'unpair',
+          params: {
+            'phone': _is.ParameterDescription(
+              name: 'phone',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pairing'] as _iku2870h.PairingEndpoint).unpair(
+                    session,
+                    params['phone'],
+                  ),
+        ),
+        'leave': _is.MethodConnector(
+          name: 'leave',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
+                  .leave(session),
+        ),
         'pairPhone': _is.MethodStreamConnector(
           name: 'pairPhone',
           params: {},
@@ -4797,11 +4832,30 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
                   .pairPhone(session),
         ),
+        'phones': _is.MethodStreamConnector(
+          name: 'phones',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['pairing'] as _iku2870h.PairingEndpoint).phones(
+                session,
+              ),
+        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {
             'pushTarget': _is.ParameterDescription(
               name: 'pushTarget',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'model': _is.ParameterDescription(
+              name: 'model',
               type: _is.getType<String?>(),
               nullable: true,
             ),
@@ -4816,6 +4870,7 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['pairing'] as _iku2870h.PairingEndpoint).watch(
                 session,
                 params['pushTarget'],
+                model: params['model'],
               ),
         ),
       },

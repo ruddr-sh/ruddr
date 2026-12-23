@@ -31,6 +31,7 @@ class BarPanel extends StatelessWidget {
     required this.width,
     this.left = false,
     this.onBack,
+    this.trailing,
     required this.onClose,
     required this.children,
   });
@@ -44,6 +45,10 @@ class BarPanel extends StatelessWidget {
 
   /// The system the machine runs, as Windows 11 · WSL.
   final String? system;
+
+  /// What stands at its head's end in the phone's sheet, which has no ✕, as
+  /// Machine's Unpair….
+  final Widget? trailing;
 
   /// Its width, as the page gives it. Its line goes around it, as the page's
   /// outline does.
@@ -91,6 +96,7 @@ class BarPanel extends StatelessWidget {
                   spacing: gap(context),
                   children: [
                     SheetTitle(
+                      trailing: [?trailing],
                       title: Row(
                         spacing: 8,
                         children: [

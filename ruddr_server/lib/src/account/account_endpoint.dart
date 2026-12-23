@@ -16,10 +16,15 @@ class AccountEndpoint extends Endpoint {
   /// Where the machine stands now, then again at each change: signed out;
   /// signing in, with its link and when that ends; or signed in, with its
   /// account, the plan it holds, its email and its end, or none, and that
-  /// plan as the R shows it, as Ruddr's cloud last read it.
+  /// plan as the R shows it, as Ruddr's cloud last read it. It ends as the
+  /// app that watches is unpaired (S574).
   Stream<RuddrAccount> watch(Session session) async* {
     await RuddrServices.ownerVoice.check(session);
-    yield* RuddrServices.account.watch();
+    final account = RuddrServices.account;
+    yield* switch (RuddrServices.pairingIfSet) {
+      final pairing? => pairing.whilePaired(session, account.watch),
+      null => account.watch(),
+    };
   }
 
   /// Starts signing the machine in: the link for the app to open in your

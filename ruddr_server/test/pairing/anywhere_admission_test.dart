@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:ruddr_client/anywhere.dart' show closedAsNotAdmitted;
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
     show MachinePlanName;
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -81,6 +82,27 @@ void main() {
             final connection = await stranger.dial(await anywhereSaid('$said'));
 
             expect(await closingOf(connection), contains('not admitted'));
+          },
+        );
+
+        test(
+          'when it dials Anywhere, and whether it\'s admitted can\'t be read, '
+          'then its connection is closed otherwise than as not admitted, which a paired phone takes as its pairing\'s end.',
+          () async {
+            final said = await endpointOf(
+              (_) async => throw StateError('the database is busy'),
+            );
+            final connection = await stranger.dial(await anywhereSaid('$said'));
+
+            final closed = await closingOf(connection);
+
+            expect(
+              (
+                closed.contains('admission not read'),
+                closedAsNotAdmitted(closed),
+              ),
+              (true, false),
+            );
           },
         );
 

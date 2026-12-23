@@ -1,0 +1,421 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import 'buttons.dart';
+import 'escape_order.dart';
+import 'fold.dart';
+import 'pointer_gate.dart';
+import 'popover.dart';
+import 'whole_pixels.dart';
+
+/// What can't be undone, asked once (unpair/p1 B; S574), as a
+/// subscription's Remove and a phone's Unpair: [title], what goes in its
+/// [words], Cancel, and [yes] on the negative, which does [onYes].
+///
+/// On the desktop it asks in place, floating by its [anchor], as a menu
+/// does ([Popover]). On the phone, where what asks it stands in a sheet, it
+/// asks at the screen's centre, over the whole screen dimmed (phone.md, *On
+/// your own Wi-Fi*; design page 102, 7): Cancel, Back, Escape or a tap
+/// outside closes it. It fades in there, growing the last of its size, as
+/// the screen dims, and goes back the same way (motion.md).
+class AskOnce extends StatefulWidget {
+  const AskOnce({
+    super.key,
+    required this.title,
+    required this.words,
+    required this.yes,
+    required this.onYes,
+    required this.anchor,
+    this.openOn,
+    this.onOpen,
+  });
+
+  final String title;
+  final String words;
+
+  /// The words of the button that does it.
+  final String yes;
+
+  /// Does it. Once it's done, none, the question goes; while it's under way
+  /// the question waits, its button off; and what didn't go says why, in
+  /// words the question then shows, staying for you to ask again.
+  final FutureOr<String?> Function() onYes;
+
+  /// The control, given what asks.
+  final Widget Function(BuildContext context, VoidCallback ask) anchor;
+
+  /// What asks it as it changes, as a long press on a row does.
+  final Object? openOn;
+
+  /// Told as it opens, and as it closes.
+  final ValueChanged<bool>? onOpen;
+
+  /// How wide it is in place, as the pages draw it (`.g-ask`, `.up-ask`),
+  /// its line around it.
+  static const width = 260.0;
+
+  @override
+  State<AskOnce> createState() => _AskOnceState();
+}
+
+class _AskOnceState extends State<AskOnce> {
+  /// The question at the phone's centre while it shows.
+  _CentreRoute? _route;
+
+  /// Whether it asks at the centre, as on the phone, rather than in place.
+  bool get _centred => FormFactor.of(context) == FormFactor.phone;
+
+  @override
+  void didUpdateWidget(AskOnce oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _route?.refresh();
+    if (widget.openOn != oldWidget.openOn && _centred) {
+      // It opens after the frame that asks: a route can't be pushed while
+      // the tree is built.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ask();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _route?.leave();
+    super.dispose();
+  }
+
+  void _ask() {
+    if (_route != null) return;
+    final navigator = Navigator.of(context);
+    final route = _route = _CentreRoute(
+      this,
+      motion: Motion.of(context),
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+    );
+    unawaited(navigator.push(route));
+    widget.onOpen?.call(true);
+  }
+
+  /// The question starts to go: another may be asked from here on.
+  void _going(_CentreRoute route) {
+    if (!identical(_route, route)) return;
+    _route = null;
+    if (mounted) widget.onOpen?.call(false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_centred) return widget.anchor(context, _ask);
+    return Popover(
+      openOn: widget.openOn,
+      toEnd: true,
+      orAbove: true,
+      onOpen: widget.onOpen,
+      anchor: widget.anchor,
+      panel: (context, close) => PopPanel(
+        width: AskOnce.width,
+        children: [AskedOnce(ask: () => widget, close: close, centred: false)],
+      ),
+    );
+  }
+}
+
+/// The question at the phone's centre: a route of its own over the scrim,
+/// which dims the whole screen, what asked it and its sheet too, and whose
+/// barrier keeps them from taps and screen readers. It leaves the focus
+/// where it was, as a sheet does.
+class _CentreRoute extends PopupRoute<void> {
+  _CentreRoute(this._owner, {required this.motion, required this.themes})
+    : super(requestFocus: false);
+
+  /// What asks it, until it's gone.
+  _AskOnceState? _owner;
+
+  final Motion motion;
+  final CapturedThemes themes;
+
+  /// The question as last asked, which it goes on showing as it goes.
+  late AskOnce _asks = _owner!.widget;
+
+  /// Counts the times what it asks comes again ([refresh]).
+  final _shown = ValueNotifier(0);
+
+  /// It takes taps until it starts to go, and none from then on, so that
+  /// nothing in it acts twice.
+  final _takes = PointerGate();
+
+  /// Leaves [EscapeOrder], which it joins as it opens: Escape closes it
+  /// first, wherever the focus is.
+  VoidCallback? _leaveEscapes;
+
+  /// Its fade and growth, on the one curve both ways.
+  late final CurvedAnimation _coming = Motion.curved(controller!);
+
+  var _gone = false;
+
+  /// The size it grows from, of its own.
+  static const _from = .96;
+
+  /// The room at its sides (`.up-dlg`), and over and under it at the least.
+  static const _side = 26.0;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => 'Close';
+
+  @override
+  Duration get transitionDuration => motion.short;
+
+  @override
+  Duration get reverseTransitionDuration => motion.short;
+
+  @override
+  TickerFuture didPush() {
+    _leaveEscapes = EscapeOrder.join(() {
+      if (!isCurrent) return false;
+      _close();
+      return true;
+    });
+    return super.didPush();
+  }
+
+  @override
+  bool didPop(void result) {
+    _goes();
+    return super.didPop(result);
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    _goes();
+    _coming.dispose();
+    _shown.dispose();
+    _takes.dispose();
+    super.dispose();
+  }
+
+  void _goes() {
+    _takes.open = false;
+    _leaveEscapes?.call();
+    _leaveEscapes = null;
+    _owner?._going(this);
+    _owner = null;
+  }
+
+  void _close() {
+    if (isCurrent) navigator!.pop();
+  }
+
+  /// What asked it is gone, as its sheet with Home: it leaves at once, after
+  /// this frame, as a route can't leave while the tree is built.
+  void leave() {
+    _owner = null;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_gone && isActive) navigator!.removeRoute(this);
+    });
+  }
+
+  /// What it asks comes again, after this frame: a route can't be built
+  /// from another's build.
+  void refresh() => SchedulerBinding.instance.addPostFrameCallback((_) {
+    if (_gone) return;
+    if (_owner case final owner? when owner.mounted) _asks = owner.widget;
+    _shown.value++;
+  });
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => themes.wrap(
+    ValueListenableBuilder(
+      valueListenable: _shown,
+      builder: (context, _, _) => _centred(context),
+    ),
+  );
+
+  Widget _centred(BuildContext context) {
+    final palette = Palette.of(context);
+    // At the centre of the screen, clear of the system's bars, or of what a
+    // keyboard leaves of it.
+    final bars = MediaQuery.viewPaddingOf(context);
+    final clear = math.max(_side, math.max(bars.top, bars.bottom));
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // The barrier under it takes the taps outside it.
+        IgnorePointer(
+          child: FadeTransition(
+            opacity: _coming,
+            child: ColoredBox(color: palette.scrim),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            _side,
+            clear,
+            _side,
+            math.max(clear, keyboard),
+          ),
+          child: Center(
+            child: FadeTransition(
+              opacity: _coming,
+              child: ScaleTransition(
+                scale: Tween(begin: _from, end: 1.0).animate(_coming),
+                child: _takes.guard(
+                  Semantics(
+                    scopesRoute: true,
+                    explicitChildNodes: true,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(
+                        SheetSizes.side,
+                        SheetSizes.side,
+                        SheetSizes.side,
+                        16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(Radii.sheet),
+                        border: PixelBorder.allOf(context, color: palette.line),
+                        boxShadow: Shadows.float(Theme.of(context).brightness),
+                      ),
+                      child: AskedOnce(
+                        ask: () => _asks,
+                        close: _close,
+                        centred: true,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// [AskOnce]'s question, at the desktop's sizes in place or, [centred], at
+/// the phone's: its title, its words, why it didn't go once it didn't, and
+/// its two buttons at its end.
+class AskedOnce extends StatefulWidget {
+  const AskedOnce({
+    super.key,
+    required this.ask,
+    required this.close,
+    required this.centred,
+  });
+
+  /// What's asked now.
+  final AskOnce Function() ask;
+  final VoidCallback close;
+  final bool centred;
+
+  @override
+  State<AskedOnce> createState() => _AskedOnceState();
+}
+
+class _AskedOnceState extends State<AskedOnce> {
+  /// Whether what it asked for is under way.
+  var _doing = false;
+
+  /// Why it didn't go, once it didn't.
+  String? _why;
+
+  Future<void> _yes() async {
+    final done = widget.ask().onYes();
+    String? why;
+    if (done is Future<String?>) {
+      setState(() => _doing = true);
+      why = await done;
+      // Closed meanwhile.
+      if (!mounted) return;
+    } else {
+      why = done;
+    }
+    if (why == null) return widget.close();
+    setState(() {
+      _doing = false;
+      _why = why;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final centred = widget.centred;
+    final ask = widget.ask();
+    final words = TextStyle(
+      fontSize: centred ? 14.5 : FontSizes.s,
+      height: centred ? 1.48 : 1.45,
+      color: centred ? palette.ink2 : palette.ink3,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          ask.title,
+          style: TextStyle(
+            fontSize: centred ? SheetSizes.title : null,
+            height: centred ? 1.3 : null,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: PopPanel.gap),
+        Text(ask.words, style: words),
+        Fold(
+          child: switch (_why) {
+            final why? => Padding(
+              padding: const EdgeInsets.only(top: PopPanel.gap),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  why,
+                  style: words.copyWith(color: palette.negative),
+                ),
+              ),
+            ),
+            null => null,
+          },
+        ),
+        SizedBox(height: centred ? 18 : PopPanel.gap),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          spacing: 8,
+          children: [
+            Button(
+              label: 'Cancel',
+              look: ButtonLook.ghost,
+              tall: centred,
+              onPressed: widget.close,
+            ),
+            Button(
+              label: ask.yes,
+              look: ButtonLook.negative,
+              tall: centred,
+              onPressed: _doing ? null : _yes,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

@@ -28,7 +28,9 @@ import 'pairing.dart';
 /// without a paired app's token but `ruddr.identify`, `pairing.watch`, and
 /// `pairing.claim` and `pairing.claimWithKeys` (S477) with a code; never
 /// what SPEC §15 takes from loopback alone, the open claim,
-/// `pairing.reset` and `ruddr savings`.
+/// `pairing.reset` and `ruddr savings`, nor what's your desktop's alone,
+/// `pairing.phones` and `pairing.unpair` (S574). A phone leaves through it
+/// (`pairing.leave`).
 /// No call through it is loopback, though one comes from 127.0.0.1, through
 /// the forwarder, or from the machine itself: [carries] tells them. What it
 /// refuses, Serverpod refuses as it does a call its endpoint's login
@@ -257,8 +259,12 @@ final class _Gated extends EndpointDispatch {
       case ('pairing', 'claim' || 'claimWithKeys')
           when arguments['code'] != null:
         return;
-      // From loopback alone (SPEC §15), which a call here never is.
-      case ('pairing', 'claim' || 'claimWithKeys' || 'reset') ||
+      // From loopback alone (SPEC §15), which a call here never is; and the
+      // list of your phones and the end of one, your desktop's alone (S574).
+      case (
+            'pairing',
+            'claim' || 'claimWithKeys' || 'reset' || 'phones' || 'unpair',
+          ) ||
           ('ruddr', 'savings'):
         throw NotAuthorizedException(
           reason: AuthenticationFailureReason.insufficientAccess,

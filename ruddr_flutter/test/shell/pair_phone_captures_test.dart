@@ -9,8 +9,12 @@ import 'package:ruddr_flutter/src/shell/pc_network.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/motion.dart';
 import '../support/pair_phone.dart';
+import '../support/phone.dart' show setWindowSize;
 import '../support/system.dart';
+import '../support/templates.dart' show iconButtonSaying;
+import 'paired_phones_test.dart' show click, iPhone, pixel, restOnPhone;
 
 // Captures of Pair a phone (design page 84, #desk-qr-side and
 // #desk-qr-side-cant), for the coordinator to hold to the page: its panel
@@ -205,6 +209,100 @@ void main() {
         ),
         (size: desktopDrawing, lede: 1),
       );
+    },
+  );
+
+  // Page 102's list of phones and its question (S574).
+
+  testWidgets(
+    'Given Pair a phone open for 48 s, a Pixel 9 and an iPhone paired, in the light theme, '
+    'when the pointer rests on the Pixel 9 and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPairing(tester, pairingBackend()..pairs([pixel, iPhone]));
+      await restOnPhone(tester, 'Pixel 9');
+
+      final size = await captureWindow(tester, 'unpair-list.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pair a phone open for 48 s, a Pixel 9 and an iPhone paired, in the dark theme, '
+    'when the pointer rests on the Pixel 9 and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPairing(tester, pairingBackend()..pairs([pixel, iPhone]));
+      await restOnPhone(tester, 'Pixel 9');
+
+      final size = await captureWindow(tester, 'unpair-list.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Pair a phone open for 48 s, a Pixel 9 and an iPhone paired, in the light theme, "
+    "when the Pixel 9's Unpair is clicked and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPairing(tester, pairingBackend()..pairs([pixel, iPhone]));
+      await restOnPhone(tester, 'Pixel 9');
+      await click(tester, iconButtonSaying('Unpair Pixel 9'));
+
+      final size = await captureWindow(tester, 'unpair-ask.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Pair a phone open for 48 s, a Pixel 9 and an iPhone paired, in the dark theme, "
+    "when the Pixel 9's Unpair is clicked and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPairing(tester, pairingBackend()..pairs([pixel, iPhone]));
+      await restOnPhone(tester, 'Pixel 9');
+      await click(tester, iconButtonSaying('Unpair Pixel 9'));
+
+      final size = await captureWindow(tester, 'unpair-ask.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Pair a phone open for 48 s, an iPhone and three Android phones paired, in the light theme, '
+    'when its window is made 1200 by 520 and captured, '
+    'then the capture is that size.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPairing(
+        tester,
+        pairingBackend()..pairs([
+          iPhone,
+          pixel,
+          for (final (index, name) in const ['Galaxy S26', 'Pixel 7a'].indexed)
+            PairedPhone(
+              id: 10 + index,
+              name: name,
+              here: false,
+              lastHere: DateTime(2026, 12, 10 - index, 18, 5),
+            ),
+        ]),
+      );
+
+      setWindowSize(tester, const Size(1200, 520));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      final size = await captureWindow(tester, 'unpair-short.light');
+
+      expect(size, const Size(1200, 520));
     },
   );
 }

@@ -11,8 +11,9 @@ import io.flutter.plugin.common.MethodChannel
  * The app's one activity, with the channel through which Pair with your PC
  * asks Android 17 to reach devices on the Wi-Fi (A315): ACCESS_LOCAL_NETWORK,
  * on API 37 and later, while it isn't allowed. Each ask answers whether it's
- * allowed. And the channel that tells the app each change of the phone's
- * network (A435, [NetworkChanges]).
+ * allowed. Its other channel answers the phone's model, which Pair a phone
+ * lists it by on the PC (S574). And the channel that tells the app each
+ * change of the phone's network (A435, [NetworkChanges]).
  */
 class MainActivity : FlutterActivity() {
     /** The ask Android is answering now, one at a time. */
@@ -40,6 +41,13 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PHONE)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "model" -> result.success(Build.MODEL)
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -63,6 +71,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val CHANNEL = "ruddr/local_network"
+        const val PHONE = "ruddr/phone"
         const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
         /** Android 17's API level, from which it asks. */

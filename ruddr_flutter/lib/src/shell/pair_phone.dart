@@ -15,11 +15,13 @@ import '../widgets/cross_fade.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/turning.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_name.dart' show NameField, NameFieldLook, foldedName;
 import 'machine_state.dart' show machineName, machineProvider;
 import 'menu_toast.dart';
 import 'on_its_way.dart' show secondsLeft, secondsLeftChange;
+import 'paired_phones.dart';
 import 'pc_network.dart';
 import 'time.dart';
 import 'wifi_relay_gate.dart';
@@ -212,13 +214,26 @@ class PairPhonePanel extends StatelessWidget {
 
 /// The frame of Pair a phone's panel (the page's `.nw-pair`): the surface,
 /// [width] wide, its line around it, 14 over what it holds, 16 at its
-/// sides and 12 under it, in the small type's second ink; its [body], then
-/// its [foot] ([PairPanelFoot]).
+/// sides and 12 under it, in the small type's second ink; its [body], its
+/// [list] when it has one, then its [foot] ([PairPanelFoot]).
 class PairPanelFrame extends StatelessWidget {
-  const PairPanelFrame({super.key, required this.body, required this.foot});
+  const PairPanelFrame({
+    super.key,
+    required this.body,
+    this.list,
+    required this.foot,
+  });
 
   final List<Widget> body;
+
+  /// What scrolls once a short window has no room for all of it, its [body]
+  /// and its [foot] staying where they are, from side to side, so that its
+  /// rows' grounds reach past its words.
+  final Widget? list;
+
   final Widget foot;
+
+  static const _sides = EdgeInsets.symmetric(horizontal: 16);
 
   /// Its width, its line's inside it.
   static const width = 452.0;
@@ -226,13 +241,20 @@ class PairPanelFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SheetPanel(
     width: width,
-    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+    padding: const EdgeInsets.only(top: 14, bottom: 12),
     child: DefaultTextStyle.merge(
       style: TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink2),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [...body, foot],
+        children: [
+          for (final part in body) Padding(padding: _sides, child: part),
+          if (list case final list?)
+            Flexible(
+              child: GlideScrollView(padding: _sides, child: list),
+            ),
+          Padding(padding: _sides, child: foot),
+        ],
       ),
     ),
   );
@@ -286,11 +308,12 @@ class PairPanelFoot extends StatelessWidget {
 /// turns its square over to its words and back, the panel keeping its
 /// height (#desk-qr-side-cant); beside it the lede, the machine's name,
 /// which you can change, and the wait, counting the code's time down, a
-/// fresh code coming by itself as each ends; at its foot, that the QR
-/// carries this PC's key, and Cancel. Its code is made as it comes, and
-/// ended as it goes: Esc or Cancel ends it. Once a phone paired, the panel
-/// goes, and a toast says so (#desk-paired); a server that refuses says why
-/// in a toast instead.
+/// fresh code coming by itself as each ends; under both, the phones paired
+/// with this PC ([PairedPhones]), which scroll once they're taller than the
+/// window leaves them; at its foot, that the QR carries this PC's key, and
+/// Cancel. Its code is made as it comes, and ended as it goes: Esc or Cancel
+/// ends it. Once a phone paired, the panel goes, and a toast says so
+/// (#desk-paired); a server that refuses says why in a toast instead.
 class PairPhoneCode extends HookConsumerWidget {
   const PairPhoneCode({super.key, required this.onClose});
 
@@ -382,6 +405,7 @@ class PairPhoneCode extends HookConsumerWidget {
           ],
         ),
       ],
+      list: const PairedPhones(),
       foot: PairPanelFoot(
         lead: Row(
           spacing: 6,

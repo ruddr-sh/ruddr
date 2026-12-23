@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/model/change.dart' show RanBuild;
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
+import 'package:ruddr_flutter/src/phone/phone_model.dart';
 import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
@@ -427,6 +428,55 @@ void main() {
             [(null, 'token-1')],
           );
         },
+      );
+    },
+  );
+
+  test(
+    'Given an Android phone paired with Studio-PC, its runner answering that it is a Pixel 9, '
+    'when the app launches, '
+    "then its pairing's watch tells Studio-PC it is a Pixel 9 (S574).",
+    () async {
+      standPhone(TargetPlatform.android, messenger);
+      messenger.setMockMethodCallHandler(
+        phoneModelChannel,
+        (call) async => call.method == 'model' ? 'Pixel 9' : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(phoneModelChannel, null),
+      );
+      final outside = await Outside.stand(messenger);
+
+      await launch(
+        TargetPlatform.android,
+        MemoryTokens('token-1', outside.studio),
+        outside,
+      );
+
+      expect(
+        [for (final watch in outside.api.pairingWatches) watch.model],
+        ['Pixel 9'],
+      );
+    },
+  );
+
+  test(
+    'Given an iPhone paired with Studio-PC, '
+    'when the app launches, '
+    "then its pairing's watch tells Studio-PC it is an iPhone (S574).",
+    () async {
+      standPhone(TargetPlatform.iOS, messenger);
+      final outside = await Outside.stand(messenger);
+
+      await launch(
+        TargetPlatform.iOS,
+        MemoryTokens('token-1', outside.studio),
+        outside,
+      );
+
+      expect(
+        [for (final watch in outside.api.pairingWatches) watch.model],
+        ['iPhone'],
       );
     },
   );

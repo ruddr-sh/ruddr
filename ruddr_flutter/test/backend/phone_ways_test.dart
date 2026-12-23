@@ -547,10 +547,11 @@ void main() {
   );
 
   group(
-    'Given the test PC over https at 127.0.0.1, which gives the token "phone-token" for the code KTF4QX, and a phone that keeps nothing,',
+    'Given the test PC over https at 127.0.0.1, which gives the token "phone-token" for the code KTF4QX, and a Pixel 9 that keeps nothing,',
     () {
       late int port;
       late List<Object?> codes;
+      late List<Object?> models;
       late MemoryTokens keep;
       late ServerBackend backend;
 
@@ -558,12 +559,14 @@ void main() {
         final [pc, nowhere] = await freePorts(2);
         port = pc;
         codes = [];
+        models = [];
         await fakeRuddr(
           port,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) {
               codes.add(arguments['code']);
+              models.add(arguments['model']);
               return arguments['code'] == 'KTF4QX'
                   ? wire.PairingToken(token: 'phone-token').toJson()
                   : null;
@@ -583,6 +586,7 @@ void main() {
           platform: TargetPlatform.android,
           phone: true,
           ways: ways,
+          model: () async => 'Pixel 9',
         );
       });
 
@@ -603,6 +607,10 @@ void main() {
 
           test('then it claimed with KTF4QX.', () {
             expect(codes, ['KTF4QX']);
+          });
+
+          test('then it claimed as a Pixel 9 (S574).', () {
+            expect(models, ['Pixel 9']);
           });
 
           test('then the keychain keeps "phone-token".', () async {

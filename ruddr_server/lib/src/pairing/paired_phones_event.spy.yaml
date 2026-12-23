@@ -1,0 +1,7 @@
+### The one envelope of `pairing.phones` (S574; SPEC §12.1), the stream Pair
+### a phone's panel holds while it's open on your desktop.
+class: PairedPhonesEvent
+fields:
+  kind: PairedPhonesEventKind
+  ### Every phone paired now, in the order they paired: with `phones`.
+  phones: List<PairedPhone>?

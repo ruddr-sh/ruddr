@@ -291,5 +291,8 @@ final class _Left implements AnywhereWay {
   Future<bool> admit(PairedPc pc, String ticket) => _way.admit(pc, ticket);
 
   @override
+  Stream<String> get notAdmitted => _way.notAdmitted;
+
+  @override
   Future<void> close() => _way.close();
 }

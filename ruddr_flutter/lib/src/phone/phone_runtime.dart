@@ -23,6 +23,7 @@ import '../shell/menu_toast.dart';
 import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'pair_with_pc.dart';
+import 'phone_model.dart';
 import 'phone_moves.dart';
 import 'push.dart';
 
@@ -156,6 +157,7 @@ final class PairedRuntime {
         platform: _platform,
         phone: true,
         ways: ways,
+        model: () => phoneModel(_platform),
         pushTarget: push?.token,
         pushTargets: push?.tokens,
         // The phone's push handler pairs it behind the app, and says so.

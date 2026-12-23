@@ -2057,6 +2057,32 @@ PhonePairing? phonePairingOf(wire.PhonePairingEvent event) => switch (event) {
   _ => null,
 };
 
+/// The phones [event] tells, for Pair a phone's panel, each by its model, or
+/// by its kind of phone until its app told it (S574); null for a kind the app
+/// doesn't know (SPEC §12.1).
+List<PairedPhone>? pairedPhonesOf(wire.PairedPhonesEvent event) =>
+    switch (event) {
+      wire.PairedPhonesEvent(
+        kind: wire.PairedPhonesEventKind.phones,
+        :final phones?,
+      ) =>
+        [
+          for (final phone in phones)
+            PairedPhone(
+              id: phone.id,
+              name:
+                  phone.model ??
+                  switch (phone.platform) {
+                    wire.DevicePlatform.iOS => 'iPhone',
+                    _ => 'Android phone',
+                  },
+              here: phone.here,
+              lastHere: phone.lastHereAt,
+            ),
+        ],
+      _ => null,
+    };
+
 /// [holder] as the Machine panel shows it, or null for one of a group or a
 /// kind the app doesn't know, or an agent with no chat (SPEC §12.1).
 MachineHolder? machineHolderOf(wire.MachineHolder holder) {

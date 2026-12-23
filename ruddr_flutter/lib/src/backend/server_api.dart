@@ -1032,11 +1032,12 @@ abstract interface class ServerApi {
   /// this app's token, this once, with [code], or with none as the open
   /// claim, and the server's EndpointId, none from a server that holds
   /// none. A phone names [endpointId], its own (anywhere.md, *How the two
-  /// meet*; A331); a desktop names none.
+  /// meet*; A331), and its [model] (S574); a desktop names neither.
   Future<wire.PairingToken> claimPairing(
     wire.DevicePlatform platform,
     String? code, {
     String? endpointId,
+    String? model,
   });
 
   /// [claimPairing] at [address], a PC the phone pairs with on the Wi-Fi
@@ -1047,13 +1048,26 @@ abstract interface class ServerApi {
     wire.DevicePlatform platform,
     String code, {
     String? endpointId,
+    String? model,
   });
 
-  /// `pairing.watch(pushTarget)` (S269): where this app stands with the
-  /// pairing, then each change; a phone names [pushTarget], its FCM token.
-  /// A server from before pairing has none: its stream says null, and
-  /// ends.
-  Stream<wire.PairingState?> watchPairing(String? pushTarget);
+  /// `pairing.watch(pushTarget, model)` (S269): where this app stands with
+  /// the pairing, then each change; a phone names [pushTarget], its FCM
+  /// token, and its [model] (S574). A server from before pairing has none:
+  /// its stream says null, and ends.
+  Stream<wire.PairingState?> watchPairing(String? pushTarget, {String? model});
+
+  /// `pairing.phones()` (S574): the phones paired, for the desktop's app
+  /// alone, then each change. A server from before it has none: its stream
+  /// says null, and ends.
+  Stream<wire.PairedPhonesEvent?> pairedPhones();
+
+  /// `pairing.unpair(phone)` (S574): ends the pairing of one of
+  /// [pairedPhones], for the desktop's app alone.
+  Future<void> unpairPhone(int phone);
+
+  /// `pairing.leave()` (S574): ends this app's own pairing.
+  Future<void> leavePairing();
 
   /// `pairing.pairPhone()` (S448): a code for Pair a phone's QR, one in
   /// place of each that ends, then the phone that paired, and it ends;
@@ -2856,7 +2870,13 @@ class ClientApi implements ServerApi {
     wire.DevicePlatform platform,
     String? code, {
     String? endpointId,
-  }) => streams.pairing.claimWithKeys(platform, code, endpointId: endpointId);
+    String? model,
+  }) => streams.pairing.claimWithKeys(
+    platform,
+    code,
+    endpointId: endpointId,
+    model: model,
+  );
 
   @override
   Future<wire.PairingToken> claimPairingAt(
@@ -2864,6 +2884,7 @@ class ClientApi implements ServerApi {
     wire.DevicePlatform platform,
     String code, {
     String? endpointId,
+    String? model,
   }) async {
     final bare = _made('$address');
     try {
@@ -2871,6 +2892,7 @@ class ClientApi implements ServerApi {
         platform,
         code,
         endpointId: endpointId,
+        model: model,
       );
     } finally {
       bare.close();
@@ -2878,46 +2900,46 @@ class ClientApi implements ServerApi {
   }
 
   @override
-  Stream<wire.PairingState?> watchPairing(String? pushTarget) =>
-      _watched<wire.PairingState>(
-        () => streams.pairing.watch(pushTarget),
-        pairing: true,
-      ).transform(
-        // From the client's states to the app's, where none is an old
-        // server's: the stream the client gives holds states alone.
-        StreamTransformer<wire.PairingState, wire.PairingState?>.fromHandlers(
-          handleData: (state, sink) => sink.add(state),
-          handleError: (error, stack, sink) {
-            // A server from before pairing, which has no such call.
-            if (error is wire.ServerpodClientNotFound) {
-              sink
-                ..add(null)
-                ..close();
-            } else {
-              sink.addError(error, stack);
-            }
-          },
-        ),
-      );
+  Stream<wire.PairingState?> watchPairing(
+    String? pushTarget, {
+    String? model,
+  }) => _watched<wire.PairingState>(
+    () => streams.pairing.watch(pushTarget, model: model),
+    pairing: true,
+  ).transform(_orNone());
+
+  @override
+  Stream<wire.PairedPhonesEvent?> pairedPhones() =>
+      _watched<wire.PairedPhonesEvent>(
+        client.pairing.phones,
+      ).transform(_orNone());
+
+  @override
+  Future<void> unpairPhone(int phone) => client.pairing.unpair(phone);
+
+  @override
+  Future<void> leavePairing() => client.pairing.leave();
 
   @override
   Stream<wire.PhonePairingEvent?> pairPhone() =>
-      _watched<wire.PhonePairingEvent>(client.pairing.pairPhone).transform(
-        StreamTransformer<
-          wire.PhonePairingEvent,
-          wire.PhonePairingEvent?
-        >.fromHandlers(
-          handleError: (error, stack, sink) {
-            // A server from before S448, which has no such call.
-            if (error is wire.ServerpodClientNotFound) {
-              sink
-                ..add(null)
-                ..close();
-            } else {
-              sink.addError(error, stack);
-            }
-          },
-        ),
+      _watched<wire.PhonePairingEvent>(
+        client.pairing.pairPhone,
+      ).transform(_orNone());
+
+  /// From the client's events to the app's, where none is an older server's,
+  /// one with no such call: its stream says none, and ends.
+  static StreamTransformer<T, T?> _orNone<T extends Object>() =>
+      StreamTransformer.fromHandlers(
+        handleData: (event, sink) => sink.add(event),
+        handleError: (error, stack, sink) {
+          if (error is wire.ServerpodClientNotFound) {
+            sink
+              ..add(null)
+              ..close();
+          } else {
+            sink.addError(error, stack);
+          }
+        },
       );
 
   @override

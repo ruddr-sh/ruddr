@@ -1,0 +1,15 @@
+### A paired phone, as Pair a phone's panel lists it on your desktop (S574;
+### phone.md, On your own Wi-Fi).
+class: PairedPhone
+fields:
+  ### What `pairing.unpair` ends it by, its paired app's id.
+  id: int
+  ### What it runs on, as it said when it claimed.
+  platform: DevicePlatform
+  ### Its model, as `Pixel 9`; null until its app tells it.
+  model: String?
+  ### Whether it's here now: its app holds the pairing's watch open.
+  here: bool
+  ### When it was last here; null for one paired before the server kept it
+  ### that hasn't been here since.
+  lastHereAt: DateTime?

@@ -8,6 +8,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/anywhere.dart' show anywhereNotAdmitted;
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart' show IrohAnywhere;
@@ -216,6 +217,99 @@ void main() {
             () {
               expect((answered, endpoint.taken), ('anywhere', 2));
             },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a phone paired with Studio-PC, keeping its server's EndpointId and where it reached it directly, its ways in answering at neither,",
+    () {
+      late int port;
+      late StandInRuddrSh ruddrSh;
+
+      setUp(() async {
+        [port] = await freePorts(1);
+        ruddrSh = await StandInRuddrSh.start();
+      });
+
+      /// Starts the phone, its keychain holding "phone-token", whose first
+      /// look for its PC ends once it dialled [endpoint].
+      Future<({ServerBackend backend, MemoryTokens keep})> starts(
+        EndpointBehind endpoint,
+      ) async {
+        final keep = MemoryTokens(
+          'phone-token',
+          PairedPc(
+            addresses: const ['127.0.0.2'],
+            port: port,
+            key: testPcKey,
+            name: 'Studio-PC',
+            endpointId: endpoint.id,
+          ),
+        )..anywhere = (server: endpoint.id, at: endpoint.direct);
+        final ways = await PhoneWays.start(
+          keep: keep,
+          built: null,
+          anywhere: irohAnywhere(keep: keep, ruddrSh: ruddrSh.address),
+        );
+        addTearDown(ways.end);
+        final backend = ServerBackend(ClientApi.local(ways.server));
+        addTearDown(backend.end);
+        await backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          ways: ways,
+        );
+        return (backend: backend, keep: keep);
+      }
+
+      test(
+        "when it starts, and that server closes its connection as it doesn't admit it, as one unpaired while the phone was off, "
+        'then it stands unpaired, its token forgotten.',
+        () async {
+          final phone = await starts(
+            await EndpointBehind.bind(
+              behind: port,
+              closes: anywhereNotAdmitted,
+            ),
+          );
+          await until(
+            () => phone.backend.tokenForgotten.value,
+            what: 'the phone to forget its token',
+          );
+          await pumpEventQueue();
+
+          expect(
+            (phone.backend.pairing.value, await phone.keep.read()),
+            (AppPairing.unpaired, null),
+          );
+        },
+      );
+
+      test(
+        "when it starts, and that server closes its connection as it couldn't read whether it admits it, "
+        'then it holds its token still, not unpaired.',
+        () async {
+          final endpoint = await EndpointBehind.bind(
+            behind: port,
+            closes: (errorCode: 2, reason: 'admission not read'),
+          );
+
+          final phone = await starts(endpoint);
+          await endpoint.untilStanding(0);
+          await pumpEventQueue();
+
+          // One it retried takes another connection, closed the same.
+          expect(
+            [
+              endpoint.taken,
+              phone.backend.pairing.value,
+              await phone.keep.read(),
+            ],
+            [greaterThanOrEqualTo(1), AppPairing.unknown, 'phone-token'],
           );
         },
       );

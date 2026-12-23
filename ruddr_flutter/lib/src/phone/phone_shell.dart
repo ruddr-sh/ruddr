@@ -1056,6 +1056,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// chat, a project's view, Bring in, Roles and teams, and Home's panel.
   /// A chat's panel stays as it was left, for the chat to open on (A54).
   void _leaveAll() {
+    // The sheet or the question open over them goes too, as Machine's, which
+    // Unpair was asked from (S574), each as it closes.
+    _navigator.currentState?.popUntil((route) => route is! PopupRoute);
     ref.read(phoneDecisionProvider.notifier).close();
     ref.read(liveNewPageProvider.notifier).close();
     ref.read(newChatProvider.notifier).leave();

@@ -203,7 +203,11 @@ final class PhoneWays {
     this._within,
     this._anywhere,
     this._anywhereWithin,
-  );
+  ) {
+    _refusals = _anywhere?.notAdmitted.listen((server) {
+      if (server == _pc?.endpointId) _refused.value++;
+    });
+  }
 
   /// The phone's ways, with the PC [keep] holds, its https made the app's
   /// own ([HttpOverrides.global]): that of the isolate it starts in, as
@@ -297,6 +301,7 @@ final class PhoneWays {
   Future<void> end() async {
     _ended = true;
     await _changes?.cancel();
+    await _refusals?.cancel();
     await _anywhere?.close();
   }
 
@@ -365,6 +370,15 @@ final class PhoneWays {
   /// as a pairing or the machine's info changes it.
   ValueListenable<PairedPc?> get kept => _kept;
   late final ValueNotifier<PairedPc?> _kept = ValueNotifier(_pc);
+
+  /// How many times the PC's server, reached through Anywhere, said since
+  /// the phone last paired that it isn't paired with it (S574;
+  /// [AnywhereWay.notAdmitted]), as one unpaired while the phone was off
+  /// does: no call or stream of the phone's gets there, so its
+  /// `pairing.watch` never says so.
+  ValueListenable<int> get refused => _refused;
+  final _refused = ValueNotifier(0);
+  StreamSubscription<String>? _refusals;
 
   /// Where a look finds it: the first of the PC's ways in that answers, the
   /// Wi-Fi's whenever it answers, at once as at home, else the tailnet's,
@@ -493,6 +507,7 @@ final class PhoneWays {
     if (_ended) return;
     _pc = pc;
     _kept.value = pc;
+    _refused.value = 0;
     pins.pc = pc;
     server.foundAt(address);
   }

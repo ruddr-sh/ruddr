@@ -239,11 +239,16 @@ final class StandInRuddrSh {
 /// dials it, each stream passed on, unread, to 127.0.0.1's [behind], as the
 /// server passes it to its Wi-Fi listener ([quicStreamSide]); dialing
 /// [relays]. Each connection it took is counted ([taken]), and each that
-/// stands still ([standing]). It closes as the test ends.
+/// stands still ([standing]). One that admits no phone closes each as
+/// [closes] says. It closes as the test ends.
 final class EndpointBehind {
-  EndpointBehind._(this._endpoint, this.behind);
+  EndpointBehind._(this._endpoint, this.behind, this.closes);
 
   final Endpoint _endpoint;
+
+  /// How it closes each connection at once, as a server closes one it
+  /// doesn't admit; none for one that takes them all.
+  final ({int errorCode, String reason})? closes;
 
   /// The port on 127.0.0.1 its streams go to.
   final int behind;
@@ -293,6 +298,7 @@ final class EndpointBehind {
   static Future<EndpointBehind> bind({
     required int behind,
     List<String> relays = const [],
+    ({int errorCode, String reason})? closes,
   }) async {
     await loadIroh();
     final endpoint = await Endpoint.bindWithAddressLookup(
@@ -300,7 +306,7 @@ final class EndpointBehind {
       alpns: [utf8.encode(anywhereAlpn)],
       relayMode: RelayMode.custom(RelayMap.fromUrls(relays)),
     );
-    final bound = EndpointBehind._(endpoint, behind);
+    final bound = EndpointBehind._(endpoint, behind, closes);
     addTearDown(endpoint.close);
     unawaited(bound._accept());
     return bound;
@@ -334,6 +340,10 @@ final class EndpointBehind {
               _ends.add(null);
             }),
       );
+      if (closes case (:final errorCode, :final reason)) {
+        connection.close(errorCode: errorCode, reason: utf8.encode(reason));
+        continue;
+      }
       unawaited(_passOn(connection));
     }
   }

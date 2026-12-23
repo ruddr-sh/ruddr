@@ -227,6 +227,9 @@ import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'pages/pages_style.dart' as _iv05v7cv;
 import 'pairing/paired_device.dart' as _irn7o6bo;
+import 'pairing/paired_phone.dart' as _ie08vow4;
+import 'pairing/paired_phones_event.dart' as _iomllbds;
+import 'pairing/paired_phones_event_kind.dart' as _ivyil440;
 import 'pairing/pairing_code.dart' as _iohucy14;
 import 'pairing/pairing_qr.dart' as _i5xdnp6w;
 import 'pairing/pairing_stand.dart' as _i9k9qys9;
@@ -548,6 +551,9 @@ export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
 export 'pages/pages_style.dart';
 export 'pairing/paired_device.dart';
+export 'pairing/paired_phone.dart';
+export 'pairing/paired_phones_event.dart';
+export 'pairing/paired_phones_event_kind.dart';
 export 'pairing/pairing_code.dart';
 export 'pairing/pairing_qr.dart';
 export 'pairing/pairing_stand.dart';
@@ -884,6 +890,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iz9rjmps.PageViewEventKind>,
           _isc.getType<_iv05v7cv.PagesStyle>,
           _isc.getType<_irn7o6bo.PairedDevice>,
+          _isc.getType<_ie08vow4.PairedPhone>,
+          _isc.getType<_iomllbds.PairedPhonesEvent>,
+          _isc.getType<_ivyil440.PairedPhonesEventKind>,
           _isc.getType<_iohucy14.PairingCode>,
           _isc.getType<_i5xdnp6w.PairingQr>,
           _isc.getType<_i9k9qys9.PairingStand>,
@@ -1205,6 +1214,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iz9rjmps.PageViewEventKind?>,
           _isc.getType<_iv05v7cv.PagesStyle?>,
           _isc.getType<_irn7o6bo.PairedDevice?>,
+          _isc.getType<_ie08vow4.PairedPhone?>,
+          _isc.getType<_iomllbds.PairedPhonesEvent?>,
+          _isc.getType<_ivyil440.PairedPhonesEventKind?>,
           _isc.getType<_iohucy14.PairingCode?>,
           _isc.getType<_i5xdnp6w.PairingQr?>,
           _isc.getType<_i9k9qys9.PairingStand?>,
@@ -1440,6 +1452,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i5h3fpey.MarkdownChange>?>,
           _isc.getType<List<_ig0e5iww.Page>>,
           _isc.getType<List<_ig0e5iww.Page>?>,
+          _isc.getType<List<_ie08vow4.PairedPhone>>,
+          _isc.getType<List<_ie08vow4.PairedPhone>?>,
           _isc.getType<List<_i8luflfn.ArtifactLink>>,
           _isc.getType<List<_i8luflfn.ArtifactLink>?>,
           _isc.getType<List<_itdwluik.ChatPageState>?>,
@@ -1711,6 +1725,9 @@ class Protocol extends _isc.SerializationManager
           'PageViewEventKind',
           'PagesStyle',
           'PairedDevice',
+          'PairedPhone',
+          'PairedPhonesEvent',
+          'PairedPhonesEventKind',
           'PairingCode',
           'PairingQr',
           'PairingStand',
@@ -2406,6 +2423,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _irn7o6bo.PairedDevice) {
       return _irn7o6bo.PairedDevice.fromJson(data) as T;
+    }
+    if (t == _ie08vow4.PairedPhone) {
+      return _ie08vow4.PairedPhone.fromJson(data) as T;
+    }
+    if (t == _iomllbds.PairedPhonesEvent) {
+      return _iomllbds.PairedPhonesEvent.fromJson(data) as T;
+    }
+    if (t == _ivyil440.PairedPhonesEventKind) {
+      return _ivyil440.PairedPhonesEventKind.fromJson(data) as T;
     }
     if (t == _iohucy14.PairingCode) {
       return _iohucy14.PairingCode.fromJson(data) as T;
@@ -3451,6 +3477,19 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_irn7o6bo.PairedDevice?>()) {
       return (data != null ? _irn7o6bo.PairedDevice.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ie08vow4.PairedPhone?>()) {
+      return (data != null ? _ie08vow4.PairedPhone.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iomllbds.PairedPhonesEvent?>()) {
+      return (data != null ? _iomllbds.PairedPhonesEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ivyil440.PairedPhonesEventKind?>()) {
+      return (data != null
+              ? _ivyil440.PairedPhonesEventKind.fromJson(data)
+              : null)
+          as T;
     }
     if (t == _isc.getType<_iohucy14.PairingCode?>()) {
       return (data != null ? _iohucy14.PairingCode.fromJson(data) : null) as T;
@@ -4565,6 +4604,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_ie08vow4.PairedPhone>) {
+      return (data as List)
+              .map((e) => deserialize<_ie08vow4.PairedPhone>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ie08vow4.PairedPhone>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ie08vow4.PairedPhone>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i8luflfn.ArtifactLink>) {
       return (data as List)
               .map((e) => deserialize<_i8luflfn.ArtifactLink>(e))
@@ -5297,6 +5350,9 @@ class Protocol extends _isc.SerializationManager
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iv05v7cv.PagesStyle => 'PagesStyle',
       _irn7o6bo.PairedDevice => 'PairedDevice',
+      _ie08vow4.PairedPhone => 'PairedPhone',
+      _iomllbds.PairedPhonesEvent => 'PairedPhonesEvent',
+      _ivyil440.PairedPhonesEventKind => 'PairedPhonesEventKind',
       _iohucy14.PairingCode => 'PairingCode',
       _i5xdnp6w.PairingQr => 'PairingQr',
       _i9k9qys9.PairingStand => 'PairingStand',
@@ -5814,6 +5870,12 @@ class Protocol extends _isc.SerializationManager
         return 'PagesStyle';
       case _irn7o6bo.PairedDevice():
         return 'PairedDevice';
+      case _ie08vow4.PairedPhone():
+        return 'PairedPhone';
+      case _iomllbds.PairedPhonesEvent():
+        return 'PairedPhonesEvent';
+      case _ivyil440.PairedPhonesEventKind():
+        return 'PairedPhonesEventKind';
       case _iohucy14.PairingCode():
         return 'PairingCode';
       case _i5xdnp6w.PairingQr():
@@ -6651,6 +6713,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'PairedDevice') {
       return deserialize<_irn7o6bo.PairedDevice>(data['data']);
+    }
+    if (dataClassName == 'PairedPhone') {
+      return deserialize<_ie08vow4.PairedPhone>(data['data']);
+    }
+    if (dataClassName == 'PairedPhonesEvent') {
+      return deserialize<_iomllbds.PairedPhonesEvent>(data['data']);
+    }
+    if (dataClassName == 'PairedPhonesEventKind') {
+      return deserialize<_ivyil440.PairedPhonesEventKind>(data['data']);
     }
     if (dataClassName == 'PairingCode') {
       return deserialize<_iohucy14.PairingCode>(data['data']);

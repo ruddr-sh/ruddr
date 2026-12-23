@@ -27,6 +27,8 @@ abstract class PairedDevice
     required this.platform,
     required this.pairedAt,
     this.endpointId,
+    this.model,
+    this.lastHereAt,
   });
 
   factory PairedDevice({
@@ -36,6 +38,8 @@ abstract class PairedDevice
     required _i8jthai3.DevicePlatform platform,
     required DateTime pairedAt,
     String? endpointId,
+    String? model,
+    DateTime? lastHereAt,
   }) = _PairedDeviceImpl;
 
   factory PairedDevice.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -50,6 +54,12 @@ abstract class PairedDevice
         jsonSerialization['pairedAt'],
       ),
       endpointId: jsonSerialization['endpointId'] as String?,
+      model: jsonSerialization['model'] as String?,
+      lastHereAt: jsonSerialization['lastHereAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['lastHereAt'],
+            ),
     );
   }
 
@@ -75,6 +85,16 @@ abstract class PairedDevice
   /// that named none.
   String? endpointId;
 
+  /// Its model, as its app tells it as it claims and each time it opens its
+  /// pairing's watch (S574; phone.md, On your own Wi-Fi), as `Pixel 9`. Null
+  /// for one that told none: a desktop, or a phone whose app is from before.
+  String? model;
+
+  /// When it was last here (S574): as its last watch of the pairing closed,
+  /// or, while it's here now, as it opened. Null for one paired before this
+  /// that hasn't been here since.
+  DateTime? lastHereAt;
+
   /// Returns a shallow copy of this [PairedDevice]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -85,6 +105,8 @@ abstract class PairedDevice
     _i8jthai3.DevicePlatform? platform,
     DateTime? pairedAt,
     String? endpointId,
+    String? model,
+    DateTime? lastHereAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -96,6 +118,8 @@ abstract class PairedDevice
       'platform': platform.toJson(),
       'pairedAt': pairedAt.toJson(),
       if (endpointId != null) 'endpointId': endpointId,
+      if (model != null) 'model': model,
+      if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
     };
   }
 
@@ -109,6 +133,8 @@ abstract class PairedDevice
       'platform': platform.toJson(),
       'pairedAt': pairedAt.toJson(),
       if (endpointId != null) 'endpointId': endpointId,
+      if (model != null) 'model': model,
+      if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
     };
   }
 
@@ -128,6 +154,8 @@ class _PairedDeviceImpl extends PairedDevice {
     required _i8jthai3.DevicePlatform platform,
     required DateTime pairedAt,
     String? endpointId,
+    String? model,
+    DateTime? lastHereAt,
   }) : super._(
          id: id,
          tokenHash: tokenHash,
@@ -135,6 +163,8 @@ class _PairedDeviceImpl extends PairedDevice {
          platform: platform,
          pairedAt: pairedAt,
          endpointId: endpointId,
+         model: model,
+         lastHereAt: lastHereAt,
        );
 
   /// Returns a shallow copy of this [PairedDevice]
@@ -148,6 +178,8 @@ class _PairedDeviceImpl extends PairedDevice {
     _i8jthai3.DevicePlatform? platform,
     DateTime? pairedAt,
     Object? endpointId = _Undefined,
+    Object? model = _Undefined,
+    DateTime? lastHereAt = const _isc.$UndefinedDateTime(),
   }) {
     return PairedDevice(
       id: id is int? ? id : this.id,
@@ -156,6 +188,10 @@ class _PairedDeviceImpl extends PairedDevice {
       platform: platform ?? this.platform,
       pairedAt: pairedAt ?? this.pairedAt,
       endpointId: endpointId is String? ? endpointId : this.endpointId,
+      model: model is String? ? model : this.model,
+      lastHereAt: lastHereAt is _isc.UndefinedSentinel
+          ? this.lastHereAt
+          : lastHereAt,
     );
   }
 }

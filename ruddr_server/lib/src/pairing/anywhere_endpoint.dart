@@ -49,8 +49,10 @@ import 'endpoint_key.dart';
 ///   seconds each time, and says nothing of those.
 /// - **Whom it admits** ([admits]; Pairing.admitsOnAnywhere): asked as a
 ///   connection opens, and again at each stream it opens. One it doesn't
-///   admit is closed there, before any of its bytes reach the Wi-Fi
-///   listener.
+///   admit is closed there ([anywhereNotAdmitted]), before any of its bytes
+///   reach the Wi-Fi listener: a phone takes that as its pairing's end
+///   (S574). One whose admission can't be read closes otherwise, so that no
+///   paired phone takes it so.
 /// - **Each stream** is passed on unread, both ways, to a socket of its
 ///   own to the Wi-Fi listener on 127.0.0.1's [wifiPort] (S448), where the
 ///   phone's TLS ends, pinned by its QR, and the listener's gate checks it
@@ -198,8 +200,8 @@ final class AnywhereEndpoint {
   /// now ([keysTaken]): until then, it dials no relay.
   var _keysTaken = false;
 
-  /// The QUIC error code a connection it doesn't admit is closed with.
-  static const _notAdmitted = 1;
+  /// How a connection whose admission can't be read is closed.
+  static const _notRead = (errorCode: 2, reason: 'admission not read');
 
   /// Each home relay it takes, its URL as iroh writes it, once the relay
   /// lets it in (S480, S608; anywhere.md, What ruddr.sh does): what
@@ -548,19 +550,18 @@ final class AnywhereEndpoint {
   /// Whether [connection], from [id], is admitted now; one that isn't is
   /// closed, as is one whose admission can't be read.
   Future<bool> _admitted(String id, Connection connection) async {
-    var admitted = false;
+    var closing = anywhereNotAdmitted;
     try {
-      admitted = await admits(id);
+      if (await admits(id)) return true;
     } on Object catch (error) {
       _log('a connection\'s admission couldn\'t be read: $error');
+      closing = _notRead;
     }
-    if (!admitted) {
-      connection.close(
-        errorCode: _notAdmitted,
-        reason: utf8.encode('not admitted'),
-      );
-    }
-    return admitted;
+    connection.close(
+      errorCode: closing.errorCode,
+      reason: utf8.encode(closing.reason),
+    );
+    return false;
   }
 
   /// A stream's halves, [send] and [received], passed on unread to a

@@ -14,6 +14,7 @@ import '../model/machine.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
@@ -21,6 +22,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
+import '../widgets/row_ground.dart';
 import '../widgets/share_bar.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
@@ -693,7 +695,7 @@ class _Window extends HookWidget {
       return MouseRegion(
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
-        child: _Ground(on: hovered.value, out: _groundOut, child: row),
+        child: RowGround(on: hovered.value, out: _groundOut, child: row),
       );
     }
     // When it resets, short, as the status bar says it: a combined one's,
@@ -736,63 +738,7 @@ class _Window extends HookWidget {
     return TapTip(
       tip: says,
       builder: (context, shown) =>
-          _Ground(on: shown, out: _sheetGroundOut, child: row),
-    );
-  }
-}
-
-/// A row's ground (`.wn.hv`), the raised hover's, reaching [out] past its
-/// ends, fading in while it's [on] as a change of state does (motion.md),
-/// under [child], which stands where it was. A subscription's (design page
-/// 83's `.gs.hv`) takes a [share] of it, with a row's [corner] (S411).
-class _Ground extends StatelessWidget {
-  const _Ground({
-    required this.on,
-    required this.out,
-    this.share = 1,
-    this.corner,
-    required this.child,
-  });
-
-  final bool on;
-  final double out;
-  final double share;
-
-  /// Its corner; else a control's of its height (ControlDecoration).
-  final double? corner;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          left: -out,
-          right: -out,
-          top: 0,
-          bottom: 0,
-          child: StateFade(
-            on: on,
-            builder: (context, t, _) {
-              final color = palette.hoverRaised.withValues(
-                alpha: palette.hoverRaised.a * share * t,
-              );
-              return DecoratedBox(
-                decoration: switch (corner) {
-                  final corner? => BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(corner),
-                  ),
-                  null => ControlDecoration(color: color),
-                },
-              );
-            },
-          ),
-        ),
-        child,
-      ],
+          RowGround(on: shown, out: _sheetGroundOut, child: row),
     );
   }
 }
@@ -1086,7 +1032,7 @@ class _SubscriptionBlock extends HookWidget {
       // row's, with a row's corner (S411).
       child: Padding(
         padding: EdgeInsets.only(top: first ? 0 : _apart),
-        child: _Ground(
+        child: RowGround(
           on: id != null && lit,
           out: _Window._groundOut,
           share: _groundShare,
@@ -1125,11 +1071,12 @@ class _SubscriptionBlock extends HookWidget {
 /// Remove on a subscription's head (design page 83's `#remove`;
 /// subscriptions.md, *Grok's subscriptions*): its icon, shown while [shown],
 /// the pointer resting on its subscription, its tip naming it; and its
-/// question, asked once in place, as the icon's click opens it, or as
-/// [asked] changes, a long press on its head on the phone: "Remove
-/// Second?", what goes, a login file's signed out first by its agent, a
-/// token just forgotten, and where its chats start next, while any runs on
-/// it; Cancel, and Remove on the negative, which removes it on the server.
+/// question ([AskOnce]), asked once as the icon's click opens it, in place
+/// on the desktop, or as [asked] changes, a long press on its head on the
+/// phone, at the screen's centre (unpair/p1 B): "Remove Second?", what
+/// goes, a login file's signed out first by its agent, a token just
+/// forgotten, and where its chats start next, while any runs on it; Cancel,
+/// and Remove on the negative, which removes it on the server.
 class _Remove extends ConsumerWidget {
   const _Remove({
     required this.id,
@@ -1153,13 +1100,8 @@ class _Remove extends ConsumerWidget {
   /// Told as its question opens, and as it closes.
   final ValueChanged<bool> onAsk;
 
-  /// How wide its question is, as the page draws it (`.g-ask`).
-  static const _width = 260.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final sheet = Popover.inSheet(context);
     final label = 'Remove ${subscription.name}';
     final chats = subscription.chats;
     // A login file's agent signs it out; a token just goes.
@@ -1171,71 +1113,38 @@ class _Remove extends ConsumerWidget {
       1 => 'Its chat starts on Main from its next launch.',
       _ => 'Its $chats chats start on Main from their next launch.',
     };
-    return Popover(
+    return AskOnce(
+      title: '$label?',
+      words: [goes, ?next].join(' '),
+      yes: 'Remove',
+      onYes: () {
+        unawaited(
+          ref
+              .read(backendProvider)
+              .removeSubscription(id)
+              .catchError(
+                (Object error, StackTrace stack) => FlutterError.reportError(
+                  FlutterErrorDetails(
+                    exception: error,
+                    stack: stack,
+                    library: 'ruddr',
+                    context: ErrorDescription('while removing a subscription'),
+                  ),
+                ),
+              ),
+        );
+        return null;
+      },
       openOn: asked,
-      toEnd: true,
-      orAbove: true,
       onOpen: onAsk,
-      anchor: (context, toggle) => ShownFade(
+      anchor: (context, ask) => ShownFade(
         shown: shown,
-        rest: IconButtonAtRest(label: label, onPressed: toggle),
+        rest: IconButtonAtRest(label: label, onPressed: ask),
         child: IconButtonGhost(
           glyph: Glyphs.trash,
           label: label,
-          onPressed: toggle,
+          onPressed: ask,
         ),
-      ),
-      panel: (context, close) => PopPanel(
-        width: _width,
-        children: [
-          Text('$label?', style: const TextStyle(fontWeight: FontWeight.w600)),
-          Text(
-            [goes, ?next].join(' '),
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              height: 1.45,
-              color: palette.ink3,
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            spacing: 8,
-            children: [
-              Button(
-                label: 'Cancel',
-                look: ButtonLook.ghost,
-                tall: sheet,
-                onPressed: close,
-              ),
-              Button(
-                label: 'Remove',
-                look: ButtonLook.negative,
-                tall: sheet,
-                onPressed: () {
-                  close();
-                  unawaited(
-                    ref
-                        .read(backendProvider)
-                        .removeSubscription(id)
-                        .catchError(
-                          (Object error, StackTrace stack) =>
-                              FlutterError.reportError(
-                                FlutterErrorDetails(
-                                  exception: error,
-                                  stack: stack,
-                                  library: 'ruddr',
-                                  context: ErrorDescription(
-                                    'while removing a subscription',
-                                  ),
-                                ),
-                              ),
-                        ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
@@ -2000,7 +1909,7 @@ class _Resets extends ConsumerWidget {
     return TapTip(
       tip: says,
       builder: (context, shown) =>
-          _Ground(on: shown, out: _Window._sheetGroundOut, child: row),
+          RowGround(on: shown, out: _Window._sheetGroundOut, child: row),
     );
   }
 }

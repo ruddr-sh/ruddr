@@ -66,6 +66,47 @@ final class PhonePaired extends PhonePairing {
   int get hashCode => system.hashCode;
 }
 
+/// One of the phones paired with this PC, as Pair a phone's panel lists it
+/// (phone.md, *On your own Wi-Fi*; S574; design page 102): what
+/// `pairing.unpair` ends it by, its [id]; its [name], its model, as
+/// `Pixel 9`, or its kind of phone until its app tells it; whether it's
+/// [here] now; and when it was last here, [lastHere], none for one that
+/// hasn't been since the server keeps it.
+@immutable
+final class PairedPhone {
+  const PairedPhone({
+    required this.id,
+    required this.name,
+    required this.here,
+    this.lastHere,
+  });
+
+  final int id;
+  final String name;
+  final bool here;
+  final DateTime? lastHere;
+
+  /// Those [phones] in the order the panel lists them: here now first, as
+  /// they paired, then the latest here first, and one of no time last.
+  static List<PairedPhone> listed(Iterable<PairedPhone> phones) => [
+    ...phones.where((phone) => phone.here),
+    ...phones.where((phone) => !phone.here && phone.lastHere != null).toList()
+      ..sort((a, b) => b.lastHere!.compareTo(a.lastHere!)),
+    ...phones.where((phone) => !phone.here && phone.lastHere == null),
+  ];
+
+  @override
+  bool operator ==(Object other) =>
+      other is PairedPhone &&
+      other.id == id &&
+      other.name == name &&
+      other.here == here &&
+      other.lastHere == lastHere;
+
+  @override
+  int get hashCode => Object.hash(id, name, here, lastHere);
+}
+
 /// What a phone needs to pair with this PC, as its QR carries it (phone.md,
 /// *On your own Wi-Fi*, rule 4; A308): every way in, so that there's no
 /// network to choose, [addresses] in the order the phone tries them, this

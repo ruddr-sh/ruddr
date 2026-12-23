@@ -48,6 +48,11 @@ abstract interface class AnywhereWay {
   /// its Wi-Fi keeps none at a relay. The next [reach] dials again.
   void leave();
 
+  /// Each server, by its EndpointId, that closed the phone's connection as
+  /// it doesn't admit it (S574; [closedAsNotAdmitted]): the server's own
+  /// word that the phone isn't paired with it.
+  Stream<String> get notAdmitted;
+
   /// Ends its connections, and its endpoint where it bound one: the push
   /// handler's own, once its push is done, so that no endpoint of its
   /// stands beside the app's on the phone's key (A332's review). It
@@ -182,6 +187,10 @@ final class IrohAnywhere implements AnywhereWay {
   /// What the push handler asks it through while it's lent
   /// ([lendBehind]).
   ReceivePort? _lent;
+
+  @override
+  Stream<String> get notAdmitted => _notAdmitted.stream;
+  final _notAdmitted = StreamController<String>.broadcast();
 
   /// The connection that stands to each server, by its EndpointId.
   final _connections = <String, Connection>{};
@@ -381,10 +390,13 @@ final class IrohAnywhere implements AnywhereWay {
     unawaited(
       connection
           .closed()
-          .then<void>((_) {}, onError: (Object _) {})
-          .whenComplete(() {
+          .then<String?>((closed) => closed, onError: (Object _) => null)
+          .then((closed) {
             if (identical(_connections[server], connection)) {
               _connections.remove(server);
+            }
+            if (closed != null && closedAsNotAdmitted(closed) && !_closed) {
+              _notAdmitted.add(server);
             }
           }),
     );
@@ -433,6 +445,7 @@ final class IrohAnywhere implements AnywhereWay {
       }
       asks.close();
     }
+    unawaited(_notAdmitted.close());
     await _unbind();
   }
 
@@ -617,6 +630,11 @@ final class AnywhereBehind implements AnywhereWay {
   @override
   Future<bool> admit(PairedPc pc, String ticket) async =>
       await _own?.admit(pc, ticket) ?? false;
+
+  /// None: a push says nothing of the phone's pairing, whose end the app
+  /// hears itself, as it runs or next starts.
+  @override
+  Stream<String> get notAdmitted => const Stream.empty();
 
   /// Leaves its own way, where it made one; never the app's, whose phone
   /// goes by its own.
