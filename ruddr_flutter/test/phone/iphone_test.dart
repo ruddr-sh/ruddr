@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/local_network.dart';
 import 'package:ruddr_flutter/src/phone/phone_shell.dart';
+import 'package:ruddr_flutter/src/widgets/over_keyboard.dart';
 
 import '../shell/icon_button_tips_test.dart' show inAppBar;
 import '../support/app.dart';
@@ -83,5 +84,34 @@ void main() {
         (before: false, after: true, asked: 'ask'),
       );
     },
+  );
+
+  testWidgets(
+    'Given Design pages open on an iPhone, its keyboard up 300 px, '
+    'when the keyboard goes and iOS tells its height as -3, '
+    "then the chat draws whole, at its screen's full height, with no error (L511).",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        asItsPlatform: true,
+      );
+      await settle(tester);
+      await showChat(tester, ChatState.designPages.id);
+      await raiseKeyboard(tester, 300);
+
+      await keyboardInsetAt(tester, -3);
+
+      final screen = tester.widget<OverKeyboard>(find.byType(OverKeyboard));
+      expect(
+        (
+          error: tester.takeException(),
+          height: tester.getSize(find.byWidget(screen.child)).height,
+        ),
+        (error: null, height: tester.getSize(find.byType(OverKeyboard)).height),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 }

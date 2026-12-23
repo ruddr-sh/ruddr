@@ -103,6 +103,17 @@ Future<void> raiseKeyboard(
   }
 }
 
+/// Sets the keyboard's inset [height] logical px tall, as iOS tells it,
+/// the bars' room left as it is, and draws a frame: as its keyboard goes,
+/// a height just under zero (L511).
+Future<void> keyboardInsetAt(WidgetTester tester, double height) async {
+  tester.view.viewInsets = FakeViewPadding(
+    bottom: height * tester.view.devicePixelRatio,
+  );
+  addTearDown(tester.view.resetViewInsets);
+  await tester.pump();
+}
+
 /// Lowers the phone's keyboard from [height] logical px to none in [steps]
 /// even steps, a frame each, as Android's inset falls once the box lets the
 /// focus go, calling [each] with the keyboard's height after each frame,

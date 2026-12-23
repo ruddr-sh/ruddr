@@ -18,6 +18,7 @@ import 'theme/motion.dart';
 import 'theme/sizes.dart';
 import 'theme/theme.dart';
 import 'widgets/escape_order.dart';
+import 'widgets/over_keyboard.dart';
 import 'widgets/quiet_scrollbar.dart';
 import 'widgets/system_bars.dart';
 import 'widgets/tip.dart' show TipLayer;
@@ -97,7 +98,8 @@ class _Frame extends ConsumerWidget {
 /// own, and on the phone, which has none, while the app is in front. Once
 /// its first frame is drawn, it makes ready what pages wait for
 /// ([PageWeb.warm]), and has the phone's web views reach localhost through
-/// the server's proxy ([PageWeb.localhost]).
+/// the server's proxy ([PageWeb.localhost]). What it holds reads the
+/// keyboard's inset as zero at the least ([KeyboardFromZero]).
 class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
 
@@ -135,39 +137,43 @@ class AppRoot extends HookConsumerWidget {
       return () => proxied?.close();
     }, const []);
     final theme = Theme.of(context);
-    return WindowFocus(
-      focused: window
-          ? windowFocused || !hadFocus.value
-          : lifecycle == null || lifecycle == AppLifecycleState.resumed,
-      child: FormFactorScope(
-        formFactor: formFactor,
-        child: TouchTargets(
-          enabled: formFactor == FormFactor.phone,
-          child: AnimatedTheme(
-            data: switch (formFactor) {
-              FormFactor.desktop => theme,
-              // What sets no size of its own takes the phone's.
-              FormFactor.phone => theme.copyWith(
-                textTheme: theme.textTheme.copyWith(
-                  bodyMedium: theme.textTheme.bodyMedium!.copyWith(
-                    fontSize: Sizes.phone.base,
+    // Under it, no reader of the keyboard's inset meets one under zero, as
+    // iOS tells as its keyboard goes (L511).
+    return KeyboardFromZero(
+      child: WindowFocus(
+        focused: window
+            ? windowFocused || !hadFocus.value
+            : lifecycle == null || lifecycle == AppLifecycleState.resumed,
+        child: FormFactorScope(
+          formFactor: formFactor,
+          child: TouchTargets(
+            enabled: formFactor == FormFactor.phone,
+            child: AnimatedTheme(
+              data: switch (formFactor) {
+                FormFactor.desktop => theme,
+                // What sets no size of its own takes the phone's.
+                FormFactor.phone => theme.copyWith(
+                  textTheme: theme.textTheme.copyWith(
+                    bodyMedium: theme.textTheme.bodyMedium!.copyWith(
+                      fontSize: Sizes.phone.base,
+                    ),
                   ),
                 ),
-              ),
-            },
-            duration: Motion.of(context).short,
-            curve: Motion.curve,
-            // A kept page's view, back in its chat, shows what the window
-            // drew of it as it went until it paints (L195).
-            child: WindowShots(
-              // The phone zooms its screens itself, under its title bar.
-              child: Zoom(
-                factor: formFactor == FormFactor.desktop && window
-                    ? Shell.zoom
-                    : 1,
-                // The window's one tip, over every screen (A336); Escape,
-                // one step at a time, over every screen (A79).
-                child: TipLayer(child: EscapeKeys(child: child)),
+              },
+              duration: Motion.of(context).short,
+              curve: Motion.curve,
+              // A kept page's view, back in its chat, shows what the window
+              // drew of it as it went until it paints (L195).
+              child: WindowShots(
+                // The phone zooms its screens itself, under its title bar.
+                child: Zoom(
+                  factor: formFactor == FormFactor.desktop && window
+                      ? Shell.zoom
+                      : 1,
+                  // The window's one tip, over every screen (A336); Escape,
+                  // one step at a time, over every screen (A79).
+                  child: TipLayer(child: EscapeKeys(child: child)),
+                ),
               ),
             ),
           ),
