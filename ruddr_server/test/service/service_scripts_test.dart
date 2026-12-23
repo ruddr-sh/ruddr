@@ -4473,7 +4473,9 @@ esac
   /// changelog.d, all in a first commit.
   Future<void> makeRepository() async {
     final tool = await Directory('$checkout/tool').create();
-    await File('../tool/changelog.dart').copy('${tool.path}/changelog.dart');
+    for (final file in ['changelog.dart', 'changelog_versions.dart']) {
+      await File('../tool/$file').copy('${tool.path}/$file');
+    }
     await File('$checkout/changelog.d/README.md')
         .create(recursive: true)
         .then((file) => file.writeAsString('# Changelog.d\n'));
