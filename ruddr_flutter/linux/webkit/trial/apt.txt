@@ -1,0 +1,14 @@
+libgtk-3-0
+libsecret-1-0
+libegl1
+libgles2
+libegl-mesa0
+libgl1-mesa-dri
+libwayland-server0
+fonts-dejavu-core
+ca-certificates
+bubblewrap
+xdg-dbus-proxy
+dbus
+xvfb
+procps
