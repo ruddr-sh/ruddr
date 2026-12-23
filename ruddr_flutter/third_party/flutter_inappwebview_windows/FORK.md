@@ -4,11 +4,11 @@ The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
-`Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)`, `Ruddr (S444)` or
-`Ruddr (A422)` where it is. The example, the Dart tests, the README and the
-changelog are left out, and line endings are LF. Everything else is 0.6.0's,
-with the notices of the code it carries from others added where 0.6.0 left
-them out (S444):
+`Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)`, `Ruddr (S444)`,
+`Ruddr (A422)` or `Ruddr (A448)` where it is. The example, the Dart tests,
+the README and the changelog are left out, and line endings are LF.
+Everything else is 0.6.0's, with the notices of the code it carries from
+others added where 0.6.0 left them out (S444):
 
 - Skia's LICENSE, which swizzle.h's head names, beside it as
   `windows/custom_platform_view/util/LICENSE.skia`, as Skia's repository has
@@ -231,3 +231,13 @@ page's call is answered in, and its page was in a view kept alive.
     after the view went ran on memory let go. Each question to Dart now goes
     out one way (`WebViewChannelDelegate::ask`), and its answer runs nothing
     once the view that asked is gone.
+
+Then Visual Studio 2026 stopped the plugin's build (A448): "error STL1011: The
+/await compiler option, <experimental/coroutine>, … are deprecated by
+Microsoft and will be REMOVED SOON".
+
+16. **It builds with Visual Studio 2026.** The plugin has no coroutine of its
+    own, but includes C++/WinRT, whose header takes `<coroutine>` where the
+    compiler has C++20's, and `<experimental/coroutine>` elsewhere, as in the
+    plugin's C++17. It's now compiled with `/await:strict`, which gives C++17
+    the standard ones, from Visual Studio 2019 16.10 on.
