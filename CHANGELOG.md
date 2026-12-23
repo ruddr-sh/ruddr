@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.324.2
+<!-- at cccfc4f8 -->
+
+- fix: Keys, with Ctrl+/, reads in Ruddr's own font. <!-- 20261223094257-A447.md -->
+
 ## 0.324.1
 <!-- at ee8e05bf -->
 
