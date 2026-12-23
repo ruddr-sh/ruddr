@@ -186,6 +186,10 @@ endif()
 # So, creating here a custom function to apply the standard settings without the /WX flag.
 function(FLUTTER_INAPPWEBVIEW_WINDOWS_APPLY_STANDARD_SETTINGS TARGET)
   target_compile_features(${TARGET} PUBLIC cxx_std_17)
+  # Ruddr (A448): C++20's coroutines in C++17. Without them C++/WinRT, which
+  # the plugin includes, takes the older <experimental/coroutine>, and Visual
+  # Studio 2026 stops the build there.
+  target_compile_options(${TARGET} PRIVATE /await:strict)
   target_compile_options(${TARGET} PRIVATE /W4 /wd"4100")
   target_compile_options(${TARGET} PRIVATE /EHsc)
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")

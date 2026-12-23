@@ -39,8 +39,10 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # The calls' Windows notifications, through C++/WinRT (call_notifications.cpp).
 target_link_libraries(${BINARY_NAME} PRIVATE "runtimeobject.lib")
-target_compile_definitions(${BINARY_NAME} PRIVATE
-  "_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS")
+# C++20's coroutines in C++17. Without them C++/WinRT takes the older
+# <experimental/coroutine>, which Visual Studio 2026 refuses and a later one
+# removes (A448).
+target_compile_options(${BINARY_NAME} PRIVATE /await:strict)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
