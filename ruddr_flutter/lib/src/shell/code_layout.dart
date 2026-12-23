@@ -106,6 +106,26 @@ class CodeLayout extends ChangeNotifier {
   CodeWrap get wrap => _wrap;
   int _columns = CodeWrap.none.columns;
 
+  /// How wide its pane stands from side to side, in the pane's pixels
+  /// ([wrapAt]): what an aside's words wrap at ([CodeAside.words]).
+  double _across = double.infinity;
+
+  /// How tall each aside stands as its words wrap, as measured at the width
+  /// it was ([_asideOf]).
+  final _asides = Expando<(double, double)>();
+
+  /// How tall the aside saying [words] stands at the pane's width, measured
+  /// once for each.
+  double _asideOf(CodeAsideWords words) {
+    if (_asides[words] case (final across, final tall) when across == _across) {
+      return tall;
+    }
+    final tall = words.heightIn(_across);
+    _asides[words] = (_across, tall);
+    _linesMeasured++;
+    return tall;
+  }
+
   /// How tall its rows stand on the device it's drawn on, the desktop's
   /// real size or the phone's own ([wrapAt]).
   CodeMetrics _metrics = CodeMetrics.desktop;
@@ -187,13 +207,11 @@ class CodeLayout extends ChangeNotifier {
   Float64List? _whole;
 
   /// The rows growing open from under an aside, or folding back into it
-  /// ([CodeAside.growth]): each one's motion, and where its run starts and
-  /// ends, by their indexes; and how tall each of them stands uncut, summed
-  /// as each is measured, so that a run of many lines is measured only as
-  /// the code's window comes to it; none for a row in none (A296).
-  List<Animation<double>?>? _runOf;
-  Int32List? _runFrom;
-  Int32List? _runTo;
+  /// ([CodeAside.growth]): the run each stands in, the innermost where one
+  /// opens among another's rows; and how tall each of them stands uncut,
+  /// summed as each is measured, so that a run of many lines is measured
+  /// only as the code's window comes to it; none for a row in none (A296).
+  List<_Run?>? _runOf;
   _Sums? _runSums;
 
   /// How wide its widest line measured stands whole, in a line's own
@@ -282,9 +300,10 @@ class CodeLayout extends ChangeNotifier {
   /// gone, lays nothing out again.
   CodeHeld? held;
 
-  /// How many lines it has measured as its pane wraps them, each once for
-  /// each wrap (A164): those within a few views of the code's, as it
-  /// opens and as it scrolls, and those a jump goes to.
+  /// How many lines it has measured as its pane wraps them, and asides'
+  /// words ([CodeAside.words]), each once for each wrap (A164): those within
+  /// a few views of the code's, as it opens and as it scrolls, and those a
+  /// jump goes to.
   int _linesMeasured = 0;
   int get linesMeasured => _linesMeasured;
 
@@ -341,6 +360,18 @@ class CodeLayout extends ChangeNotifier {
   /// stand as tall once rows stand anew as before it, and a jump that
   /// measured the rows it landed among stays where they put it (A164).
   bool _known(CodeLine row) => _lineRows[row.line]?.$1 == _wrapOf(row);
+
+  /// How tall [row] stands at rest as far as it's known without measuring
+  /// it: as its length takes it, a plain line or an aside's words not
+  /// measured at this wrap yet; none for one that's known, or whose height
+  /// nothing wraps.
+  double? _estimateOf(CodeRow row) => switch (row) {
+    final CodeLine line when _plain(line) && !_known(line) =>
+      _rowsOfLineLength(line) * _metrics.line,
+    CodeAside(:final words?) when _asides[words]?.$1 != _across =>
+      words.estimateIn(_across),
+    _ => null,
+  };
 
   /// How many rows a line of [length] code units takes, as far as it's
   /// known without measuring it, reading nothing of it but its length: as
@@ -433,8 +464,10 @@ class CodeLayout extends ChangeNotifier {
 
   /// How tall [row], not a line, stands now: a definition's card with its
   /// lines as it wraps them, where the device draws one; a thread inline as
-  /// far as it has grown, its card as last measured.
+  /// far as it has grown, its card as last measured; an aside as its words
+  /// wrap.
   double _heightOf(CodeRow row) => switch (row) {
+    CodeAside(:final words?) => _asideOf(words),
     final CodePeek peek when _metrics.drawsPeek => peek.heightIn(
       peekRowsOf(peek),
     ),
@@ -498,16 +531,22 @@ class CodeLayout extends ChangeNotifier {
   /// the same change's count, takes the room [ends] has for it past its
   /// text. A file whose lines are on their way stands a row for each they
   /// will take, a line's height each ([CodeComing]; review.md, *Round 5*'s
-  /// *Loading*). Whether any height changed.
+  /// *Loading*). An aside's words wrap at the pane's width, [across]
+  /// ([CodeAside.words]). Whether any height changed.
   bool wrapAt(
     CodeWrap wrap, {
     CodeMetrics metrics = CodeMetrics.desktop,
     CodeEnds ends = CodeEnds.none,
+    double across = double.infinity,
   }) {
-    if (wrap == _wrap && metrics == _metrics && ends == _ends) {
+    if (wrap == _wrap &&
+        metrics == _metrics &&
+        ends == _ends &&
+        across == _across) {
       return false;
     }
     _wrap = wrap;
+    _across = across;
     _columns = wrap.columns;
     _within.clear();
     _peekWrap = peekWrapOf(wrap);
@@ -660,7 +699,8 @@ class CodeLayout extends ChangeNotifier {
   /// ([_rowsOfLength]), reading nothing more of it, unless it was measured
   /// at this wrap ([_known]), something stands at its end or it moves,
   /// which few do, or the code's view stands within a few views of it
-  /// ([viewAt]), which measure it. A run's plain lines growing open from
+  /// ([viewAt]), which measure it; an aside's words likewise
+  /// ([_estimateOf]). A run's plain lines growing open from
   /// under an aside, or folding back into it, many as they can be, move
   /// as they stand, measured as a still line is ([_runOf]).
   void _place(List<CodeRow> rows) {
@@ -671,7 +711,6 @@ class CodeLayout extends ChangeNotifier {
     final measured = _measured = Uint8List(count);
     _endsRow = _sameRow = _above = _whole = null;
     _runOf = null;
-    _runFrom = _runTo = null;
     _runSums = null;
     _widest = 0;
     final index = _index = _RowIndex();
@@ -690,6 +729,10 @@ class CodeLayout extends ChangeNotifier {
       if (row is! CodeLine) {
         if (row is CodeComing) coming++;
         index.other(at, row);
+        if (_estimateOf(row) case final estimate?) {
+          own[at] = estimate;
+          continue;
+        }
         // A change's removed lines folding together, as tall as their rows.
         own[at] = row is CodeFolding ? restOf(row) : _heightOf(row);
         measured[at] = 1;
@@ -755,53 +798,62 @@ class CodeLayout extends ChangeNotifier {
     if (_viewTop case final top?) _measureWindow(rowAt(top), _viewTall);
   }
 
-  /// The motion of each of [rows] after an aside whose rows grow open or
-  /// fold back ([CodeAside.growth]), up to the next aside, its aside's;
-  /// none with none.
-  static List<Animation<double>?>? _runsOf(List<CodeRow> rows) {
-    List<Animation<double>?>? runOf;
-    Animation<double>? growth;
-    for (var at = 0; at < rows.length; at++) {
-      final row = rows[at];
-      if (row is CodeAside && !row.within) {
-        growth = row.growth;
-      } else if (growth != null) {
-        (runOf ??= List.filled(rows.length, null))[at] = growth;
+  /// The run each of [rows] stands in ([_Run]), after an aside whose rows
+  /// grow open or fold back ([CodeAside.growth]), up to the next aside no
+  /// deeper than it; none with none.
+  static List<_Run?>? _runsOf(List<CodeRow> rows) {
+    List<_Run?>? runOf;
+    // Those not ended yet, each deeper than the one before, and its aside's
+    // depth.
+    final open = <(int, _Run)>[];
+    void end(int depth, int at) {
+      while (open.isNotEmpty && open.last.$1 >= depth) {
+        open.removeLast().$2.to = at;
       }
     }
+
+    for (final (at, row) in rows.indexed) {
+      if (row is CodeAside) end(row.depth, at);
+      final run = open.lastOrNull?.$2;
+      if (run != null) (runOf ??= List.filled(rows.length, null))[at] = run;
+      if (row case CodeAside(:final growth?, :final depth)) {
+        final under = _Run(growth, from: at + 1, outer: run);
+        run?.inner.add(under);
+        open.add((depth, under));
+      }
+    }
+    end(0, rows.length);
     return runOf;
   }
 
-  /// Each row of a run ([_runsOf]) with its motion, where its run starts
-  /// and ends, and how tall each stands at rest, summed, as [heightAt] cuts
-  /// it.
-  void _sumRuns(List<Animation<double>?> runOf) {
-    final rows = _rows, own = _own;
-    final heights = Float64List(rows.length);
-    final runFrom = Int32List(rows.length);
-    final runTo = Int32List(rows.length);
-    var from = 0;
-    void close(int at) {
-      for (var each = from; each < at; each++) {
-        runTo[each] = at;
-      }
-    }
-
-    for (var at = 0; at < rows.length; at++) {
-      if (rows[at] case CodeAside(within: false)) {
-        close(at);
-        from = at + 1;
-        continue;
-      }
-      runFrom[at] = from;
+  /// How tall each row of a run ([_runsOf]) stands at rest, summed, as
+  /// [heightAt] cuts it.
+  void _sumRuns(List<_Run?> runOf) {
+    final own = _own;
+    final heights = Float64List(own.length);
+    for (var at = 0; at < own.length; at++) {
       if (runOf[at] != null) heights[at] = own[at];
     }
-    close(rows.length);
     _runOf = runOf;
-    _runFrom = runFrom;
-    _runTo = runTo;
     _runSums = _Sums(heights);
   }
+
+  /// How tall the rows of [run] before row [index] stand together, its own
+  /// uncut and those of each run among them as far as that run has them.
+  double _beforeIn(_Run run, int index) {
+    final sums = _runSums!;
+    var tall = sums.before(index) - sums.before(run.from);
+    for (final inner in run.inner) {
+      if (inner.to > index) break;
+      final whole = _beforeIn(inner, inner.to);
+      tall -= whole - _reachOf(inner, whole);
+    }
+    return tall;
+  }
+
+  /// How far down its rows [run] reaches now, [whole] tall in all.
+  static double _reachOf(_Run run, double whole) =>
+      whole * run.growth.value.clamp(0.0, 1.0);
 
   /// Whether [row] stands as its line's rows alone, as most lines do: no
   /// motion of its own, and nothing at its end past its text.
@@ -837,15 +889,22 @@ class CodeLayout extends ChangeNotifier {
     if (width > _widest) _widest = width;
   }
 
-  /// Measures row [at] of [rows], a line not measured yet, as the code's
-  /// window comes to it: the rows under it stand where it leaves them. Such
-  /// a line stands still, as nothing at its end moves it ([_plain]).
+  /// Measures row [at] of [rows], a line or an aside's words not measured
+  /// yet, as the code's window comes to it: the rows under it stand where it
+  /// leaves them. Such a row stands still, as nothing at its end moves it
+  /// ([_plain]).
   void _measureAt(int at) {
     if (_measured[at] != 0) return;
-    final row = _rows[at];
-    if (row is! CodeLine) return;
     final was = _own[at];
-    _measureLine(at, row);
+    switch (_rows[at]) {
+      case final CodeLine row:
+        _measureLine(at, row);
+      case CodeAside(:final words?):
+        _own[at] = _asideOf(words);
+        _measured[at] = 1;
+      default:
+        return;
+    }
     _grew(at, _own[at] - was);
   }
 
@@ -951,16 +1010,21 @@ class CodeLayout extends ChangeNotifier {
   /// wraps into, with show diff's row as far as its room stands, as far as
   /// it has folded or grown open.
   double heightAt(int index) {
-    final uncut = _uncutAt(index);
-    final growth = _runOf?[index];
-    if (growth == null) return uncut;
-    // As much of it as stands above where its run reaches now.
-    final sums = _runSums!;
-    final from = sums.before(_runFrom![index]);
-    final whole = sums.before(_runTo![index]) - from;
-    final above = sums.before(index) - from;
-    final reached = whole * growth.value.clamp(0.0, 1.0) - above;
-    return reached.clamp(0.0, uncut);
+    var height = _uncutAt(index);
+    var run = _runOf?[index];
+    if (run == null) return height;
+    // As much of it as stands above where its run reaches now, and then
+    // above where each run around that one does.
+    var above = _beforeIn(run, index);
+    while (run != null) {
+      final reach = _reachOf(run, _beforeIn(run, run.to));
+      height = (reach - above).clamp(0.0, height);
+      final outer = run.outer;
+      if (outer == null) break;
+      above = math.min(above, reach) + _beforeIn(outer, run.from);
+      run = outer;
+    }
+    return height;
   }
 
   /// How tall row [index] stands now, as it would standing in no run
@@ -1000,6 +1064,7 @@ class CodeLayout extends ChangeNotifier {
         own + (_metrics.fold - own) * folded,
       CodeLine(:final folded) ||
       CodeFolding(:final folded) => own * (1 - folded),
+      CodeAside(words: _?) => own,
       _ => _heightOf(row),
     };
   }
@@ -1147,9 +1212,7 @@ class CodeLayout extends ChangeNotifier {
       var y = _metrics.top;
       for (final (at, row) in _settled.indexed) {
         offsets[at] = y;
-        y += row is CodeLine && _plain(row) && !_known(row)
-            ? _rowsOfLineLength(row) * _metrics.line
-            : restOf(row);
+        y += _estimateOf(row) ?? restOf(row);
       }
       offsets[_settled.length] = y;
       return offsets;
@@ -1248,17 +1311,20 @@ class CodeMetrics {
     foot: 0,
   );
 
-  /// The phone's, its file's head [head] tall, as its type lays it out;
-  /// with no [room] over and under its rows, History's, whose rows stand
-  /// among its own ([ReviewPhoneCode.around]).
-  const CodeMetrics.phone({required double head, bool room = true})
-    : this._(
-        line: ReviewPhoneCode.lineHeight,
-        fold: ReviewPhoneCode.foldHeight,
-        top: room ? ReviewPhoneCode.top : 0,
-        foot: room ? ReviewPhoneCode.foot : 0,
-        head: head,
-      );
+  /// The phone's, its file's head [head] tall, as its type lays it out,
+  /// with [foot] under its last row; with no [room] over and under its rows,
+  /// History's, whose rows stand among its own ([ReviewPhoneCode.around]).
+  const CodeMetrics.phone({
+    required double head,
+    double foot = ReviewPhoneCode.roomUnder,
+    bool room = true,
+  }) : this._(
+         line: ReviewPhoneCode.lineHeight,
+         fold: ReviewPhoneCode.foldHeight,
+         top: room ? ReviewPhoneCode.top : 0,
+         foot: room ? foot : 0,
+         head: head,
+       );
 
   final double line;
   final double fold;
@@ -1296,6 +1362,26 @@ class CodeMetrics {
 
 class _Ticks extends ChangeNotifier {
   void tick() => notifyListeners();
+}
+
+/// Rows growing open from under an aside, or folding back into it
+/// ([CodeAside.growth]), by their indexes, those of the runs among them
+/// ([inner]) theirs too: each as much of itself as stands above where they
+/// all reach.
+final class _Run {
+  _Run(this.growth, {required this.from, required this.outer});
+
+  final Animation<double> growth;
+
+  /// The first of them, and the row after the last.
+  final int from;
+  late final int to;
+
+  /// The run its aside stands in; none for one that stands in none.
+  final _Run? outer;
+
+  /// The runs whose asides stand among its rows, in order.
+  final inner = <_Run>[];
 }
 
 /// Rows' heights summed so that the sum up to any of them, and a change of
@@ -1581,12 +1667,15 @@ class RenderCodeRowBox extends RenderProxyBox {
 }
 
 /// A row the code's view holds where it stands ([CodeLayout.held]): the
-/// row [key] finds, its leading edge [at] down the view ([CodeLayout.inView]).
+/// row [key] finds, its leading edge [at] down the view ([CodeLayout.inView]);
+/// with [past], in the room past the code's end too, where the rows leave too
+/// little code under it ([CodeScrollController]).
 final class CodeHeld {
-  CodeHeld(this.key, this.at);
+  CodeHeld(this.key, this.at, {this.past = false});
 
   final CodeRowKey key;
   final double at;
+  final bool past;
 }
 
 /// The code's rows, each where [layout] places it and as tall as it has it
@@ -1973,7 +2062,9 @@ class CodeClock {
     required double to,
     required Duration duration,
   }) {
-    final start = _motions.remove(key)?.value ?? from;
+    final before = _motions.remove(key);
+    before?._left();
+    final start = before?.value ?? from;
     final motion = CodeMotion._(this, start, to, _now, duration);
     if (duration == Duration.zero || start == to) {
       motion._end();
@@ -2032,6 +2123,14 @@ class CodeMotion extends Animation<double>
   @override
   AnimationStatus get status => _status;
 
+  /// Ends once it moves no more: at rest, or as another takes its place
+  /// ([CodeClock.move]).
+  Future<void> get rested => _rested.future;
+  final _rested = Completer<void>();
+  void _left() {
+    if (!_rested.isCompleted) _rested.complete();
+  }
+
   void _ticked(Duration now) {
     if (_status != AnimationStatus.forward) return;
     final t = ((now - _from).inMicroseconds / _time.inMicroseconds).clamp(
@@ -2048,6 +2147,7 @@ class CodeMotion extends Animation<double>
     if (_status == AnimationStatus.completed) return;
     _value = _to;
     _status = AnimationStatus.completed;
+    _left();
     notifyListeners();
     notifyStatusListeners(_status);
   }
@@ -2067,7 +2167,8 @@ class CodeMotion extends Animation<double>
 /// that takes its place, stays where it stood ([CodeLayout.landingAt]),
 /// their lines wrapping or not; and as its lines wrap anew at another
 /// width, the row its top stands in stays at its top, the same share of
-/// it above (A353),
+/// it above (A353); and while the view holds a row a click opens or folds
+/// ([CodeHeld.past]; A416), as rows fold away under it, that row stays:
 /// even where that takes the view above the code's start or past its end:
 /// the room it stands in there goes as a later scroll or jump takes it back
 /// into the code.
@@ -2110,8 +2211,8 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
   CodeLanding? _landing;
 
   /// The room above the code's start and past its end its view stands in,
-  /// kept as a file's lines came, each going as the view comes back into
-  /// the code.
+  /// kept as a file's lines came, or as rows folded away under the one it
+  /// holds, each going as the view comes back into the code.
   double _above = 0;
   double _past = 0;
 
@@ -2142,6 +2243,11 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
             return false;
           }
         }
+      }
+      // The row it holds stands where it's held, though the rows that fold
+      // away under it leave the code's end over the view's foot.
+      if (layout.held?.past ?? false) {
+        _past = math.max(_past, pixels - maxScrollExtent);
       }
       _above = clampDouble(minScrollExtent - pixels, 0, _above);
       _past = clampDouble(pixels - maxScrollExtent, 0, _past);

@@ -3684,7 +3684,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// The row the code's view holds where it stood as Whole file opens or
-  /// folds back (A360), until its folds have moved and its lines have come
+  /// folds back (A360), until its folds have moved and its lines have come,
+  /// or as a change's diff folds away (A416), until it has
   /// ([holdCodeRow]); none at rest.
   CodeRowHold? _held;
 
@@ -3714,15 +3715,48 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Holds [under], the row under the bar, where it stands in the code's
-  /// view until [until] ends ([holdCodeRow]), in place of what it held.
+  /// view until [until] ends ([holdCodeRow]), in place of what it held;
+  /// with [past], in the room that leaves past the code's end too.
   void _holdUnderTheBar(
     ({CodeRowKey key, double at})? under, {
     required Future<void> until,
+    bool past = false,
   }) {
     _held?.release();
     _held = under == null || !_scroll.hasClients
         ? null
-        : holdCodeRow(_layout, _scroll, under.key, at: under.at, until: until);
+        : holdCodeRow(
+            _layout,
+            _scroll,
+            under.key,
+            at: under.at,
+            until: until,
+            past: past,
+          );
+  }
+
+  /// Holds [under], the row under the bar, where it stands as [diffs] fold
+  /// away, and once they have, however little code they leave under it
+  /// (A416): the change you click stays under your pointer. A diff opening
+  /// back needs none: its lines come in at their place, in view, and take no
+  /// room from the code's end. Not while the view goes elsewhere, as Space's
+  /// to the next change.
+  void _holdAsDiffsFold(
+    ({CodeRowKey key, double at})? under,
+    Iterable<CodeMotion> diffs,
+  ) {
+    if (diffs.isEmpty ||
+        !_scroll.hasClients ||
+        _scroll.position.isScrollingNotifier.value) {
+      return;
+    }
+    // A landing holds the row it lands on, for its last frame.
+    if (_layout.held != null && !(_held?.held ?? false)) return;
+    _holdUnderTheBar(
+      under,
+      until: Future.wait([for (final diff in diffs) diff.rested]),
+      past: true,
+    );
   }
 
   /// The file shown whole whose folds fold back as it shows its changes
@@ -3790,6 +3824,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final taken = before.difference(after);
     if (added.isEmpty && taken.isEmpty) return;
     final motion = Motion.of(context);
+    final under = _underTheBarNow();
+    final folding = <CodeMotion>[];
     setState(() {
       for (final change in taken) {
         _clock.move(
@@ -3813,10 +3849,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           duration: motion.short,
         );
         _markingNow.add(change);
-        _foldDiff(change, to: 1, duration: motion.medium);
+        folding.add(_foldDiff(change, to: 1, duration: motion.medium));
       }
       _rowsVersion++;
     });
+    _holdAsDiffsFold(under, folding);
   }
 
   /// Shows accepted [change]'s diff again, or folds it away, as [shows]
@@ -3826,22 +3863,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _showDiff(ReviewChange change, bool shows) {
     if (_unfolded.contains(change.id) == shows) return;
     final motion = Motion.of(context);
+    final under = _underTheBarNow();
+    late final CodeMotion diff;
     setState(() {
       if (shows) {
         _unfolded.add(change.id);
       } else {
         _unfolded.remove(change.id);
       }
-      _foldDiff(change.id, to: shows ? 0 : 1, duration: motion.medium);
+      diff = _foldDiff(change.id, to: shows ? 0 : 1, duration: motion.medium);
       _rowsVersion++;
     });
+    if (!shows) _holdAsDiffsFold(under, [diff]);
   }
 
   /// Moves [change]'s diff on the code's clock, from where it stands, to
   /// fold away, [to] 1, or open back, 0, over [duration]; its removed lines
   /// stand while it moves. Once it rests, what waited for its lines goes on
-  /// ([_grown]).
-  void _foldDiff(
+  /// ([_grown]). Its motion.
+  CodeMotion _foldDiff(
     String change, {
     required double to,
     required Duration duration,
@@ -3854,10 +3894,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
     if (!moving.isAnimating) {
       _grown(AnimationStatus.completed);
-      return;
+      return moving;
     }
     _foldingNow.add(change);
     moving.addStatusListener(_grown);
+    return moving;
   }
 
   /// How far [change]'s diff has folded away while it moves; none at rest.

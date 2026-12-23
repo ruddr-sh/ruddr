@@ -68,14 +68,26 @@ class _Cut extends StatelessWidget {
 
 /// How wide [text] stands on one line in [style], over the context's own,
 /// as the context scales its text.
-double lineWidthOf(BuildContext context, String text, {TextStyle? style}) {
+double lineWidthOf(BuildContext context, String text, {TextStyle? style}) =>
+    lineWidthIn(
+      text,
+      DefaultTextStyle.of(context).style.merge(style),
+      scaler: MediaQuery.textScalerOf(context),
+      direction: Directionality.of(context),
+    );
+
+/// How wide [text] stands on one line in [style] at [scaler], with no
+/// context to read them from, as a layout measures.
+double lineWidthIn(
+  String text,
+  TextStyle style, {
+  required TextScaler scaler,
+  TextDirection direction = TextDirection.ltr,
+}) {
   final painter = TextPainter(
-    text: TextSpan(
-      text: text,
-      style: DefaultTextStyle.of(context).style.merge(style),
-    ),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
+    text: TextSpan(text: text, style: style),
+    textDirection: direction,
+    textScaler: scaler,
     maxLines: 1,
   )..layout();
   final width = painter.width;

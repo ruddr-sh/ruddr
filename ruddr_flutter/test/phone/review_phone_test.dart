@@ -46,12 +46,6 @@ const line42 = '    if (model == state) return;';
 /// where its box stands (round 4's *A check on each change*; A150).
 const removed12 = '    return ModelList(models);';
 
-/// The change's box on the phone's line reading [text], its change's first.
-Finder phoneBoxOn(String text) => find.descendant(
-  of: phoneLine(text),
-  matching: find.bySemanticsLabel(RegExp(r'^(Mark reviewed|Reviewed)$')),
-);
-
 /// The app bar's Threads, its count beside it.
 Finder get phoneThreads => inReview(
   find.byWidgetPredicate(

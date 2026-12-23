@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent;
@@ -16,8 +17,8 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart' show Tabs;
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show lineWidthIn;
 import '../widgets/state_fade.dart';
-import '../widgets/wheel_glide.dart';
 import 'code_layout.dart';
 import 'code_peek.dart' show CodePopups;
 import 'code_texts.dart' show CodeText;
@@ -431,6 +432,19 @@ final class _CallRow extends _TestsRow {
 
   ReviewTestCall get call => file.calls[index];
 
+  /// What it says under the pointer, or, on the phone, while it's open.
+  _Says get says =>
+      (expects: call.expects, added: call.added, removed: call.removed);
+
+  /// A group's own lines, as they changed, where it was there before (page
+  /// 94 draws none on a new one, all of whose lines are new).
+  ({int added, int removed})? get setup =>
+      !call.isTest &&
+          call.status != ReviewTestStatus.added &&
+          (call.ownAdded > 0 || call.ownRemoved > 0)
+      ? (added: call.ownAdded, removed: call.ownRemoved)
+      : null;
+
   @override
   Object get key => ('call', file.path, call.key);
 }
@@ -614,20 +628,24 @@ List<_TestsRow> _shownOf(List<_TestsRow> rows) => [
 /// off, and Nested or Sentences; then each test file under its head, its
 /// name, its folder, what it adds and changes, and its mark, which reviews
 /// it whole ([onMarkFile]). Nested, a row for each group and each test, a
-/// rail for each depth; Sentences, each test whole. A row's sign says what
-/// the review did to it, a rewording marking its new words and striking
-/// its old ones; a Given or a when that sets nothing up has a red dot, and
-/// a group whose own lines changed says them as its setup.
+/// rail for each depth; Sentences, each test whole. A row reads whole, on
+/// as many lines as its words take, its sign, its mark and what it says on
+/// its first (A416). A row's sign says what the review did to it, a
+/// rewording marking its new words and striking its old ones; a Given or a
+/// when that sets nothing up has a red dot, and a group whose own lines
+/// changed says them as its setup.
 ///
 /// Under the pointer, a row says its expects and its lines, and ↗ opens its
 /// file at its call ([onOpenAt]); a click opens its lines under it, in the
-/// code's one view ([ReviewCode]), and folds them back. A row's mark
-/// reviews its test, a group's everything under it ([onMark]); tests
-/// reviewed in a row fold into one line, which a click opens. The pill, j
-/// and k go through the tests left, Space marking the one in front of you
-/// and going to the next. On the phone a row is a finger tall, a tap opens
-/// its lines, and what the pointer would show stands on it while they're
-/// open. [reading] tells the code's head which file it reads.
+/// code's one view ([ReviewCode]), and folds them back, the row staying
+/// where it is. A row's mark reviews its test, a group's everything under
+/// it ([onMark]); tests reviewed in a row fold into one line, which a click
+/// opens. The pill, j and k go through the tests left, Space marking the
+/// one in front of you and going to the next; it stands on the pointer's
+/// ground while they took you to it, or while its lines are open. On the
+/// phone a row is a finger tall, a tap opens its lines, and what the
+/// pointer would show stands on a line under its words, which opens with
+/// them. [reading] tells the code's head which file it reads.
 class ReviewTestsView extends ConsumerStatefulWidget {
   const ReviewTestsView({
     super.key,
@@ -680,8 +698,11 @@ class ReviewTestsView extends ConsumerStatefulWidget {
 
 class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     with TickerProviderStateMixin {
-  final _scroll = WheelGlideController();
   final _layout = CodeLayout();
+
+  /// Its scroll keeps the room a row's folding leaves its view in, as the
+  /// code's keeps what it shows ([CodeScrollController]; A416).
+  late final _scroll = CodeScrollController(_layout);
   late final _popups = CodePopups<Object?>(this);
   final _focus = FocusNode(debugLabel: 'Tests');
 
@@ -696,21 +717,40 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   /// The rows whose lines stand open under them, by their keys, each with
   /// how far they stand open as they open or fold back; and what hears
   /// each one's lines read, which opens them once they're read.
-  final _open = <Object, AnimationController>{};
+  final _open = <Object, _Growth>{};
   final _reads =
       <Object, ProviderSubscription<AsyncValue<List<ReviewLine>?>>>{};
 
+  /// On the phone, how far the lines of those of [_open] stand open whose
+  /// lines were read once what the row says had started opening, which they
+  /// open under.
+  final _late = <Object, _Growth>{};
+
   /// What opens or folds the rows under a row of its own, a fold's or a
   /// file's head's, by its key, as they open or fold back.
-  final _growing = <Object, AnimationController>{};
+  final _growing = <Object, _Growth>{};
 
   /// The rows held by a fold or a file's head as they fold back into it,
-  /// by its key, until they're folded.
+  /// by its key, until they're folded: its own as the view lists them, those
+  /// an open fold among them holds under that fold.
   final _leaving = <Object, List<_TestsRow>>{};
 
-  /// The test in front of you (`.ck.front`), by its row's key; the first
-  /// left for none.
+  /// The test in front of you (`.ck.front`), by its row's key, which the
+  /// pill counts from; the first left for none.
   Object? _front;
+
+  /// Whether the pill, j, k or Space took you to it, so that it stands on
+  /// the pointer's ground with its lines folded too ([_lit]).
+  var _reached = false;
+
+  /// The row a click opens or folds, held where it stands as it does
+  /// ([_hold]); none at rest.
+  CodeRowHold? _held;
+
+  /// What each row says in words that wrap, by its key ([_wordsOf]), and
+  /// the type they were last drawn in.
+  final _words = <Object, _RowWords>{};
+  _RowType? _type;
 
   /// The rows as last laid out, at rest.
   var _rows = const <_TestsRow>[];
@@ -738,6 +778,12 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   void didUpdateWidget(ReviewTestsView old) {
     super.didUpdateWidget(old);
     widget.reading.onStep = _stepFile;
+    // What a file's rows said goes with it as it's read again, with all it
+    // held.
+    if (!identical(widget.tests, old.tests)) {
+      final files = Set<ReviewTestFile>.identity()..addAll(widget.tests.files);
+      _words.removeWhere((_, words) => !files.contains(words.file));
+    }
     final was = _rows;
     final now = _rowsNow();
     // Tests reviewed in a row fold into their line, as their marks come:
@@ -747,6 +793,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
       for (final row in was)
         if (row is _FoldRow) row.key: row,
     };
+    final folding = <Future<void>>[];
     for (final row in now) {
       if (row is! _FoldRow || row.open) continue;
       final held = before[row.key]?.rows ?? const <_TestsRow>[];
@@ -758,16 +805,20 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
             each,
       ];
       if (leaving.isEmpty) continue;
-      _leaving[row.key] = leaving;
-      unawaited(_grow(row.key, from: 1, to: 0));
+      folding.add(_grow(row.key, opens: false, leaving: leaving, whole: true));
     }
+    if (folding.isNotEmpty) _holdTop(now, until: Future.wait(folding));
   }
 
   @override
   void dispose() {
     widget.reading.onStep = null;
-    for (final controller in [..._open.values, ..._growing.values]) {
-      controller.dispose();
+    for (final growth in [
+      ..._open.values,
+      ..._late.values,
+      ..._growing.values,
+    ]) {
+      growth.dispose();
     }
     for (final read in _reads.values) {
       read.close();
@@ -793,21 +844,94 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     folded: _folded,
   );
 
-  /// Starts the rows under the row keyed [key] moving from [from] open to
-  /// [to], on the app's clock: opening from it, or folding back into it.
-  Future<void> _grow(Object key, {required double from, required double to}) {
-    final controller = _growing[key] ??= AnimationController(
-      vsync: this,
-      duration: Motion.of(context).medium,
+  /// Starts the rows under the row keyed [key] opening from it, or folding
+  /// back into it, [leaving] those that fold back, on the app's clock: from
+  /// where they stand, as a second click turns them on their way, or whole,
+  /// where [whole] says those that fold have just come under it. What was
+  /// opening among those that fold waits as it stands ([_halt]), so that
+  /// what stands under them only ever comes up as they fold, and goes on
+  /// from there as they open again.
+  Future<void> _grow(
+    Object key, {
+    required bool opens,
+    List<_TestsRow>? leaving,
+    bool whole = false,
+  }) {
+    final left = _leaving.remove(key) ?? const [];
+    if (leaving != null) {
+      _halt(leaving);
+      _leaving[key] = leaving;
+    }
+    if (whole) {
+      _finish(left);
+    } else {
+      _resume(left);
+    }
+    final growth = _growing[key] ??= _Growth(
+      this,
+      Motion.of(context).medium,
+      at: opens ? 0 : 1,
     );
-    controller.value = from;
-    return (to > from ? controller.forward() : controller.reverse()).then((_) {
+    if (whole) growth.clock.value = 1;
+    return (opens ? growth.clock.forward() : growth.clock.reverse()).then((_) {
       if (!mounted) return;
       setState(() {
-        _leaving.remove(key);
+        _finish(_leaving.remove(key) ?? const []);
         _growing.remove(key)?.dispose();
       });
     });
+  }
+
+  /// What opens under each of [rows], those an open fold among them holds
+  /// too, by its row's key.
+  Iterable<(Object, _Growth)> _openingOf(List<_TestsRow> rows) => [
+    for (final _TestsRow(:key) in _shownOf(rows))
+      for (final growth in [_growing[key], _open[key], _late[key]])
+        if (growth != null && growth.opens) (key, growth),
+  ];
+
+  /// What opens under [rows] waits as it stands, as they fold back.
+  void _halt(List<_TestsRow> rows) {
+    for (final (_, growth) in _openingOf(rows)) {
+      growth.clock.stop();
+    }
+  }
+
+  /// What waits under [rows] ([_halt]) goes on opening, as they open again.
+  void _resume(List<_TestsRow> rows) {
+    for (final (key, growth) in _openingOf(rows)) {
+      if (identical(growth, _growing[key])) {
+        unawaited(_grow(key, opens: true));
+      } else {
+        unawaited(growth.clock.forward());
+      }
+    }
+  }
+
+  /// What waits under [rows] ([_halt]) stands open, as they've folded.
+  void _finish(List<_TestsRow> rows) {
+    for (final (key, growth) in _openingOf(rows)) {
+      if (identical(growth, _growing[key])) {
+        _growing.remove(key)?.dispose();
+      } else {
+        growth.clock.value = 1;
+      }
+    }
+  }
+
+  /// Starts [growth] opening under the row keyed [key], held where it
+  /// stands ([_hold]); while the rows it stands among fold back, it waits
+  /// for them ([_halt]).
+  void _openUnder(Object key, _Growth growth) {
+    final opened = growth.clock.forward();
+    final folds = _leaving.values.any(
+      (rows) => _shownOf(rows).any((row) => row.key == key),
+    );
+    if (folds) {
+      growth.clock.stop();
+    } else {
+      _hold(key, until: opened);
+    }
   }
 
   /// Shows the view another filter or way of reading makes, as [change]
@@ -818,21 +942,73 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
       change();
       _unfolded.clear();
     });
+    _held?.release();
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _shown.value = 0;
     unawaited(_shown.forward());
   }
+
+  /// Holds the row keyed [key] where it stands in the view until [until]
+  /// ends, as a click on it opens what's under it or folds it back
+  /// ([holdCodeRow]; A416): what stands under it comes up to it, and the
+  /// room that leaves under the last row stays until a scroll of yours
+  /// takes it back.
+  void _hold(Object key, {required Future<void> until}) {
+    _held?.release();
+    _held = null;
+    final row = CodeRowOf(('aside', key));
+    final index = row.indexIn(_layout);
+    if (index == null || !_scroll.hasClients) return;
+    _held = holdCodeRow(
+      _layout,
+      _scroll,
+      row,
+      at: _layout.inView(index, _scroll.offset),
+      until: until,
+      past: true,
+    );
+  }
+
+  /// Holds the first row from the view's top down that [rows] still hold
+  /// where it stands until [until] ends, as tests reviewed fold into their
+  /// line under it ([_hold]); not while a scroll of yours moves the view.
+  void _holdTop(List<_TestsRow> rows, {required Future<void> until}) {
+    if (!_scroll.hasClients || _scroll.position.isScrollingNotifier.value) {
+      return;
+    }
+    final stand = {for (final row in _shownOf(rows)) row.key};
+    final top = _layout.rowInView(0, _scroll.offset) ?? 0;
+    for (final row in _layout.rows.skip(top)) {
+      if (row case CodeAside(:final key) when stand.contains(key)) {
+        return _hold(key, until: until);
+      }
+    }
+  }
+
+  /// Whether the row keyed [key] stands on the pointer's ground: the one in
+  /// front of you, while its lines are open, or while the pill, j, k or
+  /// Space took you to it. A click that folds it lets the ground go as it
+  /// folds.
+  bool _lit(Object key) =>
+      key == _front &&
+      (_reached ||
+          switch (_open[key]) {
+            final open? => !open.folds,
+            null => false,
+          });
 
   /// Opens the lines of the row keyed [key] under it, or folds them back.
   void _toggleOpen(Object key) {
     final open = _open[key];
     if (open == null) {
       if (key case ('call', final String path, final String call)) {
-        final controller = AnimationController(
-          vsync: this,
-          duration: Motion.of(context).medium,
-        );
-        setState(() => _open[key] = controller);
+        final time = Motion.of(context).medium;
+        final open = _Growth(this, time);
+        setState(() => _open[key] = open);
+        // On the phone, what it says opens at once, whether its lines can
+        // be read or not.
+        final says = _type?.phone ?? false;
+        if (says) _openUnder(key, open);
         // Its file's lines that couldn't be read are read again, as the
         // code's Again reads them (S224; [Review.linesFailed]).
         if (_review.linesFailed.containsKey(path)) {
@@ -842,61 +1018,86 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
         }
         // Its lines grow open from under it once they're read, never
         // before, so that what stands under them moves as they open
-        // (motion.md, *The review*).
+        // (motion.md, *The review*): with what it says where they were read
+        // as it opened, else from under that.
+        var heard = false;
+        var opening = true;
         _reads[key] = ref.listenManual(
           reviewTestLinesProvider((_review.page, path, call)),
           (_, read) {
-            if (read.value != null && controller.isDismissed) {
-              unawaited(controller.forward());
+            if (heard || read.value == null) return;
+            heard = true;
+            if (!says) {
+              _openUnder(key, open);
+            } else if (!opening) {
+              final late = _late[key] = _Growth(this, time);
+              if (!open.folds) _openUnder(key, late);
             }
           },
           fireImmediately: true,
         );
+        opening = false;
       }
       return;
     }
-    if (open.status == AnimationStatus.reverse) {
-      unawaited(open.forward());
+    if (open.folds) {
+      _hold(
+        key,
+        until: Future.wait([
+          open.clock.forward(),
+          if (_late[key] case final late?) late.clock.forward(),
+        ]),
+      );
       return;
     }
+    final folded = open.clock.reverse();
+    _late[key]?.clock.stop();
+    _hold(key, until: folded);
     unawaited(
-      open.reverse().then((_) {
-        if (!mounted || open.value > 0) return;
+      folded.then((_) {
+        if (!mounted || open.clock.value > 0) return;
         _reads.remove(key)?.close();
-        setState(() => _open.remove(key)?.dispose());
+        setState(() {
+          _open.remove(key)?.dispose();
+          _late.remove(key)?.dispose();
+        });
       }),
     );
   }
 
   /// Opens the fold keyed [key], its tests reviewed, or folds it back.
   void _toggleFold(Object key) {
-    if (_unfolded.remove(key)) {
-      final row = _rows.whereType<_FoldRow>().where((each) => each.key == key);
-      if (row.firstOrNull case final fold?) {
-        _leaving[key] = _shownOf(fold.rows);
-      }
-      setState(() {});
-      unawaited(_grow(key, from: 1, to: 0));
-      return;
-    }
-    setState(() => _unfolded.add(key));
-    unawaited(_grow(key, from: 0, to: 1));
+    final fold = _rows
+        .whereType<_FoldRow>()
+        .where((each) => each.key == key)
+        .firstOrNull;
+    final folds = _unfolded.remove(key);
+    if (!folds) _unfolded.add(key);
+    setState(() {});
+    _hold(
+      key,
+      until: _grow(
+        key,
+        opens: !folds,
+        leaving: folds ? fold?.rows ?? const [] : null,
+      ),
+    );
   }
 
   /// Folds the rows of the file at [path] into its head, or opens them.
   void _toggleFile(String path) {
     final key = ('file', path);
-    if (_folded.add(path)) {
-      final at = _rows.indexWhere((row) => row.key == key);
-      _leaving[key] = _shownOf(
-        _rows,
-      ).skip(at + 1).takeWhile((row) => row.file.path == path).toList();
-      setState(() {});
-      unawaited(_grow(key, from: 1, to: 0));
-      return;
-    }
-    setState(() => _folded.remove(path));
-    unawaited(_grow(key, from: 0, to: 1));
+    final folds = _folded.add(path);
+    if (!folds) _folded.remove(path);
+    final its = [
+      for (final row in _rows)
+        if (row is! _FileRow && row.file.path == path) row,
+    ];
+    setState(() {});
+    _hold(
+      key,
+      until: _grow(key, opens: !folds, leaving: folds ? its : null),
+    );
   }
 
   /// The test in front of you, among those [left]: the one [_front] names,
@@ -911,7 +1112,10 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     if (front == null) return;
     final at = left.indexOf(front) + by;
     if (at < 0 || at >= left.length) return;
-    setState(() => _front = left[at].key);
+    setState(() {
+      _front = left[at].key;
+      _reached = true;
+    });
     _bringIn(left[at].key);
   }
 
@@ -926,7 +1130,10 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
         ? left[at - 1]
         : null;
     widget.onMark(front.file.path, [front.call.key], true);
-    setState(() => _front = next?.key);
+    setState(() {
+      _front = next?.key;
+      _reached = next != null;
+    });
     if (next != null) _bringIn(next.key);
   }
 
@@ -1043,92 +1250,80 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     );
   }
 
-  /// Lays out [rows] as the code's rows: each its own row, the lines open
-  /// under a row after it in their box, and the rows a fold or a file's
-  /// head opens or folds back moving under it as they go.
+  /// Lays out [rows] as the code's rows: each its own row, what's open under
+  /// a row after it ([_linesUnder]), on the phone what the row says on a
+  /// line of its own over that, whether its lines were read or not, and the
+  /// rows a fold or a file's head opens or folds back under it, each as deep
+  /// as it stands under them, so that what opens or folds under one moves
+  /// whatever opens or folds over it.
   void _layOut(List<_TestsRow> rows, Map<Object, List<ReviewLine>> lines) {
-    final heights = _Heights.of(context);
+    final type = _type!;
     List<CodeRow> rowsOf({required bool moving}) {
       final out = <CodeRow>[];
-      void add(_TestsRow row, {bool within = false}) {
+      Animation<double>? growthOf(_Growth? growth) =>
+          moving && growth != null && !growth.clock.isCompleted
+          ? growth.growth
+          : null;
+      // [row] and what stands under it, [depth] deep under a file's head or
+      // a fold.
+      void add(_TestsRow row, int depth) {
         final file = _review.fileAt(row.file.path);
         if (file == null) return;
-        final growth = moving && !within ? _growing[row.key] : null;
+        final opened = lines[row.key] ?? const <ReviewLine>[];
+        final says = type.phone && _open.containsKey(row.key);
         out.add(
           CodeAside(
             file,
             row.key,
             height: switch (row) {
-              _FileRow() => heights.head,
-              _ => heights.row,
+              _FileRow() => type.head,
+              _ => type.row,
             },
-            growth: growth,
-            within: within,
+            growth: growthOf(
+              _growing[row.key] ??
+                  (says || opened.isNotEmpty ? _open[row.key] : null),
+            ),
+            depth: depth,
+            words: _wordsOf(row),
           ),
         );
+        if (says) {
+          out.add(
+            CodeAside(
+              file,
+              ('says', row.key),
+              height: _saysLine,
+              growth: growthOf(_late[row.key]),
+              depth: depth + 1,
+            ),
+          );
+        }
+        if (opened.isNotEmpty) {
+          out.addAll(_linesUnder(row, opened, depth: depth + 2));
+        }
         if (_leaving[row.key] case final leaving? when moving) {
           for (final each in leaving) {
-            add(each, within: true);
+            add(each, depth + 1);
           }
         }
         if (row case _FoldRow(open: true, rows: final held)) {
           for (final each in held) {
-            add(each, within: moving && _growing.containsKey(row.key));
+            add(each, depth + 1);
           }
-        }
-        if (lines[row.key] case final opened? when opened.isNotEmpty) {
-          final change = ReviewChange(id: 'test ${row.key}', lines: opened);
-          final open = moving ? _open[row.key] : null;
-          if (open != null && open.isAnimating && !within) {
-            // The row's own growth opens its lines from under it.
-            out[out.length - 1] = CodeAside(
-              file,
-              row.key,
-              height: heights.row,
-              growth: open,
-            );
-          }
-          out.add(
-            CodeAside(file, ('top', row.key), height: _codeTop, within: true),
-          );
-          // In their box at the row's depth (page 94's `.tcode`): from a
-          // little before its words to near the view's right, its corners
-          // round.
-          final depth = row is _CallRow ? row.depth : 0;
-          final inset = EdgeInsets.only(
-            left: _textAt + depth * _step - ReviewTestsView.boxBefore,
-            right: ReviewTestsView.boxIn,
-          );
-          for (final (at, line) in opened.indexed) {
-            out.add(
-              CodeLine(
-                file,
-                change,
-                line,
-                first: false,
-                inset: inset,
-                corners: BorderRadius.vertical(
-                  top: at == 0 ? _boxCorner : Radius.zero,
-                  bottom: at == opened.length - 1 ? _boxCorner : Radius.zero,
-                ),
-              ),
-            );
-          }
-          out.add(
-            CodeAside(file, ('foot', row.key), height: _codeFoot, within: true),
-          );
         }
       }
 
       for (final row in rows) {
-        add(row);
+        add(row, row is _FileRow ? 0 : 1);
       }
       return out;
     }
 
-    final moves =
-        _growing.values.any((motion) => motion.isAnimating) ||
-        _open.values.any((motion) => motion.isAnimating);
+    final moves = [
+      ..._growing.values,
+      ..._open.values,
+      ..._late.values,
+    ].any((growth) => growth.clock.isAnimating);
     final settled = rowsOf(moving: false);
     if (moves) {
       _layout.lay(rowsOf(moving: true), settled: settled);
@@ -1137,10 +1332,63 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     }
   }
 
+  /// The code's rows of [lines], open under [row]: in their box at the
+  /// row's depth (page 94's `.tcode`), from a little before its words to
+  /// near the view's right, its corners round, with the box's room over and
+  /// under them, [depth] deep under the row's.
+  List<CodeRow> _linesUnder(
+    _TestsRow row,
+    List<ReviewLine> lines, {
+    required int depth,
+  }) {
+    final file = _review.fileAt(row.file.path)!;
+    final change = ReviewChange(id: 'test ${row.key}', lines: lines);
+    final nested = row is _CallRow ? row.depth : 0;
+    final inset = EdgeInsets.only(
+      left: _textAt + nested * _step - ReviewTestsView.boxBefore,
+      right: ReviewTestsView.boxIn,
+    );
+    return [
+      CodeAside(file, ('top', row.key), height: _codeTop, depth: depth),
+      for (final (at, line) in lines.indexed)
+        CodeLine(
+          file,
+          change,
+          line,
+          first: false,
+          inset: inset,
+          corners: BorderRadius.vertical(
+            top: at == 0 ? _boxCorner : Radius.zero,
+            bottom: at == lines.length - 1 ? _boxCorner : Radius.zero,
+          ),
+        ),
+      CodeAside(file, ('foot', row.key), height: _codeFoot, depth: depth),
+    ];
+  }
+
+  /// What [row] says in words that wrap (A416): as last built while it says
+  /// the same in the same type, as the layout keeps how tall it measured
+  /// them by them ([CodeAside.words]); none for a fold's line.
+  _RowWords? _wordsOf(_TestsRow row) {
+    final type = _type!;
+    final kept = _words[row.key];
+    if (kept != null && kept.says(row, type)) return kept;
+    final words = switch (row) {
+      final _CallRow row => _CallWords(row, type),
+      _FileRow(:final file) => _HeadWords(file, type),
+      _FoldRow() => null,
+    };
+    if (words != null) _words[row.key] = words;
+    return words;
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final type = _RowType.of(context, phone: phone);
+    // The one it was while it's the same, which each row's words name.
+    if (type != _type) _type = type;
     final marked = _review.state.marked;
     final parts = _review.state.parts;
     final rows = _rowsNow();
@@ -1150,8 +1398,11 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     // The lines open under their rows, once read, and those read around
     // their changes, whose tokens the code's language holds as a fold's
     // (S224).
+    final folding = [
+      for (final leaving in _leaving.values) ..._shownOf(leaving),
+    ];
     final lines = <Object, List<ReviewLine>>{};
-    for (final row in shown) {
+    for (final row in [...shown, ...folding]) {
       if (!_open.containsKey(row.key)) continue;
       if (row case _CallRow(:final file, :final call)) {
         final read = ref.watch(
@@ -1165,21 +1416,19 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _read();
     });
-    final rowOf = {for (final row in shown) row.key: row};
-    for (final leaving in _leaving.values) {
-      for (final row in leaving) {
-        rowOf[row.key] ??= row;
-      }
-    }
+    final rowOf = {
+      for (final row in folding) row.key: row,
+      for (final row in shown) row.key: row,
+    };
     final keyed = HardwareKeyboard.instance;
     Widget asideOf(CodeAside aside) => switch (aside.key) {
       ('top', _) || ('foot', _) => const SizedBox.shrink(),
+      ('says', final Object of) => switch (rowOf[of]) {
+        final _CallRow row => _saysUnder(row),
+        _ => const SizedBox.shrink(),
+      },
       final key => switch (rowOf[key]) {
-        final row? => _rowWidget(
-          row,
-          front: row.key == front?.key,
-          phone: phone,
-        ),
+        final row? => _rowWidget(row),
         null => const SizedBox.shrink(),
       },
     };
@@ -1201,6 +1450,8 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               language: language,
               textOf: widget.textOf,
               wraps: wraps,
+              // Room at its foot for the pill, as the desktop's keeps.
+              foot: codeFoot,
               marked: const {},
               notes: const [],
               asideOf: asideOf,
@@ -1306,7 +1557,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   }
 
   /// [row] as the view draws it.
-  Widget _rowWidget(_TestsRow row, {required bool front, required bool phone}) {
+  Widget _rowWidget(_TestsRow row) {
     final marked = _review.state.marked;
     final parts = _review.state.parts;
     switch (row) {
@@ -1316,7 +1567,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
             .any((each) => each.group == ReviewGroup.reviewed);
         return _FileHead(
           key: ValueKey(row.key),
-          file: file,
+          words: _wordsOf(row)! as _HeadWords,
           folded: folded,
           reviewed: reviewed,
           onTap: () => _toggleFile(file.path),
@@ -1330,7 +1581,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
           open: open,
           onTap: () => _toggleFold(row.key),
         );
-      case _CallRow(:final file, :final index, :final call, :final depth):
+      case _CallRow(:final file, :final index, :final call):
         final reviewed = file.reviewedAt(index, marked: marked, parts: parts);
         final partly =
             !reviewed &&
@@ -1342,9 +1593,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
           key: ValueKey(row.key),
           label: row.whole ? call.sentence : call.title,
           open: open,
-          depth: depth,
-          front: front,
-          dim: call.status == ReviewTestStatus.unchanged,
+          front: _lit(row.key),
           sign: switch (call.status) {
             ReviewTestStatus.added => '+',
             ReviewTestStatus.reworded || ReviewTestStatus.renamed => '~',
@@ -1357,67 +1606,40 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
             ReviewTestStatus.removed => palette.negative,
             _ => palette.ink2,
           },
-          text: _callSpan(context, row),
-          dot: call.setsNothingUp,
-          // A group that was there before, whose own lines changed (page
-          // 94 draws none on a new one, all of whose lines are new).
-          setup:
-              !call.isTest &&
-                  call.status != ReviewTestStatus.added &&
-                  (call.ownAdded > 0 || call.ownRemoved > 0)
-              ? (added: call.ownAdded, removed: call.ownRemoved)
-              : null,
-          says: (
-            expects: call.expects,
-            added: call.added,
-            removed: call.removed,
-          ),
-          saysShown: phone && open,
-          phone: phone,
+          words: _wordsOf(row)! as _CallWords,
           mark: (reviewed: reviewed, partly: partly),
           onMark: (marked) => widget.onMark(file.path, [call.key], marked),
           onTap: () {
             _focus.requestFocus();
-            setState(() => _front = row.key);
+            setState(() {
+              _front = row.key;
+              _reached = false;
+            });
             _toggleOpen(row.key);
           },
-          // At its call: a removed one's at the base.
-          onOpenAt: switch ((call.line, call.oldLine)) {
-            (final line?, _) => () => widget.onOpenAt(
-              file.path,
-              line,
-              CodeSide.head,
-            ),
-            (null, final line?) => () => widget.onOpenAt(
-              file.path,
-              line,
-              CodeSide.base,
-            ),
-            _ => null,
-          },
+          onOpenAt: _openAtOf(row),
         );
     }
   }
 
-  /// What [row]'s call says: its own title, or, whole, its sentence, its
-  /// groups' part muted; a rewording's new words marked and its old ones
-  /// struck.
-  InlineSpan _callSpan(BuildContext context, _CallRow row) {
-    final call = row.call;
-    final removed = call.status == ReviewTestStatus.removed;
-    final words = call.words;
-    if (words != null && words.isNotEmpty) {
-      final shown = row.whole || !call.isTest
-          ? words
-          : _ownWordsOf(call, words);
-      final group = row.whole
-          ? _groupPartOf(call.sentence, call.title, shownWords: shown)
-          : null;
-      return _wordsSpan(context, shown, muted: group);
-    }
-    final text = row.whole ? call.sentence : call.title;
-    final group = row.whole ? call.sentence.length - call.title.length : 0;
-    return _sentenceSpan(context, text, struck: removed, muted: group);
+  /// What [row] says, on its line under its words on the phone, from where
+  /// they start (A416).
+  Widget _saysUnder(_CallRow row) => Padding(
+    padding: EdgeInsets.only(left: _textAt + row.depth * _step),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: _SaysUnder(says: row.says, onOpenAt: _openAtOf(row)),
+    ),
+  );
+
+  /// What opens [row]'s file at its call: a removed one's at the base.
+  VoidCallback? _openAtOf(_CallRow row) {
+    final path = row.file.path;
+    return switch ((row.call.line, row.call.oldLine)) {
+      (final line?, _) => () => widget.onOpenAt(path, line, CodeSide.head),
+      (null, final line?) => () => widget.onOpenAt(path, line, CodeSide.base),
+      _ => null,
+    };
   }
 }
 
@@ -1427,16 +1649,6 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
 const _codeTop = 2.0;
 const _codeFoot = 6.0;
 const _boxCorner = Radius.circular(Radii.card);
-
-/// How tall the view's rows stand: a finger's height on the phone.
-typedef _HeightsOf = ({double row, double head});
-
-abstract final class _Heights {
-  static _HeightsOf of(BuildContext context) =>
-      FormFactor.of(context) == FormFactor.phone
-      ? (row: 44, head: 48)
-      : (row: 30, head: 34);
-}
 
 /// Where a depth's text starts in a row (page 94's `X0`), how far each
 /// depth steps in (`STEP`), its sign this far before it, and its rail this
@@ -1450,8 +1662,286 @@ const _railBefore = 12.0;
 const _markIn = 16.0;
 const _saysIn = 42.0;
 
-/// The room kept on the desktop for what a row says under the pointer.
-const _saysRoom = 200.0;
+/// How far apart what a row says stands, and from the words at its left.
+const _saysApart = 12.0;
+
+/// How tall the line what a row says takes on the phone, under its words.
+const _saysLine = 32.0;
+
+/// Where a file's name starts in its head, past its chevron, and how far
+/// its folder stands from it.
+const _nameAt = 34.0;
+const _folderAfter = 8.0;
+
+/// A Given's or a when's red dot, and how far it stands from its words.
+const _dotSide = 5.0;
+const _dotAfter = 6.0;
+
+/// The type the view's rows are drawn in and measured by (A416): the type
+/// [around] them, at the text's [scaler], as tall as they stand on the
+/// desktop or the [phone].
+@immutable
+class _RowType {
+  _RowType._({required this.around, required this.scaler, required this.phone});
+
+  factory _RowType.of(BuildContext context, {required bool phone}) =>
+      _RowType._(
+        around: DefaultTextStyle.of(context).style,
+        scaler: MediaQuery.textScalerOf(context),
+        phone: phone,
+      );
+
+  final TextStyle around;
+  final TextScaler scaler;
+  final bool phone;
+
+  /// How tall a row stands with one line of words, and a file's head: a
+  /// finger's height on the phone.
+  double get row => phone ? 44 : 30;
+  double get head => phone ? 48 : 34;
+
+  /// A row's words, an unchanged group's, in the code's type, and a file's
+  /// name.
+  late final words = around.merge(const TextStyle(fontSize: 12.7));
+  late final group = around.merge(
+    const TextStyle(fontFamily: Fonts.code, fontSize: 11.4),
+  );
+  late final name = around.merge(
+    const TextStyle(fontSize: FontSizes.s, fontWeight: FontWeight.w600),
+  );
+
+  /// How tall a line of [style] stands.
+  final _lines = <TextStyle, double>{};
+  double lineOf(TextStyle style) => _lines[style] ??= () {
+    final painter = TextPainter(
+      text: TextSpan(text: '0', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final tall = painter.height;
+    painter.dispose();
+    return tall;
+  }();
+
+  /// How wide each text said at a row's right stands, few of them different.
+  final _widths = <(String, double), double>{};
+
+  /// How wide [text], said at a row's right, stands in [size].
+  double widthOf(String text, double size) =>
+      _widths[(text, size)] ??= lineWidthIn(
+        text,
+        around.merge(TextStyle(fontSize: size)),
+        scaler: scaler,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RowType &&
+      other.around == around &&
+      other.scaler == scaler &&
+      other.phone == phone;
+
+  @override
+  int get hashCode => Object.hash(around, scaler, phone);
+}
+
+/// Something of the Tests view opening from under its row, or folding back
+/// into it: its [clock], and how far it stands open on the app's one curve.
+class _Growth {
+  _Growth(TickerProvider vsync, Duration time, {double at = 0})
+    : clock = AnimationController(vsync: vsync, duration: time, value: at) {
+    growth = Motion.curved(clock);
+  }
+
+  final AnimationController clock;
+  late final CurvedAnimation growth;
+
+  /// Whether it's on its way open, or waits there; and whether it folds
+  /// back.
+  bool get opens => clock.status == AnimationStatus.forward;
+  bool get folds => clock.status == AnimationStatus.reverse;
+
+  void dispose() {
+    growth.dispose();
+    clock.dispose();
+  }
+}
+
+/// What a row of the Tests view says in words that wrap at the view's width,
+/// as it's drawn and as the layout measures it (A416): from [start] to
+/// [end] short of the row's right, their first line in the middle of [row]'s
+/// height, where its sign, its mark and what it says stand, the row as much
+/// taller as their next lines take.
+sealed class _RowWords extends CodeAsideWords {
+  _RowWords(this.type, {required this.style, required this.row});
+
+  final _RowType type;
+  final TextStyle style;
+
+  /// How tall the row stands with one line of them.
+  final double row;
+
+  /// The file whose row they're on, as it was read.
+  ReviewTestFile get file;
+
+  double get start;
+  double get end;
+
+  /// How many characters they take.
+  int get length;
+
+  /// Whether a red dot ends them.
+  bool get dot => false;
+
+  /// The words as they're drawn, in [palette]'s colours.
+  InlineSpan spanIn(Palette palette);
+
+  /// Whether they're what [row] says in [type].
+  bool says(_TestsRow row, _RowType type);
+
+  /// How tall one line of them stands, and the room over the first.
+  late final double _line = type.lineOf(style);
+  late final double above = math.max(0, (row - _line) / 2);
+
+  double _roomIn(double across) => math.max(1, across - start - end);
+
+  @override
+  double heightIn(double across) {
+    final painter = TextPainter(
+      text: TextSpan(
+        style: style,
+        children: [
+          spanIn(Palette.light),
+          if (dot) const WidgetSpan(child: SizedBox.shrink()),
+        ],
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: type.scaler,
+    );
+    if (dot) {
+      // As large as the text's scale draws it.
+      final size = style.fontSize!;
+      painter.setPlaceholderDimensions([
+        PlaceholderDimensions(
+          size:
+              const Size(_dotAfter + _dotSide, _dotSide) *
+              (type.scaler.scale(size) / size),
+          alignment: PlaceholderAlignment.middle,
+        ),
+      ]);
+    }
+    painter.layout(maxWidth: _roomIn(across));
+    final tall = painter.height;
+    painter.dispose();
+    return math.max(row, 2 * above + tall);
+  }
+
+  /// A character half as wide as its type is tall.
+  @override
+  double estimateIn(double across) {
+    final wide = length * type.scaler.scale(style.fontSize!) / 2;
+    final lines = math.max(1, (wide / _roomIn(across)).ceil());
+    return math.max(row, 2 * above + lines * _line);
+  }
+}
+
+/// What a test's or a group's row says: its own title, or, whole, its
+/// sentence, its groups' part muted; a rewording's new words marked and its
+/// old ones struck; a red dot on a Given or a when that sets nothing up.
+final class _CallWords extends _RowWords {
+  _CallWords(this.of, super.type)
+    : super(
+        style: of.call.status == ReviewTestStatus.unchanged
+            ? type.group
+            : type.words,
+        row: type.row,
+      );
+
+  final _CallRow of;
+
+  @override
+  ReviewTestFile get file => of.file;
+
+  @override
+  bool says(_TestsRow row, _RowType type) =>
+      identical(type, this.type) &&
+      row is _CallRow &&
+      identical(row.call, of.call) &&
+      row.depth == of.depth &&
+      row.whole == of.whole;
+
+  @override
+  double get start => _textAt + of.depth * _step;
+
+  /// The room kept at its right for its setup, and on the desktop for what
+  /// it says under the pointer in its place, so that its words never move.
+  @override
+  late final double end = switch (math.max(
+    of.setup == null ? 0.0 : _Setup.widthIn(type, of.setup!),
+    type.phone ? 0.0 : _SaysUnder.widthIn(type, of.says),
+  )) {
+    0 => _saysIn,
+    final said => _saysIn + _saysApart + said,
+  };
+
+  @override
+  int get length => (of.whole ? of.call.sentence : of.call.title).length;
+
+  @override
+  bool get dot => of.call.setsNothingUp;
+
+  @override
+  InlineSpan spanIn(Palette palette) {
+    final call = of.call;
+    final words = call.words;
+    if (words != null && words.isNotEmpty) {
+      final shown = of.whole || !call.isTest ? words : _ownWordsOf(call, words);
+      final group = of.whole
+          ? _groupPartOf(call.sentence, call.title, shownWords: shown)
+          : null;
+      return _wordsSpan(palette, shown, muted: group);
+    }
+    return _sentenceSpan(
+      palette,
+      of.whole ? call.sentence : call.title,
+      struck: call.status == ReviewTestStatus.removed,
+      muted: of.whole ? call.sentence.length - call.title.length : 0,
+    );
+  }
+}
+
+/// What a file's head says that's never cut: its name.
+final class _HeadWords extends _RowWords {
+  _HeadWords(this.file, super.type) : super(style: type.name, row: type.head);
+
+  @override
+  final ReviewTestFile file;
+
+  @override
+  bool says(_TestsRow row, _RowType type) =>
+      identical(type, this.type) && identical(row.file, file);
+
+  /// What its tests add and change, at its right.
+  late final String counts = _countsOf(
+    added: file.added,
+    reworded: file.reworded,
+    regrouped: file.regrouped,
+    removed: file.removed,
+  ).join(' · ');
+
+  @override
+  double get start => _nameAt;
+
+  @override
+  late final double end =
+      _saysIn + _saysApart + type.widthOf(counts, FontSizes.xs);
+
+  @override
+  int get length => fileNameOf(file.path).length;
+
+  @override
+  InlineSpan spanIn(Palette palette) => TextSpan(text: fileNameOf(file.path));
+}
 
 /// [words] with the last of them making [call]'s own title, those a group
 /// over it holds left out (page 94's reworded row: its own title, its new
@@ -1507,12 +1997,11 @@ bool _clause(String word) =>
 /// in ink, its first [muted] characters, its groups' part, muted, and all
 /// of it [struck] through, a removed one's.
 InlineSpan _sentenceSpan(
-  BuildContext context,
+  Palette palette,
   String text, {
   bool struck = false,
   int muted = 0,
 }) {
-  final palette = Palette.of(context);
   final spans = <InlineSpan>[];
   final parts = RegExp(r'\S+|\s+').allMatches(text);
   var at = 0;
@@ -1547,11 +2036,10 @@ InlineSpan _sentenceSpan(
 /// its new ones on the positive's ground, the rest as [_sentenceSpan] says
 /// them, its first [muted] words muted.
 InlineSpan _wordsSpan(
-  BuildContext context,
+  Palette palette,
   List<ReviewTestWord> words, {
   int? muted,
 }) {
-  final palette = Palette.of(context);
   return TextSpan(
     children: [
       for (final (at, word) in words.indexed) ...[
@@ -1630,20 +2118,21 @@ class _Filters extends StatelessWidget {
   }
 }
 
-/// A test file's head (page 94's `.tfh`): its chevron, its name, its folder
-/// muted in the code's type, what it adds and changes, and its mark, which
-/// reviews it whole; a click folds its rows into it, or opens them.
+/// A test file's head (page 94's `.tfh`): its chevron, its name, whole on as
+/// many lines as it takes, its folder muted in the code's type, cut where
+/// the row ends, what it adds and changes, and its mark, which reviews it
+/// whole; a click folds its rows into it, or opens them.
 class _FileHead extends StatelessWidget {
   const _FileHead({
     super.key,
-    required this.file,
+    required this.words,
     required this.folded,
     required this.reviewed,
     required this.onTap,
     required this.onMark,
   });
 
-  final ReviewTestFile file;
+  final _HeadWords words;
   final bool folded;
   final bool reviewed;
   final VoidCallback onTap;
@@ -1652,9 +2141,10 @@ class _FileHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final path = words.file.path;
     return Semantics(
       container: true,
-      label: file.path,
+      label: path,
       header: true,
       button: true,
       expanded: !folded,
@@ -1663,12 +2153,12 @@ class _FileHead extends StatelessWidget {
         onTap: onTap,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 16, right: _markIn),
-            child: Row(
-              spacing: 8,
-              children: [
-                AnimatedRotation(
+          child: Stack(
+            children: [
+              _firstLine(
+                words,
+                left: _markIn,
+                child: AnimatedRotation(
                   turns: folded ? -.25 : 0,
                   duration: Motion.of(context).short,
                   curve: Motion.curve,
@@ -1678,41 +2168,117 @@ class _FileHead extends StatelessWidget {
                     color: palette.ink4,
                   ),
                 ),
-                Text(
-                  fileNameOf(file.path),
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
+              ),
+              Positioned(
+                left: words.start,
+                right: words.end,
+                top: 0,
+                child: LayoutBuilder(
+                  builder: (context, room) => Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: room.maxWidth),
+                        child: _Words(words, color: palette.ink),
+                      ),
+                      Expanded(
+                        child: Container(
+                          height: words.row,
+                          padding: const EdgeInsets.only(left: _folderAfter),
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            folderOf(path),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: Fonts.code,
+                              fontSize: 11,
+                              color: palette.ink3,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: Text(
-                    folderOf(file.path),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: Fonts.code,
-                      fontSize: 11,
-                      color: palette.ink3,
+              ),
+              _firstLine(
+                words,
+                right: _saysIn,
+                child: Text(
+                  words.counts,
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                ),
+              ),
+              _firstLine(
+                words,
+                right: _markIn,
+                child: ReviewMarkBox(marked: reviewed, onMark: onMark),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [child] on the first line of a row that says [words], in the middle of
+/// its height, wherever their next lines take the row's foot.
+Widget _firstLine(
+  _RowWords words, {
+  double? left,
+  double? right,
+  double? width,
+  required Widget child,
+}) => Positioned(
+  left: left,
+  right: right,
+  width: width,
+  top: 0,
+  height: words.row,
+  child: Center(widthFactor: width == null ? 1 : null, child: child),
+);
+
+/// A row's [words], whole, on as many lines as they take, as the layout
+/// measured them ([_RowWords.heightIn]), in [color].
+class _Words extends StatelessWidget {
+  const _Words(this.words, {required this.color});
+
+  final _RowWords words;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: EdgeInsets.only(top: words.above),
+      child: RichText(
+        textScaler: words.type.scaler,
+        text: TextSpan(
+          style: words.style.copyWith(color: color),
+          children: [
+            words.spanIn(palette),
+            if (words.dot)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: _dotAfter),
+                  child: Semantics(
+                    label: 'Sets nothing up',
+                    child: Container(
+                      width: _dotSide,
+                      height: _dotSide,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: palette.negative,
+                      ),
                     ),
                   ),
                 ),
-                Text(
-                  _countsOf(
-                    added: file.added,
-                    reworded: file.reworded,
-                    regrouped: file.regrouped,
-                    removed: file.removed,
-                  ).join(' · '),
-                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-                ),
-                const SizedBox(width: _saysIn - _markIn - 13 - 8),
-                ReviewMarkBox(marked: reviewed, onMark: onMark),
-              ],
-            ),
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -1792,53 +2358,40 @@ List<Widget> _rails(BuildContext context, int depth) => [
 /// range adds and removes.
 typedef _Says = ({int? expects, int added, int removed});
 
-/// A row of the Tests view (page 94's `.tt`): its rails, its sign, its
-/// [text], a red [dot] on a Given or a when that sets nothing up, and its
-/// [setup] while its own lines changed; under the pointer, or [saysShown],
-/// what it [says] and ↗ ([onOpenAt]) in the setup's place, its room kept;
-/// and its [mark]. A click opens its lines under it ([onTap]). An unchanged
-/// group's is [dim], in the code's type; the one in [front] of you stands
-/// on the pointer's ground.
+/// A row of the Tests view (page 94's `.tt`): its rails down all of it, and
+/// its [words], whole, on as many lines as they take, under a first line
+/// with its sign, its setup while its own lines changed, and its [mark];
+/// on the desktop, what it says under the pointer and ↗ ([onOpenAt]) in the
+/// setup's place, its room kept, and on the phone on a line under it while
+/// it's open ([_ReviewTestsViewState._saysUnder]). A click opens its lines
+/// under it ([onTap]). An unchanged group's is dim, in the code's type; the
+/// one in [front] of you stands on the pointer's ground.
 class _TestRow extends StatefulWidget {
   const _TestRow({
     super.key,
     required this.label,
-    required this.depth,
-    required this.text,
-    this.open,
+    required this.words,
+    required this.open,
+    required this.mark,
+    required this.onMark,
+    required this.onTap,
     this.sign,
     this.signColor,
-    this.dim = false,
     this.front = false,
-    this.dot = false,
-    this.setup,
-    this.says,
-    this.saysShown = false,
-    this.phone = false,
-    this.mark,
-    this.onMark,
-    this.onTap,
     this.onOpenAt,
   });
 
   /// Its words, as a reader says it, and whether its lines stand open
-  /// under it; none for a row that opens none.
+  /// under it.
   final String label;
-  final bool? open;
-  final int depth;
-  final InlineSpan text;
+  final _CallWords words;
+  final bool open;
   final String? sign;
   final Color? signColor;
-  final bool dim;
   final bool front;
-  final bool dot;
-  final ({int added, int removed})? setup;
-  final _Says? says;
-  final bool saysShown;
-  final bool phone;
-  final ({bool reviewed, bool partly})? mark;
-  final ValueChanged<bool>? onMark;
-  final VoidCallback? onTap;
+  final ({bool reviewed, bool partly}) mark;
+  final ValueChanged<bool> onMark;
+  final VoidCallback onTap;
   final VoidCallback? onOpenAt;
 
   @override
@@ -1851,52 +2404,20 @@ class _TestRowState extends State<_TestRow> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final x = _textAt + widget.depth * _step;
-    final says = widget.says;
-    final shows = _hovered || widget.saysShown;
-    final style = widget.dim
-        ? TextStyle(fontFamily: Fonts.code, fontSize: 11.4, color: palette.ink3)
-        : TextStyle(fontSize: 12.7, color: palette.ink);
-    final words = Text.rich(
-      TextSpan(
-        children: [
-          widget.text,
-          if (widget.dot)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Semantics(
-                  label: 'Sets nothing up',
-                  child: Container(
-                    width: 5,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: palette.negative,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
+    final words = widget.words;
+    final _CallRow(:depth, :setup, :says, :call) = words.of;
+    final phone = words.type.phone;
     final said = StateFade(
-      on: shows,
+      on: _hovered && !phone,
       builder: (context, t, _) => Stack(
         alignment: Alignment.centerRight,
         children: [
-          if (widget.setup case (:final added, :final removed) when t < 1)
+          if (setup case (:final added, :final removed) when t < 1)
             Opacity(
               opacity: 1 - t,
               child: _Setup(added: added, removed: removed),
             ),
-          if (says != null && t > 0)
+          if (t > 0)
             Opacity(
               opacity: t,
               child: _SaysUnder(says: says, onOpenAt: widget.onOpenAt),
@@ -1907,15 +2428,13 @@ class _TestRowState extends State<_TestRow> {
     return Semantics(
       container: true,
       label: widget.label,
-      button: widget.onTap != null,
+      button: true,
       expanded: widget.open,
       selected: widget.front,
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        cursor: widget.onTap == null
-            ? MouseCursor.defer
-            : SystemMouseCursors.click,
+        cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
@@ -1931,71 +2450,50 @@ class _TestRowState extends State<_TestRow> {
             ),
             child: Stack(
               children: [
-                ..._rails(context, widget.depth),
+                ..._rails(context, depth),
                 if (widget.sign case final sign?)
-                  Positioned(
-                    left: x - _signBefore,
-                    top: 0,
-                    bottom: 0,
+                  _firstLine(
+                    words,
+                    left: words.start - _signBefore,
                     width: 12,
-                    child: Center(
-                      child: Text(
-                        sign,
-                        style: TextStyle(
-                          fontFamily: Fonts.code,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: widget.signColor,
-                        ),
+                    child: Text(
+                      sign,
+                      style: TextStyle(
+                        fontFamily: Fonts.code,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: widget.signColor,
                       ),
                     ),
                   ),
-                // Its words, then its setup, and in its place what it says
-                // under the pointer (page 94's `.pil`, `.hov`): on the
-                // desktop in room kept for it, so its words never move; on
-                // the phone, whose rows say it while open, as wide as it is.
                 Positioned(
-                  left: x,
+                  left: words.start,
+                  right: words.end,
                   top: 0,
-                  bottom: 0,
-                  right: _saysIn,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: words,
-                        ),
-                      ),
-                      if (widget.phone)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 12),
-                          child: said,
-                        )
-                      else
-                        SizedBox(
-                          width: _saysRoom,
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: said,
-                          ),
-                        ),
-                    ],
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    heightFactor: 1,
+                    child: _Words(
+                      words,
+                      color: call.status == ReviewTestStatus.unchanged
+                          ? palette.ink3
+                          : palette.ink,
+                    ),
                   ),
                 ),
-                if (widget.mark case (:final reviewed, :final partly))
-                  Positioned(
-                    right: _markIn,
-                    top: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: ReviewMarkBox(
-                        marked: reviewed,
-                        partly: partly,
-                        onMark: widget.onMark ?? (_) {},
-                      ),
-                    ),
+                // Its setup, and in its place what it says under the
+                // pointer (page 94's `.pil`, `.hov`), in room kept for
+                // them, so that its words never move.
+                _firstLine(words, right: _saysIn, child: said),
+                _firstLine(
+                  words,
+                  right: _markIn,
+                  child: ReviewMarkBox(
+                    marked: widget.mark.reviewed,
+                    partly: widget.mark.partly,
+                    onMark: widget.onMark,
                   ),
+                ),
               ],
             ),
           ),
@@ -2013,12 +2511,28 @@ class _Setup extends StatelessWidget {
   final int added;
   final int removed;
 
+  /// The room at its ends, and its type's size.
+  static const _in = 8.0;
+  static const _size = 10.5;
+
+  /// How wide the one saying [setup] stands in [type].
+  static double widthIn(_RowType type, ({int added, int removed}) setup) =>
+      2 * _in +
+      type.widthOf(
+        [
+          'setup',
+          if (setup.added > 0) ' +${setup.added}',
+          if (setup.removed > 0) ' −${setup.removed}',
+        ].join(),
+        _size,
+      );
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Container(
       height: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: _in),
       decoration: BoxDecoration(
         color: palette.well,
         borderRadius: BorderRadius.circular(Radii.round),
@@ -2043,7 +2557,7 @@ class _Setup extends StatelessWidget {
                   ),
               ],
             ),
-            style: TextStyle(fontSize: 10.5, color: palette.ink3),
+            style: TextStyle(fontSize: _size, color: palette.ink3),
           ),
         ],
       ),
@@ -2051,25 +2565,38 @@ class _Setup extends StatelessWidget {
   }
 }
 
-/// What a row says under the pointer (page 94's `.hov`): a test's expects,
-/// the lines its range adds and removes, and ↗, which opens its file at
-/// its call.
+/// What a row says under the pointer, or, on the phone, under its words
+/// while it's open (page 94's `.hov`): a test's expects, the lines its
+/// range adds and removes, and ↗, which opens its file at its call.
 class _SaysUnder extends StatelessWidget {
   const _SaysUnder({required this.says, this.onOpenAt});
 
   final _Says says;
   final VoidCallback? onOpenAt;
 
+  /// How wide the one saying [says] stands in [type], with its ↗.
+  static double widthIn(_RowType type, _Says says) =>
+      (says.expects == null
+          ? 0
+          : type.widthOf(_expectsOf(says.expects!), FontSizes.xs) +
+                _saysApart) +
+      type.widthOf('+${says.added} −${says.removed}', FontSizes.xs) +
+      _saysApart +
+      IconButtonGhost.sideOf(small: true);
+
+  static String _expectsOf(int expects) =>
+      '$expects ${expects == 1 ? 'expect' : 'expects'}';
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: 12,
+      spacing: _saysApart,
       children: [
         if (says.expects case final expects?)
           Text(
-            '$expects ${expects == 1 ? 'expect' : 'expects'}',
+            _expectsOf(expects),
             style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
           ),
         Text.rich(

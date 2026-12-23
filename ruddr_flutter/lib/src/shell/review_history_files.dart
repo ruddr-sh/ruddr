@@ -1053,10 +1053,10 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           file,
           ('top', file.path),
           height: moves?.top ?? _boxTop,
-          within: true,
+          depth: 1,
         ),
         if (moves == null) ...lines else ...movingOf(lines, moves),
-        CodeAside(file, ('foot', file.path), height: _boxFoot, within: true),
+        CodeAside(file, ('foot', file.path), height: _boxFoot, depth: 1),
       ];
     }
 

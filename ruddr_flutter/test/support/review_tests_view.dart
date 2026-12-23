@@ -1,8 +1,12 @@
 import 'dart:math' as math;
+import 'dart:ui' show BoxHeightStyle;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeRowBox;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_tests.dart';
@@ -117,6 +121,10 @@ bool _isRow(Element element) {
   var outer = true;
   element.visitAncestorElements((up) {
     switch (up.widget) {
+      // The phone's line under a row, which says what the row says.
+      case CodeRowBox(id: (_, ('says', _))):
+        outer = false;
+        return false;
       case ReviewCode() || ReviewPhoneCode():
         return false;
       case ReviewLineRow() || ReviewPhoneLine():
@@ -258,12 +266,34 @@ List<String> setupsShown(WidgetTester tester) => [
         '${_labelOf(tester, _testsRows.at(at))} ${text.text.toPlainText()}',
 ];
 
+/// Where the Tests view's row that reads [words] says what it says: the row
+/// itself, and on the phone the line under it that opens with its lines
+/// (A416).
+Finder _saysOf(String words) {
+  final row =
+      find
+              .ancestor(of: testRow(words), matching: find.byType(CodeRowBox))
+              .evaluate()
+              .first
+              .widget
+          as CodeRowBox;
+  final (_, key) = row.id as (String, Object);
+  return find.descendant(
+    of: testsCode,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is CodeRowBox &&
+          (widget.id == row.id || widget.id == ('aside', ('says', key))),
+    ),
+  );
+}
+
 /// What the Tests view's row that reads [words] says past its sign and its
 /// words, in its order: what it says under the pointer, as `1 expect`,
-/// `+2 −2`, or its setup.
+/// `+2 −2`, or, on the phone, on its line under them; or its setup.
 List<String> saidOn(WidgetTester tester, String words) => [
   for (final text in tester.widgetList<RichText>(
-    find.descendant(of: testRow(words), matching: find.byType(RichText)),
+    find.descendant(of: _saysOf(words), matching: find.byType(RichText)),
   ))
     if (text.text.toPlainText(includePlaceholders: false) case final said
         when !_signs.contains(said) && said.trim().isNotEmpty)
@@ -284,12 +314,83 @@ Finder testWordsOf(WidgetTester tester, String words) {
   return find.byWidgetPredicate((_) => false);
 }
 
+/// How the words of the Tests view's row that reads [words] stand in it, in
+/// the code's own pixels: the row, [row], and its words, [words]; whether
+/// each of them is drawn there, none cut, [whole]; how many
+/// lines they take, [lines], and the first of them, [first].
+({Rect row, Rect words, Rect first, int lines, bool whole}) testWordsIn(
+  WidgetTester tester,
+  String words,
+) {
+  final text = testWordsOf(tester, words);
+  final paragraph = tester.renderObject<RenderParagraph>(text);
+  final row = inTestsCode(tester, testRow(words));
+  final at = inTestsCode(tester, text);
+  // A word at a time: the space a line wraps at hangs past its end, unseen.
+  // Each box as tall as its line, whatever its words' weight.
+  final drawn = [
+    for (final word in RegExp(r'\S+').allMatches(paragraph.text.toPlainText()))
+      ...paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: word.start, extentOffset: word.end),
+        boxHeightStyle: BoxHeightStyle.max,
+      ),
+  ];
+  final tops = {for (final box in drawn) box.top.round()};
+  final line = at.height / tops.length;
+  return (
+    row: row,
+    words: at,
+    first: at.topLeft & Size(at.width, line),
+    lines: tops.length,
+    whole:
+        !paragraph.didExceedMaxLines &&
+        drawn.every(
+          (box) =>
+              box.left >= 0 &&
+              box.right <= paragraph.size.width + precisionErrorTolerance,
+        ) &&
+        at.top >= row.top &&
+        at.bottom <= row.bottom &&
+        at.left >= row.left &&
+        at.right <= row.right,
+  );
+}
+
 /// The ↗ of the Tests view's row that reads [words], which opens its file
 /// at its call.
 Finder openAtOf(String words) => find.descendant(
-  of: testRow(words),
+  of: _saysOf(words),
   matching: find.bySemanticsLabel('Open the file at it'),
 );
+
+/// Scrolls the Tests view until the top of the row that reads [words]
+/// stands [down] its code, in the code's own pixels, its lines and the room
+/// past them letting it, and waits out what that moves.
+Future<void> putTestRowAt(
+  WidgetTester tester,
+  String words, {
+  required double down,
+}) async {
+  final scroll = codeScrollIn(tester, testsCode);
+  final at = rectInCode(tester, testsCode, testRow(words)).top;
+  final to = scroll.pixels + at - down;
+  if (to < 0 || to > scroll.maxScrollExtent) {
+    throw StateError('$words stands no $down down, at $to of its scroll');
+  }
+  scroll.jumpTo(to);
+  await letPageSettle(tester);
+}
+
+/// How opaque the ground the Tests view's row that reads [words] stands on
+/// is, the pointer's: none for a row at rest.
+double testRowGround(WidgetTester tester, String words) => tester
+    .widget<ColoredBox>(
+      find
+          .descendant(of: testRow(words), matching: find.byType(ColoredBox))
+          .first,
+    )
+    .color
+    .a;
 
 /// The text of the Tests view's row that reads [words], as it draws it,
 /// its sign first: each of its words with what styles it, `~old~` for

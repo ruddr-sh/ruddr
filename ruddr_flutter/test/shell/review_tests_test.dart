@@ -906,6 +906,8 @@ void main() {
 
         await tester.tap(testRow(TestsPage.another));
         await letPageSettle(tester);
+        // Clear of the pill, which stands over the view's foot.
+        await putTestRowAt(tester, TestsPage.another, down: 60);
         await tester.tap(testRow(TestsPage.throws));
         await letPageSettle(tester);
 

@@ -755,6 +755,381 @@ abstract final class AroundTests {
   );
 }
 
+/// Test files of a made-up tram line's stops, `stops_1_test.dart` on, each
+/// added whole by a review: a Given that holds its tests, stops 1 on, each
+/// of [tall] lines (A416).
+abstract final class StopsTests {
+  static String path(int file) => 'harbor/test/stops_${file}_test.dart';
+  static String given(int file) => 'Given line $file with its stops,';
+  static String title(int file, int stop) =>
+      'when stop $stop of line $file is asked for, then it says its name.';
+
+  /// How many lines a test takes, its title's and its end's among them.
+  static const tall = 12;
+
+  /// The text of the first line of test [stop] of file [file].
+  static String titleLine(int file, int stop) =>
+      "    test('${title(file, stop)}', () {";
+
+  /// The row of the change that test [stop]'s lines start at.
+  static int _rowOf(int stop) => 2 + (stop - 1) * tall;
+
+  static String _partOf(int file, int stop) =>
+      't$file@${_rowOf(stop)}-${_rowOf(stop) + tall - 1}';
+
+  static ReviewFile _file(int file, int stops) => ReviewFile(
+    path: path(file),
+    status: ReviewFileStatus.added,
+    changes: [
+      ReviewChange(
+        id: 't$file',
+        newStart: 1,
+        newCount: stops * tall + 4,
+        commits: [ReviewPage.second],
+        lines: [
+          for (final (at, text) in [
+            'void main() {',
+            "  group('${given(file)}', () {",
+            for (var stop = 1; stop <= stops; stop++) ...[
+              titleLine(file, stop),
+              for (var line = 1; line <= tall - 2; line++)
+                '      expect(tide.stopAt($stop).says($line), isTrue);',
+              '    });',
+            ],
+            '  });',
+            '}',
+          ].indexed)
+            _added(at + 1, text),
+        ],
+      ),
+    ],
+  );
+
+  static ReviewTestFile _tests(
+    int file,
+    int stops,
+    String Function(int file, int stop) title,
+  ) => ReviewTestFile(
+    path: path(file),
+    added: stops,
+    calls: [
+      ReviewTestCall(
+        key: 'group ${given(file)}',
+        kind: ReviewTestKind.group,
+        status: ReviewTestStatus.added,
+        title: given(file),
+        sentence: given(file),
+        setsUp: true,
+        line: 2,
+        end: stops * tall + 3,
+        added: stops * tall + 2,
+      ),
+      for (var stop = 1; stop <= stops; stop++)
+        ReviewTestCall(
+          key: 'test ${given(file)}/${title(file, stop)}',
+          parent: 0,
+          kind: ReviewTestKind.test,
+          status: ReviewTestStatus.added,
+          title: title(file, stop),
+          sentence: '${given(file)} ${title(file, stop)}',
+          expects: tall - 2,
+          line: _rowOf(stop) + 1,
+          end: _rowOf(stop) + tall,
+          added: tall,
+          parts: [_partOf(file, stop)],
+        ),
+    ],
+    outside: ['t$file@0-1'],
+  );
+
+  /// The backend of a review of [files] files of [stops] tests each, titled
+  /// by [title], those of [reviewed], by their file and their stop, marked
+  /// reviewed.
+  static FakeBackend backend({
+    required int files,
+    required int stops,
+    String Function(int file, int stop) title = StopsTests.title,
+    List<(int file, int stop)> reviewed = const [],
+  }) {
+    final base = ReviewPage.stateOf(marked: const {});
+    return ReviewPage.backend(
+      review: ReviewPage.reviewOf(
+        files: [for (var file = 1; file <= files; file++) _file(file, stops)],
+        state: ReviewState(
+          head: base.head,
+          seenHead: base.seenHead,
+          parts: {for (final (file, stop) in reviewed) _partOf(file, stop)},
+          files: [
+            for (var file = 1; file <= files; file++)
+              ReviewRow(
+                key: path(file),
+                group: ReviewGroup.toReview,
+                changes: 1,
+                marked: 0,
+              ),
+          ],
+          commits: base.commits,
+        ),
+      ),
+    )..reviewTestsGiven[ReviewPage.id] = _testsOf(files, stops, title);
+  }
+
+  static ReviewTests _testsOf(
+    int files,
+    int stops,
+    String Function(int file, int stop) title,
+  ) => ReviewTests(
+    head: ReviewPage.second,
+    files: [
+      for (var file = 1; file <= files; file++) _tests(file, stops, title),
+    ],
+  );
+}
+
+/// A made-up departure board's tests, whose words take more than one line
+/// of the Tests view (A416): a Given whose setup changed, holding a new
+/// test, one reworded, one removed and a short new one, in a file many
+/// folders deep; and one test in a file whose own name is long.
+abstract final class BoardTests {
+  static const board =
+      'harbor/packages/departure_boards/test/journeys/timetables/departures/'
+      'lines/boards/late_and_replaced/by_a_bus/board_test.dart';
+  static const long =
+      'harbor/test/departure_board_with_replaced_trams_and_late_ones_test.dart';
+
+  static const given =
+      'Given a departure board that lists the trams of three lines through '
+      'the harbor, two of them running late and one replaced by a bus,';
+  static const replaced =
+      'when the replaced tram is asked for, then the board says the bus that '
+      'takes its place, the stop it leaves from and how many minutes it has '
+      'left.';
+  static const late =
+      'when a late tram is asked for, then the board says how late it runs, '
+      'crosses out the time it was due and shows the one it is expected at.';
+  static const lateWas =
+      'when a late tram is asked for, then the board says how late it runs '
+      'and leaves the time it was due where it stood.';
+  static const empty =
+      'when no tram is left for the day, then the board stands empty but for '
+      'the name of the stop, the date and a line that says when the first '
+      'one runs tomorrow.';
+  static const onTime = 'when a tram is on time, then the board says its time.';
+  static const asked = 'when the board is asked twice, then it says the same.';
+
+  /// The first line of the new test.
+  static const replacedLine = "    test('$replaced', () {";
+
+  static final change = ReviewChange(
+    id: 'b1',
+    oldStart: 1,
+    oldCount: 11,
+    newStart: 1,
+    newCount: 16,
+    commits: [ReviewPage.second],
+    lines: [
+      _kept(1, 1, 'void main() {'),
+      _kept(2, 2, "  group('$given', () {"),
+      _removed(3, '    final board = Board([red, blue]);'),
+      _added(3, '    final board = Board([red, blue, harbor]);'),
+      _added(4, '    setUp(() => board.replace(harbor, by: bus));'),
+      _added(5, replacedLine),
+      _added(6, "      expect(board.ask(harbor), contains('bus 12'));"),
+      _added(7, "      expect(board.ask(harbor), contains('4 min'));"),
+      _added(8, '    });'),
+      _removed(4, "    test('$lateWas', () {"),
+      _removed(5, "      expect(board.ask(red), 'due 10:04');"),
+      _added(9, "    test('$late', () {"),
+      _added(10, "      expect(board.ask(red), contains('10:09'));"),
+      _kept(6, 11, '    });'),
+      _removed(7, "    test('$empty', () {"),
+      _removed(8, '      expect(board.rows, isEmpty);'),
+      _removed(9, '    });'),
+      _added(12, "    test('$onTime', () {"),
+      _added(13, "      expect(board.ask(blue), '10:02');"),
+      _added(14, '    });'),
+      _kept(10, 15, '  });'),
+      _kept(11, 16, '}'),
+    ],
+  );
+
+  static final longChange = ReviewChange(
+    id: 'b2',
+    newStart: 1,
+    newCount: 5,
+    commits: [ReviewPage.second],
+    lines: [
+      _added(1, 'void main() {'),
+      _added(2, "  test('$asked', () {"),
+      _added(3, '    expect(board.ask(red), board.ask(red));'),
+      _added(4, '  });'),
+      _added(5, '}'),
+    ],
+  );
+
+  /// The words of [late], from [lateWas].
+  static final lateWords = [
+    for (final word
+        in 'when a late tram is asked for, then the board says how late it'
+            .split(' '))
+      (word: word, change: ReviewTestWordChange.kept),
+    for (final word
+        in 'runs and leaves the time it was due where it stood.'.split(' '))
+      (word: word, change: ReviewTestWordChange.removed),
+    for (final word
+        in ('runs, crosses out the time it was due and shows the one it is '
+                'expected at.')
+            .split(' '))
+      (word: word, change: ReviewTestWordChange.added),
+  ];
+
+  static final tests = ReviewTests(
+    head: ReviewPage.second,
+    files: [
+      ReviewTestFile(
+        path: board,
+        added: 2,
+        reworded: 1,
+        removed: 1,
+        calls: [
+          const ReviewTestCall(
+            key: 'group $given',
+            kind: ReviewTestKind.group,
+            status: ReviewTestStatus.unchanged,
+            title: given,
+            sentence: given,
+            setsUp: true,
+            line: 2,
+            end: 15,
+            oldLine: 2,
+            oldEnd: 10,
+            added: 11,
+            removed: 6,
+            ownAdded: 2,
+            ownRemoved: 1,
+            parts: ['b1@2-4'],
+          ),
+          const ReviewTestCall(
+            key: 'test $given/$replaced',
+            parent: 0,
+            kind: ReviewTestKind.test,
+            status: ReviewTestStatus.added,
+            title: replaced,
+            sentence: '$given $replaced',
+            expects: 2,
+            line: 5,
+            end: 8,
+            added: 4,
+            parts: ['b1@5-8'],
+          ),
+          ReviewTestCall(
+            key: 'test $given/$late',
+            parent: 0,
+            kind: ReviewTestKind.test,
+            status: ReviewTestStatus.reworded,
+            title: late,
+            sentence: '$given $late',
+            was: '$given $lateWas',
+            words: [
+              for (final word in given.split(' '))
+                (word: word, change: ReviewTestWordChange.kept),
+              ...lateWords,
+            ],
+            expects: 1,
+            line: 9,
+            end: 11,
+            oldLine: 4,
+            oldEnd: 6,
+            added: 2,
+            removed: 2,
+            parts: const ['b1@9-12'],
+          ),
+          const ReviewTestCall(
+            key: 'test $given/$onTime',
+            parent: 0,
+            kind: ReviewTestKind.test,
+            status: ReviewTestStatus.added,
+            title: onTime,
+            sentence: '$given $onTime',
+            expects: 1,
+            line: 12,
+            end: 14,
+            added: 3,
+            parts: ['b1@17-19'],
+          ),
+          const ReviewTestCall(
+            key: 'removed test $given/$empty',
+            parent: 0,
+            kind: ReviewTestKind.test,
+            status: ReviewTestStatus.removed,
+            title: empty,
+            sentence: '$given $empty',
+            expects: 1,
+            oldLine: 7,
+            oldEnd: 9,
+            removed: 3,
+            parts: ['b1@14-16'],
+          ),
+        ],
+      ),
+      const ReviewTestFile(
+        path: long,
+        added: 1,
+        calls: [
+          ReviewTestCall(
+            key: 'test $asked',
+            kind: ReviewTestKind.test,
+            status: ReviewTestStatus.added,
+            title: asked,
+            sentence: asked,
+            expects: 1,
+            line: 2,
+            end: 4,
+            added: 3,
+            parts: ['b2@1-3'],
+          ),
+        ],
+      ),
+    ],
+  );
+
+  /// The review's backend, its two files as it changes them.
+  static FakeBackend backend() {
+    final base = ReviewPage.stateOf(marked: const {});
+    return ReviewPage.backend(
+      review: ReviewPage.reviewOf(
+        files: [
+          ReviewFile(path: board, changes: [change]),
+          ReviewFile(
+            path: long,
+            status: ReviewFileStatus.added,
+            changes: [longChange],
+          ),
+        ],
+        state: ReviewState(
+          head: base.head,
+          seenHead: base.seenHead,
+          files: const [
+            ReviewRow(
+              key: board,
+              group: ReviewGroup.toReview,
+              changes: 1,
+              marked: 0,
+            ),
+            ReviewRow(
+              key: long,
+              group: ReviewGroup.toReview,
+              changes: 1,
+              marked: 0,
+            ),
+          ],
+          commits: base.commits,
+        ),
+      ),
+    )..reviewTestsGiven[ReviewPage.id] = tests;
+  }
+}
+
 /// A line of a made-up change around its lines, at [old] and [now].
 ReviewLine _kept(int old, int now, String text) => ReviewLine(
   kind: ReviewLineKind.context,

@@ -163,27 +163,42 @@ final class CodeHead extends CodeRow {
 /// them gliding (motion.md, *The review*: what opens grows from where it
 /// was asked, and folds back there): each as much of itself as stands
 /// above where they all reach ([CodeLayout.heightAt]), cut at its foot.
+/// An aside among those rows, deeper than it ([depth]), can open or fold
+/// what stands under it meanwhile, by a [growth] of its own (A416).
+/// One that says [words] stands as tall as they take, wrapped at the
+/// pane's width ([CodeLayout.restOf]; A416): [height] with one line of
+/// them.
 final class CodeAside extends CodeRow {
   const CodeAside(
     super.file,
     this.key, {
     required this.height,
     this.growth,
-    this.within = false,
-  }) : assert(!within || growth == null);
+    this.depth = 0,
+    this.words,
+  });
 
   final Object key;
 
   @override
   final double height;
 
+  /// What it says in words that wrap at the pane's width; none for a row
+  /// [height] tall at every width.
+  final CodeAsideWords? words;
+
   /// How far the rows after it stand open, while they open or fold.
   final Animation<double>? growth;
 
-  /// Whether it stands among the rows of the aside before it, room in
-  /// their run that opens and folds with them, as History's box's room
-  /// over and under a file's lines; else it starts its own rows.
-  final bool within;
+  /// How deep it stands under the asides before it: 0 for one that starts
+  /// its own rows; deeper, it stands among the rows of the last aside less
+  /// deep, which open and fold with it, as History's box's room over and
+  /// under a file's lines, or a file's tests under its head. Its own rows
+  /// run up to the next aside no deeper than it.
+  final int depth;
+
+  /// Whether it stands among the rows of an aside before it.
+  bool get within => depth > 0;
 
   @override
   Iterable<Animation<double>> get motions => [?growth];
@@ -194,6 +209,23 @@ final class CodeAside extends CodeRow {
 
   @override
   Object get id => ('aside', key);
+}
+
+/// What an aside says in words that wrap at its pane's width
+/// ([CodeAside.words]; A416), as its place draws them. The layout measures
+/// it as a line of code ([CodeLayout]): once for each width, by this, which
+/// its place keeps while it says the same, and only as the code's view comes
+/// within a few views of it; until then it stands as tall as its length
+/// takes.
+abstract class CodeAsideWords {
+  const CodeAsideWords();
+
+  /// How tall its aside stands in a pane [across] wide.
+  double heightIn(double across);
+
+  /// About how tall, as far as the length of what it says tells, reading
+  /// nothing more of it.
+  double estimateIn(double across);
 }
 
 /// Where a fold stands among its file's changes (review.md, *Round 5*'s
@@ -2959,13 +2991,19 @@ class _CodeGlide extends ScrollActivity {
 /// until [until] ends and the rows have stood once more, or until a scroll
 /// moves the view, or [CodeRowHold.release], or another holds a row in its
 /// place; nothing while [key] finds no row.
+///
+/// With [past], as a row that a click opens or folds (A416), it stands there
+/// however little code the rows leave under it, and once let go: the room
+/// its view stands in past the code's end stays until a later scroll takes
+/// it back, on a [CodeScrollController].
 CodeRowHold holdCodeRow(
   CodeLayout layout,
   ScrollController scroll,
   CodeRowKey key, {
   required double at,
   required Future<void> until,
-}) => CodeRowHold._(layout, scroll, CodeHeld(key, at), until);
+  bool past = false,
+}) => CodeRowHold._(layout, scroll, CodeHeld(key, at, past: past), until);
 
 /// A row held where it stands in the code's view ([holdCodeRow]).
 class CodeRowHold {
@@ -3358,6 +3396,7 @@ class _ReviewCodeState extends State<ReviewCode>
       ),
       metrics: widget.metrics,
       ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
+      across: width,
     );
   }
 
@@ -8558,7 +8597,12 @@ class ReviewPhoneCode extends StatefulWidget {
     this.asideOf,
     this.around,
     this.indent = EdgeInsets.zero,
+    this.foot = roomUnder,
   });
+
+  /// The room under its last row, [codeFoot] where a pill stands over it as
+  /// on the desktop.
+  final double foot;
 
   /// How a file's rows stand while its lines are on their way, as the
   /// desktop's ([ReviewCode.comingOf]).
@@ -8656,9 +8700,9 @@ class ReviewPhoneCode extends StatefulWidget {
   static const foldHeight = 26.0;
   static const lineHeight = 19.0;
 
-  /// The room over its first row and under its last.
+  /// The room over its first row, and under its last with nothing over it.
   static const top = 4.0;
-  static const foot = 24.0;
+  static const roomUnder = 24.0;
 
   /// The phone's code type, as its lines are drawn and measured in as they
   /// wrap.
@@ -8885,9 +8929,11 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                 ),
                 metrics: CodeMetrics.phone(
                   head: head,
+                  foot: widget.foot,
                   room: widget.around == null,
                 ),
                 ends: ends,
+                across: room.maxWidth - widget.indent.horizontal,
               );
               listBuilt(room.maxHeight);
               final rows = layout.rows;
