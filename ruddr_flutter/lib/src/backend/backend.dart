@@ -28,6 +28,7 @@ import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
+import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
@@ -931,6 +932,21 @@ abstract interface class Backend {
   /// holds, in no order, the server's held ones first, then again as each
   /// changes, comes or goes, and once its reading ended, read (S159).
   Stream<WorkRows> watchWork(ProjectId project);
+
+  /// Project [project]'s open pull requests, as its PRs view lists them in
+  /// their lanes (github.md, *PR lanes and a project's PRs*): each with
+  /// what its row draws, in no order, read as the view opens, then again
+  /// as one changes, comes, goes or is pinned, and once its reading ended,
+  /// read.
+  Stream<PullRequests> watchPullRequests(ProjectId project);
+
+  /// Pins project [project]'s pull request [number] after those pinned,
+  /// or, with [pinned] false, unpins it, for every device.
+  Future<void> pinPullRequest(
+    ProjectId project,
+    int number, {
+    required bool pinned,
+  });
 
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.

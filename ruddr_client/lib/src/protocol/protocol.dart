@@ -189,6 +189,9 @@ import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'github/pull_request_issue.dart' as _inr2scs9;
+import 'github/pull_request_lane.dart' as _i8gj18a2;
+import 'github/pull_request_row.dart' as _igofs35x;
 import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
@@ -513,6 +516,9 @@ export 'files/files_tree_event.dart';
 export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
+export 'github/pull_request_issue.dart';
+export 'github/pull_request_lane.dart';
+export 'github/pull_request_row.dart';
 export 'machine/agent_sessions.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
@@ -852,6 +858,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_imzs5doi.FilesTreeEventKind>,
           _isc.getType<_iqjan5kk.FilesWorktree>,
           _isc.getType<_iebu9ehu.FilesWorktreeKind>,
+          _isc.getType<_inr2scs9.PullRequestIssue>,
+          _isc.getType<_i8gj18a2.PullRequestLane>,
+          _isc.getType<_igofs35x.PullRequestRow>,
           _isc.getType<_i1pfxwxd.AgentSessions>,
           _isc.getType<_i8yxadr1.DiskEvent>,
           _isc.getType<_i06nsdye.DiskEventKind>,
@@ -1176,6 +1185,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_imzs5doi.FilesTreeEventKind?>,
           _isc.getType<_iqjan5kk.FilesWorktree?>,
           _isc.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _isc.getType<_inr2scs9.PullRequestIssue?>,
+          _isc.getType<_i8gj18a2.PullRequestLane?>,
+          _isc.getType<_igofs35x.PullRequestRow?>,
           _isc.getType<_i1pfxwxd.AgentSessions?>,
           _isc.getType<_i8yxadr1.DiskEvent?>,
           _isc.getType<_i06nsdye.DiskEventKind?>,
@@ -1428,6 +1440,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ip6ybbfe.FilesMatch>>,
           _isc.getType<List<_i281yib3.FilesEntry>>,
           _isc.getType<List<_i281yib3.FilesEntry>?>,
+          _isc.getType<List<_inr2scs9.PullRequestIssue>>,
           _isc.getType<List<_i6czu3bj.ProjectDisk>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
@@ -1687,6 +1700,9 @@ class Protocol extends _isc.SerializationManager
           'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'PullRequestIssue',
+          'PullRequestLane',
+          'PullRequestRow',
           'AgentSessions',
           'DiskEvent',
           'DiskEventKind',
@@ -2309,6 +2325,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
+    }
+    if (t == _inr2scs9.PullRequestIssue) {
+      return _inr2scs9.PullRequestIssue.fromJson(data) as T;
+    }
+    if (t == _i8gj18a2.PullRequestLane) {
+      return _i8gj18a2.PullRequestLane.fromJson(data) as T;
+    }
+    if (t == _igofs35x.PullRequestRow) {
+      return _igofs35x.PullRequestRow.fromJson(data) as T;
     }
     if (t == _i1pfxwxd.AgentSessions) {
       return _i1pfxwxd.AgentSessions.fromJson(data) as T;
@@ -3343,6 +3368,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iebu9ehu.FilesWorktreeKind?>()) {
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_inr2scs9.PullRequestIssue?>()) {
+      return (data != null ? _inr2scs9.PullRequestIssue.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i8gj18a2.PullRequestLane?>()) {
+      return (data != null ? _i8gj18a2.PullRequestLane.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_igofs35x.PullRequestRow?>()) {
+      return (data != null ? _igofs35x.PullRequestRow.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i1pfxwxd.AgentSessions?>()) {
@@ -4436,6 +4473,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_inr2scs9.PullRequestIssue>) {
+      return (data as List)
+              .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i6czu3bj.ProjectDisk>) {
       return (data as List)
               .map((e) => deserialize<_i6czu3bj.ProjectDisk>(e))
@@ -5312,6 +5355,9 @@ class Protocol extends _isc.SerializationManager
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _inr2scs9.PullRequestIssue => 'PullRequestIssue',
+      _i8gj18a2.PullRequestLane => 'PullRequestLane',
+      _igofs35x.PullRequestRow => 'PullRequestRow',
       _i1pfxwxd.AgentSessions => 'AgentSessions',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
@@ -5794,6 +5840,12 @@ class Protocol extends _isc.SerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _inr2scs9.PullRequestIssue():
+        return 'PullRequestIssue';
+      case _i8gj18a2.PullRequestLane():
+        return 'PullRequestLane';
+      case _igofs35x.PullRequestRow():
+        return 'PullRequestRow';
       case _i1pfxwxd.AgentSessions():
         return 'AgentSessions';
       case _i8yxadr1.DiskEvent():
@@ -6599,6 +6651,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
+    }
+    if (dataClassName == 'PullRequestIssue') {
+      return deserialize<_inr2scs9.PullRequestIssue>(data['data']);
+    }
+    if (dataClassName == 'PullRequestLane') {
+      return deserialize<_i8gj18a2.PullRequestLane>(data['data']);
+    }
+    if (dataClassName == 'PullRequestRow') {
+      return deserialize<_igofs35x.PullRequestRow>(data['data']);
     }
     if (dataClassName == 'AgentSessions') {
       return deserialize<_i1pfxwxd.AgentSessions>(data['data']);

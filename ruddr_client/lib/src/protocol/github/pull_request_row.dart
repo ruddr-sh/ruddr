@@ -1,0 +1,381 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
+import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../github/pull_request_issue.dart' as _im3ldyap;
+import '../github/pull_request_lane.dart' as _ifrmgeds;
+
+/// An open pull request as a project's PRs view lists it (github.md, *PR
+/// lanes and a project's PRs*; the GitHub page's Collaborators): what its
+/// row draws, as the server reads it from GitHub and works out whose move
+/// it is (github.md, *Whose move*).
+abstract class PullRequestRow
+    implements _isc.SerializableModel, _isc.ProtocolSerialization {
+  PullRequestRow._({
+    required this.number,
+    required this.title,
+    required this.author,
+    required this.avatarUrl,
+    required this.byYou,
+    required this.closes,
+    required this.lane,
+    required this.draft,
+    required this.dependabot,
+    required this.move,
+    required this.onYou,
+    required this.requestedAgain,
+    required this.lines,
+    required this.files,
+    required this.generatedLines,
+    required this.uncounted,
+    required this.checks,
+    required this.failedChecks,
+    this.failingCheck,
+    required this.openedAt,
+    this.pin,
+    required this.reviewPending,
+  });
+
+  factory PullRequestRow({
+    required int number,
+    required String title,
+    required String author,
+    required String avatarUrl,
+    required bool byYou,
+    required List<_im3ldyap.PullRequestIssue> closes,
+    required _ifrmgeds.PullRequestLane lane,
+    required bool draft,
+    required bool dependabot,
+    required String move,
+    required bool onYou,
+    required bool requestedAgain,
+    required int lines,
+    required int files,
+    required int generatedLines,
+    required bool uncounted,
+    required int checks,
+    required int failedChecks,
+    String? failingCheck,
+    required DateTime openedAt,
+    int? pin,
+    required bool reviewPending,
+  }) = _PullRequestRowImpl;
+
+  factory PullRequestRow.fromJson(Map<String, dynamic> jsonSerialization) {
+    return PullRequestRow(
+      number: jsonSerialization['number'] as int,
+      title: jsonSerialization['title'] as String,
+      author: jsonSerialization['author'] as String,
+      avatarUrl: jsonSerialization['avatarUrl'] as String,
+      byYou: _isc.BoolJsonExtension.fromJson(jsonSerialization['byYou']),
+      closes: _iiuo4gst.Protocol()
+          .deserialize<List<_im3ldyap.PullRequestIssue>>(
+            jsonSerialization['closes'],
+          ),
+      lane: _ifrmgeds.PullRequestLane.fromJson(
+        (jsonSerialization['lane'] as String),
+      ),
+      draft: _isc.BoolJsonExtension.fromJson(jsonSerialization['draft']),
+      dependabot: _isc.BoolJsonExtension.fromJson(
+        jsonSerialization['dependabot'],
+      ),
+      move: jsonSerialization['move'] as String,
+      onYou: _isc.BoolJsonExtension.fromJson(jsonSerialization['onYou']),
+      requestedAgain: _isc.BoolJsonExtension.fromJson(
+        jsonSerialization['requestedAgain'],
+      ),
+      lines: jsonSerialization['lines'] as int,
+      files: jsonSerialization['files'] as int,
+      generatedLines: jsonSerialization['generatedLines'] as int,
+      uncounted: _isc.BoolJsonExtension.fromJson(
+        jsonSerialization['uncounted'],
+      ),
+      checks: jsonSerialization['checks'] as int,
+      failedChecks: jsonSerialization['failedChecks'] as int,
+      failingCheck: jsonSerialization['failingCheck'] as String?,
+      openedAt: _isc.DateTimeJsonExtension.fromJson(
+        jsonSerialization['openedAt'],
+      ),
+      pin: jsonSerialization['pin'] as int?,
+      reviewPending: _isc.BoolJsonExtension.fromJson(
+        jsonSerialization['reviewPending'],
+      ),
+    );
+  }
+
+  int number;
+
+  String title;
+
+  /// Its author's login, and the address of their avatar on GitHub, which
+  /// opens its row (github-prs/p1 A).
+  String author;
+
+  String avatarUrl;
+
+  /// Whether you opened it, which its row says as "you".
+  bool byYou;
+
+  /// The issues its body closes (Closes #N), in the order it names them,
+  /// each a badge after its author (github-prs/p2 B).
+  List<_im3ldyap.PullRequestIssue> closes;
+
+  _ifrmgeds.PullRequestLane lane;
+
+  /// Whether it is a draft, which folds it at its lane's end until it's
+  /// marked ready.
+  bool draft;
+
+  /// Whether dependabot opened it, which folds it among the lane's
+  /// upgrades.
+  bool dependabot;
+
+  /// Its tag's words, as *Whose move* says them: "Review requested
+  /// again", "Waiting on {author}", "Changes requested" on your own.
+  String move;
+
+  /// Whether it's your move, which its tag shows in amber; never for a
+  /// draft.
+  bool onYou;
+
+  /// Whether its tag is Review requested again, which leads your move.
+  bool requestedAgain;
+
+  /// Its review load: the lines and files written by hand, then the lines
+  /// of generated code apart, as its repository's .gitattributes marks
+  /// them.
+  int lines;
+
+  int files;
+
+  int generatedLines;
+
+  /// Whether GitHub left some of its files' lines uncounted, past its
+  /// diff's limit, which its load says with a +.
+  bool uncounted;
+
+  /// Its CI on its head (`check-runs`, with the older commit statuses):
+  /// how many checks ran, none for none, how many of them failed, and the
+  /// first that failed, by its name; null while none did.
+  int checks;
+
+  int failedChecks;
+
+  String? failingCheck;
+
+  /// When it was opened, which its age counts from.
+  DateTime openedAt;
+
+  /// Its place among its project's pinned PRs, the lowest first, a pin
+  /// taking the next after the last; null while it's not pinned.
+  int? pin;
+
+  /// Whether your review of it is pending, not yet submitted.
+  bool reviewPending;
+
+  /// Returns a shallow copy of this [PullRequestRow]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  PullRequestRow copyWith({
+    int? number,
+    String? title,
+    String? author,
+    String? avatarUrl,
+    bool? byYou,
+    List<_im3ldyap.PullRequestIssue>? closes,
+    _ifrmgeds.PullRequestLane? lane,
+    bool? draft,
+    bool? dependabot,
+    String? move,
+    bool? onYou,
+    bool? requestedAgain,
+    int? lines,
+    int? files,
+    int? generatedLines,
+    bool? uncounted,
+    int? checks,
+    int? failedChecks,
+    String? failingCheck,
+    DateTime? openedAt,
+    int? pin,
+    bool? reviewPending,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'PullRequestRow',
+      'number': number,
+      'title': title,
+      'author': author,
+      'avatarUrl': avatarUrl,
+      'byYou': byYou,
+      'closes': closes.toJson(valueToJson: (v) => v.toJson()),
+      'lane': lane.toJson(),
+      'draft': draft,
+      'dependabot': dependabot,
+      'move': move,
+      'onYou': onYou,
+      'requestedAgain': requestedAgain,
+      'lines': lines,
+      'files': files,
+      'generatedLines': generatedLines,
+      'uncounted': uncounted,
+      'checks': checks,
+      'failedChecks': failedChecks,
+      if (failingCheck != null) 'failingCheck': failingCheck,
+      'openedAt': openedAt.toJson(),
+      if (pin != null) 'pin': pin,
+      'reviewPending': reviewPending,
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'PullRequestRow',
+      'number': number,
+      'title': title,
+      'author': author,
+      'avatarUrl': avatarUrl,
+      'byYou': byYou,
+      'closes': closes.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'lane': lane.toJson(),
+      'draft': draft,
+      'dependabot': dependabot,
+      'move': move,
+      'onYou': onYou,
+      'requestedAgain': requestedAgain,
+      'lines': lines,
+      'files': files,
+      'generatedLines': generatedLines,
+      'uncounted': uncounted,
+      'checks': checks,
+      'failedChecks': failedChecks,
+      if (failingCheck != null) 'failingCheck': failingCheck,
+      'openedAt': openedAt.toJson(),
+      if (pin != null) 'pin': pin,
+      'reviewPending': reviewPending,
+    };
+  }
+
+  @override
+  String toString() {
+    return _isc.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _PullRequestRowImpl extends PullRequestRow {
+  _PullRequestRowImpl({
+    required int number,
+    required String title,
+    required String author,
+    required String avatarUrl,
+    required bool byYou,
+    required List<_im3ldyap.PullRequestIssue> closes,
+    required _ifrmgeds.PullRequestLane lane,
+    required bool draft,
+    required bool dependabot,
+    required String move,
+    required bool onYou,
+    required bool requestedAgain,
+    required int lines,
+    required int files,
+    required int generatedLines,
+    required bool uncounted,
+    required int checks,
+    required int failedChecks,
+    String? failingCheck,
+    required DateTime openedAt,
+    int? pin,
+    required bool reviewPending,
+  }) : super._(
+         number: number,
+         title: title,
+         author: author,
+         avatarUrl: avatarUrl,
+         byYou: byYou,
+         closes: closes,
+         lane: lane,
+         draft: draft,
+         dependabot: dependabot,
+         move: move,
+         onYou: onYou,
+         requestedAgain: requestedAgain,
+         lines: lines,
+         files: files,
+         generatedLines: generatedLines,
+         uncounted: uncounted,
+         checks: checks,
+         failedChecks: failedChecks,
+         failingCheck: failingCheck,
+         openedAt: openedAt,
+         pin: pin,
+         reviewPending: reviewPending,
+       );
+
+  /// Returns a shallow copy of this [PullRequestRow]
+  /// with some or all fields replaced by the given arguments.
+  @_isc.useResult
+  @override
+  PullRequestRow copyWith({
+    int? number,
+    String? title,
+    String? author,
+    String? avatarUrl,
+    bool? byYou,
+    List<_im3ldyap.PullRequestIssue>? closes,
+    _ifrmgeds.PullRequestLane? lane,
+    bool? draft,
+    bool? dependabot,
+    String? move,
+    bool? onYou,
+    bool? requestedAgain,
+    int? lines,
+    int? files,
+    int? generatedLines,
+    bool? uncounted,
+    int? checks,
+    int? failedChecks,
+    Object? failingCheck = _Undefined,
+    DateTime? openedAt,
+    Object? pin = _Undefined,
+    bool? reviewPending,
+  }) {
+    return PullRequestRow(
+      number: number ?? this.number,
+      title: title ?? this.title,
+      author: author ?? this.author,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      byYou: byYou ?? this.byYou,
+      closes: closes ?? this.closes.map((e0) => e0.copyWith()).toList(),
+      lane: lane ?? this.lane,
+      draft: draft ?? this.draft,
+      dependabot: dependabot ?? this.dependabot,
+      move: move ?? this.move,
+      onYou: onYou ?? this.onYou,
+      requestedAgain: requestedAgain ?? this.requestedAgain,
+      lines: lines ?? this.lines,
+      files: files ?? this.files,
+      generatedLines: generatedLines ?? this.generatedLines,
+      uncounted: uncounted ?? this.uncounted,
+      checks: checks ?? this.checks,
+      failedChecks: failedChecks ?? this.failedChecks,
+      failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
+      openedAt: openedAt ?? this.openedAt,
+      pin: pin is int? ? pin : this.pin,
+      reviewPending: reviewPending ?? this.reviewPending,
+    );
+  }
+}

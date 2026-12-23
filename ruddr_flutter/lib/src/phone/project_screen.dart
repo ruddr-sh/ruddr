@@ -6,6 +6,7 @@ import '../shell/chat_pages.dart';
 import '../shell/project_colour.dart';
 import '../shell/project_decisions.dart';
 import '../shell/project_menu.dart';
+import '../shell/project_prs.dart';
 import '../shell/project_rename.dart';
 import '../shell/project_terminals.dart';
 import '../shell/project_view.dart';
@@ -48,7 +49,9 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => DecisionsFind(project: project),
       ProjectPage.pages => PagesFind(project: project.id),
       ProjectPage.notes => NotesFind(project: project),
-      ProjectPage.code || ProjectPage.terminals => null,
+      ProjectPage.pullRequests ||
+      ProjectPage.code ||
+      ProjectPage.terminals => null,
     },
     actions: switch (page) {
       ProjectPage.overview => [
@@ -57,6 +60,7 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.pages => const [PagesStyleButton()],
       ProjectPage.notes => [NewNoteButton(project: project)],
       ProjectPage.decisions ||
+      ProjectPage.pullRequests ||
       ProjectPage.code ||
       ProjectPage.terminals => const [],
     },
@@ -65,6 +69,7 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => ProjectDecisions(project: project),
       ProjectPage.pages => ChatPagesList.ofProject(project: project.id),
       ProjectPage.notes => ProjectNotes(project: project),
+      ProjectPage.pullRequests => ProjectPullRequests(project: project),
       ProjectPage.code => ProjectCode(project: project),
       ProjectPage.terminals => ProjectTerminals(project: project),
     },

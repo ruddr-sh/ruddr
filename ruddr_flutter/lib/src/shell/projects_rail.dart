@@ -56,8 +56,10 @@ bool needsYouIn(
 /// door counts its own (the decisions page's view state, How it behaves 1),
 /// Pages with how many of its pages wait on you (L121), then Notes, which
 /// counts none, as nothing in it waits on you (navigation.md, *Doors, menus
-/// and keys*, rule 6), and Code with how many rows of its work wait on you
-/// (A115), then Terminals with a dot while one of its terminals printed
+/// and keys*, rule 6), then, for a project on GitHub and on the desktop
+/// alone, PRs, which counts none, as its lanes are read as it opens (A381),
+/// and Code with how many rows of its work wait on you (A115), then
+/// Terminals with a dot while one of its terminals printed
 /// since you last looked at it, as a chat's door's (A258; terminal.md,
 /// p8 A), each with its icon. The one
 /// the chat area shows is selected, and the selection glides to the one you
@@ -122,6 +124,20 @@ class ProjectViews extends ConsumerWidget {
             selected: page == ProjectPage.notes,
             onTap: () => views.openPage(ProjectPage.notes),
           ),
+          // A project on GitHub has its PRs, on the desktop alone, whatever
+          // the phone's screen draws (A381; github.md, *The phone only
+          // clears the inbox, for now*); none counts, as its lanes are read
+          // once it opens (github.md, *Reads and refresh*).
+          if (project.gitHub != null &&
+              !ref.watch(onPhoneProvider) &&
+              FormFactor.of(context) != FormFactor.phone)
+            ProjectViewRow(
+              key: const ValueKey(ProjectPage.pullRequests),
+              glyph: Glyphs.pullRequest,
+              label: ProjectPage.pullRequests.label,
+              selected: page == ProjectPage.pullRequests,
+              onTap: () => views.openPage(ProjectPage.pullRequests),
+            ),
           ProjectViewRow(
             key: const ValueKey(ProjectPage.code),
             glyph: Glyphs.code,

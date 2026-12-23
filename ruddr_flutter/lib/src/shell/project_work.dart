@@ -752,38 +752,60 @@ class WorkFaces extends StatelessWidget {
 /// A chip of a row of the work (`.fd`): a folder's, in mono under its
 /// glyph, on the raised hover's ground, or [outlined] for one not
 /// committed; or a unit's, by its code in the face's type. One wider than
-/// its row cuts its label short.
+/// its row cuts its label short. [inLine], it stands in a line of words, as
+/// an issue's badge after a pull request's author does (design page 98's
+/// `.isb`; A381).
 class WorkChip extends StatelessWidget {
   const WorkChip({
     super.key,
     required this.label,
     this.glyph,
+    this.glyphInk,
     this.outlined = false,
     this.mono = true,
+    this.inLine = false,
   });
 
   final String label;
   final GlyphData? glyph;
+
+  /// Its glyph's ink, the third's unless given, as an open issue's green.
+  final Color? glyphInk;
+
   final bool outlined;
   final bool mono;
+
+  /// Whether it stands in a line of words: the line's height, 17, 5 in
+  /// from its left and 4 from its right, its glyph 3 from its words, which
+  /// are at the smallest size in the medium weight, an [outlined] one on
+  /// the page's ground.
+  final bool inLine;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final glyph = this.glyph;
+    final height = inLine ? 17.0 : 21.0;
     return Container(
-      height: 21,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
+      height: height,
+      padding: inLine
+          ? const EdgeInsets.only(left: 5, right: 4)
+          : const EdgeInsets.symmetric(horizontal: 7),
       decoration: BoxDecoration(
-        color: outlined ? null : palette.hoverRaised,
-        borderRadius: BorderRadius.circular(Radii.control(21)),
+        color: !outlined
+            ? palette.hoverRaised
+            : inLine
+            ? palette.page
+            : null,
+        borderRadius: BorderRadius.circular(Radii.control(height)),
         border: outlined ? Border.all(color: palette.line2) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 5,
+        spacing: inLine ? 3 : 5,
         children: [
-          if (glyph != null) Glyph(glyph, size: 11, color: palette.ink3),
+          if (glyph != null)
+            Glyph(glyph, size: 11, color: glyphInk ?? palette.ink3),
           Flexible(
             child: Text(
               label,
@@ -792,8 +814,9 @@ class WorkChip extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: mono ? Fonts.mono : null,
-                fontSize: 11.5,
-                fontWeight: mono ? null : FontWeight.w500,
+                fontSize: inLine ? FontSizes.xs : 11.5,
+                fontWeight: mono && !inLine ? null : FontWeight.w500,
+                height: inLine ? 1 : null,
                 color: palette.ink2,
               ),
             ),

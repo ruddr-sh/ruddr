@@ -1,0 +1,150 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+
+/// An issue a pull request closes (Closes #N in its body), as its badge's
+/// card shows it (github-prs/p2 B; design page 98's lane-card).
+abstract class PullRequestIssue
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  PullRequestIssue._({
+    required this.number,
+    required this.title,
+    required this.open,
+    required this.comments,
+    required this.labels,
+    required this.openedAt,
+  });
+
+  factory PullRequestIssue({
+    required int number,
+    required String title,
+    required bool open,
+    required int comments,
+    required List<String> labels,
+    required DateTime openedAt,
+  }) = _PullRequestIssueImpl;
+
+  factory PullRequestIssue.fromJson(Map<String, dynamic> jsonSerialization) {
+    return PullRequestIssue(
+      number: jsonSerialization['number'] as int,
+      title: jsonSerialization['title'] as String,
+      open: _is.BoolJsonExtension.fromJson(jsonSerialization['open']),
+      comments: jsonSerialization['comments'] as int,
+      labels: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['labels'],
+      ),
+      openedAt: _is.DateTimeJsonExtension.fromJson(
+        jsonSerialization['openedAt'],
+      ),
+    );
+  }
+
+  int number;
+
+  String title;
+
+  /// Whether it's still open, else closed.
+  bool open;
+
+  /// How many comments it has.
+  int comments;
+
+  /// Its labels' names, in GitHub's order.
+  List<String> labels;
+
+  /// When it was opened, which its age counts from.
+  DateTime openedAt;
+
+  /// Returns a shallow copy of this [PullRequestIssue]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  PullRequestIssue copyWith({
+    int? number,
+    String? title,
+    bool? open,
+    int? comments,
+    List<String>? labels,
+    DateTime? openedAt,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'PullRequestIssue',
+      'number': number,
+      'title': title,
+      'open': open,
+      'comments': comments,
+      'labels': labels.toJson(),
+      'openedAt': openedAt.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'PullRequestIssue',
+      'number': number,
+      'title': title,
+      'open': open,
+      'comments': comments,
+      'labels': labels.toJson(),
+      'openedAt': openedAt.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _PullRequestIssueImpl extends PullRequestIssue {
+  _PullRequestIssueImpl({
+    required int number,
+    required String title,
+    required bool open,
+    required int comments,
+    required List<String> labels,
+    required DateTime openedAt,
+  }) : super._(
+         number: number,
+         title: title,
+         open: open,
+         comments: comments,
+         labels: labels,
+         openedAt: openedAt,
+       );
+
+  /// Returns a shallow copy of this [PullRequestIssue]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  PullRequestIssue copyWith({
+    int? number,
+    String? title,
+    bool? open,
+    int? comments,
+    List<String>? labels,
+    DateTime? openedAt,
+  }) {
+    return PullRequestIssue(
+      number: number ?? this.number,
+      title: title ?? this.title,
+      open: open ?? this.open,
+      comments: comments ?? this.comments,
+      labels: labels ?? this.labels.map((e0) => e0).toList(),
+      openedAt: openedAt ?? this.openedAt,
+    );
+  }
+}

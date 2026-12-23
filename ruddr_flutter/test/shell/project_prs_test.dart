@@ -1,0 +1,1070 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart' show FadeTransition, Size;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectViewRow;
+import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/theme/motion.dart';
+
+import '../support/app.dart';
+import '../support/captures.dart' show setDesktopDrawingSize;
+import '../support/decision_panel.dart' show foldShown;
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart' show setPhoneDrawingSize, setWindowSize;
+import '../support/project_terminals.dart'
+    show projectViewNamed, viewReading, viewsRead, waitOutMotion;
+import '../support/pull_requests.dart';
+
+// A project's PRs view on the fake (A381; github.md, *PR lanes and a
+// project's PRs*; the GitHub page's Collaborators and Community; design
+// page 98): a view of a project on GitHub, after Notes, on the desktop;
+// its two lanes with how many each holds, their rows in the GitHub page's
+// columns and order, and their upgrades and drafts folded at their end.
+
+/// A pull request in [lane] opened [days] days before page 98's evening,
+/// numbered [number], by [author], closing [closes], whose tag reads
+/// [move], none of it yours unless said.
+PullRequest pr(
+  int number, {
+  required int days,
+  String author = 'tolsen',
+  List<PullRequestIssue> closes = const [],
+  PullRequestLane lane = PullRequestLane.collaborators,
+  String move = 'No reviewer',
+  bool onYou = false,
+  bool requestedAgain = false,
+  int? pin,
+  bool dependabot = false,
+  bool draft = false,
+  int failedChecks = 0,
+}) => PullRequest(
+  number: number,
+  title: 'Pull request $number',
+  author: author,
+  closes: closes,
+  lane: lane,
+  move: move,
+  onYou: onYou,
+  requestedAgain: requestedAgain,
+  pin: pin,
+  dependabot: dependabot,
+  draft: draft,
+  lines: 10,
+  files: 1,
+  checks: 20,
+  failedChecks: failedChecks,
+  failingCheck: failedChecks > 0 ? 'Unit tests' : null,
+  openedAt: HarborPulls.daysAgo(days),
+);
+
+/// How far what [finder] finds has faded in, from 0 to 1.
+double shownOf(WidgetTester tester, Finder finder) => tester
+    .widget<FadeTransition>(
+      find.ancestor(of: finder, matching: find.byType(FadeTransition)).first,
+    )
+    .opacity
+    .value;
+
+void main() {
+  group("Given harbor on GitHub as harbor-dev/harbor, with page 98's PRs,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = HarborPulls.backend(HarborPulls.all));
+
+    testWidgets(
+      "when harbor's Overview shows, "
+      'then its views read Overview, Decisions, Pages, Notes, PRs, Code and Terminals.',
+      (tester) async {
+        await startOnHarbor(tester, backend, page: ProjectPage.overview);
+
+        expect(viewsRead(tester), [
+          'Overview',
+          'Decisions',
+          'Pages',
+          'Notes',
+          'PRs',
+          'Code',
+          'Terminals',
+        ]);
+      },
+    );
+
+    testWidgets("when harbor's Overview shows, "
+        'then PRs counts nothing, its lanes not read until it opens.', (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend, page: ProjectPage.overview);
+
+      expect(
+        (
+          count: tester.widget<ProjectViewRow>(projectViewNamed('PRs')).count,
+          reads: backend.watchedPullRequests.length,
+        ),
+        (count: 0, reads: 0),
+      );
+    });
+
+    testWidgets('when you click PRs, '
+        'then its head reads PRs, then harbor · harbor-dev/harbor.', (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend, page: ProjectPage.overview);
+
+      await tester.tap(projectViewNamed('PRs'));
+      await waitOutMotion(tester);
+
+      expect(
+        (
+          title: viewReading('PRs').evaluate().length,
+          detail: viewReading('harbor · harbor-dev/harbor').evaluate().length,
+        ),
+        (title: 1, detail: 1),
+      );
+    });
+
+    testWidgets(
+      'when its PRs show, '
+      'then its tabs read Collaborators 27, its folds counted, and Community 48.',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(lanesRead(tester), ['Collaborators 27', 'Community 48']);
+      },
+    );
+
+    testWidgets(
+      'when its PRs show, '
+      "then #5690's row reads its title, then #5690 · jbollard · the badge of #3410, which it closes · your review, pending (github-prs/p2 B).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(rowRead(tester, 5690).take(2).toList(), [
+          'feat: Generate schema-qualified tables and migrations',
+          '#5690 · jbollard · [#3410] · your review, pending',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when its PRs show, '
+      "then #5007's row opens with tolsen's face, their avatar from GitHub, before its title (github-prs/p1 A).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(faceRead(tester, 5007), (
+          login: 'tolsen',
+          avatar: 'https://avatars.example/u/tolsen',
+          first: true,
+        ));
+      },
+    );
+
+    testWidgets(
+      'when its PRs show, '
+      "then #5007's second line reads #5007 · tolsen and its pin, as it's pinned (github-prs/p1 A).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(rowRead(tester, 5007)[1], '#5007 · tolsen [pin]');
+      },
+    );
+
+    testWidgets(
+      "when you rest on #5690's badge of #3410, "
+      'then its card reads its title, #3410 · open · 3 comments · 1 y, and its labels (github-prs/p2 B).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await restOnBadge(tester, 3410);
+
+        expect(issueCardRead(tester), [
+          'Configure a database schema for each harbor',
+          '#3410 · open · 3 comments · 1 y',
+          'enhancement',
+          'area: models',
+          'area: database',
+        ]);
+      },
+    );
+
+    testWidgets(
+      "when you rest on #5690's badge of #3410, "
+      'then #5902, the row under it, stays where it stood, as the card floats (github-prs/p2 B).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        final before = tester.getRect(prRow(5902));
+
+        await restOnBadge(tester, 3410);
+
+        expect(tester.getRect(prRow(5902)), before);
+      },
+    );
+
+    testWidgets(
+      "when you rest on #5690's badge of #3410, "
+      "then its card grows from the badge, partly midway and whole by motion.md's limit.",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        final mouse = await mouseIn(tester);
+
+        await mouse.moveTo(tester.getCenter(issueBadge(3410)));
+        await tester.pump(Motion.hoverDelay);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final midway = grownOf(tester, issueCard);
+        await tester.pump(motionLimit - midMotion);
+        final atLimit = grownOf(tester, issueCard);
+        await settle(tester);
+
+        expect(midway, inExclusiveRange(0, atLimit));
+        expect(grownOf(tester, issueCard), atLimit);
+      },
+    );
+
+    testWidgets('when its PRs show, '
+        "then #5812's second line reads you for its author, as it's yours.", (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend);
+
+      expect(rowRead(tester, 5812)[1], '#5812 · you');
+    });
+
+    testWidgets(
+      'when its PRs show, '
+      "then #5602's tag, Review requested, is amber as your move, and #4882's, No reviewer, isn't.",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(
+          (
+            tideTables: (rowRead(tester, 5602)[2], tagIsAmber(tester, 5602)),
+            reactiveSchedules: (
+              rowRead(tester, 4882)[2],
+              tagIsAmber(tester, 4882),
+            ),
+          ),
+          (
+            tideTables: ('Review requested', true),
+            reactiveSchedules: ('No reviewer', false),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its PRs show, '
+      'then the loads read 329 over 7 files · 38 gen., 1,800+ over 26 files · 85k gen. where GitHub left lines uncounted, and 225 over 1 file.',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(
+          (
+            dockId: rowRead(tester, 5603).sublist(3, 5).join(' / '),
+            reactiveSchedules: rowRead(tester, 4882).sublist(3, 5).join(' / '),
+            scaleToZero: rowRead(tester, 6128).sublist(3, 5).join(' / '),
+          ),
+          (
+            dockId: '329 / 7 files · 38 gen.',
+            reactiveSchedules: '1,800+ / 26 files · 85k gen.',
+            scaleToZero: '225 / 1 file',
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its PRs show, '
+      "then CI reads ✓ Passed over 480 checks on #5602, ✕ Concurrent integration tests over 3 of 501 failed on #6087, and No checks over none ran on #4863.",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(
+          (
+            passed: rowRead(tester, 5602).sublist(5, 7).join(' / '),
+            failed: rowRead(tester, 6087).sublist(5, 7).join(' / '),
+            none: rowRead(tester, 4863).sublist(5, 7).join(' / '),
+          ),
+          (
+            passed: '✓ Passed / 480 checks',
+            failed: '✕ Concurrent integration tests / 3 of 501 failed',
+            none: 'No checks / none ran',
+          ),
+        );
+      },
+    );
+
+    testWidgets('when its PRs show, '
+        'then #5007, opened 237 days ago, reads 237 d for its age.', (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend);
+
+      expect(rowRead(tester, 5007).last, '237 d');
+    });
+  });
+
+  group(
+    'Given harbor on GitHub, with #1 and #2 in its Collaborators lane, #3 by dependabot there, and #4 and #5 in its Community lane,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(1, days: 9),
+          pr(2, days: 8),
+          pr(3, days: 7, dependabot: true),
+          pr(4, days: 6, lane: PullRequestLane.community),
+          pr(5, days: 5, lane: PullRequestLane.community),
+        ]),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        'then its tabs read Collaborators 3, its upgrade counted, and Community 2.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(lanesRead(tester), ['Collaborators 3', 'Community 2']);
+        },
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        "then Collaborators lists #1 and #2, then dependabot's upgrade folded.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(laneRead(tester), [
+            '#1',
+            '#2',
+            '1 upgrade, by dependabot · none fail CI',
+          ]);
+        },
+      );
+
+      testWidgets('when you click Community, '
+          'then it lists #4 and #5 alone.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await showLane(tester, PullRequestLane.community);
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester), ['#4', '#5']);
+      });
+
+      testWidgets(
+        'when you click Community, '
+        "then the lanes swap as another view comes, moving midway and at rest by motion.md's limit.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          await showLane(tester, PullRequestLane.community);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = moving(tester);
+          await tester.pump(motionLimit - midMotion);
+          await tester.pump();
+
+          expect(
+            (midway: midway, atLimit: moving(tester)),
+            (midway: true, atLimit: false),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a Collaborators lane of #12 pinned first and #11 pinned next, #13 and #15 Review requested of you 50 and 80 days ago, #14 Review requested again 10 days ago, #16 and #17, not your move, opened 30 and 90 days ago, dependabot's #18 and the draft #19,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(11, days: 5, pin: 1),
+          pr(12, days: 3, pin: 0),
+          pr(13, days: 50, move: 'Review requested', onYou: true),
+          pr(
+            14,
+            days: 10,
+            move: 'Review requested again',
+            onYou: true,
+            requestedAgain: true,
+          ),
+          pr(15, days: 80, move: 'Review requested', onYou: true),
+          pr(16, days: 30),
+          pr(17, days: 90, move: 'Approved'),
+          pr(18, days: 2, dependabot: true),
+          pr(19, days: 100, draft: true),
+        ]),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        'then it lists #12 and #11, then #14, then #15 and #13, then #17 and #16, then the upgrades fold, then the drafts fold.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(laneRead(tester), [
+            '#12',
+            '#11',
+            '#14',
+            '#15',
+            '#13',
+            '#17',
+            '#16',
+            '1 upgrade, by dependabot · none fail CI',
+            '1 draft, never your move until marked ready',
+          ]);
+        },
+      );
+
+      testWidgets('when you pin #16, '
+          'then it stands after #11, the last pinned.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await clickPin(tester, 16);
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester).take(4), ['#12', '#11', '#16', '#14']);
+      });
+
+      testWidgets('when you pin #16, '
+          'then the server is asked to pin it.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await clickPin(tester, 16);
+        await waitOutMotion(tester);
+
+        expect(backend.pinsAsked, [(MadeUp.harbor.id, 16, true)]);
+      });
+
+      testWidgets('when the server is asked again to pin #12, as a retry, '
+          'then #12 keeps its place, before #11.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await backend.pinPullRequest(MadeUp.harbor.id, 12, pinned: true);
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester).take(2), ['#12', '#11']);
+      });
+
+      testWidgets(
+        'when you pin #16, '
+        "then its row glides up to its place, partway midway and there by motion.md's limit.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          final from = tester.getTopLeft(prRow(16)).dy;
+
+          await clickPin(tester, 16);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = tester.getTopLeft(prRow(16)).dy;
+          await tester.pump(motionLimit - midMotion);
+          await tester.pump();
+          final to = tester.getTopLeft(prRow(16)).dy;
+          await settle(tester);
+
+          expect(midway, inExclusiveRange(to, from));
+          expect(tester.getTopLeft(prRow(16)).dy, to);
+        },
+      );
+
+      testWidgets(
+        "when you rest on #16's row, "
+        "then its hover's Pin fades in, partly midway and whole by motion.md's limit (github-prs/p1 A).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          await restOnPr(tester, 16);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final midway = shownOf(tester, pinOf(16));
+          await tester.pump(motionLimit - midMotion);
+
+          expect(midway, inExclusiveRange(0, 1));
+          expect(shownOf(tester, pinOf(16)), 1);
+        },
+      );
+
+      testWidgets('when you unpin #12, '
+          'then it goes back to its place among the rest, the youngest last.', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        await clickPin(tester, 12);
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester).take(7), [
+          '#11',
+          '#14',
+          '#15',
+          '#13',
+          '#17',
+          '#16',
+          '#12',
+        ]);
+      });
+    },
+  );
+
+  group(
+    "Given a Collaborators lane of #1, dependabot's #2, #3 and #4, #3 alone failing CI, and the drafts #5 and #6, #6 Review requested of you,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(1, days: 9),
+          pr(2, days: 8, dependabot: true),
+          pr(3, days: 7, dependabot: true, failedChecks: 2),
+          pr(4, days: 6, dependabot: true),
+          pr(5, days: 5, draft: true),
+          pr(6, days: 4, draft: true, move: 'Review requested', onYou: true),
+        ]),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        'then the upgrades fold reads 3 upgrades, by dependabot · 1 fails CI, and the drafts fold 2 drafts, never your move until marked ready.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(laneRead(tester), [
+            '#1',
+            '3 upgrades, by dependabot · 1 fails CI',
+            '2 drafts, never your move until marked ready',
+          ]);
+        },
+      );
+
+      testWidgets('when you click the upgrades fold, '
+          'then #2, #3 and #4 open under it, before the drafts fold.', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        await tester.tap(prFold('3 upgrades'));
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester), [
+          '#1',
+          '3 upgrades, by dependabot · 1 fails CI',
+          '#2',
+          '#3',
+          '#4',
+          '2 drafts, never your move until marked ready',
+        ]);
+      });
+
+      testWidgets(
+        'when you click the upgrades fold, '
+        "then #2's row opens in under it, partly midway and whole by motion.md's limit.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          await tester.tap(prFold('3 upgrades'));
+          await tester.pump();
+          await tester.pump(midMotion);
+          final opening = foldShown(tester, prRow(2));
+          await tester.pump(motionLimit - midMotion);
+          final atLimit = foldShown(tester, prRow(2));
+          await settle(tester);
+
+          expect(opening, inExclusiveRange(0, atLimit));
+          expect(foldShown(tester, prRow(2)), atLimit);
+        },
+      );
+
+      testWidgets('when you click the upgrades fold, opened, again, '
+          'then its rows fold away.', (tester) async {
+        await startOnHarbor(tester, backend);
+        await tester.tap(prFold('3 upgrades'));
+        await waitOutMotion(tester);
+
+        await tester.tap(prFold('3 upgrades'));
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester), [
+          '#1',
+          '3 upgrades, by dependabot · 1 fails CI',
+          '2 drafts, never your move until marked ready',
+        ]);
+      });
+
+      testWidgets(
+        'when you click the drafts fold, '
+        "then #6's tag, Review requested, isn't amber, as a draft is never your move.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          await tester.tap(prFold('2 drafts'));
+          await waitOutMotion(tester);
+
+          expect(
+            (rowRead(tester, 6)[2], tagIsAmber(tester, 6)),
+            ('Review requested', false),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Community lane of #22 pinned, #21 Review requested of you, #23 and #24, not your move, opened 40 and 20 days ago, #24 closing #4007, and the draft #25,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(
+            21,
+            days: 5,
+            lane: PullRequestLane.community,
+            move: 'Review requested',
+            onYou: true,
+          ),
+          pr(22, days: 3, lane: PullRequestLane.community, pin: 0),
+          pr(23, days: 40, lane: PullRequestLane.community),
+          pr(
+            24,
+            days: 20,
+            lane: PullRequestLane.community,
+            closes: [HarborPulls.issues[4007]!],
+          ),
+          pr(25, days: 60, lane: PullRequestLane.community, draft: true),
+        ]),
+      );
+
+      testWidgets(
+        'when you click Community, '
+        'then it lists #22, then #21, then #23 and #24, the oldest first, then the drafts fold, as Collaborators would.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          await showLane(tester, PullRequestLane.community);
+          await waitOutMotion(tester);
+
+          expect(laneRead(tester), [
+            '#22',
+            '#21',
+            '#23',
+            '#24',
+            '1 draft, never your move until marked ready',
+          ]);
+        },
+      );
+
+      testWidgets('when you click Community, then its drafts fold, '
+          'then #25 opens under the fold.', (tester) async {
+        await startOnHarbor(tester, backend);
+        await showLane(tester, PullRequestLane.community);
+        await waitOutMotion(tester);
+
+        await tester.tap(prFold('1 draft'));
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester).skip(4), [
+          '1 draft, never your move until marked ready',
+          '#25',
+        ]);
+      });
+
+      testWidgets(
+        "when you click Community and rest on #24's badge of #4007, "
+        'then its card reads its title and #4007 · open · 1 comment · 140 d (github-prs/p2 B).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          await showLane(tester, PullRequestLane.community);
+          await waitOutMotion(tester);
+
+          await restOnBadge(tester, 4007);
+
+          expect(issueCardRead(tester), [
+            'Tide tables read differently in the CLI and the server',
+            '#4007 · open · 1 comment · 140 d',
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given harbor on GitHub with #1 by harbor-dev-with-a-long-login, closing #4007 and #3410, '
+    "when you rest on #1's badge of #3410, "
+    "then its card reads #3410's title, as the login gives way before the badges (github-prs/p2 B).",
+    (tester) async {
+      await startOnHarbor(
+        tester,
+        HarborPulls.backend([
+          pr(
+            1,
+            days: 1,
+            author: 'harbor-dev-with-a-long-login',
+            closes: [HarborPulls.issues[4007]!, HarborPulls.issues[3410]!],
+          ),
+        ]),
+      );
+
+      await restOnBadge(tester, 3410);
+
+      expect(
+        issueCardRead(tester).first,
+        'Configure a database schema for each harbor',
+      );
+    },
+  );
+
+  group(
+    "Given a Collaborators lane of #1, the draft #2 pinned next, dependabot's #3 pinned first, the draft #4 and dependabot's #5,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(1, days: 9),
+          pr(2, days: 8, draft: true, pin: 1),
+          pr(3, days: 7, dependabot: true, pin: 0),
+          pr(4, days: 6, draft: true),
+          pr(5, days: 5, dependabot: true),
+        ]),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        'then it lists #3 and #2 first, out of their folds, then #1, then the upgrades fold and the drafts fold, each counting one (A381, round 2).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(laneRead(tester), [
+            '#3',
+            '#2',
+            '#1',
+            '1 upgrade, by dependabot · none fail CI',
+            '1 draft, never your move until marked ready',
+          ]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given harbor on GitHub with page 98's PRs, #5690's load over 32 files · 492 gen., "
+    "when its PRs show at the drawing's size, "
+    'then 32 files · 492 gen. reads whole, as Review load takes the room its widest line needs (A381, round 2).',
+    (tester) async {
+      await startOnHarbor(tester, HarborPulls.backend(HarborPulls.all));
+
+      expect(cutShort(tester, '32 files · 492 gen.'), isFalse);
+    },
+  );
+
+  group(
+    'Given harbor on GitHub with #1 and #2 in its Collaborators lane, each 10 lines in 1 file,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([pr(1, days: 2), pr(2, days: 1)]),
+      );
+
+      testWidgets(
+        "when its PRs show at the drawing's size, "
+        'then its columns read Pull request, Whose move, Review load, CI and Age.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(columnsRead(tester), [
+            'Pull request',
+            'Whose move',
+            'Review load',
+            'CI',
+            'Age',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when the window narrows to 1000 wide, '
+        'then its columns read Pull request, Whose move, Review load and Age, CI given way first (A381, round 2).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          setWindowSize(tester, const Size(1000, 800));
+          await waitOutMotion(tester);
+
+          expect(columnsRead(tester), [
+            'Pull request',
+            'Whose move',
+            'Review load',
+            'Age',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when the window narrows to 790 wide, '
+        'then its columns read Pull request, Whose move and Age, CI and Review load given way (A381, round 2).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          setWindowSize(tester, const Size(790, 800));
+          await waitOutMotion(tester);
+
+          expect(columnsRead(tester), ['Pull request', 'Whose move', 'Age']);
+        },
+      );
+
+      testWidgets('when the window narrows to 790 wide, '
+          "then #1's row reads its title, its byline, its tag and its age.", (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        setWindowSize(tester, const Size(790, 800));
+        await waitOutMotion(tester);
+
+        expect(rowRead(tester, 1), [
+          'Pull request 1',
+          '#1 · tolsen',
+          'No reviewer',
+          '2 d',
+        ]);
+      });
+
+      testWidgets(
+        'when the window narrows to 790 wide, '
+        'then its head still reads both lanes, Collaborators 2 and Community.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          setWindowSize(tester, const Size(790, 800));
+          await waitOutMotion(tester);
+
+          expect(lanesRead(tester), ['Collaborators 2', 'Community']);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given harbor on GitHub with #1, pinned, Review requested of you, closing #4007, #3410 and #2949,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(
+            1,
+            days: 2,
+            pin: 0,
+            move: 'Review requested',
+            onYou: true,
+            closes: [
+              HarborPulls.issues[4007]!,
+              HarborPulls.issues[3410]!,
+              HarborPulls.issues[2949]!,
+            ],
+          ),
+        ]),
+      );
+
+      testWidgets('when the window narrows to 640 wide, '
+          'then each of its badges takes the pointer (A381, round 3).', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        setWindowSize(tester, const Size(640, 800));
+        await waitOutMotion(tester);
+
+        expect(
+          [
+            for (final number in [4007, 3410, 2949])
+              issueBadge(number).hitTestable().evaluate().length,
+          ],
+          [1, 1, 1],
+        );
+      });
+
+      testWidgets(
+        'when the window narrows to 640 wide, '
+        "then #2949's badge stands on a line under its number and author, which ended in … first (A381, round 3).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          setWindowSize(tester, const Size(640, 800));
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              cut: cutShort(tester, '#1 · tolsen'),
+              under:
+                  tester.getTopLeft(issueBadge(2949)).dy >=
+                  tester.getBottomLeft(find.text('#1 · tolsen')).dy,
+            ),
+            (cut: true, under: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the window narrows to 640 wide, '
+        'then its tag Review requested ends in …, as Whose move gives the title its room (A381, round 3).',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          setWindowSize(tester, const Size(640, 800));
+          await waitOutMotion(tester);
+
+          expect(cutShort(tester, 'Review requested'), isTrue);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given harbor on GitHub, its PRs' reading going on, none told yet,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = HarborPulls.backend(const [])
+              ..tellPullRequests(MadeUp.harbor.id, const [], read: false),
+      );
+
+      testWidgets('when its PRs show, '
+          'then its lane stands blank, with no columns over it.', (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        expect(
+          find.descendant(of: prsLane, matching: find.text('Pull request')),
+          findsNothing,
+        );
+      });
+
+      testWidgets('when its PRs show and the reading then ends with #1, '
+          'then its lane lists #1.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        backend.tellPullRequests(MadeUp.harbor.id, [pr(1, days: 2)]);
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester), ['#1']);
+      });
+    },
+  );
+
+  group(
+    "Given harbor on GitHub, its PRs' reading told going on, none told yet,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = HarborPulls.backend(const [])
+              ..tellPullRequests(MadeUp.harbor.id, const [], read: false),
+      );
+
+      testWidgets(
+        "when its PRs show and the server then doesn't answer in 20 s, "
+        "then its lane says Couldn't read harbor's PRs.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          backend.failPullRequests(
+            MadeUp.harbor.id,
+            TimeoutException('', const Duration(seconds: 20)),
+          );
+          await waitOutMotion(tester);
+
+          expect(
+            find.descendant(
+              of: prsLane,
+              matching: find.text("Couldn't read harbor's PRs"),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets("when its PRs show, the server then doesn't answer in 20 s, "
+          "and Couldn't read harbor's PRs is clicked once #1 is read, "
+          'then its lane lists #1.', (tester) async {
+        await startOnHarbor(tester, backend);
+        backend.failPullRequests(
+          MadeUp.harbor.id,
+          TimeoutException('', const Duration(seconds: 20)),
+        );
+        await waitOutMotion(tester);
+        backend.tellPullRequests(MadeUp.harbor.id, [pr(1, days: 2)]);
+
+        await tester.tap(
+          find.descendant(
+            of: prsLane,
+            matching: find.text("Couldn't read harbor's PRs"),
+          ),
+        );
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester), ['#1']);
+      });
+    },
+  );
+
+  group('Given harbor on GitHub as harbor-dev/harbor and atlas on none,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = HarborPulls.backend(HarborPulls.all));
+
+    testWidgets("when harbor's views show on the phone, "
+        'then they hold no PRs, which waits for the desktop.', (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: backend, onPhone: true);
+      await showProject(tester, MadeUp.harbor.id, page: null);
+      await waitOutMotion(tester);
+
+      expect(viewsRead(tester), isNot(contains('PRs')));
+    });
+
+    testWidgets(
+      "when harbor's Overview shows on a phone whose screen is as wide as the desktop's window, "
+      'then its views read Overview, Decisions, Pages, Notes, Code and Terminals, with no PRs, which waits for the desktop.',
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend, onPhone: true);
+
+        await showProject(tester, MadeUp.harbor.id);
+        await waitOutMotion(tester);
+
+        expect(viewsRead(tester), [
+          'Overview',
+          'Decisions',
+          'Pages',
+          'Notes',
+          'Code',
+          'Terminals',
+        ]);
+      },
+    );
+
+    testWidgets("when atlas's Overview shows on the desktop, "
+        'then its views hold no PRs, as it has no repository on GitHub.', (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend, page: ProjectPage.overview);
+      await showProject(tester, MadeUp.atlas.id);
+      await waitOutMotion(tester);
+
+      expect(viewsRead(tester), isNot(contains('PRs')));
+    });
+  });
+}

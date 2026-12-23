@@ -1,0 +1,13 @@
+### The lane of a project's PRs view a pull request stands in (github.md,
+### *Bots follow their association, except dependabot*; the GitHub page's
+### Collaborators, rules 1 and 2).
+enum: PullRequestLane
+serialized: byName
+default: unknown
+values:
+  ### Its author is a MEMBER, OWNER or COLLABORATOR of the repository, or
+  ### a login on your Collaborators list, dependabot among them.
+  - collaborators
+  ### Everyone else's, Copilot's among them.
+  - community
+  - unknown
