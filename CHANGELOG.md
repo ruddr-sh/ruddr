@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.324.3
+<!-- at 57baa35a -->
+
+- fix: Scrolling up a chat shows its messages as you go, with its long runs folded, and reads ahead of you. <!-- 20261223013820-A430.md -->
+- fix: Answers at once while your team hands in, reviews and lands its work, however many units its review holds. <!-- 20261223024026-S605.md -->
+- fix: When Ruddr's relay turns your PC away by mistake, your PC tries again within minutes. <!-- 20261223065337-S608.md -->
+- fix: A reply in a thread, a new thread and an answer show at once, whatever else Ruddr is doing. <!-- 20261223093727-S600.md -->
+
 ## 0.324.2
 <!-- at cccfc4f8 -->
 
