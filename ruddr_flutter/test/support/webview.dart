@@ -11,6 +11,7 @@ import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_pla
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/page_life.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/widgets/zoom.dart';
 
@@ -708,6 +709,37 @@ Future<void> showSurface(WidgetTester tester, WebSurface surface) async {
   for (var i = 0; i < 4; i++) {
     await tester.pump();
   }
+}
+
+/// Opens [version] of an agent's page in the window on WebView2, which the
+/// test answers, from [url], as a pane of it does, on a web side of its own:
+/// its view is asked to load it, and its script says nothing yet.
+Future<AgentPageLife> loadPage(
+  WidgetTester tester, {
+  required Uri url,
+  required int version,
+}) async {
+  final web = WebPageWeb(FakeBackend(), windows: true);
+  addTearDown(web.dispose);
+  final life = AgentPageLife.at(web, (_, _, _) async => url);
+  addTearDown(life.dispose);
+  await showSurface(tester, life.surface);
+  life.show((version: version, file: url.pathSegments.last));
+  await tester.pumpAndSettle();
+  return life;
+}
+
+/// The pane [life]'s page is in goes from the window, its view kept alive,
+/// as you go to another chat.
+Future<void> leavePage(WidgetTester tester, AgentPageLife life) async {
+  life.pause();
+  await tester.pumpWidget(const SizedBox());
+}
+
+/// A pane shows [life]'s page again, as you come back to its chat.
+Future<void> returnToPage(WidgetTester tester, AgentPageLife life) async {
+  life.resume();
+  await showSurface(tester, life.surface);
 }
 
 /// Shows a page's view on the plugin's platform the test answers, WebView2's

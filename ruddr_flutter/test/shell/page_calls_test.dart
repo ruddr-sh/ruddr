@@ -6,8 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/page_life.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
 import '../support/webview.dart';
@@ -129,23 +127,16 @@ void main() {
     'then it shows its version, told whether Note is on as any page that opens is.',
     (tester) async {
       final channels = WebViewChannels(wheelLines: 3)..answer(tester);
-      final web = WebPageWeb(FakeBackend(), windows: true);
-      addTearDown(web.dispose);
-      final life = AgentPageLife.at(
-        web,
-        (_, _, _) async => Uri.parse('https://harbor.test/tides.html'),
+      final life = await loadPage(
+        tester,
+        url: Uri.parse('https://harbor.test/tides.html'),
+        version: 1,
       );
-      addTearDown(life.dispose);
-      await showSurface(tester, life.surface);
-      life.show((version: 1, file: 'tides.html'));
-      await tester.pumpAndSettle();
-      life.pause();
-      await tester.pumpWidget(const SizedBox());
+      await leavePage(tester, life);
 
       await channels.pageCalls(tester, 'ruddrReady', {'address': ''});
       await tester.pumpAndSettle();
-      life.resume();
-      await showSurface(tester, life.surface);
+      await returnToPage(tester, life);
       await tester.pumpAndSettle();
 
       expect((life.shown, life.failure), (1, null));
