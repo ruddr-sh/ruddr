@@ -207,6 +207,7 @@ Future<void> showRoots(
   PhoneRuntimes runtimes, {
   required StillScanner scanner,
   LocalNetwork? network,
+  List<Override> overrides = const [],
 }) async {
   setPhoneDrawingSize(tester);
   await tester.pumpWidget(
@@ -218,6 +219,7 @@ Future<void> showRoots(
         onPhoneProvider.overrideWithValue(true),
         qrScannerProvider.overrideWithValue(scanner),
         localNetworkProvider.overrideWithValue(network ?? AskedNetwork()),
+        ...overrides,
       ],
       child: const RuddrApp(),
     ),
