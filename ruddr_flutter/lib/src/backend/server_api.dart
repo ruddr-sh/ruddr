@@ -1088,6 +1088,157 @@ bool isTokenRefusal(Object error) =>
     error is wire.ServerpodClientUnauthorized ||
     error is wire.ServerpodClientForbidden;
 
+/// How a stream ends once the phone's PC answers nearer than where the
+/// stream was opened (A435; [LocalServer.moved]): no drop, as the server is
+/// there, and the app's reconnect opens it again at once, where it is now.
+final class ServerMoved implements Exception {
+  const ServerMoved();
+}
+
+/// A client of the server as the app makes each one, which knows what goes
+/// through it, each call and each stream, so that it can close once the
+/// last of it has ended ([closeOnceDone]); and whose streams' connection
+/// can stand before any of them opens ([opensStreams]).
+final class _CountingClient extends wire.Client {
+  _CountingClient(super.host, {super.streamingConnectionTimeout});
+
+  /// How many calls and streams go through it now.
+  var _going = 0;
+  var _closes = false;
+
+  /// Closes it once nothing goes through it: at once when nothing does. A
+  /// call ends within Serverpod's own time for one.
+  void closeOnceDone() {
+    _closes = true;
+    _closeIfDone();
+  }
+
+  void _closeIfDone() {
+    if (_closes && _going == 0) close();
+  }
+
+  void _ended() {
+    _going--;
+    _closeIfDone();
+  }
+
+  /// Opens its streams' connection: whether the server answered a stream on
+  /// it. Serverpod opens one with a stream alone, so the machine's watch
+  /// does, which tells its reading at once, and holds it until another
+  /// stream has heard there ([heard]). A refusal of its token is an answer
+  /// too, as an app that isn't paired gets. One that answers nothing within
+  /// a stream's connect ([streamingConnectionTimeout]) opens none.
+  Future<bool> opensStreams() async {
+    final answered = Completer<bool>();
+    void answer(bool opens) {
+      if (!answered.isCompleted) answered.complete(opens);
+    }
+
+    final Stream<wire.MachineEvent> watch = super
+        .callStreamingServerEndpoint<
+          Stream<wire.MachineEvent>,
+          wire.MachineEvent
+        >('machine', 'watch', {}, {});
+    final holds = watch.listen(
+      (_) => answer(true),
+      onError: (Object error) => answer(isTokenRefusal(error)),
+      onDone: () => answer(false),
+    );
+    unawaited(heard.then((_) => holds.cancel()));
+    return answered.future.timeout(
+      streamingConnectionTimeout,
+      onTimeout: () => false,
+    );
+  }
+
+  /// Done once a stream the app opened through it has heard its server, or
+  /// it closes.
+  Future<void> get heard => _heard.future;
+  final _heard = Completer<void>();
+
+  void _hears() {
+    if (!_heard.isCompleted) _heard.complete();
+  }
+
+  @override
+  void close() {
+    _hears();
+    super.close();
+  }
+
+  @override
+  Future<T> callServerEndpoint<T>(
+    String endpoint,
+    String method,
+    Map<String, dynamic> args, {
+    bool authenticated = true,
+  }) {
+    _going++;
+    return super
+        .callServerEndpoint<T>(
+          endpoint,
+          method,
+          args,
+          authenticated: authenticated,
+        )
+        .whenComplete(_ended);
+  }
+
+  @override
+  dynamic callStreamingServerEndpoint<T, G>(
+    String endpoint,
+    String method,
+    Map<String, dynamic> args,
+    Map<String, Stream> streams, {
+    bool authenticated = true,
+  }) {
+    final Object? opened = super.callStreamingServerEndpoint<T, G>(
+      endpoint,
+      method,
+      args,
+      streams,
+      authenticated: authenticated,
+    );
+    switch (opened) {
+      case final Stream<G> stream:
+        return _counted(stream);
+      case final Future<G> answer:
+        _going++;
+        return answer.whenComplete(_ended);
+      default:
+        return opened;
+    }
+  }
+
+  /// [stream], counted from its listen until it ends or its listener
+  /// leaves it.
+  Stream<G> _counted<G>(Stream<G> stream) => Stream.multi((listener) {
+    _going++;
+    var going = true;
+    void ends() {
+      if (!going) return;
+      going = false;
+      _ended();
+    }
+
+    final subscription = stream.listen(
+      (event) {
+        _hears();
+        listener.add(event);
+      },
+      onError: listener.addError,
+      onDone: () {
+        ends();
+        listener.close();
+      },
+    );
+    listener
+      ..onPause = subscription.pause
+      ..onResume = subscription.resume
+      ..onCancel = () => subscription.cancel().whenComplete(ends);
+  });
+}
+
 /// [PairedKey]'s token, held while [held] (S446): each call that asks for
 /// it then waits until it's let go, and takes the token then. A stream
 /// waits for it outside ([ClientApi._paired]), since Serverpod asks for a
@@ -1145,6 +1296,10 @@ class ClientApi implements ServerApi {
       _streams = streams ?? client {
     client.authKeyProvider = _held;
     if (!identical(_streams, client)) _streams.authKeyProvider = _key;
+    // Heard before any of its streams hears it, each opened after this.
+    _local
+      ?..moved.addListener(_moves)
+      ..opensAt = _opensAt;
   }
 
   /// How long a stream's connect waits for its server's answer, the
@@ -1167,7 +1322,7 @@ class ClientApi implements ServerApi {
   /// The generated client of the server at [host], as the app makes each
   /// one: its streams' connect gives up after [streamConnectTimeout], or
   /// [anywhereStreamConnectTimeout] through Anywhere.
-  static wire.Client _made(String host) => wire.Client(
+  static _CountingClient _made(String host) => _CountingClient(
     host,
     streamingConnectionTimeout: PhoneWays.throughAnywhere(Uri.parse(host))
         ? anywhereStreamConnectTimeout
@@ -1177,6 +1332,11 @@ class ClientApi implements ServerApi {
   final LocalServer? _local;
   wire.Client _client;
   wire.Client _streams;
+
+  /// The streams' client at an address its server was just found nearer,
+  /// while its connection opens there, until the clients move
+  /// ([_opensAt]).
+  _CountingClient? _opening;
 
   /// The token every client it makes carries (S269).
   final _key = PairedKey();
@@ -1213,20 +1373,87 @@ class ClientApi implements ServerApi {
   }
 
   /// For this machine's server, moves the clients where [_local] last found
-  /// it, closing the ones before.
+  /// it, closing the ones before, as nothing answers there, or another PC
+  /// does, any more.
   void _follow() {
     final local = _local;
     if (local == null || _client.host == '${local.address}') return;
-    final before = [_client, _streams];
-    _client = _made('${local.address}')..authKeyProvider = _held;
-    _streams = _made('${local.address}')..authKeyProvider = _key;
-    for (final client in before) {
-      client.close();
+    for (final before in _goTo(local.address)) {
+      before.close();
     }
+  }
+
+  /// Opens the streams' connection at [address], where the phone's PC was
+  /// just found nearer, before anything moves there (A435;
+  /// [LocalServer.opensAt]): whether it stands, for the streams that move
+  /// to open on.
+  Future<bool> _opensAt(Uri address) async {
+    _opening?.close();
+    final opening = _opening = _streamsAt(address);
+    final opens = await opening.opensStreams();
+    if (!opens && identical(_opening, opening)) {
+      _opening = null;
+      opening.close();
+    }
+    return opens;
+  }
+
+  /// The phone's PC was found nearer (A435; [LocalServer.moved]): the
+  /// clients go there, and those before, which still reach it, close as the
+  /// last of what goes through them ends, so that a call on its way, as a
+  /// message you just sent, is answered where it went. The streams that
+  /// move stand there until [_letGo], counted anew from each move.
+  void _moves() {
+    _lettingGo?.cancel();
+    _lettingGo = Timer(streamConnectTimeout, _letGo);
+    for (final before in _goTo(_local!.address)) {
+      before is _CountingClient ? before.closeOnceDone() : before.close();
+    }
+  }
+
+  /// Makes the clients anew at [address], the streams' the one that opened
+  /// there already when one did, and gives the ones before.
+  List<wire.Client> _goTo(Uri address) {
+    final before = [_client, _streams];
+    final opened = _opening;
+    _opening = null;
+    _client = _made('$address')..authKeyProvider = _held;
+    if (opened != null && opened.host == '$address') {
+      _streams = opened;
+    } else {
+      opened?.close();
+      _streams = _streamsAt(address);
+    }
+    return before;
+  }
+
+  _CountingClient _streamsAt(Uri address) =>
+      _made('$address')..authKeyProvider = _key;
+
+  /// The streams that moved and still stand where they were, and the ways
+  /// they came by with them, until [_letGo].
+  final _leaving = <StreamSubscription<void>>[];
+  Timer? _lettingGo;
+
+  /// Lets go of all that moved, wherever it was: as long after the last
+  /// move as a stream's opening may take ([streamConnectTimeout]), so that
+  /// each has opened again by then, or failed, in whatever order.
+  void _letGo() {
+    _lettingGo?.cancel();
+    for (final stream in _leaving) {
+      unawaited(stream.cancel());
+    }
+    _leaving.clear();
   }
 
   /// Closes its clients, the streams' with them.
   void close() {
+    _letGo();
+    if (_local case final local?) {
+      local.moved.removeListener(_moves);
+      if (local.opensAt == _opensAt) local.opensAt = null;
+    }
+    _opening?.close();
     _client.close();
     if (!identical(_streams, _client)) _streams.close();
   }
@@ -1245,8 +1472,15 @@ class ClientApi implements ServerApi {
   /// and a server gone ends a stream with [wire.WebSocketClosedException]
   /// (S446). As it is for a server the build names. Each stream of yours
   /// waits for the pairing first ([_paired]); the [pairing]'s own doesn't.
-  Stream<T> _watched<T>(Stream<T> Function() open, {bool pairing = false}) {
-    Stream<T> opened() => pairing ? open() : _paired(open);
+  /// It ends as the server is found nearer ([_untilMoved]), which is there
+  /// too, unless it [stays] where it was opened until its own end.
+  Stream<T> _watched<T>(
+    Stream<T> Function() open, {
+    bool pairing = false,
+    bool stays = false,
+  }) {
+    Stream<T> begun() => pairing ? open() : _paired(open);
+    Stream<T> opened() => stays ? begun() : _untilMoved(begun);
     final local = _local;
     if (local == null) return opened();
     return Stream.multi((listener) {
@@ -1273,7 +1507,8 @@ class ClientApi implements ServerApi {
           },
           onError: (Object error, StackTrace stack) {
             if (isTokenRefusal(error) ||
-                error is wire.ConnectionClosedException) {
+                error is wire.ConnectionClosedException ||
+                error is ServerMoved) {
               answered = true;
             } else if (error is! wire.AgentException) {
               local
@@ -1305,6 +1540,58 @@ class ClientApi implements ServerApi {
       } else {
         local.lookAgain().then((_) => start());
       }
+    });
+  }
+
+  /// The stream [open] opens, until the server is found nearer than where
+  /// it was opened (A435; [LocalServer.moved]): it ends with [ServerMoved]
+  /// then, and stands where it was with the others that moved until
+  /// [_letGo] lets them go.
+  Stream<T> _untilMoved<T>(Stream<T> Function() open) {
+    final local = _local;
+    if (local == null) return open();
+    return Stream.multi((listener) {
+      final Stream<T> stream;
+      try {
+        stream = open();
+      } catch (error, stack) {
+        listener
+          ..addError(error, stack)
+          ..close();
+        return;
+      }
+      late final StreamSubscription<T> subscription;
+      var left = false;
+      void moved() {
+        local.moved.removeListener(moved);
+        left = true;
+        subscription
+          ..onData(null)
+          ..onError((Object _) {})
+          ..onDone(null);
+        _leaving.add(subscription);
+        listener
+          ..addError(const ServerMoved())
+          ..close();
+      }
+
+      subscription = stream.listen(
+        listener.add,
+        onError: listener.addError,
+        onDone: () {
+          local.moved.removeListener(moved);
+          listener.close();
+        },
+      );
+      local.moved.addListener(moved);
+      listener
+        ..onPause = subscription.pause
+        ..onResume = subscription.resume
+        ..onCancel = () {
+          if (left) return null;
+          local.moved.removeListener(moved);
+          return subscription.cancel();
+        };
     });
   }
 
@@ -1341,6 +1628,11 @@ class ClientApi implements ServerApi {
       if (listener.isPaused) subscription!.pause();
     });
   });
+
+  /// The stream [open] opens, one of yours whose end starts no look for the
+  /// server: once this app is [paired], until the server is found nearer.
+  Stream<T> _yours<T>(Stream<T> Function() open) =>
+      _untilMoved(() => _paired(open));
 
   @override
   Stream<wire.ChatListEvent> watchList() =>
@@ -1399,7 +1691,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ShortcutsEvent> watchShortcuts(int chatId) =>
-      _paired(() => streams.agents.watchShortcuts(chatId));
+      _yours(() => streams.agents.watchShortcuts(chatId));
 
   @override
   Stream<wire.ShortcutsEvent> watchShortcutsFor(
@@ -1407,7 +1699,7 @@ class ClientApi implements ServerApi {
     String folder, {
     String? role,
     int? projectId,
-  }) => _paired(
+  }) => _yours(
     () => streams.agents.watchShortcutsFor(
       kind,
       folder,
@@ -2243,7 +2535,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree) =>
-      _paired(() => streams.files.watchFilesTree(projectId, worktree));
+      _yours(() => streams.files.watchFilesTree(projectId, worktree));
 
   @override
   Future<wire.FilesCode?> filesCode(
@@ -2370,7 +2662,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) =>
-      _paired(() => streams.files.notes(projectId, worktree));
+      _yours(() => streams.files.notes(projectId, worktree));
 
   @override
   Stream<wire.StateEvent> watchState(int chatId) =>
@@ -2523,7 +2815,11 @@ class ClientApi implements ServerApi {
   Stream<wire.TerminalEvent> signInSubscription(
     wire.AgentKind agent,
     Stream<wire.TerminalView> view,
-  ) => _watched(() => streams.machine.signInSubscription(agent, view));
+  ) => _watched(
+    () => streams.machine.signInSubscription(agent, view),
+    // Its end ends the sign-in, which opens once.
+    stays: true,
+  );
 
   @override
   Future<void> removeSubscription(int id) =>

@@ -11,7 +11,7 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// phone's own loopback pair ([pairedOver]); and admits a pairing's ticket
 /// while [admits] holds, each ticket told in [admitted]. Each reach
 /// answers once [answering] has, as a dial that takes its time; and it
-/// tells whether it was [closed].
+/// tells whether it was [closed], and how many times the phone [left] it.
 final class StandInAnywhere implements AnywhereWay {
   StandInAnywhere({
     required this.behind,
@@ -25,6 +25,9 @@ final class StandInAnywhere implements AnywhereWay {
 
   /// Whether it was closed.
   var closed = false;
+
+  /// How many times the phone left it.
+  var left = 0;
 
   /// The port on 127.0.0.1 its streams reach, the Wi-Fi listener's.
   final int behind;
@@ -58,6 +61,9 @@ final class StandInAnywhere implements AnywhereWay {
     admitted.add(ticket);
     return admits;
   }
+
+  @override
+  void leave() => left++;
 
   @override
   Future<void> close() async => closed = true;

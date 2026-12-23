@@ -9,6 +9,10 @@
          know it. The camera, which Scan reads its QR with, comes with
          mobile_scanner's own manifest. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <!-- The app hears the phone's network change (A435, NetworkChanges),
+         to go back to the PC's Wi-Fi as it comes home. Android asks you
+         nothing for it. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application
         android:label="Ruddr"
         android:name="${applicationName}"

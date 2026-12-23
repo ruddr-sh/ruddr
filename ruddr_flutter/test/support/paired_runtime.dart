@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'dart:ui' show IsolateNameServer;
@@ -74,6 +75,10 @@ final class Outside {
   /// The server's API, at whichever way in the phone finds.
   final FakeApi api;
 
+  /// Tells each time the phone may be nearer its PC, as its network
+  /// changes.
+  final moves = StreamController<void>.broadcast();
+
   /// Each look at the PC's ways in.
   var looks = 0;
 
@@ -101,6 +106,7 @@ final class Outside {
     push: FirebasePushStarts.new,
     anywhere: (_) => anywhere,
     api: (_) => api,
+    moves: () => moves.stream,
   );
 
   /// What reached outside the phone, by what it reached: each call to FCM,
@@ -197,6 +203,7 @@ PairedStarts startsOn(FakeApi api) => (
   push: FirebasePushStarts.new,
   anywhere: (_) => StandInAnywhere(behind: 1),
   api: (_) => api,
+  moves: () => const Stream.empty(),
 );
 
 /// Starts the phone's app over [runtimes]' roots, at the drawing's size,

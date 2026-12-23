@@ -42,6 +42,12 @@ abstract interface class AnywhereWay {
   /// dials: whether ruddr.sh admitted it.
   Future<bool> admit(PairedPc pc, String ticket);
 
+  /// The phone goes by another way to its PC now, as once it's home
+  /// (A435): what goes through Anywhere goes on there until it ends, then
+  /// its connections close, and its endpoint with them, so that a phone on
+  /// its Wi-Fi keeps none at a relay. The next [reach] dials again.
+  void leave();
+
   /// Ends its connections, and its endpoint where it bound one: the push
   /// handler's own, once its push is done, so that no endpoint of its
   /// stands beside the app's on the phone's key (A332's review). It
@@ -131,6 +137,9 @@ final class RuddrSh implements AnywhereCloud {
 ///   ([cloud]).
 /// - **One connection to each server:** a stream on it for each https
 ///   connection ([open]). When it closes, the next [reach] dials again.
+/// - **Left** as the phone goes by another way ([leave]; A435): its
+///   endpoint closes, its connections with it, once the streams on them
+///   ended.
 /// - **A relay's denial** of the phone's key closes its endpoint, its
 ///   connections with it, so that iroh redials no relay, each redial a
 ///   call to ruddr.sh: the phone dials Anywhere again at its next try.
@@ -180,6 +189,14 @@ final class IrohAnywhere implements AnywhereWay {
   /// The dial under way to each server, which a [reach] meanwhile shares.
   final _dialing = <String, Future<bool>>{};
 
+  /// How many streams its connections carry now, the push handler's
+  /// included.
+  var _streams = 0;
+
+  /// Whether the phone goes by another way since its last [reach]
+  /// ([leave]).
+  var _left = false;
+
   /// The address each server was last reached at, as the keychain gave it
   /// for the dial under way: what the endpoint's lookup gives iroh.
   final _addresses = <String, EndpointAddr>{};
@@ -196,12 +213,38 @@ final class IrohAnywhere implements AnywhereWay {
 
   /// Reaches the server whose EndpointId is [server] ([reach]).
   Future<bool> _reach(String server) {
+    _left = false;
     if (_connections.containsKey(server)) return Future.value(true);
     // Its end forgets it, a block so that it doesn't wait on itself, the
     // future the map gives back.
     return _dialing[server] ??= _dial(server).whenComplete(() {
       _dialing.remove(server);
+      _closeOnceLeft();
     });
+  }
+
+  @override
+  void leave() {
+    _left = true;
+    _closeOnceLeft();
+  }
+
+  /// Closes its endpoint, its connections with it, once the phone [leave]s
+  /// it, no stream goes through it and no dial is under way.
+  void _closeOnceLeft() {
+    if (_left && _streams == 0 && _dialing.isEmpty) unawaited(_unbind());
+  }
+
+  /// Closes its endpoint, where it bound one, its connections with it.
+  Future<void> _unbind() async {
+    final bound = _endpoint;
+    _endpoint = null;
+    _connections.clear();
+    try {
+      await (await bound)?.close();
+    } on Object {
+      // One that's closed already ended its connections.
+    }
   }
 
   /// A stream of the connection that stands to the server whose
@@ -211,8 +254,34 @@ final class IrohAnywhere implements AnywhereWay {
     if (connection == null) {
       throw SocketException('Anywhere reaches no server of $name now');
     }
-    final (send, received) = await connection.openBi();
-    return quicStreamSide(send, received);
+    _streams++;
+    var ended = false;
+    void ends() {
+      if (ended) return;
+      ended = true;
+      _streams--;
+      _closeOnceLeft();
+    }
+
+    final PassSide side;
+    try {
+      final (send, received) = await connection.openBi();
+      side = quicStreamSide(send, received);
+    } on Object {
+      ends();
+      rethrow;
+    }
+    // A pass destroys its sides as it ends, or as one breaks
+    // ([passBetween]).
+    return (
+      sends: side.sends,
+      take: side.take,
+      end: side.end,
+      destroy: () {
+        side.destroy();
+        ends();
+      },
+    );
   }
 
   /// Lends it to the push handler's isolate while the app runs ([AnywhereBehind];
@@ -364,14 +433,7 @@ final class IrohAnywhere implements AnywhereWay {
       }
       asks.close();
     }
-    final bound = _endpoint;
-    _endpoint = null;
-    _connections.clear();
-    try {
-      await (await bound)?.close();
-    } on Object {
-      // One that's closed already ended its connections.
-    }
+    await _unbind();
   }
 
   /// The connection [endpoint] makes to [address] within [dialWithin]:
@@ -555,6 +617,11 @@ final class AnywhereBehind implements AnywhereWay {
   @override
   Future<bool> admit(PairedPc pc, String ticket) async =>
       await _own?.admit(pc, ticket) ?? false;
+
+  /// Leaves its own way, where it made one; never the app's, whose phone
+  /// goes by its own.
+  @override
+  void leave() => _made?.leave();
 
   /// Closes its own way, where it made one, and makes none after; never
   /// the app's, which goes on as the app does.
