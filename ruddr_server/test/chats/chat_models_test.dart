@@ -819,12 +819,9 @@ void main() {
             });
 
             test(
-              'then the model\'s output holds its first 1,024 characters, its whole length 8,000.',
+              'then the model\'s output holds no text, as the app reads no line of it, its whole length 8,000 (S615).',
               () {
-                expect(
-                  (sent.text, sent.wholeLength),
-                  (output.substring(0, 1024), 8000),
-                );
+                expect((sent.text, sent.wholeLength), (null, 8000));
               },
             );
 

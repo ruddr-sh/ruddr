@@ -3,6 +3,7 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 
+import 'package:ruddr_client/cli_answer.dart' show cliRefusalOf, worktreePathOf;
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
@@ -3161,29 +3162,6 @@ ApprovalEnd approvalEndOf(wire.ApprovalEnd? end) => switch (end) {
   wire.ApprovalEnd.unknown ||
   null => ApprovalEnd.noAnswer,
 };
-
-/// The line in which the agents' CLI said, in [output], that it didn't do
-/// what it was asked: `refused: …`, `not sent: …` or `failed: …`. Null when
-/// it says no such thing, as when it did.
-String? cliRefusalOf(String output) {
-  for (final line in output.split('\n')) {
-    final said = line.trim();
-    if (said.startsWith('refused: ') ||
-        said.startsWith('not sent: ') ||
-        said.startsWith('failed: ')) {
-      return said;
-    }
-  }
-  return null;
-}
-
-/// Where the worktree is that the agents' CLI made, from what it printed,
-/// [output]: its last line, the worktree's path (SPEC §20). Null when that
-/// is no path.
-String? worktreePathOf(String output) {
-  final last = output.trim().split('\n').last.trim();
-  return last.startsWith('/') ? last : null;
-}
 
 /// What [item], a result of Claude's, answers the call it is the result of
 /// with: that the call ended, and, for a call of the agents' CLI, what

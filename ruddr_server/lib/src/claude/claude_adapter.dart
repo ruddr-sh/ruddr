@@ -1,3 +1,5 @@
+import 'package:ruddr_client/cli_answer.dart';
+
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
@@ -272,15 +274,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
       if (structured['path'] case final String value) path = value;
       if (structured['seq'] case final int value) version = value;
     }
-    final text = toolText(
-      switch (structured) {
-        // SendMessage's refusal, as the agents' CLI words one (S49).
-        {'success': false, 'message': final String message} =>
-          'not sent: ${oneLine(message)}',
-        _ => _resultText(block['content']),
-      },
-      limit: toolLimit,
-    );
+    final output = switch (structured) {
+      // SendMessage's refusal, as the agents' CLI words one (S49).
+      {'success': false, 'message': final String message} =>
+        'not sent: ${oneLine(message)}',
+      _ => _resultText(block['content']),
+    };
+    final text = toolText(output, limit: toolLimit);
     return ItemEntry(
       chatItem(
         id: id,
@@ -288,6 +288,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         at: at,
         toolCallId: stringOf(block['tool_use_id']),
         text: text.text,
+        result: cliAnswerOf(output),
         truncated: text.truncated,
         wholeLength: text.whole,
         artifactUrl: url,
@@ -473,7 +474,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
     DateTime at,
     String? messageId,
   ) {
-    final text = toolText(_resultText(block['content']), limit: toolLimit);
+    final output = _resultText(block['content']);
+    final text = toolText(output, limit: toolLimit);
     return ItemEntry(
       chatItem(
         id: id,
@@ -482,6 +484,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         messageId: messageId,
         toolCallId: stringOf(block['tool_use_id']),
         text: text.text,
+        result: cliAnswerOf(output),
         truncated: text.truncated,
         wholeLength: text.whole,
       ),
