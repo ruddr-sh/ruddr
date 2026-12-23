@@ -31,6 +31,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 
+import 'ci_part_tests.dart';
 import 'ci_touched.dart' show ciPartsFile, ciPartsIn;
 
 /// The project whose parts the CI runs: this repository's, in team.yaml.
@@ -62,60 +63,6 @@ String ciPartsText(List<LandPartSetting> parts) => [
   for (final part in parts) [part.name, ...part.paths].join(' '),
   '',
 ].join('\n');
-
-/// The tests each part runs, by its name, each a folder with its `/` or a
-/// file, from the repository at [root]'s root, a folder's tests its
-/// `_test.dart` files (S466): as the part's own script, `tool/ci/<part>.sh`,
-/// lists them in its two labelled lines, `package=` its package's folder
-/// and `tests="…"` the folders and files in it that it runs, their one
-/// list. A script with no such lines, as the generated and wire parts',
-/// runs no tests.
-///
-/// Throws [FileSystemException] for a script's test path its package
-/// doesn't hold, as its job fails then.
-Map<String, List<String>> ciPartTestsIn(String root) {
-  final scripts = [
-    for (final entry in Directory('$root/tool/ci').listSync())
-      if (entry is File && entry.path.endsWith('.sh')) entry,
-  ]..sort((a, b) => a.path.compareTo(b.path));
-  return {
-    for (final script in scripts)
-      if (_listedIn(script.readAsStringSync()) case (
-        final package,
-        final listed,
-      ))
-        script.uri.pathSegments.last.replaceAll('.sh', ''): [
-          for (final each in listed)
-            if (Directory('$root/$package/$each').existsSync())
-              '$package/$each/'
-            else if (File('$root/$package/$each').existsSync())
-              '$package/$each'
-            else
-              throw FileSystemException(
-                'it runs $each, which $package doesn\'t hold',
-                script.path,
-              ),
-        ],
-  };
-}
-
-/// A part's script's labelled lines ([ciPartTestsIn]): its package's
-/// folder and the tests in it that it runs, each a word; null for a script
-/// with no such lines.
-(String, List<String>)? _listedIn(String script) {
-  final package = RegExp(r'^package=(\S+)$', multiLine: true);
-  final tests = RegExp(r'^tests="([^"]*)"$', multiLine: true);
-  final named = package.firstMatch(script)?[1];
-  final listed = tests.firstMatch(script)?[1];
-  if (named == null || listed == null) return null;
-  return (
-    named,
-    [
-      for (final word in listed.split(RegExp(r'\s+')))
-        if (word.isNotEmpty) word,
-    ],
-  );
-}
 
 /// What's off in [parts]' test lines, team.yaml's, against the lists of
 /// the scripts of the repository at [root] ([ciPartTestsIn]), a line each
