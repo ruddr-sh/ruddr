@@ -29,11 +29,7 @@ class WidthBuilder extends AbstractLayoutBuilder<double> {
 
 /// Lays its child out as [LayoutBuilder]'s box does, its child built by the
 /// width alone.
-class _RenderWidthBuilder extends RenderBox
-    with
-        RenderObjectWithChildMixin<RenderBox>,
-        RenderObjectWithLayoutCallbackMixin,
-        RenderAbstractLayoutBuilderMixin<double, RenderBox> {
+class _RenderWidthBuilder extends RenderBuiltAsLaidOut<double> {
   _RenderWidthBuilder(this.restsAt);
 
   /// [WidthBuilder.restsAt], read as it lays out: its widget, built anew,
@@ -43,7 +39,15 @@ class _RenderWidthBuilder extends RenderBox
   @override
   double get layoutInfo =>
       restsAt?.call(constraints.maxWidth) ?? constraints.maxWidth;
+}
 
+/// Lays its child out as [LayoutBuilder]'s box does, its child built by what
+/// of its room [layoutInfo] tells, and again only as that changes.
+abstract class RenderBuiltAsLaidOut<T> extends RenderBox
+    with
+        RenderObjectWithChildMixin<RenderBox>,
+        RenderObjectWithLayoutCallbackMixin,
+        RenderAbstractLayoutBuilderMixin<T, RenderBox> {
   @override
   double computeMinIntrinsicWidth(double height) => _noIntrinsics();
 
@@ -61,7 +65,7 @@ class _RenderWidthBuilder extends RenderBox
     assert(
       debugCannotComputeDryLayout(
         reason:
-            'Its child is built at layout, by the width it is given, so a '
+            'Its child is built at layout, by the room it is given, so a '
             'dry layout would build it.',
       ),
     );
@@ -99,7 +103,7 @@ class _RenderWidthBuilder extends RenderBox
     assert(() {
       if (!RenderObject.debugCheckingIntrinsics) {
         throw FlutterError(
-          'WidthBuilder does not support returning intrinsic dimensions: its '
+          '$runtimeType does not support returning intrinsic dimensions: its '
           'child is built at layout.',
         );
       }

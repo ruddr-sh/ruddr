@@ -5856,7 +5856,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             thread,
             review,
             dayOf: (at) => dayLabel(at, now),
-            // Its agent's own note's writer, by its chat's name (S333).
+            // Its agent's own note's writer, by its name (S333).
             writer: switch (thread.note?.first) {
               final first? => writerNameOf(ref, first),
               null => null,

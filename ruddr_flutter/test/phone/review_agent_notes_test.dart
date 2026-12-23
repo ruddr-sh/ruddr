@@ -1,12 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart' show reviewPageViewOf;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show SheetThread;
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
 import '../shell/review_agent_notes_test.dart'
-    show countIn, facesIn, onLines42To43;
+    show coordinatingChats, countIn, facesIn, onLines42To43;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -104,6 +105,39 @@ void main() {
             ),
           );
         },
+      );
+    },
+  );
+
+  // One agent, one name, as on the desktop (L454; L520).
+  testWidgets(
+    'Given Design pages coordinating its member "reviewer", open on the phone, its agent\'s own note on the review\'s lines 42 to 43 and its reply under it, '
+    "when Open review, its list's Threads and the note's row are tapped, "
+    'then the note and the reply are both headed coordinator.',
+    (tester) async {
+      final backend = ReviewPage.backend(
+        chats: coordinatingChats,
+        view: reviewPageViewOf(ReviewPage.id, [
+          onLines42To43(),
+          wire.PageEntry(
+            id: 'n4',
+            kind: wire.PageEntryKind.reply,
+            at: DateTime.utc(2026, 11, 6, 14, 4),
+            note: 'n2',
+            text: 'Kept once, in v2.',
+          ),
+        ]),
+      );
+      await openReviewOnPhone(tester, backend);
+
+      await tester.tap(threadsKey);
+      await letPageSettle(tester);
+      await tester.tap(inReviewList(findWords('Lines 42–43  picker.dart')));
+      await letPageSettle(tester);
+
+      expect(
+        countIn(sheetThread, find.textContaining(RegExp('^coordinator · '))),
+        2,
       );
     },
   );

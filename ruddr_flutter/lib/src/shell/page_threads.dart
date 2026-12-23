@@ -29,8 +29,7 @@ String noteTitleOf(String text, String path, QuotedWords? words) =>
 
 /// What [note]'s thread is called for a screen reader, on [element]: your
 /// note on it, or, a unit's reviewer's finding (S131), the reviewer's, or,
-/// its agent's own note (S333), the agent's, by the name of the chat that
-/// wrote it.
+/// its agent's own note (S333), the agent's, by its name ([writerNameOf]).
 String threadLabelOf(WidgetRef ref, PageNote note, String element) =>
     switch (note.first) {
       PageEntry(kind: PageEntryKind.finding, :final by) =>
@@ -49,16 +48,19 @@ Chat? writerOf(WidgetRef ref, PageEntry entry) => switch (entry) {
   _ => null,
 };
 
-/// The name of the chat whose agent wrote [entry], its own note (S333), as
-/// the window lists it: the agent's name over its words (threads.md, *The
-/// panel is a page's margin*); null for any other entry, or a chat the
-/// window doesn't list. It reads the name alone, so that the chat's other
-/// changes, as its latest message, build nothing again.
+/// What the agent that wrote [entry], its own note (S333), is named by, as
+/// its replies under it are and as everywhere ([Chat.agentName]; L454): the
+/// name over its words (threads.md, *The panel is a page's margin*); null
+/// for any other entry, or a chat the window doesn't list. It reads the name
+/// alone, so that the chat's other changes, as its latest message, build
+/// nothing again.
 String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
   PageEntry(kind: PageEntryKind.agentNote, :final byChat?) => ref.watch(
     chatsProvider.select(
-      (chats) =>
-          chats.value?.where((each) => each.id == byChat).firstOrNull?.name,
+      (chats) => chats.value
+          ?.where((each) => each.id == byChat)
+          .firstOrNull
+          ?.agentName,
     ),
   ),
   _ => null,
