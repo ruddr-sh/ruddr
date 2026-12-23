@@ -16,6 +16,7 @@ import '../hc/support/waits.dart' show absentFor, until, untilDone;
 import '../reviews/support/review_repos.dart' show commitChanges, gitIn;
 import '../server_start_test.dart' show StartedServer;
 import '../support/executables.dart' show writeExecutable;
+import '../support/scratch_files.dart' show takeAway;
 import '../support/tools_here.dart';
 import '../team/support/team_support.dart' show gitRepository;
 
@@ -693,7 +694,7 @@ void main() {
 
       setUpAll(() async {
         folder = await Directory('/dev/shm').createTemp('stopped.');
-        addTearDown(() => folder.delete(recursive: true));
+        addTearDown(() => takeAway(folder));
         ready = File('${folder.path}/ready');
         term = File('${folder.path}/term');
         final git = writeExecutable(

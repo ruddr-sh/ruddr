@@ -9,6 +9,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart';
 import '../support/executables.dart' show writeExecutable;
+import '../support/scratch_files.dart' show takeAway;
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
 import '../support/sessions.dart';
@@ -32,7 +33,7 @@ void main() {
 
         setUpAll(() async {
           final scratch = await Directory.systemTemp.createTemp('languages.');
-          addTearDown(() => scratch.delete(recursive: true));
+          addTearDown(() => takeAway(scratch));
           final folder = scratch.path;
           log = '$folder/server.log';
           final command = [
@@ -135,7 +136,7 @@ void main() {
 
         setUpAll(() async {
           final scratch = await Directory.systemTemp.createTemp('languages.');
-          addTearDown(() => scratch.delete(recursive: true));
+          addTearDown(() => takeAway(scratch));
           final folder = scratch.path;
           await File('$folder/${ThisMachine.settingsName}').writeAsString(
             'languages:\n'

@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/executables.dart' show writeExecutable;
+import '../support/scratch_files.dart' show takeAway;
 import '../team/support/team_support.dart';
 import 'support/found_world.dart';
 import '../support/sessions.dart';
@@ -402,7 +403,7 @@ List<String> _names(List<FoundRepository> repositories) => [
 /// each, then runs git with it.
 Future<({String path, File calls})> _notingGit() async {
   final folder = await Directory.systemTemp.createTemp('git.');
-  addTearDown(() => folder.delete(recursive: true));
+  addTearDown(() => takeAway(folder));
   final calls = File('${folder.path}/calls');
   final git = writeExecutable(
     '${folder.path}/git',

@@ -15,6 +15,17 @@ Future<String> newScratch(String prefix) async {
   return folder.path;
 }
 
+/// Takes [folder] away, renamed first, then deleted (L528): a program a
+/// test started, a stand-in that writes beside itself as a server's git,
+/// may still run as the test ends. Once renamed, nothing is made in it any
+/// more by its old path, so a late write fails in its writer, never the
+/// delete.
+Future<void> takeAway(Directory folder) async {
+  final gone = await folder.parent.createTemp('gone.');
+  await folder.rename('${gone.path}/folder');
+  await gone.delete(recursive: true);
+}
+
 /// Writes each of [files], by its path in [folder], making its folders;
 /// those [runnable] names as their owner may run them.
 Future<void> writeFiles(

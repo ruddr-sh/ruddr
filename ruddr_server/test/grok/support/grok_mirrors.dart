@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 import 'package:test/test.dart';
 
 import '../../contract/support/kit.dart';
+import '../../support/scratch_files.dart' show takeAway;
 import 'grok_kit.dart';
 
 /// The transcripts a test's server writes itself for its Grok chats
@@ -35,7 +36,7 @@ final class GrokMirrors {
     DateTime Function()? now,
   }) async {
     final scratch = await Directory.systemTemp.createTemp('grok-mirrors.');
-    addTearDown(() => scratch.delete(recursive: true));
+    addTearDown(() => takeAway(scratch));
     final home = '${scratch.path}/grok-home';
     await Link(
       '$home/runtime/test/node/bin/node',

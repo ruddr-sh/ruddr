@@ -8,6 +8,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart';
 import '../hc/support/waits.dart';
 import '../support/executables.dart' show writeExecutable;
+import '../support/scratch_files.dart' show takeAway;
 import '../team/support/team_support.dart';
 import 'support/model_world.dart';
 import 'support/noting_git.dart';
@@ -101,7 +102,7 @@ void main() {
               setUp(() async {
                 await world.close();
                 final failing = await Directory.systemTemp.createTemp('git.');
-                addTearDown(() => failing.delete(recursive: true));
+                addTearDown(() => takeAway(failing));
                 final calls = File('${failing.path}/calls');
                 final git = writeExecutable(
                   '${failing.path}/git',

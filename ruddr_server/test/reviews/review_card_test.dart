@@ -8,6 +8,7 @@ import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/executables.dart' show writeExecutable;
+import '../support/scratch_files.dart' show takeAway;
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
 
@@ -30,7 +31,7 @@ void main() {
 
         setUpAll(() async {
           final folder = await Directory.systemTemp.createTemp('git.');
-          addTearDown(() => folder.delete(recursive: true));
+          addTearDown(() => takeAway(folder));
           final fails = File('${folder.path}/fails');
           final git = writeExecutable(
             '${folder.path}/git',
