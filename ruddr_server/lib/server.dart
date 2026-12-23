@@ -1419,6 +1419,9 @@ Future<Serverpod> run(
       log: (message) => stderr.writeln('anywhere: $message'),
     )..follow(account.watch());
     pod.experimental.shutdownTasks.addTask('Anywhere', anywhere.close);
+    // Each claim's answer names where it stands (S610), which a phone
+    // dials first from another network.
+    pairing.anywhereAt = () => anywhere.standsAt;
     // What ruddr.sh keeps of this machine for Anywhere (S480; anywhere.md,
     // What ruddr.sh does): its keys at each sign-in, as it starts signed
     // in, and at each claim and reset, the endpoint dialing its relays

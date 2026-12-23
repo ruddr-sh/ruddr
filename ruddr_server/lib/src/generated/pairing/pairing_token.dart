@@ -10,28 +10,41 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// What a claim answers (S269; S477): the token it pairs the app with,
 /// this once, for the app to keep in its own keychain and send with each
-/// call, and the server's EndpointId, which a phone checks against the
-/// one its pairing's QR names (anywhere.md, How the two meet).
+/// call, the server's EndpointId, which a phone checks against the one its
+/// pairing's QR names, and where Anywhere's endpoint stands now (S610),
+/// which a phone dials first from another network, before it asks
+/// ruddr.sh (anywhere.md, How the two meet, What ruddr.sh does).
 abstract class PairingToken
     implements _is.SerializableModel, _is.ProtocolSerialization {
   PairingToken._({
     required this.token,
     this.endpointId,
+    this.homeRelay,
+    this.directs,
   });
 
   factory PairingToken({
     required String token,
     String? endpointId,
+    String? homeRelay,
+    List<String>? directs,
   }) = _PairingTokenImpl;
 
   factory PairingToken.fromJson(Map<String, dynamic> jsonSerialization) {
     return PairingToken(
       token: jsonSerialization['token'] as String,
       endpointId: jsonSerialization['endpointId'] as String?,
+      homeRelay: jsonSerialization['homeRelay'] as String?,
+      directs: jsonSerialization['directs'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['directs'],
+            ),
     );
   }
 
@@ -42,12 +55,24 @@ abstract class PairingToken
   /// (PairingQr.endpointId); null where the server holds no such key.
   String? endpointId;
 
+  /// The home relay of the server's Anywhere endpoint, its URL as iroh
+  /// writes it (S610): null until the endpoint took one, as while it
+  /// dials no relay, or where Anywhere doesn't run.
+  String? homeRelay;
+
+  /// The direct addresses of the server's Anywhere endpoint, each
+  /// `host:port`, as iroh gives them (S610): null while the endpoint
+  /// isn't bound, as where Anywhere doesn't run.
+  List<String>? directs;
+
   /// Returns a shallow copy of this [PairingToken]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   PairingToken copyWith({
     String? token,
     String? endpointId,
+    String? homeRelay,
+    List<String>? directs = const _is.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -55,6 +80,8 @@ abstract class PairingToken
       '__className__': 'PairingToken',
       'token': token,
       if (endpointId != null) 'endpointId': endpointId,
+      if (homeRelay != null) 'homeRelay': homeRelay,
+      if (directs != null) 'directs': directs?.toJson(),
     };
   }
 
@@ -64,6 +91,8 @@ abstract class PairingToken
       '__className__': 'PairingToken',
       'token': token,
       if (endpointId != null) 'endpointId': endpointId,
+      if (homeRelay != null) 'homeRelay': homeRelay,
+      if (directs != null) 'directs': directs?.toJson(),
     };
   }
 
@@ -79,9 +108,13 @@ class _PairingTokenImpl extends PairingToken {
   _PairingTokenImpl({
     required String token,
     String? endpointId,
+    String? homeRelay,
+    List<String>? directs,
   }) : super._(
          token: token,
          endpointId: endpointId,
+         homeRelay: homeRelay,
+         directs: directs,
        );
 
   /// Returns a shallow copy of this [PairingToken]
@@ -91,10 +124,16 @@ class _PairingTokenImpl extends PairingToken {
   PairingToken copyWith({
     String? token,
     Object? endpointId = _Undefined,
+    Object? homeRelay = _Undefined,
+    List<String>? directs = const _is.$UndefinedList<String>(),
   }) {
     return PairingToken(
       token: token ?? this.token,
       endpointId: endpointId is String? ? endpointId : this.endpointId,
+      homeRelay: homeRelay is String? ? homeRelay : this.homeRelay,
+      directs: directs is _is.UndefinedSentinel
+          ? this.directs?.map((e0) => e0).toList()
+          : directs,
     );
   }
 }

@@ -1,8 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_flutter/src/backend/token_keep.dart';
-
 import 'iroh.dart';
 
 // Ruddr's server started signed in with Anywhere (A332), as the server's
@@ -40,19 +38,6 @@ Future<Map<String, String>> anywhereEnvironment() async {
     'RUDDR_IROH_LIBRARY': irohLibrary(),
     'RUDDR_CLOUD': 'http://127.0.0.1:$port/',
   };
-}
-
-/// What the server's endpoint said of its last bind in [output]: its
-/// EndpointId, and where a phone reaches it directly, 127.0.0.1 at its
-/// IPv4 socket's port.
-({String id, AnywhereAt at}) anywhereSaid(String output) {
-  final bound = RegExp(
-    r'through Anywhere as ([\w-]+), directly at 0\.0\.0\.0:(\d+)',
-  ).allMatches(output).last;
-  return (
-    id: bound[1]!,
-    at: (relays: const [], directs: ['127.0.0.1:${bound[2]}']),
-  );
 }
 
 /// The line each bind of the server's endpoint says.

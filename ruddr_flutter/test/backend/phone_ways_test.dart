@@ -665,6 +665,73 @@ void main() {
   );
 
   group(
+    "Given the test PC over https at 127.0.0.1, its server's EndpointId 11qYAYKx…, which gives the token \"phone-token\" for the code KTF4QX and names 127.0.0.1:9 as Anywhere's direct address (S610), "
+    "and a phone that keeps nothing, whose keychain can't keep where Anywhere's server stands,",
+    () {
+      late int port;
+      late SlowKeychain keep;
+      late ServerBackend backend;
+
+      setUp(() async {
+        final [pc, nowhere] = await freePorts(2);
+        port = pc;
+        await fakeRuddr(
+          port,
+          secure: testPcSecurity(),
+          calls: {
+            '/pairing/claimWithKeys': (arguments) =>
+                arguments['code'] == 'KTF4QX'
+                ? wire.PairingToken(
+                    token: 'phone-token',
+                    endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+                    directs: ['127.0.0.1:9'],
+                  ).toJson()
+                : null,
+          },
+        );
+        keep = SlowKeychain()..failsAnywhereKeeps = true;
+        final ways = await PhoneWays.start(
+          keep: keep,
+          built: Uri.parse('http://127.0.0.1:$nowhere/'),
+        );
+        final api = ClientApi.local(ways.server);
+        addTearDown(() => api.client.close());
+        backend = ServerBackend(api);
+        await backend.startPairing(
+          keep: keep,
+          platform: TargetPlatform.android,
+          phone: true,
+          ways: ways,
+        );
+      });
+
+      test(
+        "when the phone pairs on the Wi-Fi by the QR of 127.0.0.1, its port, KTF4QX, its key, Studio-PC and the server's EndpointId, "
+        'then it pairs, and the keychain keeps "phone-token", as that address only spares a lookup.',
+        () async {
+          Object? failure;
+          try {
+            await backend.pairOnWiFi(
+              PairingQr(
+                addresses: const ['127.0.0.1'],
+                port: port,
+                code: 'KTF4QX',
+                key: testPcKey,
+                name: 'Studio-PC',
+                endpointId: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+              ),
+            );
+          } catch (error) {
+            failure = error;
+          }
+
+          expect((failure, await keep.read()), (null, 'phone-token'));
+        },
+      );
+    },
+  );
+
+  group(
     "Given the test PC over https at 127.0.0.1, its server's EndpointId 11qYAYKx…, which gives the token \"phone-token\" for the code KTF4QX, "
     "and a phone that keeps nothing but its key, RFC 8032's second, whose EndpointId is PUAXw-hD…,",
     () {

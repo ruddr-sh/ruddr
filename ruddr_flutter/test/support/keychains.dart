@@ -11,7 +11,8 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// keep the token only once it completes their [heldWrites] one: a slow
 /// keychain's (S269), with [pc] kept with its token, when given. While
 /// [holdingClears], a token's clear never ends,
-/// as in an app that stops before its keychain forgot the token.
+/// as in an app that stops before its keychain forgot the token. While
+/// [failsAnywhereKeeps], keeping where Anywhere's server stands fails.
 final class SlowKeychain implements TokenKeep {
   SlowKeychain([String? token, PairedPc? pc]) : _kept = MemoryTokens(token, pc);
 
@@ -95,9 +96,15 @@ final class SlowKeychain implements TokenKeep {
   @override
   Future<AnywhereAt?> anywhereAt(String server) => _kept.anywhereAt(server);
 
+  /// Whether keeping where Anywhere's server stands fails, as a keychain
+  /// that can't write does.
+  var failsAnywhereKeeps = false;
+
   @override
-  Future<void> keepAnywhereAt(String server, AnywhereAt at) =>
-      _kept.keepAnywhereAt(server, at);
+  Future<void> keepAnywhereAt(String server, AnywhereAt at) async {
+    if (failsAnywhereKeeps) throw StateError('the keychain can\'t write');
+    await _kept.keepAnywhereAt(server, at);
+  }
 
   @override
   Future<bool> owesForgetting() => _kept.owesForgetting();
