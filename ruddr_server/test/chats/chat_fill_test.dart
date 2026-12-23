@@ -1623,12 +1623,22 @@ void main() {
 
         setUpAll(() async {
           Completer<void>? holding;
+          final pages = Reads();
+          var pagesHeld = 0;
           world = await worldOf(
-            Reads(),
+            pages,
             lookAhead: 64,
-            recordedLinesWait: (_) async {
+            // Held in its newest page's read: the first read of its
+            // recorded lines once a page of it is read, where that page
+            // reads to set before; never its map's, which the chat's
+            // opening reads too, before any page (L503).
+            recordedLinesWait: (chatId) async {
               final held = holding;
-              if (held == null) return;
+              if (held == null ||
+                  chatId != chat.chatId ||
+                  pages.count == pagesHeld) {
+                return;
+              }
               if (!readReached.isCompleted) readReached.complete();
               await untilDone(held.future, 'the read held back to go on');
             },
@@ -1645,6 +1655,7 @@ void main() {
               ),
           ], last: 'Update 4.');
           readReached = Completer<void>();
+          pagesHeld = pages.count;
           readHeld = holding = Completer<void>();
           addTearDown(() {
             if (!readHeld.isCompleted) readHeld.complete();
