@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+<!-- at f71a9503 -->
+<!-- released 2026-12-23T15:10:30Z -->
+
+- feat: Lets your agents work in silence. They reach you with a decision to take, a page to approve or a blocker to lift, and a gold count marks the chat that needs you.
+- feat: Brings each question with its options side by side, pictured when there's something to see, for you to answer with a click, at your desk or on your phone.
+- feat: Shows designs, plans and reports as pages. Pin a note on anything you see, and its agent answers in the note's thread.
+- feat: Runs Claude Code, Codex, Antigravity CLI and Grok Build as you would: signed in as you, on your own plans with their makers.
+- feat: Brings your agents back where they stopped after a crash, a restart or a lost connection, and goes on with your next subscription when one reaches its limit.
+- feat: Turns a chat into a team when the work needs more hands: one agent builds, another reviews, each on the agent you pick.
+- feat: Opens a chat's branch or a pull request beside the chat, where a note on a line goes to the agent that wrote it.
+- feat: Reaches your computer from your phone on your own Wi-Fi or Tailscale, encrypted end to end, with no account.
+- feat: Reaches it from anywhere, and calls you when something waits, with the Anywhere plan.
+
 ## 0.326.1
 <!-- at f71a9503 -->
 
