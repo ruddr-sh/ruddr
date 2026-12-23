@@ -50,7 +50,9 @@ Future<SendFate> fateOnce(
     final fate = await chats.agents.sendOnce.fateOf(sendId);
     if (fate.kind == kind) return fate;
     if (DateTime.now().isAfter(deadline)) {
-      throw TimeoutException('waited for $sendId to be ${kind.name}');
+      throw TimeoutException(
+        'waited for $sendId to be ${kind.name}; it stood at ${fate.kind.name}',
+      );
     }
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }

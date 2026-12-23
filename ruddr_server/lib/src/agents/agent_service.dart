@@ -3163,6 +3163,9 @@ final class AgentService {
   /// seconds. Nothing in by then lets go: one a read [pasteEvery] or more
   /// after its last Enter shows still in the box, the hold's last or one
   /// more, is left there ([_GoingIn.leftInBox]); else it stays as it is.
+  /// That one more read comes too when no read answered within the hold,
+  /// as on a machine too slow to read it then (L504), so a message its box
+  /// still holds never stays on its way.
   /// Refused, it holds nothing more.
   Future<void> _goIn(
     String agentId,
@@ -3186,8 +3189,8 @@ final class AgentService {
       ),
     );
     // What the last read showed: it in its box, or not; unknown, null,
-    // once Enter is pressed after it.
-    bool? held = false;
+    // before a read answered, and once Enter is pressed after it.
+    bool? held;
     try {
       await Future.any([calling, refusal.future]);
       if (answered == false) return;
@@ -3239,10 +3242,13 @@ final class AgentService {
         pressed = Stopwatch()..start();
       }
       if (going.isIn || _closed || answered == false) return;
-      // Its last Enter came after the last read: one read, as long after
-      // it as a read comes, tells whether the box still holds it.
-      if (held == null && pressed != null) {
-        final wait = pasteEvery - pressed.elapsed;
+      // No read answered within the hold, or its last Enter came after the
+      // last read: one read, as long after its Enter as a read comes, tells
+      // whether the box still holds it.
+      if (held == null) {
+        final wait = pressed == null
+            ? Duration.zero
+            : pasteEvery - pressed.elapsed;
         if (wait > Duration.zero) {
           await Future.any([
             going.inTranscript,
