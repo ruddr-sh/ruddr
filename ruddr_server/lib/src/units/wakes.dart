@@ -488,19 +488,36 @@ final class Wakes implements OwedLines {
   ) async {
     final ids = unitIds.toSet();
     final at = _now().toUtc();
-    return [
+    final fired = [
       for (final ask in _asks.values.toList())
         if (ask.firedAt == null && ids.contains(ask.unitId))
-          await WakeAsk.db.updateRow(
-            session,
-            ask.copyWith(
-              line: 'wake ${_codeOf(ask)} · ${ask.target} ${words(ask)}',
-              firedAt: at,
-            ),
-            transaction: transaction,
+          ask.copyWith(
+            line: 'wake ${_codeOf(ask)} · ${ask.target} ${words(ask)}',
+            firedAt: at,
           ),
     ];
+    // In one batch, none read back (S599).
+    await WakeAsk.db.update(
+      session,
+      fired,
+      transaction: transaction,
+      noReturn: true,
+    );
+    return fired;
   }
+
+  /// Writes [asks] as fired, in one batch in a transaction of their own,
+  /// none read back (S599).
+  Future<void> _fire(List<WakeAsk> asks) => withSession(
+    (session) => session.db.transaction(
+      (transaction) => WakeAsk.db.update(
+        session,
+        asks,
+        transaction: transaction,
+        noReturn: true,
+      ),
+    ),
+  );
 
   /// Keeps [asks], fired in a transaction now committed, owed to their
   /// chats.
@@ -555,21 +572,14 @@ final class Wakes implements OwedLines {
     final asks = [for (final id in _restsSeen) _asks[id]!];
     if (asks.isEmpty) return;
     final at = _now().toUtc();
-    final woken = await withSession(
-      (session) => session.db.transaction(
-        (transaction) async => [
-          for (final ask in asks)
-            await WakeAsk.db.updateRow(
-              session,
-              ask.copyWith(
-                line: 'wake ${_codeOf(ask)} · ${ask.target} rests',
-                firedAt: at,
-              ),
-              transaction: transaction,
-            ),
-        ],
-      ),
-    );
+    final woken = [
+      for (final ask in asks)
+        ask.copyWith(
+          line: 'wake ${_codeOf(ask)} · ${ask.target} rests',
+          firedAt: at,
+        ),
+    ];
+    await _fire(woken);
     _restsSeen.removeAll([for (final ask in woken) ask.id]);
     _firesFail = false;
     fired(woken);
@@ -622,21 +632,14 @@ final class Wakes implements OwedLines {
     ];
     if (due.isEmpty) return;
     final at = now.toUtc();
-    final woken = await withSession(
-      (session) => session.db.transaction(
-        (transaction) async => [
-          for (final ask in due)
-            await WakeAsk.db.updateRow(
-              session,
-              ask.copyWith(
-                line: 'wake ${_codeOf(ask)} · it\'s ${ask.target}',
-                firedAt: at,
-              ),
-              transaction: transaction,
-            ),
-        ],
-      ),
-    );
+    final woken = [
+      for (final ask in due)
+        ask.copyWith(
+          line: 'wake ${_codeOf(ask)} · it\'s ${ask.target}',
+          firedAt: at,
+        ),
+    ];
+    await _fire(woken);
     fired(woken);
   }
 

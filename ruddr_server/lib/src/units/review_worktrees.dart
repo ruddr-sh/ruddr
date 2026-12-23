@@ -6,6 +6,7 @@ import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
 import '../projects/ruddr_folder.dart';
 import '../git_folder.dart';
+import '../serial.dart';
 import '../starts/starts.dart';
 import 'migration_remake.dart';
 import 'patch_apply.dart';
@@ -77,8 +78,11 @@ final class ReviewWorktrees {
   /// Where a patch's migration is made again (S496).
   final MigrationRemakes remakes;
 
-  /// Git's work, one at a time.
-  Future<void> _last = Future.value();
+  /// Git's work, one at a time in each repository, apart by what it
+  /// touches (S599): a scratch index's, as a done's check or a reviewer's
+  /// tests' read, never waits for a worktree being made or removed, nor
+  /// any for another repository's.
+  final _chains = KeyedSerial<(String, _Lane)>();
 
   /// The folder that holds the review worktrees of [cwd]'s repository.
   static const folder = RuddrFolder.name;
@@ -134,18 +138,22 @@ final class ReviewWorktrees {
     required FolderWorkView what,
     MigrationRemake migrations = MigrationRemake.none,
     Future<void> Function(String index, List<String> trees)? onApplied,
-  }) => _locked(cwd, what, () async {
+  }) => _locked(cwd, what, _Lane.scratch, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
       final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
       if (shown.exitCode != 0) return ReviewWorktreeException(_words(shown));
       final top = '${shown.stdout}'.trim();
-      // Its repository's folder where a migration is made again (S496).
+      // Its repository's folder where a check makes a migration again
+      // (S496), its own, so it never waits for a worktree's (S599).
       final MigrationRemakeFolder? folderOfRemakes;
       try {
         folderOfRemakes = migrations == MigrationRemake.none
             ? null
-            : remakes.of((await _repositoryOf(cwd)).repository);
+            : remakes.of(
+                (await _repositoryOf(cwd)).repository,
+                checks: true,
+              );
       } on ReviewWorktreeException catch (error) {
         return error;
       }
@@ -229,7 +237,7 @@ final class ReviewWorktrees {
     ({String tree, String head})? reviewed,
     required FolderWorkView what,
     MigrationRemake migrations = MigrationRemake.none,
-  }) => _locked(cwd, what, () async {
+  }) => _locked(cwd, what, _Lane.scratch, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-tests.');
     try {
       final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
@@ -237,7 +245,7 @@ final class ReviewWorktrees {
       final top = '${shown.stdout}'.trim();
       final folderOfRemakes = migrations == MigrationRemake.none
           ? null
-          : remakes.of((await _repositoryOf(cwd)).repository);
+          : remakes.of((await _repositoryOf(cwd)).repository, checks: true);
       Future<ProcessResult> inIndex(String index, List<String> args) =>
           _git(top, args, {'GIT_INDEX_FILE': index});
       // A scratch index at [at], with [patches] applied: the tree each
@@ -439,6 +447,7 @@ final class ReviewWorktrees {
   prepare(String cwd, String unit, List<String> patches) => _locked(
     cwd,
     reviewOf([unit]),
+    _Lane.worktrees,
     () async {
       final (:home, :head) =
           await homeWithHead(cwd) ??
@@ -505,6 +514,7 @@ final class ReviewWorktrees {
   }) => _locked(
     cwd,
     landOf(units),
+    _Lane.worktrees,
     () => _prepare(
       cwd,
       worktree.substring(worktree.lastIndexOf('/') + 1),
@@ -534,6 +544,7 @@ final class ReviewWorktrees {
   }) => _locked(
     cwd,
     what,
+    _Lane.worktrees,
     () async => (await _prepare(
       cwd,
       name,
@@ -557,7 +568,7 @@ final class ReviewWorktrees {
     String cwd,
     String name, {
     required FolderWorkView what,
-  }) => _locked(cwd, what, () => _remove(cwd, name));
+  }) => _locked(cwd, what, _Lane.worktrees, () => _remove(cwd, name));
 
   /// Removes the worktree of land [key] of [units] in [cwd]'s repository,
   /// if any, with every file of its check beside it, `land_<key>.log` and
@@ -568,6 +579,7 @@ final class ReviewWorktrees {
       _locked(
         cwd,
         landOf(units),
+        _Lane.worktrees,
         () => _sweep(cwd, (name) => _landOwn(name) == key),
       );
 
@@ -578,6 +590,7 @@ final class ReviewWorktrees {
       _locked(
         cwd,
         landOf(units),
+        _Lane.worktrees,
         () => _sweep(cwd, (name) => landKeyOf(name) == key),
       );
 
@@ -586,8 +599,12 @@ final class ReviewWorktrees {
   /// Ruddr left there: a worktree by git, with what's left of a half made
   /// one, then git's record of it, and a file as it is. [gone] is asked
   /// of each name as it's found, after git's work before it ended.
-  Future<void> sweep(String cwd, bool Function(String name) gone) =>
-      _locked(cwd, reviewOf(const []), () => _sweep(cwd, gone));
+  Future<void> sweep(String cwd, bool Function(String name) gone) => _locked(
+    cwd,
+    reviewOf(const []),
+    _Lane.worktrees,
+    () => _sweep(cwd, gone),
+  );
 
   /// The name of the worktree land [key] runs in: `land_<key>` (S538).
   static String _landTree(String key) => 'land_$key';
@@ -860,6 +877,7 @@ final class ReviewWorktrees {
   Future<void> remove(String cwd, String unit) => _locked(
     cwd,
     reviewOf([unit]),
+    _Lane.worktrees,
     () => _remove(cwd, 'review-${unit.toLowerCase()}'),
   );
 
@@ -916,17 +934,29 @@ final class ReviewWorktrees {
     return (repository: Directory(path).parent.path, common: path);
   }
 
-  /// [run], once git's work before it ended, counted in [cwd] as [what]
-  /// from the call on.
+  /// [run], once the git work before it in [cwd]'s repository, on its
+  /// [lane], ended (S599), counted in [cwd] as [what] from the call on.
   Future<T> _locked<T>(
     String cwd,
     FolderWorkView what,
+    _Lane lane,
     Future<T> Function() run,
-  ) => work.run(cwd, what, () {
-    final done = _last.then((_) => run());
-    _last = done.then<void>((_) {}, onError: (Object _) {});
-    return done;
-  });
+  ) => work.run(
+    cwd,
+    what,
+    () async => _chains.run((await _chainOf(cwd), lane), run),
+  );
+
+  /// The repository [cwd] is in, by its git directory, which its work's
+  /// chain goes by ([_chains]); [cwd] itself for a folder in no
+  /// repository, whose git then says why.
+  Future<String> _chainOf(String cwd) async {
+    try {
+      return (await _repositoryOf(cwd)).common;
+    } on ReviewWorktreeException {
+      return cwd;
+    }
+  }
 
   Future<ProcessResult> _git(
     String cwd,
@@ -947,3 +977,8 @@ final class ReviewWorktrees {
     return words.isEmpty ? '${result.stdout}'.trim() : words;
   }
 }
+
+/// What a repository's git work touches, each its own chain (S599;
+/// [ReviewWorktrees._chains]): a scratch index, beside the repository's own
+/// files, or its worktrees, made, laid out and removed.
+enum _Lane { scratch, worktrees }

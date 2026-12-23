@@ -13,7 +13,9 @@ import 'package:serverpod/serverpod.dart'
         ColumnSelections,
         QueryParameters,
         Session,
-        Transaction;
+        TableRowDatabaseJsonExtension,
+        Transaction,
+        ValueEncoder;
 
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart' show AgentService, WithSession;
@@ -308,6 +310,10 @@ final class Units implements OwedLines, TeamUnits {
   Timer? _stallTimer;
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _writes = Serial();
+
+  /// The team settings' writes, one after another, in the order their
+  /// renames came, outside the units' lock (S599; [renameMember]).
+  final _settingsWrites = Serial();
   var _closed = false;
 
   /// The lands not ended, by their keys, the first called first (S164):
@@ -482,6 +488,18 @@ final class Units implements OwedLines, TeamUnits {
   /// lands that wait on it were tried on its new tip (S443; [_triedOn]):
   /// no checker takes a land on that branch meanwhile ([_pick]).
   final _moving = <String, UnitLand>{};
+
+  /// How many lands started their commits since the server started
+  /// (S599): a check that read its tip before one did reads it again
+  /// ([_tipRead]).
+  var _movesStarted = 0;
+
+  /// The lands whose commits run now, outside the units' lock, by their
+  /// keys, each with what's done once they ended, from their start to
+  /// their branch moved and their units marked landed, or to their failure
+  /// (S599): a check of a land on that branch reads its tip once they
+  /// ended ([_tipRead]).
+  final _branchMoves = <String, ({UnitLand land, Completer<void> ended})>{};
 
   /// The keys of the lands a checker took whose check hasn't read their
   /// branch's tip yet (S456; [_landChecked]).
@@ -661,17 +679,20 @@ final class Units implements OwedLines, TeamUnits {
     ];
     if (former.isEmpty) return;
     final at = _now().toUtc();
-    final settled = await withSession(
+    final settled = [
+      for (final unit in former)
+        unit.copyWith(wokeAt: _wasWoken(unit) ? at : null),
+    ];
+    // In one batch, none read back (S599).
+    await withSession(
       (session) => session.db.transaction(
-        (transaction) async => [
-          for (final unit in former)
-            await TeamUnit.db.updateRow(
-              session,
-              unit.copyWith(wokeAt: _wasWoken(unit) ? at : null),
-              columns: (t) => [t.wokeAt],
-              transaction: transaction,
-            ),
-        ],
+        (transaction) => TeamUnit.db.update(
+          session,
+          settled,
+          columns: (t) => [t.wokeAt],
+          transaction: transaction,
+          noReturn: true,
+        ),
       ),
     );
     for (final unit in settled) {
@@ -956,86 +977,121 @@ final class Units implements OwedLines, TeamUnits {
   /// start's under that name. The caller checks that the team may give it
   /// [to] ([TeamService.renameMember]).
   ///
+  /// The settings are renamed outside the units' lock, one rename after
+  /// another in the order their rows were written, each reading the roles
+  /// it pins from the members' names as the renames before it left them
+  /// (S599): the lock holds the rows' writes alone.
+  ///
   /// Throws [AgentException] as [AgentService.renameMember] does.
-  Future<void> renameMember(int teamId, int chatId, String from, String to) =>
-      _locked(() async {
-        TeamUnit renamed(TeamUnit unit) => unit.copyWith(
-          member: unit.member == from ? to : unit.member,
-          reviewer: unit.reviewer == from ? to : unit.reviewer,
-        );
-        final open = [
-          for (final unit in _units.values)
-            if (unit.coordinatorChatId == teamId && !_isOver(unit)) unit,
-        ];
-        final named = [
-          for (final unit in open)
-            if (unit.member == from || unit.reviewer == from) unit,
-        ];
-        // Those whose role gives them [from] as their reviewer, and whose
-        // line in the settings names none, read before any write.
-        final pinned = <String>{};
-        for (final member in team.membersOf(teamId)) {
-          final name = member.memberName;
-          if (member.id == chatId || name == null) continue;
-          if (settings.current.members[name]?.reviewer != null) continue;
-          if ((await _roleOf(member))?.reviewer == from) pinned.add(name);
-        }
-        final stepped = <int>{};
-        await agents.renameMember(
-          chatId,
-          to,
-          also: (session, transaction) async {
-            for (final unit in named) {
-              // Its member and its reviewer alone.
-              await TeamUnit.db.updateRow(
+  Future<void> renameMember(
+    int teamId,
+    int chatId,
+    String from,
+    String to,
+  ) async {
+    late final Future<void> settingsRenamed;
+    await _locked(() async {
+      TeamUnit renamed(TeamUnit unit) => unit.copyWith(
+        member: unit.member == from ? to : unit.member,
+        reviewer: unit.reviewer == from ? to : unit.reviewer,
+      );
+      final open = [
+        for (final unit in _units.values)
+          if (unit.coordinatorChatId == teamId && !_isOver(unit)) unit,
+      ];
+      final named = [
+        for (final unit in open)
+          if (unit.member == from || unit.reviewer == from) unit,
+      ];
+      // Their steps, read before the transaction: no step is written but
+      // under the units' lock.
+      final steps = open.isEmpty
+          ? const <UnitStep>[]
+          : await withSession(
+              (session) => UnitStep.db.find(
                 session,
-                renamed(unit),
-                columns: (t) => [t.member, t.reviewer],
-                transaction: transaction,
-              );
-            }
-            if (open.isEmpty) return;
-            final steps = await UnitStep.db.find(
-              session,
-              where: (t) =>
-                  t.unitId.inSet({for (final unit in open) unit.id!}) &
-                  (t.by.equals(from) | t.kind.equals(UnitStepKind.moved)),
-              transaction: transaction,
+                where: (t) =>
+                    t.unitId.inSet({for (final unit in open) unit.id!}) &
+                    (t.by.equals(from) | t.kind.equals(UnitStepKind.moved)),
+              ),
             );
-            for (final step in steps) {
-              final text = step.kind == UnitStepKind.moved
-                  ? renamedMove(step.text, from, to)
-                  : step.text;
-              final by = step.by == from ? to : step.by;
-              if (by == step.by && text == step.text) continue;
-              await UnitStep.db.updateRow(
-                session,
-                step.copyWith(by: by, text: text),
-                columns: (t) => [t.by, t.text],
-                transaction: transaction,
-              );
-              stepped.add(step.unitId);
-            }
-          },
-        );
-        final before = {for (final unit in named) unit.id!: unit};
-        for (final unit in named) {
-          _units[unit.id!] = renamed(_units[unit.id!] ?? unit);
+      final changed = [
+        for (final step in steps)
+          if (step.copyWith(
+                by: step.by == from ? to : step.by,
+                text: step.kind == UnitStepKind.moved
+                    ? renamedMove(step.text, from, to)
+                    : step.text,
+              )
+              case final now when now.by != step.by || now.text != step.text)
+            now,
+      ];
+      final stepped = {for (final step in changed) step.unitId};
+      await agents.renameMember(
+        chatId,
+        to,
+        also: (session, transaction) async {
+          // Its member and its reviewer alone, and the steps' names, each
+          // in one batch, none read back.
+          await TeamUnit.db.update(
+            session,
+            [for (final unit in named) renamed(unit)],
+            columns: (t) => [t.member, t.reviewer],
+            transaction: transaction,
+            noReturn: true,
+          );
+          await UnitStep.db.update(
+            session,
+            changed,
+            columns: (t) => [t.by, t.text],
+            transaction: transaction,
+            noReturn: true,
+          );
+        },
+      );
+      final before = {for (final unit in named) unit.id!: unit};
+      for (final unit in named) {
+        _units[unit.id!] = renamed(_units[unit.id!] ?? unit);
+      }
+      await _itemsRenamed(teamId, before);
+      for (final unit in open) {
+        if (!before.containsKey(unit.id) && !stepped.contains(unit.id)) {
+          continue;
         }
-        await _itemsRenamed(teamId, before);
-        for (final unit in open) {
-          if (!before.containsKey(unit.id) && !stepped.contains(unit.id)) {
-            continue;
-          }
-          final saved = _units[unit.id!]!;
-          _told(saved);
-          await state?.unitChanged(saved);
-          _changed(saved);
-        }
-        // Those under its new name may be its to start now.
-        _soonByName(teamId, to);
-        await _settingsRenamed(from, to, pinned: pinned);
-      });
+        final saved = _units[unit.id!]!;
+        _told(saved);
+        await state?.unitChanged(saved);
+        _changed(saved);
+      }
+      // Those under its new name may be its to start now.
+      _soonByName(teamId, to);
+      // Its settings' rename, after those of the renames whose rows came
+      // before, and not awaited here: it reads roles and writes a file.
+      settingsRenamed = _settingsWrites.run(
+        () async => _settingsRenamed(
+          from,
+          to,
+          pinned: await _pinnedFor(teamId, chatId, from),
+        ),
+      );
+    });
+    await settingsRenamed;
+  }
+
+  /// The members of team [teamId] but chat [chatId] whose role gives them
+  /// [from] as their reviewer, and whose line in the settings names none,
+  /// by their names now: those a rename of [from] pins in the settings
+  /// ([_settingsRenamed]).
+  Future<Set<String>> _pinnedFor(int teamId, int chatId, String from) async {
+    final pinned = <String>{};
+    for (final member in team.membersOf(teamId)) {
+      final name = member.memberName;
+      if (member.id == chatId || name == null) continue;
+      if (settings.current.members[name]?.reviewer != null) continue;
+      if ((await _roleOf(member))?.reviewer == from) pinned.add(name);
+    }
+    return pinned;
+  }
 
   /// A `moved` step's [text] with the name [from] in it renamed [to]: a
   /// review's move from or to it ([reviewMoveText]), or a unit's move from
@@ -1184,6 +1240,13 @@ final class Units implements OwedLines, TeamUnits {
     final rows = this.rows;
     final builds = rows == null ? const <RowId>[] : RuleRows.buildsOf(brief);
     await rows?.mustHave(teamId, builds);
+    // Its brief written before the units' lock, and kept as its file within
+    // it, once it takes the unit (S599; [UnitFiles.stage]).
+    final staged = await files.stage(
+      teamId,
+      utf8.encode(brief.endsWith('\n') ? brief : '$brief\n'),
+    );
+    var keptIt = false;
     return _locked(() async {
       if (_named(teamId, name) case final taken?) {
         throw _invalid('$name is added already: ${_statusOf(taken)}');
@@ -1204,7 +1267,8 @@ final class Units implements OwedLines, TeamUnits {
       }
       final landsFirst = afterLand == null ? null : _unitIn(teamId, afterLand);
       final place = await _placeAfter(teamId, member, afterUnit);
-      await files.writeBrief(teamId, name, brief);
+      await files.keep(staged, files.briefOf(teamId, name));
+      keptIt = true;
       final at = _now().toUtc();
       final unit = await _write(
         TeamUnit(
@@ -1254,6 +1318,8 @@ final class Units implements OwedLines, TeamUnits {
           '${_ordinal(position)}'
           '${builds.isEmpty ? '' : ' · builds ${builds.length} '
                     'row${builds.length == 1 ? '' : 's'}'}';
+    }).whenComplete(() async {
+      if (!keptIt) await files.drop(staged);
     });
   }
 
@@ -1299,10 +1365,9 @@ final class Units implements OwedLines, TeamUnits {
       team.chatNamed(caller, review);
       return _locked(() => _moveReview(_unitIn(teamId, unit), review));
     }
-    final role = to == null ? null : await _roleOf(team.chatNamed(caller, to));
-    return _locked(() async {
-      var moved = _unitIn(teamId, unit);
-      if (out) {
+    if (out) {
+      final (:line, :gone, :names) = await _locked(() async {
+        final moved = _unitIn(teamId, unit);
         return _landOut(
           moved,
           _landOfUnit(moved.id!) ??
@@ -1311,7 +1376,15 @@ final class Units implements OwedLines, TeamUnits {
                 '--out takes a land that waits out of the queue',
               )),
         );
-      }
+      });
+      // Its worktree's git and its row's delete after the units' lock, its
+      // delete written within it (S599).
+      await _deleteLand(gone, names);
+      return line;
+    }
+    final role = to == null ? null : await _roleOf(team.chatNamed(caller, to));
+    return _locked(() async {
+      var moved = _unitIn(teamId, unit);
       if (_landOfUnit(moved.id!) case final land?) {
         return _moveLand(
           moved,
@@ -1429,6 +1502,15 @@ final class Units implements OwedLines, TeamUnits {
         '${position == 0 ? _statusOf(moved) : 'its ${_ordinal(position)}'}';
   }
 
+  /// The open land that takes [unit] whose commits started, or whose merge
+  /// was asked on GitHub, and which hasn't ended (S599; S425): from then
+  /// on it runs its git outside the units' lock, its start guarding it, so
+  /// no hold or drop takes [unit] till it ends; null for none.
+  UnitLand? _landingNow(TeamUnit unit) => switch (_landOfUnit(unit.id!)) {
+    final land? when _commitsStarted(land) => land,
+    _ => null,
+  };
+
   /// The open land that takes unit [id], under way or waiting; null for
   /// none.
   UnitLand? _landOfUnit(int id) =>
@@ -1479,28 +1561,27 @@ final class Units implements OwedLines, TeamUnits {
     }
     final (:place, :shifted) = _landPlaceAfter(behind, land.key, _turnOf(land));
     final moved = land.copyWith(turn: place.turn, goesNext: place.next);
-    final saved = await withSession(
+    // Its own turn by its key, and the turns behind it in one statement
+    // (S599), neither reading a row back.
+    final written = await withSession(
       (session) => session.db.transaction((transaction) async {
-        final rows = <UnitLand>[];
-        for (final each in [moved, ...shifted]) {
-          if (await _writeByKey(
-                session,
-                each,
-                transaction: transaction,
-                columns: (t) => [t.turn, t.goesNext],
-              )
-              case final row?) {
-            rows.add(row);
-          }
-        }
-        return rows;
+        final row = await _writeByKey(
+          session,
+          moved,
+          transaction: transaction,
+          columns: (t) => [t.turn, t.goesNext],
+        );
+        await _shiftTurns(session, shifted, transaction: transaction);
+        return row != null;
       }),
     );
-    for (final row in saved) {
-      if (_open[row.key] case final open?) {
-        _open[row.key] = open.copyWith(turn: row.turn, goesNext: row.goesNext);
-      }
+    if (_open[moved.key] case final open? when written) {
+      _open[moved.key] = open.copyWith(
+        turn: moved.turn,
+        goesNext: moved.goesNext,
+      );
     }
+    _shifted(shifted);
     return '$names · ${_placeLine(_open[land.key] ?? moved)}';
   }
 
@@ -1548,12 +1629,17 @@ final class Units implements OwedLines, TeamUnits {
   /// queue, whole, with the units its call named (L276): they stay passed,
   /// each with a step that says so, for a land of their own later, and its
   /// row goes with what it made, its delete written before it leaves the
-  /// queue ([_deleteLand]). The lands after it keep their order. Within the
-  /// units' lock, so the queue never takes it meanwhile ([_taken]). Returns
-  /// the CLI's line, as `S80 and S81 · out of the land queue, passed`.
+  /// queue, its caller deleting the rest after the units' lock
+  /// ([_deleteLand], S599). The lands after it keep their order. Within
+  /// the units' lock, so the queue never takes it meanwhile ([_taken]).
+  /// Returns the CLI's line, as `S80 and S81 · out of the land queue,
+  /// passed`, with the land, marked deleted, and its units' names.
   ///
   /// Throws [AgentException] `invalid` for a land under way.
-  Future<String> _landOut(TeamUnit unit, UnitLand land) async {
+  Future<({String line, UnitLand gone, List<String> names})> _landOut(
+    TeamUnit unit,
+    UnitLand land,
+  ) async {
     if (_waits(land) == 0) {
       throw _invalid(
         '${unit.name} lands now: only a land that waits its turn comes out',
@@ -1573,9 +1659,12 @@ final class Units implements OwedLines, TeamUnits {
     );
     _open.remove(land.key);
     _uncount(land.key);
-    await _deleteLand(marked, names);
     await _outOfQueue(land.units, TeamService.coordinator);
-    return '${wordList(names)} · out of the land queue, passed';
+    return (
+      line: '${wordList(names)} · out of the land queue, passed',
+      gone: marked,
+      names: names,
+    );
   }
 
   /// Steps each of units [ids], passed still and in no land, out of the
@@ -1618,12 +1707,14 @@ final class Units implements OwedLines, TeamUnits {
       if (_isOver(dropped)) {
         throw _invalid('${dropped.name} is ${dropped.status.name} already');
       }
-      // Its merge asked on GitHub, outside the units' lock, it may land
-      // still (S425).
-      if (_landOfUnit(dropped.id!) case final land?
-          when land.pullRequest?.mergeStartedAt != null) {
+      // Its merge asked on GitHub (S425), or its commits started (S599),
+      // outside the units' lock, it may land still.
+      if (_landingNow(dropped) case final land?) {
         throw _invalid(
-          '${dropped.name} merges on GitHub now: drop it once its land ends',
+          land.pullRequest?.mergeStartedAt != null
+              ? '${dropped.name} merges on GitHub now: drop it once its land '
+                    'ends'
+              : '${dropped.name} lands now: drop it once its land ends',
         );
       }
       final rows = this.rows;
@@ -1733,6 +1824,11 @@ final class Units implements OwedLines, TeamUnits {
       for (final unit in held) {
         if (_isOver(unit) || unit.status == UnitStatus.held) {
           throw _invalid('${unit.name} is ${unit.status.name} already');
+        }
+        // Its commits started outside the units' lock, it may land still
+        // (S599).
+        if (_landingNow(unit) != null) {
+          throw _invalid('${unit.name} lands now: hold it once its land ends');
         }
       }
       final base = untilLand == null ? null : _unitIn(caller.id!, untilLand);
@@ -2239,13 +2335,25 @@ final class Units implements OwedLines, TeamUnits {
         '<topic>/p<n> <option>',
       );
     }
+    // Copied and hashed before the units' lock, and kept as its round's
+    // patch once the lock takes the hand-in (S599).
+    final staged = await files.stagePatch(teamId, patch);
+    var keptIt = false;
     return _locked(() async {
       final current = _units[named.id]!;
-      if (current.status != named.status) {
+      // A hand-in its checks held while another took the next round, and
+      // that round's findings came, goes no further: it was made for the
+      // round it saw (S599).
+      if (current.status != named.status || current.round != named.round) {
         throw _invalid('${current.name} is ${_statusOf(current)} now');
       }
       final round = current.round + 1;
-      final kept = await files.keepPatch(teamId, current.name, round, patch);
+      final kept = (
+        path: files.patchOf(teamId, current.name, round),
+        sha: staged.sha,
+      );
+      await files.keep(staged.staged, kept.path);
+      keptIt = true;
       final at = _now().toUtc();
       final saved = await _write(
         current.copyWith(
@@ -2293,6 +2401,8 @@ final class Units implements OwedLines, TeamUnits {
       };
       return '${saved.name} · to ${saved.reviewer ?? 'the coordinator'}, '
           'round $round · sha256 $short · $ahead';
+    }).whenComplete(() async {
+      if (!keptIt) await files.drop(staged.staged);
     });
   }
 
@@ -2504,6 +2614,7 @@ final class Units implements OwedLines, TeamUnits {
     final kept = note.trim();
     final reviewed = _reviewedBy(caller, unit);
     final composed = tests == null ? null : await _withTests(reviewed, tests);
+    ({String tests, String passed, String sha})? staged;
     try {
       await _passable(
         reviewed,
@@ -2516,6 +2627,17 @@ final class Units implements OwedLines, TeamUnits {
             ),
         at: composed?.base ?? 'HEAD',
       );
+      // Its tests patch and the patch it lands as, written and hashed
+      // before the units' lock, and kept beside its round's patch within it
+      // (S599; [UnitFiles.stage]).
+      final teamId = reviewed.coordinatorChatId;
+      if (composed != null) {
+        staged = (
+          tests: await files.stage(teamId, composed.tests),
+          passed: await files.stage(teamId, composed.bytes),
+          sha: sha256.convert(composed.bytes).toString(),
+        );
+      }
       return await _locked(() async {
         final current = _reviewedBy(caller, unit);
         if (current.round != reviewed.round ||
@@ -2524,15 +2646,19 @@ final class Units implements OwedLines, TeamUnits {
             '${current.name}\'s patch changed as you passed it: pass it again',
           );
         }
-        final passed = composed == null
-            ? null
-            : await files.keepPassed(
-                current.coordinatorChatId,
-                current.name,
-                current.round,
-                tests: composed.tests,
-                passed: composed.bytes,
-              );
+        String? passed;
+        if (staged case (:final tests, passed: final lands, :final sha)?) {
+          await files.keep(
+            tests,
+            files.testsPatchOf(teamId, current.name, current.round),
+          );
+          await files.keep(
+            lands,
+            files.passedPatchOf(teamId, current.name, current.round),
+          );
+          staged = null;
+          passed = sha;
+        }
         final sha = passed ?? current.patchSha;
         final by = _nameOf(caller);
         final saved = await _write(
@@ -2566,6 +2692,11 @@ final class Units implements OwedLines, TeamUnits {
       });
     } finally {
       await composed?.scratch.delete(recursive: true);
+      // Not kept: the lock refused the pass.
+      if (staged case (:final tests, :final passed, sha: _)?) {
+        await files.drop(tests);
+        await files.drop(passed);
+      }
     }
   }
 
@@ -3385,7 +3516,7 @@ final class Units implements OwedLines, TeamUnits {
               key,
               last,
             );
-      final (row, moved, used) = await withSession(
+      final row = await withSession(
         (session) => session.db.transaction((transaction) async {
           final row = await UnitLand.db.insertRow(
             session,
@@ -3437,35 +3568,21 @@ final class Units implements OwedLines, TeamUnits {
             transaction: transaction,
           );
           await _indexed(session, row, transaction: transaction);
-          return (
-            row,
-            [
-              for (final each in shifted)
-                ?await _writeByKey(
-                  session,
-                  each,
-                  transaction: transaction,
-                  columns: (t) => [t.turn],
-                ),
-            ],
-            [
-              for (final unit in placed)
-                await TeamUnit.db.updateRow(
-                  session,
-                  unit.copyWith(landsBefore: null),
-                  columns: (t) => [t.landsBefore],
-                  transaction: transaction,
-                ),
-            ],
+          // The turns behind it in one statement, and its units' places
+          // in one batch, neither read back (S599).
+          await _shiftTurns(session, shifted, transaction: transaction);
+          await TeamUnit.db.update(
+            session,
+            [for (final unit in placed) unit.copyWith(landsBefore: null)],
+            columns: (t) => [t.landsBefore],
+            transaction: transaction,
+            noReturn: true,
           );
+          return row;
         }),
       );
-      for (final each in moved) {
-        if (_open[each.key] case final open?) {
-          _open[each.key] = open.copyWith(turn: each.turn);
-        }
-      }
-      for (final unit in used) {
+      _shifted(shifted);
+      for (final unit in placed) {
         _units[unit.id!] = _units[unit.id]!.copyWith(landsBefore: null);
       }
       _open[row.key] = row;
@@ -5633,14 +5750,9 @@ final class Units implements OwedLines, TeamUnits {
       (session) => session.db.transaction((transaction) async {
         final row = await _writeByKey(session, ended, transaction: transaction);
         if (row == null) return const <UnitLine>[];
-        return [
-          for (final line in lines)
-            await UnitLine.db.insertRow(
-              session,
-              _lineRow(ended, line, at),
-              transaction: transaction,
-            ),
-        ];
+        return UnitLine.db.insert(session, [
+          for (final line in lines) _lineRow(ended, line, at),
+        ], transaction: transaction);
       }),
     );
     _open.remove(ended.key);
@@ -5900,36 +6012,71 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Writes [land] into the row its key finds, in [transaction] (S164): a
   /// land is known by its key alone, so a row that took its old id after
-  /// its delete is never written. Null when no row holds its key: the land
-  /// was deleted.
+  /// its delete is never written. One statement by its key, [columns] of
+  /// it or all of it, each value as Serverpod's own updates write it
+  /// ([ValueEncoder.encodeColumnValue]), only its id given back: no read
+  /// before it, and no row decoded while the transaction holds the
+  /// database's writer (S599). Serverpod's `updateWhere` gives back no id
+  /// with `noReturn`, and reads the ids, then decodes the rows, without.
+  /// Returns [land] as written, with that id; null when no row holds its
+  /// key: the land was deleted.
   static Future<UnitLand?> _writeByKey(
     Session session,
     UnitLand land, {
     required Transaction transaction,
     ColumnSelections<UnitLandTable>? columns,
   }) async {
-    final row = await UnitLand.db.findFirstRow(
-      session,
-      where: (t) => t.key.equals(land.key),
+    final t = UnitLand.t;
+    final encoder = ValueEncoder.instance;
+    final values = land.toJsonForDatabase() as Map<String, dynamic>;
+    final written = [
+      for (final column in columns?.call(t) ?? t.managedColumns)
+        if (column.columnName != t.id.columnName)
+          '${_columnOf(column)} = '
+              '${encoder.encodeColumnValue(column, values[column.columnName])}',
+    ];
+    final found = await session.db.unsafeQuery(
+      'UPDATE ${encoder.quoteTableName(t.tableName)} '
+      'SET ${written.join(', ')} '
+      'WHERE ${_columnOf(t.key)} = @key '
+      'RETURNING ${_columnOf(t.id)}',
+      parameters: QueryParameters.named({'key': land.key}),
       transaction: transaction,
     );
-    if (row == null) return null;
-    final saved = await UnitLand.db.updateRow(
-      session,
-      land.copyWith(id: row.id),
-      columns: columns,
-      transaction: transaction,
-    );
+    if (found.isEmpty) return null;
+    final row = land.copyWith(id: found.first.first as int);
     // Its entries in the index of what landed, as [land] holds them, once
     // the write takes any (S597).
     if (columns == null || _indexedIn(columns(UnitLand.t))) {
-      await _indexed(
-        session,
-        land.copyWith(id: row.id),
-        transaction: transaction,
-      );
+      await _indexed(session, row, transaction: transaction);
     }
-    return saved;
+    return row;
+  }
+
+  /// Moves each of [shifted], lands that wait, one turn later than it
+  /// stands ([_turnOf]), in one statement by their keys, in [transaction]
+  /// (S599): as a move, or a land queued where its units' last one stood,
+  /// makes room before them ([_landPlaceAfter]). Serverpod's updates set a
+  /// value given for each row, so the turn each row holds, one later, is
+  /// SQL's.
+  static Future<void> _shiftTurns(
+    Session session,
+    List<UnitLand> shifted, {
+    required Transaction transaction,
+  }) async {
+    if (shifted.isEmpty) return;
+    final t = UnitLand.t;
+    final turn = _columnOf(t.turn);
+    await session.db.unsafeExecute(
+      'UPDATE "${t.tableName}" SET $turn = '
+      'COALESCE($turn, ${_columnOf(t.splitOf)}, ${_columnOf(t.id)}) + 1 '
+      'WHERE ${_columnOf(t.key)} IN '
+      '(${[for (var at = 0; at < shifted.length; at++) '@key$at'].join(', ')})',
+      parameters: QueryParameters.named({
+        for (final (at, each) in shifted.indexed) 'key$at': each.key,
+      }),
+      transaction: transaction,
+    );
   }
 
   /// Whether [columns] write what the index of the lands' entries keeps
@@ -5978,6 +6125,19 @@ final class Units implements OwedLines, TeamUnits {
   }) async {
     await _indexed(session, land, transaction: transaction);
     return land;
+  }
+
+  /// [column]'s name, quoted, as SQL names it.
+  static String _columnOf(Column<Object?> column) => '"${column.columnName}"';
+
+  /// Keeps the turns of [shifted], written by [_shiftTurns], in the open
+  /// lands still holding them.
+  void _shifted(List<UnitLand> shifted) {
+    for (final each in shifted) {
+      if (_open[each.key] case final open?) {
+        _open[each.key] = open.copyWith(turn: each.turn);
+      }
+    }
   }
 
   /// Keeps [land]'s entries in the index of what landed, in [transaction]
@@ -6081,6 +6241,49 @@ final class Units implements OwedLines, TeamUnits {
     return (lock: '$name.lock', status: '$name.exit', output: '$name.log');
   }
 
+  /// [land]'s branch's tip, which its check is made on, read outside the
+  /// units' lock, then, within it, what its check takes as of that read
+  /// (S599): the lands it's checked over, and whether it tries itself on
+  /// that tip, from the one a land's commit moved it from (S456). A read
+  /// that a land's commits on that branch may have moved it before or
+  /// after, under way then or started since, is made again once they
+  /// ended, as when its tip was read within the lock that held them.
+  ///
+  /// Throws [LandException] for a branch gone.
+  Future<({String tip, List<UnitLand> over, bool tries, String? since})>
+  _tipRead(UnitLand land) async {
+    final place = land.place;
+    while (true) {
+      final moves = _movesStarted;
+      final tip =
+          await landing.tipOf(place.folder, place.branch) ??
+          (throw LandException(
+            '${place.folder} has no branch ${place.branch} now',
+          ));
+      final read = await _locked(() async {
+        if (_movesStarted != moves || _branchMoveOf(land) != null) {
+          return null;
+        }
+        _unread.remove(land.key);
+        return (
+          tip: tip,
+          over: _overNow(land),
+          tries: _triesItself.containsKey(land.key),
+          since: _triesItself.remove(land.key),
+        );
+      });
+      if (read != null) return read;
+      await _branchMoveOf(land);
+    }
+  }
+
+  /// What's done once the commits under way now on [land]'s branch ended
+  /// (S599; [_branchMoves]); null for none.
+  Future<void>? _branchMoveOf(UnitLand land) => [
+    for (final (land: moving, :ended) in _branchMoves.values)
+      if (_sameBranch(moving, land)) ended.future,
+  ].firstOrNull;
+
   /// [land] checked on [checker] (S280): queued, it's made in its worktree
   /// at its branch's tip, the two written before the worktree is made,
   /// with its checker and the lands it's checked over (S456;
@@ -6133,20 +6336,7 @@ final class Units implements OwedLines, TeamUnits {
       } on ReviewWorktreeException catch (error) {
         throw LandException(error.message);
       }
-      final (:tip, :over, :tries, :since) = await _locked(() async {
-        final tip =
-            await landing.tipOf(place.folder, place.branch) ??
-            (throw LandException(
-              '${place.folder} has no branch ${place.branch} now',
-            ));
-        _unread.remove(land.key);
-        return (
-          tip: tip,
-          over: _overNow(land),
-          tries: _triesItself.containsKey(land.key),
-          since: _triesItself.remove(land.key),
-        );
-      });
+      final (:tip, :over, :tries, :since) = await _tipRead(land);
       // Taken before a land's commit moved its branch, it's tried on the
       // new tip as S443 tries the lands that wait there.
       if (tries) await _triedItself(land, names, tip: tip, since: since);
@@ -7991,18 +8181,14 @@ final class Units implements OwedLines, TeamUnits {
         if (row == null) return null;
         return (
           row: row,
-          owed: [
+          owed: await UnitLine.db.insert(session, [
             for (final flake in flakes)
-              await UnitLine.db.insertRow(
-                session,
-                _lineRow(row, (
-                  chatId: land.coordinatorChatId,
-                  line: _flakeWords(names, flake),
-                  wakes: true,
-                ), at),
-                transaction: transaction,
-              ),
-          ],
+              _lineRow(row, (
+                chatId: land.coordinatorChatId,
+                line: _flakeWords(names, flake),
+                wakes: true,
+              ), at),
+          ], transaction: transaction),
         );
       }),
     );
@@ -8055,6 +8241,14 @@ final class Units implements OwedLines, TeamUnits {
   /// unless it holds the last commit already, and only when the index of
   /// the tree that has it stages nothing a sync would keep. Each step's
   /// start and end are written, and recovery runs only those not ended.
+  ///
+  /// The units' lock holds its rows' writes alone, never its git (S599):
+  /// its units are checked and its commits' start written within it, and
+  /// from then on its start guards it, as across a restart, so no hold or
+  /// drop takes a unit of it ([_landingNow]); its commits and its checks
+  /// of the tree that has its branch run after, outside the lock; its
+  /// move's start is written within it again, and the branch moved after,
+  /// outside; then its units are marked landed within it.
   Future<UnitLand> _landCommitted(UnitLand land, List<String> names) async {
     if (land.movedAt != null) return land;
     final place = land.place;
@@ -8095,51 +8289,57 @@ final class Units implements OwedLines, TeamUnits {
       }
       land = await _merged(land);
     }
-    return _locked(() async {
+    land = await _locked(() async {
       if (land.moveStartedAt == null && land.pullRequest == null) {
         await _stillToLand(land, 'committed');
       }
-      if (land.commit == null) {
-        if (land.commitStartedAt == null) {
-          land = await _saveLand(
-            land.copyWith(commitStartedAt: _now().toUtc()),
-          );
-        }
-        land = await _committed(land, names);
-      }
-      final made = land.commit!;
-      if (land.moveStartedAt == null) {
-        // A pull request's index was read before its merge ([_merged]).
-        if (holder != null && land.pullRequest == null) {
-          // Your own commit's staged files are its already (S227): the
-          // files the commit changes, and which of them, read at once
-          // (S312).
-          final (:changed, :already) = await landing.alreadyIn(
-            holder,
-            from: tip,
-            to: made,
-          );
-          if (await landing.staged(holder, [
-            for (final path in changed)
-              if (!already.contains(path)) path,
-          ])) {
-            throw LandException(
-              '$holder\'s index holds staged changes to its files, so '
-              'nothing was committed: commit or unstage them, then land '
-              'again',
-            );
-          }
-        }
-        land = await _saveLand(land.copyWith(moveStartedAt: _now().toUtc()));
+      if (land.commit == null && land.commitStartedAt == null) {
+        land = await _saveLand(land.copyWith(commitStartedAt: _now().toUtc()));
       }
       // No checker takes a land on its branch till the lands that wait
       // there were tried on its new tip ([_triedOn]); each taken that
-      // hasn't read the tip yet tries itself there ([_triesItself]).
+      // hasn't read the tip yet tries itself there ([_triesItself]), and
+      // reads it once the branch moved ([_tipRead]), as the commits that
+      // move it run outside the units' lock (S599).
       _moving[land.key] = land;
+      _movesStarted++;
+      _branchMoves[land.key] = (land: land, ended: Completer<void>());
       for (final key in _unread) {
         if (_open[key] case final other? when _sameBranch(other, land)) {
           _triesItself[key] = tip;
         }
+      }
+      return land;
+    });
+    try {
+      if (land.commit == null) land = await _committed(land, names);
+      final made = land.commit!;
+      // A pull request's index was read before its merge ([_merged]).
+      if (land.moveStartedAt == null &&
+          holder != null &&
+          land.pullRequest == null) {
+        // Your own commit's staged files are its already (S227): the files
+        // the commit changes, and which of them, read at once (S312).
+        final (:changed, :already) = await landing.alreadyIn(
+          holder,
+          from: tip,
+          to: made,
+        );
+        if (await landing.staged(holder, [
+          for (final path in changed)
+            if (!already.contains(path)) path,
+        ])) {
+          throw LandException(
+            '$holder\'s index holds staged changes to its files, so '
+            'nothing was committed: commit or unstage them, then land '
+            'again',
+          );
+        }
+      }
+      if (land.moveStartedAt == null) {
+        land = await _locked(
+          () => _saveLand(land.copyWith(moveStartedAt: _now().toUtc())),
+        );
       }
       if (!await landing.holds(cwd, place.branch, made)) {
         if (await landing.move(cwd, place.branch, made, tip) case final now?) {
@@ -8155,13 +8355,20 @@ final class Units implements OwedLines, TeamUnits {
           );
         }
       }
-      await _markLanded(land.coordinatorChatId, [
-        for (final entry in _entriesOf(land))
-          if (_units[entry.unit] case final unit?)
-            (name: unit.name, commit: (entry.commit ?? made).substring(0, 7)),
-      ]);
-      return land = await _saveLand(land.copyWith(movedAt: _now().toUtc()));
-    });
+      return await _locked(() async {
+        await _markLanded(land.coordinatorChatId, [
+          for (final entry in _entriesOf(land))
+            if (_units[entry.unit] case final unit?)
+              (
+                name: unit.name,
+                commit: (entry.commit ?? made).substring(0, 7),
+              ),
+        ]);
+        return land = await _saveLand(land.copyWith(movedAt: _now().toUtc()));
+      });
+    } finally {
+      _branchMoves.remove(land.key)?.ended.complete();
+    }
   }
 
   /// Refuses to land [land] once one of its units isn't passed with the
@@ -10163,45 +10370,54 @@ final class Units implements OwedLines, TeamUnits {
     // failed land wrote, kept once it's committed.
     var woken = const <WakeAsk>[];
     final failedToo = <TeamUnit>[];
+    // Its rows in as few statements as they allow, none read back but
+    // what's new, whose ids are kept (S599).
     Future<(TeamUnit, List<UnitLine>)> written(
       Future<void> Function(Session session, Transaction transaction) item,
     ) => withSession(
       (session) => session.db.transaction((transaction) async {
-        final saved = row.id == null
-            ? await TeamUnit.db.insertRow(
-                session,
-                row,
-                transaction: transaction,
-              )
-            : await TeamUnit.db.updateRow(
-                session,
-                row,
-                transaction: transaction,
-              );
-        for (final step in steps) {
-          await UnitStep.db.insertRow(
+        final TeamUnit saved;
+        if (row.id == null) {
+          saved = await TeamUnit.db.insertRow(
             session,
-            UnitStep(
-              unitId: saved.id!,
-              at: at,
-              kind: step.kind,
-              by: step.by,
-              round: saved.round,
-              text: step.text,
-              patchSha: step.patchSha,
-              base: step.base,
-              over: step.over,
-            ),
+            row,
             transaction: transaction,
           );
+        } else {
+          await TeamUnit.db.update(
+            session,
+            [row],
+            transaction: transaction,
+            noReturn: true,
+          );
+          saved = row;
         }
-        final owed = [
-          for (final line in [
-            ...owing,
-            ...?await also?.call(session, transaction),
-          ])
-            await UnitLine.db.insertRow(
-              session,
+        await UnitStep.db.insert(
+          session,
+          [
+            for (final step in steps)
+              UnitStep(
+                unitId: saved.id!,
+                at: at,
+                kind: step.kind,
+                by: step.by,
+                round: saved.round,
+                text: step.text,
+                patchSha: step.patchSha,
+                base: step.base,
+                over: step.over,
+              ),
+          ],
+          transaction: transaction,
+          noReturn: true,
+        );
+        final owed = await UnitLine.db.insert(
+          session,
+          [
+            for (final line in [
+              ...owing,
+              ...?await also?.call(session, transaction),
+            ])
               UnitLine(
                 chatId: line.chatId,
                 unitId: saved.id!,
@@ -10209,9 +10425,9 @@ final class Units implements OwedLines, TeamUnits {
                 line: line.line,
                 wakes: line.wakes,
               ),
-              transaction: transaction,
-            ),
-        ];
+          ],
+          transaction: transaction,
+        );
         await item(session, transaction);
         if (idle != null && gathering) {
           await UnitLine.db.deleteRow(session, idle, transaction: transaction);
@@ -10228,19 +10444,20 @@ final class Units implements OwedLines, TeamUnits {
           await _writeByKey(session, ending, transaction: transaction);
         }
         // The other units of a land that committed nothing keep its words
-        // too ([row] keeps them for its own).
+        // too ([row] keeps them for its own), in one batch.
         if (ends case (:final units, :final words, failed: true)) {
-          for (final id in units) {
-            if (id == saved.id || _units[id] == null) continue;
-            failedToo.add(
-              await TeamUnit.db.updateRow(
-                session,
+          failedToo.addAll([
+            for (final id in units)
+              if (id != saved.id && _units[id] != null)
                 _units[id]!.copyWith(landFailed: words),
-                columns: (t) => [t.landFailed],
-                transaction: transaction,
-              ),
-            );
-          }
+          ]);
+          await TeamUnit.db.update(
+            session,
+            failedToo,
+            columns: (t) => [t.landFailed],
+            transaction: transaction,
+            noReturn: true,
+          );
         }
         // The asks waiting for a land that ends with it (S157).
         if ((wakes, ends) case (final wakes?, final ends?)) {
@@ -10379,20 +10596,16 @@ final class Units implements OwedLines, TeamUnits {
     final at = _now().toUtc();
     final owed = await withSession(
       (session) => session.db.transaction(
-        (transaction) async => [
+        (transaction) => UnitLine.db.insert(session, [
           for (final line in lines)
-            await UnitLine.db.insertRow(
-              session,
-              UnitLine(
-                chatId: line.chatId,
-                unitId: unit.id!,
-                at: at,
-                line: line.line,
-                wakes: line.wakes,
-              ),
-              transaction: transaction,
+            UnitLine(
+              chatId: line.chatId,
+              unitId: unit.id!,
+              at: at,
+              line: line.line,
+              wakes: line.wakes,
             ),
-        ],
+        ], transaction: transaction),
       ),
     );
     _keep(owed);
@@ -10449,20 +10662,23 @@ final class Units implements OwedLines, TeamUnits {
     bool once = false,
   }) async {
     final at = _now().toUtc();
+    // Read before the transaction, which holds the writer for its writes
+    // alone (S599): no line is written but under the units' lock.
+    if (once &&
+        await withSession(
+              (session) => UnitLine.db.findFirstRow(
+                session,
+                where: (t) =>
+                    t.chatId.equals(chatId) &
+                    t.unitId.equals(null) &
+                    t.line.equals(line),
+              ),
+            ) !=
+            null) {
+      return;
+    }
     final owed = await withSession(
       (session) => session.db.transaction((transaction) async {
-        if (once &&
-            await UnitLine.db.findFirstRow(
-                  session,
-                  where: (t) =>
-                      t.chatId.equals(chatId) &
-                      t.unitId.equals(null) &
-                      t.line.equals(line),
-                  transaction: transaction,
-                ) !=
-                null) {
-          return const <UnitLine>[];
-        }
         await write?.call(session, transaction);
         return [
           await UnitLine.db.insertRow(

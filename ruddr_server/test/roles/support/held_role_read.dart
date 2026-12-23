@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-/// Holds a read of one role's file, the next once [arm]ed with its path
+/// Holds a read of one file, a role's or a patch a hand-in reads (S599),
+/// the next once [arm]ed with its path
 /// unless told to let some go by, until [release]: a read by what [run]'s body starts, a server's too,
 /// through [IOOverrides] (mechanics only).
 final class HeldRoleRead {
@@ -54,8 +56,9 @@ final class HeldRoleRead {
   }
 }
 
-/// A role's file whose read waits for [hold] once its text is read: the
-/// only use a role's read makes of it.
+/// A file whose read waits for [hold] once its text or its bytes are read:
+/// the only uses a role's read and a hand-in's read of its patch make of
+/// it, beside whether it's there and its length.
 final class _HeldFile implements File {
   _HeldFile(this._file, this._hold);
 
@@ -73,6 +76,20 @@ final class _HeldFile implements File {
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnsupportedError('a held role file only reads its text');
+  Future<Uint8List> readAsBytes() async {
+    final bytes = await _file.readAsBytes();
+    await _hold();
+    return bytes;
+  }
+
+  @override
+  Future<bool> exists() => _file.exists();
+
+  @override
+  Future<int> length() => _file.length();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'a held file only reads its text or its bytes, and whether it\'s there',
+  );
 }

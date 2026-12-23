@@ -153,9 +153,11 @@ final class PatchMigration {
 /// Where Serverpod's own tools make a patch's migration again, and judge
 /// it, for the repositories it's asked of (S496): a folder for each
 /// ([of]), its `remake/` beside its review worktrees in `.ruddr/`, or
-/// [root] for all of them when given, as a test shares one. [dart] runs
-/// with [environment] beside the server's own, as your login shell's PATH
-/// finds it. One make runs at a time in each folder.
+/// [root] for all of them when given, as a test shares one, and within it
+/// `checks/`, where a scratch index's checks make theirs (S599). [dart]
+/// runs with [environment] beside the server's own, as your login shell's
+/// PATH finds it. One make runs at a time in each folder, and the two
+/// share their verdicts.
 final class MigrationRemakes {
   MigrationRemakes({this.dart = 'dart', this.environment, this.root});
 
@@ -173,11 +175,17 @@ final class MigrationRemakes {
   final _last = <String, Future<void>>{};
 
   /// The folder [repository]'s migrations are made again in: its main
-  /// repository, as its caller found it.
-  MigrationRemakeFolder of(String repository) => MigrationRemakeFolder._(
-    this,
-    root ?? '$repository/${RuddrFolder.name}/remake',
-  );
+  /// repository, as its caller found it. With [checks], the one a scratch
+  /// index's checks make theirs in, beside the review worktrees' and
+  /// lands', so a check never waits for a worktree's make (S599).
+  MigrationRemakeFolder of(String repository, {bool checks = false}) {
+    final folder = root ?? '$repository/${RuddrFolder.name}/remake';
+    return MigrationRemakeFolder._(
+      this,
+      checks ? '$folder/checks' : folder,
+      '$folder/verdicts',
+    );
+  }
 
   /// What a verdict says of a migration that's the generator's output.
   static const generated = 'generated';
@@ -255,12 +263,16 @@ Future<void> main(List<String> args) async {
 ///   [MigrationRemakes.comparison] holds it, compiled once for each
 ///   `serverpod_cli` version;
 /// - `verdicts/<sha256>`, the verdict on each patch judged, by its sha256:
-///   [MigrationRemakes.generated], or the words that say why it isn't.
+///   [MigrationRemakes.generated], or the words that say why it isn't,
+///   in the repository's folder, which its checks' folder shares.
 final class MigrationRemakeFolder {
-  MigrationRemakeFolder._(this._remakes, this.path);
+  MigrationRemakeFolder._(this._remakes, this.path, this._verdicts);
 
   final MigrationRemakes _remakes;
   final String path;
+
+  /// Where the verdicts are kept.
+  final String _verdicts;
 
   /// Where a tree is checked out to make a migration over.
   String get tree => '$path/tree';
@@ -275,18 +287,20 @@ final class MigrationRemakeFolder {
   /// [MigrationRemakes.generated], or why it isn't; null for none kept.
   Future<String?> verdictOf(String sha) async {
     try {
-      return (await File('$path/verdicts/$sha').readAsString()).trim();
+      return (await File('$_verdicts/$sha').readAsString()).trim();
     } on FileSystemException {
       return null;
     }
   }
 
-  /// Keeps [verdict] for the patch whose sha256 is [sha].
+  /// Keeps [verdict] for the patch whose sha256 is [sha], written whole
+  /// first under a name of this folder's own, as the other folder of its
+  /// repository may keep one for the same patch at once.
   Future<void> keepVerdict(String sha, String verdict) async {
-    await Directory('$path/verdicts').create(recursive: true);
-    final part = File('$path/verdicts/$sha.part');
+    await Directory(_verdicts).create(recursive: true);
+    final part = File('$_verdicts/$sha.${path.hashCode}.part');
     await part.writeAsString('$verdict\n', flush: true);
-    await part.rename('$path/verdicts/$sha');
+    await part.rename('$_verdicts/$sha');
   }
 
   /// [run], once the makes before it in this folder ended.
