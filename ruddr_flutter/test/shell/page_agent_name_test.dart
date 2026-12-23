@@ -48,10 +48,10 @@ FakeBackend agentNoteBackend() => PagesPage.backend(
   ),
 );
 
-/// The heads in [within] that name coordinator over words of its.
+/// The heads in [within] that name Design pages over words of its.
 Finder headsIn(Finder within) => find.descendant(
   of: within,
-  matching: find.textContaining(RegExp('^coordinator · ')),
+  matching: find.textContaining(RegExp('^Design pages · ')),
 );
 
 void main() {
@@ -60,13 +60,13 @@ void main() {
   testWidgets(
     'Given Design pages coordinating its member "reviewer", its page given the window, its agent\'s own note on a rule and its reply under it, '
     "when its threads stand beside it and the note's is opened, "
-    'then the note and the reply are both headed coordinator.',
+    'then the note and the reply are both headed Design pages, by its chat\'s name (L539).',
     (tester) async {
       await startWithPage(tester, agentNoteBackend(), webWith());
       await openPageExpanded(tester);
       await openThreads(tester);
       final card = inPage(
-        find.bySemanticsLabel(RegExp("^coordinator's note on ")),
+        find.bySemanticsLabel(RegExp("^Design pages's note on ")),
       );
 
       await tester.tap(card);
@@ -79,7 +79,7 @@ void main() {
   testWidgets(
     'Given Design pages coordinating its member "reviewer", its page open on the phone, its agent\'s own note on a rule and its reply under it, '
     "when the note's thread is opened from the sheet's list, "
-    'then the note and the reply are both headed coordinator.',
+    'then the note and the reply are both headed Design pages, by its chat\'s name (L539).',
     (tester) async {
       await startPhoneWithPage(
         tester,

@@ -198,7 +198,7 @@ void main() {
               tester.getTopLeft(laneFaceOf(chat)).dy,
           ];
           final names = [
-            for (final lane in ['coordinator', 'reviewer', 'implementer'])
+            for (final lane in ['Sync v2', 'reviewer', 'implementer'])
               ...inToday(find.text(lane)).evaluate(),
           ];
 
@@ -747,7 +747,7 @@ void main() {
 
           expect(
             [
-              for (final lane in ['coordinator', 'reviewer', 'implementer'])
+              for (final lane in ['Sync v2', 'reviewer', 'implementer'])
                 inToday(find.text(lane)).evaluate().length,
             ],
             [1, 1, 1],

@@ -546,7 +546,7 @@ void main() {
   testWidgets(
     "Given Search's reviewer open, a member of Search's team, "
     'when @ is written in its composer, '
-    'then its team is its coordinator, named coordinator, and its siblings, prototyper and implementer, before Every chat.',
+    "then its team is its coordinator, named Search by its chat's name, and its siblings, prototyper and implementer, before Every chat (L539).",
     (tester) async {
       await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
       await showChat(tester, TeamState.reviewer.id);
@@ -554,7 +554,7 @@ void main() {
       await writeAndSettle(tester, '@');
 
       expect(namesListed(tester).take(4), [
-        'coordinator',
+        'Search',
         'prototyper',
         'implementer',
         'Retry fix',
@@ -619,7 +619,7 @@ void main() {
   testWidgets(
     "Given Search open, its team prototyper, implementer and reviewer, and Design pages' P8 in its side panel, "
     "when @ is written in the field at P8's foot, "
-    "then the list's first are Design pages, as coordinator, and its team, whose coordinator P8's words go to (L372).",
+    "then the list's first are Design pages, by its chat's name, and its team, whose coordinator P8's words go to (L372; L539).",
     (tester) async {
       final backend = FakeBackend(
         chats: [
@@ -643,7 +643,7 @@ void main() {
       await settle(tester);
 
       expect(namesListed(tester).take(4), [
-        'coordinator',
+        'Design pages',
         'app-implementer',
         'app-reviewer',
         'light-implementer',
@@ -794,7 +794,7 @@ void main() {
   testWidgets(
     "Given Design pages' P8 open from its project's Decisions on the phone, with no chat open, "
     "when you swipe to A and write @ in its field, "
-    "then the list's first are Design pages, as coordinator, and its team, whose coordinator the answer goes to (L372).",
+    "then the list's first are Design pages, by its chat's name, and its team, whose coordinator the answer goes to (L372; L539).",
     (tester) async {
       await showHome(
         tester,
@@ -815,7 +815,7 @@ void main() {
       await settle(tester);
 
       expect(namesListed(tester).take(4), [
-        'coordinator',
+        'Design pages',
         'app-implementer',
         'app-reviewer',
         'light-implementer',
@@ -836,7 +836,7 @@ void main() {
 
       testWidgets(
         'when a note is written on its rule given the window and @ written in its box, '
-        "then the list shows Design pages first, as coordinator, then its team, under This chat's team (L372).",
+        "then the list shows Design pages first, by its chat's name, then its team, under This chat's team (L372; L539).",
         (tester) async {
           final web = webWith();
           await startWithPage(tester, backend, web);
@@ -848,7 +848,7 @@ void main() {
 
           expect(linesListed(tester).take(13), [
             "THIS CHAT'S TEAM",
-            'coordinator',
+            'Design pages',
             'kestrel · coordinator',
             'Idle',
             'app-implementer',

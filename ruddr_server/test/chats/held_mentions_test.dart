@@ -80,7 +80,7 @@ void main() {
     );
 
     group(
-      'Given a coordinator reporting session "c-asks", paused, and its member "implementer" idle, reporting session "m-asks",',
+      'Given a coordinator named Payments reporting session "c-asks", paused, and its member "implementer" idle, reporting session "m-asks",',
       () {
         late PauseWorld world;
         late AgentView coordinator;
@@ -89,6 +89,7 @@ void main() {
         setUpAll(() async {
           world = await PauseWorld.start(builder, roles: await teamRoles());
           (coordinator, _) = await idleChat(world, 'c-asks');
+          await world.agents.rename(coordinator.chatId, 'Payments');
           implementer = await idleMember(
             world,
             coordinator,
@@ -116,11 +117,11 @@ void main() {
             });
 
             test(
-              'then the message waits for the coordinator, named coordinator, as the app names a chat with members (L454).',
+              'then the message waits for the coordinator, named Payments, by its chat\'s name, as the app names every chat (L539).',
               () {
                 expect(
                   [for (final item in waiting) (item.text, item.toName)],
-                  [('Ask @coordinator for the plan', 'coordinator')],
+                  [('Ask @coordinator for the plan', 'Payments')],
                 );
               },
             );

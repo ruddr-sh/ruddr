@@ -201,11 +201,11 @@ void main() {
 
           expect(
             (
-              shown: nextOn(tester, 'coordinator').join(', '),
+              shown: nextOn(tester, 'Sync v2').join(', '),
               ringed: tester
                   .widget<NextBlock>(nextBlockOf('Crash on an empty table'))
                   .ringed,
-              more: onLane(tester, inToday(find.text('+6')), 'coordinator'),
+              more: onLane(tester, inToday(find.text('+6')), 'Sync v2'),
             ),
             (shown: 'Crash on an empty table', ringed: true, more: true),
           );
@@ -429,11 +429,11 @@ void main() {
 
       expect(
         (
-          shown: nextOn(tester, 'coordinator').join(', '),
+          shown: nextOn(tester, 'Sync v2').join(', '),
           ringed: tester
               .widget<NextBlock>(nextBlockOf('Crash on an empty table'))
               .ringed,
-          more: onLane(tester, inToday(find.text('+6')), 'coordinator'),
+          more: onLane(tester, inToday(find.text('+6')), 'Sync v2'),
         ),
         (shown: 'Crash on an empty table', ringed: false, more: true),
       );
@@ -769,8 +769,8 @@ void main() {
 
         expect(
           (
-            shown: nextOn(tester, 'coordinator').join(', '),
-            more: onLane(tester, inToday(find.text('+5')), 'coordinator'),
+            shown: nextOn(tester, 'Sync v2').join(', '),
+            more: onLane(tester, inToday(find.text('+5')), 'Sync v2'),
           ),
           (shown: 'Retry jitter', more: true),
         );
@@ -791,8 +791,8 @@ void main() {
 
       expect(
         (
-          shown: nextOn(tester, 'coordinator').join(', '),
-          more: onLane(tester, inToday(find.text('+6')), 'coordinator'),
+          shown: nextOn(tester, 'Sync v2').join(', '),
+          more: onLane(tester, inToday(find.text('+6')), 'Sync v2'),
         ),
         (shown: 'Crash on an empty table', more: true),
       );
@@ -814,11 +814,11 @@ void main() {
 
           expect(
             (
-              shown: nextOn(tester, 'coordinator').join(', '),
+              shown: nextOn(tester, 'Sync v2').join(', '),
               ringed: tester
                   .widget<NextBlock>(nextBlockOf('Crash on an empty table'))
                   .ringed,
-              more: onLane(tester, inToday(find.text('+5')), 'coordinator'),
+              more: onLane(tester, inToday(find.text('+5')), 'Sync v2'),
             ),
             (shown: 'Crash on an empty table', ringed: true, more: true),
           );
@@ -1068,8 +1068,8 @@ void main() {
 
       expect(
         (
-          coordinator: nextOn(tester, 'coordinator').join(', '),
-          landsMore: onLane(tester, inToday(find.text('+6')), 'coordinator'),
+          coordinator: nextOn(tester, 'Sync v2').join(', '),
+          landsMore: onLane(tester, inToday(find.text('+6')), 'Sync v2'),
           implementer: nextOn(tester, 'implementer').join(', '),
           unitsMore: onLane(tester, inToday(find.text('+3')), 'implementer'),
         ),

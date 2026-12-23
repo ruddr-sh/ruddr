@@ -1736,12 +1736,25 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           SwitchLine(:final item) => Consumer(
             builder: (context, ref, _) {
               final agent = ref.watch(agentProvider(widget.chat.kind));
+              // A member's coordinator by its chat's name (L539).
+              final coordinator = ref.watch(
+                chatsProvider.select(
+                  (chats) => chats.value
+                      ?.where((each) => each.id == widget.chat.coordinator)
+                      .firstOrNull
+                      ?.agentName,
+                ),
+              );
               return InfoLineRow(
                 glyph: subscriptionGlyph(item, agent),
                 what: subscriptionLabel(item, agent.name),
                 // The subscription, as code (page 32).
                 code: subscriptionCode(item),
-                detail: switch (subscriptionDetail(item, widget.now)) {
+                detail: switch (subscriptionDetail(
+                  item,
+                  widget.now,
+                  coordinator: coordinator,
+                )) {
                   final detail? => InfoDetail.plain(detail),
                   null => null,
                 },

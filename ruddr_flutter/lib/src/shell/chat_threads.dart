@@ -1586,7 +1586,7 @@ String resolvedLabel(WidgetRef ref, ChatId chat, ChatThread thread) {
           chats.value?.where((each) => each.id == chat).firstOrNull?.agentName,
     ),
   );
-  final who = thread.resolvedByAgent ?? false ? agent ?? 'coordinator' : 'you';
+  final who = thread.resolvedByAgent ?? false ? agent ?? 'its agent' : 'you';
   return switch (thread.resolvedAt) {
     final at? => 'Resolved by $who at ${stampLabel(at, now)}',
     null => 'Resolved by $who',

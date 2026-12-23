@@ -185,7 +185,7 @@ void main() {
         await openToday(tester, backend);
 
         final tops = [
-          for (final lane in ['coordinator', 'reviewer', 'implementer'])
+          for (final lane in ['Sync v2', 'reviewer', 'implementer'])
             tester.getTopLeft(inToday(find.text(lane))).dy,
         ];
 
@@ -299,9 +299,7 @@ void main() {
 
         expect(
           (
-            coordinator: marks.every(
-              (mark) => onLane(tester, mark, 'coordinator'),
-            ),
+            coordinator: marks.every((mark) => onLane(tester, mark, 'Sync v2')),
             inOrder: listEquals(lefts, [...lefts]..sort()),
           ),
           (coordinator: true, inOrder: true),
@@ -417,7 +415,7 @@ void main() {
 
         expect(
           [
-            for (final lane in ['coordinator', 'reviewer', 'implementer'])
+            for (final lane in ['Sync v2', 'reviewer', 'implementer'])
               inToday(find.text(lane)).evaluate().length,
           ],
           [0, 0, 1],
@@ -434,7 +432,7 @@ void main() {
 
       expect(
         (
-          coordinator: inToday(find.text('coordinator')).evaluate().length,
+          coordinator: inToday(find.text('Sync v2')).evaluate().length,
           wait: barOf('Batch uploads', TodayWork.wait).evaluate().length,
         ),
         (coordinator: 1, wait: 1),
@@ -2490,7 +2488,7 @@ void main() {
       final span = tester.widget<TodayBar>(review).span;
       expect(
         (
-          coordinator: onLane(tester, review, 'coordinator'),
+          coordinator: onLane(tester, review, 'Sync v2'),
           from: span.from,
           to: span.to,
         ),

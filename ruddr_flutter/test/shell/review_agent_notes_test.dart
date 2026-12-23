@@ -327,10 +327,10 @@ void main() {
         ),
       );
 
-      // One agent, one name, as everywhere (L454; L520).
+      // One agent, one name, its chat's, as everywhere (L454; L520; L539).
       testWidgets(
         'when it opens and its card is opened whole, '
-        'then its note and its reply are both headed coordinator, and the card is its note.',
+        'then its note and its reply are both headed Design pages, by its chat\'s name, and the card is its note (L539).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -341,14 +341,14 @@ void main() {
           expect(
             find.descendant(
               of: card,
-              matching: find.textContaining(RegExp('^coordinator · ')),
+              matching: find.textContaining(RegExp('^Design pages · ')),
             ),
             findsNWidgets(2),
           );
           expect(
             inReviewCode(
               find.bySemanticsLabel(
-                RegExp("^coordinator's note on picker.dart 42–43"),
+                RegExp("^Design pages's note on picker.dart 42–43"),
               ),
             ),
             findsOneWidget,

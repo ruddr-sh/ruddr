@@ -1043,14 +1043,10 @@ class Chat {
   /// Next, with no list of items to read.
   bool get inTeam => coordinator != null || members.isNotEmpty;
 
-  /// What its agent is named by, the same everywhere ([agentNameOf]; L454):
-  /// `coordinator` while it has members, a member by its name in its team,
-  /// and any other chat by its own name.
-  String get agentName => agentNameOf(
-    hasMembers: members.isNotEmpty,
-    memberName: memberName,
-    chatName: name,
-  );
+  /// What its agent is named by, the same everywhere ([agentNameOf]; L454,
+  /// L539): a member by its name in its team, and any other chat by its own
+  /// name, one with members too.
+  String get agentName => agentNameOf(memberName: memberName, chatName: name);
 
   /// Its agent's context (SPEC §22); null while the server doesn't know it,
   /// as before its first turn ends.
