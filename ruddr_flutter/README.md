@@ -168,19 +168,23 @@ and one in a git checkout that doesn't ignore the key and its properties.
 Keep a copy of both somewhere safe: Google Play takes only what that key
 signs, until Google resets it.
 
-Google Play takes the bundle, signed with the upload key, with a number above
-your last upload's for `BUILD_NUMBER`:
+What goes to Google Play comes from `android/release.sh` (S638), on Linux or
+a Mac, at the commit of a release:
 
 ```sh
-flutter build appbundle --build-number=BUILD_NUMBER
+android/release.sh <keys> <folder> --build-name=<version>
 ```
 
-It lands in `build/app/outputs/bundle/release/app-release.aab`, and it
-refuses to build without the upload key, saying where the key goes. It names no server: the
-phone goes to the PC it paired with. Play signs the copies it hands out
-with its own key (Play App Signing), so a copy from Play and a build of
-yours can't install over each other: a phone keeps the builds you install
-on it.
+It carries that release's What's new alone, takes the number of its commit,
+or a `--build-number` of yours, above your last upload's, and builds the
+bundle with the upload key and the `google-services.json` in `<keys>`, a
+folder only you can read. It checks the bundle's signature, version, number
+and push, and that it names no server: the phone goes to the PC it paired
+with. Then it leaves `Ruddr.aab` in `<folder>`, new, with its SHA-256 in
+`done`. It sends nothing. A bundle never builds without the upload key. Play
+signs the copies it hands out with its own key (Play App Signing), so a copy
+from Play and a build of yours can't install over each other: a phone keeps
+the builds you install on it.
 
 A release build's push comes from your Firebase project's
 `google-services.json`, `~/.config/ruddr/google-services.json` or the one
@@ -291,12 +295,13 @@ What goes to the App Store comes from `ios/release.sh` (S577), on a Mac,
 over SSH too:
 
 ```sh
-ios/release.sh <keys> <folder> --build-name=<version> --build-number=<n>
-ios/release.sh <keys> <folder> --build-name=<version> --build-number=<n> --upload
+ios/release.sh <keys> <folder> --build-name=<version>
+ios/release.sh <keys> <folder> --build-name=<version> --upload
 ```
 
-It builds the app for a real iPhone and signs it by hand, with the
-distribution certificate and the two App Store profiles in `<keys>`. The
+It carries the release's What's new alone and takes its commit's number, as
+Android's does, builds the app for a real iPhone and signs it by hand, with
+the distribution certificate and the two App Store profiles in `<keys>`. The
 build has a home folder and a keychain of its own, which go once it's
 signed, or as the run ends, however it does: your keychains and your
 profiles are never read or changed. It checks what it signed, then leaves
@@ -304,9 +309,9 @@ profiles are never read or changed. It checks what it signed, then leaves
 it first sends the app to App Store Connect and waits for Apple's answer. It
 never asks for a review, and adds no tester. Its header names each file
 `<keys>` holds, a folder only you can read. Each upload takes a build number
-above the last one's, as Google Play's do, and `--dart-define` goes on to
-Flutter. A build of any other kind names no profile, and Xcode signs it as
-it does by itself.
+above the last one's, as Google Play's do: `--build-number` gives one of
+yours. `--dart-define` goes on to Flutter. A build of any other kind names no
+profile, and Xcode signs it as it does by itself.
 
 A call's push comes as an alert whose text is the placeholder "Ruddr" and
 its note, sealed to the phone's note key. Ruddr's Notification Service

@@ -1,7 +1,9 @@
-# What a release script runs by, the Mac's (macos/release.sh, S413) and the
-# iPhone's (ios/release.sh, S577), each sourcing it: a new folder that says
-# how far the release got, and what's handed out there only once every step
-# ended well.
+# What a release script runs by, the Mac's (macos/release.sh, S413), the
+# iPhone's (ios/release.sh, S577) and Android's (android/release.sh, S638),
+# each sourcing it: a new folder that says how far the release got, and
+# what's handed out there only once every step ended well. A store's two, the
+# iPhone's and Android's, take their keys and their arguments, and carry
+# What's new, by the pieces after it.
 #
 # <folder> gets:
 #   step    the step running, then the last that ran;
@@ -53,4 +55,74 @@ hand_out() {
     failed "writing done failed"
   fi
   printf 'The app is %s/%s\n' "$out" "$2"
+}
+
+# A store's release: the iPhone's and Android's.
+
+# Says what's wrong with what was asked, before anything is made.
+refused() {
+  printf 'release.sh: %s; nothing changed.\n' "$1" >&2
+  exit 1
+}
+
+version='' number=''
+# Reads <argument>, one that every store's release takes. The version and
+# the build number go into version and number. A --dart-define is flutter's,
+# to keep, which returning 1 says; but none names a server: a phone from a
+# store goes to the PC it paired with. Any other ends the script, by its own
+# usage.
+store_argument() {
+  case $1 in
+    --build-name=?*) version=${1#*=} ;;
+    --build-number=?*) number=${1#*=} ;;
+    --dart-define=RUDDR_SERVER=*) refused "a store's build names no server" ;;
+    --dart-define=?*) return 1 ;;
+    *) usage ;;
+  esac
+}
+
+# Takes <folder> as the run's keys, by its whole path in keys: one only you
+# can read.
+take_keys() {
+  [ -d "$1" ] || refused "$1 is no folder"
+  keys=$(cd "$1" && pwd)
+  case $(ls -ld "$keys") in
+    d???------*) ;;
+    *) refused "others can read $keys: chmod 700 it" ;;
+  esac
+}
+
+missing=
+# Notes <file> as missing when keys hasn't it.
+needs() {
+  [ -f "$keys/$1" ] || missing="$missing, $1"
+}
+
+# Refuses the run when anything it needs was missing.
+nothing_missing() {
+  [ -z "$missing" ] || refused "$keys lacks ${missing#, }"
+}
+
+# The step that has the app carry What's new as people outside get it: the
+# releases alone, from this checkout's changelog, whose newest is the one
+# asked for (changelog.d/README.md, Baking a release). It names the checkout's
+# commit in commit, and gives number that commit's own where none was given.
+bake_release() {
+  step changes
+  checkout=$(dirname "$app_root")
+  commit=$(git -C "$checkout" rev-parse HEAD) ||
+    failed "this checkout has no commit"
+  (cd "$checkout" && dart run tool/changelog.dart bake --for app --release \
+    --out ruddr_flutter/assets/changes.json) || failed "baking What's new failed"
+  newest=$(sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' \
+    "$app_root/assets/changes.json" | head -n 1)
+  [ "$newest" = "$version" ] ||
+    failed "the changelog's newest release is ${newest:-none}, not $version"
+  # Its last line: dart's first run on a machine says more, before it.
+  [ -n "$number" ] ||
+    number=$(cd "$checkout" && dart run tool/changelog.dart number \
+      --at "$commit" | tail -n 1)
+  case $number in
+    '' | *[!0-9]*) failed "\"$number\" is no build number" ;;
+  esac
 }
