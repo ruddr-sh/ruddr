@@ -125,7 +125,9 @@ final class SdkRegistry {
 }
 
 /// A package's tarball as npm packs it: each of [files], by its path in the
-/// package, in the folder `package`, then [also], entries as they are.
+/// package, in the folder `package`, then [also], entries as they are but
+/// for their time. Every entry has one fixed time, as npm gives its own, so
+/// the same files pack to the same bytes whenever they're packed (S646).
 List<int> packed(
   Map<String, String> files, {
   List<ArchiveFile> also = const [],
@@ -135,6 +137,9 @@ List<int> packed(
     archive.addFile(ArchiveFile.string('package/$path', text));
   }
   also.forEach(archive.addFile);
+  for (final entry in archive) {
+    entry.lastModTime = 0;
+  }
   return gzip.encode(TarEncoder().encodeBytes(archive));
 }
 
