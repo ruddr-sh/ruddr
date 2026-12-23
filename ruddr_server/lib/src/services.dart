@@ -32,6 +32,7 @@ import 'pairing/pairing.dart';
 import 'pairing/wifi_listener.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
+import 'projects/rail_numbers.dart';
 import 'roles/roles.dart';
 import 'state/state_service.dart';
 import 'team/housekeeping.dart';
@@ -126,6 +127,15 @@ abstract final class RuddrServices {
       _terminals ?? (throw StateError('the chats\' terminals are not set up'));
 
   static set terminals(ChatTerminals? service) => _terminals = service;
+
+  static RailNumbers? _railNumbers;
+
+  /// Each project's numbers in the rail (S621). Throws [StateError] before
+  /// `run` set them up.
+  static RailNumbers get railNumbers =>
+      _railNumbers ?? (throw StateError('the rail\'s numbers are not set up'));
+
+  static set railNumbers(RailNumbers? service) => _railNumbers = service;
 
   static ChatList? _chatList;
 

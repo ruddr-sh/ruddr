@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:ruddr_client/standing.dart' show PageStanding;
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
@@ -18,6 +19,10 @@ import 'list_groups.dart';
 import 'page_web.dart';
 import 'review_state.dart' show reviewShownProvider;
 import 'review_threads.dart' show ThreadsPlaced, reviewThreadsProvider;
+
+// What of a page waits, which the server counts a project's pages by too
+// (S621).
+export 'package:ruddr_client/standing.dart' show PageStanding;
 
 // What the window keeps of the pages agents draw (decisions.md, *A page in
 // the app*): each one's row and view, its questions, what it read of each
@@ -414,114 +419,40 @@ int notesToSendOn(
 String notesToSendLabel(int count) =>
     '$count ${count == 1 ? 'note' : 'notes'} to send';
 
-/// What of a page waits, on you or on its agent, by kind, and so where it
-/// stands in its lists (navigation.md, *Every list in three groups*: a
-/// page stands for its questions, and its threads with them).
-@immutable
-class PageStanding {
-  const PageStanding({
-    this.questions = 0,
-    this.toSend = 0,
-    this.threads = 0,
-    this.questionsOnAgent = 0,
-    this.threadsOnAgent = 0,
-  });
-
-  /// What of a page waits, as [view], its latest version with its thread,
-  /// and [questions], those asked on it, have it, with [toSend] of your
-  /// notes waiting to be sent ([notesToSendOn]): its open questions by whom
-  /// each waits on, and its open threads where [noteStandingOf] stands
-  /// them, by their last word, as its list of threads does, words of yours
-  /// waiting to be sent counted in [toSend] alone (A205's ruling). A
-  /// review's, [review], its threads as its list's Threads holds them
-  /// ([ThreadsPlaced]), GitHub's by their last word of their comments
-  /// and your note together, so that its bar's Threads, the phone's and
-  /// its list's tab count alike. A page's list reads them from its chat's
-  /// model (A138), its open pane from what it reads.
-  factory PageStanding.of(
-    AgentPageView? view,
-    Iterable<Decision> questions, {
-    required int toSend,
-    ThreadsPlaced? review,
-  }) {
-    final notes = view?.notes ?? const <PageNote>[];
-    final Map<Standing, int> stands = switch (review) {
-      final review? => {
-        for (final MapEntry(:key, :value) in review.standing.entries)
-          key: value.length,
-      },
-      null => {
-        for (final group in Standing.values)
-          group: notes.where((note) => noteStandingOf(note) == group).length,
-      },
-    };
-    final threads = stands[Standing.waiting] ?? 0;
-    final threadsOnAgent = stands[Standing.answered] ?? 0;
-    return PageStanding(
-      questions: questions.where((question) => question.onYou).length,
-      toSend: toSend,
-      threads: threads,
-      questionsOnAgent: questions.where((question) => question.onAgent).length,
-      threadsOnAgent: threadsOnAgent,
-    );
-  }
-
-  /// How many of its questions wait on you.
-  final int questions;
-
-  /// How many of your notes on it and its questions wait to be sent (S81).
-  final int toSend;
-
-  /// How many of its threads wait on you: open, their last word their
-  /// agent's.
-  final int threads;
-
-  /// How many of its questions wait on its agent, with your answer or note.
-  final int questionsOnAgent;
-
-  /// How many of its threads wait on its agent: open, their last word
-  /// yours. One whose last words wait to be sent counts too, which shows
-  /// nowhere: [toSend] stands the page waiting on you meanwhile.
-  final int threadsOnAgent;
-
-  /// Waiting while one of its questions or threads waits on you, or a note
-  /// of yours waits to be sent; answered while none does and one waits on
-  /// its agent; settled once none is open.
-  Standing get standing => questions + toSend + threads > 0
-      ? Standing.waiting
-      : questionsOnAgent + threadsOnAgent > 0
-      ? Standing.answered
-      : Standing.settled;
-
-  @override
-  bool operator ==(Object other) =>
-      other is PageStanding &&
-      other.questions == questions &&
-      other.toSend == toSend &&
-      other.threads == threads &&
-      other.questionsOnAgent == questionsOnAgent &&
-      other.threadsOnAgent == threadsOnAgent;
-
-  @override
-  int get hashCode =>
-      Object.hash(questions, toSend, threads, questionsOnAgent, threadsOnAgent);
-}
+/// What of a page waits, as [view], its latest version with its thread,
+/// and [questions], those asked on it, have it, with [toSend] of your
+/// notes waiting to be sent ([notesToSendOn]): its open questions by whom
+/// each waits on, and its open threads where [noteStandingOf] stands
+/// them, by their last word, as its list of threads does. A
+/// review's, [review], its threads as its list's Threads holds them
+/// ([ThreadsPlaced]), GitHub's by their last word of their comments
+/// and your note together, so that its bar's Threads, the phone's and
+/// its list's tab count alike. A page's list reads them from its chat's
+/// model (A138), its open pane from what it reads.
+PageStanding pageStandingOf(
+  AgentPageView? view,
+  Iterable<Decision> questions, {
+  required int toSend,
+  ThreadsPlaced? review,
+}) => PageStanding.of(
+  threads: switch (review) {
+    final review? => [
+      for (final MapEntry(:key, :value) in review.standing.entries)
+        for (final _ in value) key,
+    ],
+    null => (view?.notes ?? const <PageNote>[]).map(noteStandingOf),
+  },
+  questions: questions.map((question) => question.turn),
+  toSend: toSend,
+);
 
 /// Where [note] stands in its list's three groups (navigation.md, *Every
-/// list in three groups*; A151's answer 7): waiting on you while open with
-/// its agent's word last, a reply you haven't answered; answered while
-/// open with yours last, waiting on its agent, even while those words wait
-/// for Send notes (S81): they wait on your Send, not on you, and Send notes
-/// counts them (small/p1 A; A205), as your answer that waits with them
-/// leaves its question answered (S136); settled once resolved.
-Standing noteStandingOf(PageNote note) => !note.open
-    ? Standing.settled
-    : note.repliedLast
-    ? Standing.waiting
-    : Standing.answered;
+/// list in three groups*; A151's answer 7), as its thread reads
+/// ([ThreadStanding]).
+Standing noteStandingOf(PageNote note) => note.standing;
 
 /// What of page [id] waits, by kind, and so where it stands
-/// ([PageStanding.of]), as its open pane reads it: its version and its
+/// ([pageStandingOf]), as its open pane reads it: its version and its
 /// thread as it read them, its questions as the decisions list them.
 final pageStandingProvider = Provider.autoDispose.family<PageStanding, PageId>((
   ref,
@@ -529,7 +460,7 @@ final pageStandingProvider = Provider.autoDispose.family<PageStanding, PageId>((
 ) {
   final page = ref.watch(agentPageProvider(id));
   if (page == null) return const PageStanding();
-  return PageStanding.of(
+  return pageStandingOf(
     ref.watch(pageViewProvider(id)).value,
     ref.watch(pageQuestionsProvider(id)),
     toSend: ref.watch(pageNotesToSendProvider(id)),

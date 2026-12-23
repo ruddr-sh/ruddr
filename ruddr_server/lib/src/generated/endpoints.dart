@@ -5481,6 +5481,28 @@ class Endpoints extends _is.EndpointDispatch {
                     cards: params['cards'],
                   ),
         ),
+        'watchNumbers': _is.MethodStreamConnector(
+          name: 'watchNumbers',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .watchNumbers(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {},

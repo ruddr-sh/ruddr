@@ -75,6 +75,7 @@ import 'src/grok/grok_sdk_here.dart';
 import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
+import 'src/projects/rail_numbers.dart';
 import 'src/projects/ruddr_folder.dart';
 import 'src/local_proxy.dart';
 import 'src/loopback.dart';
@@ -828,6 +829,13 @@ Future<Serverpod> run(
     log: (message) => stderr.writeln('terminals: $message'),
   )..start();
   pod.experimental.shutdownTasks.addTask('Terminals', terminals.close);
+  // Each project's numbers in the rail (S621), counted from what the
+  // decisions, the reviews and the terminals hold.
+  RuddrServices.railNumbers = RailNumbers(
+    decisions: decisions,
+    terminals: terminals,
+    log: (message) => stderr.writeln('numbers: $message'),
+  );
   // The server's shutdown ends the reads under way and removes their
   // folder, once it takes no more calls.
   pod.experimental.shutdownTasks.addTask(

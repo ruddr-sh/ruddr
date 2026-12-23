@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
+import 'package:ruddr_client/standing.dart';
 
 import 'chat.dart';
 import 'decision.dart' show topicLabelOf;
@@ -164,8 +165,12 @@ class AgentPage {
   /// Whether your note or write numbered [number] on it waits to be sent,
   /// as the server holds it (S81's `_waits`): its notes go together, it came
   /// after the last Send notes, and its agent wasn't given it.
-  bool waits(int number) =>
-      notes == PageNotes.together && number > sentUpTo && number > watchedUpTo;
+  bool waits(int number) => waitsToBeSent(
+    number,
+    together: notes == PageNotes.together,
+    sentUpTo: sentUpTo,
+    watchedUpTo: watchedUpTo,
+  );
 
   /// Whether your note or write numbered [number] on it went to its agent,
   /// which wasn't given it yet (L96): it doesn't [waits] to be sent, and
@@ -790,6 +795,7 @@ class PageNote {
     required this.id,
     required this.first,
     required this.thread,
+    required this.standing,
     this.resolvedIn,
     this.unread = false,
     this.readUpTo = 0,
@@ -804,6 +810,10 @@ class PageNote {
   /// Its thread: the note, then each write, reply, resolve and version
   /// that names it, and a PR's review's drafts for GitHub (S258), in order.
   final List<PageEntry> thread;
+
+  /// Where it stands in its list's three groups, as its thread reads
+  /// ([ThreadStanding]).
+  final Standing standing;
 
   /// What resolved it last, while it stays resolved: the version that
   /// answers it, or 0 for a resolve with no change. Null while it is open.
@@ -838,14 +848,6 @@ class PageNote {
             entry.kind == PageEntryKind.agentNote,
       )
       .lastOrNull;
-
-  /// Whether its last word is its agent's: a reply after all of yours, or
-  /// its own note with none of yours after it (S333), as a thread that
-  /// waits on you says it (navigation.md, *Every list in three groups*).
-  bool get repliedLast => switch (lastWord?.kind) {
-    PageEntryKind.reply || PageEntryKind.agentNote => true,
-    _ => false,
-  };
 
   /// The ids of the replies a mark for one you haven't read is on, while
   /// it is [unread]: those after the latest your reads reached, its
@@ -910,7 +912,7 @@ class PageNote {
 /// its note. Each closes its note up to its `upTo`, the latest of your
 /// notes and writes its agent had been given, so a note stays open while
 /// words of yours in it, its note or a write, came after the last it was
-/// closed up to (pages.md, *S52's rule* 3 and 4; S52's `_isOpen`). Your
+/// closed up to ([ThreadStanding]; pages.md, *S52's rule* 3 and 4). Your
 /// reads join no thread: each keeps how far its note's replies were read.
 /// Those [unread] names are marked as having a reply you haven't read, and
 /// those [opened] names stand open, your words on their way in them.
@@ -921,18 +923,15 @@ List<PageNote> pageNotesOf(
 }) {
   final firsts = <String, PageEntry>{};
   final threads = <String, List<PageEntry>>{};
-  // Per note: the number of your latest words in it, how far it was closed
-  // up to, what closed it last: a version, or 0 for a resolve; and how far
-  // your reads reached.
-  final yours = <String, int>{};
-  final closedUpTo = <String, int>{};
+  // Per note: where its thread stands, what closed it last: a version, or 0
+  // for a resolve; and how far your reads reached.
+  final stands = <String, ThreadStanding>{};
   final closedBy = <String, int>{};
   final readUpTo = <String, int>{};
   void close(String id, PageEntry entry, int by) {
     threads[id]!.add(entry);
     closedBy[id] = by;
-    final upTo = entry.upTo ?? 0;
-    if (upTo > closedUpTo[id]!) closedUpTo[id] = upTo;
+    stands[id]!.closed(entry.upTo ?? 0);
   }
 
   for (final entry in thread) {
@@ -947,8 +946,10 @@ List<PageNote> pageNotesOf(
         if (id == null || firsts.containsKey(id)) continue;
         firsts[id] = entry;
         threads[id] = [entry];
-        yours[id] = entryNumberOf(entry.id ?? id);
-        closedUpTo[id] = 0;
+        stands[id] = ThreadStanding(
+          entryNumberOf(entry.id ?? id),
+          agents: entry.kind == PageEntryKind.agentNote,
+        );
       case PageEntryKind.version:
         for (final id in entry.answers) {
           if (!firsts.containsKey(id)) continue;
@@ -980,8 +981,9 @@ List<PageNote> pageNotesOf(
         if (id == null || !firsts.containsKey(id)) continue;
         threads[id]!.add(entry);
         if (entry.kind == PageEntryKind.write) {
-          yours[id] = math.max(yours[id]!, entryNumberOf(entry.id));
+          stands[id]!.wrote(entryNumberOf(entry.id));
         }
+        if (entry.kind == PageEntryKind.reply) stands[id]!.replied();
       case PageEntryKind.read:
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
@@ -1000,15 +1002,17 @@ List<PageNote> pageNotesOf(
         continue;
     }
   }
+  for (final id in opened) {
+    stands[id]?.openedAgain();
+  }
   return [
     for (final MapEntry(key: id, value: first) in firsts.entries)
       PageNote(
         id: id,
         first: first,
         thread: List.unmodifiable(threads[id]!),
-        resolvedIn: yours[id]! > closedUpTo[id]! || opened.contains(id)
-            ? null
-            : closedBy[id],
+        standing: stands[id]!.standing,
+        resolvedIn: stands[id]!.open ? null : closedBy[id],
         unread: unread.contains(id),
         readUpTo: readUpTo[id] ?? 0,
       ),

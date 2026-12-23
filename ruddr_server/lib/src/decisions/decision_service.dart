@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart';
+import 'package:ruddr_client/standing.dart';
 import 'package:serverpod/serverpod.dart' show Column;
 
 import '../agents/agent_machine.dart' show ForYouKind;
@@ -2371,6 +2372,29 @@ final class DecisionService {
     return controller.stream;
   }
 
+  /// The decisions of project [projectId], as [watch] has them now, once the
+  /// rows kept were read, as [PageService.ofProject] has its pages.
+  Future<List<Decision>> ofProject(int projectId) async {
+    await _read.future;
+    return [
+      for (final row in _rows.values)
+        if (row.projectId == projectId) row,
+    ];
+  }
+
+  /// Whose turn [row] is (S621), as the app reads it ([decisionTurnOf]).
+  static DecisionTurn? turnOf(Decision row) => decisionTurnOf(
+    open:
+        row.state == DecisionState.waiting ||
+        row.state == DecisionState.notBlocking,
+    waitsOn: switch (row.waitsOn) {
+      DecisionWaitsOn.you => WaitsOn.you,
+      DecisionWaitsOn.agent => WaitsOn.agent,
+      DecisionWaitsOn.unknown || null => null,
+    },
+    answered: row.answered != null,
+  );
+
   /// Decision [decisionId]'s row as [watch] has it now; null for none
   /// (S154).
   Decision? rowOf(int decisionId) => _rows[decisionId];
@@ -2820,6 +2844,22 @@ final class DecisionService {
     await _addToThread(row, {'kind': 'delete', 'deletes': entry['id']});
     _dropImages(row.chatId, _imagesIn(entry));
     _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
+  }
+
+  /// How many of your notes and answers on [row], a page's question, wait
+  /// to be sent with its page's notes (S81, S136;
+  /// [PageService._questionWaits]), those you took back aside.
+  Future<int> _toSendOn(Decision row) async {
+    final thread = await _threadOf(row);
+    final gone = _deletedIn(thread);
+    return thread
+        .where(
+          (entry) =>
+              (entry['kind'] == 'note' || entry['kind'] == 'answer') &&
+              !gone.contains(entry['id']) &&
+              pages._questionWaits(row, _numberOf(entry['id'])),
+        )
+        .length;
   }
 
   /// Your answer in [thread] that waits with [row]'s page's notes (S136),

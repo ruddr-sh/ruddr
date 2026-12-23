@@ -139,14 +139,14 @@ ListedPage _listedOf(
 /// [held], a page as a chat's model or a project's kept list holds it, as
 /// a list shows it, with [asked], the questions asked on it as that holds
 /// them: its row, its version's time and what of it waits, counted as a
-/// chat's model's are ([PageStanding.of]), with no page's own view read.
+/// chat's model's are ([pageStandingOf]), with no page's own view read.
 ListedPage _listedFrom(Ref ref, ChatPageState held, List<ChatDecision> asked) {
   final ChatPageState(:page, :view) = held;
   return _listedOf(
     ref,
     page,
     view,
-    PageStanding.of(
+    pageStandingOf(
       view,
       [for (final ChatDecision(:decision) in asked) decision],
       toSend: notesToSendOn(page, view, [

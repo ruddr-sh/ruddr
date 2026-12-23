@@ -126,6 +126,8 @@ import 'package:ruddr_client/src/protocol/projects/project_event.dart'
     as _iwurw57w;
 import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
+import 'package:ruddr_client/src/protocol/projects/project_numbers_event.dart'
+    as _ikwsxkc8;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/reviews/review_blame.dart'
@@ -3619,6 +3621,21 @@ class EndpointProjects extends _isc.EndpointRef {
           'projectId': projectId,
           'cards': cards,
         },
+        {},
+      );
+
+  /// Project [projectId]'s numbers, as its views show them in the rail
+  /// (S621): how many of its pages, of its decisions and of its work's rows
+  /// wait on you, and whether one of its terminals printed, at once, then
+  /// again each time one changes, with none of the lists they count.
+  _ida.Stream<_ikwsxkc8.ProjectNumbersEvent> watchNumbers(int projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ikwsxkc8.ProjectNumbersEvent>,
+        _ikwsxkc8.ProjectNumbersEvent
+      >(
+        'projects',
+        'watchNumbers',
+        {'projectId': projectId},
         {},
       );
 

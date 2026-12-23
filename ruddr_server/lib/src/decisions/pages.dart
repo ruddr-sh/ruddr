@@ -1572,17 +1572,13 @@ final class PageService {
     if (starter == null) {
       throw DecisionService._notFound('${row.topic} has no note $note');
     }
-    if (!_isOpen(thread, starter)) {
+    final standing = _standsIn(thread)[starter];
+    if (standing == null || !standing.open) {
       throw DecisionService._invalid(
         '${row.topic}/$starter is resolved already',
       );
     }
-    return _resolveOf(
-      row,
-      starter,
-      upTo: _openedUpTo(thread, starter),
-      yours: true,
-    );
+    return _resolveOf(row, starter, upTo: standing.openedUpTo, yours: true);
   }
 
   /// Adds its agent's resolve of [note] to [row]'s thread, as [_resolveOf]
@@ -1794,6 +1790,44 @@ final class PageService {
       for (final row in _rows.values)
         if (row.projectId == projectId && row.droppedAt == null) row.id!,
     ]..sort();
+  }
+
+  /// What of page [pageId] waits, on you or on its agent (S621), counted
+  /// as the app's lists count it ([PageStanding]) from its row, its thread
+  /// and its questions' as the server holds them (S527), once the writes
+  /// given before it are done: nothing is read from a file for it. Null for
+  /// a page no list of its project's holds: none of that id, one its agent
+  /// dropped, or a review, which is never a page (A156).
+  Future<PageStanding?> standsOf(int pageId) async {
+    await _decisions._read.future;
+    await _decisions._writes.idle;
+    final row = _rows[pageId];
+    if (row == null || row.droppedAt != null || row.kind == PageKind.review) {
+      return null;
+    }
+    final questions = [
+      for (final question in _decisions._rows.values)
+        if (_isQuestionOf(question, row)) question,
+    ];
+    final thread = await _threadOf(row);
+    final gone = _deletedIn(thread);
+    var toSend = 0;
+    for (final entry in thread) {
+      if (entry case {
+        'kind': 'note' || 'write',
+        'id': final String id,
+      } when !gone.contains(id) && _waits(row, _numberOf(id))) {
+        toSend++;
+      }
+    }
+    for (final question in questions) {
+      toSend += await _decisions._toSendOn(question);
+    }
+    return PageStanding.of(
+      threads: _standsIn(thread).values.map((thread) => thread.standing),
+      questions: questions.map(DecisionService.turnOf),
+      toSend: toSend,
+    );
   }
 
   /// Page [pageId]'s row as the server holds it now (S166); null for none,
@@ -2512,18 +2546,22 @@ final class PageService {
   /// Whether your note or write numbered [number] on [row] waits to be
   /// sent: its notes go together, it came after the last Send notes, and
   /// its agent wasn't given it.
-  static bool _waits(Page row, int number) =>
-      row.notes == PageNotes.together &&
-      number > row.sentUpTo &&
-      number > row.watchedUpTo;
+  static bool _waits(Page row, int number) => waitsToBeSent(
+    number,
+    together: row.notes == PageNotes.together,
+    sentUpTo: row.sentUpTo,
+    watchedUpTo: row.watchedUpTo,
+  );
 
   /// Whether your note numbered [number] on decision [question] waits to
   /// be sent: it's a page's question whose notes go together, it came after
   /// the last Send notes or answer, and its agent wasn't given it.
-  bool _questionWaits(Decision question, int number) =>
-      _isQuestionWithNotesTogether(question) &&
-      number > question.sentUpTo &&
-      number > question.watchedUpTo;
+  bool _questionWaits(Decision question, int number) => waitsToBeSent(
+    number,
+    together: _isQuestionWithNotesTogether(question),
+    sentUpTo: question.sentUpTo,
+    watchedUpTo: question.watchedUpTo,
+  );
 
   /// Whether [question] is a page's question whose notes go together.
   bool _isQuestionWithNotesTogether(Decision question) =>
@@ -2652,26 +2690,45 @@ final class PageService {
     };
   }
 
+  /// Where each thread of [thread] stands, by the note that starts it,
+  /// yours or its agent's own (S333), as the app's lists read them
+  /// ([ThreadStanding]; S621). A note or a write you deleted counts for
+  /// nothing, and neither does a finding (S131), a team's review's.
+  static Map<String, ThreadStanding> _standsIn(
+    List<Map<String, Object?>> thread,
+  ) {
+    final gone = _deletedIn(thread);
+    final stands = <String, ThreadStanding>{};
+    for (final entry in thread) {
+      if (gone.contains(entry['id'])) continue;
+      final upTo = entry['upTo'] as int? ?? 0;
+      switch (entry) {
+        case {'kind': 'note' || 'agentNote', 'id': final String note}:
+          stands[note] ??= ThreadStanding(
+            _numberOf(note),
+            agents: entry['kind'] == 'agentNote',
+          );
+        case {'kind': 'write', 'note': final String note}:
+          stands[note]?.wrote(_numberOf(entry['id']));
+        case {'kind': 'reply', 'note': final String note}:
+          stands[note]?.replied();
+        case {'kind': 'resolve', 'note': final String note}:
+          stands[note]?.closed(upTo);
+        case {'kind': 'version', 'answers': final List<Object?> answers}:
+          for (final note in answers) {
+            stands[note]?.closed(upTo);
+          }
+      }
+    }
+    return stands;
+  }
+
   /// Whether [note]'s thread is open: words of yours in it, its note or a
   /// write, or its agent's own note that starts it (S333), came after the
-  /// last its resolves and the versions answering it closed it up to. A
-  /// write you deleted counts for nothing.
-  static bool _isOpen(List<Map<String, Object?>> thread, String note) {
-    final gone = _deletedIn(thread);
-    final yours = _openedUpTo(thread, note);
-    var closedUpTo = 0;
-    for (final entry in thread) {
-      final kind = entry['kind'];
-      if (gone.contains(entry['id'])) continue;
-      final closes =
-          (kind == 'resolve' && entry['note'] == note) ||
-          (kind == 'version' &&
-              ((entry['answers'] as List?) ?? const []).contains(note));
-      final upTo = entry['upTo'] as int? ?? 0;
-      if (closes && upTo > closedUpTo) closedUpTo = upTo;
-    }
-    return yours > closedUpTo;
-  }
+  /// last its resolves and the versions answering it closed it up to
+  /// ([_standsIn]).
+  static bool _isOpen(List<Map<String, Object?>> thread, String note) =>
+      _standsIn(thread)[note]?.open ?? false;
 
   /// The number of your latest words in [note]'s thread, its note or a
   /// write, as 5 for n5, those [counts] takes alone when given; 0 for none. A
@@ -2695,16 +2752,6 @@ final class PageService {
       }
     }
     return yours;
-  }
-
-  /// The number of the latest words that open [note]'s thread, as 5 for
-  /// n5 ([_isOpen]): yours ([_lastYoursOn]), or its agent's own note that
-  /// starts it (S333), which a resolve closes as it closes yours; 0 for
-  /// none.
-  static int _openedUpTo(List<Map<String, Object?>> thread, String note) {
-    final yours = _lastYoursOn(thread, note);
-    final own = _agentsOwnIn(thread, note);
-    return own > yours ? own : yours;
   }
 
   /// The number of its agent's own note that starts [note]'s thread in

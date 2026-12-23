@@ -152,9 +152,9 @@ void main() {
           expect(
             [
               for (final note in now.pages[const PageId(1)]!.view!.notes)
-                (note.id, note.repliedLast),
+                (note.id, note.lastWord?.kind),
             ],
-            [('n1', true)],
+            [('n1', PageEntryKind.reply)],
           );
         },
       );

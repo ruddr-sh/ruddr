@@ -277,6 +277,9 @@ import 'projects/project.dart' as _il77500d;
 import 'projects/project_event.dart' as _iei4gihb;
 import 'projects/project_event_kind.dart' as _isay0ulr;
 import 'projects/project_folder.dart' as _iv2p20wl;
+import 'projects/project_numbers.dart' as _ipfvovj2;
+import 'projects/project_numbers_event.dart' as _i2hgiy3s;
+import 'projects/project_numbers_event_kind.dart' as _iaf5tbg4;
 import 'projects/project_palette.dart' as _iwd98cku;
 import 'projects/project_renaming.dart' as _i4z6w5vh;
 import 'projects/project_view.dart' as _i9095ikn;
@@ -658,6 +661,9 @@ export 'projects/project.dart';
 export 'projects/project_event.dart';
 export 'projects/project_event_kind.dart';
 export 'projects/project_folder.dart';
+export 'projects/project_numbers.dart';
+export 'projects/project_numbers_event.dart';
+export 'projects/project_numbers_event_kind.dart';
 export 'projects/project_palette.dart';
 export 'projects/project_renaming.dart';
 export 'projects/project_view.dart';
@@ -1053,6 +1059,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iei4gihb.ProjectEvent>,
           _is.getType<_isay0ulr.ProjectEventKind>,
           _is.getType<_iv2p20wl.ProjectFolder>,
+          _is.getType<_ipfvovj2.ProjectNumbers>,
+          _is.getType<_i2hgiy3s.ProjectNumbersEvent>,
+          _is.getType<_iaf5tbg4.ProjectNumbersEventKind>,
           _is.getType<_iwd98cku.ProjectPalette>,
           _is.getType<_i4z6w5vh.ProjectRenaming>,
           _is.getType<_i9095ikn.ProjectView>,
@@ -1434,6 +1443,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iei4gihb.ProjectEvent?>,
           _is.getType<_isay0ulr.ProjectEventKind?>,
           _is.getType<_iv2p20wl.ProjectFolder?>,
+          _is.getType<_ipfvovj2.ProjectNumbers?>,
+          _is.getType<_i2hgiy3s.ProjectNumbersEvent?>,
+          _is.getType<_iaf5tbg4.ProjectNumbersEventKind?>,
           _is.getType<_iwd98cku.ProjectPalette?>,
           _is.getType<_i4z6w5vh.ProjectRenaming?>,
           _is.getType<_i9095ikn.ProjectView?>,
@@ -2028,6 +2040,9 @@ class Protocol extends _is.DatabaseSerializationManager
           'ProjectEvent',
           'ProjectEventKind',
           'ProjectFolder',
+          'ProjectNumbers',
+          'ProjectNumbersEvent',
+          'ProjectNumbersEventKind',
           'ProjectPalette',
           'ProjectRenaming',
           'ProjectView',
@@ -8628,6 +8643,15 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iv2p20wl.ProjectFolder) {
       return _iv2p20wl.ProjectFolder.fromJson(data) as T;
     }
+    if (t == _ipfvovj2.ProjectNumbers) {
+      return _ipfvovj2.ProjectNumbers.fromJson(data) as T;
+    }
+    if (t == _i2hgiy3s.ProjectNumbersEvent) {
+      return _i2hgiy3s.ProjectNumbersEvent.fromJson(data) as T;
+    }
+    if (t == _iaf5tbg4.ProjectNumbersEventKind) {
+      return _iaf5tbg4.ProjectNumbersEventKind.fromJson(data) as T;
+    }
     if (t == _iwd98cku.ProjectPalette) {
       return _iwd98cku.ProjectPalette.fromJson(data) as T;
     }
@@ -9889,6 +9913,22 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iv2p20wl.ProjectFolder?>()) {
       return (data != null ? _iv2p20wl.ProjectFolder.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ipfvovj2.ProjectNumbers?>()) {
+      return (data != null ? _ipfvovj2.ProjectNumbers.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i2hgiy3s.ProjectNumbersEvent?>()) {
+      return (data != null
+              ? _i2hgiy3s.ProjectNumbersEvent.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_iaf5tbg4.ProjectNumbersEventKind?>()) {
+      return (data != null
+              ? _iaf5tbg4.ProjectNumbersEventKind.fromJson(data)
+              : null)
           as T;
     }
     if (t == _is.getType<_iwd98cku.ProjectPalette?>()) {
@@ -12038,6 +12078,9 @@ class Protocol extends _is.DatabaseSerializationManager
       _iei4gihb.ProjectEvent => 'ProjectEvent',
       _isay0ulr.ProjectEventKind => 'ProjectEventKind',
       _iv2p20wl.ProjectFolder => 'ProjectFolder',
+      _ipfvovj2.ProjectNumbers => 'ProjectNumbers',
+      _i2hgiy3s.ProjectNumbersEvent => 'ProjectNumbersEvent',
+      _iaf5tbg4.ProjectNumbersEventKind => 'ProjectNumbersEventKind',
       _iwd98cku.ProjectPalette => 'ProjectPalette',
       _i4z6w5vh.ProjectRenaming => 'ProjectRenaming',
       _i9095ikn.ProjectView => 'ProjectView',
@@ -12663,6 +12706,12 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ProjectEventKind';
       case _iv2p20wl.ProjectFolder():
         return 'ProjectFolder';
+      case _ipfvovj2.ProjectNumbers():
+        return 'ProjectNumbers';
+      case _i2hgiy3s.ProjectNumbersEvent():
+        return 'ProjectNumbersEvent';
+      case _iaf5tbg4.ProjectNumbersEventKind():
+        return 'ProjectNumbersEventKind';
       case _iwd98cku.ProjectPalette():
         return 'ProjectPalette';
       case _i4z6w5vh.ProjectRenaming():
@@ -13672,6 +13721,15 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ProjectFolder') {
       return deserialize<_iv2p20wl.ProjectFolder>(data['data']);
+    }
+    if (dataClassName == 'ProjectNumbers') {
+      return deserialize<_ipfvovj2.ProjectNumbers>(data['data']);
+    }
+    if (dataClassName == 'ProjectNumbersEvent') {
+      return deserialize<_i2hgiy3s.ProjectNumbersEvent>(data['data']);
+    }
+    if (dataClassName == 'ProjectNumbersEventKind') {
+      return deserialize<_iaf5tbg4.ProjectNumbersEventKind>(data['data']);
     }
     if (dataClassName == 'ProjectPalette') {
       return deserialize<_iwd98cku.ProjectPalette>(data['data']);

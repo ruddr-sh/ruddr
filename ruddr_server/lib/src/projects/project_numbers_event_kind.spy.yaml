@@ -1,0 +1,8 @@
+### What an event of a project's numbers tells (S621).
+enum: ProjectNumbersEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - unknown
