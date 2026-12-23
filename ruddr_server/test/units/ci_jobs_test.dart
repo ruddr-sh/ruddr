@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/units/job_flakes.dart' show jobFlakesPrefix;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -192,6 +193,94 @@ esac
       expect((ran.exitCode != 0, File(output).existsSync()), (true, false));
     },
   );
+
+  group('Given the workflow of the checks,', () {
+    late Map<String, List<YamlMap>> steps;
+
+    setUpAll(() {
+      final workflow =
+          loadYaml(
+                File(
+                  inRepository('.github/workflows/ci.yml'),
+                ).readAsStringSync(),
+              )
+              as YamlMap;
+      steps = {
+        for (final MapEntry(key: job, value: each)
+            in (workflow['jobs'] as YamlMap).entries)
+          job as String: [
+            for (final step in each['steps'] as YamlList) step as YamlMap,
+          ],
+      };
+    });
+
+    group('when GitHub reads its jobs,', () {
+      late Map<String, YamlMap> tests;
+
+      setUpAll(() {
+        tests = {
+          for (final MapEntry(key: job, value: each) in steps.entries)
+            for (final step in each)
+              if ('${step['run']}'.startsWith('tool/ci/tests.sh ')) job: step,
+        };
+      });
+
+      test(
+        'then the jobs app, server, client and units each run their part\'s tests through tests.sh, so those that fail run once more (S619).',
+        () {
+          expect(
+            {
+              for (final MapEntry(key: job, value: step) in tests.entries)
+                job: '${step['run']}'.split(' ')[1],
+            },
+            {
+              'app': 'app',
+              'server': 'server',
+              'client': 'client',
+              'units': 'units',
+            },
+          );
+        },
+      );
+
+      test(
+        'then each keeps the folder its flakes go in as an artifact the land reads by its name (S619).',
+        () {
+          expect(
+            {
+              for (final MapEntry(key: job, value: step) in tests.entries)
+                job: [
+                  for (final kept in steps[job]!)
+                    if (kept['with'] case {
+                      'path': final path,
+                      'name': final String name,
+                    } when path == step['env']['FLAKES_DIR'])
+                      name.startsWith('$jobFlakesPrefix$job-'),
+                ],
+            },
+            {
+              'app': [true],
+              'server': [true],
+              'client': [true],
+              'units': [true],
+            },
+          );
+        },
+      );
+
+      test(
+        'then no step that uses an action has a name of its own, as a land tells one that only set its job up by the name GitHub gives it (S619).',
+        () {
+          expect([
+            for (final each in steps.values)
+              for (final step in each)
+                if (step.containsKey('uses') && step.containsKey('name'))
+                  step['name'],
+          ], isEmpty);
+        },
+      );
+    });
+  });
 
   test(
     'Given the app\'s test files test/shell/a_test.dart, which runs till it\'s ended its first run, noting the INT it takes, and test/app_test.dart, test/licences_test.dart and eight of test/model\'s, which pass, and a Flutter that runs each as it says, '
