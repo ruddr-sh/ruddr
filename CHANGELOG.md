@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-9
+<!-- at 65b27e58 -->
+
+- feat: Installs Ruddr on Linux with one command, `curl -fsSL https://ruddr.sh/install.sh | sh`, and downloads its next versions by itself, for Reopen to open. <!-- 20261222074308-S585.md -->
+- feat: Opening Providers looks again at a subscription that ran out, so one you reset yourself shows at once <!-- 20261223205615-S663.md -->
+
 ## 1.1.0-8
 <!-- at 2c705dda -->
 
