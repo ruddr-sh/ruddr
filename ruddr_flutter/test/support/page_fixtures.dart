@@ -805,14 +805,32 @@ Uint8List _paintPageStill(
 /// list, code and bold among them. The page itself is long, a box first
 /// on it, and a site's long page goes with it, as A184 measures their own
 /// scrolls, each telling the run that measures it that it loaded and how
-/// far its content moved ([tells]). Every word is made up.
+/// far its content moved ([tells]). With its pictures, as A420 measures
+/// it, a paragraph to note follows the box, and each block holds a
+/// picture, as a design page holds its captures. Every word is made up.
 abstract final class LongSheets {
   /// Where a tap lands in the page's box, from the page's top left at its
   /// top: the box is the page's first thing, 12 px in, 48 px tall.
   static const boxTap = (x: 60.0, y: 36.0);
 
-  /// Long words for a page, [count] blocks of them, numbered by [seed].
-  static String blocks(String seed, int count) => [
+  /// Where a press lands on the paragraph to note on the page with its
+  /// pictures, from the page's top left at its top: the paragraph follows
+  /// the box, 12 px under it, 40 px tall.
+  static const pressTap = (x: 60.0, y: 92.0);
+
+  /// The pictures of the page with its pictures, as a design page shows
+  /// its captures: six stills of a page ([pageStill]), each as wide as a
+  /// phone's capture or a little narrower.
+  static final _pictures = [
+    for (final width in [1080, 960, 840])
+      for (final version in [1, 2])
+        'data:image/png;base64,'
+            '${base64Encode(pageStill(version, width: width, height: 720))}',
+  ];
+
+  /// Long words for a page, [count] blocks of them, numbered by [seed],
+  /// each with a picture after its words, given [pictures].
+  static String blocks(String seed, int count, {bool pictures = false}) => [
     for (var n = 1; n <= count; n++)
       '<div><h3>$seed, part $n</h3>'
           '<p>The rail and the review move together while the list keeps '
@@ -824,6 +842,10 @@ abstract final class LongSheets {
           'sheet.follow(delta);</pre>'
           '<div style="height:48px;border-radius:8px;'
           'background:linear-gradient(90deg,#d8e3f0,#f0e0d8)"></div>'
+          '${pictures ? '<img alt="$seed, part $n" '
+                    'src="${_pictures[n % _pictures.length]}" '
+                    'style="display:block;width:100%;height:auto;'
+                    'margin-top:12px">' : ''}'
           '</div>',
   ].join('\n');
 
@@ -860,16 +882,25 @@ abstract final class LongSheets {
 
   /// The decisions page's v1, at the view's width, with its box first and
   /// forty blocks after its own words, telling the run's server at
-  /// 127.0.0.1:[port] what it does ([tells]).
-  static String page({required int port}) => PagesPage.v1Html
+  /// 127.0.0.1:[port] what it does ([tells]); given [pictures], the
+  /// paragraph to note after its box, and a picture in each block.
+  static String page({required int port, bool pictures = false}) => PagesPage
+      .v1Html
       .replaceFirst(
         '<body><main>',
         '<body>${tells('page', to: 'http://127.0.0.1:$port')}'
-            '<textarea id="box" style="display:block;box-sizing:border-box;'
-            'margin:12px;width:80%;height:48px;font-size:16px"></textarea>'
+            '<textarea id="box" style="display:block;'
+            'box-sizing:border-box;margin:12px;width:80%;height:48px;'
+            'font-size:16px"></textarea>'
+            '${pictures ? '<p id="press" style="box-sizing:border-box;'
+                      'margin:12px;height:40px">A paragraph to note, '
+                      'before the pictures.</p>' : ''}'
             '<main>',
       )
-      .replaceFirst('</main>', '</main>${blocks('Page', 40)}')
+      .replaceFirst(
+        '</main>',
+        '</main>${blocks('Page', 40, pictures: pictures)}',
+      )
       .replaceFirst('</style>', 'main { width: auto; }\n</style>');
 
   /// A site's long page, sixty blocks of words, telling the server it came
@@ -959,29 +990,31 @@ abstract final class LongSheets {
   );
 
   /// The fake server with all of it; the page's v1 long ([page]), telling
-  /// the run's server at 127.0.0.1:[tellsTo] what it does, given one.
-  static FakeBackend backend({int? tellsTo}) => FakeBackend(
-    chats: DecisionsPage.chats,
-    projects: Projects.all,
-    threads: {
-      PagesPage.chat.id: [...chatTurns(30), PagesPage.card],
-    },
-    decisions: [...DecisionsPage.decisions, PagesPage.p9],
-    decisionViews: {
-      ...DecisionsPage.views,
-      PagesPage.p9.id: p9View(30),
-      PagesPage.p10.id: PagesPage.p10View,
-    },
-    pages: [PagesPage.page.copyWith(seenVersion: 1)],
-    pageViews: {PagesPage.id: view(20)},
-    pageFiles: {
-      ...PagesPage.files,
-      if (tellsTo != null)
-        (PagesPage.id, 1, PagesPage.file): Uint8List.fromList(
-          utf8.encode(page(port: tellsTo)),
-        ),
-    },
-  );
+  /// the run's server at 127.0.0.1:[tellsTo] what it does, given one, with
+  /// its [pictures] given those.
+  static FakeBackend backend({int? tellsTo, bool pictures = false}) =>
+      FakeBackend(
+        chats: DecisionsPage.chats,
+        projects: Projects.all,
+        threads: {
+          PagesPage.chat.id: [...chatTurns(30), PagesPage.card],
+        },
+        decisions: [...DecisionsPage.decisions, PagesPage.p9],
+        decisionViews: {
+          ...DecisionsPage.views,
+          PagesPage.p9.id: p9View(30),
+          PagesPage.p10.id: PagesPage.p10View,
+        },
+        pages: [PagesPage.page.copyWith(seenVersion: 1)],
+        pageViews: {PagesPage.id: view(20)},
+        pageFiles: {
+          ...PagesPage.files,
+          if (tellsTo != null)
+            (PagesPage.id, 1, PagesPage.file): Uint8List.fromList(
+              utf8.encode(page(port: tellsTo, pictures: pictures)),
+            ),
+        },
+      );
 }
 
 /// A Claude artifact Design pages' agent published, as its line in the

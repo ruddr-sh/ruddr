@@ -1,7 +1,8 @@
 // A178's measure's flow: what it does on the phone, on the fake backend's
-// [LongSheets], for its run on a device ([measure_sheets.dart]); and
-// A184's, the page's own scroll and a site's, and the keyboard over the
-// page, through the web view as the phone draws it.
+// [LongSheets], for its run on a device ([measure_sheets.dart]); A184's,
+// the page's own scroll and a site's, and the keyboard over the page,
+// through the web view as the phone draws it; and A420's, the page's own
+// scroll behind each sheet at rest.
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -13,7 +14,8 @@ import 'package:ruddr_flutter/src/shell/composer.dart' show Composer;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart' show openLivePage;
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageSheet;
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show NewNoteCard, PageSheet, PageThreadList, SheetThread;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
 
 import '../test/support/page_fixtures.dart';
@@ -29,6 +31,29 @@ abstract class Steps {
     Future<void> Function() action, {
     Future<void> Function()? reset,
   });
+}
+
+/// How a pass's action failed, if it did, kept apart from how the pass
+/// itself did: a pass that fails says so in its place, and the run goes
+/// on, but an action that fails fails the run, as its timed pass does.
+class ActionFailure {
+  ({Object error, StackTrace stack})? it;
+
+  /// [action], keeping how it failed instead of failing the pass.
+  Future<void> Function() keeping(Future<void> Function() action) => () async {
+    try {
+      await action();
+    } on Object catch (error, stack) {
+      it = (error: error, stack: stack);
+    }
+  };
+
+  /// Throws how the action failed, if it did.
+  void rethrowIt() {
+    if (it case (:final error, :final stack)) {
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
 }
 
 ProviderContainer _container(WidgetTester tester) =>
@@ -291,16 +316,20 @@ String compositionOf(WidgetTester tester) {
 Finder get _webView => find.byType(PlatformViewLink).last;
 
 /// Drags what [at] stands on a frame at a time: up 400 px and back down,
-/// then lets go.
+/// then lets go. Each of its events carries when it went, as a finger's
+/// do: with none, it lifts where it went down the instant it went, and
+/// reads as a tap, which on the page above a sheet closes it.
 Future<void> _dragAt(WidgetTester tester, Steps steps, Offset at) async {
-  final gesture = await tester.startGesture(at);
+  final clock = Stopwatch()..start();
+  final gesture = await tester.createGesture();
+  await gesture.down(at, timeStamp: clock.elapsed);
   for (final (by, times) in [(-8.0, 50), (8.0, 50)]) {
     for (var n = 0; n < times; n++) {
-      await gesture.moveBy(Offset(0, by));
+      await gesture.moveBy(Offset(0, by), timeStamp: clock.elapsed);
       await steps.frame();
     }
   }
-  await gesture.up();
+  await gesture.up(timeStamp: clock.elapsed);
   await steps.wait(const Duration(milliseconds: 900));
 }
 
@@ -337,6 +366,36 @@ Future<void> _toTop(
   told.atTop(from);
 }
 
+/// Swipes the page's sheet away by its grab, three times at most, and
+/// waits out each swipe.
+Future<void> _sheetAway(WidgetTester tester, Steps steps) async {
+  for (var n = 0; n < 3 && find.byType(SheetGrab).evaluate().isNotEmpty; n++) {
+    await tester.flingFrom(tester.getCenter(_grab), const Offset(0, 600), 2400);
+    await steps.wait(const Duration(milliseconds: 1500));
+  }
+}
+
+/// Fails unless the page's sheet holds a widget of type [holds], or, for
+/// none, stands nowhere: a step that meant to scroll the page behind a
+/// sheet measured nothing if it wasn't.
+void _sheetHolds(WidgetTester tester, Type? holds) {
+  final sheets = find.byType(SheetGrab).evaluate().length;
+  final held = holds == null
+      ? sheets == 0
+      : find
+            .descendant(
+              of: find.byType(PageSheet),
+              matching: find.byType(holds),
+            )
+            .evaluate()
+            .isNotEmpty;
+  if (!held) {
+    throw StateError(
+      'the sheet holds no ${holds ?? 'nothing'}, $sheets grab(s) standing',
+    );
+  }
+}
+
 /// A184's flow, from the chat A178's flow ends in: its page's card's Open
 /// page, the sheet swiped away, and the page's own content dragged and
 /// flung; the keyboard on the page's box, up and down; then [site], a long
@@ -354,10 +413,7 @@ Future<void> webFlow(
   await told.loaded('page', steps);
   // The page's web view lays out.
   await steps.wait(const Duration(seconds: 2));
-  for (var n = 0; n < 3 && find.byType(SheetGrab).evaluate().isNotEmpty; n++) {
-    await tester.flingFrom(tester.getCenter(_grab), const Offset(0, 600), 2400);
-    await steps.wait(const Duration(milliseconds: 1500));
-  }
+  await _sheetAway(tester, steps);
   told.drawn['page'] = compositionOf(tester);
   final page = tester.getRect(_webView);
   final at = page.center + Offset(0, page.height / 4);
@@ -410,4 +466,86 @@ Future<void> webFlow(
     () => told.moves('site', () => _flingAt(tester, steps, siteAt)),
     reset: siteTop,
   );
+}
+
+/// A420's flow, from the chat: its page's card's Open page, with its
+/// pictures ([LongSheets.page]), and the page's own content dragged and
+/// flung by the same script four times, at a point above every sheet at
+/// rest: with no sheet; with the new note's sheet, which a long press on
+/// the page's paragraph brings, its keyboard put away as Back puts it
+/// where it came, its box keeping the cursor, as the owner had it; with n4's thread in the
+/// sheet at rest; and with the page's threads, its list, at rest. The page
+/// must tell [told] it loaded, each drag and fling that its content moved,
+/// and each sheet must hold what its step says, or the flow fails.
+Future<void> pageBehindSheetsFlow(
+  WidgetTester tester,
+  Steps steps,
+  WebTold told,
+) async {
+  final container = _container(tester);
+  container.read(openChatIdProvider.notifier).open(PagesPage.chat.id);
+  await steps.wait(const Duration(seconds: 2));
+  await tester.tap(find.text('Open page').last);
+  await told.loaded('page', steps);
+  // The page's web view lays out.
+  await steps.wait(const Duration(seconds: 2));
+  await _sheetAway(tester, steps);
+  told.drawn['page'] = compositionOf(tester);
+  final page = tester.getRect(_webView);
+  // In the page's upper third, above each sheet at rest.
+  final at = Offset(page.center.dx, page.top + page.height * .3);
+  Future<void> pageTop() => _toTop(tester, steps, told, 'page', at);
+
+  // Each pass of each measure, as the sheet still holds what [holds] says
+  // once it's done: one that closed it measured the page with none after.
+  Future<void> scroll(String sheet, Type? holds) async {
+    Future<void> held(Future<void> Function() action) async {
+      await told.moves('page', action);
+      _sheetHolds(tester, holds);
+    }
+
+    await pageTop();
+    await steps.measure(
+      '$sheet: page drag',
+      () => held(() => _dragAt(tester, steps, at)),
+      reset: pageTop,
+    );
+    await pageTop();
+    await steps.measure(
+      '$sheet: page fling',
+      () => held(() => _flingAt(tester, steps, at)),
+      reset: pageTop,
+    );
+  }
+
+  _sheetHolds(tester, null);
+  await scroll('no sheet', null);
+
+  await pageTop();
+  final press = await tester.startGesture(
+    page.topLeft + Offset(LongSheets.pressTap.x, LongSheets.pressTap.y),
+  );
+  await steps.wait(const Duration(milliseconds: 900));
+  await press.up();
+  await steps.wait(const Duration(milliseconds: 1800));
+  _sheetHolds(tester, NewNoteCard);
+  // A phone's keyboard comes up with it; the emulator's, with its own
+  // keyboard, may not.
+  await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  await steps.wait(const Duration(milliseconds: 1800));
+  _keyboardStands(tester, up: false);
+  await scroll('new note', NewNoteCard);
+  await _sheetAway(tester, steps);
+
+  final panel = container.read(sidePanelProvider.notifier);
+  panel.showOnPage(const PageNoteShows('n4'));
+  await steps.wait(const Duration(seconds: 2));
+  _sheetHolds(tester, SheetThread);
+  await scroll('thread', SheetThread);
+
+  // Back to the threads, as the thread's ‹ Threads takes it.
+  panel.focusOnPage(const PageList());
+  await steps.wait(const Duration(seconds: 2));
+  _sheetHolds(tester, PageThreadList);
+  await scroll('list', PageThreadList);
 }

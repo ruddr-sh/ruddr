@@ -347,10 +347,15 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// ([_orderEscape]); null while it isn't in it.
   VoidCallback? _leaveEscapes;
 
-  /// Where the clicked element is now, in the page's window, which is
-  /// [_viewport] big.
-  Rect? _at;
-  Size _viewport = Size.zero;
+  /// Where the clicked element is now, in the page's window, and how big
+  /// that window is, as the page tells as it scrolls. Only what stands by
+  /// the element beside the page reads it, the margin's new note and its
+  /// line, so that a scroll moves those and builds nothing else: on the
+  /// phone, nothing, behind the new note's sheet (A420).
+  final _element = ValueNotifier<({Rect? at, Size viewport})>((
+    at: null,
+    viewport: Size.zero,
+  ));
   String? _refusal;
   final _focus = FocusNode();
 
@@ -595,11 +600,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   void _catchUp(_Left left) {
     _places.value = left.places;
     _scroll.value = left.scroll;
-    if (left.viewport != _viewport ||
-        !identical(left.showingNotes, _showingNotes) ||
+    _element.value = (at: _element.value.at, viewport: left.viewport);
+    if (!identical(left.showingNotes, _showingNotes) ||
         !identical(left.showingQuestions, _showingQuestions)) {
       setState(() {
-        _viewport = left.viewport;
         _showingNotes = left.showingNotes;
         _showingQuestions = left.showingQuestions;
       });
@@ -629,7 +633,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// (L195).
   void _takeUp(_Left left) {
     _wentFor = widget.goes;
-    _viewport = left.viewport;
+    _element.value = (at: _element.value.at, viewport: left.viewport);
     _places.value = left.places;
     _showingNotes = left.showingNotes;
     _showingQuestions = left.showingQuestions;
@@ -648,7 +652,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// next pane of it to take up with its view, once it shows a version.
   _Left? _left() => switch (_life.shown) {
     _? => _Left(
-      viewport: _viewport,
+      viewport: _element.value.viewport,
       places: _places.value,
       showingNotes: _showingNotes,
       showingQuestions: _showingQuestions,
@@ -704,6 +708,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _optionRings?.cancel();
     _focus.dispose();
     _places.dispose();
+    _element.dispose();
     _cards.dispose();
     _rested.dispose();
     _scroll.dispose();
@@ -809,11 +814,10 @@ class _PagePaneState extends ConsumerState<PagePane>
       // notes as its Send notes does (L355).
       case PageSendKey():
         sendNotesOf(ref, widget.page);
+      // Where the element a new note is on stands now, as the page
+      // scrolls: what stands by it follows it, and nothing else builds.
       case PageRect(:final rect, :final viewport):
-        setState(() {
-          if (rect != null) _at = rect;
-          _viewport = viewport;
-        });
+        _element.value = (at: rect ?? _element.value.at, viewport: viewport);
       case PageFound(:final found):
         _placed(found);
       // Your edit of a Markdown page (A268).
@@ -1189,8 +1193,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     setState(() {
       _note = click;
       _composing = true;
-      _at = click.rect;
-      _viewport = click.viewport;
+      _element.value = (at: click.rect, viewport: click.viewport);
       _refusal = null;
     });
     // The note is on the version you clicked in: a newer one waits beside
@@ -1631,19 +1634,23 @@ class _PagePaneState extends ConsumerState<PagePane>
                       grown == 1 &&
                       (width - held).abs() < .5 &&
                       ref.watch(windowFrameProvider) != null;
-                  // The page's own pixels to the window's.
-                  final scale = _viewport.width > 0
-                      ? pageWidth / _viewport.width
-                      : 1.0;
-                  final at = _at;
-                  final element = click == null || at == null
-                      ? null
-                      : Rect.fromLTWH(
-                          at.left * scale,
-                          at.top * scale,
-                          at.width * scale,
-                          at.height * scale,
-                        );
+                  // Where the element a new note is on stands in the
+                  // page's room, the page's own pixels to the window's, as
+                  // [_element] has it now.
+                  Rect? elementNow() {
+                    final (:at, :viewport) = _element.value;
+                    if (click == null || at == null) return null;
+                    final scale = viewport.width > 0
+                        ? pageWidth / viewport.width
+                        : 1.0;
+                    return Rect.fromLTWH(
+                      at.left * scale,
+                      at.top * scale,
+                      at.width * scale,
+                      at.height * scale,
+                    );
+                  }
+
                   // The page's view as its life has it (patches/c1): laid out
                   // at the screen's own width and drawn at its own pixels,
                   // as a browser shows it at 100%, under none of the app's
@@ -1891,63 +1898,73 @@ class _PagePaneState extends ConsumerState<PagePane>
                               ),
                             ),
                             child: ReadSelection(
-                              child: PageMargin(
-                                page: widget.page,
-                                shows: widget.shows,
-                                places: _places,
-                                showingNotes: _showingNotes,
-                                showingQuestions: _showingQuestions,
-                                pageWidth: pageWidth,
-                                laidWidth: marginAtRest,
-                                cards: _cards,
-                                rested: _rested,
-                                onShowVersion: showVersion,
-                                onClose: _putThreadsAway,
-                                // Gliding as the card does, at once under
-                                // reduced motion (motion.md).
-                                onLevel: (by) => unawaited(
-                                  _quietly(
-                                    _life.surface.scrollDown(
-                                      by,
-                                      glides:
-                                          Motion.of(context).medium !=
-                                          Duration.zero,
-                                    ),
-                                    'while levelling a page with its thread',
-                                  ),
-                                ),
-                                composer: click == null || element == null
-                                    ? null
-                                    : (
-                                        top: element.top,
-                                        child: Grow(
-                                          open: _composing,
-                                          onGone: _composerGone,
-                                          child: NewNoteCard(
-                                            element: noteTitleOf(
-                                              click.text,
-                                              click.path,
-                                              click.words,
-                                            ),
-                                            onWords: click.words != null,
-                                            name:
-                                                click.name ??
-                                                reading.nameOf(click.address),
-                                            page: widget.page,
-                                            going: newNoteGoing(
-                                              widget.page,
-                                              click,
-                                            ),
-                                            agent: agent,
-                                            focus: _focus,
-                                            refusal: _refusal,
-                                            ready: _canSend,
-                                            onSend: _send,
-                                            onNotSent: _notSent,
-                                            onClose: _closeComposer,
-                                          ),
+                              // As the element a new note is on moves, its
+                              // card follows it.
+                              child: ValueListenableBuilder(
+                                valueListenable: _element,
+                                builder: (context, _, _) {
+                                  final element = elementNow();
+                                  return PageMargin(
+                                    page: widget.page,
+                                    shows: widget.shows,
+                                    places: _places,
+                                    showingNotes: _showingNotes,
+                                    showingQuestions: _showingQuestions,
+                                    pageWidth: pageWidth,
+                                    laidWidth: marginAtRest,
+                                    cards: _cards,
+                                    rested: _rested,
+                                    onShowVersion: showVersion,
+                                    onClose: _putThreadsAway,
+                                    // Gliding as the card does, at once under
+                                    // reduced motion (motion.md).
+                                    onLevel: (by) => unawaited(
+                                      _quietly(
+                                        _life.surface.scrollDown(
+                                          by,
+                                          glides:
+                                              Motion.of(context).medium !=
+                                              Duration.zero,
                                         ),
+                                        'while levelling a page with its thread',
                                       ),
+                                    ),
+                                    composer: click == null || element == null
+                                        ? null
+                                        : (
+                                            top: element.top,
+                                            child: Grow(
+                                              open: _composing,
+                                              onGone: _composerGone,
+                                              child: NewNoteCard(
+                                                element: noteTitleOf(
+                                                  click.text,
+                                                  click.path,
+                                                  click.words,
+                                                ),
+                                                onWords: click.words != null,
+                                                name:
+                                                    click.name ??
+                                                    reading.nameOf(
+                                                      click.address,
+                                                    ),
+                                                page: widget.page,
+                                                going: newNoteGoing(
+                                                  widget.page,
+                                                  click,
+                                                ),
+                                                agent: agent,
+                                                focus: _focus,
+                                                refusal: _refusal,
+                                                ready: _canSend,
+                                                onSend: _send,
+                                                onNotSent: _notSent,
+                                                onClose: _closeComposer,
+                                              ),
+                                            ),
+                                          ),
+                                  );
+                                },
                               ),
                             ),
                           ),
@@ -1955,19 +1972,24 @@ class _PagePaneState extends ConsumerState<PagePane>
                       if (besideMargin)
                         Positioned.fill(
                           child: IgnorePointer(
-                            child: ValueListenableBuilder(
-                              valueListenable: _rested,
-                              builder: (context, rested, _) => PageThreadLine(
-                                card: margin
-                                    ? _lineCard(element, rested)
-                                    : null,
-                                cards: _cards,
-                                places: _places,
-                                element: element,
-                                pageWidth: pageWidth,
-                                marginLeft: marginLeft,
-                                moment: _moments,
-                              ),
+                            // As the pointer rests on a card, and as the
+                            // element a new note is on moves.
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([_rested, _element]),
+                              builder: (context, _) {
+                                final element = elementNow();
+                                return PageThreadLine(
+                                  card: margin
+                                      ? _lineCard(element, _rested.value)
+                                      : null,
+                                  cards: _cards,
+                                  places: _places,
+                                  element: element,
+                                  pageWidth: pageWidth,
+                                  marginLeft: marginLeft,
+                                  moment: _moments,
+                                );
+                              },
                             ),
                           ),
                         ),

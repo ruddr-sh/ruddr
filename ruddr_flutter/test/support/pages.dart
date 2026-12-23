@@ -314,8 +314,14 @@ class FakePageSurface implements PageSurface {
     );
   }
 
+  /// Where the element the window follows stands in the page's window, as
+  /// a new note is written on it ([anchor]), which the page tells as it
+  /// scrolls, as its script does; none tells nothing.
+  Rect? anchoredAt;
+
   /// Scrolls the page [dy] down: each element moves up as far, and the
-  /// page tells where each is now.
+  /// page tells where each is now, and where the element the window follows
+  /// is ([anchoredAt]) while it follows one.
   void scrollBy(double dy) {
     y += dy;
     drawnAt += dy;
@@ -324,6 +330,12 @@ class FakePageSurface implements PageSurface {
     }
     linePlaces.updateAll((_, rect) => rect.translate(0, -dy));
     tellPlaces();
+    if ((anchors.lastOrNull, anchoredAt) case (_?, final at?)) {
+      final now = anchoredAt = at.translate(0, -dy);
+      tell(
+        PageRect(rect: now, viewport: sizes.isEmpty ? Size.zero : sizes.last),
+      );
+    }
   }
 
   @override

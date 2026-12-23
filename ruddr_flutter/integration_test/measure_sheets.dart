@@ -28,9 +28,17 @@
 // <step>`, each waiting for the host's word that it read Android's frame
 // stats there, so they cover the same stretch (`measure_android.sh`), and
 // `A184-HOST done` ends the run.
+//
+// Built with `--dart-define=MEASURE=page`, it runs A420's steps alone
+// ([pageBehindSheetsFlow]): the page, with its pictures, dragged and
+// flung behind no sheet, the new note's, a thread's and the list's, each
+// at rest. Each step then takes a fifth pass, of the timeline the engine
+// and the framework record, which tells what each thread spent its time
+// on, under `timeline`.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -141,6 +149,103 @@ Future<Map<String, Object?>> _traced(
   };
 }
 
+/// Which steps the run measures: A178's and A184's, or, as `page`,
+/// A420's alone.
+const _measures = String.fromEnvironment('MEASURE');
+
+/// What each thread spent its time on in [timeline], the VM's, as the
+/// engine's and the framework's events tell it: the five threads busiest,
+/// each by its name, how long it was busy in all, as its outermost events
+/// cover it, and its fifteen events that took longest in all, each with how
+/// many times it ran, how long in all, its own and what it ran within it,
+/// and its longest once, in ms.
+Map<String, Object?> _spentOf(Map<String, dynamic> timeline) {
+  final events = [
+    for (final event in (timeline['traceEvents'] as List? ?? const []))
+      if (event is Map) event,
+  ];
+  final names = <int, String>{
+    for (final event in events)
+      if (event['ph'] == 'M' &&
+          event['name'] == 'thread_name' &&
+          event['tid'] is int)
+        event['tid'] as int: '${(event['args'] as Map?)?['name']}',
+  };
+  // Each event's span on its thread, its begin and end paired.
+  final spans = <int, List<({String name, int from, int to})>>{};
+  final open = <int, List<Map<dynamic, dynamic>>>{};
+  int at(Object? us) => us is num ? us.toInt() : 0;
+  for (final event in events) {
+    final tid = event['tid'];
+    if (tid is! int) continue;
+    switch (event['ph']) {
+      case 'X':
+        final from = at(event['ts']);
+        (spans[tid] ??= []).add((
+          name: '${event['name']}',
+          from: from,
+          to: from + at(event['dur']),
+        ));
+      case 'B':
+        (open[tid] ??= []).add(event);
+      case 'E':
+        final began = open[tid];
+        if (began == null || began.isEmpty) continue;
+        final begin = began.removeLast();
+        (spans[tid] ??= []).add((
+          name: '${begin['name']}',
+          from: at(begin['ts']),
+          to: at(event['ts']),
+        ));
+    }
+  }
+  double ms(int us) => (us / 10).round() / 100;
+  final threads = <({String name, int busy, List<Object> top})>[];
+  for (final MapEntry(key: tid, value: own) in spans.entries) {
+    own.sort((a, b) => a.from.compareTo(b.from));
+    // How long it was busy: its spans merged, as its outermost cover it.
+    var busy = 0;
+    int? from;
+    var to = 0;
+    for (final span in own) {
+      if (from == null || span.from > to) {
+        if (from != null) busy += to - from;
+        from = span.from;
+        to = span.to;
+      } else if (span.to > to) {
+        to = span.to;
+      }
+    }
+    if (from != null) busy += to - from;
+    final byName = <String, ({int count, int us, int longest})>{};
+    for (final span in own) {
+      final was = byName[span.name];
+      final took = span.to - span.from;
+      byName[span.name] = (
+        count: (was?.count ?? 0) + 1,
+        us: (was?.us ?? 0) + took,
+        longest: math.max(was?.longest ?? 0, took),
+      );
+    }
+    final top = byName.entries.toList()
+      ..sort((a, b) => b.value.us.compareTo(a.value.us));
+    threads.add((
+      name: names[tid] ?? 'thread $tid',
+      busy: busy,
+      top: [
+        for (final MapEntry(:key, :value) in top.take(15))
+          '$key ${value.count}x ${ms(value.us)} ms, '
+              'longest ${ms(value.longest)}',
+      ],
+    ));
+  }
+  threads.sort((a, b) => b.busy.compareTo(a.busy));
+  return {
+    for (final thread in threads.take(5))
+      thread.name: {'busy ms': ms(thread.busy), 'top': thread.top},
+  };
+}
+
 /// The device's run: each action's frames by their timings, between the
 /// host's reads ([_timed]), then a pass each of what it builds, lays out
 /// and paints, by watchPerformance.
@@ -224,19 +329,38 @@ class _DeviceSteps implements Steps {
       await reset?.call();
       final key = '$name, $kind';
       late Map<String, Object?> traced;
+      final failed = ActionFailure();
       try {
         await binding.watchPerformance(() async {
-          traced = await _traced(kind, action);
+          traced = await _traced(kind, failed.keeping(action));
         }, reportKey: key);
+        failed.rethrowIt();
         traced['timed'] = _framesOf(
           binding.reportData![key] as Map<String, dynamic>,
           budget,
         );
       } on Object catch (error) {
+        if (failed.it != null) rethrow;
         traced = await _traced(kind, action);
         traced['watchPerformance failed'] = '$error';
       }
       entry[kind] = traced;
+    }
+    // What each thread spent the action's frames on, A420's run alone.
+    if (_measures == 'page') {
+      await reset?.call();
+      final failed = ActionFailure();
+      Map<String, dynamic>? timeline;
+      try {
+        timeline = (await binding.traceTimeline(
+          failed.keeping(action),
+          streams: const ['Dart', 'Embedder', 'GC'],
+        )).toJson();
+      } on Object catch (error) {
+        entry['timeline'] = 'failed: $error';
+      }
+      failed.rethrowIt();
+      if (timeline != null) entry['timeline'] = _spentOf(timeline);
     }
     _say({'step': name});
   }
@@ -354,7 +478,10 @@ void main() {
         ProviderScope(
           overrides: [
             backendProvider.overrideWithValue(
-              LongSheets.backend(tellsTo: site.port),
+              LongSheets.backend(
+                tellsTo: site.port,
+                pictures: _measures == 'page',
+              ),
             ),
           ],
           child: const RuddrApp(),
@@ -362,13 +489,17 @@ void main() {
       );
       await Future<void>.delayed(const Duration(seconds: 3));
       final steps = _DeviceSteps(binding, report, budget, host);
-      await sheetsFlow(tester, steps);
-      await webFlow(
-        tester,
-        steps,
-        Uri.parse('http://127.0.0.1:${site.port}/long.html'),
-        told,
-      );
+      if (_measures == 'page') {
+        await pageBehindSheetsFlow(tester, steps, told);
+      } else {
+        await sheetsFlow(tester, steps);
+        await webFlow(
+          tester,
+          steps,
+          Uri.parse('http://127.0.0.1:${site.port}/long.html'),
+          told,
+        );
+      }
     } on Object catch (error, stack) {
       final text = '$error\n$stack';
       report['failed'] = text.substring(0, text.length.clamp(0, 1500));

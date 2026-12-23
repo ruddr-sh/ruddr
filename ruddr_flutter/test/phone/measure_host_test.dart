@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../integration_test/sheets_flow.dart' show WebTold;
+import '../../integration_test/sheets_flow.dart' show ActionFailure, WebTold;
 
 // The phone measure's own checks (A178, A184; measure_sheets.dart): a
 // page's moves count from where it stood as an action began, a reset must
@@ -132,6 +132,38 @@ void main() {
 
     await expectLater(moving, completes);
   });
+
+  test(
+    'Given an action that fails, its sheet gone, '
+    'when a later pass of its step runs it kept, '
+    "then the pass ends, and the action's failure is thrown after it, to fail the run (A420).",
+    () async {
+      final failure = ActionFailure();
+      var ended = false;
+      Future<void> pass(Future<void> Function() action) async {
+        await action();
+        ended = true;
+      }
+
+      await pass(
+        failure.keeping(
+          () async => throw StateError('the sheet holds no PageThreadList'),
+        ),
+      );
+
+      expect(ended, isTrue);
+      expect(
+        failure.rethrowIt,
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'the sheet holds no PageThreadList',
+          ),
+        ),
+      );
+    },
+  );
 
   group("Given a measuring app's one step, page: drag,", () {
     late Directory folder;
