@@ -11,7 +11,8 @@ import '../generated/protocol.dart';
 /// read as [bakedChangesIn] reads it.
 ///
 /// `buildNumber`, the commits in the build's history, orders builds
-/// (S282); a file from before it was baked has none. `changes` is
+/// (S282); a file from before it was baked has none. The server's version is
+/// the newest its changes carry (S590). `changes` is
 /// `tool/changelog.dart bake --for server`'s output as it
 /// prints it, the newest landing first. Read at each call, as the install
 /// replaces it whole. A missing file, as a bundle built without git or a
@@ -34,6 +35,7 @@ final class BakedChanges {
       return ServerChanges(
         build: baked.build,
         buildNumber: baked.buildNumber,
+        version: baked.version,
         changes: [for (final change in baked.changes) _changeOf(change)],
       );
     } on Object catch (error) {

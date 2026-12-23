@@ -23,8 +23,43 @@ Future<String?> Function() bakedAsset(List<Change> changes) =>
           'commit': null,
           'at': null,
           'only': change.only?.name,
+          'version': change.version,
         },
     ]);
+
+/// The release [version]'s [lines] and its [rest] as `bake --release` writes
+/// them (S590), each a new one named by its text.
+List<Map<String, Object?>> bakedRelease(
+  String version, {
+  required String at,
+  required List<String> lines,
+  List<String> rest = const [],
+}) => [
+  for (final line in lines)
+    {
+      'file': version,
+      'unit': '',
+      'type': 'feat',
+      'text': line,
+      'commit': null,
+      'at': at,
+      'only': null,
+      'version': version,
+      'release': 'line',
+    },
+  for (final (index, change) in rest.indexed)
+    {
+      'file': '2027010${index + 1}100000-L80.md',
+      'unit': 'L80',
+      'type': 'feat',
+      'text': change,
+      'commit': null,
+      'at': at,
+      'only': null,
+      'version': version,
+      'release': 'rest',
+    },
+];
 
 const l80 = Change(
   file: '20261112180501-L80.md',
@@ -354,6 +389,105 @@ void main() {
         RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
       ]);
     });
+  });
+
+  // The versions an install takes once a release is cut (S590).
+  group('Given a device that ran b1, which carried L80 in 1.0.0,', () {
+    setUp(() async {
+      await kept.write(
+        KeptBuilds(
+          builds: [
+            RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]),
+          ],
+        ),
+      );
+    });
+
+    Change changeIn(String version, {required String file}) => Change(
+      file: file,
+      kind: ChangeKind.fixed,
+      text: 'Fixes what $version fixes.',
+      version: version,
+    );
+
+    test('when b2 starts carrying changes of 1.1.0-4, 1.1.0-14 and 1.0.1-3, '
+        "then What's new names it 1.1.0-14.", () async {
+      final start = await KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([
+          changeIn('1.1.0-4', file: '20270105100000-L81.md'),
+          changeIn('1.1.0-14', file: '20270115100000-L82.md'),
+          changeIn('1.0.1-3', file: '20270103100000-L83.md'),
+        ]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.windows,
+      );
+
+      expect(start.newsNode?.name, '1.1.0-14');
+    });
+
+    test(
+      'when b2 starts carrying changes of 1.1.0-4, 1.1.0, 1.1.0-14 and 1.0.1-3, '
+      "then What's new names it 1.1.0.",
+      () async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([
+            changeIn('1.1.0-4', file: '20270105100000-L81.md'),
+            changeIn('1.1.0', file: '1.1.0'),
+            changeIn('1.1.0-14', file: '20270115100000-L82.md'),
+            changeIn('1.0.1-3', file: '20270103100000-L83.md'),
+          ]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.windows,
+        );
+
+        expect(start.newsNode?.name, '1.1.0');
+      },
+    );
+  });
+
+  test('Given a device that first ran b1, the release 1.0.0, '
+      'when b2, the release 1.1.0 of two lines and a rest of one, starts, '
+      "then What's new shows 1.1.0's three alone, as 1.1.0.", () async {
+    final release100 = bakedRelease(
+      '1.0.0',
+      at: '2026-12-30T12:00:00.000Z',
+      lines: ["Opens your agents' chats.", 'Pairs your phone.'],
+    );
+    await KnownChanges.load(
+      build: 'b1',
+      asset: () async => jsonEncode(release100),
+      kept: kept,
+      now: firstRan,
+      platform: TargetPlatform.windows,
+    );
+
+    final start = await KnownChanges.load(
+      build: 'b2',
+      asset: () async => jsonEncode([
+        ...bakedRelease(
+          '1.1.0',
+          at: '2027-01-19T14:20:00.000Z',
+          lines: ['Tells B.', 'Tells C.'],
+          rest: ['Adds D.'],
+        ),
+        ...release100,
+      ]),
+      kept: kept,
+      now: nextRan,
+      platform: TargetPlatform.windows,
+    );
+
+    expect(
+      (
+        name: start.newsNode?.name,
+        shows: [...?start.newsNode?.changes.map((c) => c.text)].join(' '),
+      ),
+      (name: '1.1.0', shows: 'Tells B. Tells C. Adds D.'),
+    );
   });
 
   group('Given a device that ran b1, which carried L80, and heard the server '
