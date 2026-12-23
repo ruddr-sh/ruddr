@@ -30,6 +30,7 @@ abstract class LandPlace
     this.guard,
     this.after,
     this.check,
+    this.teamCheck,
     this.parts,
     this.team,
     this.named,
@@ -44,6 +45,7 @@ abstract class LandPlace
     String? guard,
     String? after,
     String? check,
+    bool? teamCheck,
     List<_i2ra9aj0.LandPart>? parts,
     String? team,
     String? named,
@@ -61,6 +63,9 @@ abstract class LandPlace
       guard: jsonSerialization['guard'] as String?,
       after: jsonSerialization['after'] as String?,
       check: jsonSerialization['check'] as String?,
+      teamCheck: jsonSerialization['teamCheck'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['teamCheck']),
       parts: jsonSerialization['parts'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_i2ra9aj0.LandPart>>(
@@ -95,6 +100,12 @@ abstract class LandPlace
   /// Its project's check, or its team's, run before its parts' (S227).
   String? check;
 
+  /// Whether [check] is its team's own, as its `teams:` line names one
+  /// in place of its project's (S582): its whole check, which a checker
+  /// takes whatever its patches touch. Null, as false, for its project's,
+  /// and for a land from before it.
+  bool? teamCheck;
+
   /// Its project's parts, in the order their checks run (S227); a team on
   /// a branch of its own runs none's after-step.
   List<_i2ra9aj0.LandPart>? parts;
@@ -117,6 +128,7 @@ abstract class LandPlace
     String? guard,
     String? after,
     String? check,
+    bool? teamCheck,
     List<_i2ra9aj0.LandPart>? parts =
         const _is.$UndefinedList<_i2ra9aj0.LandPart>(),
     String? team,
@@ -134,6 +146,7 @@ abstract class LandPlace
       if (guard != null) 'guard': guard,
       if (after != null) 'after': after,
       if (check != null) 'check': check,
+      if (teamCheck != null) 'teamCheck': teamCheck,
       if (parts != null) 'parts': parts?.toJson(valueToJson: (v) => v.toJson()),
       if (team != null) 'team': team,
       if (named != null) 'named': named,
@@ -163,6 +176,7 @@ class _LandPlaceImpl extends LandPlace {
     String? guard,
     String? after,
     String? check,
+    bool? teamCheck,
     List<_i2ra9aj0.LandPart>? parts,
     String? team,
     String? named,
@@ -175,6 +189,7 @@ class _LandPlaceImpl extends LandPlace {
          guard: guard,
          after: after,
          check: check,
+         teamCheck: teamCheck,
          parts: parts,
          team: team,
          named: named,
@@ -193,6 +208,7 @@ class _LandPlaceImpl extends LandPlace {
     Object? guard = _Undefined,
     Object? after = _Undefined,
     Object? check = _Undefined,
+    Object? teamCheck = _Undefined,
     List<_i2ra9aj0.LandPart>? parts =
         const _is.$UndefinedList<_i2ra9aj0.LandPart>(),
     Object? team = _Undefined,
@@ -207,6 +223,7 @@ class _LandPlaceImpl extends LandPlace {
       guard: guard is String? ? guard : this.guard,
       after: after is String? ? after : this.after,
       check: check is String? ? check : this.check,
+      teamCheck: teamCheck is bool? ? teamCheck : this.teamCheck,
       parts: parts is _is.UndefinedSentinel
           ? this.parts?.map((e0) => e0.copyWith()).toList()
           : parts,
