@@ -458,6 +458,11 @@ class FakeInstall implements Install {
   /// The changes the build installed carries, in its asset.
   List<Change> carries;
 
+  /// None, as an install that only its build names: the Microsoft Store's
+  /// name one.
+  @override
+  Future<String?> version() async => null;
+
   @override
   Future<List<Change>> changes() async => carries;
 
@@ -474,9 +479,10 @@ class FakeInstall implements Install {
   }
 
   @override
-  Future<void> start(List<String> args) async {
+  Future<bool> start(List<String> args) async {
     if (failure case final failure?) throw failure;
     starts.add(args);
+    return true;
   }
 }
 

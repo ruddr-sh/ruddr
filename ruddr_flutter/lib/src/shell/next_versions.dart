@@ -7,11 +7,12 @@ import 'package:ruddr_client/baked_changes.dart';
 import 'reopen.dart';
 import 'wsl.dart' show runWithin;
 
-// Ruddr's next versions on Linux (S585; platform.md, *How people get it*):
-// each downloads by itself, then Reopen turns gold, as on Windows. The app
-// only looks for one: the install.sh beside it, the same one the command
-// that installed it ran, downloads it, checks our signature and puts it in,
-// its ruddr.build last, which InstalledApp reads.
+// Ruddr's next versions (platform.md, *How people get it*): the app looks
+// for each by itself, and Reopen turns gold once it can open it. On Linux
+// (S585) the app only looks for one: the install.sh beside it, the same one
+// the command that installed it ran, downloads it, checks our signature and
+// puts it in, its ruddr.build last, which InstalledApp reads. On Windows it
+// comes from the Microsoft Store (windows_store.dart).
 
 /// The build a release brings: its commit, and its number, which orders
 /// builds.
@@ -32,21 +33,26 @@ abstract interface class Releases {
 /// and brings it in by itself. A look that fails, as with no network, shows
 /// nothing: the next one tries again.
 final class NextVersions {
+  /// The looks of build [number], installed where [install] is, which names
+  /// the build waiting for Reopen, at [releases].
   NextVersions({
-    required this.install,
-    required this.number,
-    required this.releases,
-  });
+    required Install install,
+    required int number,
+    required Releases releases,
+  }) : this.by(() async {
+         final newest = await releases.newest();
+         if (newest == null || newest.number <= number) return;
+         // In already, waiting for Reopen.
+         if (newest.build == await install.build.first) return;
+         await releases.bringIn();
+       });
+
+  /// The looks that go as [_bringNext] does, once each.
+  NextVersions.by(this._bringNext);
 
   static const every = Duration(hours: 6);
 
-  /// Where the app is installed, which names the build waiting for Reopen.
-  final Install install;
-
-  /// The running build's number.
-  final int number;
-
-  final Releases releases;
+  final Future<void> Function() _bringNext;
 
   Timer? _timer;
   Future<void>? _look;
@@ -64,33 +70,47 @@ final class NextVersions {
 
   Future<void> _lookOnce() async {
     try {
-      final newest = await releases.newest();
-      if (newest == null || newest.number <= number) return;
-      // In already, waiting for Reopen.
-      if (newest.build == await install.build.first) return;
-      await releases.bringIn();
+      await _bringNext();
     } on Exception {
       // The next look tries again.
     }
   }
 }
 
-/// The releases of our open repository, whose files keep their names, so the
-/// newest one's are always at one address.
+/// Our open repository's newest release, whose files keep their names, so
+/// they're always at one address.
+const newestReleaseAt =
+    'https://github.com/ruddr-sh/ruddr/releases/latest/download';
+
+/// How long a look at a release may take, a small file's.
+const _lookWithin = Duration(minutes: 1);
+
+/// What the newest release's `latest.json` says, [at] the address of its
+/// files, as a build's own changes.json does: its build, and the changes of
+/// each release, down to the first. Null when there's none.
+Future<
+  ({String build, int? buildNumber, String? version, List<Object?> changes})?
+>
+newestRelease({required String at}) async {
+  final client = HttpClient()..connectionTimeout = _lookWithin;
+  try {
+    final text = await () async {
+      final answer = await (await client.getUrl(
+        Uri.parse('$at/latest.json'),
+      )).close();
+      if (answer.statusCode != HttpStatus.ok) return null;
+      return utf8.decodeStream(answer);
+    }().timeout(_lookWithin);
+    return text == null ? null : bakedChangesIn(text);
+  } finally {
+    client.close(force: true);
+  }
+}
+
+/// Our open repository's releases, as Linux's app takes them.
 final class LinuxReleases implements Releases {
   LinuxReleases(this.folder, {String? at, this.environment})
-    : at = at ?? Platform.environment['RUDDR_RELEASES'] ?? latest;
-
-  /// Our open repository's newest release.
-  static const latest =
-      'https://github.com/ruddr-sh/ruddr/releases/latest/download';
-
-  /// The file that names a release's build, as a build's own changes.json
-  /// does, with its version beside.
-  static const named = 'latest.json';
-
-  /// How long the look for a release may take, a small file's.
-  static const _lookWithin = Duration(minutes: 1);
+    : at = at ?? Platform.environment['RUDDR_RELEASES'] ?? newestReleaseAt;
 
   /// How long a release may take to come and go in, on a slow line too;
   /// install.sh itself ends a download that stops coming.
@@ -99,7 +119,7 @@ final class LinuxReleases implements Releases {
   /// Where this app is installed, with its install.sh.
   final String folder;
 
-  /// Where the newest release's files are: [latest], else where
+  /// Where the newest release's files are: [newestReleaseAt], else where
   /// `RUDDR_RELEASES` says, as install.sh reads it.
   final String at;
 
@@ -108,22 +128,9 @@ final class LinuxReleases implements Releases {
 
   @override
   Future<ReleasedBuild?> newest() async {
-    final client = HttpClient()..connectionTimeout = _lookWithin;
-    try {
-      final text = await () async {
-        final answer = await (await client.getUrl(
-          Uri.parse('$at/$named'),
-        )).close();
-        if (answer.statusCode != HttpStatus.ok) return null;
-        return utf8.decodeStream(answer);
-      }().timeout(_lookWithin);
-      if (text == null) return null;
-      final baked = bakedChangesIn(text);
-      final number = baked.buildNumber;
-      return number == null ? null : (build: baked.build, number: number);
-    } finally {
-      client.close(force: true);
-    }
+    final newest = await newestRelease(at: at);
+    final number = newest?.buildNumber;
+    return number == null ? null : (build: newest!.build, number: number);
   }
 
   @override

@@ -28,6 +28,8 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   call_notifications_ =
       CallNotificationsChannel(flutter_controller_->engine()->messenger());
+  store_updates_ = std::make_unique<StoreUpdates>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   // The window stays hidden until the app has put it where it opens, inside
@@ -38,6 +40,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  store_updates_ = nullptr;
   call_notifications_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -50,6 +53,10 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (store_updates_ && store_updates_->HandleMessage(message, wparam)) {
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

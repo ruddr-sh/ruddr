@@ -203,47 +203,51 @@ List<Change> byLanding(Iterable<Change> changes) {
 /// two it is (`release`, [ReleasePart]). What isn't a list of entries reads
 /// as none, and an entry without its file, type or text is left out.
 List<Change> changesIn(String json) {
-  final Object? read;
   try {
-    read = jsonDecode(json);
+    return switch (jsonDecode(json)) {
+      final List<Object?> entries => changesOf(entries),
+      _ => const [],
+    };
   } on FormatException {
     return const [];
   }
-  if (read is! List) return const [];
-  return [
-    for (final entry in read)
-      if (entry case {
-        'file': final String file,
-        'type': final String type,
-        'text': final String text,
-      })
-        Change(
-          file: file,
-          kind: ChangeKind.of(type),
-          text: text,
-          commit: entry['commit'] is String ? entry['commit'] as String : null,
-          at: entry['at'] is String
-              ? DateTime.tryParse(entry['at'] as String)
-              : null,
-          only: switch (entry['only']) {
-            'phone' => ChangeOnly.phone,
-            'windows' => ChangeOnly.windows,
-            'macOS' => ChangeOnly.macOS,
-            'linux' => ChangeOnly.linux,
-            _ => null,
-          },
-          version: entry['version'] is String
-              ? entry['version'] as String
-              : null,
-          release: switch (entry['release']) {
-            'line' => ReleasePart.line,
-            'rest' => ReleasePart.rest,
-            _ => null,
-          },
-          desktopLine: entry['shows'] == 'desktop',
-        ),
-  ];
 }
+
+/// The changes [entries] are, each as the tool bakes it, as [changesIn]
+/// reads them from a build's asset.
+List<Change> changesOf(List<Object?> entries) => [
+  for (final entry in entries)
+    if (entry
+        case {
+              'file': final String file,
+              'type': final String type,
+              'text': final String text,
+            } &&
+            final Map<Object?, Object?> entry)
+      Change(
+        file: file,
+        kind: ChangeKind.of(type),
+        text: text,
+        commit: entry['commit'] is String ? entry['commit'] as String : null,
+        at: entry['at'] is String
+            ? DateTime.tryParse(entry['at'] as String)
+            : null,
+        only: switch (entry['only']) {
+          'phone' => ChangeOnly.phone,
+          'windows' => ChangeOnly.windows,
+          'macOS' => ChangeOnly.macOS,
+          'linux' => ChangeOnly.linux,
+          _ => null,
+        },
+        version: entry['version'] is String ? entry['version'] as String : null,
+        release: switch (entry['release']) {
+          'line' => ReleasePart.line,
+          'rest' => ReleasePart.rest,
+          _ => null,
+        },
+        desktopLine: entry['shows'] == 'desktop',
+      ),
+];
 
 /// A release, what people outside get (changelog.md, *Releases*): its
 /// version, and when it went out.

@@ -122,6 +122,12 @@ The app is one, packaged or not, and asks Windows once, as it starts
   `%LOCALAPPDATA%\Packages\<family>`, and go with it.
 - **Its start at sign-in** is the package's startup task, in place of the Run
   key.
+- **Its next versions** come from the Microsoft Store
+  (`lib/src/shell/windows_store.dart`, `windows/runner/store_updates.h`), which
+  the app asks as it starts and every 6 hours. It downloads by itself, then
+  Reopen turns gold. Windows ends the app to replace it, so the view you were
+  in waits in a file for the next start (`lib/src/shell/handed_view.dart`).
+  The Store answers only for an app it installed.
 - **Its notifications** are the package's.
 - **Your phone's way in on your Wi-Fi** is the package's firewall rule, so Pair
   a phone opens on its code and nothing asks first.

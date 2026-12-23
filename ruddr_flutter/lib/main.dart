@@ -20,6 +20,7 @@ import 'src/shell/carried_server.dart';
 import 'src/shell/server_setup.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
+import 'src/shell/handed_view.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/live_pages.dart';
 import 'src/shell/next_versions.dart';
@@ -51,6 +52,7 @@ import 'src/shell/wifi_forward.dart';
 import 'src/shell/wifi_relay.dart';
 import 'src/shell/window_place.dart';
 import 'src/shell/windows_package.dart';
+import 'src/shell/windows_store.dart';
 import 'src/shell/wsl.dart';
 
 /// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
@@ -60,6 +62,10 @@ const definedServer = String.fromEnvironment('RUDDR_SERVER');
 /// The commit an install built the app from, which it names with
 /// `--dart-define=RUDDR_BUILD=<commit>`; empty for a build of your own.
 const installedBuild = String.fromEnvironment('RUDDR_BUILD');
+
+/// That build's version, as `1.0.0`, which the install names beside it with
+/// `--dart-define=RUDDR_VERSION=<version>`; empty for a build of your own.
+const installedVersion = String.fromEnvironment('RUDDR_VERSION');
 
 /// That build's number, which the install names beside it with
 /// `--dart-define=RUDDR_BUILD_NUMBER=<count>`; none for a build of your own.
@@ -155,8 +161,11 @@ Future<void> main(List<String> args) async {
     ),
     _ => null,
   };
-  // The view the window Reopen replaced handed over, when it did.
-  final start = startViewOf(args);
+  // The view the window Reopen replaced handed over, when it did: in the
+  // app's arguments, or in a file, where the platform opened this one itself,
+  // as Windows does after an update from the Microsoft Store (A456).
+  final handed = desktop ? HandedView.here() : null;
+  final start = startViewOf([...args, ...?await handed?.take()]);
   // Each chat's live pages as the window before left them, asleep in their
   // places, on the desktop and on the phone (live.md; L105, A93).
   final livePages = LivePagesFile.here();
@@ -274,11 +283,19 @@ Future<void> main(List<String> args) async {
         )
       : null;
   if (forward != null) unawaited(forward.start());
-  // The executable as the app starts: an install renames it aside and puts
-  // the new one in its place. None on macOS, where a .app changed in place
-  // breaks its signature, until its installer comes (platform.md, *macOS*;
-  // A123).
-  final install = desktop && defaultTargetPlatform != TargetPlatform.macOS
+  // Where the next version comes: in a package, from the Microsoft Store,
+  // which the app asks as it starts and every 6 hours (A456); else beside
+  // the executable as the app starts, which an install renames aside and
+  // puts the new one in its place. None on macOS, where a .app changed in
+  // place breaks its signature, until its installer comes (platform.md,
+  // *macOS*; A123).
+  final fromStore = package != null && handed != null
+      ? (StoreInstall(running: installedVersion, handed: handed)..lookFromNow())
+      : null;
+  final install =
+      desktop &&
+          package == null &&
+          defaultTargetPlatform != TargetPlatform.macOS
       ? InstalledApp(Platform.resolvedExecutable)
       : null;
   // On Linux, an installed app looks for its next version as it starts and
@@ -319,7 +336,7 @@ Future<void> main(List<String> args) async {
     // Whether the look as the app started found its server, which asks
     // WSL at once when it didn't (startup.md).
     serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
-    installProvider.overrideWithValue(install),
+    installProvider.overrideWithValue(fromStore ?? install),
     // A Mac's window, whose appearance its web views draw their pages
     // in, takes the theme too (A374).
     macAppearanceProvider.overrideWithValue(
