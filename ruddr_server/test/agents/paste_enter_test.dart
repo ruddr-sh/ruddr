@@ -12,6 +12,7 @@ import '../chats/support/compaction_world.dart'
         claudePrompt,
         claudeRemove,
         takenWithImage;
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
@@ -26,16 +27,9 @@ final png = ByteData.sublistView(
 String bluePath(PullWorld world, String images) =>
     '$images/${world.agent.chatId}/20261113T180000.000Z-blue.png';
 
-/// What the server did in [world]'s agent's terminal, in order: each send
-/// as `send <text>`, each keys call as `keys <keys>`.
-List<String> typedAndPressed(PullWorld world) => [
-  for (final (method, params) in world.chats.core.calls)
-    if (params['terminal'] == world.agent.id)
-      if (method == 'terminal.send')
-        'send ${params['text']}'
-      else if (method == 'terminal.keys')
-        'keys ${(params['keys']! as List).join(' ')}',
-];
+/// What the server did in [world]'s agent's terminal, in order.
+List<String> typedAndPressed(PullWorld world) =>
+    world.chats.core.typedAndPressed(world.agent.id);
 
 /// Claude's screen with "Pasting…" under its box, which holds [box], as
 /// Claude Code 2.1.323 draws it while it pastes a big image
@@ -215,7 +209,7 @@ void main() {
             world = await PullWorld.start(
               sessionBuilder,
               images: ChatImages(directory: images, now: () => at),
-              pasteHold: const Duration(milliseconds: 2500),
+              pasteHold: const Duration(seconds: 5),
             );
             final terminals = world.chats.terminals;
             terminals.answeringSend = (terminal, text) {

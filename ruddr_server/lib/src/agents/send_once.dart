@@ -171,10 +171,10 @@ final class SendOnce {
     ];
     _left = [
       for (final row in kept)
+        // One whose Send again was refused too: its box holds it still.
         if (row.leftInBox &&
             row.given != null &&
             row.typedItem == null &&
-            row.refused == null &&
             !row.canceled)
           row,
     ];
@@ -569,14 +569,16 @@ final class SendOnce {
       answer = await first(attempt);
     } on Object catch (error) {
       // Refused, nothing went: kept refused, and the next of its id goes
-      // as a first. One whose answer was lost keeps its record, typed or
+      // as a first, or, its agent's box holding it since the send before
+      // (S335), as that one's Send again still: typed as a first, it would
+      // join itself there. One whose answer was lost keeps its record, typed or
       // not: a send of it again types nothing. One the server's stop broke
       // off once saved stays as it was: a start types it again.
       if (attempt.wentNowhere) {
         try {
           await _keep(
-            saved.copyWith(refused: _why(error)),
-            (t) => [t.refused],
+            saved.copyWith(refused: _why(error), leftInBox: attempt.leftInBox),
+            (t) => [t.refused, t.leftInBox],
           );
         } on Object {
           // Unkept, it's as never received: the next of its id goes too.

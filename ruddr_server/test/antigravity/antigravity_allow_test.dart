@@ -11,7 +11,9 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 /// after the wait Claude's own dialog has, and your answer goes in as the
 /// keys its screen numbers (AntigravityProgram.dialogAnswer): `1` runs it
 /// once; `4` cancels it, then your reason goes in at the question it asks
-/// then, or Enter alone skips it with none.
+/// then, or Enter alone skips it with none, once hc and its screen both
+/// show it past the dialog, whose first option an Enter would choose
+/// (S653).
 void main() {
   withServerpod('Antigravity\'s Allow?', (sessionBuilder, _) {
     /// What the server typed into [agentId] as words, in order.
@@ -20,6 +22,10 @@ void main() {
         if (method == 'terminal.send' && params['terminal'] == agentId)
           params['text']! as String,
     ];
+
+    /// Antigravity's screen once `4` took, at the question it asks then.
+    const whatInstead =
+        '● Ran (touch notes.txt)\n\nWhat should Antigravity CLI do instead?\n> ';
 
     group(
       'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5,',
@@ -120,7 +126,7 @@ void main() {
         });
 
         group(
-          'when you deny its card, once it shows, with the reason "Use a scratch file.", and once 4 went in, agy tells hc it\'s working again,',
+          'when you deny its card, once it shows, with the reason "Use a scratch file.", and once 4 went in, agy asks what to do instead and tells hc it\'s working again,',
           () {
             setUpAll(() async {
               await until(
@@ -138,6 +144,7 @@ void main() {
                 what: '4',
               );
               world.terminals.refuseSend = null;
+              world.terminals.screens[agent.id] = whatInstead;
               world.terminals.status(agent.id, 'working');
               await answering;
             });
@@ -158,7 +165,8 @@ void main() {
     );
 
     group(
-      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5,',
+      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5, '
+      'and which asks what to do instead and tells hc it\'s working again as 4 goes in,',
       () {
         late ApprovalWorld world;
         late AgentView agent;
@@ -176,6 +184,11 @@ void main() {
             msg: 'Approve Bash: touch notes.txt',
             turn: 5,
           );
+          world.terminals.onKeys = (terminal, keys) {
+            if (keys.single != '4') return;
+            world.terminals.screens[terminal] = whatInstead;
+            world.terminals.status(terminal, 'working');
+          };
         });
 
         group('when you deny its card, once it shows, with no reason,', () {
@@ -204,6 +217,98 @@ void main() {
             expect(typedInto(world, agent.id), isEmpty);
           });
         });
+      },
+    );
+
+    group(
+      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5, '
+      'and which asks what to do instead as 4 goes in, hc still telling it blocked a second later,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await ApprovalWorld.start(
+            sessionBuilder,
+            wordsWithin: const Duration(seconds: 1),
+          );
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.screens[agent.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
+          world.terminals.status(
+            agent.id,
+            'blocked',
+            kind: 'permission',
+            msg: 'Approve Bash: touch notes.txt',
+            turn: 5,
+          );
+          world.terminals.onKeys = (terminal, _) =>
+              world.terminals.screens[terminal] = whatInstead;
+        });
+
+        test(
+          'when you deny its card, once it shows, with no reason, '
+          'then 4 alone is pressed, and no Enter while it is blocked.',
+          () async {
+            await until(
+              () => world.pendingIds(agent.id).contains('dialog:${agent.id}:5'),
+              what: 'its card',
+            );
+            await world.approvals.answer(
+              'dialog:${agent.id}:5',
+              allow: false,
+            );
+
+            expect(world.terminals.pressed, ['${agent.id} 4']);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5, '
+      'and which tells hc it\'s working again as 4 goes in, its screen still showing the dialog a second later,',
+      () {
+        late ApprovalWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          world = await ApprovalWorld.start(
+            sessionBuilder,
+            wordsWithin: const Duration(seconds: 1),
+          );
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.screens[agent.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
+          world.terminals.status(
+            agent.id,
+            'blocked',
+            kind: 'permission',
+            msg: 'Approve Bash: touch notes.txt',
+            turn: 5,
+          );
+          world.terminals.onKeys = (terminal, _) =>
+              world.terminals.status(terminal, 'working');
+        });
+
+        test(
+          'when you deny its card, once it shows, with no reason, '
+          'then 4 alone is pressed, and no Enter, which would choose its first option.',
+          () async {
+            await until(
+              () => world.pendingIds(agent.id).contains('dialog:${agent.id}:5'),
+              what: 'its card',
+            );
+            await world.approvals.answer(
+              'dialog:${agent.id}:5',
+              allow: false,
+            );
+
+            expect(world.terminals.pressed, ['${agent.id} 4']);
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

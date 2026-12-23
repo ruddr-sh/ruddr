@@ -436,6 +436,150 @@ void main() {
       );
 
       group(
+        'Given a Claude chat on Haiku · low, reporting session "s653-claude-asks", its turn ended, idle, on a server listing Claude\'s Haiku and Opus, whose Claude compacts on /compact, asks "Switch model?" on its screen after /model, and once Enter takes it still shows it there for three reads of its screen before it names what /model set, and names on its status line what /effort sets,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              models: await listing(listed),
+              picking: (
+                compactionLimit: picking.compactionLimit,
+                takeWithin: const Duration(seconds: 30),
+              ),
+            );
+            agent = await claudeIn(
+              world,
+              session: 's653-claude-asks',
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+              state: 'idle',
+            );
+            await statusLine(
+              world,
+              agent,
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+            );
+            world.terminals.answeringSend = (terminal, text) {
+              if (text == '/compact') unawaited(compacting(world, agent));
+              if (text == '/model claude-opus-5-5') {
+                world.terminals.screens[terminal] =
+                    '❯ /model claude-opus-5-5\n'
+                    '   Switch model?\n'
+                    '   Your next response will be slower and use more tokens\n'
+                    '   ❯ 1. Yes, switch to Opus 5.5\n'
+                    '     2. No, go back\n';
+              }
+              if (text.startsWith('/effort ')) {
+                world.terminals.label(terminal, {
+                  'ruddr.effort': text.substring('/effort '.length),
+                });
+              }
+            };
+            int? readsSince;
+            world.terminals.onKeys = (terminal, keys) => readsSince ??= 0;
+            world.terminals.onRead = (terminal) {
+              if (readsSince == null) return;
+              readsSince = readsSince! + 1;
+              if (readsSince != 4) return;
+              world.terminals.screens[terminal] = '❯ ';
+              world.terminals.label(terminal, {
+                'ruddr.model': 'claude-opus-5-5',
+              });
+            };
+          });
+
+          test(
+            'when you pick Opus at high, '
+            'then its Switch model? is answered with Enter, once (S653).',
+            () async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: 'Opus',
+                effort: 'high',
+              );
+              await until(
+                () => world.agents.pickLinesOf(agent.chatId).isNotEmpty,
+                what: 'its pick\'s line',
+              );
+
+              expect(world.terminals.pressed, ['${agent.id} enter']);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat on Haiku · low, reporting session "s653-claude-blocked", its turn ended, idle, on a server listing Claude\'s Haiku and Opus, whose Claude compacts on /compact, asks "Switch model?" on its screen after /model, and is blocked on a permission by then,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              models: await listing(listed),
+              picking: (
+                compactionLimit: picking.compactionLimit,
+                takeWithin: const Duration(seconds: 1),
+              ),
+            );
+            agent = await claudeIn(
+              world,
+              session: 's653-claude-blocked',
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+              state: 'idle',
+            );
+            await statusLine(
+              world,
+              agent,
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+            );
+            world.terminals.answeringSend = (terminal, text) {
+              if (text == '/compact') unawaited(compacting(world, agent));
+              if (text == '/model claude-opus-5-5') {
+                world.terminals.screens[terminal] =
+                    '❯ /model claude-opus-5-5\n'
+                    '   Switch model?\n'
+                    '   Your next response will be slower and use more tokens\n'
+                    '   ❯ 1. Yes, switch to Opus 5.5\n'
+                    '     2. No, go back\n';
+                world.terminals.status(
+                  terminal,
+                  'blocked',
+                  kind: 'permission',
+                  msg: 'approve Bash: touch notes.txt',
+                );
+              }
+            };
+          });
+
+          test(
+            'when you pick Opus at high, '
+            'then no Enter is pressed, which its permission would take (S653).',
+            () async {
+              await world.picks!.pick(
+                agent.chatId,
+                model: 'Opus',
+                effort: 'high',
+              );
+              await until(
+                () => world.list.rowOf(agent.chatId)?.pick == null,
+                what: 'its pick to go',
+              );
+
+              expect(world.terminals.pressed, isEmpty);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat on Haiku · low, reporting session "s85-claude-refuses", its turn ended, idle, on a server listing Claude\'s Haiku and Opus, whose Claude compacts on /compact and names nothing new after /model, as one refusing a model it can\'t run ("Model \'x\' not found"),',
         () {
           late PauseWorld world;

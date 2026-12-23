@@ -6,43 +6,33 @@ import 'package:test/test.dart';
 import '../chats/support/chat_world.dart';
 import '../chats/support/compaction_world.dart' show claudePrompt;
 import '../chats/support/sends.dart' show fateOnce, writeLines;
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart' show until;
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/agent_chat.dart';
 import 'support/pull_world.dart' show claudeScreen;
 
-/// A Claude chat at rest on a fake core, its transcript at [path]: what its
-/// agent does with what's typed is each test's own.
-typedef AtRest = ({ChatWorld chats, AgentView agent, String path});
+/// A Claude chat at rest: what its agent does with what's typed is each
+/// test's own.
+typedef AtRest = AgentChat;
 
-/// Starts the chat services, whose messages of yours hold their agent's
-/// lane for [pasteHold] at most, and launches a Claude agent, at rest, its
-/// transcript labelled [session] (mechanics only).
+/// Starts a Claude chat at rest, its transcript labelled [session], whose
+/// messages of yours hold its lane for [pasteHold] at most.
 Future<AtRest> claudeAtRest(
   TestSessionBuilder sessionBuilder, {
   required String session,
   Duration pasteHold = const Duration(seconds: 10),
-}) async {
-  final chats = await ChatWorld.start(sessionBuilder, pasteHold: pasteHold);
-  final agent = await chats.launch();
-  final path = await chats.recordFor(agent, const [], session: session);
-  chats.terminals.status(agent.id, 'idle');
-  await chats.agents.until(
-    agent.chatId,
-    (record) => record.liveTerminal?.status.name == 'idle',
-  );
-  return (chats: chats, agent: agent, path: path);
-}
+}) => agentChat(
+  sessionBuilder,
+  AgentKind.claude,
+  state: 'idle',
+  session: session,
+  pasteHold: pasteHold,
+);
 
-/// What the server did in [world]'s agent's terminal, in order: each send
-/// as `send <text>`, each keys call as `keys <keys>`.
-List<String> typedAndPressed(AtRest world) => [
-  for (final (method, params) in world.chats.core.calls)
-    if (params['terminal'] == world.agent.id)
-      if (method == 'terminal.send')
-        'send ${params['text']}'
-      else if (method == 'terminal.keys')
-        'keys ${(params['keys']! as List).join(' ')}',
-];
+/// What the server did in [world]'s agent's terminal, in order.
+List<String> typedAndPressed(AtRest world) =>
+    world.chats.core.typedAndPressed(world.agent.id);
 
 /// Claude Code 2.1.337 drops the Enter after a paste that holds a
 /// Bidi_Control character (docs/probes/s335-probe.txt).

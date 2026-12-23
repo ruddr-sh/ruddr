@@ -33,4 +33,15 @@ extension CallsAbout on hc.FakeHcCore {
     for (final call in calls)
       if (call.$1 != 'server.status') call,
   ];
+
+  /// What the server did in [terminal], in order: each send as
+  /// `send <text>`, each keys call as `keys <keys>`.
+  List<String> typedAndPressed(String terminal) => [
+    for (final (method, params) in calls)
+      if (params['terminal'] == terminal)
+        if (method == 'terminal.send')
+          'send ${params['text']}'
+        else if (method == 'terminal.keys')
+          'keys ${(params['keys']! as List).join(' ')}',
+  ];
 }

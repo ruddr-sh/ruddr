@@ -22,7 +22,8 @@ void main() {
   /// limit question over [options] once its turn stops on its usage limit
   /// at 17:00, resetting at 19:30, as Claude Code writes it; hc says error.
   /// Claude takes its wait option's digit, as its select takes one: its
-  /// screen then shows it holds the turn. With [changesTo], its menu
+  /// screen then shows it holds the turn, unless it isn't [drawnAgain]. With
+  /// [changesTo], its menu
   /// changes to those options as the screen's first read is taken, while
   /// that read's reply, [options], is on its way.
   Future<({String agentId, int chatId, String path})> stoppedAtLimit(
@@ -30,6 +31,7 @@ void main() {
     String session, {
     required List<String> options,
     List<String>? changesTo,
+    bool drawnAgain = true,
   }) async {
     final agent = await world.idleAgent(session);
     final terminals = world.chats.terminals;
@@ -45,7 +47,7 @@ void main() {
     final shown = changesTo ?? options;
     final waits = '${shown.indexOf(waitHere) + 1}';
     terminals.onKeys = (terminal, keys) {
-      if (terminal == agent.agentId && keys.single == waits) {
+      if (drawnAgain && terminal == agent.agentId && keys.single == waits) {
         terminals.screens[terminal] = claudeHeldScreen();
       }
     };
@@ -298,6 +300,60 @@ void main() {
                 'then only Wait here\'s key as it shows now, 3, is pressed, once.',
                 () {
                   expect(pressedOn(world, agent.agentId), ['3']);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude agent whose turn stopped at 17:00 on its usage limit, which resets at 19:30, '
+        'and whose screen, its limit question on it with Wait here on key 2, isn\'t drawn again once Ruddr pressed that key and looked for its end,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(limitAt),
+              questionWithin: const Duration(seconds: 1),
+            );
+            agent = await stoppedAtLimit(
+              world,
+              's653-undrawn',
+              options: [stopAndWait, waitHere, upgradePlan],
+              drawnAgain: false,
+            );
+            await until(
+              () => world.logLines.contains(
+                'chat ${agent.chatId}\'s limit question still shows after its answer',
+              ),
+              what: 'the end of Ruddr\'s look',
+            );
+          });
+
+          group(
+            'when hc reports it blocked on a question of its own, and Ruddr has read its screen again,',
+            () {
+              setUpAll(() async {
+                var reads = 0;
+                world.chats.terminals.onRead = (_) => reads++;
+                world.chats.terminals.status(
+                  agent.agentId,
+                  'blocked',
+                  kind: 'question',
+                );
+                // The block's own look, then its answer's two.
+                await until(() => reads >= 3, what: 'its screen\'s reads');
+                await world.resume.close();
+              });
+
+              test(
+                'then key 2, which would answer that question, is not pressed again (S653).',
+                () {
+                  expect(pressedOn(world, agent.agentId), ['2']);
                 },
               );
             },

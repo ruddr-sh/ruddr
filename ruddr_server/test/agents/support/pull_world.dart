@@ -14,9 +14,10 @@ import 'fleet_shows.dart';
 final class PullWorld {
   PullWorld._(this.chats, this.agent, this.path, this.pulls);
 
-  /// Starts the chat services, launches an agent of [kind], working, its
-  /// transcript labelled; its pulls count a message unaccounted for
-  /// [accountWait] after Up as pulled. Your messages' images are kept by
+  /// Starts the chat services, launches an agent of [kind], working, so
+  /// drawing its screen again and again, its transcript labelled; its pulls
+  /// count a message unaccounted for [accountWait] after Up as pulled. Your
+  /// messages' images are kept by
   /// [images], and one with images holds the agent's lane for [pasteHold]
   /// at most (L103). What Ruddr typed is what its service typed, or
   /// [typedByRuddr] when given (S220); its service's clock is [now], else
@@ -39,6 +40,7 @@ final class PullWorld {
     );
     final agent = await chats.launch(kind: kind);
     await statusShown(chats.agents, chats.terminals, agent.id, 'working');
+    chats.terminals.drawing[agent.id] = 0;
     final path = '${(await scratchFolder()).path}/pull.jsonl';
     await writeLines(path, [
       claudePrompt('prompt', 'Run the long task.', DateTime.utc(2026, 11, 10)),
