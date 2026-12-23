@@ -231,7 +231,9 @@ final class ThreadRouting {
 
 /// [inner], with each message of yours tagged with one of its chat's
 /// threads (S94; [threadTag]) marked with it, [threadOf] finding it by
-/// its number, and showing your words alone.
+/// its number, and showing your words alone: as it's parsed, and as the
+/// readers within hand it back at the settle, as a message whose images'
+/// paths came on a later line is (L510; [markedWithThread] marks once).
 final class ThreadsMarked implements TranscriptAdapter {
   ThreadsMarked(this.inner, this.threadOf);
 
@@ -251,7 +253,9 @@ final class ThreadsMarked implements TranscriptAdapter {
   VersionNamed? versionOf(String line) => inner.versionOf(line);
 
   @override
-  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
+  List<ChatItem> settle(List<ChatItem> items) => [
+    for (final item in inner.settle(items)) markedWithThread(item, threadOf),
+  ];
 
   @override
   TranscriptEntry parse(String line) => switch (inner.parse(line)) {
