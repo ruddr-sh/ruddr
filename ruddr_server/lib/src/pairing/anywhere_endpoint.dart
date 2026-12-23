@@ -208,6 +208,17 @@ final class AnywhereEndpoint {
   /// while it dials no relay, nor while a relay refuses it.
   Stream<String> get homeRelays => _homeRelays.stream;
 
+  /// Where a phone reaches it now (S610; anywhere.md, What ruddr.sh does),
+  /// as a claim's answer names it: its home relay, the one it told
+  /// ruddr.sh once the relay let it in ([homeRelays]), never one iroh names
+  /// before the relay has checked its key; and the direct addresses iroh
+  /// gives it, each `host:port`. None while it isn't bound.
+  ({String? homeRelay, List<String> directs})? get standsAt {
+    final address = _endpoint?.addr;
+    if (address == null) return null;
+    return (homeRelay: _homeRelay, directs: address.ipAddrs);
+  }
+
   /// Binds as [account], the machine's account as the server watches it,
   /// says it holds Anywhere, and closes as it says it doesn't.
   void follow(Stream<RuddrAccount> account) {

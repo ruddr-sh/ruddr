@@ -1636,6 +1636,74 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given the machine signed in, its account holding Anywhere, a relay whose gate admits every key until the test says otherwise, which ruddr.sh holds as its own, '
+    'and Anywhere\'s endpoint following the account, dialing that relay once ruddr.sh took its keys, Anywhere\'s record following them both, the relay letting it in, and a phone connected to it directly,',
+    () {
+      late StringBuffer said;
+      late LocalRelay relay;
+      late AnywhereEndpoint endpoint;
+      late PhoneConnection connection;
+      var admits = true;
+
+      setUp(() async {
+        final world = await holdingAnywhere();
+        admits = true;
+        relay = await LocalRelay.start(
+          await RelayGate.admitting((_) => admits),
+        );
+        world.cloud.relays.add(relay.url);
+        said = StringBuffer();
+        endpoint = await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: [relay.url],
+          said: said,
+        );
+        recordFollowing(world, endpoint);
+        await until(
+          () => world.cloud.homeRelays.isNotEmpty,
+          what: 'the relay to let the endpoint in',
+        );
+        connection = await (await AnywherePhone.make()).dial(
+          await anywhereSaid('$said'),
+        );
+        await echoOf(connection.port);
+      });
+
+      test(
+        'when where it stands is read, as a claim\'s answer names it, '
+        'then it names that relay as its home relay, and direct addresses of its own (S610).',
+        () {
+          final at = endpoint.standsAt;
+
+          expect(
+            [at?.homeRelay, at?.directs],
+            [relay.url, isNotEmpty],
+          );
+        },
+      );
+
+      test(
+        'when the relay restarts denying every key, and refuses the endpoint, its phone still connected, and where it stands is read, '
+        'then it names no home relay, the relay it dials refusing it, and direct addresses of its own still (S610).',
+        () async {
+          admits = false;
+          await relay.stop();
+          await relay.again();
+          await until(
+            () => '$said'.contains('it runs direct once no phone is connected'),
+            what: 'the relay to refuse the endpoint',
+          );
+          final at = endpoint.standsAt;
+
+          expect([at?.homeRelay, at?.directs], [isNull, isNotEmpty]);
+        },
+      );
+    },
+  );
 }
 
 /// Until [said], an endpoint's log, holds [denials] of a relay's denials,

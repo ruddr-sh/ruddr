@@ -91,6 +91,12 @@ final class Pairing {
   /// holds none.
   String? endpointId;
 
+  /// Where Anywhere's endpoint stands now (S610;
+  /// AnywhereEndpoint.standsAt), as a claim's answer names it: its home
+  /// relay and its direct addresses, none while it isn't bound. None where
+  /// Anywhere doesn't run.
+  ({String? homeRelay, List<String> directs})? Function()? anywhereAt;
+
   /// Makes a pairing ticket for a code's QR and sends it to ruddr.sh
   /// (S480; CloudAccount.sendPairingTicket): the ticket once ruddr.sh took
   /// it, null when it didn't. Asked for each code, before it's made, in

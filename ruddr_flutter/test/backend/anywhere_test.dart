@@ -3,18 +3,20 @@
 library;
 
 import 'dart:async';
-import 'dart:io' show InternetAddress;
+import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/anywhere_way.dart' show IrohAnywhere;
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
 import '../support/iroh.dart';
@@ -498,7 +500,252 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given a relay, and an endpoint in the server's place at it, passing each stream to the test PC behind it, which answers with its build anywhere and says the phone is paired, and ruddr.sh naming no home relay for it, "
+    'and the PC\'s Wi-Fi way in at 127.0.0.2, which says the phone is paired too, answering a claim with KTF4QX with "phone-token", the server\'s EndpointId, that relay as its home relay and, as its direct address, one that answers no more (S610), '
+    'and a phone that keeps nothing, dialing that relay,',
+    () {
+      late int port;
+      late EndpointBehind endpoint;
+      late StandInRuddrSh ruddrSh;
+      late Future<void> Function() wifiStops;
+      late List<String> relays;
+
+      setUp(() async {
+        final [wifi, behind, gone] = await freePorts(3);
+        port = wifi;
+        await fakeRuddr(
+          behind,
+          build: 'anywhere',
+          pairing: wire.PairingStand.paired,
+          secure: testPcSecurity(),
+        );
+        final relay = await LocalRelay.start(
+          await RelayGate.admitting((_) => true),
+        );
+        endpoint = await EndpointBehind.bind(
+          behind: behind,
+          relays: [relay.url],
+        );
+        await endpoint.untilAtItsRelay();
+        ruddrSh = await StandInRuddrSh.start();
+        wifiStops = await fakeRuddr(
+          wifi,
+          address: InternetAddress('127.0.0.2'),
+          pairing: wire.PairingStand.paired,
+          secure: testPcSecurity(),
+          calls: {
+            '/pairing/claimWithKeys': (arguments) =>
+                arguments['code'] == 'KTF4QX'
+                ? wire.PairingToken(
+                    token: 'phone-token',
+                    endpointId: endpoint.id,
+                    homeRelay: relay.url,
+                    directs: ['127.0.0.1:$gone'],
+                  ).toJson()
+                : null,
+          },
+        );
+        relays = [relay.url];
+      });
+
+      test(
+        "when the phone pairs by the QR of 127.0.0.2, its port, KTF4QX, its key, Studio-PC and the server's EndpointId, and hears it's paired, and the Wi-Fi goes, and the phone looks for its PC again and asks for its changes, "
+        'then the PC answers through Anywhere, by the relay the claim named, and ruddr.sh was asked nothing.',
+        () async {
+          final paired = ReceivePort();
+          addTearDown(paired.close);
+          final away = _pairsThenAway(
+            port: port,
+            endpointId: endpoint.id,
+            ruddrSh: ruddrSh.address,
+            relays: relays,
+            dialWithin: IrohAnywhere.dialsWithin,
+            paired: paired.sendPort,
+          );
+          final wifiGoes = await paired.first.timeout(_pairsWithin);
+          await wifiStops();
+          (wifiGoes as SendPort).send(null);
+          final (:found, :build) = await away.timeout(_pairsWithin);
+
+          expect(
+            [found, build, ruddrSh.calls],
+            [PhoneWays.anywhere, 'anywhere', isEmpty],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a relay, and an endpoint in the server's place at it, passing each stream to the test PC behind it, which answers with its build anywhere and says the phone is paired, and ruddr.sh naming that relay its home relay, "
+    'and a socket at a port of 127.0.0.1 that takes what comes to it and answers nothing, '
+    'and the PC\'s Wi-Fi way in at 127.0.0.2, which says the phone is paired too, answering a claim with KTF4QX with "phone-token", the server\'s EndpointId and, as its direct address alone, that socket\'s (S610), '
+    'and a phone that keeps nothing, dialing that relay, each of its dials through Anywhere waiting two seconds at most,',
+    () {
+      late int port;
+      late EndpointBehind endpoint;
+      late StandInRuddrSh ruddrSh;
+      late Future<void> Function() wifiStops;
+      late List<String> relays;
+      late int? askedAtItsFirst;
+
+      setUp(() async {
+        final [wifi, behind] = await freePorts(2);
+        port = wifi;
+        await fakeRuddr(
+          behind,
+          build: 'anywhere',
+          pairing: wire.PairingStand.paired,
+          secure: testPcSecurity(),
+        );
+        final relay = await LocalRelay.start(
+          await RelayGate.admitting((_) => true),
+        );
+        endpoint = await EndpointBehind.bind(
+          behind: behind,
+          relays: [relay.url],
+        );
+        await endpoint.untilAtItsRelay();
+        ruddrSh = await StandInRuddrSh.start();
+        ruddrSh.homeRelays[endpointIdHex(endpoint.id)!] = relay.url;
+        final silent = await RawDatagramSocket.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        addTearDown(silent.close);
+        // How many calls ruddr.sh had taken as the first datagram came.
+        askedAtItsFirst = null;
+        silent.listen((event) {
+          if (event == RawSocketEvent.read && silent.receive() != null) {
+            askedAtItsFirst ??= ruddrSh.calls.length;
+          }
+        });
+        wifiStops = await fakeRuddr(
+          wifi,
+          address: InternetAddress('127.0.0.2'),
+          pairing: wire.PairingStand.paired,
+          secure: testPcSecurity(),
+          calls: {
+            '/pairing/claimWithKeys': (arguments) =>
+                arguments['code'] == 'KTF4QX'
+                ? wire.PairingToken(
+                    token: 'phone-token',
+                    endpointId: endpoint.id,
+                    directs: ['127.0.0.1:${silent.port}'],
+                  ).toJson()
+                : null,
+          },
+        );
+        relays = [relay.url];
+      });
+
+      test(
+        "when the phone pairs by the QR of 127.0.0.2, its port, KTF4QX, its key, Studio-PC and the server's EndpointId, and hears it's paired, and the Wi-Fi goes, and the phone looks for its PC again and asks for its changes, "
+        'then the phone dialled the address the claim named before it asked ruddr.sh, and the PC answers through the relay ruddr.sh named.',
+        () async {
+          final paired = ReceivePort();
+          addTearDown(paired.close);
+          final away = _pairsThenAway(
+            port: port,
+            endpointId: endpoint.id,
+            ruddrSh: ruddrSh.address,
+            relays: relays,
+            dialWithin: const Duration(seconds: 2),
+            paired: paired.sendPort,
+          );
+          final wifiGoes = await paired.first.timeout(_pairsWithin);
+          await wifiStops();
+          (wifiGoes as SendPort).send(null);
+          final (:found, :build) = await away.timeout(_pairsWithin);
+
+          expect(
+            [askedAtItsFirst, ruddrSh.calls, found, build],
+            [
+              0,
+              ['anywhere.homeRelay'],
+              PhoneWays.anywhere,
+              'anywhere',
+            ],
+          );
+        },
+      );
+    },
+  );
 }
+
+/// Where a phone that keeps nothing found its PC, and the build its changes
+/// named, once it paired on the Wi-Fi by the QR of 127.0.0.2, [port],
+/// KTF4QX, its key, Studio-PC and [endpointId], heard it's paired, and
+/// told [paired] so with a port that the test answers once the Wi-Fi is
+/// gone; then it looked for its PC again, and asked its backend's own client
+/// for its changes (mechanics only). It reaches Anywhere through iroh as
+/// the app does ([irohAnywhere]), asking ruddr.sh at [ruddrSh] and dialing
+/// [relays], each dial waiting [dialWithin] at most. In an isolate of its
+/// own, as the phone's app runs in one (on_phone.dart): its pairing's watch
+/// takes the PC's pinned https there, which a test's isolate, whose runner
+/// opened the first WebSocket, never does.
+Future<({Uri found, String build})> _pairsThenAway({
+  required int port,
+  required String endpointId,
+  required String ruddrSh,
+  required List<String> relays,
+  required Duration dialWithin,
+  required SendPort paired,
+}) => Isolate.run(() async {
+  final [nowhere] = await freePorts(1);
+  final keep = MemoryTokens();
+  final ways = await PhoneWays.start(
+    keep: keep,
+    built: Uri.parse('http://127.0.0.1:$nowhere/'),
+    anywhere: irohAnywhere(
+      keep: keep,
+      ruddrSh: ruddrSh,
+      relays: relays,
+      dialWithin: dialWithin,
+    ),
+  );
+  final api = ClientApi.local(ways.server);
+  final backend = ServerBackend(api);
+  try {
+    await backend.startPairing(
+      keep: keep,
+      platform: TargetPlatform.android,
+      phone: true,
+      ways: ways,
+    );
+    await backend.pairOnWiFi(
+      PairingQr(
+        addresses: const ['127.0.0.2'],
+        port: port,
+        code: 'KTF4QX',
+        key: testPcKey,
+        name: 'Studio-PC',
+        endpointId: endpointId,
+      ),
+    );
+    await until(
+      () => backend.pairing.value == AppPairing.paired,
+      what: 'the phone to hear it is paired',
+    );
+    final wifiGone = ReceivePort();
+    paired.send(wifiGone.sendPort);
+    await wifiGone.first.timeout(_pairsWithin);
+    wifiGone.close();
+    final found = await ways.server.lookAgain();
+    final changes = await api.changes();
+    return (found: found, build: changes.build);
+  } finally {
+    await backend.end();
+    api.client.close();
+  }
+});
+
+/// Longer than a phone takes to pair on the Wi-Fi and hear it's paired, and
+/// to reach its PC through Anywhere once its Wi-Fi is gone, each dial
+/// waiting its longest.
+const _pairsWithin = Duration(minutes: 2);
 
 /// Where [keep] keeps Anywhere's server standing once it keeps a direct
 /// address of it: at once where it does already, else as it keeps one

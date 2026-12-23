@@ -41,7 +41,6 @@ void main() {
     () {
       late StartedServer server;
       late wire.PairingQr qr;
-      late ({String id, AnywhereAt at}) anywhere;
 
       setUpAll(() async {
         server = await StartedServer.start(
@@ -54,7 +53,6 @@ void main() {
           () => server.output.contains(anywhereBound),
           what: "the server's endpoint to bind",
         );
-        anywhere = anywhereSaid(server.output);
         final desktop = ClientApi.at(
           Uri.parse('http://localhost:${server.port}/'),
         );
@@ -73,15 +71,14 @@ void main() {
       });
 
       test(
-        'when a phone that paired with it on the Wi-Fi by that code, away from the Wi-Fi and the tailnet, keeping where Anywhere reaches the server directly, asks for its changes and watches the machine at once, '
-        "then both answer through the server's endpoint and its pipe to the Wi-Fi listener.",
+        'when a phone that paired with it on the Wi-Fi by that code, then away from the Wi-Fi and the tailnet, keeping what its pairing kept, with ruddr.sh out of its reach, asks for its changes and watches the machine at once, '
+        "then both answer through the server's endpoint, at the address the claim's answer named (S610), and its pipe to the Wi-Fi listener.",
         () async {
-          final (code, port, key, endpointId, at) = (
+          final (code, port, key, endpointId) = (
             qr.code.replaceAll('-', ''),
             qr.port!,
             qr.key!,
             qr.endpointId!,
-            anywhere.at,
           );
 
           final answered = await pairedThenAway(
@@ -89,7 +86,6 @@ void main() {
             port: port,
             key: key,
             endpointId: endpointId,
-            at: at,
           );
 
           expect(answered, (asked: true, heard: wire.MachineEventKind.reading));
@@ -101,16 +97,17 @@ void main() {
 
 /// What a phone hears through Anywhere once it paired with the server on
 /// its Wi-Fi, at 127.0.0.1's [port], by [code], [key] and [endpointId],
-/// then went away from it, keeping where Anywhere reaches the server,
-/// [at]: whether its changes came, and what its watch of the machine heard
-/// first, asked at once. In an isolate of its own, as the phone's app runs
-/// in one: its https stands before the isolate's first WebSocket.
+/// then went away from it, keeping what its pairing kept, where the claim's
+/// answer said Anywhere's endpoint stands, and asking ruddr.sh at a port
+/// nothing listens on: whether its changes came, and what its watch of the
+/// machine heard first, asked at once. In an isolate of its own, as the
+/// phone's app runs in one: its https stands before the isolate's first
+/// WebSocket.
 Future<({bool asked, wire.MachineEventKind heard})> pairedThenAway({
   required String code,
   required int port,
   required String key,
   required String endpointId,
-  required AnywhereAt at,
 }) => Isolate.run(() async {
   final [gone] = await freePorts(1);
   final home = MemoryTokens();
@@ -150,7 +147,7 @@ Future<({bool asked, wire.MachineEventKind heard})> pairedThenAway({
       endpointId: endpointId,
     ),
     home.key,
-  )..anywhere = (server: endpointId, at: at);
+  )..anywhere = home.anywhere;
   final ways = await PhoneWays.start(
     keep: away,
     built: null,

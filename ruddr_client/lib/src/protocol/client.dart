@@ -3224,8 +3224,11 @@ class EndpointPairing extends _isc.EndpointRef {
   /// phone names [endpointId], its own EndpointId, which its pairing
   /// keeps; a desktop names none. Returns its token, as [claim] does, and
   /// the server's EndpointId, which a phone checks against its QR's; none
-  /// where the server holds no key. [claim] stays as it was, for an app
-  /// from before, which reads its answer as the token alone.
+  /// where the server holds no key. With them, where Anywhere's endpoint
+  /// stands as the claim is made (S610; Pairing.anywhereAt): its home relay
+  /// and its direct addresses, which a phone dials first from another
+  /// network; none while it isn't bound. [claim] stays as it was, for an
+  /// app from before, which reads its answer as the token alone.
   ///
   /// Throws [AgentException] `unauthorized` for a claim with no code from
   /// elsewhere, the tailnet's included.

@@ -311,6 +311,13 @@ void main() {
           test('then the pairing keeps the phone\'s EndpointId.', () {
             expect(kept, phoneId);
           });
+
+          test(
+            'then the answer names neither a home relay nor a direct address, as the server, signed in to no account, runs no Anywhere (S610).',
+            () {
+              expect([answer.homeRelay, answer.directs], [isNull, isNull]);
+            },
+          );
         },
       );
 

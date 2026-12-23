@@ -4172,7 +4172,9 @@ final class ServerBackend implements Backend {
   /// ticket takes it through Anywhere (A332). Paired, the PC, with that
   /// EndpointId, and its token are
   /// kept as one, then the calls and streams go to that way in with that
-  /// token; else nothing changed. Of two claims, as Scan's reopened while
+  /// token, and where the answer says Anywhere's endpoint stands is kept
+  /// as where the phone's first dial through Anywhere goes (S610); else
+  /// nothing changed. Of two claims, as Scan's reopened while
   /// its first still claims, the newest wins: one that ends after a newer
   /// one started keeps nothing (A315).
   @override
@@ -4229,7 +4231,32 @@ final class ServerBackend implements Backend {
     // other's token.
     ways.paired(kept, address: paired.address);
     _useToken(paired.claimed.token);
+    // Where Anywhere's endpoint stood as the PC answered (S610;
+    // anywhere.md, What ruddr.sh does): the phone's first dial from another
+    // network goes there before it asks ruddr.sh. It only spares that dial
+    // its lookup, so a keychain that can't keep it leaves the pairing as it
+    // stands, as writePaired's tidying does.
+    final server = kept.endpointId;
+    final at = _anywhereAtIn(paired.claimed);
+    if (server != null && at != null) {
+      try {
+        await _keep?.keepAnywhereAt(server, at);
+      } on Object {
+        // The first dial from another network asks ruddr.sh then.
+      }
+    }
     await _watchPairing();
+  }
+
+  /// Where Anywhere's endpoint stood as [claimed], a claim's answer, names
+  /// it (S610): its home relay and its direct addresses; none where it
+  /// names neither, as a server from before it does, or one whose endpoint
+  /// isn't bound.
+  static AnywhereAt? _anywhereAtIn(wire.PairingToken claimed) {
+    final relays = [?claimed.homeRelay];
+    final directs = claimed.directs ?? const <String>[];
+    if (relays.isEmpty && directs.isEmpty) return null;
+    return (relays: relays, directs: directs);
   }
 
   /// Forgets [token], a claim's that came back once it ended or a newer one
