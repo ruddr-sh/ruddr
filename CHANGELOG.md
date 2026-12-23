@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-6
+<!-- at d48a7779 -->
+
+- feat: Opens Pair a phone on its QR code in Ruddr from the Microsoft Store on Windows, with nothing to allow first and nothing asked again after an update. <!-- 20261223094930-A410.md -->
+
 ## 1.1.0-5
 <!-- at a293421a -->
 
