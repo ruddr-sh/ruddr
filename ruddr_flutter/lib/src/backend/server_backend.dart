@@ -3772,7 +3772,8 @@ final class ServerBackend implements Backend {
   var _phone = false;
 
   /// The phone's push target, its FCM token, which it names as it
-  /// watches, asked at each opening; none for a desktop.
+  /// watches while it holds no token, asked at each opening; none for a
+  /// desktop.
   Future<String?> Function()? _pushTarget;
 
   /// The watch of where this app stands, opened again with each new
@@ -3784,7 +3785,8 @@ final class ServerBackend implements Backend {
   var _watches = 0;
 
   /// The push target the watch named as it last opened; none on a desktop,
-  /// or on a phone FCM gave none yet.
+  /// on a phone that held its pairing's token, or on one FCM gave none
+  /// yet.
   String? _named;
 
   /// Whether it's claiming the open claim now.
@@ -3935,9 +3937,12 @@ final class ServerBackend implements Backend {
     // Read: it stands as nothing has told it yet, unless a token taken up
     // meanwhile already told it.
     if (pairing.value == AppPairing.reading) pairing.value = AppPairing.unknown;
-    // Each target FCM gives from now on opens the watch again; one given
+    // Each target FCM gives from now on opens the watch again while the
+    // phone holds no token, as its target is what it waits by; one given
     // during the read is the one the watch's first opening asks FCM for.
-    _newTargets = pushTargets?.listen((_) => unawaited(_watchPairing()));
+    _newTargets = pushTargets?.listen((_) {
+      if (_token == null) unawaited(_watchPairing());
+    });
     // A token taken up meanwhile, kept behind the app, opened the watch
     // already, and is newer than this read: nothing else opens it before.
     if (_watches > 0) return;
@@ -3968,16 +3973,24 @@ final class ServerBackend implements Backend {
     if (watch != _watches) return;
     _pairingWatch =
         reconnecting<wire.PairingState?>(
-          // A phone asks FCM for its target at each opening: one it had
-          // none for as it started names the one FCM has since.
-          () => _phone
+          // A phone that holds no token asks FCM for its target at each
+          // opening, as it waits for a code pushed there: one it had none
+          // for as it started names the one FCM has since. One that holds
+          // its pairing's token opens at once and names none (L497): with
+          // a paired app's token the server says it's paired whatever the
+          // target, which waits behind a forgetting under way, and the
+          // phone registers it once FCM gives it.
+          () => _phone && _token == null
               ? Stream.fromFuture(
                   _pushTarget?.call() ?? Future<String?>.value(),
                 ).asyncExpand((target) {
                   _named = target;
                   return _api.watchPairing(target);
                 })
-              : _api.watchPairing(null),
+              : () {
+                  _named = null;
+                  return _api.watchPairing(null);
+                }(),
           wait: wait,
           last: (state) => state == null,
           reach: reach,
@@ -4085,6 +4098,15 @@ final class ServerBackend implements Backend {
   /// on Pair with your PC until a new QR replaces it (A315).
   Future<void> _forgetToken() async {
     if (_token == null) return;
+    // A phone owes Google its forgetting from before its token goes, so
+    // that one that stops between the two still owes it (L497).
+    if (_phone) {
+      try {
+        await _keep?.oweForgetting(true);
+      } catch (_) {
+        // Its token goes all the same: the server no longer takes it.
+      }
+    }
     await _keep?.clear();
     _useToken(null);
     _forgotten.value = true;

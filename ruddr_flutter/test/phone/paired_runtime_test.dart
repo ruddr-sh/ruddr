@@ -9,6 +9,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show RanBuild;
+import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
 import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
@@ -32,8 +33,9 @@ import '../support/pc_tls.dart';
 // PC; a paired one starts its push, its look at its PC and its watch; and
 // a runtime ended, by its PC's reset or by a pairing left with nothing
 // paired, turns FCM's auto-init off again, so that the next launch
-// reaches nothing either, and keeps none of what its work under way
-// brings back late.
+// reaches nothing either, keeps none of what its work under way brings
+// back late, and deletes the phone's push token and its installation at
+// Firebase, so that Google forgets the phone (L497).
 
 /// The phone's roots as the app launches them on [platform], its keychain
 /// [keep], its build naming no server, reaching [outside], each root
@@ -68,7 +70,12 @@ Future<ProviderContainer> openPairing(
   final unpaired = ProviderContainer(overrides: runtimes.root.overrides);
   addTearDown(unpaired.dispose);
   unpaired.read(pairingOpensProvider)!(screen);
-  await until(() => runtimes.root.runtime != null, what: 'the pairing\'s root');
+  // An unpaired root has no runtime, and one a reset left has its ended
+  // one.
+  await until(
+    () => runtimes.root.runtime?.ended == false,
+    what: 'the pairing\'s root',
+  );
   final pairing = ProviderContainer(overrides: runtimes.root.overrides);
   addTearDown(pairing.dispose);
   return pairing;
@@ -99,6 +106,27 @@ Future<void> leavePairing(
   await until(() => runtimes.root.runtime == null, what: 'the unpaired root');
 }
 
+/// Waits for [runtime] to end whole once what it heard ended it, as its
+/// PC's reset: its push's end done, Google's forgetting with it.
+Future<void> untilEnded(PairedRuntime runtime) async {
+  await until(() => runtime.ended, what: 'the runtime to end');
+  await runtime.end();
+}
+
+/// Tells the phone's pairing's watch, the last one [outside]'s API holds,
+/// that its pairing stands as [stand], as its PC says once it reset it
+/// (open), or once another device took it (held); and waits for the
+/// paired runtime [runtimes] showed to end whole.
+Future<void> pairingNowStands(
+  PhoneRuntimes runtimes,
+  Outside outside,
+  wire.PairingStand stand,
+) async {
+  final runtime = runtimes.root.runtime!;
+  outside.api.pairingWatches.last.states.add(wire.PairingState(stand: stand));
+  await untilEnded(runtime);
+}
+
 /// Search's decision's gone, as FCM brings it (S112).
 final searchDecisionGone = {...CallsPage.searchDecision.item.data, 'gone': '1'};
 
@@ -111,6 +139,24 @@ const notificationsChannel = MethodChannel(
 List<String> autoInits(Outside outside) => [
   for (final call in outside.firebase.calls)
     if (call.startsWith('Messaging#setAutoInitEnabled')) call,
+];
+
+/// What the app asked of Firebase as Google forgets the phone, in order:
+/// FCM's auto-init off, then its push token's and its installation's
+/// deletes.
+List<String> forgetting(Outside outside) => [
+  for (final call in outside.firebase.calls)
+    if (call == 'Messaging#setAutoInitEnabled false' ||
+        call == 'Messaging#deleteToken' ||
+        call == 'Installations#delete')
+      call,
+];
+
+/// The push token's and the installation's deletes the app asked of
+/// Firebase, in order.
+List<String> deletes(Outside outside) => [
+  for (final call in outside.firebase.calls)
+    if (call == 'Messaging#deleteToken' || call == 'Installations#delete') call,
 ];
 
 void main() {
@@ -258,7 +304,7 @@ void main() {
 
       test(
         'when the app launches, '
-        'then FCM\'s auto-init is turned on before its target is asked for.',
+        'then FCM\'s auto-init is turned on, and its target isn\'t asked for: its watch names none (L497).',
         () {
           expect(
             [
@@ -267,7 +313,7 @@ void main() {
                     call == 'Messaging#getToken')
                   call,
             ],
-            ['Messaging#setAutoInitEnabled true', 'Messaging#getToken'],
+            ['Messaging#setAutoInitEnabled true'],
           );
         },
       );
@@ -279,14 +325,22 @@ void main() {
 
       test(
         'when the app launches, '
-        'then its pairing\'s watch opens, naming its push target and carrying its token.',
+        'then neither its push token nor its installation at Firebase is deleted (L497).',
+        () {
+          expect(deletes(outside), isEmpty);
+        },
+      );
+
+      test(
+        'when the app launches, '
+        'then its pairing\'s watch opens, carrying its token and naming no push target (L497).',
         () {
           expect(
             [
               for (final watch in outside.api.pairingWatches)
                 (watch.target, watch.token),
             ],
-            [('fcm-target', 'token-1')],
+            [(null, 'token-1')],
           );
         },
       );
@@ -333,7 +387,7 @@ void main() {
 
       test(
         'when the app launches, '
-        'then FCM\'s auto-init is turned on before its target is asked for.',
+        'then FCM\'s auto-init is turned on, and its target isn\'t asked for: its watch names none (L497).',
         () {
           expect(
             [
@@ -342,7 +396,7 @@ void main() {
                     call == 'Messaging#getToken')
                   call,
             ],
-            ['Messaging#setAutoInitEnabled true', 'Messaging#getToken'],
+            ['Messaging#setAutoInitEnabled true'],
           );
         },
       );
@@ -354,14 +408,22 @@ void main() {
 
       test(
         'when the app launches, '
-        'then its pairing\'s watch opens, naming its push target and carrying its token.',
+        'then neither its push token nor its installation at Firebase is deleted (L497).',
+        () {
+          expect(deletes(outside), isEmpty);
+        },
+      );
+
+      test(
+        'when the app launches, '
+        'then its pairing\'s watch opens, carrying its token and naming no push target (L497).',
         () {
           expect(
             [
               for (final watch in outside.api.pairingWatches)
                 (watch.target, watch.token),
             ],
-            [('fcm-target', 'token-1')],
+            [(null, 'token-1')],
           );
         },
       );
@@ -371,21 +433,17 @@ void main() {
   group('Given an Android phone paired with Studio-PC, launched,', () {
     late Outside outside;
     late MemoryTokens keep;
+    late PhoneRuntimes runtimes;
 
     setUp(() async {
       standPhone(TargetPlatform.android, messenger);
       outside = await Outside.stand(messenger);
       keep = MemoryTokens('token-1', outside.studio);
-      await launch(TargetPlatform.android, keep, outside);
+      runtimes = await launch(TargetPlatform.android, keep, outside);
     });
 
     group('when its PC resets its pairing,', () {
-      setUp(() async {
-        outside.api.pairingWatches.last.states.add(
-          wire.PairingState(stand: wire.PairingStand.open),
-        );
-        await pumpEventQueue();
-      });
+      setUp(() => pairingNowStands(runtimes, outside, wire.PairingStand.open));
 
       test(
         'then FCM\'s auto-init, turned on at the launch, is turned off again, which FCM keeps for the next launch.',
@@ -396,14 +454,191 @@ void main() {
           ]);
         },
       );
+
+      test(
+        'then its push token, then its installation at Firebase, are deleted once FCM\'s auto-init is off (L497).',
+        () {
+          expect(forgetting(outside), [
+            'Messaging#setAutoInitEnabled false',
+            'Messaging#deleteToken',
+            'Installations#delete',
+          ]);
+        },
+      );
+
+      test('then the phone owes Google no forgetting.', () {
+        expect(keep.forgettingOwed, isFalse);
+      });
     });
+
+    group('when another device takes its PC\'s pairing,', () {
+      setUp(() => pairingNowStands(runtimes, outside, wire.PairingStand.held));
+
+      test(
+        'then its push token, then its installation at Firebase, are deleted once FCM\'s auto-init is off (L497).',
+        () {
+          expect(forgetting(outside), [
+            'Messaging#setAutoInitEnabled false',
+            'Messaging#deleteToken',
+            'Installations#delete',
+          ]);
+        },
+      );
+    });
+
+    group('when its PC resets its pairing while Google can\'t be reached,', () {
+      setUp(() async {
+        outside.firebase.reachable = false;
+        await pairingNowStands(runtimes, outside, wire.PairingStand.open);
+      });
+
+      test('then the phone owes Google its forgetting (L497).', () {
+        expect(keep.forgettingOwed, isTrue);
+      });
+    });
+
+    group(
+      'when its PC resets its pairing while Google can\'t be reached, and the app launches again once it can,',
+      () {
+        setUp(() async {
+          outside.firebase.reachable = false;
+          await pairingNowStands(runtimes, outside, wire.PairingStand.open);
+          outside.forget();
+          outside.firebase.reachable = true;
+          await launch(TargetPlatform.android, keep, outside);
+          await until(
+            () => !keep.forgettingOwed,
+            what: 'the forgetting owed to be done',
+          );
+        });
+
+        test(
+          'then its push token, then its installation at Firebase, are deleted at that launch (L497).',
+          () {
+            expect(deletes(outside), [
+              'Messaging#deleteToken',
+              'Installations#delete',
+            ]);
+          },
+        );
+
+        test(
+          'then nothing else reaches outside the phone at that launch: no look at Studio-PC, no dial and no watch.',
+          () {
+            expect(
+              [
+                outside.looks,
+                outside.anywhere.reached.length,
+                outside.api.pairingWatches.length,
+              ],
+              [0, 0, 0],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'when its PC resets its pairing while Google can\'t be reached, and a pairing opens on Scan and starts before the app launches again,',
+      () {
+        setUp(() async {
+          outside.firebase.reachable = false;
+          await pairingNowStands(runtimes, outside, wire.PairingStand.open);
+          outside.forget();
+          outside.firebase.reachable = true;
+          final pairing = await openPairing(runtimes, PairScreen.scan);
+          await pairing.read(pairingStartsProvider)();
+        });
+
+        test('then nothing of Firebase is deleted as it starts (L497).', () {
+          expect(deletes(outside), isEmpty);
+        });
+
+        test(
+          'then the phone still owes Google its forgetting: opening Scan clears none of it (L497).',
+          () {
+            expect(keep.forgettingOwed, isTrue);
+          },
+        );
+      },
+    );
+
+    group(
+      'when its PC resets its pairing while Google can\'t be reached, then a pairing opens on Scan and the code its PC pushed pairs the phone,',
+      () {
+        setUp(() async {
+          outside.firebase.reachable = false;
+          await pairingNowStands(runtimes, outside, wire.PairingStand.open);
+          final pairing = await openPairing(runtimes, PairScreen.scan);
+          await pairing.read(pairingStartsProvider)();
+          outside.api.claimAnswers.add('token-2');
+          await runtimes.root.backend.pairWith('KTF4QX');
+        });
+
+        test(
+          'then the phone owes Google no forgetting: the push token and the installation are the new pairing\'s (L497).',
+          () {
+            expect(keep.forgettingOwed, isFalse);
+          },
+        );
+      },
+    );
+
+    group(
+      'when its PC resets its pairing, Google\'s delete of its push token then in flight, and a pairing opens on Scan, the code its PC pushed pairs the phone, and its PC says it\'s paired,',
+      () {
+        setUp(() async {
+          outside.firebase.holdingDeletes = true;
+          addTearDown(() {
+            outside.firebase.holdingDeletes = false;
+            for (final delete in outside.firebase.heldDeletes) {
+              if (!delete.isCompleted) delete.complete();
+            }
+          });
+          outside.api.pairingWatches.last.states.add(
+            wire.PairingState(stand: wire.PairingStand.open),
+          );
+          await until(
+            () => outside.firebase.heldDeletes.isNotEmpty,
+            what: 'the push token\'s delete',
+          );
+          final pairing = await openPairing(runtimes, PairScreen.scan);
+          await pairing.read(pairingStartsProvider)();
+          outside.api.claimAnswers.add('token-2');
+          await runtimes.root.backend.pairWith('KTF4QX');
+          await until(
+            () => outside.api.pairingWatches.last.token == 'token-2',
+            what: 'the watch with the new token',
+          );
+          outside.api.pairingWatches.last.states.add(
+            wire.PairingState(stand: wire.PairingStand.paired),
+          );
+          await until(
+            () => runtimes.root.backend.pairing.value == AppPairing.paired,
+            what: 'the phone paired',
+          );
+        });
+
+        test(
+          'then its pairing\'s watch opens with its new token at once, naming no push target (L497).',
+          () {
+            final watch = outside.api.pairingWatches.last;
+            expect([watch.token, watch.target], ['token-2', null]);
+          },
+        );
+
+        test(
+          'then it stands paired, showing its chats, while the delete is still in flight (L497).',
+          () {
+            expect(outside.firebase.heldDeletes.single.isCompleted, isFalse);
+          },
+        );
+      },
+    );
 
     group('when its PC resets its pairing, and the app launches again,', () {
       setUp(() async {
-        outside.api.pairingWatches.last.states.add(
-          wire.PairingState(stand: wire.PairingStand.open),
-        );
-        await pumpEventQueue();
+        await pairingNowStands(runtimes, outside, wire.PairingStand.open);
         outside.forget();
         await launch(TargetPlatform.android, keep, outside);
       });
@@ -417,24 +652,75 @@ void main() {
     });
   });
 
+  group(
+    'Given an Android phone paired with Studio-PC, launched, whose keychain stops before it forgets a token, as an app that stops then,',
+    () {
+      late Outside outside;
+      late SlowKeychain keep;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        keep = SlowKeychain('token-1', outside.studio)..holdingClears = true;
+        await launch(TargetPlatform.android, keep, outside);
+      });
+
+      group('when its PC resets its pairing,', () {
+        setUp(() async {
+          outside.api.pairingWatches.last.states.add(
+            wire.PairingState(stand: wire.PairingStand.open),
+          );
+          await until(() => keep.clears == 1, what: 'the token\'s clear');
+        });
+
+        test(
+          'then the phone owes Google its forgetting, from before its token goes (L497).',
+          () async {
+            expect(await keep.owesForgetting(), isTrue);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an Android phone paired with Studio-PC that owes Google its forgetting, as a reset left it as the app stopped,',
+    () {
+      late Outside outside;
+      late MemoryTokens keep;
+
+      setUp(() async {
+        standPhone(TargetPlatform.android, messenger);
+        outside = await Outside.stand(messenger);
+        keep = MemoryTokens('token-1', outside.studio)..forgettingOwed = true;
+      });
+
+      test(
+        'when the app launches, '
+        'then the phone owes Google no forgetting, and nothing of Firebase is deleted (L497).',
+        () async {
+          await launch(TargetPlatform.android, keep, outside);
+
+          expect([keep.forgettingOwed, deletes(outside)], [false, isEmpty]);
+        },
+      );
+    },
+  );
+
   group('Given an iPhone paired with Studio-PC, launched,', () {
     late Outside outside;
     late MemoryTokens keep;
+    late PhoneRuntimes runtimes;
 
     setUp(() async {
       standPhone(TargetPlatform.iOS, messenger);
       outside = await Outside.stand(messenger);
       keep = MemoryTokens('token-1', outside.studio);
-      await launch(TargetPlatform.iOS, keep, outside);
+      runtimes = await launch(TargetPlatform.iOS, keep, outside);
     });
 
     group('when its PC resets its pairing,', () {
-      setUp(() async {
-        outside.api.pairingWatches.last.states.add(
-          wire.PairingState(stand: wire.PairingStand.open),
-        );
-        await pumpEventQueue();
-      });
+      setUp(() => pairingNowStands(runtimes, outside, wire.PairingStand.open));
 
       test(
         'then FCM\'s auto-init, turned on at the launch, is turned off again, which FCM keeps for the next launch.',
@@ -445,14 +731,22 @@ void main() {
           ]);
         },
       );
+
+      test(
+        'then its push token, then its installation at Firebase, are deleted once FCM\'s auto-init is off (L497).',
+        () {
+          expect(forgetting(outside), [
+            'Messaging#setAutoInitEnabled false',
+            'Messaging#deleteToken',
+            'Installations#delete',
+          ]);
+        },
+      );
     });
 
     group('when its PC resets its pairing, and the app launches again,', () {
       setUp(() async {
-        outside.api.pairingWatches.last.states.add(
-          wire.PairingState(stand: wire.PairingStand.open),
-        );
-        await pumpEventQueue();
+        await pairingNowStands(runtimes, outside, wire.PairingStand.open);
         outside.forget();
         await launch(TargetPlatform.iOS, keep, outside);
       });
@@ -501,7 +795,9 @@ void main() {
         'when the pairing is left with nothing paired, and the app launches again,',
         () {
           setUp(() async {
+            final left = runtimes.root.runtime!;
             await leavePairing(runtimes, pairing);
+            await untilEnded(left);
             outside.forget();
             await launch(TargetPlatform.android, keep, outside);
           });
@@ -552,7 +848,9 @@ void main() {
         'when the pairing is left with nothing paired, and the app launches again,',
         () {
           setUp(() async {
+            final left = runtimes.root.runtime!;
             await leavePairing(runtimes, pairing);
+            await untilEnded(left);
             outside.forget();
             await launch(TargetPlatform.iOS, keep, outside);
           });
@@ -682,7 +980,7 @@ void main() {
           built: null,
           platform: TargetPlatform.android,
           starts: (
-            push: () => HeldPushStarts(push),
+            push: (_, _) => HeldPushStarts(push),
             anywhere: (_) => outside.anywhere,
             api: (_) => outside.api,
           ),
@@ -1174,7 +1472,7 @@ void main() {
           built: null,
           platform: TargetPlatform.android,
           starts: (
-            push: () => SlowPushStarts(starting, pushStarts.future),
+            push: (_, _) => SlowPushStarts(starting, pushStarts.future),
             anywhere: (_) => outside.anywhere,
             api: (_) => outside.api,
           ),
@@ -1350,7 +1648,7 @@ void main() {
           built: null,
           platform: TargetPlatform.android,
           starts: (
-            push: () => SlowPushStarts(starting, pushStarts.future),
+            push: (_, _) => SlowPushStarts(starting, pushStarts.future),
             anywhere: (_) => outside.anywhere,
             api: (_) => outside.api,
           ),
@@ -1488,6 +1786,9 @@ final class HeldPushStarts implements PushStarts {
 
   @override
   Future<void> end() async {}
+
+  @override
+  Future<void> forgetOwed() async {}
 }
 
 /// A paired runtime's push whose start tells [starting], then ends once
@@ -1506,6 +1807,9 @@ final class SlowPushStarts implements PushStarts {
 
   @override
   Future<void> end() async {}
+
+  @override
+  Future<void> forgetOwed() async {}
 }
 
 /// A search engine's file that takes what's written to it only once

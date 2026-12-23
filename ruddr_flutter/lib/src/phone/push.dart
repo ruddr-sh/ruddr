@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:isolate' show ReceivePort;
 import 'dart:ui' show IsolateNameServer;
 
+import 'package:firebase_app_installations/firebase_app_installations.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -558,7 +559,8 @@ Future<Push?> startPush(
 /// What the phone's paired runtime starts of its push, and ends (A382's
 /// map, §4, 1 to 3; A387): FCM's auto-init, off in the manifest and the
 /// plist until a pairing or a paired launch turns it on, its handlers and
-/// its token, so that a phone that isn't paired registers nothing.
+/// its token, so that a phone that isn't paired registers nothing; and, as
+/// its pairing ends, Google's forgetting of the phone (L497).
 abstract interface class PushStarts {
   /// The phone's push, started: FCM's auto-init on, then its handlers;
   /// none for a build with no Firebase settings.
@@ -566,14 +568,27 @@ abstract interface class PushStarts {
 
   /// Ends what [start] started: FCM's messages in front heard no more, and
   /// its auto-init off, which persists, so that the phone's next launch
-  /// registers nothing, natively either.
+  /// registers nothing, natively either; then its push token and its
+  /// installation at Firebase deleted, while no start since holds them.
   Future<void> end();
+
+  /// Deletes the phone's push token and its installation at Firebase where
+  /// the phone still owes Google its forgetting, as an end with no network
+  /// left it ([TokenKeep.owesForgetting]): as an unpaired phone launches.
+  Future<void> forgetOwed();
 }
 
 /// [PushStarts] through FlutterFire: [startPush]'s, on the phone it runs
-/// on. Ended while it starts, its start turns nothing on, or ends what it
-/// started as it comes back, and gives none.
+/// on, keeping in [keep] whether it owes Google its forgetting, its steps
+/// at Firebase in the queue of the phone's push [identity], the app's
+/// run's. Ended while it starts, its start turns nothing on, or ends what
+/// it started as it comes back, and gives none.
 final class FirebasePushStarts implements PushStarts {
+  FirebasePushStarts(this._keep, this._identity);
+
+  final TokenKeep _keep;
+  final PushIdentity _identity;
+
   FirebasePush? _push;
 
   /// Whether it [end]ed.
@@ -583,7 +598,11 @@ final class FirebasePushStarts implements PushStarts {
   Future<Push?> start() async {
     final push = await startPush(
       defaultTargetPlatform,
-      firebase: () => FirebasePush.start(ended: () => _ended),
+      firebase: () => FirebasePush.start(
+        ended: () => _ended,
+        owed: _keep,
+        identity: _identity,
+      ),
     );
     if (push is! FirebasePush) return push;
     if (_ended) {
@@ -601,6 +620,148 @@ final class FirebasePushStarts implements PushStarts {
     _push = null;
     await push?._end();
   }
+
+  @override
+  Future<void> forgetOwed() => _identity.forgetOwed(_keep);
+}
+
+/// The phone's push identity at Firebase (L497): FCM's auto-init, its push
+/// token and its installation, which every push of the app's run shares,
+/// its runtimes' one after another. What's asked of it waits in one queue,
+/// each step for the one asked before ([_inTurn]): its auto-init's sets,
+/// its token's asks, and Google's forgettings, a pairing's end's or the
+/// one an unpaired launch still owes. One app's run has one, as its
+/// phone's runtimes launch it.
+final class PushIdentity {
+  /// How many starts turned FCM's auto-init on in this run. The flag is the
+  /// phone's, not a push's: the newest start holds it, and only its end
+  /// turns it off, so that a start that ended late, as a pairing left
+  /// while its notifications set up, turns off none of the next one's
+  /// (A387).
+  var _autoInitsOn = 0;
+
+  /// How many forgettings were asked in this run: the last one's alone
+  /// clears what the phone owes.
+  var _forgetsAsked = 0;
+
+  /// The last step asked of it, done once FCM answered it.
+  Future<void> _last = Future.value();
+
+  /// Turns FCM's auto-init on, in its turn, behind a forgetting under way,
+  /// so that the token asked after it is never one about to be deleted:
+  /// asked now, and waited for by nothing. It gives which start this was,
+  /// the newest from now on.
+  int _turnOn() {
+    final turnedOn = ++_autoInitsOn;
+    unawaited(_inTurn(() => _autoInit(true)));
+    return turnedOn;
+  }
+
+  /// Turns FCM's auto-init off, persisted, in its turn, while the start
+  /// that turned it on, [turnedOn], is the newest.
+  Future<void> _turnOff(int turnedOn) {
+    if (turnedOn != _autoInitsOn) return Future.value();
+    return _inTurn(() => _autoInit(false));
+  }
+
+  /// The phone's push target, FCM's registration token, asked in its turn.
+  Future<String?> _token() => _inTurn(() async {
+    try {
+      // ignore: deprecated_member_use
+      return await FirebaseMessaging.instance.getToken();
+    } catch (_) {
+      return null;
+    }
+  });
+
+  /// Google forgets the phone as its pairing ends (L497), owed in [owed]
+  /// from now on, then deleted in its turn ([_deletes]): only while the
+  /// start [heldBy] is the newest, as one since, a pairing again, holds the
+  /// token and the installation. A start after it waits for it whole.
+  Future<void> _forget(int heldBy, TokenKeep owed) {
+    if (heldBy != _autoInitsOn) return Future.value();
+    final asked = ++_forgetsAsked;
+    final owing = _kept(() => owed.oweForgetting(true));
+    return _inTurn(() async {
+      await owing;
+      await _deletes(owed, asked);
+    });
+  }
+
+  /// Deletes the phone's push token and its installation at Firebase, as
+  /// its pairing ended with no network to do it then, which [owed] keeps
+  /// ([TokenKeep.owesForgetting]), in its turn, so that a pairing that
+  /// starts meanwhile asks for its token after it: nothing where it owes
+  /// none, or where the build has no Firebase settings. It begins as an
+  /// end does, FCM's auto-init turned off, persisted: an app closed before
+  /// its end's own was kept would register the phone again.
+  Future<void> forgetOwed(TokenKeep owed) {
+    final asked = ++_forgetsAsked;
+    return _inTurn(() async {
+      try {
+        if (!await owed.owesForgetting()) return;
+        await Firebase.initializeApp();
+      } catch (_) {
+        return;
+      }
+      await _autoInit(false);
+      await _deletes(owed, asked);
+    });
+  }
+
+  /// Deletes the phone's push token, then its installation at Firebase,
+  /// which Google would otherwise keep for 270 days unused; then the phone
+  /// owes Google its forgetting no more, unless a forgetting asked after
+  /// this one, [asked], owes its own. An iPhone with no APNs token, as one
+  /// launched unpaired, its auto-init off, has no push token FlutterFire
+  /// would delete, as it refuses before asking Google: its installation
+  /// alone is deleted, so that FCM fetches the next pairing a new token,
+  /// the one it kept made for an installation that's gone. Its failure is
+  /// kept, never thrown: it holds up nothing, and the phone still owes it.
+  Future<void> _deletes(TokenKeep owed, int asked) async {
+    try {
+      if (defaultTargetPlatform != TargetPlatform.iOS ||
+          await FirebaseMessaging.instance.getAPNSToken() != null) {
+        // The token the server sends to, HTTP v1's, as [_token] gives it;
+        // unregister() would end the installation's registration instead.
+        // ignore: deprecated_member_use
+        await FirebaseMessaging.instance.deleteToken();
+      }
+      await FirebaseInstallations.instance.delete();
+      if (asked == _forgetsAsked) await owed.oweForgetting(false);
+    } catch (_) {
+      // Owed still: the next unpaired launch deletes them.
+    }
+  }
+
+  /// [write] done, its failure kept: a keychain that can't be written owes
+  /// what it owed.
+  static Future<void> _kept(Future<void> Function() write) async {
+    try {
+      await write();
+    } catch (_) {}
+  }
+
+  /// Sets FCM's auto-init, which its SDK persists.
+  static Future<void> _autoInit(bool on) async {
+    try {
+      await FirebaseMessaging.instance.setAutoInitEnabled(on);
+    } catch (_) {
+      // On, its token is asked for all the same, and given while FCM can;
+      // off, the manifest's and the plist's holds at the next install.
+    }
+  }
+
+  /// Runs [step] once each asked before it is done, as FCM answered it:
+  /// one at a time, in the order asked. FlutterFire's Android side sets
+  /// auto-init on a pool of threads, where two asked together may land in
+  /// either order, an older off after a newer on (A387); and a token asked
+  /// for as one is deleted may be the one deleted.
+  Future<T> _inTurn<T>(Future<T> Function() step) {
+    final turn = _last.then((_) => step());
+    _last = turn.then<void>((_) {}, onError: (Object _) {});
+    return turn;
+  }
 }
 
 /// The phone's push through FlutterFire and flutter_local_notifications.
@@ -616,8 +777,10 @@ final class FirebasePush implements Push {
     this._notifications, {
     required TokenKeep keep,
     Stream<RemoteMessage> opened = const Stream.empty(),
+    PushIdentity? identity,
     this._turnedOn,
-  }) {
+    this._owed,
+  }) : _identity = identity ?? PushIdentity() {
     _inFront = inFront
         .asyncMap((message) => pushedFieldsOf(message.data, keep: keep))
         .listen((data) {
@@ -640,16 +803,17 @@ final class FirebasePush implements Push {
   /// paired runtime started again, after a reset, takes it no more (A387).
   static var _launchTaken = false;
 
-  /// How many starts turned FCM's auto-init on in this run. The flag is the
-  /// phone's, not a push's: the newest start holds it, and only its end
-  /// turns it off, so that a start that ended late, as a pairing left
-  /// while its notifications set up, turns off none of the next one's
-  /// (A387).
-  static var _autoInitsOn = 0;
+  /// The phone's push identity its steps at Firebase wait their turn in;
+  /// one of its own for a push made with no start, as a test makes one.
+  final PushIdentity _identity;
 
-  /// Which of [_autoInitsOn] its start was; none for a push made with no
-  /// start, as a test makes one.
+  /// Which of its identity's starts its start was; none for a push made
+  /// with no start.
   final int? _turnedOn;
+
+  /// Where it keeps whether the phone owes Google its forgetting; none for
+  /// a push made with no start.
+  final TokenKeep? _owed;
 
   /// What was tapped, as the tap that started the app, before anything
   /// listened too.
@@ -674,12 +838,22 @@ final class FirebasePush implements Push {
   ///
   /// FCM's auto-init, off in the manifest and the plist, is turned on
   /// before anything asks for a token (A387): FCM registers the phone from
-  /// then on, at every launch, until [_end] turns it off.
+  /// then on, at every launch, until [_end] turns it off. Each waits its
+  /// turn in the queue of the phone's push [identity], its own unless
+  /// given, behind a forgetting under way, so that the token it gives is
+  /// never one about to be deleted (L497); the start, and the pairing with
+  /// it, waits for neither.
   ///
   /// One [ended] once Firebase started turns nothing on, and gives none.
-  /// One whose notifications fail to start ends what it started, its
-  /// auto-init off again, then fails.
-  static Future<FirebasePush?> start({bool Function()? ended}) async {
+  /// One whose notifications fail to start stops what it started, its
+  /// auto-init off again, then fails: its phone, paired still, keeps its
+  /// token, and owes Google nothing.
+  static Future<FirebasePush?> start({
+    bool Function()? ended,
+    TokenKeep? owed,
+    PushIdentity? identity,
+  }) async {
+    identity ??= PushIdentity();
     try {
       await Firebase.initializeApp();
     } catch (_) {
@@ -687,8 +861,7 @@ final class FirebasePush implements Push {
     }
     if (ended?.call() ?? false) return null;
     // Taken with nothing waiting between it and the check above.
-    final turnedOn = ++_autoInitsOn;
-    await _autoInit(true);
+    final turnedOn = identity._turnOn();
     FirebasePush? push;
     try {
       FirebaseMessaging.onBackgroundMessage(onPushBehind);
@@ -697,7 +870,9 @@ final class FirebasePush implements Push {
         CallNotifications(FlutterLocalNotificationsPlugin()),
         keep: KeychainTokens(),
         opened: FirebaseMessaging.onMessageOpenedApp,
+        identity: identity,
         turnedOn: turnedOn,
+        owed: owed,
       );
       await push._notifications.start(onTap: push._open);
       if (!_launchTaken) {
@@ -713,47 +888,40 @@ final class FirebasePush implements Push {
       }
       return push;
     } catch (_) {
-      await (push?._end() ?? _autoInitOff(turnedOn));
+      final off = identity._turnOff(turnedOn);
+      await push?._stopHearing();
+      await off;
       rethrow;
     }
   }
 
-  /// Ends it, as its paired runtime ends (A387): FCM's messages in front
-  /// and its taps on what iOS showed heard no more, and its auto-init off,
-  /// persisted, while no start since turned it on.
-  Future<void> _end() async {
-    // Asked before anything here waits, so that no newer start comes
-    // between the check and the ask.
-    final off = _autoInitOff(_turnedOn);
+  /// FCM's messages in front and its taps on what iOS showed, heard no
+  /// more.
+  Future<void> _stopHearing() async {
     await _inFront.cancel();
     await _tapsShown.cancel();
+  }
+
+  /// Ends it, as its paired runtime ends, its pairing with it (A387): FCM's
+  /// messages in front and its taps on what iOS showed heard no more, and
+  /// its auto-init off, persisted, while no start since turned it on; then
+  /// Google forgets the phone ([PushIdentity._forget]), unless a start
+  /// since holds its push.
+  Future<void> _end() async {
+    // Both asked before anything here waits, so that no newer start comes
+    // between the check and the ask, nor before them in the queue.
+    final turnedOn = _turnedOn;
+    final off = turnedOn == null
+        ? Future<void>.value()
+        : _identity._turnOff(turnedOn);
+    final forgot = switch ((turnedOn, _owed)) {
+      (final turnedOn?, final owed?) => _identity._forget(turnedOn, owed),
+      _ => Future<void>.value(),
+    };
+    await _stopHearing();
     await off;
+    await forgot;
   }
-
-  /// Turns FCM's auto-init off, persisted, while the start that turned it
-  /// on, [turnedOn], is the newest.
-  static Future<void> _autoInitOff(int? turnedOn) async {
-    if (turnedOn == null || turnedOn != _autoInitsOn) return;
-    await _autoInit(false);
-  }
-
-  /// Sets FCM's auto-init, which its SDK persists, once FCM answered what
-  /// was asked of it before: FlutterFire's Android side sets each on a
-  /// pool of threads, where two asked together may land in either order,
-  /// an older off after a newer on (A387).
-  static Future<void> _autoInit(bool on) =>
-      _autoInitAsked = _autoInitAsked.then((_) async {
-        try {
-          await FirebaseMessaging.instance.setAutoInitEnabled(on);
-        } catch (_) {
-          // On, its token is asked for all the same, and given while FCM
-          // can; off, the manifest's and the plist's holds at the next
-          // install.
-        }
-      });
-
-  /// What was last asked of FCM's auto-init, done once FCM answered it.
-  static Future<void> _autoInitAsked = Future.value();
 
   void _open(NotificationResponse response) => _openKept(response.payload);
 
@@ -776,15 +944,9 @@ final class FirebasePush implements Push {
   // The server sends to FCM's registration token, HTTP v1's `token` (S51),
   // which these give; register() and onRegistered, which FlutterFire would
   // have instead, give the installation's ID, a send of another kind.
+  // Asked in its turn, after a forgetting under way (L497).
   @override
-  Future<String?> token() async {
-    try {
-      // ignore: deprecated_member_use
-      return await FirebaseMessaging.instance.getToken();
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<String?> token() => _identity._token();
 
   @override
   // ignore: deprecated_member_use

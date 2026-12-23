@@ -32,6 +32,16 @@
 	     choice persists across launches. -->
 	<key>FirebaseMessagingAutoInitEnabled</key>
 	<false/>
+	<!-- Firebase logs a heartbeat on each day the app opens, which its
+	     installation's calls then send with its "user agent", the device,
+	     the OS and where the app came from, only while its data
+	     collection is on (L497; FIRApp.m's appDidBecomeActive): the app
+	     counts nothing, so it's off. FCM's own token calls still carry
+	     the user agent. A push's registration and its token's renewal go
+	     on as before: the auto-init the app sets as it pairs comes
+	     first (FIRMessaging.m's isAutoInitEnabledWithUserDefaults). -->
+	<key>FirebaseDataCollectionDefaultEnabled</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- The app talks to its server (SPEC §13), as Android's network

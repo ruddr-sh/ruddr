@@ -9,9 +9,11 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// [holdingReads], answer what they read only once the test completes
 /// their [heldReads] completer, and whose writes, while [holdingWrites],
 /// keep the token only once it completes their [heldWrites] one: a slow
-/// keychain's (S269).
+/// keychain's (S269), with [pc] kept with its token, when given. While
+/// [holdingClears], a token's clear never ends,
+/// as in an app that stops before its keychain forgot the token.
 final class SlowKeychain implements TokenKeep {
-  SlowKeychain([String? token]) : _kept = MemoryTokens(token);
+  SlowKeychain([String? token, PairedPc? pc]) : _kept = MemoryTokens(token, pc);
 
   final MemoryTokens _kept;
 
@@ -57,8 +59,17 @@ final class SlowKeychain implements TokenKeep {
     await _kept.writePaired(token, pc);
   }
 
+  /// Whether clears never end.
+  var holdingClears = false;
+
+  /// How many clears were asked.
+  var clears = 0;
+
   @override
-  Future<void> clear() => _kept.clear();
+  Future<void> clear() {
+    clears++;
+    return holdingClears ? Completer<void>().future : _kept.clear();
+  }
 
   @override
   Future<bool> told() => _kept.told();
@@ -87,6 +98,12 @@ final class SlowKeychain implements TokenKeep {
   @override
   Future<void> keepAnywhereAt(String server, AnywhereAt at) =>
       _kept.keepAnywhereAt(server, at);
+
+  @override
+  Future<bool> owesForgetting() => _kept.owesForgetting();
+
+  @override
+  Future<void> oweForgetting(bool owed) => _kept.oweForgetting(owed);
 }
 
 /// The phone's key whose 32 bytes [seed] names in hex, as RFC 8032's test
