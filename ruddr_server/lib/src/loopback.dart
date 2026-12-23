@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:serverpod/serverpod.dart'
-    show ServerpodConfig, ServerpodHttpAdapter, Session;
+    show Request, ServerpodConfig, ServerpodHttpAdapter, Session;
 
 /// Runs [body] with every server socket it binds to a wildcard address bound
 /// to 127.0.0.1 instead, on Serverpod's dart:io adapter ([onDartIo]).
@@ -188,7 +188,15 @@ bool fromThisMachine(Session session) {
     return false;
   }
   final request = session.request;
-  if (request == null) return true;
+  return request == null || requestFromThisMachine(request);
+}
+
+/// Whether [request], to the API's own server, comes from this machine
+/// itself, by [fromThisMachine]'s rule on what a request carries: its
+/// connection from a loopback address, with none of a proxy's headers.
+/// What reads a call before its session does reads it here, as the API's
+/// answers' compression (S616).
+bool requestFromThisMachine(Request request) {
   final remote = request.connectionInfo.remote.address.bytes;
   if (!InternetAddress.fromRawAddress(remote).isLoopback) return false;
   final headers = request.headers;

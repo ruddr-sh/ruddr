@@ -23,15 +23,21 @@ const linuxKernel = 'Linux version 6.14.0-37-generic #37-Ubuntu SMP';
 
 /// The compiled server in WSL, whatever this machine is, with its Wi-Fi
 /// listener on a free port, once it listens there, stopped as the test ends:
-/// on another system where [os] and its [kernel] name it, none for a Mac.
+/// on another system where [os] and its [kernel] name it, none for a Mac,
+/// with [environment] besides, such as the hc core it reaches.
 Future<StartedServer> startWithWifi({
   MachineOs os = MachineOs.linux,
   String? kernel = wslKernel,
+  Map<String, String> environment = const {},
 }) async {
   final server = await StartedServer.start(
     entrypoint: 'test/fixtures/on_a_system.dart',
     listeners: 2,
-    environment: {'RUDDR_WIFI_PORT': '0', 'TEST_OS': os.name},
+    environment: {
+      ...environment,
+      'RUDDR_WIFI_PORT': '0',
+      'TEST_OS': os.name,
+    },
     files: {'system/proc/version': ?kernel},
   );
   addTearDown(server.stop);
