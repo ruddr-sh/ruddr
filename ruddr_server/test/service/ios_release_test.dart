@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../support/release_checkout.dart';
 import '../support/scratch_files.dart';
 
 /// The iPhone app's release for the App Store (S577;
@@ -134,6 +135,44 @@ void main() {
         );
       },
     );
+  });
+
+  group("Given a checkout whose changelog's newest release is 0.319.3,", () {
+    late String root;
+
+    setUpAll(() async {
+      root = await _checkout('ios-release-older', flutter: 'exit 0\n');
+      await writeFiles('$root/keys', {
+        'apple-distribution.cer': 'made up',
+        'apple-distribution.key': 'made up',
+        'ruddr-app-store.mobileprovision': 'made up',
+        'ruddr-push-app-store.mobileprovision': 'made up',
+        'GoogleService-Info.plist': 'made up',
+      });
+      await _run('chmod', ['700', '$root/keys']);
+    });
+
+    group('when the release runs for version 1.0.0,', () {
+      late ProcessResult released;
+
+      setUpAll(() async {
+        released = await _release(root, version: '1.0.0', number: '2388');
+      });
+
+      test('then it fails at its changes step, naming both versions.', () {
+        expect(
+          (released.exitCode, textAt('$root/out/failed')),
+          (
+            1,
+            "changes: the changelog's newest release is 0.319.3, not 1.0.0\n",
+          ),
+        );
+      });
+
+      test('then nothing was built.', () {
+        expect(File('$root/flutter-ran').existsSync(), isFalse);
+      });
+    });
   });
 
   group(
@@ -397,6 +436,20 @@ void main() {
         test('then nothing went to Apple.', () {
           expect(File('$root/xcrun-ran').existsSync(), isFalse);
         });
+
+        test(
+          'then the app was told its version, its number and its commit.',
+          () {
+            expect(
+              textAt('$root/flutter-ran'),
+              contains(
+                ' --dart-define=RUDDR_VERSION=0.319.3'
+                ' --dart-define=RUDDR_BUILD_NUMBER=2388'
+                ' --dart-define=RUDDR_BUILD=${headOf(root)}\n',
+              ),
+            );
+          },
+        );
       });
     },
     testOn: 'mac-os',
@@ -809,10 +862,11 @@ void main() {
   );
 }
 
-/// A scratch checkout, named for [prefix], as release.sh reaches it: the
-/// iPhone project's scripts as they are here; a flutter that says it ran,
-/// in `flutter-ran`, with the keychains it searches, those its user does and
-/// the profiles it reads, then runs [flutter], a script, in the app's folder;
+/// A scratch checkout, named for [prefix], as release.sh reaches it, its
+/// changelog's newest release 0.319.3 ([cutRelease]): the iPhone project's
+/// scripts as they are here; a flutter that says what it was asked, in
+/// `flutter-ran`, with the keychains it searches, those its user does and the
+/// profiles it reads, then runs [flutter], a script, in the app's folder;
 /// and an xcrun that says what it was asked first, in `xcrun-ran`, then runs
 /// [apple].
 Future<String> _checkout(
@@ -834,7 +888,7 @@ Future<String> _checkout(
         ).readAsString(),
       'tools/flutter':
           '#!/bin/sh\n'
-          'touch "$root/flutter-ran"\n'
+          'echo "\$*" > "$root/flutter-ran"\n'
           'security list-keychains -d user > "$root/searched-by-the-build"\n'
           'env -u CFFIXED_USER_HOME HOME="$root/home" security list-keychains -d user > "$root/searched-by-you"\n'
           'ls -d "\$HOME/$_profiles"/* > "$root/profiles-at-build"\n'
@@ -843,6 +897,8 @@ Future<String> _checkout(
           '#!/bin/sh\n'
           'echo "\$1 \$2 \$3" >> "$root/xcrun-ran"\n'
           '$apple',
+      // What's new, which the build carries, goes here.
+      'ruddr_flutter/assets/.keep': '',
       // Where a home keeps its list of searched keychains.
       'home/Library/Preferences/.keep': '',
     },
@@ -856,6 +912,7 @@ Future<String> _checkout(
   await File(
     '../ruddr_flutter/ios/AppleWWDRCAG3.cer',
   ).copy('$root/ruddr_flutter/ios/AppleWWDRCAG3.cer');
+  await cutRelease(root, version: '0.319.3', tools: '$root/tools');
   return root;
 }
 
@@ -1027,12 +1084,16 @@ codesign --force --sign "${app.signer}" --entitlements app.entitlements \\
 ditto -c -k --keepParent Payload ipa/ruddr_flutter.ipa
 ''';
 
-/// release.sh's arguments for [root]: its keys, into `<root>/out`, version
-/// 0.319.3 with build [number].
-List<String> _arguments(String root, {required String number}) => [
+/// release.sh's arguments for [root]: its keys, into `<root>/out`, [version]
+/// with build [number].
+List<String> _arguments(
+  String root, {
+  required String number,
+  String version = '0.319.3',
+}) => [
   '$root/keys',
   '$root/out',
-  '--build-name=0.319.3',
+  '--build-name=$version',
   '--build-number=$number',
 ];
 
@@ -1042,14 +1103,18 @@ Map<String, String> _environment(String root) => {
   'HOME': '$root/home',
 };
 
-/// Runs [root]'s release.sh for build [number].
+/// Runs [root]'s release.sh for [version], build [number].
 Future<ProcessResult> _release(
   String root, {
   required String number,
+  String version = '0.319.3',
   bool upload = false,
 }) => Process.run(
   '$root/ruddr_flutter/ios/release.sh',
-  [..._arguments(root, number: number), if (upload) '--upload'],
+  [
+    ..._arguments(root, number: number, version: version),
+    if (upload) '--upload',
+  ],
   environment: _environment(root),
   includeParentEnvironment: false,
 );

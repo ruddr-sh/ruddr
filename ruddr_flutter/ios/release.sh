@@ -4,12 +4,14 @@
 # profiles, checked, and, when asked, sent to App Store Connect. Run it on a
 # Mac, in this checkout, from any shell, SSH's included:
 #
-#   ruddr_flutter/ios/release.sh <keys> <folder> \
-#     --build-name=<version> --build-number=<n> [--dart-define=<k>=<v>]… \
-#     [--upload]
+#   ruddr_flutter/ios/release.sh <keys> <folder> --build-name=<version> \
+#     [--build-number=<n>] [--dart-define=<k>=<v>]… [--upload]
 #
-# The version and the number are given as Android's are: each upload takes a
-# number above the last one's. It needs flutter and pod on PATH.
+# <version> is the newest release of the checkout's changelog, whose lines
+# the app carries as its What's new. The build's number is the checkout's
+# commit's, as Android's is, unless one is given: each upload takes a number
+# above the last one's. The app knows its version, its number and its commit.
+# It needs flutter, dart, git and pod on PATH.
 #
 # <keys> is a folder only you can read, with, each under this name:
 #   apple-distribution.cer              the distribution certificate, and
@@ -51,48 +53,30 @@ app_root=$(dirname "$ios")
 . "$app_root/tool/release_steps.sh"
 
 usage() {
-  echo "usage: release.sh <keys> <folder> --build-name=<version> --build-number=<n> [--dart-define=<k>=<v>]… [--upload]" >&2
+  echo "usage: release.sh <keys> <folder> --build-name=<version> [--build-number=<n>] [--dart-define=<k>=<v>]… [--upload]" >&2
   exit 2
 }
 
 [ $# -ge 2 ] && [ -n "$1" ] && [ -n "$2" ] || usage
-keys=$1 folder=$2
+given=$1 folder=$2
 shift 2
-version='' number='' upload=
+upload=
 # What's left of the arguments is what flutter gets: its --dart-defines.
 for argument do
   shift
   case $argument in
-    --build-name=?*) version=${argument#*=} ;;
-    --build-number=?*) number=${argument#*=} ;;
-    --dart-define=?*) set -- "$@" "$argument" ;;
     --upload) upload=yes ;;
-    *) usage ;;
+    *) store_argument "$argument" || set -- "$@" "$argument" ;;
   esac
 done
-[ -n "$version" ] && [ -n "$number" ] || usage
-
-# Says what's wrong with the keys, before anything is made.
-refused() {
-  printf 'release.sh: %s; nothing changed.\n' "$1" >&2
-  exit 1
-}
+[ -n "$version" ] || usage
 
 # <key>'s value in app-store-connect.properties.
 connect() {
   sed -n "s/^$1=//p" "$keys/app-store-connect.properties" | tr -d ' \r'
 }
 
-[ -d "$keys" ] || refused "$keys is no folder"
-keys=$(cd "$keys" && pwd)
-case $(ls -ld "$keys") in
-  d???------*) ;;
-  *) refused "others can read $keys: chmod 700 it" ;;
-esac
-missing=
-needs() {
-  [ -f "$keys/$1" ] || missing="$missing, $1"
-}
+take_keys "$given"
 needs apple-distribution.cer
 needs apple-distribution.key
 needs ruddr-app-store.mobileprovision
@@ -109,7 +93,7 @@ if [ -n "$upload" ]; then
     needs "AuthKey_$key_id.p8"
   fi
 fi
-[ -z "$missing" ] || refused "$keys lacks ${missing#, }"
+nothing_missing
 
 new_folder "$folder"
 
@@ -145,12 +129,22 @@ clean_up() {
 trap clean_up EXIT
 trap 'failed "it was stopped"' HUP INT TERM
 
+bake_release
+set -- "--dart-define=RUDDR_VERSION=$version" \
+  "--dart-define=RUDDR_BUILD_NUMBER=$number" \
+  "--dart-define=RUDDR_BUILD=$commit" "$@"
+
 step keys
 scratch=$(mktemp -d) || failed "making a scratch folder failed"
 home=$scratch/home
 profiles="$home/Library/Developer/Xcode/UserData/Provisioning Profiles"
-mkdir -p "$home/Library/Preferences" "$profiles" ||
-  failed "making the run's own home failed"
+# Swift's packages come from your own copies of them, as Dart's and
+# CocoaPods' do: Xcode would fetch some 700 MB again into each run's home.
+packages=Library/Caches/org.swift.swiftpm
+{
+  mkdir -p "$home/Library/Preferences" "$home/Library/Caches" "$profiles" \
+    "$HOME/$packages" && ln -s "$HOME/$packages" "$home/$packages"
+} || failed "making the run's own home failed"
 
 # The run's keychain, open until it goes, with the certificate and its key,
 # which codesign alone may use without asking. Its password reaches
@@ -233,8 +227,8 @@ rm -rf "${app_root:?}/build/ios/ipa"
 # flutter hands Xcode each FLUTTER_XCODE_ variable as a build setting; the
 # two profiles are the targets' own (Flutter/Release.xcconfig,
 # RuddrPush/RuddrPush.xcconfig). Flutter's settings and the packages Dart and
-# CocoaPods keep are still yours, read where they are; but not whether you
-# opted out of Flutter's analytics, so this build sends none.
+# CocoaPods keep, as Swift's above, are still yours, read where they are; but
+# not whether you opted out of Flutter's analytics, so this build sends none.
 (
   cd "$app_root"
   XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}" \
