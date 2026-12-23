@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.323.1
+<!-- at eeeb94fe -->
+
+- fix: A message of yours that Claude's box still holds says Not sent on a slow machine too, never staying on its way <!-- 20261222065157-L504.md -->
+
 ## 0.323.0
 <!-- at 35b74962 -->
 
