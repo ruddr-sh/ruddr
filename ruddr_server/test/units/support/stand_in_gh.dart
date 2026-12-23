@@ -15,9 +15,12 @@ import '../../support/executables.dart' show writeExecutable;
 /// The stand-in `gh`: each call's arguments noted, NUL-separated, in a
 /// file of its own under `calls/`, numbered in their order, one call at a
 /// time under a lock; its pull requests under `prs/<number>/`; its answers
-/// to `pr checks` in `checks/<head>.json`, to `run view --json`, its jobs
-/// and its conclusion, in `runs/<run>.json`, and to `run view --log-failed` in `runs/<run>.log`,
-/// none until the run ended; `read-fails-once` making
+/// to `pr checks` in `checks/<head>.json`, to `run view --json`, its jobs,
+/// its attempt and how it ended, in `runs/<run>.json`, and to
+/// `run view --log-failed` in `runs/<run>.log`, none until the run ended;
+/// a run's artifacts the folders of `artifacts/<run>/`, which `api` lists
+/// and `run download` copies (S619), unless `artifacts-fail-once` makes
+/// the first list fail; `run rerun` only noted; `read-fails-once` making
 /// the first read of a merged pull request fail, as GitHub briefly
 /// unreachable; a pull request's `shown` holding the head GitHub
 /// shows for it yet, as just after a push; `merge-hangs` making a
@@ -137,6 +140,29 @@ case "$1 $2" in
     fi
     cat "$here/runs/$3.log"
     ;;
+  'run rerun') ;;
+  'run download')
+    pattern=$(option --pattern "$@")
+    folder=$(option --dir "$@")
+    for artifact in "$here/artifacts/$3"/$pattern; do
+      cp -R "$artifact" "$folder/"
+    done
+    ;;
+  'api repos/{owner}/{repo}/actions/runs/'*'/artifacts?per_page=100')
+    if [[ -f $here/artifacts-fail-once ]]; then
+      rm "$here/artifacts-fail-once"
+      echo 'HTTP 502: Bad Gateway (https://api.github.com/)' >&2
+      exit 1
+    fi
+    run=${2#*/runs/}
+    run=${run%%/*}
+    listed=
+    for artifact in "$here/artifacts/$run"/*; do
+      [[ -d $artifact ]] || continue
+      listed+="${listed:+,}{\"name\":\"${artifact##*/}\",\"expired\":false}"
+    done
+    printf '{"artifacts":[%s]}\n' "$listed"
+    ;;
   'pr merge')
     number=$3
     shift 3
@@ -238,14 +264,22 @@ final class StandInGh {
   /// check of each of [jobs], by its name, of run [run]: `pass`, `fail`,
   /// `cancel` or `skipping`, `running` for one under way, or `queued` for
   /// one not started; and `run view [run] --json` with them, as [jobsOf]
-  /// does, its [conclusion] too.
+  /// does, its [conclusion], its [attempt] and its [failedSteps] too.
   Future<void> checksOn(
     String head,
     Map<String, String> jobs, {
     String run = '7',
     String? conclusion,
+    int attempt = 1,
+    Map<String, String?> failedSteps = const {},
   }) async {
-    await jobsOf(run, jobs, conclusion: conclusion);
+    await jobsOf(
+      run,
+      jobs,
+      conclusion: conclusion,
+      attempt: attempt,
+      failedSteps: failedSteps,
+    );
     await Directory('$folder/checks').create(recursive: true);
     await File('$folder/checks/$head.json').writeAsString(
       jsonEncode([
@@ -328,16 +362,24 @@ final class StandInGh {
   /// one not started. Its `--json conclusion` is [conclusion], else as
   /// GitHub ends a run of such jobs: none while one runs or waits,
   /// `failure` once one failed, else `cancelled` once one was cancelled,
-  /// else `success`.
+  /// else `success`. It's the run's attempt [attempt]. A job that failed
+  /// did in the step [failedSteps] gives for it, none for a job GitHub
+  /// lost, else in its step `Its tests`, the steps before it passed.
   Future<void> jobsOf(
     String run,
     Map<String, String> jobs, {
     String? conclusion,
+    int attempt = 1,
+    Map<String, String?> failedSteps = const {},
   }) async {
     final states = jobs.values.toSet();
     await Directory('$folder/runs').create(recursive: true);
     await File('$folder/runs/$run.json').writeAsString(
       jsonEncode({
+        'attempt': attempt,
+        'status': states.contains('running') || states.contains('queued')
+            ? 'in_progress'
+            : 'completed',
         'conclusion':
             conclusion ??
             switch (states) {
@@ -365,6 +407,15 @@ final class StandInGh {
                 'skipping' => 'skipped',
                 _ => '',
               },
+              'steps': [
+                {'name': 'Set up job', 'conclusion': 'success'},
+                if (state == 'fail')
+                  if (failedSteps.containsKey(name)
+                          ? failedSteps[name]
+                          : 'Its tests'
+                      case final step?)
+                    {'name': step, 'conclusion': 'failure'},
+              ],
             },
         ],
       }),
@@ -403,6 +454,25 @@ final class StandInGh {
     bool first = false,
   }) =>
       '$job\t$step\t${first ? '\uFEFF' : ''}2026-12-11T13:38:48.0608508Z $text';
+
+  /// Has run [run] hold the artifact [name], of the files [files] gives,
+  /// each its name and its text (S619).
+  Future<void> artifactOf(
+    String run,
+    String name,
+    Map<String, String> files,
+  ) async {
+    for (final MapEntry(key: file, value: text) in files.entries) {
+      final kept = File('$folder/artifacts/$run/$name/$file');
+      await kept.create(recursive: true);
+      await kept.writeAsString(text);
+    }
+  }
+
+  /// Has the next list of a run's artifacts fail once, as GitHub briefly
+  /// unreachable.
+  Future<void> artifactsFailOnce() =>
+      File('$folder/artifacts-fail-once').create();
 
   /// Answers `run view <run> --log-failed` with [log].
   Future<void> failedLogOf(String run, String log) async {

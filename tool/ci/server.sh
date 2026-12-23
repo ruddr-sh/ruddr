@@ -7,11 +7,18 @@
 # tagged `here`, which need this machine, are left out (dart_test.yaml).
 #
 #   tool/ci/server.sh 2 4
+#   tool/ci/server.sh 1 1 test/chats/a_test.dart
 #
-# Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores. Cursor's
-# SDK, which Grok's reader runs on, comes from npm before them all, so no
-# test waits for it: each run fetches its own, as one kept between runs
-# would be ours to hand out (S575).
+# Given files after its job, as a job's run again gives those whose tests
+# failed (S619), it runs the batches that hold them, whole, and those of
+# them it leaves out: their company, in their order.
+#
+# Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores. With
+# RUDDR_TESTS_REPORT, its json report goes there, and its tests run without
+# it, as a test that runs a job of its own would write that job's over it
+# (L486). Cursor's SDK, which Grok's reader runs on, comes from npm before
+# them all, so no test waits for it: each run fetches its own, as one kept
+# between runs would be ours to hand out (S575).
 set -euo pipefail
 # The part's tests, in its package's folder: their one list, which
 # ruddr_server/tool/ci_parts.dart reads too, for what they read by path
@@ -20,14 +27,24 @@ package=ruddr_server
 tests="test/transcripts test/chats test/agents test/machine"
 shard=$1
 total=$2
+shift 2
+report=()
+if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then
+  report=(--file-reporter "json:$RUDDR_TESTS_REPORT")
+fi
+unset RUDDR_TESTS_REPORT
 cd "$(dirname "$0")/../.."
 tool/ci/fetch.sh ruddr_client ruddr_server
 cd "$package"
 dart run tool/grok_sdk.dart
 # A path a line, none with a space; a tool that refuses ends the job.
+given=()
+if [ "$#" != 0 ]; then
+  given=(-- "$@")
+fi
 # shellcheck disable=SC2086 # each folder a word
-paths=$(dart run tool/test_batches.dart --batches 40 $tests)
+paths=$(dart run tool/test_batches.dart --batches 40 $tests "${given[@]}")
 # shellcheck disable=SC2086 # each path a word
 dart test -j "${RUDDR_TEST_JOBS:-2}" -x here \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \
-  $paths
+  "${report[@]}" $paths

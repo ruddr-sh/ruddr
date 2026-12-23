@@ -2,9 +2,7 @@ import 'dart:convert';
 
 import 'package:io/io.dart' show shellSplit;
 
-import '../generated/protocol.dart';
 import '../shell_word.dart';
-import 'team_settings.dart' show partHas;
 import 'tests_report.dart';
 
 // A land's check a step at a time (S469; SPEC §19, *A check that fails on
@@ -28,6 +26,11 @@ import 'tests_report.dart';
 // never from the check's as a whole. The script holds its parts' guards
 // alone: a land keeps it from one checker to the next, and each runs it
 // under its own.
+//
+// It imports nothing of the protocol's, whose models take a machine of
+// GitHub's long to compile: each job there runs its tests through it too
+// (S619; tool/ci_tests.dart). What reads a land's place for its steps is
+// apart (land_place_steps.dart).
 
 /// A step of a land's check (S469): of its [part], by its name, or the
 /// project's, for none; its part's [tests], else its check; its
@@ -49,65 +52,6 @@ typedef LandStep = ({
   List<String> changed,
   String? guard,
 });
-
-/// The steps of a land at [place] whose patches touch [paths] (S469):
-/// with [project], its project's check; then each part one of them is in,
-/// in the settings' order, of [only] alone when given, as a check again
-/// takes the parts it checks again: its check, then its tests. A part's
-/// steps take its guard words, when it names some (S537).
-List<LandStep> landStepsOf(
-  LandPlace place,
-  List<String> paths, {
-  Set<String>? only,
-  bool project = true,
-}) => [
-  if (project && (place.check?.trim().isNotEmpty ?? false))
-    (
-      part: null,
-      tests: false,
-      command: place.check!,
-      rerun: null,
-      files: null,
-      changed: const [],
-      guard: null,
-    ),
-  for (final part in place.parts ?? const <LandPart>[])
-    if ((only == null || only.contains(part.name)) &&
-        paths.any((path) => partHas(part.paths, path))) ...[
-      if (part.check?.trim().isNotEmpty ?? false)
-        (
-          part: part.name,
-          tests: false,
-          command: part.check!,
-          rerun: null,
-          files: null,
-          changed: const [],
-          guard: _words(part.guard),
-        ),
-      if (part.tests?.trim().isNotEmpty ?? false)
-        (
-          part: part.name,
-          tests: true,
-          command: part.tests!,
-          rerun: (part.rerun?.trim().isNotEmpty ?? false) ? part.rerun : null,
-          files:
-              (part.rerun?.trim().isNotEmpty ?? false) &&
-                  (part.files?.trim().isNotEmpty ?? false)
-              ? part.files
-              : null,
-          changed: [
-            for (final path in paths)
-              if (partHas(part.paths, path) && path.endsWith('_test.dart'))
-                path,
-          ],
-          guard: _words(part.guard),
-        ),
-    ],
-];
-
-/// [guard], guard words, as a step takes them: none for none or blank.
-String? _words(String? guard) =>
-    (guard?.trim().isNotEmpty ?? false) ? guard : null;
 
 /// [guard], guard words, run from [checkout], its project's own checkout
 /// (L481): their command, the word after their leading assignments, when
@@ -1086,15 +1030,19 @@ const mostFailureLines = 12;
 /// most; none for a test it doesn't name. A line is read through a leading
 /// `[<batch>] `, as tool/ci/app.sh names its batches' lines, and only the
 /// failing line's batch's are read, as the batches' lines come between
-/// each other's (S538).
-String failureIn(String output, LandTest test) {
+/// each other's (S538). A line of a run of one file, which names none, is
+/// its test's when it says its name alone (S619). With [whole], its stack and its blank lines too, and
+/// however many lines it wrote, as a job on GitHub says it (S619).
+String failureIn(String output, LandTest test, {bool whole = false}) {
   bool fails(String line) =>
       line.endsWith(' [E]') &&
       _reported.hasMatch(line) &&
-      line.contains(test.file) &&
-      (test.name.isEmpty
-          ? line.contains('loading ')
-          : line.endsWith(' ${test.name} [E]'));
+      (test.name.isNotEmpty &&
+              line.replaceFirst(_reported, '') == '${test.name} [E]' ||
+          line.contains(test.file) &&
+              (test.name.isEmpty
+                  ? line.contains('loading ')
+                  : line.endsWith(' ${test.name} [E]')));
   final said = [
     for (final line in const LineSplitter().convert(output))
       (
@@ -1116,6 +1064,13 @@ String failureIn(String output, LandTest test) {
   }
   final wrote = lines.sublist(from, at);
   final banner = wrote.lastIndexWhere(_exceptionBanner.hasMatch);
+  if (whole) {
+    return [
+      lines[at],
+      if (banner >= 0) ...wrote.skip(banner),
+      ...lines.skip(at + 1).takeWhile((line) => !_reported.hasMatch(line)),
+    ].join('\n').trimRight();
+  }
   return [
     lines[at],
     if (banner >= 0)
@@ -1307,6 +1262,36 @@ final class LandStepsRan {
     final last = steps.lastOrNull;
     if (last == null || last.exit == 0) return null;
     return last;
+  }
+
+  /// What a check that ended with [exit] says of it (S469; SPEC §19, *A
+  /// check that fails on tests alone*): the step that failed, the
+  /// project's check, said as [project], or a part's check or tests, by
+  /// its name, with its exit; for tests, why they didn't run again, or
+  /// that they failed again, with their rerun's exit, or, once their rerun
+  /// passed, why the rest of them couldn't run (S487). One that says no
+  /// step failed, as a check from before S469, says its check failed with
+  /// [exit].
+  String failedWords(int exit, {String project = 'the project\'s check'}) {
+    final failed = this.failed;
+    if (failed == null) return 'its check failed with exit $exit';
+    final step = switch (failed.part) {
+      null => project,
+      final part => 'the $part part\'s ${failed.tests ? 'tests' : 'check'}',
+    };
+    if (failed.tests && noRest != null) {
+      return '$step ran again in their company and passed, but the rest of '
+          'them couldn\'t run: $noRest';
+    }
+    final words = '$step failed with exit ${failed.exit ?? exit}';
+    if (rerunOfFailed case final rerun?) {
+      return '$words, and again as they ran once more in their company, '
+          'with exit ${rerun.exit ?? exit}';
+    }
+    if (failed.tests && noRerun != null) {
+      return '$words, not run again: $noRerun';
+    }
+    return words;
   }
 
   /// The rerun of [failed]'s tests, when they ran again and failed again:

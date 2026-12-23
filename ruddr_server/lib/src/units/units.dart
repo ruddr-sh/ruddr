@@ -31,6 +31,7 @@ import '../state/state_service.dart';
 import '../team/team_service.dart';
 import '../transcripts/chat_tokens.dart' show RequestTokens;
 import 'finding_kinds.dart';
+import 'land_place_steps.dart';
 import 'land_steps.dart';
 import 'landing.dart';
 import 'pinned_tests.dart';
@@ -7629,6 +7630,12 @@ final class Units implements OwedLines, TeamUnits {
   /// ([Landing.failedLog]); a log that can't be read is read again in a
   /// minute. Throws [_LandEnds] for a run GitHub cancelled whole, as its
   /// conclusion says (S431), or a pull request closed or merged by hand.
+  ///
+  /// A run whose jobs each failed with nothing said of it, as on a download
+  /// or a machine GitHub lost ([Landing.runOf]), runs them once more, and
+  /// is read on; one that fails so again fails as any does (S619). The
+  /// tests a run's jobs ran again that passed then are told as a check's
+  /// here are, before what the run comes to ([_withPullFlakes]).
   Future<void> _pullChecked(UnitLand land, List<String> names) async {
     final place = land.place;
     final pr = land.pullRequest!;
@@ -7669,20 +7676,18 @@ final class Units implements OwedLines, TeamUnits {
       // GitHub cancelled the run whole, or a job of a run that failed, as
       // one past its time: the run's conclusion says which (S431). With no
       // run to read, it's cancelled when no job failed.
-      final bool cancelledWhole;
+      final PullRun? now;
       try {
-        cancelledWhole =
-            cancelled.isNotEmpty &&
-            switch (run) {
-              null => cancelled.length == stopped.length,
-              (run: final id, url: _) =>
-                await landing.conclusionOf(place.folder, id) == 'cancelled',
-            };
+        now = run == null ? null : await landing.runOf(place.folder, run.run);
       } on LandException catch (error) {
         _pullTroubled(land, 'its CI run', error);
         return;
       }
-      if (cancelledWhole) {
+      // Its checks read as they ended just before it ran again.
+      if (now != null && !now.ended) return;
+      if (now == null
+          ? cancelled.length == stopped.length
+          : cancelled.isNotEmpty && now.conclusion == 'cancelled') {
         throw _LandEnds(
           'not landed: GitHub cancelled its CI run '
           '(${wordList([for (final check in cancelled) check.name])})'
@@ -7692,8 +7697,30 @@ final class Units implements OwedLines, TeamUnits {
           }}',
         );
       }
+      if (now != null &&
+          now.first &&
+          now.failed.isNotEmpty &&
+          now.unread.length == now.failed.length) {
+        try {
+          await landing.rerunFailed(place.folder, run!.run);
+          _log(
+            '${wordList(now.failed)} of ${_namesOrCommit(land)} failed on '
+            'GitHub with nothing of it run, so '
+            '${now.failed.length == 1 ? 'it runs' : 'they run'} once more · '
+            '${run.url}',
+          );
+          return;
+        } on LandException catch (error) {
+          // It fails as it is, its log saying what GitHub's machine met.
+          _log(
+            '${wordList(now.failed)} of ${_namesOrCommit(land)} couldn\'t '
+            'run once more on GitHub: $error',
+          );
+        }
+      }
       final String log;
       try {
+        land = await _withPullFlakes(land, names, checks);
         log = run == null ? '' : await landing.failedLog(place.folder, run.run);
       } on LandException catch (error) {
         _pullTroubled(land, 'its failed jobs\' log', error);
@@ -7719,6 +7746,12 @@ final class Units implements OwedLines, TeamUnits {
         checks.every(
           (check) => check.bucket == 'pass' || check.bucket == 'skipping',
         )) {
+      try {
+        land = await _withPullFlakes(land, names, checks);
+      } on LandException catch (error) {
+        _pullTroubled(land, 'its CI\'s flakes', error);
+        return;
+      }
       await _pullSaved(
         land,
         (now) => now.copyWith(
@@ -8089,35 +8122,15 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// What a land at [place] whose check ended with [exit] says of it
-  /// (S469; SPEC §19, *A check that fails on tests alone*): the step that
-  /// failed, the project's check, or a part's check or tests, by its
-  /// name, with its exit; for tests, why they didn't run again, or that
-  /// they failed again, with their rerun's exit, or, once their rerun
-  /// passed, why the rest of them couldn't run (S487). One that says no
-  /// step failed, as a check from before S469, says its check failed with
-  /// [exit].
-  static String _failedWords(LandPlace place, LandStepsRan steps, int exit) {
-    final failed = steps.failed;
-    if (failed == null) return 'its check failed with exit $exit';
-    final step = switch (failed.part) {
-      null when place.team != null => 'its team\'s check',
-      null => 'the project\'s check',
-      final part => 'the $part part\'s ${failed.tests ? 'tests' : 'check'}',
-    };
-    if (failed.tests && steps.noRest != null) {
-      return '$step ran again in their company and passed, but the rest of '
-          'them couldn\'t run: ${steps.noRest}';
-    }
-    final words = '$step failed with exit ${failed.exit ?? exit}';
-    if (steps.rerunOfFailed case final rerun?) {
-      return '$words, and again as they ran once more in their company, '
-          'with exit ${rerun.exit ?? exit}';
-    }
-    if (failed.tests && steps.noRerun != null) {
-      return '$words, not run again: ${steps.noRerun}';
-    }
-    return words;
-  }
+  /// (S469; [LandStepsRan.failedWords]), its project's check named as its
+  /// team's own where that's what it is.
+  static String _failedWords(LandPlace place, LandStepsRan steps, int exit) =>
+      steps.failedWords(
+        exit,
+        project: place.team == null
+            ? 'the project\'s check'
+            : 'its team\'s check',
+      );
 
   /// [land] with the flakes its check [steps] ran into recorded (S469;
   /// SPEC §19, *A check that fails on tests alone*): each test whose part's
@@ -8144,7 +8157,7 @@ final class Units implements OwedLines, TeamUnits {
     final attempt = land.rechecks ?? 0;
     final passed = [
       for (final rerun in steps.reruns)
-        if (rerun.passed) rerun,
+        if (rerun.passed && rerun.failing.isNotEmpty) rerun,
     ];
     if (passed.isEmpty ||
         !_stillPassed(land) ||
@@ -8153,33 +8166,120 @@ final class Units implements OwedLines, TeamUnits {
         )) {
       return land;
     }
+    final worktree = '${land.worktree}/';
+    return _flakesWritten(
+      land,
+      names,
+      await _flakesKept(land, log.substring(0, log.lastIndexOf('/')), [
+        for (final rerun in passed)
+          (
+            firstRun: rerun.first,
+            flakes: [
+              for (final test in rerun.failing)
+                (
+                  part: rerun.part,
+                  file: test.file.startsWith(worktree)
+                      ? test.file.substring(worktree.length)
+                      : test.file,
+                  name: test.name,
+                  lines: rerun.failureOf(test),
+                ),
+            ],
+          ),
+      ]),
+    );
+  }
+
+  /// [land], by pull request, with the flakes the jobs of [checks]' runs on
+  /// GitHub kept recorded, and you woken with each (S619), as a check
+  /// here's are ([_withFlakes]); once for each of its CI's runs, a run
+  /// again at its turn its own.
+  ///
+  /// Throws [LandException] when GitHub can't be read, [_Ended] for a land
+  /// no longer open, and as [_flakesWritten] does.
+  Future<UnitLand> _withPullFlakes(
+    UnitLand land,
+    List<String> names,
+    List<PullCheck> checks,
+  ) async {
+    final attempt = land.rechecks ?? 0;
+    if (!_stillPassed(land) ||
+        (land.flakes ?? const <LandFlake>[]).any(
+          (flake) => flake.attempt == attempt,
+        )) {
+      return land;
+    }
+    final runs = {
+      for (final check in checks)
+        if (_runOf(check.link) case (:final run, url: _)) run,
+    };
+    final kept = [
+      for (final run in runs)
+        for (final job in await landing.flakesOf(land.place.folder, run))
+          if (job.flakes.isNotEmpty) job,
+    ];
+    if (kept.isEmpty) return land;
+    final worktree = land.worktree!;
+    final flakes = await _flakesKept(
+      land,
+      worktree.substring(0, worktree.lastIndexOf('/')),
+      kept,
+    );
+    // It waits in the queue as its CI is read, so a move may have moved it.
+    return _locked(
+      () async => _flakesWritten(
+        _open[land.key] ?? (throw const _Ended()),
+        names,
+        flakes,
+      ),
+    );
+  }
+
+  /// The flakes of [land]'s check that [runs] ran into, a run of a part's
+  /// tests each, as the land records them (S469; [_withFlakes]), each
+  /// run's output kept in [folder].
+  Future<List<LandFlake>> _flakesKept(
+    UnitLand land,
+    String folder,
+    List<PullFlakes> runs,
+  ) async {
     if (_closed) throw const _Stopped();
     if (_isForgotten(land)) throw const _Forgotten();
-    final folder = log.substring(0, log.lastIndexOf('/'));
-    final worktree = '${land.worktree}/';
+    final attempt = land.rechecks ?? 0;
     final flakes = <LandFlake>[];
     final ofPart = <String, int>{};
-    for (final rerun in passed) {
-      final n = ofPart[rerun.part] = (ofPart[rerun.part] ?? 0) + 1;
+    for (final run in runs) {
+      final part = run.flakes.first.part;
+      final n = ofPart[part] = (ofPart[part] ?? 0) + 1;
       final kept =
-          '$folder/flake-${land.key}.$attempt.${rerun.part}'
+          '$folder/flake-${land.key}.$attempt.$part'
           '${n == 1 ? '' : '.$n'}.log';
-      await File(kept).writeAsString(rerun.first);
-      for (final test in rerun.failing) {
+      await File(kept).writeAsString(run.firstRun);
+      for (final flake in run.flakes) {
         flakes.add(
           LandFlake(
             attempt: attempt,
-            partName: rerun.part,
-            file: test.file.startsWith(worktree)
-                ? test.file.substring(worktree.length)
-                : test.file,
-            name: test.name,
-            lines: rerun.failureOf(test),
+            partName: flake.part,
+            file: flake.file,
+            name: flake.name,
+            lines: flake.lines,
             log: kept,
           ),
         );
       }
     }
+    return flakes;
+  }
+
+  /// [land] written with [flakes] beside those it had, and you woken with
+  /// each, in one transaction (S469; [_withFlakes]).
+  ///
+  /// Throws [_Forgotten] once its row went.
+  Future<UnitLand> _flakesWritten(
+    UnitLand land,
+    List<String> names,
+    List<LandFlake> flakes,
+  ) async {
     final recorded = land.copyWith(flakes: [...?land.flakes, ...flakes]);
     final at = _now().toUtc();
     final written = await withSession(

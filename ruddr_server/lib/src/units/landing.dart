@@ -10,6 +10,7 @@ import '../machine/system_reader.dart';
 import '../git_folder.dart';
 import '../shell_word.dart';
 import '../starts/starts.dart';
+import 'job_flakes.dart';
 import 'land_runner.dart';
 import 'part_paths.dart' show changedArguments, changedIn;
 import 'land_steps.dart' show landRunsVariable, landStartVariable;
@@ -45,6 +46,24 @@ typedef PullNow = ({
 /// `skipping` or `cancel`, the [link] to its job, in its run, and whether
 /// it [started].
 typedef PullCheck = ({String name, String bucket, String link, bool started});
+
+/// A run of a pull request's CI as GitHub has it now (S619; `gh run view`):
+/// whether it's the run's [first] attempt, whether it [ended], how, its
+/// [conclusion] (S431), its jobs that failed or were cancelled, by their
+/// names, [failed], the gate's left out, and, [unread], those of them that
+/// failed with nothing said of the pull request ([Landing.runOf]).
+typedef PullRun = ({
+  bool first,
+  bool ended,
+  String conclusion,
+  List<String> failed,
+  List<String> unread,
+});
+
+/// What a job of a pull request's CI kept of its tests that failed, then
+/// passed as they ran once more (S619; job_flakes.dart): its [flakes], and
+/// its [firstRun]'s output.
+typedef PullFlakes = ({List<JobFlake> flakes, String firstRun});
 
 /// A failed job's lines for a land's findings (S431; [Landing.failedLog]):
 /// its name's line, its failures, each a failed test's block or its last
@@ -1043,14 +1062,27 @@ final class Landing {
     ]).join('\n').trim();
   }
 
-  /// How run [run] of [cwd]'s repository on GitHub ended, as [gh] reads
-  /// its conclusion (S431): `cancelled` for a run GitHub cancelled whole,
-  /// `failure` for one a job failed, a job it cancelled among them, as one
-  /// past its time; empty while it runs.
+  /// Run [run] of [cwd]'s repository on GitHub, as [gh] reads it now
+  /// (S619). Its conclusion (S431) is `cancelled` for a run GitHub
+  /// cancelled whole, `failure` for one a job failed, a job it cancelled
+  /// among them, as one past its time; empty while it runs.
+  ///
+  /// A job that failed says nothing of the pull request when GitHub lost
+  /// it, none of its steps failing, as when its machine went, or when each
+  /// step that failed only uses an action, as a checkout, a setup's
+  /// download or an upload: GitHub names those by the action, where a step
+  /// that runs a check has a name of its own, or its command's
+  /// ([_actionStep]).
   ///
   /// Throws [LandException] with gh's words.
-  Future<String> conclusionOf(String cwd, String run) async {
-    final read = await _gh(cwd, ['run', 'view', run, '--json', 'conclusion']);
+  Future<PullRun> runOf(String cwd, String run) async {
+    final read = await _gh(cwd, [
+      'run',
+      'view',
+      run,
+      '--json',
+      'attempt,status,conclusion,jobs',
+    ]);
     if (read.exitCode != 0) throw LandException(_words(read));
     final Object? json;
     try {
@@ -1058,8 +1090,127 @@ final class Landing {
     } on FormatException {
       throw LandException(_words(read));
     }
-    if (json case {'conclusion': final String conclusion}) return conclusion;
+    if (json case {
+      'conclusion': final String conclusion,
+      'jobs': final List<Object?> jobs,
+    }) {
+      final failed = [
+        for (final job in jobs)
+          if (job case {
+            'name': final String name,
+            'conclusion': final ended,
+          } when name != gateJob && _failedJob.contains(ended))
+            (name: name, unread: ended == 'failure' && _unread(job['steps'])),
+      ];
+      return (
+        first: json['attempt'] == 1,
+        ended: json['status'] == 'completed',
+        conclusion: conclusion,
+        failed: [for (final job in failed) job.name],
+        unread: [
+          for (final job in failed)
+            if (job.unread) job.name,
+        ],
+      );
+    }
     throw LandException(_words(read));
+  }
+
+  /// Whether [steps], a failed job's as gh gives them, say nothing of the
+  /// pull request ([runOf]).
+  static bool _unread(Object? steps) =>
+      steps is List<Object?> &&
+      steps.every(
+        (step) => switch (step) {
+          {'conclusion': 'failure', 'name': final String name} =>
+            _actionStep.hasMatch(name),
+          _ => true,
+        },
+      );
+
+  /// The name GitHub gives a step that's its own, or that uses an action,
+  /// one of GitHub's, of another's or of the repository's
+  /// `.github/actions/`, and has no name: before its job's others, or, as
+  /// the action ends its work, after them.
+  static final _actionStep = RegExp(
+    r'^(Set up job|Complete job|'
+    r'(Post )?Run (\./\.github/actions/\S+|[^\s/]+/[^\s@]+@\S+))$',
+  );
+
+  /// Has GitHub run the failed jobs of run [run] of [cwd]'s repository
+  /// again, and those that need them (S619): the run's next attempt.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> rerunFailed(String cwd, String run) async {
+    final asked = await _gh(cwd, ['run', 'rerun', run, '--failed']);
+    if (asked.exitCode != 0) throw LandException(_words(asked));
+  }
+
+  /// What each job of run [run] of [cwd]'s repository on GitHub kept of its
+  /// flakes (S619; [jobFlakesPrefix]), in their artifacts' names' order;
+  /// none for a run with no such artifact. An artifact of such a name that
+  /// holds none, as another project's own, is left out.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<List<PullFlakes>> flakesOf(String cwd, String run) async {
+    final listed = await _gh(cwd, [
+      'api',
+      'repos/{owner}/{repo}/actions/runs/$run/artifacts?per_page=100',
+    ]);
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    final Object? json;
+    try {
+      json = jsonDecode('${listed.stdout}');
+    } on FormatException {
+      throw LandException(_words(listed));
+    }
+    if (json case {'artifacts': final List<Object?> artifacts}) {
+      final names = [
+        for (final artifact in artifacts)
+          if (artifact case {
+            'name': final String name,
+            'expired': false,
+          } when name.startsWith(jobFlakesPrefix))
+            name,
+      ]..sort();
+      if (names.isEmpty) return const [];
+      final folder = await Directory.systemTemp.createTemp('ruddr-flakes.');
+      try {
+        final got = await _gh(cwd, [
+          'run',
+          'download',
+          run,
+          '--pattern',
+          '$jobFlakesPrefix*',
+          '--dir',
+          folder.path,
+        ]);
+        if (got.exitCode != 0) throw LandException(_words(got));
+        return [
+          for (final name in names) ?await _flakesIn('${folder.path}/$name'),
+        ];
+      } finally {
+        await folder.delete(recursive: true);
+      }
+    }
+    throw LandException(_words(listed));
+  }
+
+  /// What a job kept of its flakes in [folder]; null for a folder that
+  /// holds none.
+  static Future<PullFlakes?> _flakesIn(String folder) async {
+    try {
+      return (
+        flakes: jobFlakesIn(
+          await File('$folder/$jobFlakesFile').readAsString(),
+        ),
+        firstRun: await File('$folder/$jobFirstRunFile').readAsString(),
+      );
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
   }
 
   /// How many lines of a failed run a land's findings carry at most

@@ -225,7 +225,7 @@ projects:
               (
                 '\${{ fromJSON(needs.project.outputs.${job}_shards) }}',
                 '$job \${{ matrix.shard }} of \${{ needs.project.outputs.${job}_jobs }}',
-                'tool/ci/$job.sh \${{ matrix.shard }} \${{ needs.project.outputs.${job}_jobs }}',
+                'tool/ci/tests.sh $job \${{ matrix.shard }} \${{ needs.project.outputs.${job}_jobs }}',
               ),
           ],
         );
