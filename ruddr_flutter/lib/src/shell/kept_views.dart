@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/out_of_sight.dart';
+import '../widgets/view_swap.dart';
 
 /// How many chats' views stay built out of sight once you leave them
 /// (A131): the chats you left last, each of which comes back as it stood,
@@ -68,6 +70,10 @@ class ChatVisit extends InheritedWidget {
 /// next time it shows it fades in from there; so does the other view it
 /// keeps, the one left last, a project's Overview, so that going between
 /// Chats and Projects builds neither anew (A181).
+///
+/// [expand]ed, its views fill the room it's given. Else it takes the size of
+/// the view that comes, gliding there from the last one's, as a `ViewSwap`
+/// does: Changes and its Licences, in one sheet (A412).
 class KeptSwitcher extends StatefulWidget {
   const KeptSwitcher({
     super.key,
@@ -76,6 +82,7 @@ class KeptSwitcher extends StatefulWidget {
     this.keeps = false,
     this.rise = 0,
     this.atOnce = false,
+    this.expand = true,
     this.modelOf,
   });
 
@@ -93,6 +100,7 @@ class KeptSwitcher extends StatefulWidget {
 
   final double rise;
   final bool atOnce;
+  final bool expand;
 
   /// The model of the chat known by [known], whose view is kept as long as
   /// it is the model the view left: one that moved meanwhile, as a working
@@ -266,22 +274,45 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
+  Widget build(BuildContext context) {
+    // Each view its own, so that one drawn anew is.
+    final views = [
       for (final entry in _entries)
-        _EntryView(
-          // Each view its own, so that one drawn anew is.
-          key: ObjectKey(entry),
-          leaving: entry != _current,
-          kept: entry != _current && entry.going.isDismissed,
-          shown: entry.shown,
-          rise: entry.rise,
-          visit: entry.visits,
-          child: entry.child,
+        (
+          entry,
+          _EntryView(
+            key: ObjectKey(entry),
+            leaving: entry != _current,
+            kept: entry != _current && entry.going.isDismissed,
+            shown: entry.shown,
+            rise: entry.rise,
+            visit: entry.visits,
+            child: entry.child,
+          ),
         ),
-    ],
-  );
+    ];
+    if (widget.expand) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [for (final (_, view) in views) view],
+      );
+    }
+    return GlideSize(
+      alignment: Alignment.topCenter,
+      glidesOn: ObjectKey(_current),
+      child: Swapping(
+        fills: true,
+        children: [
+          for (final (entry, view) in views)
+            SwapMoves(
+              key: ObjectKey(entry),
+              animation: entry.going,
+              child: SwapView(going: entry != _current, child: view),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// An entry of a [KeptSwitcher] as it fades and rises, [leaving] as it

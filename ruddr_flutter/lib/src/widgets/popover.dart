@@ -201,6 +201,11 @@ class Popover extends StatefulWidget {
   static ScrollController? scrollOf(BuildContext context) =>
       _Sheet.of(context)?.scroll;
 
+  /// What moves the phone's sheet [context] is in, for the [SheetScroll] of
+  /// another view that scrolls in it, as Licences beside Changes; null
+  /// outside a sheet.
+  static SheetMoves? movesOf(BuildContext context) => _Sheet.of(context)?.route;
+
   /// Grows the phone's sheet [context] is in to the screen's top, under the
   /// system's bar, its grab still on top, as Changes' All changes does; it
   /// stays so until it goes back down. Nothing outside a sheet.

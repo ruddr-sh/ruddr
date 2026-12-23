@@ -50,6 +50,17 @@ Future<void> startWith(
   await settle(tester);
 }
 
+/// What Changes' head says the server runs, as drawn.
+RenderParagraph serverRunsIn(WidgetTester tester) => tester.renderObject(
+  find.descendant(
+    of: find.descendant(
+      of: sheet,
+      matching: find.textContaining('the server runs 88be31a'),
+    ),
+    matching: find.byType(RichText),
+  ),
+);
+
 void main() {
   readsSemantics();
 
@@ -326,9 +337,34 @@ void main() {
   });
 
   testWidgets(
+    'Given the phone 412 points wide, starting after the update that brought 5ecfe92, with the server running 88be31a, '
+    'when All changes is tapped, '
+    "then Changes' head says the server runs 88be31a on one line, between its title and Licences.",
+    (tester) async {
+      await startWith(
+        tester,
+        PageChanges.afterReopen,
+        backend: FakeBackend(
+          chats: ChatState.atRest,
+          serverRuns: PageChanges.serverRuns,
+        ),
+      );
+      setWindowSize(tester, const Size(412, 915));
+      await settle(tester);
+
+      await tester.tap(find.text('All changes'));
+      await settle(tester);
+
+      final line = serverRunsIn(tester);
+      final whole = line.getMaxIntrinsicWidth(double.infinity);
+      expect(line.size.width, greaterThanOrEqualTo(whole - 0.5));
+    },
+  );
+
+  testWidgets(
     'Given the phone 360 points wide, starting after the update that brought 5ecfe92, with the server running 88be31a, '
     'when All changes is tapped, '
-    "then Changes' head says the server runs 88be31a on one line, beside its title.",
+    "then Changes' head says all of what the server runs, on two lines, before Licences.",
     (tester) async {
       await startWith(
         tester,
@@ -343,18 +379,15 @@ void main() {
 
       await tester.tap(find.text('All changes'));
       await settle(tester);
-      final line = tester.renderObject<RenderParagraph>(
-        find.descendant(
-          of: find.descendant(
-            of: sheet,
-            matching: find.textContaining('the server runs 88be31a'),
-          ),
-          matching: find.byType(RichText),
-        ),
-      );
-      final whole = line.getMaxIntrinsicWidth(double.infinity);
 
-      expect(line.size.width, greaterThanOrEqualTo(whole - 0.5));
+      final line = serverRunsIn(tester);
+      final lineEnd = line.localToGlobal(line.size.topRight(Offset.zero)).dx;
+      final licences = tester.getTopLeft(
+        find.descendant(of: sheet, matching: find.text('Licences')),
+      );
+      expect(line.size.height, 2 * line.getMinIntrinsicHeight(1000));
+      expect(line.didExceedMaxLines, isFalse);
+      expect(lineEnd, lessThanOrEqualTo(licences.dx));
     },
   );
 
