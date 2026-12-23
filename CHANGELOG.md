@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1-1
+<!-- at ae50b9f0 -->
+
+- fix: Holding Ctrl names each chat's model only while the pointer is over the list, so a shortcut no longer changes the list as you type. <!-- 20261223132232-L532.md -->
+- fix: On Windows, your agents and your phone's way in stay up with no terminal open, after a restart too. <!-- 20261223142413-S644.md -->
+
 ## 1.0.0
 <!-- at f71a9503 -->
 <!-- released 2026-12-23T15:10:30Z -->
