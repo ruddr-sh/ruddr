@@ -899,6 +899,15 @@ final class ReviewGit {
     return result.exitCode == 0 && email.isNotEmpty ? email : null;
   }
 
+  /// The name you commit with in [folder], its `user.name` as git gives it
+  /// there, by which a PR's timeline tells your commits (S556); null for
+  /// none set.
+  Future<String?> userName(String folder) async {
+    final result = await _run(folder, ['config', '--get', 'user.name']);
+    final name = '${result.stdout}'.trim();
+    return result.exitCode == 0 && name.isNotEmpty ? name : null;
+  }
+
   /// The email each of [commits] names its author by, by its sha, as the
   /// commit holds it (S374): as `%ae` gives it, and GitHub's lists do,
   /// the folder's `.mailmap` aside, which a blame's `author-mail` follows.
@@ -1084,6 +1093,37 @@ final class ReviewGit {
       }
     }
     return headed;
+  }
+
+  /// Which of [paths], each from the repository's top, [commit]'s
+  /// `.gitattributes` mark generated (S556), `linguist-generated` set or
+  /// true, as `git check-attr` reads them there, all asked at once, given
+  /// to git on its stdin, as GitHub sets such files apart in a PR's diff;
+  /// none for a folder in no repository.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<Set<String>> attributedGenerated(
+    String folder,
+    String commit,
+    List<String> paths,
+  ) async {
+    if (paths.isEmpty) return const {};
+    final top = await topOf(folder);
+    if (top == null) return const {};
+    final result = await _run(
+      top,
+      ['check-attr', '-z', '--stdin', '--source=$commit', 'linguist-generated'],
+      input: _text.encode('${paths.join('\x00')}\x00'),
+    );
+    if (result.exitCode != 0) {
+      throw ReviewGitException('git check-attr: ${'${result.stderr}'.trim()}');
+    }
+    // Each path's: its path, NUL, the attribute, NUL, its value, NUL.
+    final fields = '${result.stdout}'.split('\x00');
+    return {
+      for (var at = 0; at + 2 < fields.length; at += 3)
+        if (fields[at + 2] == 'set' || fields[at + 2] == 'true') fields[at],
+    };
   }
 
   static const _pathsAtOnce = 2000;

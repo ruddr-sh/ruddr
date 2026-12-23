@@ -99,6 +99,10 @@ import 'package:ruddr_server/src/generated/files/files_tree_event.dart'
     as _i8oll2mf;
 import 'package:ruddr_server/src/generated/files/files_worktree.dart'
     as _ibbbyx05;
+import 'package:ruddr_server/src/generated/github/collaborators_event.dart'
+    as _ib3n35im;
+import 'package:ruddr_server/src/generated/github/pull_request_event.dart'
+    as _i5nn0gfy;
 import 'package:ruddr_server/src/generated/machine/disk_event.dart'
     as _iw4m6igo;
 import 'package:ruddr_server/src/generated/machine/machine_event.dart'
@@ -372,6 +376,8 @@ class TestEndpoints {
 
   late final _FilesEndpoint files;
 
+  late final _PullRequestsEndpoint pullRequests;
+
   late final _MachineEndpoint machine;
 
   late final _RuddrEndpoint ruddr;
@@ -455,6 +461,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     files = _FilesEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    pullRequests = _PullRequestsEndpoint(
       endpoints,
       serializationManager,
     );
@@ -4844,6 +4854,190 @@ class _FilesEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
+  }
+}
+
+class _PullRequestsEndpoint {
+  _PullRequestsEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_i5nn0gfy.PullRequestEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i5nn0gfy.PullRequestEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'pullRequests',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'pullRequests',
+              methodName: 'watch',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<void> pin(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+    bool pinned,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pullRequests',
+            method: 'pin',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pullRequests',
+          methodName: 'pin',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'pinned': pinned,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_ib3n35im.CollaboratorsEvent> collaborators(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ib3n35im.CollaboratorsEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'pullRequests',
+              method: 'collaborators',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'pullRequests',
+              methodName: 'collaborators',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<void> addCollaborator(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String login,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pullRequests',
+            method: 'addCollaborator',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pullRequests',
+          methodName: 'addCollaborator',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'login': login,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> removeCollaborator(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String login,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pullRequests',
+            method: 'removeCollaborator',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pullRequests',
+          methodName: 'removeCollaborator',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'login': login,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
   }
 }
 

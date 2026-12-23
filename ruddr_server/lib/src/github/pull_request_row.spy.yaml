@@ -43,6 +43,10 @@ fields:
   ### how many checks ran, none for none, how many of them failed, and the
   ### first that failed, by its name; null while none did.
   checks: int
+  ### How many of its checks still run, none once all are done: while
+  ### some run and none has failed, its CI reads Running, with how many of
+  ### how many are done (S556).
+  runningChecks: int
   failedChecks: int
   failingCheck: String?
   ### When it was opened, which its age counts from.

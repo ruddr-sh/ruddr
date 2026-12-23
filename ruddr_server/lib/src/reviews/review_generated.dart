@@ -3,12 +3,15 @@ import 'package:yaml/yaml.dart';
 /// What a review sets apart as generated code (S160), as the first design's
 /// adapters do: the patterns of the adapters a repository's files switch
 /// on, those every repository's files take, and those its `.review.yaml`
-/// adds; and, apart from them, a file whose first lines carry the header
+/// adds; the files its `.gitattributes` marks `linguist-generated`, as
+/// GitHub sets them apart (S556; github.md, *PR lanes and a project's
+/// PRs*); and, apart from them, a file whose first lines carry the header
 /// its generator writes ([headed]). A generated file stands apart in the
 /// review, folded and not counted, and its language's server is never
-/// asked about it.
+/// asked about it. A PR's row in its project's PRs view counts its review
+/// load by the same rules (S556).
 final class GeneratedCode {
-  GeneratedCode._(List<String> globs)
+  GeneratedCode._(List<String> globs, [this._attributed = const {}])
     : _patterns = [for (final glob in globs) globToRegExp(glob)];
 
   /// The rules of a repository holding [paths], each from its top, and
@@ -24,8 +27,13 @@ final class GeneratedCode {
   /// ```
   ///
   /// A `.review.yaml` that isn't YAML, or an entry of it that isn't one of
-  /// these, is passed by.
-  factory GeneratedCode.of(Iterable<String> paths, {String? review}) {
+  /// these, is passed by. [attributed] are the paths its `.gitattributes`
+  /// marks `linguist-generated`, as `git check-attr` reads them.
+  factory GeneratedCode.of(
+    Iterable<String> paths, {
+    String? review,
+    Set<String> attributed = const {},
+  }) {
     final told = _reviewOf(review);
     bool on(String name, RegExp detect) =>
         told.adapters[name] ?? paths.any(detect.hasMatch);
@@ -34,7 +42,7 @@ final class GeneratedCode {
       for (final MapEntry(key: name, value: adapter) in _adapters.entries)
         if (on(name, adapter.detect)) ...adapter.generated,
       ...told.generated,
-    ]);
+    ], attributed);
   }
 
   /// The rules of a repository not read yet: what every one sets apart.
@@ -42,9 +50,14 @@ final class GeneratedCode {
 
   final List<RegExp> _patterns;
 
+  /// The paths its repository's `.gitattributes` marks generated.
+  final Set<String> _attributed;
+
   /// Whether the file at [path], from its repository's top, is generated
-  /// by its patterns.
-  bool holds(String path) => _patterns.any((pattern) => pattern.hasMatch(path));
+  /// by its patterns, or marked so by its `.gitattributes`.
+  bool holds(String path) =>
+      _attributed.contains(path) ||
+      _patterns.any((pattern) => pattern.hasMatch(path));
 
   /// Whether [text]'s first [headerLines] lines carry a generator's header
   /// ([headerPattern]).

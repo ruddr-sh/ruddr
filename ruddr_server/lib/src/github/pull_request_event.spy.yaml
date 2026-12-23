@@ -1,0 +1,14 @@
+### What `pullRequests.watch` streams of a project's open pull requests
+### (S556; SPEC §12.1; github.md, *PR lanes and a project's PRs*): a
+### snapshot of the rows the server holds, read before or none, then each
+### row that changes, comes or goes as they're read again from GitHub, and
+### `read` once the first reading ends.
+class: PullRequestEvent
+fields:
+  kind: PullRequestEventKind
+  ### A snapshot's: every row, in no order the app keeps.
+  rows: List<PullRequestRow>?
+  ### A change's: the row as it is now, a new one included.
+  row: PullRequestRow?
+  ### A removal's: the number of the PR that closed, or left the project.
+  number: int?

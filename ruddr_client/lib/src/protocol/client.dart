@@ -88,6 +88,10 @@ import 'package:ruddr_client/src/protocol/files/files_tree_event.dart'
     as _isnb59py;
 import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
+import 'package:ruddr_client/src/protocol/github/collaborators_event.dart'
+    as _iimy00r3;
+import 'package:ruddr_client/src/protocol/github/pull_request_event.dart'
+    as _ihf7niqy;
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
@@ -2375,6 +2379,94 @@ class EndpointFiles extends _isc.EndpointRef {
         },
         {},
       );
+}
+
+/// A project's open pull requests, as its PRs view lists them in their
+/// Collaborators and Community lanes (S556; github.md, *PR lanes and a
+/// project's PRs*), read from GitHub as your gh login, which nothing here
+/// writes to. Errors are [AgentException]s.
+/// {@category Endpoint}
+class EndpointPullRequests extends _isc.EndpointRef {
+  EndpointPullRequests(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'pullRequests';
+
+  /// Project [projectId]'s open PRs: a snapshot of the rows the server
+  /// holds, then each row as it changes, comes or goes, read from GitHub
+  /// as the view opens and every minute while it's open, and `read` once
+  /// the first reading ends. A project with no repository on GitHub, or a
+  /// GitHub that refused the first read, is an error on the stream.
+  _ida.Stream<_ihf7niqy.PullRequestEvent> watch(int projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ihf7niqy.PullRequestEvent>,
+        _ihf7niqy.PullRequestEvent
+      >(
+        'pullRequests',
+        'watch',
+        {'projectId': projectId},
+        {},
+      );
+
+  /// Pins project [projectId]'s open PR [number] after those pinned, or
+  /// with [pinned] false unpins it, for every device. An agent's process
+  /// is refused.
+  _ida.Future<void> pin(
+    int projectId,
+    int number,
+    bool pinned,
+  ) => caller.callServerEndpoint<void>(
+    'pullRequests',
+    'pin',
+    {
+      'projectId': projectId,
+      'number': number,
+      'pinned': pinned,
+    },
+  );
+
+  /// Project [projectId]'s Collaborators list (A385's sheet): the list
+  /// whole, its members from GitHub and those you added, then again as a
+  /// login comes, goes or moves.
+  _ida.Stream<_iimy00r3.CollaboratorsEvent> collaborators(int projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iimy00r3.CollaboratorsEvent>,
+        _iimy00r3.CollaboratorsEvent
+      >(
+        'pullRequests',
+        'collaborators',
+        {'projectId': projectId},
+        {},
+      );
+
+  /// Adds [login] to project [projectId]'s Collaborators list, under Added
+  /// by you, for every device. An agent's process is refused.
+  _ida.Future<void> addCollaborator(
+    int projectId,
+    String login,
+  ) => caller.callServerEndpoint<void>(
+    'pullRequests',
+    'addCollaborator',
+    {
+      'projectId': projectId,
+      'login': login,
+    },
+  );
+
+  /// Takes [login] off project [projectId]'s Collaborators list, a member
+  /// from GitHub's or one you added, for every device. An agent's process
+  /// is refused.
+  _ida.Future<void> removeCollaborator(
+    int projectId,
+    String login,
+  ) => caller.callServerEndpoint<void>(
+    'pullRequests',
+    'removeCollaborator',
+    {
+      'projectId': projectId,
+      'login': login,
+    },
+  );
 }
 
 /// The machine and each vendor's remaining (SPEC §23), for the status bar
@@ -5995,6 +6087,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointFiles files = EndpointFiles(this);
 
+  late final EndpointPullRequests pullRequests = EndpointPullRequests(this);
+
   late final EndpointMachine machine = EndpointMachine(this);
 
   late final EndpointRuddr ruddr = EndpointRuddr(this);
@@ -6039,6 +6133,7 @@ class Client extends _isc.ServerpodClientShared {
     'decisions': decisions,
     'feedback': feedback,
     'files': files,
+    'pullRequests': pullRequests,
     'machine': machine,
     'ruddr': ruddr,
     'pages': pages,

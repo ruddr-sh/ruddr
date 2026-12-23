@@ -1893,6 +1893,45 @@ class FakeApi implements ServerApi {
     return stream.stream;
   }
 
+  /// Each opening of each project's PRs' stream, by its id, in order
+  /// (S556).
+  final pullRequestStreams =
+      <int, List<StreamController<wire.PullRequestEvent>>>{};
+
+  @override
+  Stream<wire.PullRequestEvent> watchPullRequests(int projectId) {
+    final stream = StreamController<wire.PullRequestEvent>();
+    (pullRequestStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Future<void> pinPullRequest(int projectId, int number, bool pinned) async {
+    calls.add(['pinPullRequest', projectId, number, pinned]);
+  }
+
+  /// Each opening of each project's Collaborators list's stream, by its
+  /// id, in order (S556).
+  final collaboratorStreams =
+      <int, List<StreamController<wire.CollaboratorsEvent>>>{};
+
+  @override
+  Stream<wire.CollaboratorsEvent> watchCollaborators(int projectId) {
+    final stream = StreamController<wire.CollaboratorsEvent>();
+    (collaboratorStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Future<void> addCollaborator(int projectId, String login) async {
+    calls.add(['addCollaborator', projectId, login]);
+  }
+
+  @override
+  Future<void> removeCollaborator(int projectId, String login) async {
+    calls.add(['removeCollaborator', projectId, login]);
+  }
+
   /// What the server throws at a mark, when it refuses it.
   Object? reviewRefusal;
 

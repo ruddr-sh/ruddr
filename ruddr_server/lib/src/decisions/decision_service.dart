@@ -19,6 +19,8 @@ import '../chats/chat_place.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
+import '../github/pull_facts.dart';
+import '../github/whose_move.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../projects/project_feed.dart';
@@ -65,6 +67,7 @@ import '../timing/call_timing.dart';
 part 'answers.dart';
 part 'pages.dart';
 part 'pull_github.dart';
+part 'pull_lanes.dart';
 part 'reviews.dart';
 part 'work.dart';
 

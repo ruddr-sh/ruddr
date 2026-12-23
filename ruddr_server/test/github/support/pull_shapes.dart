@@ -241,3 +241,128 @@ Map<String, Object?> reviewShape({
   'commit_id': commit,
   'submitted_at': state == 'PENDING' ? null : '2026-11-29T10:00:00Z',
 };
+
+/// A timeline's request for a review (S556), of [login] or of the team
+/// [team], its slug, by [by] at [at].
+Map<String, Object?> requestedEvent({
+  String? login,
+  String? team,
+  required String by,
+  required DateTime at,
+}) => {
+  'id': at.millisecondsSinceEpoch,
+  'event': 'review_requested',
+  'actor': gitHubUser(by),
+  'review_requester': gitHubUser(by),
+  'requested_reviewer': login == null ? null : gitHubUser(login),
+  'requested_team': team == null
+      ? null
+      : {'name': team, 'slug': team, 'id': team.hashCode & 0xffff},
+  'created_at': gitHubTime(at),
+};
+
+/// An open PR of [repository]'s list (`pulls?state=open`; S556), as the
+/// PRs view reads it: [number] and [title] by [author], whose association
+/// with the repository is [association], opened [at] and last updated
+/// [updated], a [draft] or not, asking [requested] and [teams] to review
+/// it, its description [body], its head [head] on [headRef] over
+/// [baseRef], whose tip is [base], both in [cloneUrl].
+Map<String, Object?> listedPullShape({
+  required String repository,
+  required int number,
+  required String title,
+  required String author,
+  required String association,
+  required DateTime at,
+  required DateTime updated,
+  bool draft = false,
+  List<String> requested = const [],
+  List<String> teams = const [],
+  String? body,
+  required String head,
+  required String headRef,
+  required String base,
+  required String baseRef,
+  required String cloneUrl,
+}) => {
+  ...pullShape(
+    repository: repository,
+    number: number,
+    title: title,
+    author: author,
+    at: at,
+    body: body,
+    head: head,
+    headRef: headRef,
+    base: base,
+    baseRef: baseRef,
+    cloneUrl: cloneUrl,
+  ),
+  'state': 'open',
+  'draft': draft,
+  'author_association': association,
+  'updated_at': gitHubTime(updated),
+  'requested_reviewers': [for (final login in requested) gitHubUser(login)],
+  'requested_teams': [
+    for (final team in teams)
+      {'name': team, 'slug': team, 'id': team.hashCode & 0xffff},
+  ],
+};
+
+/// A file of a PR's list of files (`pulls/{n}/files`; S556): [path], its
+/// lines [added] and [removed], with its patch; with [uncounted], as
+/// GitHub gives one past its diff's limit, with neither.
+Map<String, Object?> pullFileShape(
+  String path, {
+  int added = 0,
+  int removed = 0,
+  String status = 'modified',
+  bool uncounted = false,
+}) => {
+  'sha': '${path.hashCode.toRadixString(16)}0000',
+  'filename': path,
+  'status': status,
+  'additions': uncounted ? 0 : added,
+  'deletions': uncounted ? 0 : removed,
+  'changes': uncounted ? 0 : added + removed,
+  if (!uncounted) 'patch': '@@ -1 +1 @@\n-old\n+new',
+};
+
+/// A check run of a head (`commits/{sha}/check-runs`; S556): [name], in
+/// [status], its [conclusion] once completed, at [completed].
+Map<String, Object?> checkRunShape(
+  String name, {
+  String status = 'completed',
+  String? conclusion,
+  DateTime? completed,
+}) => {
+  'id': name.hashCode & 0xfffffff,
+  'name': name,
+  'status': status,
+  'conclusion': conclusion,
+  'started_at': gitHubTime(DateTime.utc(2026, 12, 10, 8)),
+  'completed_at': completed == null ? null : gitHubTime(completed),
+};
+
+/// An issue of [repository] (`issues/{n}`; S556): [number] and [title],
+/// open or closed by [state], with [comments] and [labels], opened [at].
+Map<String, Object?> issueShape({
+  required String repository,
+  required int number,
+  required String title,
+  String state = 'open',
+  int comments = 0,
+  List<String> labels = const [],
+  required DateTime at,
+}) => {
+  'number': number,
+  'title': title,
+  'state': state,
+  'comments': comments,
+  'labels': [
+    for (final label in labels) {'name': label, 'color': 'ededed'},
+  ],
+  'created_at': gitHubTime(at),
+  'user': gitHubUser('harbor-bot-free'),
+  'html_url': 'https://github.com/$repository/issues/$number',
+};

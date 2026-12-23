@@ -1,0 +1,13 @@
+### What a project's PRs' event tells (S556).
+enum: PullRequestEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - removed
+  ### The PRs the snapshot sent are each read from GitHub now: the
+  ### stream's first reading ended, so an empty lane is known to be one.
+  ### Once, after each snapshot.
+  - read
+  - unknown

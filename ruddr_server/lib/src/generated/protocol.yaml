@@ -129,6 +129,12 @@ files:
   - page:
   - pageFile:
   - notes:
+pullRequests:
+  - watch:
+  - pin:
+  - collaborators:
+  - addCollaborator:
+  - removeCollaborator:
 machine:
   - watch:
   - startCore:
