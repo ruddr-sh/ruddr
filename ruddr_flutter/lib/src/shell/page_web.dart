@@ -1559,9 +1559,8 @@ class WebPageWeb implements PageWeb {
 
 /// The handlers a render off the window gives the page: [ready] on its
 /// script's `ruddrReady`, and one that does nothing for every other
-/// message the script sends, read from the script itself: a message that
-/// comes to a view with no handler for it brings the app down on Windows
-/// (L41's runs).
+/// message the script sends, read from the script itself, so that each has
+/// one that answers it (L41's runs).
 Map<String, JavaScriptHandlerCallback> renderHandlers(void Function() ready) =>
     {
       for (final name in pageScriptSends) name: (_) => null,
@@ -1630,9 +1629,13 @@ class _WebSurface implements PageSurface {
   final _gone = StreamController<void>.broadcast();
   final _keepAlive = InAppWebViewKeepAlive();
 
-  /// The view's controller as it was last built, and once it first was.
+  /// The view's controller as it was last built, and once a build with one
+  /// is in the window, which each thing the app asks of its page waits for
+  /// ([_controller]). A controller speaks no more once its build goes, while
+  /// the page of a view kept alive still tells the app what has it ask for
+  /// more, as that its script is ready (A422).
   PlatformInAppWebViewController? _view;
-  final _created = Completer<void>();
+  var _standing = Completer<void>();
 
   /// How many of its builds are in the window, which its view goes with
   /// once it is disposed.
@@ -1641,8 +1644,11 @@ class _WebSurface implements PageSurface {
   var _disposed = false;
   Completer<void>? _ready;
 
+  /// The controller of its build in the window, now or once it's built next.
   Future<PlatformInAppWebViewController> get _controller async {
-    await _created.future;
+    do {
+      await _standing.future;
+    } while (!_standing.isCompleted);
     return _view!;
   }
 
@@ -1682,10 +1688,11 @@ class _WebSurface implements PageSurface {
   /// Whether the app has its view take Ctrl+Enter ([sendKey]), whether one
   /// of the page's fields has the cursor, as its script tells, and whether
   /// its view's host was last told to take it, as a view is made not
-  /// taking it (L355).
+  /// taking it (L355); null once it's built again, with a host that was told
+  /// nothing yet (A422).
   var _takesSendKey = false;
   var _boxHasCursor = false;
-  var _hostTakes = false;
+  bool? _hostTakes = false;
 
   /// Tells its view's host to take Ctrl+Enter while the app has it take
   /// the key and no field of the page's has the cursor, else to leave it to
@@ -1722,6 +1729,7 @@ class _WebSurface implements PageSurface {
             environment: environment.data,
             keepAlive: _keepAlive,
             onCreated: _createdAgain,
+            onLeft: _left,
             onBuilt: _builtNow,
             onPan: _pans.add,
             onGone: _lost,
@@ -1732,15 +1740,21 @@ class _WebSurface implements PageSurface {
       );
 
   void _createdAgain(PlatformInAppWebViewController controller) {
-    final again = _created.isCompleted;
+    final again = _view != null;
     _view = controller;
     _listen(controller);
-    if (!again) {
-      _created.complete();
-    } else if (!_paused) {
-      // Built again, awake: it wakes from where it was left.
-      _WebSite._quietly(controller.resume);
-    }
+    if (!_standing.isCompleted) _standing.complete();
+    if (!again) return;
+    // Built again, awake: it wakes from where it was left.
+    if (!_paused) _WebSite._quietly(controller.resume);
+    _hostTakes = null;
+    unawaited(_putSendKey());
+  }
+
+  /// Its build with [controller] went: what the app asks of its page from
+  /// now on waits for the next one, unless another stands already.
+  void _left(PlatformInAppWebViewController controller) {
+    if (identical(controller, _view)) _standing = Completer<void>();
   }
 
   void _builtNow(bool built) {
@@ -1947,9 +1961,11 @@ class _WebSurface implements PageSurface {
 
   @override
   Future<void> load(Uri url) async {
-    final controller = await _controller;
+    await _controller;
     // In the app's scheme from its first frame.
     await _schemed;
+    // Its build may have gone meanwhile.
+    final controller = await _controller;
     final ready = _ready = Completer<void>();
     // A failure of the load before holds no title back.
     _loads++;
@@ -2134,8 +2150,14 @@ class _WebSurface implements PageSurface {
     _disposed = true;
     unawaited(_frames?.cancel());
     unawaited(_sendKeys?.cancel());
-    // Its view's host forgets it took the key.
-    if (_hostTakes) unawaited(_putSendKey().catchError((Object _) {}));
+    // Its view's host forgets it took the key, in the window or not.
+    final view = _view;
+    if (view != null && (_hostTakes ?? false)) {
+      _hostTakes = false;
+      _WebSite._quietly(
+        () async => await sendKeyHost?.take(view.getViewId(), false),
+      );
+    }
     _placing.dispose();
     unawaited(_events.close());
     unawaited(_gone.close());
@@ -3002,6 +3024,7 @@ class _WebView extends StatefulWidget {
     this.onPanStart,
     this.script = true,
     this.keepAlive,
+    this.onLeft,
     this.onBuilt,
     this.onAddress,
     this.onTitle,
@@ -3021,6 +3044,10 @@ class _WebView extends StatefulWidget {
   final void Function()? onPanStart;
   final bool script;
   final InAppWebViewKeepAlive? keepAlive;
+
+  /// It goes from the window, and the controller it was given last speaks no
+  /// more.
+  final void Function(PlatformInAppWebViewController controller)? onLeft;
   final void Function(bool built)? onBuilt;
   final void Function(Uri url)? onAddress;
   final void Function(String title)? onTitle;
@@ -3061,6 +3088,8 @@ typedef ProxyKey =
     HttpAuthResponse? Function(HttpAuthenticationChallenge challenge);
 
 class _WebViewState extends State<_WebView> {
+  PlatformInAppWebViewController? _controller;
+
   late final PlatformInAppWebViewWidget _view = PlatformInAppWebViewWidget(
     PlatformInAppWebViewWidgetCreationParams(
       webViewEnvironment: widget.environment,
@@ -3118,8 +3147,9 @@ class _WebViewState extends State<_WebView> {
         // Android's, whatever iOS's version ([plainHttpOnIPhone]).
         contentBlockers: _onIOS ? plainHttpOnIPhone : const [],
       ),
-      onWebViewCreated: (controller) =>
-          widget.onCreated(controller as PlatformInAppWebViewController),
+      onWebViewCreated: (controller) => widget.onCreated(
+        _controller = controller as PlatformInAppWebViewController,
+      ),
       onUpdateVisitedHistory: (_, url, _) {
         if (url != null) widget.onAddress?.call(url.uriValue);
       },
@@ -3196,6 +3226,7 @@ class _WebViewState extends State<_WebView> {
   @override
   void dispose() {
     _view.dispose();
+    if (_controller case final controller?) widget.onLeft?.call(controller);
     widget.onBuilt?.call(false);
     super.dispose();
   }

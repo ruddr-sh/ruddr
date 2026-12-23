@@ -17,11 +17,18 @@ namespace flutter_inappwebview_plugin
     std::function<bool()> nullSuccess = []() { return true; };
     std::function<void(const std::optional<T> result)> defaultBehaviour = [](const std::optional<T> result) {};
     std::function<std::optional<T>(const flutter::EncodableValue* result)> decodeResult = [](const flutter::EncodableValue* result) { return std::nullopt; };
+    // Ruddr (A422): whether what asked is gone, and with it what the
+    // functions above reach into: a reply that comes then runs none of them.
+    // Set as it's asked (WebViewChannelDelegate::ask).
+    std::function<bool()> askerGone;
 
     BaseCallbackResult<T>() :
       MethodResultFunctions(
         [this](const flutter::EncodableValue* val)
         {
+          if (askerGone && askerGone()) {
+            return;
+          }
           std::optional<T> result = decodeResult ? decodeResult(val) : std::nullopt;
           auto shouldRunDefaultBehaviour = false;
           if (result.has_value()) {
@@ -36,12 +43,18 @@ namespace flutter_inappwebview_plugin
         },
         [this](const std::string& error_code, const std::string& error_message, const flutter::EncodableValue* error_details)
         {
+          if (askerGone && askerGone()) {
+            return;
+          }
           if (error) {
             error(error_code, error_message, error_details);
           }
         },
         [this]()
         {
+          if (askerGone && askerGone()) {
+            return;
+          }
           if (defaultBehaviour) {
             defaultBehaviour(std::nullopt);
           }

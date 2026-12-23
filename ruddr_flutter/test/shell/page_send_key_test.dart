@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/services.dart' show MethodCall;
 import 'package:flutter/widgets.dart' show Size, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/page_web.dart' show siteKeysHandler;
+import 'package:ruddr_flutter/src/shell/page_web.dart'
+    show PageSurface, siteKeysHandler;
 
 import '../phone/renderer_gone_test.dart' show UnservedPageWeb;
 import '../support/page_fixtures.dart';
@@ -225,6 +226,35 @@ void main() {
       );
 
       expect(channels.argumentsOf('setTakesSendKey'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given a page's view on WebView2 that takes Ctrl+Enter but for a textarea of its page's with the cursor, kept alive as its pane went, "
+    'when the textarea gives the cursor up and the view shows again, '
+    'then it asks its host to take Ctrl+Enter from the page again.',
+    (tester) async {
+      final channels = WebViewChannels(wheelLines: 3)..answer(tester);
+      late final PageSurface surface;
+      await showPageView(
+        tester,
+        size: const Size(600, 400),
+        zoom: 1.1,
+        onSurface: (made) => surface = made as PageSurface,
+      );
+      await surface.sendKey(true);
+      await channels.pageCalls(tester, 'ruddrBox', {'box': true});
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+
+      await channels.pageCalls(tester, 'ruddrBox', {'box': false});
+      await tester.pump();
+      // Only what it asks as it shows again counts: its new host is made
+      // not taking the key, whatever the one before was told as it went.
+      channels.calls.clear();
+      await showSurface(tester, surface);
+
+      expect(channels.argumentsOf('setTakesSendKey'), [true]);
     },
   );
 

@@ -144,6 +144,32 @@ class WebViewChannels {
         (_) {},
       );
 
+  /// Has the page in the view made last call the app by [name] with
+  /// [argument], as its script's `callHandler` does, and gives what the call
+  /// resolves with there, in JSON, as the plugin's Windows side hands it on:
+  /// `null` for an answer of nothing (A422). Throws when the app answers
+  /// with an error, or no one hears the call.
+  Future<String> pageCalls(
+    WidgetTester tester,
+    String name,
+    Object? argument,
+  ) async {
+    final reply = await tester.binding.defaultBinaryMessenger
+        .handlePlatformMessage(
+          viewChannelOf(made.last['keepAliveId'] ?? id),
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('onCallJsHandler', {
+              'handlerName': name,
+              'args': jsonEncode([argument]),
+            }),
+          ),
+          null,
+        );
+    if (reply == null) throw StateError('no one heard $name');
+    return const StandardMethodCodec().decodeEnvelope(reply) as String? ??
+        'null';
+  }
+
   /// The arguments of each function with the body [body] the view ran in
   /// the page, in turn.
   List<Map<String, dynamic>> pageRunsOf(String body) => [
@@ -668,6 +694,20 @@ class MacHeadlessRun extends PlatformHeadlessRun {
   /// or ran out of memory, the plugin telling the app.
   Future<void> contentProcessEnds(WidgetTester tester) =>
       _tells(tester, const MethodCall('onWebContentProcessDidTerminate'));
+}
+
+/// Shows [surface] in the window, as a pane that takes it does, and lets its
+/// view be made: again, for one whose view was kept alive as its pane went.
+Future<void> showSurface(WidgetTester tester, WebSurface surface) async {
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: Builder(builder: surface.build),
+    ),
+  );
+  for (var i = 0; i < 4; i++) {
+    await tester.pump();
+  }
 }
 
 /// Shows a page's view on the plugin's platform the test answers, WebView2's

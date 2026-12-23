@@ -101,8 +101,9 @@ class WindowsInAppWebViewController extends PlatformInAppWebViewController
             : WindowsInAppWebViewControllerCreationParams
                 .fromPlatformInAppWebViewControllerCreationParams(params)) {
     channel = MethodChannel('com.pichillilorenzo/flutter_inappwebview_$id');
-    handler = handleMethod;
-    initMethodCallHandler();
+    // Ruddr (A422): 0.6.0's handler answered nothing to every call once its
+    // widget went.
+    channel?.setMethodCallHandler(_heard);
 
     final initialUserScripts = webviewParams?.initialUserScripts;
     if (initialUserScripts != null) {
@@ -215,6 +216,23 @@ class WindowsInAppWebViewController extends PlatformInAppWebViewController
             PlatformInAppWebViewController.debugLoggingSettings,
         method: method,
         args: args);
+  }
+
+  /// Ruddr (A422): hears what the view tells: all of it while its widget is
+  /// in the window. A view kept alive once its widget went still runs its
+  /// page, which speaks to the app as it goes: each of its calls still goes
+  /// to the handlers the app gave it, which are kept with the view, and is
+  /// answered as they answer. The view's own news waits for its next widget,
+  /// as in 0.6.0, whose controller hears it on this channel in this one's
+  /// place.
+  Future<dynamic> _heard(MethodCall call) async {
+    if (disposed && call.method != 'onCallJsHandler') return null;
+    try {
+      return await _handleMethod(call);
+    } on Error catch (e) {
+      print(e);
+      print(e.stackTrace);
+    }
   }
 
   Future<dynamic> _handleMethod(MethodCall call) async {
@@ -2720,6 +2738,10 @@ class WindowsInAppWebViewController extends PlatformInAppWebViewController
 
   @override
   Future<void> disposeKeepAlive(InAppWebViewKeepAlive keepAlive) async {
+    // Ruddr (A422): the page of a view kept alive, which the app still heard
+    // with its widget gone, is heard no more once the app lets the view go.
+    MethodChannel('com.pichillilorenzo/flutter_inappwebview_${keepAlive.id}')
+        .setMethodCallHandler(null);
     Map<String, dynamic> args = <String, dynamic>{};
     args.putIfAbsent('keepAliveId', () => keepAlive.id);
     await _staticChannel.invokeMethod('disposeKeepAlive', args);
