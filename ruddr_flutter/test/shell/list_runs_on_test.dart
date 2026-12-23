@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,10 +13,12 @@ import 'package:ruddr_flutter/src/widgets/line_box.dart';
 import '../support/agents.dart' show grok;
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
+import '../support/builds.dart' show buildsOf;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/chat_menu.dart'
     show archivedFoot, archivedRowOf, showAgentsPage;
 import '../support/fixtures.dart';
+import '../support/images.dart' show typeInComposer;
 import '../support/focus.dart' show chatRowOf, lookThrough;
 import '../support/keys.dart' show shownTip, tipSays;
 import '../support/models_page_fixtures.dart';
@@ -107,6 +110,14 @@ Future<void> startOn(
   await settle(tester);
 }
 
+/// A mouse that comes to rest on [at], there until the test ends.
+Future<TestGesture> pointerOn(WidgetTester tester, Finder at) async {
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(tester.getCenter(at));
+  await settle(tester);
+  return mouse;
+}
+
 /// Each agent's own mark, as its descriptor gives it.
 final claudeMark = agentMarkOf(FakeAgents.claude);
 final codexMark = agentMarkOf(FakeAgents.codex);
@@ -142,28 +153,32 @@ void main() {
         },
       );
 
-      testWidgets('when Ctrl is held and Opus · high, picked for it, lands, '
-          'then its line names Opus · high (small-r2/p3 4).', (tester) async {
-        final backend = PickerPage.backend(PickerPage.designPages);
-        await startOn(tester, backend, open: PickerPage.designPages.id);
+      testWidgets(
+        'when Ctrl is held with the pointer on its row, and Opus · high, picked for it, lands, '
+        'then its line names Opus · high (small-r2/p3 4; small-r2 n26).',
+        (tester) async {
+          final backend = PickerPage.backend(PickerPage.designPages);
+          await startOn(tester, backend, open: PickerPage.designPages.id);
 
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-        await settle(tester);
-        await backend.pick(
-          PickerPage.designPages.id,
-          const RunsOn('Opus', 'high'),
-        );
-        await settle(tester);
+          await pointerOn(tester, chatRowOf('Design pages'));
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await settle(tester);
+          await backend.pick(
+            PickerPage.designPages.id,
+            const RunsOn('Opus', 'high'),
+          );
+          await settle(tester);
 
-        expect(lineOf(tester, 'Design pages'), 'Opus · high');
-      });
+          expect(lineOf(tester, 'Design pages'), 'Opus · high');
+        },
+      );
     },
   );
 
   testWidgets(
     "Given Design pages at rest on Claude with no model its server names, among the list's rows, on the desktop, "
-    'when Ctrl is held, '
-    'then its line names its agent alone, Claude (small-r2/p3 4; A395).',
+    'when Ctrl is held with the pointer on its row, '
+    'then its line names its agent alone, Claude (small-r2/p3 4; small-r2 n26; A395).',
     (tester) async {
       await startOn(
         tester,
@@ -171,6 +186,7 @@ void main() {
         open: PickerPage.designPages.id,
       );
 
+      await pointerOn(tester, chatRowOf('Design pages'));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await settle(tester);
 
@@ -178,46 +194,46 @@ void main() {
     },
   );
 
-  group(
-    "Given the shell page's chats at rest, Search open, on page 97's models, "
-    'but Triage on Grok 4.7 · high and Cadernos on Antigravity running Gemini 3.5 Pro · high, on the desktop,',
-    () {
-      testWidgets(
-        'when Ctrl is held, '
-        "then each row's avatar shows its own agent's mark (small-r2/p3 4).",
-        (tester) async {
-          await startOn(
-            tester,
-            ModelsPage.onEveryAgentBackend(),
-            open: ChatState.search.id,
-          );
-
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-          await settle(tester);
-
-          expect(marksOf(tester), {
-            'Retry fix': claudeMark,
-            'Search': claudeMark,
-            'Design pages': claudeMark,
-            'Observações': codexMark,
-            'Contagens': codexMark,
-            'Triage': grokMark,
-            'Cadernos': antigravityMark,
-            'Home': claudeMark,
-          });
-        },
-      );
-
-      testWidgets('when Ctrl is held, '
-          "then each row's line names its model and effort (small-r2/p3 4).", (
-        tester,
-      ) async {
+  group("Given the shell page's chats at rest, Search open, on page 97's models, "
+      'but Triage on Grok 4.7 · high and Cadernos on Antigravity running Gemini 3.5 Pro · high, on the desktop,', () {
+    testWidgets(
+      "when Ctrl is held with the pointer on Search's row, "
+      "then each row's avatar shows its own agent's mark (small-r2/p3 4; small-r2 n26).",
+      (tester) async {
         await startOn(
           tester,
           ModelsPage.onEveryAgentBackend(),
           open: ChatState.search.id,
         );
 
+        await pointerOn(tester, chatRowOf('Search'));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await settle(tester);
+
+        expect(marksOf(tester), {
+          'Retry fix': claudeMark,
+          'Search': claudeMark,
+          'Design pages': claudeMark,
+          'Observações': codexMark,
+          'Contagens': codexMark,
+          'Triage': grokMark,
+          'Cadernos': antigravityMark,
+          'Home': claudeMark,
+        });
+      },
+    );
+
+    testWidgets(
+      "when Ctrl is held with the pointer on Search's row, "
+      "then each row's line names its model and effort (small-r2/p3 4; small-r2 n26).",
+      (tester) async {
+        await startOn(
+          tester,
+          ModelsPage.onEveryAgentBackend(),
+          open: ChatState.search.id,
+        );
+
+        await pointerOn(tester, chatRowOf('Search'));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
 
@@ -231,12 +247,13 @@ void main() {
           'Cadernos': 'Gemini 3.5 Pro · high',
           'Home': 'Opus 5.5 · xhigh',
         });
-      });
+      },
+    );
 
-      testWidgets('when Ctrl is held, '
-          'then every row stands where it stood before (small-r2/p3 4).', (
-        tester,
-      ) async {
+    testWidgets(
+      "when Ctrl is held with the pointer on Search's row, "
+      'then every row stands where it stood before (small-r2/p3 4; small-r2 n26).',
+      (tester) async {
         await startOn(
           tester,
           ModelsPage.onEveryAgentBackend(),
@@ -244,22 +261,25 @@ void main() {
         );
         final before = rowsAt(tester);
 
+        await pointerOn(tester, chatRowOf('Search'));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
 
         expect(rowsAt(tester), before);
-      });
+      },
+    );
 
-      testWidgets('when Ctrl is held and let go, '
-          "then each row's line reads its preview again (small-r2/p3 4).", (
-        tester,
-      ) async {
+    testWidgets(
+      "when Ctrl is held with the pointer on Search's row, and let go, "
+      "then each row's line reads its preview again (small-r2/p3 4; small-r2 n26).",
+      (tester) async {
         await startOn(
           tester,
           ModelsPage.onEveryAgentBackend(),
           open: ChatState.search.id,
         );
 
+        await pointerOn(tester, chatRowOf('Search'));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -276,30 +296,33 @@ void main() {
           'Cadernos': 'Its change is in.',
           'Home': 'Three header spacings captured.',
         });
-      });
+      },
+    );
 
-      testWidgets('when Ctrl is held and let go, '
-          'then no avatar shows a mark of its agent (small-r2/p3 4).', (
-        tester,
-      ) async {
+    testWidgets(
+      "when Ctrl is held with the pointer on Search's row, and let go, "
+      'then no avatar shows a mark of its agent (small-r2/p3 4; small-r2 n26).',
+      (tester) async {
         await startOn(
           tester,
           ModelsPage.onEveryAgentBackend(),
           open: ChatState.search.id,
         );
 
+        await pointerOn(tester, chatRowOf('Search'));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
 
         expect(find.byType(AgentFoot), findsNothing);
-      });
+      },
+    );
 
-      testWidgets('when Ctrl is held and let go, '
-          'then every row stands where it stood before (small-r2/p3 4).', (
-        tester,
-      ) async {
+    testWidgets(
+      "when Ctrl is held with the pointer on Search's row, and let go, "
+      'then every row stands where it stood before (small-r2/p3 4; small-r2 n26).',
+      (tester) async {
         await startOn(
           tester,
           ModelsPage.onEveryAgentBackend(),
@@ -307,117 +330,114 @@ void main() {
         );
         final before = rowsAt(tester);
 
+        await pointerOn(tester, chatRowOf('Search'));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
 
         expect(rowsAt(tester), before);
-      });
+      },
+    );
 
-      testWidgets(
-        "when Ctrl is held and the pointer rests on Design pages' row, "
-        "then Design pages shows in Search's place, as Ctrl's hover did before (small-r2/p3 4).",
-        (tester) async {
-          await startOn(
-            tester,
-            ModelsPage.onEveryAgentBackend(),
-            open: ChatState.search.id,
-          );
-          final mouse = await mouseIn(tester);
+    testWidgets(
+      "when Ctrl is held and the pointer rests on Design pages' row, "
+      "then Design pages shows in Search's place, as Ctrl's hover did before (small-r2/p3 4; small-r2 n26).",
+      (tester) async {
+        await startOn(
+          tester,
+          ModelsPage.onEveryAgentBackend(),
+          open: ChatState.search.id,
+        );
+        final mouse = await mouseIn(tester);
 
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-          await mouse.moveTo(tester.getCenter(chatRowOf('Design pages')));
-          await tester.pump(warmRest);
-          await pumpUntil(tester, find.text('Preview'));
-          await settle(tester);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await mouse.moveTo(tester.getCenter(chatRowOf('Design pages')));
+        await tester.pump(warmRest);
+        await pumpUntil(tester, find.text('Preview'));
+        await settle(tester);
 
-          expect(
-            (
-              designPages: opacityOf(
-                tester,
-                threadOf(ChatState.designPages.id),
-              ),
-              search: opacityOf(tester, threadOf(ChatState.search.id)),
-            ),
-            (designPages: 1.0, search: 0.0),
-          );
-        },
-      );
+        expect(
+          (
+            designPages: opacityOf(tester, threadOf(ChatState.designPages.id)),
+            search: opacityOf(tester, threadOf(ChatState.search.id)),
+          ),
+          (designPages: 1.0, search: 0.0),
+        );
+      },
+    );
 
-      testWidgets(
-        'when Ctrl is pressed, '
-        "then Triage's mark fades in, and is whole once it ends (small-r2/p3 4).",
-        (tester) async {
-          await startOn(
-            tester,
-            ModelsPage.onEveryAgentBackend(),
-            open: ChatState.search.id,
-          );
-          final mark = find.descendant(
-            of: avatarOf('Triage'),
-            matching: find.byType(AgentFoot),
-          );
+    testWidgets(
+      "when Ctrl is pressed with the pointer on Search's row, "
+      "then Triage's mark fades in, and is whole once it ends (small-r2/p3 4; small-r2 n26).",
+      (tester) async {
+        await startOn(
+          tester,
+          ModelsPage.onEveryAgentBackend(),
+          open: ChatState.search.id,
+        );
+        final mark = find.descendant(
+          of: avatarOf('Triage'),
+          matching: find.byType(AgentFoot),
+        );
 
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-          await tester.pump();
-          final started = moving(tester);
-          await tester.pump(midMotion);
-          final halfway = opacityOf(tester, mark);
-          final took = await settle(tester);
-          final end = opacityOf(tester, mark);
+        await pointerOn(tester, chatRowOf('Search'));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        final started = moving(tester);
+        await tester.pump(midMotion);
+        final halfway = opacityOf(tester, mark);
+        final took = await settle(tester);
+        final end = opacityOf(tester, mark);
 
-          expect(
-            (
-              started: started,
-              halfway: halfway > 0 && halfway < 1,
-              end: end,
-              within: took <= motionLimit,
-            ),
-            (started: true, halfway: true, end: 1.0, within: true),
-          );
-        },
-      );
+        expect(
+          (
+            started: started,
+            halfway: halfway > 0 && halfway < 1,
+            end: end,
+            within: took <= motionLimit,
+          ),
+          (started: true, halfway: true, end: 1.0, within: true),
+        );
+      },
+    );
 
-      testWidgets(
-        'when Ctrl is pressed, '
-        "then Triage's preview fades out as its model and effort fade in (small-r2/p3 4).",
-        (tester) async {
-          await startOn(
-            tester,
-            ModelsPage.onEveryAgentBackend(),
-            open: ChatState.search.id,
-          );
-          Finder inTriage(String words) => find.descendant(
-            of: chatRowOf('Triage'),
-            matching: find.text(words),
-          );
+    testWidgets(
+      "when Ctrl is pressed with the pointer on Search's row, "
+      "then Triage's preview fades out as its model and effort fade in (small-r2/p3 4; small-r2 n26).",
+      (tester) async {
+        await startOn(
+          tester,
+          ModelsPage.onEveryAgentBackend(),
+          open: ChatState.search.id,
+        );
+        Finder inTriage(String words) => find.descendant(
+          of: chatRowOf('Triage'),
+          matching: find.text(words),
+        );
 
-          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-          await tester.pump();
-          await tester.pump(midMotion);
-          final preview = opacityOf(
-            tester,
-            inTriage('Batch 3 of 4: 12 issues carded.'),
-          );
-          final model = opacityOf(tester, inTriage('Grok 4.7 · high'));
+        await pointerOn(tester, chatRowOf('Search'));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+        await tester.pump(midMotion);
+        final preview = opacityOf(
+          tester,
+          inTriage('Batch 3 of 4: 12 issues carded.'),
+        );
+        final model = opacityOf(tester, inTriage('Grok 4.7 · high'));
 
-          expect(
-            (
-              preview: preview > 0 && preview < 1,
-              model: model > 0 && model < 1,
-            ),
-            (preview: true, model: true),
-          );
-        },
-      );
-    },
-  );
+        expect(
+          (preview: preview > 0 && preview < 1, model: model > 0 && model < 1),
+          (preview: true, model: true),
+        );
+      },
+    );
+  });
 
   testWidgets(
     "Given the shell page's chats at rest, Search open, on page 97's models, on the desktop, under reduced motion, "
-    'when Ctrl is pressed, '
-    "then Triage's mark is whole in the next frame, nothing moving (small-r2/p3 4).",
+    "when Ctrl is pressed with the pointer on Search's row, "
+    "then Triage's mark is whole in the next frame, nothing moving (small-r2/p3 4; small-r2 n26).",
     (tester) async {
       setReducedMotion(tester);
       await startOn(
@@ -426,6 +446,7 @@ void main() {
         open: ChatState.search.id,
       );
 
+      await pointerOn(tester, chatRowOf('Search'));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
 
@@ -468,7 +489,7 @@ void main() {
         expect(shownTip, findsNothing);
       });
 
-      testWidgets('when Ctrl is held, '
+      testWidgets('when Ctrl is held with the pointer on its row, '
           'then its row keeps its line, Not started, its avatar bare (A395).', (
         tester,
       ) async {
@@ -482,6 +503,7 @@ void main() {
         await chooseAgent(tester, 'Codex');
         await settle(tester);
 
+        await pointerOn(tester, chatRowOf('New chat'));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
 
@@ -514,7 +536,7 @@ void main() {
         expect(shownTip, findsNothing);
       });
 
-      testWidgets('when Ctrl is held, '
+      testWidgets("when Ctrl is held with the pointer on Search's row, "
           'then its row keeps its Draft: line, its avatar bare (A395).', (
         tester,
       ) async {
@@ -526,6 +548,7 @@ void main() {
         await leaveNewChatWith(tester, 'The empty state.');
         await settle(tester);
 
+        await pointerOn(tester, chatRowOf('Search'));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await settle(tester);
 
@@ -539,8 +562,8 @@ void main() {
 
   testWidgets(
     "Given the shell page's chats at rest on page 97's models seen through Focus, Search open, on the desktop, "
-    'when Ctrl is held, '
-    "then Retry fix's row, waiting on your Allow?, shows Claude's mark and names Sonnet 5.5 · high (small-r2/p3 4; A395).",
+    "when Ctrl is held with the pointer on Retry fix's row, "
+    "then Retry fix's row, waiting on your Allow?, shows Claude's mark and names Sonnet 5.5 · high (small-r2/p3 4; small-r2 n26; A395).",
     (tester) async {
       await startOn(
         tester,
@@ -550,6 +573,7 @@ void main() {
       await lookThrough(tester, 'Focus');
       await settle(tester);
 
+      await pointerOn(tester, chatRowOf('Retry fix'));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await settle(tester);
 
@@ -613,8 +637,8 @@ void main() {
 
   testWidgets(
     "Given design page 17's chats, Retry backoff archived on Claude with no model its server names, its row open under the archived foot, on the desktop, "
-    'when Ctrl is held, '
-    "then Retry backoff's archived row shows Claude's mark and names its agent alone, Claude (small-r2/p3 4; A395).",
+    "when Ctrl is held with the pointer on Design pages' row, "
+    "then Retry backoff's archived row shows Claude's mark and names its agent alone, Claude (small-r2/p3 4; small-r2 n26; A395).",
     (tester) async {
       await showAgentsPage(
         tester,
@@ -624,6 +648,7 @@ void main() {
       await tester.tap(archivedFoot);
       await settle(tester);
 
+      await pointerOn(tester, chatRowOf('Design pages'));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await settle(tester);
 
@@ -639,8 +664,8 @@ void main() {
 
   testWidgets(
     "Given the shell page's chats at rest on page 97's models, on Windows, its window narrowed to the phone's layout, "
-    'when Ctrl is held, '
-    "then Search's row shows Claude's mark and names Opus 5.5 · xhigh, as Windows has Ctrl in any layout (small-r2/p3 4; navigation.md rule 5).",
+    "when Ctrl is held with the pointer on Search's row, "
+    "then Search's row shows Claude's mark and names Opus 5.5 · xhigh, as Windows has Ctrl in any layout (small-r2/p3 4; small-r2 n26; navigation.md rule 5).",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
@@ -651,6 +676,7 @@ void main() {
       );
       await settle(tester);
 
+      await pointerOn(tester, chatRowOf('Search'));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await settle(tester);
 
@@ -664,8 +690,8 @@ void main() {
 
   testWidgets(
     "Given the shell page's chats at rest on page 97's models, on Android, its screen as big as a desktop's, "
-    'when Ctrl is held on its keyboard, '
-    "then Search's row reads its preview, its avatar bare, as the phone names none (small-r2/p3 4; A395).",
+    "when Ctrl is held on its keyboard with the pointer on Search's row, "
+    "then Search's row reads its preview, its avatar bare, as the phone names none (small-r2/p3 4; small-r2 n26; A395).",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
@@ -675,6 +701,7 @@ void main() {
       );
       await settle(tester);
 
+      await pointerOn(tester, chatRowOf('Search'));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await settle(tester);
 
@@ -692,8 +719,8 @@ void main() {
 
   testWidgets(
     "Given the shell page's chats at rest on page 97's models, on the phone, "
-    'when Ctrl is held, '
-    "then Search's row reads its preview, its avatar bare, as the phone has no Ctrl (small-r2/p3 4; A395).",
+    "when Ctrl is held with the pointer on Search's row, "
+    "then Search's row reads its preview, its avatar bare, as the phone has no Ctrl (small-r2/p3 4; small-r2 n26; A395).",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
@@ -703,6 +730,7 @@ void main() {
       );
       await settle(tester);
 
+      await pointerOn(tester, chatRowOf('Search'));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await settle(tester);
 
@@ -713,6 +741,121 @@ void main() {
               'Two layouts are ready, captured at both widths in light and dark.',
           mark: null,
         ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the shell page's chats at rest, Search open, on page 97's models, on the desktop, "
+    "and the pointer resting on Search's thread, its box holding Draw the picker with the keys, "
+    'when Ctrl is held and ← is typed, '
+    'then every row keeps its line, no avatar shows a mark of its agent, and no row builds (small-r2 n26).',
+    (tester) async {
+      await startOn(
+        tester,
+        ModelsPage.onEveryAgentBackend(),
+        open: ChatState.search.id,
+      );
+      await pointerOn(tester, threadOf(ChatState.search.id));
+      await tester.showKeyboard(composerField);
+      await typeInComposer(tester, 'Draw the picker');
+      await settle(tester);
+      final before = linesOf(tester);
+
+      late Map<String, String> held;
+      late int marks;
+      final builds = await buildsOf<ChatRow>(() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await settle(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await settle(tester);
+        held = linesOf(tester);
+        marks = find.byType(AgentFoot).evaluate().length;
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await settle(tester);
+      });
+
+      expect(
+        {'lines': held, 'marks': marks, 'builds': builds},
+        {'lines': before, 'marks': 0, 'builds': 0},
+      );
+    },
+  );
+
+  group("Given the shell page's chats at rest, Search open, on page 97's models, but Triage on Grok 4.7 · high, on the desktop, "
+      "and Ctrl held with the pointer resting on Search's thread,", () {
+    testWidgets(
+      "when the pointer comes onto Search's row, "
+      "then Triage's row shows Grok's mark and names Grok 4.7 · high (small-r2 n26).",
+      (tester) async {
+        await startOn(
+          tester,
+          ModelsPage.onEveryAgentBackend(),
+          open: ChatState.search.id,
+        );
+        final mouse = await pointerOn(tester, threadOf(ChatState.search.id));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await settle(tester);
+
+        await mouse.moveTo(tester.getCenter(chatRowOf('Search')));
+        await settle(tester);
+
+        expect(
+          (line: lineOf(tester, 'Triage'), mark: marksOf(tester)['Triage']),
+          (line: 'Grok 4.7 · high', mark: grokMark),
+        );
+      },
+    );
+
+    testWidgets(
+      "when the pointer comes onto Search's row and goes back to its thread, "
+      "then Triage's row reads its preview again, its avatar bare (small-r2 n26).",
+      (tester) async {
+        await startOn(
+          tester,
+          ModelsPage.onEveryAgentBackend(),
+          open: ChatState.search.id,
+        );
+        final mouse = await pointerOn(tester, threadOf(ChatState.search.id));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await settle(tester);
+
+        await mouse.moveTo(tester.getCenter(chatRowOf('Search')));
+        await settle(tester);
+        await mouse.moveTo(tester.getCenter(threadOf(ChatState.search.id)));
+        await settle(tester);
+
+        expect(
+          (line: lineOf(tester, 'Triage'), mark: marksOf(tester)['Triage']),
+          (line: 'Batch 3 of 4: 12 issues carded.', mark: null),
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    "Given the shell page's chats at rest, Search open, on page 97's models, but Triage on Grok 4.7 · high, on the desktop, "
+    "and the pointer, once on Search's row, gone out of the window, "
+    'when Ctrl is held, '
+    "then Triage's row reads its preview, its avatar bare (small-r2 n26).",
+    (tester) async {
+      await startOn(
+        tester,
+        ModelsPage.onEveryAgentBackend(),
+        open: ChatState.search.id,
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(chatRowOf('Search')));
+      await settle(tester);
+      await mouse.removePointer();
+      await settle(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await settle(tester);
+
+      expect(
+        (line: lineOf(tester, 'Triage'), mark: marksOf(tester)['Triage']),
+        (line: 'Batch 3 of 4: 12 issues carded.', mark: null),
       );
     },
   );

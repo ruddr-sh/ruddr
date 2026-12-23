@@ -330,11 +330,13 @@ class ChatList extends HookConsumerWidget {
           if (kept(key) && !made.containsKey(key)) key: value,
       ...made,
     };
-    return MouseRegion(
-      onExit: (_) => ref.read(warmChatProvider.notifier).drop(),
-      // Its rows' projects follow their names in Chats ungrouped, and
-      // leave them in Projects, or grouped, under their projects' names.
-      child: ProjectNames(shown: project == null && !grouped, child: list),
+    return OverList(
+      child: MouseRegion(
+        onExit: (_) => ref.read(warmChatProvider.notifier).drop(),
+        // Its rows' projects follow their names in Chats ungrouped, and
+        // leave them in Projects, or grouped, under their projects' names.
+        child: ProjectNames(shown: project == null && !grouped, child: list),
+      ),
     );
   }
 }
@@ -1146,9 +1148,9 @@ class ChatRow extends HookConsumerWidget {
     // (L141). It grows from the row as it shows, and folds back there as it
     // goes (motion.md's sheets, menus and popovers).
     final shows = DecisionShows.of(context, ref);
-    final peeking = ref.watch(warmChatProvider.select((warm) => warm.peeking));
+    final naming = ref.watch(namesRunsOnProvider);
     final carded =
-        !waits.isEmpty && shows != DecisionShows.ownScreen && !peeking;
+        !waits.isEmpty && shows != DecisionShows.ownScreen && !naming;
     final motion = Motion.of(context);
     final portal = useMemoized(OverlayPortalController.new);
     final growth = useAnimationController(duration: motion.short);
@@ -1228,7 +1230,8 @@ class ChatRow extends HookConsumerWidget {
 
     final previewed = ref.watch(previewProvider.select((warm) => warm?.chat));
     final lineStyle = muted.copyWith(fontSize: sizes.rowText);
-    // While Ctrl is held, on the desktop, what its agent runs on: its
+    // While Ctrl is held with the pointer over the list ([namesRunsOnProvider];
+    // L532), on the desktop, what its agent runs on: its
     // mark, and its model and effort in its line's place, a little darker
     // (design page 97's `.lpc`), or its agent alone where the server names
     // no model, as its tip does then. The desktop is the platform, not the
@@ -1239,7 +1242,7 @@ class ChatRow extends HookConsumerWidget {
     // yet, whatever its card picked, and names none (A395).
     final runs = left == null && opens;
     final agent = ref.watch(agentProvider(chat.kind));
-    final runsOnShown = peeking && runs && !ref.watch(onPhoneProvider);
+    final runsOnShown = naming && runs && !ref.watch(onPhoneProvider);
     final dims = previewed != null && previewed != chat.id && !selected;
     final row = Control(
       // The press warms it at once, before the list's scroll lets the tap
