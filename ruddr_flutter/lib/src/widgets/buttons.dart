@@ -352,7 +352,8 @@ class Button extends StatelessWidget {
   final bool small;
 
   /// Whether it is `.btn.wide`, as the phone's decision's Choose: as wide
-  /// as its place, 42 px tall, its words larger, in its middle.
+  /// as its place, 42 px tall, its words larger, in its middle, shrinking
+  /// within it where they don't fit.
   final bool wide;
 
   /// Whether it stands at a phone sheet's foot, as What's new's Close
@@ -557,7 +558,16 @@ class Button extends StatelessWidget {
             Glyph(glyph, size: large ? 18 : 14, color: ink),
             SizedBox(width: large ? Button._largeGap : 6),
           ],
-          if (cuts) Flexible(child: words) else words,
+          // A wide one's words shrink within it where they don't fit, as on
+          // a narrow phone with its largest text, never cut (L513).
+          if (wide)
+            Flexible(
+              child: FittedBox(fit: BoxFit.scaleDown, child: words),
+            )
+          else if (cuts)
+            Flexible(child: words)
+          else
+            words,
           if (after != null) ...[
             const SizedBox(width: Button._afterGap),
             Glyph(after, size: Button._afterSize, color: ink),

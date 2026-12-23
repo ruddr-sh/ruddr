@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart'
     show installedVersionProvider;
+import 'package:ruddr_flutter/src/shell/feedback.dart' show AnswerSheet;
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -29,19 +30,11 @@ import 'demo_root_test.dart' show openOnPairing, tryDemo;
 /// Privacy, wherever it stands.
 final privacy = find.text(privacyLabel);
 
+/// Send feedback, on Privacy's line at Machine's sheet's foot.
+final sendFeedback = find.text(AnswerSheet.title);
+
 /// Ruddr's version at Machine's sheet's foot, as [startPaired] stamps it.
 final version = find.text('Ruddr 0.320.0');
-
-/// The phone's largest text: Android 14's, 200 %.
-const largestText = 2.0;
-
-/// Android's Largest before 14, 130 %.
-const largestBefore14 = 1.3;
-
-/// The narrowest phone whose Home's bar stands whole at [largestText], 461
-/// wide: at 320, Home's bar and Pair with your PC's buttons run over, as
-/// L513 takes up, which then runs these at 200 % on 320 too.
-const narrowestWhole = 461.0;
 
 /// Starts the app on a paired phone, at rest, its build stamped 0.320.0,
 /// its links opening into [links], and lets it settle on Home.
@@ -55,12 +48,6 @@ Future<void> startPaired(WidgetTester tester, OpenedLinks links) async {
     ],
   );
   await settle(tester);
-}
-
-/// Sets the phone's text to [scale] of its size until the test ends.
-void setTextScale(WidgetTester tester, double scale) {
-  tester.platformDispatcher.textScaleFactorTestValue = scale;
-  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 }
 
 /// Of each of [texts], whether it shows its words whole: none past its
@@ -152,10 +139,10 @@ void main() {
     });
 
     testWidgets(
-      "when Machine's sheet opens on a phone 461 wide, at the phone's largest text, 200 %, "
+      "when Machine's sheet opens on a phone 320 wide, at the phone's largest text, 200 %, "
       "then Ruddr's version, What's new and Privacy each show their words whole.",
       (tester) async {
-        setWindowSize(tester, Size(narrowestWhole, phoneDrawing.height));
+        setWindowSize(tester, Size(320, phoneDrawing.height));
         setTextScale(tester, largestText);
         await startPaired(tester, links);
 
@@ -166,6 +153,45 @@ void main() {
           true,
           true,
         ]);
+      },
+    );
+
+    testWidgets(
+      "when Machine's sheet opens on the phone's drawing, at 100 %, "
+      "then Send feedback stands across from Privacy, on its line, ending where What's new ends.",
+      (tester) async {
+        setPhoneDrawingSize(tester);
+        await startPaired(tester, links);
+
+        await openMachineSheet(tester);
+
+        final feedbackAt = tester.getRect(sendFeedback);
+        expect(
+          feedbackAt.center.dy,
+          moreOrLessEquals(tester.getRect(privacy).center.dy),
+        );
+        expect(
+          feedbackAt.right,
+          moreOrLessEquals(tester.getRect(find.text("What's new")).right),
+        );
+      },
+    );
+
+    testWidgets(
+      "when Machine's sheet opens on a phone 320 wide, at the phone's largest text, 200 %, "
+      'then Send feedback stands under Privacy, its words whole.',
+      (tester) async {
+        setWindowSize(tester, Size(320, phoneDrawing.height));
+        setTextScale(tester, largestText);
+        await startPaired(tester, links);
+
+        await openMachineSheet(tester);
+
+        expect(
+          tester.getRect(sendFeedback).top,
+          greaterThanOrEqualTo(tester.getRect(privacy).bottom),
+        );
+        expect(wholeOn(tester, [sendFeedback]), [true]);
       },
     );
   });
@@ -211,13 +237,13 @@ void main() {
     );
 
     testWidgets(
-      'when it shows on a phone 320 wide, at Android\'s Largest before 14, 130 %, '
+      "when it shows on a phone 320 wide, at the phone's largest text, 200 %, "
       'then Try a demo and Privacy each show their words whole.',
       (tester) async {
         await openOnPairing(tester, overrides: [links.override]);
 
         setWindowSize(tester, Size(320, phoneDrawing.height));
-        setTextScale(tester, largestBefore14);
+        setTextScale(tester, largestText);
         await tester.pump();
         // Its foot comes after its group as it scrolls, on a screen too
         // short for both.

@@ -66,6 +66,18 @@ void setWindowSize(WidgetTester tester, Size size) {
   addTearDown(tester.view.reset);
 }
 
+/// The phone's largest text: Android 14's, 200 %.
+const largestText = 2.0;
+
+/// Android's Largest before 14, 130 %.
+const largestBefore14 = 1.3;
+
+/// Sets the phone's text to [scale] of its size until the test ends.
+void setTextScale(WidgetTester tester, double scale) {
+  tester.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
 /// The phone's gesture bar at the screen's foot [height] logical px tall,
 /// as Android tells it, until the test ends: the room the system's bars
 /// take, and the room they leave the app, which the keyboard covers as it
