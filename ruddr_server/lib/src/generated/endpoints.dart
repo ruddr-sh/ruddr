@@ -71,6 +71,7 @@ import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
 import '../feedback/feedback_endpoint.dart' as _i3n4p88h;
 import '../files/files_endpoint.dart' as _idx8vriz;
+import '../github/pull_requests_endpoint.dart' as _i9r9dxb6;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../machine/ruddr_endpoint.dart' as _io2crpkn;
 import '../pages/pages_endpoint.dart' as _i9w6z8f8;
@@ -166,6 +167,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'files',
+          null,
+        ),
+      'pullRequests': _i9r9dxb6.PullRequestsEndpoint()
+        ..initialize(
+          server,
+          'pullRequests',
           null,
         ),
       'machine': _ir192hjv.MachineEndpoint()
@@ -3511,6 +3518,140 @@ class Endpoints extends _is.EndpointDispatch {
                 params['projectId'],
                 params['worktree'],
               ),
+        ),
+      },
+    );
+    connectors['pullRequests'] = _is.EndpointConnector(
+      name: 'pullRequests',
+      endpoint: endpoints['pullRequests']!,
+      methodConnectors: {
+        'pin': _is.MethodConnector(
+          name: 'pin',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'pinned': _is.ParameterDescription(
+              name: 'pinned',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .pin(
+                        session,
+                        params['projectId'],
+                        params['number'],
+                        params['pinned'],
+                      ),
+        ),
+        'addCollaborator': _is.MethodConnector(
+          name: 'addCollaborator',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'login': _is.ParameterDescription(
+              name: 'login',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .addCollaborator(
+                        session,
+                        params['projectId'],
+                        params['login'],
+                      ),
+        ),
+        'removeCollaborator': _is.MethodConnector(
+          name: 'removeCollaborator',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'login': _is.ParameterDescription(
+              name: 'login',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .removeCollaborator(
+                        session,
+                        params['projectId'],
+                        params['login'],
+                      ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                  .watch(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'collaborators': _is.MethodStreamConnector(
+          name: 'collaborators',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                  .collaborators(
+                    session,
+                    params['projectId'],
+                  ),
         ),
       },
     );

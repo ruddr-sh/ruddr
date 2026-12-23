@@ -1,0 +1,14 @@
+### Where your Collaborators list stands a login (S556; the GitHub page's
+### Collaborators list, rules 1 and 2), against what GitHub's author
+### association, and dependabot's start on the list, would stand it.
+enum: CollaboratorStanding
+serverOnly: true
+serialized: byName
+default: unknown
+values:
+  ### You added it: its PRs stand in Collaborators.
+  - added
+  ### You moved it to Community, a member, or dependabot taken off: its
+  ### PRs stand in Community.
+  - community
+  - unknown

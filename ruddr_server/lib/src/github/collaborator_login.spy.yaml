@@ -1,0 +1,18 @@
+### A login of a project's Collaborators list that you moved (S556; SPEC
+### §6; the GitHub page's Collaborators list, rules 1 and 2): one you
+### added, or one you moved to Community. The list starts from GitHub's
+### author association, MEMBER, OWNER and COLLABORATOR, and dependabot;
+### only your moves are kept.
+class: CollaboratorLogin
+serverOnly: true
+table: collaborator_login
+fields:
+  projectId: int
+  ### The login, as GitHub writes it.
+  login: String
+  standing: CollaboratorStanding
+  movedAt: DateTime
+indexes:
+  collaborator_login_idx:
+    fields: projectId, login
+    unique: true

@@ -39,6 +39,7 @@ abstract class PullRequestRow
     required this.generatedLines,
     required this.uncounted,
     required this.checks,
+    required this.runningChecks,
     required this.failedChecks,
     this.failingCheck,
     required this.openedAt,
@@ -64,6 +65,7 @@ abstract class PullRequestRow
     required int generatedLines,
     required bool uncounted,
     required int checks,
+    required int runningChecks,
     required int failedChecks,
     String? failingCheck,
     required DateTime openedAt,
@@ -101,6 +103,7 @@ abstract class PullRequestRow
         jsonSerialization['uncounted'],
       ),
       checks: jsonSerialization['checks'] as int,
+      runningChecks: jsonSerialization['runningChecks'] as int,
       failedChecks: jsonSerialization['failedChecks'] as int,
       failingCheck: jsonSerialization['failingCheck'] as String?,
       openedAt: _isc.DateTimeJsonExtension.fromJson(
@@ -169,6 +172,11 @@ abstract class PullRequestRow
   /// first that failed, by its name; null while none did.
   int checks;
 
+  /// How many of its checks still run, none once all are done: while
+  /// some run and none has failed, its CI reads Running, with how many of
+  /// how many are done (S556).
+  int runningChecks;
+
   int failedChecks;
 
   String? failingCheck;
@@ -204,6 +212,7 @@ abstract class PullRequestRow
     int? generatedLines,
     bool? uncounted,
     int? checks,
+    int? runningChecks,
     int? failedChecks,
     String? failingCheck,
     DateTime? openedAt,
@@ -231,6 +240,7 @@ abstract class PullRequestRow
       'generatedLines': generatedLines,
       'uncounted': uncounted,
       'checks': checks,
+      'runningChecks': runningChecks,
       'failedChecks': failedChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'openedAt': openedAt.toJson(),
@@ -260,6 +270,7 @@ abstract class PullRequestRow
       'generatedLines': generatedLines,
       'uncounted': uncounted,
       'checks': checks,
+      'runningChecks': runningChecks,
       'failedChecks': failedChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'openedAt': openedAt.toJson(),
@@ -295,6 +306,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     required int generatedLines,
     required bool uncounted,
     required int checks,
+    required int runningChecks,
     required int failedChecks,
     String? failingCheck,
     required DateTime openedAt,
@@ -318,6 +330,7 @@ class _PullRequestRowImpl extends PullRequestRow {
          generatedLines: generatedLines,
          uncounted: uncounted,
          checks: checks,
+         runningChecks: runningChecks,
          failedChecks: failedChecks,
          failingCheck: failingCheck,
          openedAt: openedAt,
@@ -347,6 +360,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     int? generatedLines,
     bool? uncounted,
     int? checks,
+    int? runningChecks,
     int? failedChecks,
     Object? failingCheck = _Undefined,
     DateTime? openedAt,
@@ -371,6 +385,7 @@ class _PullRequestRowImpl extends PullRequestRow {
       generatedLines: generatedLines ?? this.generatedLines,
       uncounted: uncounted ?? this.uncounted,
       checks: checks ?? this.checks,
+      runningChecks: runningChecks ?? this.runningChecks,
       failedChecks: failedChecks ?? this.failedChecks,
       failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
       openedAt: openedAt ?? this.openedAt,

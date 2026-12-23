@@ -1,0 +1,8 @@
+### What a project's Collaborators list's event tells (S556).
+enum: CollaboratorsEventKind
+serialized: byName
+default: unknown
+values:
+  ### The list as it stands now, whole.
+  - list
+  - unknown

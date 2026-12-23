@@ -1,0 +1,20 @@
+### A pull request you pinned in its project's PRs view (S556; SPEC §6;
+### the GitHub page's Collaborators, rule 2): pinned PRs come first, in
+### the order you pinned them. Gone once you unpin it, or once it's no
+### longer open.
+class: PullRequestPin
+serverOnly: true
+table: pull_request_pin
+fields:
+  projectId: int
+  ### Its repository on GitHub, as `owner/name`, as the project's was when
+  ### you pinned it.
+  repository: String
+  number: int
+  ### Its place among the project's pins, the lowest first: one past the
+  ### last as it's pinned.
+  place: int
+indexes:
+  pull_request_pin_number_idx:
+    fields: projectId, repository, number
+    unique: true

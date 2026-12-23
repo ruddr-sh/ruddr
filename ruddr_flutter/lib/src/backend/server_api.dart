@@ -499,6 +499,24 @@ abstract interface class ServerApi {
   /// each row as it changes, comes or goes.
   Stream<wire.WorkEvent> watchWork(int projectId);
 
+  /// `pullRequests.watch(projectId)` (S556): a snapshot of the project's
+  /// open PRs, then each row as it changes, comes or goes, and `read` once
+  /// the server's first reading of GitHub ended.
+  Stream<wire.PullRequestEvent> watchPullRequests(int projectId);
+
+  /// `pullRequests.pin(projectId, number, pinned)` (S556).
+  Future<void> pinPullRequest(int projectId, int number, bool pinned);
+
+  /// `pullRequests.collaborators(projectId)` (S556): the project's
+  /// Collaborators list, whole, then again each time it moves.
+  Stream<wire.CollaboratorsEvent> watchCollaborators(int projectId);
+
+  /// `pullRequests.addCollaborator(projectId, login)` (S556).
+  Future<void> addCollaborator(int projectId, String login);
+
+  /// `pullRequests.removeCollaborator(projectId, login)` (S556).
+  Future<void> removeCollaborator(int projectId, String login);
+
   /// `reviews.mark(pageId, changes, marked)`.
   Future<void> markReview(int pageId, List<String> changes, bool marked);
 
@@ -2247,6 +2265,26 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.WorkEvent> watchWork(int projectId) =>
       _watched(() => streams.reviews.work(projectId));
+
+  @override
+  Stream<wire.PullRequestEvent> watchPullRequests(int projectId) =>
+      _watched(() => streams.pullRequests.watch(projectId));
+
+  @override
+  Future<void> pinPullRequest(int projectId, int number, bool pinned) =>
+      client.pullRequests.pin(projectId, number, pinned);
+
+  @override
+  Stream<wire.CollaboratorsEvent> watchCollaborators(int projectId) =>
+      _watched(() => streams.pullRequests.collaborators(projectId));
+
+  @override
+  Future<void> addCollaborator(int projectId, String login) =>
+      client.pullRequests.addCollaborator(projectId, login);
+
+  @override
+  Future<void> removeCollaborator(int projectId, String login) =>
+      client.pullRequests.removeCollaborator(projectId, login);
 
   @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) =>

@@ -200,9 +200,16 @@ import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
 import 'github/collaborator.dart' as _i7qm067u;
+import 'github/collaborator_login.dart' as _i1cnl8b1;
 import 'github/collaborator_place.dart' as _iq5qxngv;
+import 'github/collaborator_standing.dart' as _ibp8tggc;
+import 'github/collaborators_event.dart' as _iniuhj0q;
+import 'github/collaborators_event_kind.dart' as _i3fcdrj6;
+import 'github/pull_request_event.dart' as _i3lfmblc;
+import 'github/pull_request_event_kind.dart' as _iahhz987;
 import 'github/pull_request_issue.dart' as _inr2scs9;
 import 'github/pull_request_lane.dart' as _i8gj18a2;
+import 'github/pull_request_pin.dart' as _ivx8oo22;
 import 'github/pull_request_row.dart' as _igofs35x;
 import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/agent_subscription.dart' as _ig2gi11t;
@@ -574,9 +581,16 @@ export 'files/files_tree_event_kind.dart';
 export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
 export 'github/collaborator.dart';
+export 'github/collaborator_login.dart';
 export 'github/collaborator_place.dart';
+export 'github/collaborator_standing.dart';
+export 'github/collaborators_event.dart';
+export 'github/collaborators_event_kind.dart';
+export 'github/pull_request_event.dart';
+export 'github/pull_request_event_kind.dart';
 export 'github/pull_request_issue.dart';
 export 'github/pull_request_lane.dart';
+export 'github/pull_request_pin.dart';
 export 'github/pull_request_row.dart';
 export 'machine/agent_sessions.dart';
 export 'machine/agent_subscription.dart';
@@ -962,9 +976,16 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
           _is.getType<_i7qm067u.Collaborator>,
+          _is.getType<_i1cnl8b1.CollaboratorLogin>,
           _is.getType<_iq5qxngv.CollaboratorPlace>,
+          _is.getType<_ibp8tggc.CollaboratorStanding>,
+          _is.getType<_iniuhj0q.CollaboratorsEvent>,
+          _is.getType<_i3fcdrj6.CollaboratorsEventKind>,
+          _is.getType<_i3lfmblc.PullRequestEvent>,
+          _is.getType<_iahhz987.PullRequestEventKind>,
           _is.getType<_inr2scs9.PullRequestIssue>,
           _is.getType<_i8gj18a2.PullRequestLane>,
+          _is.getType<_ivx8oo22.PullRequestPin>,
           _is.getType<_igofs35x.PullRequestRow>,
           _is.getType<_i1pfxwxd.AgentSessions>,
           _is.getType<_ig2gi11t.AgentSubscription>,
@@ -1336,9 +1357,16 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
           _is.getType<_i7qm067u.Collaborator?>,
+          _is.getType<_i1cnl8b1.CollaboratorLogin?>,
           _is.getType<_iq5qxngv.CollaboratorPlace?>,
+          _is.getType<_ibp8tggc.CollaboratorStanding?>,
+          _is.getType<_iniuhj0q.CollaboratorsEvent?>,
+          _is.getType<_i3fcdrj6.CollaboratorsEventKind?>,
+          _is.getType<_i3lfmblc.PullRequestEvent?>,
+          _is.getType<_iahhz987.PullRequestEventKind?>,
           _is.getType<_inr2scs9.PullRequestIssue?>,
           _is.getType<_i8gj18a2.PullRequestLane?>,
+          _is.getType<_ivx8oo22.PullRequestPin?>,
           _is.getType<_igofs35x.PullRequestRow?>,
           _is.getType<_i1pfxwxd.AgentSessions?>,
           _is.getType<_ig2gi11t.AgentSubscription?>,
@@ -1634,6 +1662,10 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ip6ybbfe.FilesMatch>>,
           _is.getType<List<_i281yib3.FilesEntry>>,
           _is.getType<List<_i281yib3.FilesEntry>?>,
+          _is.getType<List<_i7qm067u.Collaborator>>,
+          _is.getType<List<_i7qm067u.Collaborator>?>,
+          _is.getType<List<_igofs35x.PullRequestRow>>,
+          _is.getType<List<_igofs35x.PullRequestRow>?>,
           _is.getType<List<_inr2scs9.PullRequestIssue>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>?>,
@@ -1919,9 +1951,16 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesWorktree',
           'FilesWorktreeKind',
           'Collaborator',
+          'CollaboratorLogin',
           'CollaboratorPlace',
+          'CollaboratorStanding',
+          'CollaboratorsEvent',
+          'CollaboratorsEventKind',
+          'PullRequestEvent',
+          'PullRequestEventKind',
           'PullRequestIssue',
           'PullRequestLane',
+          'PullRequestPin',
           'PullRequestRow',
           'AgentSessions',
           'AgentSubscription',
@@ -3663,6 +3702,66 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'collaborator_login',
+      dartName: 'CollaboratorLogin',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'login',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'standing',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:CollaboratorStanding',
+        ),
+        _isp.ColumnDefinition(
+          name: 'movedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'collaborator_login_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'login',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'compaction',
       dartName: 'Compaction',
       schema: 'public',
@@ -5058,6 +5157,70 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'folder',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'pull_request_pin',
+      dartName: 'PullRequestPin',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'place',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'pull_request_pin_number_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
             ),
           ],
           type: 'btree',
@@ -8234,14 +8397,35 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i7qm067u.Collaborator) {
       return _i7qm067u.Collaborator.fromJson(data) as T;
     }
+    if (t == _i1cnl8b1.CollaboratorLogin) {
+      return _i1cnl8b1.CollaboratorLogin.fromJson(data) as T;
+    }
     if (t == _iq5qxngv.CollaboratorPlace) {
       return _iq5qxngv.CollaboratorPlace.fromJson(data) as T;
+    }
+    if (t == _ibp8tggc.CollaboratorStanding) {
+      return _ibp8tggc.CollaboratorStanding.fromJson(data) as T;
+    }
+    if (t == _iniuhj0q.CollaboratorsEvent) {
+      return _iniuhj0q.CollaboratorsEvent.fromJson(data) as T;
+    }
+    if (t == _i3fcdrj6.CollaboratorsEventKind) {
+      return _i3fcdrj6.CollaboratorsEventKind.fromJson(data) as T;
+    }
+    if (t == _i3lfmblc.PullRequestEvent) {
+      return _i3lfmblc.PullRequestEvent.fromJson(data) as T;
+    }
+    if (t == _iahhz987.PullRequestEventKind) {
+      return _iahhz987.PullRequestEventKind.fromJson(data) as T;
     }
     if (t == _inr2scs9.PullRequestIssue) {
       return _inr2scs9.PullRequestIssue.fromJson(data) as T;
     }
     if (t == _i8gj18a2.PullRequestLane) {
       return _i8gj18a2.PullRequestLane.fromJson(data) as T;
+    }
+    if (t == _ivx8oo22.PullRequestPin) {
+      return _ivx8oo22.PullRequestPin.fromJson(data) as T;
     }
     if (t == _igofs35x.PullRequestRow) {
       return _igofs35x.PullRequestRow.fromJson(data) as T;
@@ -9423,8 +9607,38 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i7qm067u.Collaborator?>()) {
       return (data != null ? _i7qm067u.Collaborator.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i1cnl8b1.CollaboratorLogin?>()) {
+      return (data != null ? _i1cnl8b1.CollaboratorLogin.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_iq5qxngv.CollaboratorPlace?>()) {
       return (data != null ? _iq5qxngv.CollaboratorPlace.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ibp8tggc.CollaboratorStanding?>()) {
+      return (data != null
+              ? _ibp8tggc.CollaboratorStanding.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_iniuhj0q.CollaboratorsEvent?>()) {
+      return (data != null ? _iniuhj0q.CollaboratorsEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i3fcdrj6.CollaboratorsEventKind?>()) {
+      return (data != null
+              ? _i3fcdrj6.CollaboratorsEventKind.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _is.getType<_i3lfmblc.PullRequestEvent?>()) {
+      return (data != null ? _i3lfmblc.PullRequestEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iahhz987.PullRequestEventKind?>()) {
+      return (data != null
+              ? _iahhz987.PullRequestEventKind.fromJson(data)
+              : null)
           as T;
     }
     if (t == _is.getType<_inr2scs9.PullRequestIssue?>()) {
@@ -9433,6 +9647,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i8gj18a2.PullRequestLane?>()) {
       return (data != null ? _i8gj18a2.PullRequestLane.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ivx8oo22.PullRequestPin?>()) {
+      return (data != null ? _ivx8oo22.PullRequestPin.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_igofs35x.PullRequestRow?>()) {
@@ -10692,6 +10910,34 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i7qm067u.Collaborator>) {
+      return (data as List)
+              .map((e) => deserialize<_i7qm067u.Collaborator>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i7qm067u.Collaborator>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i7qm067u.Collaborator>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_igofs35x.PullRequestRow>) {
+      return (data as List)
+              .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_igofs35x.PullRequestRow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_inr2scs9.PullRequestIssue>) {
       return (data as List)
               .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
@@ -11715,9 +11961,16 @@ class Protocol extends _is.DatabaseSerializationManager
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
       _i7qm067u.Collaborator => 'Collaborator',
+      _i1cnl8b1.CollaboratorLogin => 'CollaboratorLogin',
       _iq5qxngv.CollaboratorPlace => 'CollaboratorPlace',
+      _ibp8tggc.CollaboratorStanding => 'CollaboratorStanding',
+      _iniuhj0q.CollaboratorsEvent => 'CollaboratorsEvent',
+      _i3fcdrj6.CollaboratorsEventKind => 'CollaboratorsEventKind',
+      _i3lfmblc.PullRequestEvent => 'PullRequestEvent',
+      _iahhz987.PullRequestEventKind => 'PullRequestEventKind',
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
       _i8gj18a2.PullRequestLane => 'PullRequestLane',
+      _ivx8oo22.PullRequestPin => 'PullRequestPin',
       _igofs35x.PullRequestRow => 'PullRequestRow',
       _i1pfxwxd.AgentSessions => 'AgentSessions',
       _ig2gi11t.AgentSubscription => 'AgentSubscription',
@@ -12256,12 +12509,26 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesWorktreeKind';
       case _i7qm067u.Collaborator():
         return 'Collaborator';
+      case _i1cnl8b1.CollaboratorLogin():
+        return 'CollaboratorLogin';
       case _iq5qxngv.CollaboratorPlace():
         return 'CollaboratorPlace';
+      case _ibp8tggc.CollaboratorStanding():
+        return 'CollaboratorStanding';
+      case _iniuhj0q.CollaboratorsEvent():
+        return 'CollaboratorsEvent';
+      case _i3fcdrj6.CollaboratorsEventKind():
+        return 'CollaboratorsEventKind';
+      case _i3lfmblc.PullRequestEvent():
+        return 'PullRequestEvent';
+      case _iahhz987.PullRequestEventKind():
+        return 'PullRequestEventKind';
       case _inr2scs9.PullRequestIssue():
         return 'PullRequestIssue';
       case _i8gj18a2.PullRequestLane():
         return 'PullRequestLane';
+      case _ivx8oo22.PullRequestPin():
+        return 'PullRequestPin';
       case _igofs35x.PullRequestRow():
         return 'PullRequestRow';
       case _i1pfxwxd.AgentSessions():
@@ -13175,14 +13442,35 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'Collaborator') {
       return deserialize<_i7qm067u.Collaborator>(data['data']);
     }
+    if (dataClassName == 'CollaboratorLogin') {
+      return deserialize<_i1cnl8b1.CollaboratorLogin>(data['data']);
+    }
     if (dataClassName == 'CollaboratorPlace') {
       return deserialize<_iq5qxngv.CollaboratorPlace>(data['data']);
+    }
+    if (dataClassName == 'CollaboratorStanding') {
+      return deserialize<_ibp8tggc.CollaboratorStanding>(data['data']);
+    }
+    if (dataClassName == 'CollaboratorsEvent') {
+      return deserialize<_iniuhj0q.CollaboratorsEvent>(data['data']);
+    }
+    if (dataClassName == 'CollaboratorsEventKind') {
+      return deserialize<_i3fcdrj6.CollaboratorsEventKind>(data['data']);
+    }
+    if (dataClassName == 'PullRequestEvent') {
+      return deserialize<_i3lfmblc.PullRequestEvent>(data['data']);
+    }
+    if (dataClassName == 'PullRequestEventKind') {
+      return deserialize<_iahhz987.PullRequestEventKind>(data['data']);
     }
     if (dataClassName == 'PullRequestIssue') {
       return deserialize<_inr2scs9.PullRequestIssue>(data['data']);
     }
     if (dataClassName == 'PullRequestLane') {
       return deserialize<_i8gj18a2.PullRequestLane>(data['data']);
+    }
+    if (dataClassName == 'PullRequestPin') {
+      return deserialize<_ivx8oo22.PullRequestPin>(data['data']);
     }
     if (dataClassName == 'PullRequestRow') {
       return deserialize<_igofs35x.PullRequestRow>(data['data']);
@@ -13916,6 +14204,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iyntk669.Compaction.t;
       case _ismbzuvx.Decision:
         return _ismbzuvx.Decision.t;
+      case _i1cnl8b1.CollaboratorLogin:
+        return _i1cnl8b1.CollaboratorLogin.t;
+      case _ivx8oo22.PullRequestPin:
+        return _ivx8oo22.PullRequestPin.t;
       case _ig2gi11t.AgentSubscription:
         return _ig2gi11t.AgentSubscription.t;
       case _izoc0qqm.MainReading:

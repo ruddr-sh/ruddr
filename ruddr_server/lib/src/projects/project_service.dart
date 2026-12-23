@@ -383,6 +383,16 @@ final class ProjectService {
     return _repositoryOf(_project(projectId));
   }
 
+  /// Project [projectId]'s repository on GitHub, as `owner/name`, as its
+  /// view names it ([ProjectView.gitHub]); none for one outside git, or
+  /// whose remotes name none (S556).
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<String?> gitHubOf(int projectId) async {
+    await _read.future;
+    return _gitHubOf(_project(projectId));
+  }
+
   /// Project [projectId] as the app shows it now (S129).
   ///
   /// Throws [AgentException] `notFound` for no such project.

@@ -335,6 +335,40 @@ final class ReviewService {
   /// threads, your drafts for GitHub, and Post review.
   late final _github = _PullGitHub(this);
 
+  /// The projects' open PRs, as their PRs views list them (S556).
+  late final _lanes = _PullLanes(this);
+
+  /// Project [projectId]'s open PRs, as `pullRequests.watch` streams them
+  /// (S556; [_PullLanes]): a snapshot of their rows, then each row as it
+  /// changes, comes or goes, and `read` once they're read from GitHub.
+  Stream<PullRequestEvent> pullRequests(int projectId) =>
+      _lanes.watch(projectId);
+
+  /// Pins project [projectId]'s open PR [number] after those pinned, or
+  /// with [pinned] false unpins it, for every device (S556).
+  Future<void> pinPullRequest(
+    int projectId,
+    int number, {
+    required bool pinned,
+  }) => _lanes.pin(projectId, number, pinned: pinned);
+
+  /// Project [projectId]'s Collaborators list, as
+  /// `pullRequests.collaborators` streams it (S556): the list whole, then
+  /// again as a login comes, goes or moves.
+  Stream<CollaboratorsEvent> collaborators(int projectId) =>
+      _lanes.collaborators(projectId);
+
+  /// Adds [login] to project [projectId]'s Collaborators list, under Added
+  /// by you, its PRs' rows moving to Collaborators (S556).
+  Future<void> addCollaborator(int projectId, String login) =>
+      _lanes.addLogin(projectId, login);
+
+  /// Takes [login] off project [projectId]'s Collaborators list, a member
+  /// from GitHub's or one you added, its PRs' rows moving to Community
+  /// (S556).
+  Future<void> removeCollaborator(int projectId, String login) =>
+      _lanes.removeLogin(projectId, login);
+
   /// Project [projectId]'s work, as `reviews.work` streams it (S130;
   /// [_WorkRows]): a snapshot of its rows, then each row as it changes or
   /// goes.
@@ -488,6 +522,7 @@ final class ReviewService {
     await Future.wait([..._waitsTold.values]);
     await _work.close();
     await _github.close();
+    await _lanes.close();
     await _views.close();
     await _cards.close();
   }
@@ -7898,11 +7933,14 @@ final class ReviewService {
 
   /// Which of [paths], changed in [folder] from [base] to [at], are
   /// generated code (S160): by the adapters the files at [at] switch on,
-  /// what every repository sets apart and its `.review.yaml` there
+  /// what every repository sets apart, its `.review.yaml` there and what
+  /// its `.gitattributes` there marks `linguist-generated` (S556)
   /// ([GeneratedCode]), or by the header their generator wrote in their
   /// first lines ([GeneratedCode.headed]), read at [at], or at [base] for
   /// one [at] doesn't hold. [others], as renamed files' paths at [base],
-  /// switch adapters on too.
+  /// switch adapters on too. A PR's row in its project's PRs view sets
+  /// its files apart here too (S556), so a row's load and its review's
+  /// count the same.
   ///
   /// Throws [ReviewGitException] with what git said.
   Future<({GeneratedCode generated, Set<String> apart})> _apartIn(
@@ -7916,6 +7954,7 @@ final class ReviewService {
     final generated = GeneratedCode.of(
       [...held, ...paths, ...others],
       review: await _git.show(folder, at, '.review.yaml'),
+      attributed: await _git.attributedGenerated(folder, at, paths),
     );
     final present = held.toSet();
     final rest = [

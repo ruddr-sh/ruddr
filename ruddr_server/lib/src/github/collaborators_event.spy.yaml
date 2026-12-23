@@ -1,0 +1,9 @@
+### What `pullRequests.collaborators` streams of a project's Collaborators
+### list (S556; SPEC §12.1; A385's sheet): the list whole at once, then
+### again each time a login comes, goes or moves.
+class: CollaboratorsEvent
+fields:
+  kind: CollaboratorsEventKind
+  ### A list's: under From GitHub first, by their logins, then under Added
+  ### by you, in the order you added them.
+  collaborators: List<Collaborator>?

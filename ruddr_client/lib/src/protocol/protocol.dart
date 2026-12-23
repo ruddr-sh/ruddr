@@ -191,6 +191,10 @@ import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
 import 'github/collaborator.dart' as _i7qm067u;
 import 'github/collaborator_place.dart' as _iq5qxngv;
+import 'github/collaborators_event.dart' as _iniuhj0q;
+import 'github/collaborators_event_kind.dart' as _i3fcdrj6;
+import 'github/pull_request_event.dart' as _i3lfmblc;
+import 'github/pull_request_event_kind.dart' as _iahhz987;
 import 'github/pull_request_issue.dart' as _inr2scs9;
 import 'github/pull_request_lane.dart' as _i8gj18a2;
 import 'github/pull_request_row.dart' as _igofs35x;
@@ -520,6 +524,10 @@ export 'files/files_worktree.dart';
 export 'files/files_worktree_kind.dart';
 export 'github/collaborator.dart';
 export 'github/collaborator_place.dart';
+export 'github/collaborators_event.dart';
+export 'github/collaborators_event_kind.dart';
+export 'github/pull_request_event.dart';
+export 'github/pull_request_event_kind.dart';
 export 'github/pull_request_issue.dart';
 export 'github/pull_request_lane.dart';
 export 'github/pull_request_row.dart';
@@ -864,6 +872,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iebu9ehu.FilesWorktreeKind>,
           _isc.getType<_i7qm067u.Collaborator>,
           _isc.getType<_iq5qxngv.CollaboratorPlace>,
+          _isc.getType<_iniuhj0q.CollaboratorsEvent>,
+          _isc.getType<_i3fcdrj6.CollaboratorsEventKind>,
+          _isc.getType<_i3lfmblc.PullRequestEvent>,
+          _isc.getType<_iahhz987.PullRequestEventKind>,
           _isc.getType<_inr2scs9.PullRequestIssue>,
           _isc.getType<_i8gj18a2.PullRequestLane>,
           _isc.getType<_igofs35x.PullRequestRow>,
@@ -1193,6 +1205,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iebu9ehu.FilesWorktreeKind?>,
           _isc.getType<_i7qm067u.Collaborator?>,
           _isc.getType<_iq5qxngv.CollaboratorPlace?>,
+          _isc.getType<_iniuhj0q.CollaboratorsEvent?>,
+          _isc.getType<_i3fcdrj6.CollaboratorsEventKind?>,
+          _isc.getType<_i3lfmblc.PullRequestEvent?>,
+          _isc.getType<_iahhz987.PullRequestEventKind?>,
           _isc.getType<_inr2scs9.PullRequestIssue?>,
           _isc.getType<_i8gj18a2.PullRequestLane?>,
           _isc.getType<_igofs35x.PullRequestRow?>,
@@ -1448,6 +1464,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ip6ybbfe.FilesMatch>>,
           _isc.getType<List<_i281yib3.FilesEntry>>,
           _isc.getType<List<_i281yib3.FilesEntry>?>,
+          _isc.getType<List<_i7qm067u.Collaborator>>,
+          _isc.getType<List<_i7qm067u.Collaborator>?>,
+          _isc.getType<List<_igofs35x.PullRequestRow>>,
+          _isc.getType<List<_igofs35x.PullRequestRow>?>,
           _isc.getType<List<_inr2scs9.PullRequestIssue>>,
           _isc.getType<List<_i6czu3bj.ProjectDisk>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>>,
@@ -1710,6 +1730,10 @@ class Protocol extends _isc.SerializationManager
           'FilesWorktreeKind',
           'Collaborator',
           'CollaboratorPlace',
+          'CollaboratorsEvent',
+          'CollaboratorsEventKind',
+          'PullRequestEvent',
+          'PullRequestEventKind',
           'PullRequestIssue',
           'PullRequestLane',
           'PullRequestRow',
@@ -2341,6 +2365,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iq5qxngv.CollaboratorPlace) {
       return _iq5qxngv.CollaboratorPlace.fromJson(data) as T;
+    }
+    if (t == _iniuhj0q.CollaboratorsEvent) {
+      return _iniuhj0q.CollaboratorsEvent.fromJson(data) as T;
+    }
+    if (t == _i3fcdrj6.CollaboratorsEventKind) {
+      return _i3fcdrj6.CollaboratorsEventKind.fromJson(data) as T;
+    }
+    if (t == _i3lfmblc.PullRequestEvent) {
+      return _i3lfmblc.PullRequestEvent.fromJson(data) as T;
+    }
+    if (t == _iahhz987.PullRequestEventKind) {
+      return _iahhz987.PullRequestEventKind.fromJson(data) as T;
     }
     if (t == _inr2scs9.PullRequestIssue) {
       return _inr2scs9.PullRequestIssue.fromJson(data) as T;
@@ -3391,6 +3427,26 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iq5qxngv.CollaboratorPlace?>()) {
       return (data != null ? _iq5qxngv.CollaboratorPlace.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iniuhj0q.CollaboratorsEvent?>()) {
+      return (data != null ? _iniuhj0q.CollaboratorsEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i3fcdrj6.CollaboratorsEventKind?>()) {
+      return (data != null
+              ? _i3fcdrj6.CollaboratorsEventKind.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i3lfmblc.PullRequestEvent?>()) {
+      return (data != null ? _i3lfmblc.PullRequestEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iahhz987.PullRequestEventKind?>()) {
+      return (data != null
+              ? _iahhz987.PullRequestEventKind.fromJson(data)
+              : null)
           as T;
     }
     if (t == _isc.getType<_inr2scs9.PullRequestIssue?>()) {
@@ -4496,6 +4552,34 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i7qm067u.Collaborator>) {
+      return (data as List)
+              .map((e) => deserialize<_i7qm067u.Collaborator>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i7qm067u.Collaborator>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i7qm067u.Collaborator>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_igofs35x.PullRequestRow>) {
+      return (data as List)
+              .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_igofs35x.PullRequestRow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_inr2scs9.PullRequestIssue>) {
       return (data as List)
               .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
@@ -5380,6 +5464,10 @@ class Protocol extends _isc.SerializationManager
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
       _i7qm067u.Collaborator => 'Collaborator',
       _iq5qxngv.CollaboratorPlace => 'CollaboratorPlace',
+      _iniuhj0q.CollaboratorsEvent => 'CollaboratorsEvent',
+      _i3fcdrj6.CollaboratorsEventKind => 'CollaboratorsEventKind',
+      _i3lfmblc.PullRequestEvent => 'PullRequestEvent',
+      _iahhz987.PullRequestEventKind => 'PullRequestEventKind',
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
       _i8gj18a2.PullRequestLane => 'PullRequestLane',
       _igofs35x.PullRequestRow => 'PullRequestRow',
@@ -5869,6 +5957,14 @@ class Protocol extends _isc.SerializationManager
         return 'Collaborator';
       case _iq5qxngv.CollaboratorPlace():
         return 'CollaboratorPlace';
+      case _iniuhj0q.CollaboratorsEvent():
+        return 'CollaboratorsEvent';
+      case _i3fcdrj6.CollaboratorsEventKind():
+        return 'CollaboratorsEventKind';
+      case _i3lfmblc.PullRequestEvent():
+        return 'PullRequestEvent';
+      case _iahhz987.PullRequestEventKind():
+        return 'PullRequestEventKind';
       case _inr2scs9.PullRequestIssue():
         return 'PullRequestIssue';
       case _i8gj18a2.PullRequestLane():
@@ -6686,6 +6782,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CollaboratorPlace') {
       return deserialize<_iq5qxngv.CollaboratorPlace>(data['data']);
+    }
+    if (dataClassName == 'CollaboratorsEvent') {
+      return deserialize<_iniuhj0q.CollaboratorsEvent>(data['data']);
+    }
+    if (dataClassName == 'CollaboratorsEventKind') {
+      return deserialize<_i3fcdrj6.CollaboratorsEventKind>(data['data']);
+    }
+    if (dataClassName == 'PullRequestEvent') {
+      return deserialize<_i3lfmblc.PullRequestEvent>(data['data']);
+    }
+    if (dataClassName == 'PullRequestEventKind') {
+      return deserialize<_iahhz987.PullRequestEventKind>(data['data']);
     }
     if (dataClassName == 'PullRequestIssue') {
       return deserialize<_inr2scs9.PullRequestIssue>(data['data']);

@@ -26,6 +26,7 @@ import '../model/machine.dart';
 import '../model/page.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
+import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
@@ -3840,3 +3841,68 @@ ChatTerminal chatTerminalOf(wire.ChatTerminal terminal) => ChatTerminal(
   printedAt: terminal.printedAt,
   unseen: terminal.unseen ?? false,
 );
+
+/// [row], an open PR of a project's PRs view as the server reads it from
+/// GitHub (S556), as its row draws it: null for a lane the app doesn't
+/// know yet.
+PullRequest? pullRequestOf(wire.PullRequestRow row) {
+  final lane = switch (row.lane) {
+    wire.PullRequestLane.collaborators => PullRequestLane.collaborators,
+    wire.PullRequestLane.community => PullRequestLane.community,
+    wire.PullRequestLane.unknown => null,
+  };
+  if (lane == null) return null;
+  return PullRequest(
+    number: row.number,
+    title: row.title,
+    author: row.author,
+    avatarUrl: row.avatarUrl,
+    byYou: row.byYou,
+    closes: [
+      for (final issue in row.closes)
+        PullRequestIssue(
+          number: issue.number,
+          title: issue.title,
+          open: issue.open,
+          comments: issue.comments,
+          labels: List.unmodifiable(issue.labels),
+          openedAt: issue.openedAt,
+        ),
+    ],
+    lane: lane,
+    draft: row.draft,
+    dependabot: row.dependabot,
+    move: row.move,
+    onYou: row.onYou,
+    requestedAgain: row.requestedAgain,
+    lines: row.lines,
+    files: row.files,
+    generatedLines: row.generatedLines,
+    uncounted: row.uncounted,
+    checks: row.checks,
+    runningChecks: row.runningChecks,
+    failedChecks: row.failedChecks,
+    failingCheck: row.failingCheck,
+    openedAt: row.openedAt,
+    pin: row.pin,
+    reviewPending: row.reviewPending,
+  );
+}
+
+/// [collaborator], a login of a project's Collaborators list as the server
+/// tells it (S556), as the list's sheet draws it: null for a place the app
+/// doesn't know yet.
+Collaborator? collaboratorOf(wire.Collaborator collaborator) {
+  final place = switch (collaborator.place) {
+    wire.CollaboratorPlace.fromGitHub => CollaboratorPlace.fromGitHub,
+    wire.CollaboratorPlace.added => CollaboratorPlace.added,
+    _ => null,
+  };
+  if (place == null) return null;
+  return Collaborator(
+    login: collaborator.login,
+    avatarUrl: collaborator.avatarUrl,
+    you: collaborator.you,
+    place: place,
+  );
+}

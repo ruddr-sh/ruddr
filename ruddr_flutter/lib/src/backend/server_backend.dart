@@ -2707,75 +2707,131 @@ final class ServerBackend implements Backend {
     }
   }
 
-  /// A project's PR lanes come from the server with S556, A381's server half,
-  /// which adds their endpoint and lands with A381.
+  /// By their numbers, as [_keyedRows] holds them (S556); a row of a lane
+  /// the app doesn't know changes nothing. The server's refusal, as with
+  /// no gh login, comes as the stream's error.
   @override
-  Stream<PullRequests> watchPullRequests(ProjectId project) =>
-      throw UnimplementedError("A project's PR lanes come with S556.");
+  Stream<PullRequests> watchPullRequests(ProjectId project) => _keyedRows(
+    _watched(() => _api.watchPullRequests(project.value)),
+    keyOf: (PullRequest row) => row.number,
+    moveOf: (event) => switch (event) {
+      wire.PullRequestEvent(kind: wire.PullRequestEventKind.snapshot) =>
+        _RowsSnapshot([
+          for (final row in event.rows ?? const <wire.PullRequestRow>[])
+            ?pullRequestOf(row),
+        ]),
+      wire.PullRequestEvent(
+        kind: wire.PullRequestEventKind.changed,
+        :final row?,
+      ) =>
+        switch (pullRequestOf(row)) {
+          final shown? => _RowChanged(shown),
+          null => null,
+        },
+      wire.PullRequestEvent(
+        kind: wire.PullRequestEventKind.removed,
+        :final number?,
+      ) =>
+        _RowRemoved(number),
+      wire.PullRequestEvent(kind: wire.PullRequestEventKind.read) =>
+        const _RowsRead(),
+      _ => null,
+    },
+    told: (rows, {required read}) => PullRequests(rows, read: read),
+  );
 
   @override
   Future<void> pinPullRequest(
     ProjectId project,
     int number, {
     required bool pinned,
-  }) => throw UnimplementedError("A project's PR pins come with S556.");
+  }) => _refusedIn(() => _api.pinPullRequest(project.value, number, pinned));
 
-  /// A project's Collaborators list comes from the server with S556 too,
-  /// which adds its endpoint and lands with A385.
+  /// The list as the server tells it, whole, each time it moves (S556); a
+  /// login of a place the app doesn't know is passed by. The server's
+  /// refusal comes as the stream's error.
   @override
   Stream<List<Collaborator>> watchCollaborators(ProjectId project) =>
-      throw UnimplementedError(
-        "A project's Collaborators list comes with S556.",
+      _watched(() => _api.watchCollaborators(project.value)).expand(
+        (event) => switch (event) {
+          wire.CollaboratorsEvent(
+            kind: wire.CollaboratorsEventKind.list,
+            :final collaborators?,
+          ) =>
+            [
+              List<Collaborator>.unmodifiable([
+                for (final collaborator in collaborators)
+                  ?collaboratorOf(collaborator),
+              ]),
+            ],
+          _ => const <List<Collaborator>>[],
+        },
       );
 
   @override
   Future<void> addCollaborator(ProjectId project, String login) =>
-      throw UnimplementedError(
-        "Adding to a project's Collaborators list comes with S556.",
-      );
+      _refusedIn(() => _api.addCollaborator(project.value, login));
 
   @override
   Future<void> removeCollaborator(ProjectId project, String login) =>
-      throw UnimplementedError(
-        "Taking a login off a project's Collaborators list comes with S556.",
-      );
+      _refusedIn(() => _api.removeCollaborator(project.value, login));
 
-  /// By their keys: a changed row keeps its place, and a new one comes
-  /// last. After a drop, the server's snapshot gives them again, whole, not
-  /// read until its `read` comes (S159); a row or an event of a kind the
+  /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.
   @override
-  Stream<WorkRows> watchWork(ProjectId project) => Stream.multi((listener) {
-    final rows = <String, WorkRow>{};
+  Stream<WorkRows> watchWork(ProjectId project) => _keyedRows(
+    _watched(() => _api.watchWork(project.value)),
+    keyOf: (WorkRow row) => row.key,
+    moveOf: (event) => switch (event) {
+      wire.WorkEvent(kind: wire.WorkEventKind.snapshot) => _RowsSnapshot([
+        for (final row in event.rows ?? const <wire.WorkRow>[]) ?workRowOf(row),
+      ]),
+      wire.WorkEvent(kind: wire.WorkEventKind.changed, :final row?) =>
+        switch (workRowOf(row)) {
+          final shown? => _RowChanged(shown),
+          null => null,
+        },
+      wire.WorkEvent(kind: wire.WorkEventKind.removed, :final key?) =>
+        _RowRemoved(key),
+      wire.WorkEvent(kind: wire.WorkEventKind.read) => const _RowsRead(),
+      _ => null,
+    },
+    told: (rows, {required read}) => WorkRows(rows, read: read),
+  );
+
+  /// A project's rows as a keyed stream of the server's tells them (S159,
+  /// S556), by their keys ([keyOf]): a changed row keeps its place, and a
+  /// new one comes last. A snapshot gives them again, whole, as after a
+  /// drop, not read until its `read` comes; an event [moveOf] reads as
+  /// none, of a kind or a row the app doesn't know, changes nothing. Each
+  /// move that changed them is told whole ([told]), its list unmodifiable;
+  /// the server's error is the stream's.
+  static Stream<T> _keyedRows<E, K, R, T>(
+    Stream<E> events, {
+    required K Function(R row) keyOf,
+    required _RowsMove<K, R>? Function(E event) moveOf,
+    required T Function(List<R> rows, {required bool read}) told,
+  }) => Stream.multi((listener) {
+    final rows = <K, R>{};
     var read = false;
-    final changes = _watched(() => _api.watchWork(project.value)).listen((
-      event,
-    ) {
-      switch (event) {
-        case wire.WorkEvent(kind: wire.WorkEventKind.snapshot):
+    final changes = events.listen((event) {
+      switch (moveOf(event)) {
+        case _RowsSnapshot(rows: final snapshot):
           read = false;
           rows
             ..clear()
-            ..addAll({
-              for (final row in [
-                for (final row in event.rows ?? const <wire.WorkRow>[])
-                  ?workRowOf(row),
-              ])
-                row.key: row,
-            });
-        case wire.WorkEvent(kind: wire.WorkEventKind.changed, :final row?):
-          final shown = workRowOf(row);
-          if (shown == null) return;
-          rows[shown.key] = shown;
-        case wire.WorkEvent(kind: wire.WorkEventKind.removed, :final key?):
+            ..addAll({for (final row in snapshot) keyOf(row): row});
+        case _RowChanged(:final row):
+          rows[keyOf(row)] = row;
+        case _RowRemoved(:final key):
           if (rows.remove(key) == null) return;
-        case wire.WorkEvent(kind: wire.WorkEventKind.read):
+        case _RowsRead():
           if (read) return;
           read = true;
-        default:
+        case null:
           return;
       }
-      listener.add(WorkRows(List.unmodifiable(rows.values), read: read));
+      listener.add(told(List.unmodifiable(rows.values), read: read));
     }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });
@@ -4557,4 +4613,32 @@ final class ServerBackend implements Backend {
     return pageEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
   }
+}
+
+/// A move of a project's keyed rows, as [ServerBackend._keyedRows] holds
+/// them: all of them again, one changed or come, one gone, or read.
+sealed class _RowsMove<K, R> {
+  const _RowsMove();
+}
+
+final class _RowsSnapshot<K, R> extends _RowsMove<K, R> {
+  const _RowsSnapshot(this.rows);
+
+  final List<R> rows;
+}
+
+final class _RowChanged<K, R> extends _RowsMove<K, R> {
+  const _RowChanged(this.row);
+
+  final R row;
+}
+
+final class _RowRemoved<K, R> extends _RowsMove<K, R> {
+  const _RowRemoved(this.key);
+
+  final K key;
+}
+
+final class _RowsRead<K, R> extends _RowsMove<K, R> {
+  const _RowsRead();
 }
