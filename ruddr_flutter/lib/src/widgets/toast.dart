@@ -88,8 +88,7 @@ class ToastBody extends StatelessWidget {
 
 /// A notification at its place, as it comes and goes (motion.md, *Toast*):
 /// the one [showing], its [child] keyed by it, rises in at its place, and
-/// the one it replaces, or whose time is up, fades out where it stands; in
-/// the window's type, as it stands over the frames.
+/// the one it replaces, or whose time is up, fades out where it stands.
 class ToastSwitcher extends StatelessWidget {
   const ToastSwitcher({
     super.key,
@@ -113,33 +112,30 @@ class ToastSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final motion = Motion.of(context);
-    return DefaultTextStyle(
-      style: Theme.of(context).textTheme.bodyMedium!,
-      child: AnimatedSwitcher(
-        duration: motion.medium,
-        reverseDuration: motion.short,
-        switchInCurve: Motion.curve,
-        switchOutCurve: Motion.curve,
-        layoutBuilder: (current, previous) =>
-            Stack(alignment: alignment, children: [...previous, ?current]),
-        transitionBuilder: (child, animation) {
-          final coming = showing != null && child.key == showing;
-          return FadeTransition(
-            opacity: animation,
-            child: coming
-                ? AnimatedBuilder(
-                    animation: animation,
-                    builder: (context, child) => Transform.translate(
-                      offset: Offset(0, rise * (1 - animation.value)),
-                      child: child,
-                    ),
+    return AnimatedSwitcher(
+      duration: motion.medium,
+      reverseDuration: motion.short,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.curve,
+      layoutBuilder: (current, previous) =>
+          Stack(alignment: alignment, children: [...previous, ?current]),
+      transitionBuilder: (child, animation) {
+        final coming = showing != null && child.key == showing;
+        return FadeTransition(
+          opacity: animation,
+          child: coming
+              ? AnimatedBuilder(
+                  animation: animation,
+                  builder: (context, child) => Transform.translate(
+                    offset: Offset(0, rise * (1 - animation.value)),
                     child: child,
-                  )
-                : child,
-          );
-        },
-        child: child,
-      ),
+                  ),
+                  child: child,
+                )
+              : child,
+        );
+      },
+      child: child,
     );
   }
 }

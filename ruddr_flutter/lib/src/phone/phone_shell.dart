@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -613,447 +613,441 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     );
     return ColoredBox(
       color: palette.page,
-      child: DefaultTextStyle(
-        style: Theme.of(context).textTheme.bodyMedium!,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (frame != null) TitleBar(frame: frame),
-            Expanded(
-              child: Zoom(
-                factor: PhoneShell.zoom,
-                child: NavigatorPopHandler<void>(
-                  // Back on Home, over the chats kept hidden in the stack
-                  // (A131), leaves the app, as it did over Home alone.
-                  onPopWithResult: (_) async {
-                    final taken =
-                        await _navigator.currentState?.maybePop() ?? false;
-                    if (!taken && _leavesApp()) {
-                      unawaited(SystemNavigator.pop());
-                    }
-                  },
-                  child: Navigator(
-                    key: _navigator,
-                    pages: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (frame != null) TitleBar(frame: frame),
+          Expanded(
+            child: Zoom(
+              factor: PhoneShell.zoom,
+              child: NavigatorPopHandler<void>(
+                // Back on Home, over the chats kept hidden in the stack
+                // (A131), leaves the app, as it did over Home alone.
+                onPopWithResult: (_) async {
+                  final taken =
+                      await _navigator.currentState?.maybePop() ?? false;
+                  if (!taken && _leavesApp()) {
+                    unawaited(SystemNavigator.pop());
+                  }
+                },
+                child: Navigator(
+                  key: _navigator,
+                  pages: [
+                    PhonePage(
+                      key: _home,
+                      child: BetweenBars(child: _HomeOrFirst(stand: stand)),
+                    ),
+                    if (bringing)
                       PhonePage(
-                        key: _home,
-                        child: BetweenBars(child: _HomeOrFirst(stand: stand)),
+                        key: _bringIn,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a decision is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                ref.read(bringInProvider) != null,
+                            child: const BringInScreen(),
+                          ),
+                        ),
                       ),
-                      if (bringing)
-                        PhonePage(
-                          key: _bringIn,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a decision is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  ref.read(bringInProvider) != null,
-                              child: const BringInScreen(),
+                    // The chats left last, hidden where they stand
+                    // (A131).
+                    for (final known in _kept.left.reversed) ?_keptPages[known],
+                    ?underPage,
+                    ?openPage,
+                    // Those Back took off, sliding out over what shows.
+                    ..._going.values,
+                    if (roles != null)
+                      PhonePage(
+                        key: _roles,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while what it picked or a decision is over
+                          // it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                _rolesLevel(ref.read(rolesViewProvider)) ==
+                                    _RolesLevel.lists,
+                            child: const RolesScreen(),
+                          ),
+                        ),
+                      ),
+                    if (roles == _RolesLevel.picked ||
+                        roles == _RolesLevel.instructions)
+                      PhonePage(
+                        key: _template,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while its instructions or a decision are
+                          // over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                _rolesLevel(ref.read(rolesViewProvider)) ==
+                                    _RolesLevel.picked,
+                            child: const TemplateScreen(),
+                          ),
+                        ),
+                      ),
+                    if (roles == _RolesLevel.instructions)
+                      PhonePage(
+                        key: _instructions,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back or
+                          // Done, or while a decision is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                _rolesLevel(ref.read(rolesViewProvider)) ==
+                                    _RolesLevel.instructions,
+                            child: const RoleInstructionsScreen(),
+                          ),
+                        ),
+                      ),
+                    if (chat != null && screenOver)
+                      PhonePage(
+                        key: _screen,
+                        duration: Motion.of(context).long,
+                        // Its chat carries on under it, so what arrives
+                        // there meanwhile is there in full as Back takes the
+                        // screen off, and opens in no more.
+                        opaque: false,
+                        child: BetweenBars(
+                          // No key or tap reaches its agent once it leaves:
+                          // with Back, for another chat or a new one, or as
+                          // its chat goes from the list.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                uncovered(ref) &&
+                                chatAreaShows(
+                                  ref,
+                                  keys[chat.id] ?? chat.id,
+                                  screen: true,
+                                ),
+                            child: EmergencyScreen(
+                              known: keys[chat.id] ?? chat.id,
+                              chat: chat,
                             ),
                           ),
                         ),
-                      // The chats left last, hidden where they stand
-                      // (A131).
-                      for (final known in _kept.left.reversed)
-                        ?_keptPages[known],
-                      ?underPage,
-                      ?openPage,
-                      // Those Back took off, sliding out over what shows.
-                      ..._going.values,
-                      if (roles != null)
-                        PhonePage(
-                          key: _roles,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while what it picked or a decision is over
-                            // it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  _rolesLevel(ref.read(rolesViewProvider)) ==
-                                      _RolesLevel.lists,
-                              child: const RolesScreen(),
+                      ),
+                    if (view case (final project, final shown))
+                      PhonePage(
+                        key: _project,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // for a chat or a new one, or while a decision
+                          // or a page is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                uncovered(ref) &&
+                                !_fileOver(ref, (
+                                  project: project.id,
+                                  chat: null,
+                                )) &&
+                                switch (ref.read(openPageProvider)) {
+                                  (final open, final page) =>
+                                    open.id == project.id && page == shown,
+                                  null => false,
+                                },
+                            child: ProjectScreen(
+                              key: ValueKey((project.id, shown)),
+                              project: project,
+                              page: shown,
                             ),
                           ),
                         ),
-                      if (roles == _RolesLevel.picked ||
-                          roles == _RolesLevel.instructions)
-                        PhonePage(
-                          key: _template,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while its instructions or a decision are
-                            // over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  _rolesLevel(ref.read(rolesViewProvider)) ==
-                                      _RolesLevel.picked,
-                              child: const TemplateScreen(),
-                            ),
+                      ),
+                    if (filed != null)
+                      PhonePage(
+                        key: _file,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a decision or a page is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                uncovered(ref) && _fileOver(ref, filed),
+                            child: FilesFileScreen(files: filed),
                           ),
                         ),
-                      if (roles == _RolesLevel.instructions)
-                        PhonePage(
-                          key: _instructions,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back or
-                            // Done, or while a decision is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  _rolesLevel(ref.read(rolesViewProvider)) ==
-                                      _RolesLevel.instructions,
-                              child: const RoleInstructionsScreen(),
-                            ),
+                      ),
+                    if (pages != null)
+                      PhonePage(
+                        key: _pages,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a page or a live page is over it.
+                          child: InputWhileShown(
+                            shows: (ref) {
+                              final panel = ref.read(sidePanelProvider);
+                              return undecided(ref) &&
+                                  panel.pageShown == null &&
+                                  panel.webShown == null &&
+                                  newPageOn(panel) == null &&
+                                  pagesListedOn(panel) == pages;
+                            },
+                            child: PagesScreen(chat: pages),
                           ),
                         ),
-                      if (chat != null && screenOver)
-                        PhonePage(
-                          key: _screen,
-                          duration: Motion.of(context).long,
-                          // Its chat carries on under it, so what arrives
-                          // there meanwhile is there in full as Back takes the
-                          // screen off, and opens in no more.
-                          opaque: false,
-                          child: BetweenBars(
-                            // No key or tap reaches its agent once it leaves:
-                            // with Back, for another chat or a new one, or as
-                            // its chat goes from the list.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  uncovered(ref) &&
-                                  chatAreaShows(
-                                    ref,
-                                    keys[chat.id] ?? chat.id,
-                                    screen: true,
-                                  ),
-                              child: EmergencyScreen(
-                                known: keys[chat.id] ?? chat.id,
+                      ),
+                    if (listed != null)
+                      PhonePage(
+                        key: _decisions,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a decision is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                decisionsListedOn(
+                                      ref.read(sidePanelProvider),
+                                    ) ==
+                                    listed,
+                            child: DecisionsScreen(chat: listed),
+                          ),
+                        ),
+                      ),
+                    if (threaded != null)
+                      PhonePage(
+                        key: _threads,
+                        duration: Motion.of(context).long,
+                        // Its chat carries on under it, as under its
+                        // agent's screen: what a thread opening or closing
+                        // there marks in its messages comes and goes as it
+                        // does, and what arrives meanwhile is there in
+                        // full as Back takes the screen off.
+                        opaque: false,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                ref.read(sidePanelProvider).threadsShown ==
+                                    threaded,
+                            child: ThreadsScreen(chat: threaded),
+                          ),
+                        ),
+                      ),
+                    if (page != null)
+                      PhonePage(
+                        key: _page,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a question is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                ref.read(sidePanelProvider).pageShown == page,
+                            child: PageScreen(page: page),
+                          ),
+                        ),
+                      ),
+                    if (coded != null)
+                      PhonePage(
+                        key: _code,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a file or a review is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                ref.read(sidePanelProvider).codeShown ==
+                                    coded &&
+                                (codeFiles == null ||
+                                    !_fileOver(ref, codeFiles)),
+                            child: ChatCodeScreen(chat: coded),
+                          ),
+                        ),
+                      ),
+                    if (codeFiled != null)
+                      PhonePage(
+                        key: _codeFile,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a decision is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) && _fileOver(ref, codeFiled),
+                            child: FilesFileScreen(files: codeFiled),
+                          ),
+                        ),
+                      ),
+                    if (review != null || reviewing != null)
+                      PhonePage(
+                        key: _review,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a question is over it.
+                          child: InputWhileShown(
+                            shows: (ref) {
+                              final shown = ref.read(sidePanelProvider);
+                              return undecided(ref) &&
+                                  shown.reviewPageShown == review &&
+                                  shown.reviewShown == reviewing;
+                            },
+                            // A review on its way, until it takes its
+                            // place, on the same screen.
+                            child: switch ((review, reviewing)) {
+                              (final review?, _) => ReviewScreen(
+                                review: review,
+                              ),
+                              (null, final chat?) => ReviewOnItsWayScreen(
                                 chat: chat,
                               ),
+                              (null, null) => const SizedBox.shrink(),
+                            },
+                          ),
+                        ),
+                      ),
+                    if (web != null)
+                      PhonePage(
+                        key: _web,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a decision is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                ref.read(sidePanelProvider).webShown != null,
+                            child: LivePageScreen(chat: panel.webFrom),
+                          ),
+                        ),
+                      ),
+                    if (newPage != null)
+                      PhonePage(
+                        key: _newPage,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // as its page opens, or while a decision is
+                          // over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                undecided(ref) &&
+                                newPageOn(ref.read(sidePanelProvider)) ==
+                                    newPage,
+                            child: LivePageScreen(chat: newPage, alone: true),
+                          ),
+                        ),
+                      ),
+                    if (decision != null)
+                      PhonePage(
+                        // Another decision slides in over it, as answering
+                        // passes on to the next (design page 2's round 2).
+                        key: _DecisionKey(decision),
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                ref.read(phoneDecisionProvider) == decision &&
+                                ref.read(phoneHistoryProvider) == null,
+                            child: DecisionScreen(
+                              key: ValueKey(decision),
+                              id: decision,
                             ),
                           ),
                         ),
-                      if (view case (final project, final shown))
-                        PhonePage(
-                          key: _project,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // for a chat or a new one, or while a decision
-                            // or a page is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  uncovered(ref) &&
-                                  !_fileOver(ref, (
-                                    project: project.id,
-                                    chat: null,
-                                  )) &&
-                                  switch (ref.read(openPageProvider)) {
-                                    (final open, final page) =>
-                                      open.id == project.id && page == shown,
-                                    null => false,
-                                  },
-                              child: ProjectScreen(
-                                key: ValueKey((project.id, shown)),
-                                project: project,
-                                page: shown,
-                              ),
+                      ),
+                    if (history != null)
+                      PhonePage(
+                        key: _history,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or while a version is over it.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                ref.read(phoneHistoryProvider) == history &&
+                                history.version == null,
+                            child: DecisionHistoryScreen(id: history.id),
+                          ),
+                        ),
+                      ),
+                    if (history case (:final id, version: final version?))
+                      PhonePage(
+                        key: _version,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                ref.read(phoneHistoryProvider) == history,
+                            child: DecisionVersionScreen(
+                              key: ValueKey((id, version)),
+                              id: id,
+                              version: version,
                             ),
                           ),
                         ),
-                      if (filed != null)
-                        PhonePage(
-                          key: _file,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a decision or a page is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  uncovered(ref) && _fileOver(ref, filed),
-                              child: FilesFileScreen(files: filed),
-                            ),
+                      ),
+                    if (pairing == PairScreen.scan)
+                      PhonePage(
+                        key: _scan,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          ground: ScanScreen.ground,
+                          // Nothing reaches it once it leaves, with Back,
+                          // for Type it, or as the phone pairs.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                ref.read(pairScreenProvider) == PairScreen.scan,
+                            child: const ScanScreen(),
                           ),
                         ),
-                      if (pages != null)
-                        PhonePage(
-                          key: _pages,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a page or a live page is over it.
-                            child: InputWhileShown(
-                              shows: (ref) {
-                                final panel = ref.read(sidePanelProvider);
-                                return undecided(ref) &&
-                                    panel.pageShown == null &&
-                                    panel.webShown == null &&
-                                    newPageOn(panel) == null &&
-                                    pagesListedOn(panel) == pages;
-                              },
-                              child: PagesScreen(chat: pages),
-                            ),
+                      ),
+                    if (pairing == PairScreen.type)
+                      PhonePage(
+                        key: _type,
+                        duration: Motion.of(context).long,
+                        child: BetweenBars(
+                          // Nothing reaches it once it leaves, with Back,
+                          // or as the phone pairs.
+                          child: InputWhileShown(
+                            shows: (ref) =>
+                                ref.read(pairScreenProvider) == PairScreen.type,
+                            child: const TypeItScreen(),
                           ),
                         ),
-                      if (listed != null)
-                        PhonePage(
-                          key: _decisions,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a decision is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  decisionsListedOn(
-                                        ref.read(sidePanelProvider),
-                                      ) ==
-                                      listed,
-                              child: DecisionsScreen(chat: listed),
-                            ),
-                          ),
-                        ),
-                      if (threaded != null)
-                        PhonePage(
-                          key: _threads,
-                          duration: Motion.of(context).long,
-                          // Its chat carries on under it, as under its
-                          // agent's screen: what a thread opening or closing
-                          // there marks in its messages comes and goes as it
-                          // does, and what arrives meanwhile is there in
-                          // full as Back takes the screen off.
-                          opaque: false,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  ref.read(sidePanelProvider).threadsShown ==
-                                      threaded,
-                              child: ThreadsScreen(chat: threaded),
-                            ),
-                          ),
-                        ),
-                      if (page != null)
-                        PhonePage(
-                          key: _page,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a question is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  ref.read(sidePanelProvider).pageShown == page,
-                              child: PageScreen(page: page),
-                            ),
-                          ),
-                        ),
-                      if (coded != null)
-                        PhonePage(
-                          key: _code,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a file or a review is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  ref.read(sidePanelProvider).codeShown ==
-                                      coded &&
-                                  (codeFiles == null ||
-                                      !_fileOver(ref, codeFiles)),
-                              child: ChatCodeScreen(chat: coded),
-                            ),
-                          ),
-                        ),
-                      if (codeFiled != null)
-                        PhonePage(
-                          key: _codeFile,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a decision is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) && _fileOver(ref, codeFiled),
-                              child: FilesFileScreen(files: codeFiled),
-                            ),
-                          ),
-                        ),
-                      if (review != null || reviewing != null)
-                        PhonePage(
-                          key: _review,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a question is over it.
-                            child: InputWhileShown(
-                              shows: (ref) {
-                                final shown = ref.read(sidePanelProvider);
-                                return undecided(ref) &&
-                                    shown.reviewPageShown == review &&
-                                    shown.reviewShown == reviewing;
-                              },
-                              // A review on its way, until it takes its
-                              // place, on the same screen.
-                              child: switch ((review, reviewing)) {
-                                (final review?, _) => ReviewScreen(
-                                  review: review,
-                                ),
-                                (null, final chat?) => ReviewOnItsWayScreen(
-                                  chat: chat,
-                                ),
-                                (null, null) => const SizedBox.shrink(),
-                              },
-                            ),
-                          ),
-                        ),
-                      if (web != null)
-                        PhonePage(
-                          key: _web,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a decision is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  ref.read(sidePanelProvider).webShown != null,
-                              child: LivePageScreen(chat: panel.webFrom),
-                            ),
-                          ),
-                        ),
-                      if (newPage != null)
-                        PhonePage(
-                          key: _newPage,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // as its page opens, or while a decision is
-                            // over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  undecided(ref) &&
-                                  newPageOn(ref.read(sidePanelProvider)) ==
-                                      newPage,
-                              child: LivePageScreen(chat: newPage, alone: true),
-                            ),
-                          ),
-                        ),
-                      if (decision != null)
-                        PhonePage(
-                          // Another decision slides in over it, as answering
-                          // passes on to the next (design page 2's round 2).
-                          key: _DecisionKey(decision),
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  ref.read(phoneDecisionProvider) == decision &&
-                                  ref.read(phoneHistoryProvider) == null,
-                              child: DecisionScreen(
-                                key: ValueKey(decision),
-                                id: decision,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (history != null)
-                        PhonePage(
-                          key: _history,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or while a version is over it.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  ref.read(phoneHistoryProvider) == history &&
-                                  history.version == null,
-                              child: DecisionHistoryScreen(id: history.id),
-                            ),
-                          ),
-                        ),
-                      if (history case (:final id, version: final version?))
-                        PhonePage(
-                          key: _version,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  ref.read(phoneHistoryProvider) == history,
-                              child: DecisionVersionScreen(
-                                key: ValueKey((id, version)),
-                                id: id,
-                                version: version,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (pairing == PairScreen.scan)
-                        PhonePage(
-                          key: _scan,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            ground: ScanScreen.ground,
-                            // Nothing reaches it once it leaves, with Back,
-                            // for Type it, or as the phone pairs.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  ref.read(pairScreenProvider) ==
-                                  PairScreen.scan,
-                              child: const ScanScreen(),
-                            ),
-                          ),
-                        ),
-                      if (pairing == PairScreen.type)
-                        PhonePage(
-                          key: _type,
-                          duration: Motion.of(context).long,
-                          child: BetweenBars(
-                            // Nothing reaches it once it leaves, with Back,
-                            // or as the phone pairs.
-                            child: InputWhileShown(
-                              shows: (ref) =>
-                                  ref.read(pairScreenProvider) ==
-                                  PairScreen.type,
-                              child: const TypeItScreen(),
-                            ),
-                          ),
-                        ),
-                    ],
-                    onDidRemovePage: _closed,
-                  ),
+                      ),
+                  ],
+                  onDidRemovePage: _closed,
                 ),
               ),
             ),
-            // On a desktop, the window's start line, at its foot under
-            // whatever shows, as the status bar holds it in the wide frame:
-            // Start the WSL, a step on its way, a failure (A401). A phone
-            // has none.
-            if (frame != null)
-              const Zoom(factor: Shell.zoom, child: StartLineFoot()),
-            // A desktop window as narrow as the phone's frame keeps the note
-            // dialog, which Ctrl+Shift+N opens at the window's bottom right
-            // with no button for it (navigation.md, *Doors, menus and keys*,
-            // rule 5). The phone has none (shell.md, *A note from
-            // anywhere*).
-            if (!ref.watch(onPhoneProvider))
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: const QuickNoteCorner(),
-              ),
-          ],
-        ),
+          ),
+          // On a desktop, the window's start line, at its foot under
+          // whatever shows, as the status bar holds it in the wide frame:
+          // Start the WSL, a step on its way, a failure (A401). A phone
+          // has none.
+          if (frame != null)
+            const Zoom(factor: Shell.zoom, child: StartLineFoot()),
+          // A desktop window as narrow as the phone's frame keeps the note
+          // dialog, which Ctrl+Shift+N opens at the window's bottom right
+          // with no button for it (navigation.md, *Doors, menus and keys*,
+          // rule 5). The phone has none (shell.md, *A note from
+          // anywhere*).
+          if (!ref.watch(onPhoneProvider))
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: const QuickNoteCorner(),
+            ),
+        ],
       ),
     );
   }

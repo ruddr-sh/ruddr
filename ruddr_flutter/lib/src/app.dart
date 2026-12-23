@@ -89,12 +89,13 @@ class _Frame extends ConsumerWidget {
 /// width and height, so that a narrow or short desktop window gets the
 /// phone's too; the touch
 /// the phone's controls take; the theme, which cross-fades as it turns, and
-/// whose type is a little larger on the phone; and the desktop
-/// window's zoom, [Shell.zoom], over everything it draws, its menus and tips
-/// included, and Escape's order under it ([EscapeKeys]). An Android screen
-/// as big as a desktop's window, which has the desktop's frame but no
-/// window of a desktop's, keeps its sizes. It tells whether the window has
-/// the focus, which a working avatar moves only with: the desktop window's
+/// whose type is a little larger on the phone; that type, over everything the
+/// app shows, its frames and whatever opens over them ([_WindowType]); and
+/// the desktop window's zoom, [Shell.zoom], over everything it draws, its
+/// menus and tips included, and Escape's order under it ([EscapeKeys]). An
+/// Android screen as big as a desktop's window, which has the desktop's frame
+/// but no window of a desktop's, keeps its sizes. It tells whether the window
+/// has the focus, which a working avatar moves only with: the desktop window's
 /// own, and on the phone, which has none, while the app is in front. Once
 /// its first frame is drawn, it makes ready what pages wait for
 /// ([PageWeb.warm]), and has the phone's web views reach localhost through
@@ -162,17 +163,19 @@ class AppRoot extends HookConsumerWidget {
               },
               duration: Motion.of(context).short,
               curve: Motion.curve,
-              // A kept page's view, back in its chat, shows what the window
-              // drew of it as it went until it paints (L195).
-              child: WindowShots(
-                // The phone zooms its screens itself, under its title bar.
-                child: Zoom(
-                  factor: formFactor == FormFactor.desktop && window
-                      ? Shell.zoom
-                      : 1,
-                  // The window's one tip, over every screen (A336); Escape,
-                  // one step at a time, over every screen (A79).
-                  child: TipLayer(child: EscapeKeys(child: child)),
+              child: _WindowType(
+                // A kept page's view, back in its chat, shows what the window
+                // drew of it as it went until it paints (L195).
+                child: WindowShots(
+                  // The phone zooms its screens itself, under its title bar.
+                  child: Zoom(
+                    factor: formFactor == FormFactor.desktop && window
+                        ? Shell.zoom
+                        : 1,
+                    // The window's one tip, over every screen (A336); Escape,
+                    // one step at a time, over every screen (A79).
+                    child: TipLayer(child: EscapeKeys(child: child)),
+                  ),
                 ),
               ),
             ),
@@ -181,6 +184,23 @@ class AppRoot extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// [child] in the window's type, the theme's as it cross-fades. The app sets
+/// it here alone, over its navigator: what opens over a frame, as Keys' sheet,
+/// a dialog or a toast, reads in it as the frame does. Text with no style
+/// over it takes [MaterialApp]'s own, a monospace underlined twice in yellow
+/// (A447).
+class _WindowType extends StatelessWidget {
+  const _WindowType({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DefaultTextStyle(
+    style: Theme.of(context).textTheme.bodyMedium!,
+    child: child,
+  );
 }
 
 /// What a phone, with no window, reads for its window's focus: its

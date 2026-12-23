@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show MessageWords;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/rendering.dart' show debugOnProfilePaint;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'captures.dart' show PaintedWindow;
+import 'drawn_type.dart';
 
 /// A moment inside any transition: half the shortest of motion.md's durations.
 final midMotion = Motion.full.short ~/ 2;
@@ -27,6 +29,9 @@ const motionLimit = Duration(milliseconds: 300);
 /// It builds the semantics tree only for a file or a test that reads it
 /// ([readsSemantics]), as building it each frame costs a test about a tenth
 /// of its time (A325, item 4).
+///
+/// It reads the type of every word of the app a test draws, and fails the
+/// test on one the app gave no style ([DrawnType]).
 class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
   MotionBinding._();
 
@@ -50,6 +55,46 @@ class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
   SemanticsHandle ensureSemantics() => inTest || semanticsInEveryTest
       ? super.ensureSemantics()
       : const _NoSemantics();
+
+  /// What reads the type of the words the running test draws; null between
+  /// tests, whose own messages flutter_test draws in no type of the app's.
+  DrawnType? _type;
+
+  @override
+  Future<void> runTest(
+    Future<void> Function() testBody,
+    VoidCallback invariantTester, {
+    String description = '',
+  }) => super.runTest(
+    () async {
+      _type = DrawnType();
+      try {
+        await testBody();
+      } finally {
+        _type = null;
+      }
+    },
+    invariantTester,
+    description: description,
+  );
+
+  @override
+  void drawFrame() {
+    final type = _type;
+    if (type == null) return super.drawFrame();
+    // A test that counts what's painted hears each too (workUnder).
+    final heard = debugOnProfilePaint;
+    debugOnProfilePaint = (drawn) {
+      type.read(drawn);
+      heard?.call(drawn);
+    };
+    try {
+      super.drawFrame();
+    } finally {
+      debugOnProfilePaint = heard;
+    }
+    type.tell();
+  }
 
   /// The callbacks waiting for the next frame that asked for none.
   final _quiet = <int>{};

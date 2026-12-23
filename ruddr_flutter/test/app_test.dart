@@ -1,12 +1,17 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/sizes.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app.dart';
+import 'support/captures.dart' show setDesktopDrawingSize;
 import 'support/fixtures.dart';
 import 'support/motion.dart';
+import 'support/phone.dart' show setPhoneDrawingSize;
 import 'support/system.dart';
 
 /// The ground the window paints its content on.
@@ -18,7 +23,73 @@ Color groundOf(WidgetTester tester) => tester
     )
     .color;
 
+/// Opens [words] over the app's every screen, as Keys' sheet opens over the
+/// window, with no style of their own.
+Future<void> openOver(WidgetTester tester, String words) async {
+  final over = OverlayEntry(builder: (_) => Center(child: Text(words)));
+  addTearDown(
+    () => over
+      ..remove()
+      ..dispose(),
+  );
+  tester
+      .state<NavigatorState>(find.byType(Navigator).first)
+      .overlay!
+      .insert(over);
+  await tester.pump();
+}
+
+/// The type [words] are drawn in.
+({String? family, double? size, TextDecoration line}) typeOf(
+  WidgetTester tester,
+  String words,
+) {
+  final style = tester
+      .renderObject<RenderParagraph>(find.text(words))
+      .text
+      .style!;
+  return (
+    family: style.fontFamily,
+    size: style.fontSize,
+    line: style.decoration ?? TextDecoration.none,
+  );
+}
+
 void main() {
+  testWidgets('Given the app open on the desktop, '
+      'when words with no style of their own open over its screens, '
+      "then they read in the desktop's type, with no line under them.", (
+    tester,
+  ) async {
+    setDesktopDrawingSize(tester);
+    await pumpApp(tester);
+
+    await openOver(tester, 'Berth seven is free');
+
+    expect(typeOf(tester, 'Berth seven is free'), (
+      family: Fonts.ui,
+      size: Sizes.desktop.base,
+      line: TextDecoration.none,
+    ));
+  });
+
+  testWidgets('Given the app open on the phone, '
+      'when words with no style of their own open over its screens, '
+      "then they read in the phone's type, with no line under them.", (
+    tester,
+  ) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester);
+
+    await openOver(tester, 'Berth seven is free');
+
+    expect(typeOf(tester, 'Berth seven is free'), (
+      family: Fonts.ui,
+      size: Sizes.phone.base,
+      line: TextDecoration.none,
+    ));
+  });
+
   testWidgets('Given the system is light, '
       'when the app starts, '
       'then the window is on the light ground.', (tester) async {

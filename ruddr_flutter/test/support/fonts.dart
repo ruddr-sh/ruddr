@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
-/// Loads every font family the app declares, as its font manifest lists them.
+import 'drawn_type.dart';
+
+/// Loads every font family the app declares, as its font manifest lists them,
+/// which are those its words are read to be in ([DrawnType]).
 ///
 /// Tests otherwise set all text in the test font, whose glyphs are squares.
 Future<void> loadAppFonts() async {
@@ -16,6 +19,7 @@ Future<void> loadAppFonts() async {
       loader.addFont(rootBundle.load(font['asset'] as String));
     }
     await loader.load();
+    DrawnType.families.add(family['family'] as String);
   }
 }
 
