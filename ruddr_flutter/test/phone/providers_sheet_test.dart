@@ -512,6 +512,86 @@ void main() {
     },
   );
 
+  group(
+    "Given Second read 6 h ago, at 08:31, and Ruddr's look at it under way since 14:30,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(const Duration(hours: 6)),
+              lookingSince: SubscriptionsDrawn.now.subtract(
+                const Duration(minutes: 1),
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot and then Claude's head, "
+        'then Second says reading… in place of when it was read, as on the desktop (S663).',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openProvidersSheet(tester);
+
+          await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+          final words = providersWords(tester);
+          expect(
+            (
+              reading: words.contains('reading…'),
+              read: words.contains('read 6 h ago'),
+            ),
+            (reading: true, read: false),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Second read 6 h ago, at 08:31, and Ruddr's last look at it, which brought no figures, ended at 14:29,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(const Duration(hours: 6)),
+              lookedAt: SubscriptionsDrawn.now.subtract(
+                const Duration(minutes: 2),
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets(
+        "when you tap the vendors' half of Home's foot, Claude's head and Second's \"read 6 h ago\", "
+        'then its tip says Ruddr looked at 14:29 and Claude gave no figures, as on the desktop (S663).',
+        (tester) async {
+          await showPhone(tester, backend);
+          await openProvidersSheet(tester);
+          await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+          final read = inProvidersPanel(
+            find.text('read 6 h ago', findRichText: true),
+          );
+
+          await tapInProviders(tester, read);
+
+          expect(
+            tipSays(read, 'Ruddr looked at 14:29, and Claude gave no figures.'),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
   testWidgets("Given design page 24's providers and reduced motion, "
       "when you tap the vendors' half of Home's foot, then Codex's week's row, and a frame passes, "
       'then its tip shows whole.', (tester) async {

@@ -838,6 +838,41 @@ class _Runs extends StatelessWidget {
   }
 }
 
+/// [child], with the tip of a look of Ruddr's at a subscription that
+/// brought none of [vendor]'s figures, as it ended at [looked] (S663): none
+/// without one.
+class _LookedTip extends StatelessWidget {
+  const _LookedTip({
+    required this.looked,
+    required this.vendor,
+    required this.now,
+    required this.child,
+  });
+
+  final DateTime? looked;
+  final String vendor;
+  final DateTime now;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (looked) {
+    // A tap shows it on the phone, where a long press on the head asks
+    // Remove.
+    final at? => Tip(
+      tip: lookedTip(vendor, at, now),
+      onPhoneTap: true,
+      child: child,
+    ),
+    null => child,
+  };
+}
+
+/// What a subscription's "read N min ago" tip says once Ruddr's look at
+/// [at] brought none of [vendor]'s figures (S663): "Ruddr looked at 16:43,
+/// and Claude gave no figures."
+String lookedTip(String vendor, DateTime at, DateTime now) =>
+    'Ruddr looked at ${sinceTimeLabel(at, now)}, and $vendor gave no figures.';
+
 /// One of an agent's subscriptions as its combined row opens (the providers
 /// page's `#open`), or as each of an agent's stands apart, as Grok's not
 /// read yet (S383) or on a tier no plan names (S411), apart from the one
@@ -896,6 +931,7 @@ class _SubscriptionBlock extends HookWidget {
     final out = subscription.outUntil;
     final ends = subscription.tokenEnds;
     final readAt = subscription.readAt;
+    final looking = subscription.lookingSince != null;
     // Remove shows as the pointer rests on it, and a long press on its
     // head asks it on the phone (design page 83's `#remove`).
     final resting = useState(false);
@@ -920,9 +956,15 @@ class _SubscriptionBlock extends HookWidget {
           ),
           _ => null,
         },
-      if (readAt != null && now.difference(readAt) >= readShown)
+      // Ruddr's look at it with no message, as it runs (S663).
+      if (looking)
+        const TextSpan(text: 'reading…')
+      else if (readAt != null && now.difference(readAt) >= readShown)
         TextSpan(text: 'read ${spanLabel(now.difference(readAt))} ago'),
     ].nonNulls.toList();
+    // A look that brought no figures leaves their age as it was, and its
+    // tip says when it looked (S663).
+    final looked = looking ? null : subscription.lookedAt;
     final plan = subscription.plan;
     final id = subscription.id;
     final tier = subscription.tier;
@@ -985,18 +1027,23 @@ class _SubscriptionBlock extends HookWidget {
               ],
               if (says.isNotEmpty)
                 Flexible(
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        for (final (index, span) in says.indexed) ...[
-                          if (index > 0) const TextSpan(text: ' · '),
-                          span,
+                  child: _LookedTip(
+                    looked: looked,
+                    vendor: vendor.name,
+                    now: now,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          for (final (index, span) in says.indexed) ...[
+                            if (index > 0) const TextSpan(text: ' · '),
+                            span,
+                          ],
                         ],
-                      ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: quiet,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: quiet,
                   ),
                 ),
             ],

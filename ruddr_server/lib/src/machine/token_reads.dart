@@ -41,7 +41,11 @@ import 'subscriptions.dart';
 ///   the file goes as the read ends, should its shell not have run.
 /// - **At most once each [every]** for a subscription, counted from each
 ///   read's start, whether it read windows or not; a read whose run hc
-///   didn't answer counts as none.
+///   didn't answer counts as none. As Providers opens, [again] after the
+///   last one ended (S663), so one you reset yourself shows at once.
+/// - **Each read under way, and each that brought no windows,** is told
+///   ([lookingSince], [lookedBare]), as Providers says it, at each one's
+///   start and end ([changes]).
 /// - **Only its own reads run:** from [start] on, each read's terminal hc
 ///   shows that's no read under way here is stopped and removed as hc
 ///   shows it, at each connect too: one a server before left, or one whose
@@ -62,12 +66,14 @@ final class TokenReads {
     Duration? every,
     Duration? wait,
     Duration? stopWait,
+    Duration? again,
     Random? random,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : every = every ?? const Duration(minutes: 30),
        wait = wait ?? const Duration(minutes: 1),
        stopWait = stopWait ?? const Duration(seconds: 5),
+       again = again ?? const Duration(minutes: 1),
        _random = random ?? Random.secure(),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
@@ -102,6 +108,10 @@ final class TokenReads {
   /// terminal is removed.
   final Duration stopWait;
 
+  /// How long after a subscription's read ended Providers' opening reads
+  /// it again ([read]'s `asked`).
+  final Duration again;
+
   final Random _random;
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -115,6 +125,21 @@ final class TokenReads {
 
   /// When each subscription's latest read started, by its id.
   final _started = <int, DateTime>{};
+
+  /// When each subscription's latest read ended, and whether it brought
+  /// windows, by its id: none for one whose run hc didn't answer.
+  final _ended = <int, ({DateTime at, bool windows})>{};
+
+  /// Each subscription's read under way, and when it started, by its id,
+  /// until its terminal is stopped and its file gone.
+  final _under = <int, ({DateTime started, Future<void> read})>{};
+
+  /// When each subscription's read under way started, by its id, until it
+  /// has its answer ([lookingSince]).
+  final _looking = <int, DateTime>{};
+
+  /// Each read's start and end, as [changes] tells them.
+  final _changes = StreamController<void>.broadcast(sync: true);
 
   /// The secret of each read under way's token, as a chat's row keeps its
   /// own ([newTokenSecret]), by the read's key, its terminal's
@@ -154,23 +179,66 @@ final class TokenReads {
   }
 
   /// Reads subscription [id]'s windows with no message, unless one of its
-  /// reads started within [every], it isn't kept, or the reads closed.
-  /// Completes once the read ended, its terminal stopped and removed; at
-  /// once for none. Never throws: what fails is logged.
-  Future<void> read(int id) {
+  /// reads started within [every], it isn't kept, or the reads closed;
+  /// with [asked], as Providers opens (S663), unless one is under way, whose
+  /// end it waits for, or ended within [again]. Completes once the read
+  /// ended, its terminal stopped and removed; at once for none. Never
+  /// throws: what fails is logged.
+  Future<void> read(int id, {bool asked = false}) {
+    final under = _under[id];
+    if (under != null) return asked ? under.read : Future.value();
     final row = subscriptions.ofAgent(tokenAgent, id);
     final now = _now();
-    final last = _started[id];
+    final (last, within) = asked
+        ? (_ended[id]?.at, again)
+        : (_started[id], every);
     if (_closing.isCompleted ||
         row == null ||
-        (last != null && now.difference(last) < every)) {
+        (last != null && now.difference(last) < within)) {
       return Future.value();
     }
     _started[id] = now;
-    final read = _read(row, started: now);
+    _looking[id] = now;
+    // Its end is told as it has its answer, the bar filled or none, before
+    // its terminal is stopped and removed.
+    final read = _read(
+      row,
+      started: now,
+      answered: (windows) {
+        _ended[id] = (at: _now(), windows: windows);
+        _looking.remove(id);
+        _tell();
+      },
+    );
+    _under[id] = (started: now, read: read);
     _reads.add(read);
-    unawaited(read.whenComplete(() => _reads.remove(read)));
+    _tell();
+    unawaited(
+      read.whenComplete(() {
+        _reads.remove(read);
+        _under.remove(id);
+        if (_looking.remove(id) != null) _tell();
+      }),
+    );
     return read;
+  }
+
+  /// When subscription [id]'s read under way started, until it has its
+  /// answer; null while none is.
+  DateTime? lookingSince(int id) => _looking[id];
+
+  /// When subscription [id]'s latest read ended, while it brought no
+  /// windows; null while none ended, or the latest brought them.
+  DateTime? lookedBare(int id) => switch (_ended[id]) {
+    (:final at, windows: false) => at,
+    _ => null,
+  };
+
+  /// Each read's start and end, [lookingSince] and [lookedBare] told anew.
+  Stream<void> get changes => _changes.stream;
+
+  void _tell() {
+    if (!_changes.isClosed) _changes.add(null);
   }
 
   /// Whether [token] is the one the read under way in [terminal] was
@@ -188,12 +256,17 @@ final class TokenReads {
     await _watch?.cancel();
     await Future.wait([..._reads]);
     await Future.wait([..._stops.values]);
+    await _changes.close();
   }
 
-  /// [read]'s read of [row], which started at [started].
+  /// [read]'s read of [row], which started at [started], telling
+  /// [answered] whether it brought windows as it knows, before its terminal
+  /// is stopped; it tells none for no read, as for one whose run hc didn't
+  /// answer.
   Future<void> _read(
     AgentSubscription row, {
     required DateTime started,
+    required void Function(bool windows) answered,
   }) async {
     final program = programOf(tokenAgent);
     final flags = program?.account?.windowsFlags;
@@ -282,6 +355,7 @@ final class TokenReads {
         _closing.future.then((_) => false),
       ]);
       timer.cancel();
+      answered(read);
       if (!read && !_closing.isCompleted) {
         _log(
           'subscription ${row.name} showed no windows within '

@@ -35,6 +35,8 @@ abstract class ProviderSubscription
     this.modelsOutUntil,
     this.startsNew,
     this.plan,
+    this.lookingSince,
+    this.lookedAt,
   });
 
   factory ProviderSubscription({
@@ -50,6 +52,8 @@ abstract class ProviderSubscription
     Map<String, DateTime>? modelsOutUntil,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
+    DateTime? lookingSince,
+    DateTime? lookedAt,
   }) = _ProviderSubscriptionImpl;
 
   factory ProviderSubscription.fromJson(
@@ -98,6 +102,14 @@ abstract class ProviderSubscription
           : _idjx4ap3.SubscriptionPlan.fromJson(
               (jsonSerialization['plan'] as String),
             ),
+      lookingSince: jsonSerialization['lookingSince'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['lookingSince'],
+            ),
+      lookedAt: jsonSerialization['lookedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['lookedAt']),
     );
   }
 
@@ -164,6 +176,16 @@ abstract class ProviderSubscription
   /// it; null while unset or unknown. The app weighs its week by it.
   _idjx4ap3.SubscriptionPlan? plan;
 
+  /// When Ruddr's look at it with no message under way started (S663;
+  /// TokenReads), which Providers says as "reading…"; null while none is,
+  /// for Main, and from a server before S663.
+  DateTime? lookingSince;
+
+  /// When Ruddr's last look at it with no message ended, while that look
+  /// brought no windows and none came since (S663), which Providers' tip
+  /// says; null otherwise, and from a server before S663.
+  DateTime? lookedAt;
+
   /// Returns a shallow copy of this [ProviderSubscription]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -182,6 +204,8 @@ abstract class ProviderSubscription
         const _is.$UndefinedMap<String, DateTime>(),
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
+    DateTime? lookingSince = const _is.$UndefinedDateTime(),
+    DateTime? lookedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -203,6 +227,8 @@ abstract class ProviderSubscription
         ),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
+      if (lookingSince != null) 'lookingSince': lookingSince?.toJson(),
+      if (lookedAt != null) 'lookedAt': lookedAt?.toJson(),
     };
   }
 
@@ -226,6 +252,8 @@ abstract class ProviderSubscription
         ),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
+      if (lookingSince != null) 'lookingSince': lookingSince?.toJson(),
+      if (lookedAt != null) 'lookedAt': lookedAt?.toJson(),
     };
   }
 
@@ -251,6 +279,8 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     Map<String, DateTime>? modelsOutUntil,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
+    DateTime? lookingSince,
+    DateTime? lookedAt,
   }) : super._(
          id: id,
          name: name,
@@ -264,6 +294,8 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
          modelsOutUntil: modelsOutUntil,
          startsNew: startsNew,
          plan: plan,
+         lookingSince: lookingSince,
+         lookedAt: lookedAt,
        );
 
   /// Returns a shallow copy of this [ProviderSubscription]
@@ -285,6 +317,8 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
         const _is.$UndefinedMap<String, DateTime>(),
     Object? startsNew = _Undefined,
     Object? plan = _Undefined,
+    DateTime? lookingSince = const _is.$UndefinedDateTime(),
+    DateTime? lookedAt = const _is.$UndefinedDateTime(),
   }) {
     return ProviderSubscription(
       id: id is int? ? id : this.id,
@@ -317,6 +351,10 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
           : modelsOutUntil,
       startsNew: startsNew is bool? ? startsNew : this.startsNew,
       plan: plan is _idjx4ap3.SubscriptionPlan? ? plan : this.plan,
+      lookingSince: lookingSince is _is.UndefinedSentinel
+          ? this.lookingSince
+          : lookingSince,
+      lookedAt: lookedAt is _is.UndefinedSentinel ? this.lookedAt : lookedAt,
     );
   }
 }

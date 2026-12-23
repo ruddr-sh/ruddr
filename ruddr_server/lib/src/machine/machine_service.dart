@@ -710,6 +710,10 @@ $out.Flush()
   StreamSubscription<HcChange>? _labels;
   StreamSubscription<void>? _subscriptionChanges;
 
+  /// Each read with no message's start and end, which Providers says
+  /// (S663; [tokenReads]).
+  StreamSubscription<void>? _looks;
+
   /// The gateway's connection to hc's core as it goes and comes (S232).
   StreamSubscription<bool>? _connected;
 
@@ -908,6 +912,7 @@ $out.Flush()
     // The reads with no message a server before left, stopped as hc shows
     // them; those of this one alone run (S223).
     tokenReads?.start();
+    _looks = tokenReads?.changes.listen((_) => unawaited(_tick()));
     // A subscription added or removed changes Providers' rows, and one
     // added is read with no message (S223), or under its login file, its
     // week and its tier (S411).
@@ -947,6 +952,7 @@ $out.Flush()
     await _labels?.cancel();
     await _connected?.cancel();
     await _subscriptionChanges?.cancel();
+    await _looks?.cancel();
     await tokenReads?.close();
     await accounts?.close();
     await _changes.close();
@@ -975,14 +981,16 @@ $out.Flush()
 
   /// Reads each vendor's account now, as Providers opens, and sends the
   /// machine once each is read or failed: a read already under way is
-  /// waited for rather than run again. Each subscription no chat runs on
-  /// is read with no message too, unless it was within the half hour
-  /// ([tokenReads], S223), its windows taken as its terminal labels them:
-  /// returns once each of those reads ended too.
+  /// waited for rather than run again. Each subscription no chat runs on,
+  /// or that's out, is read with no message too ([tokenReads], S223,
+  /// S663), unless its read is under way, which it waits for, or ended
+  /// within the minute ([TokenReads.again]), its windows taken as its
+  /// terminal labels them: returns once each of those reads ended too, the
+  /// machine sent with their ends (S663).
   Future<void> readProviders() => Future.wait([
     for (final AgentProgram(:kind) in agentPrograms) _readAccount(kind),
     _readLoginPlan().then((_) => _tick()),
-    ..._readIdle(unread: false),
+    Future.wait(_readIdle(unread: false, asked: true)).then((_) => _tick()),
   ]);
 
   /// As the server starts (S223, in place of L226's turn): once hc gave
@@ -998,18 +1006,22 @@ $out.Flush()
 
   /// Reads with no message each subscription no chat runs on ([tokenReads];
   /// S223), and each a usage limit holds out ([_heldOut]; S539), with
-  /// [unread], only one whose windows none are known of: each read under
-  /// way.
-  List<Future<void>> _readIdle({required bool unread}) {
+  /// [unread], only one whose windows none are known of; with [asked], as
+  /// Providers opens, each that has no room too (S663), as
+  /// [TokenReads.read]'s `asked` holds it back: each read under way.
+  List<Future<void>> _readIdle({required bool unread, bool asked = false}) {
     final reads = tokenReads;
     if (reads == null || _closed) return const [];
     final chats = _chatsOn(tokenAgent);
+    final now = _now().toUtc();
     return [
       for (final row
           in subscriptions?.of(tokenAgent) ?? const <AgentSubscription>[])
-        if (((chats[row.id] ?? 0) == 0 || _heldOut(row.id!)) &&
+        if (((chats[row.id] ?? 0) == 0 ||
+                _heldOut(row.id!) ||
+                (asked && _roomAt(tokenAgent, row.id, now).until != null)) &&
             !(unread && _subscribedOf(tokenAgent, row.id) != null))
-          reads.read(row.id!),
+          reads.read(row.id!, asked: asked),
     ];
   }
 
@@ -2150,6 +2162,13 @@ $out.Flush()
         },
         startsNew: false,
         plan: plan,
+        // Ruddr's look at it with no message (S663): one under way, and
+        // the last one's end while it brought no windows newer than these.
+        lookingSince: id == null ? null : tokenReads?.lookingSince(id),
+        lookedAt: switch (id == null ? null : tokenReads?.lookedBare(id)) {
+          final at? when reading == null || at.isAfter(reading.at) => at,
+          _ => null,
+        },
       );
     }
 

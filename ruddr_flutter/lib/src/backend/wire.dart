@@ -2285,6 +2285,8 @@ Subscription? subscriptionOf(
       // Unset, or a plan a newer server names: none.
       wire.SubscriptionPlan.unknown || null => null,
     },
+    lookingSince: subscription.lookingSince,
+    lookedAt: subscription.lookedAt,
   );
 }
 

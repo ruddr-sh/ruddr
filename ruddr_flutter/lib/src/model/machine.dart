@@ -568,6 +568,8 @@ class Subscription {
     this.startsNew = false,
     this.plan,
     this.stale = const [],
+    this.lookingSince,
+    this.lookedAt,
   });
 
   /// Its agent, whose subscription it is, as Claude.
@@ -620,6 +622,8 @@ class Subscription {
     startsNew: startsNew,
     plan: plan,
     stale: stale,
+    lookingSince: lookingSince,
+    lookedAt: lookedAt,
   );
 
   /// How many chats run on it.
@@ -679,6 +683,16 @@ class Subscription {
   /// which windows it has, as its 5 hours. None while no read failed.
   final List<UsageWindow> stale;
 
+  /// When Ruddr's look at it with no message under way started (S663;
+  /// wire's ProviderSubscription.lookingSince), which its row says as
+  /// "reading…"; null while none is, and from a server before S663.
+  final DateTime? lookingSince;
+
+  /// When Ruddr's last look at it with no message ended, while that look
+  /// brought no windows and none came since (S663), which the tip of its
+  /// "read N min ago" says; null otherwise.
+  final DateTime? lookedAt;
+
   /// What its week weighs in its agent's combined one, in its first plan's,
   /// Pro's or Plus's: its plan's ([weighedBy]), and the first's until it
   /// has one.
@@ -703,6 +717,8 @@ class Subscription {
     startsNew: startsNew,
     plan: plan,
     stale: stale,
+    lookingSince: lookingSince,
+    lookedAt: lookedAt,
   );
 
   /// It with [windows] as given, and [stale] those a failed read left
@@ -727,6 +743,8 @@ class Subscription {
     startsNew: startsNew,
     plan: plan,
     stale: stale,
+    lookingSince: lookingSince,
+    lookedAt: lookedAt,
   );
 
   @override
@@ -747,7 +765,9 @@ class Subscription {
       other.weekOutUntil == weekOutUntil &&
       other.weekOutWindow == weekOutWindow &&
       mapEquals(other.modelsOutUntil, modelsOutUntil) &&
-      listEquals(other.stale, stale);
+      listEquals(other.stale, stale) &&
+      other.lookingSince == lookingSince &&
+      other.lookedAt == lookedAt;
 
   @override
   int get hashCode => Object.hash(
@@ -769,6 +789,8 @@ class Subscription {
     startsNew,
     plan,
     Object.hashAll(stale),
+    lookingSince,
+    lookedAt,
   );
 }
 

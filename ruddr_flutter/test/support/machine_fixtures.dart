@@ -365,24 +365,34 @@ abstract final class SubscriptionsDrawn {
   );
 
   /// Second, with [tokenEnds] as given: its week with 81% left and Fable's
-  /// own with 64%, 8 chats on it, and new chats starting on it.
-  static Subscription secondWith({DateTime? tokenEnds}) => Subscription(
+  /// own with 64%, read at [readAt], 3 minutes before, unless given, 8
+  /// chats on it, and new chats starting on it; Ruddr's look at it under
+  /// way since [lookingSince], and its last one, which brought no figures,
+  /// ended at [lookedAt], as given (S663).
+  static Subscription secondWith({
+    DateTime? tokenEnds,
+    DateTime? readAt,
+    DateTime? lookingSince,
+    DateTime? lookedAt,
+  }) => Subscription(
     vendor: AgentKind.claude,
     name: 'Second',
     windows: [
-      _window(UsageWindowKind.week, 19, secondResets, secondReadAt),
+      _window(UsageWindowKind.week, 19, secondResets, readAt ?? secondReadAt),
       _window(
         UsageWindowKind.model,
         36,
         secondResets,
-        secondReadAt,
+        readAt ?? secondReadAt,
         name: 'Fable',
       ),
     ],
-    readAt: secondReadAt,
+    readAt: readAt ?? secondReadAt,
     chats: 8,
     startsNew: true,
     tokenEnds: tokenEnds ?? SubscriptionsDrawn.tokenEnds,
+    lookingSince: lookingSince,
+    lookedAt: lookedAt,
   );
 
   /// Second as drawn.

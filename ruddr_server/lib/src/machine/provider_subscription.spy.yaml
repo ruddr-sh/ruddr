@@ -55,3 +55,11 @@ fields:
   ### Its plan (S222): Main's as its login names it, another's as you gave
   ### it; null while unset or unknown. The app weighs its week by it.
   plan: SubscriptionPlan?
+  ### When Ruddr's look at it with no message under way started (S663;
+  ### TokenReads), which Providers says as "reading…"; null while none is,
+  ### for Main, and from a server before S663.
+  lookingSince: DateTime?
+  ### When Ruddr's last look at it with no message ended, while that look
+  ### brought no windows and none came since (S663), which Providers' tip
+  ### says; null otherwise, and from a server before S663.
+  lookedAt: DateTime?

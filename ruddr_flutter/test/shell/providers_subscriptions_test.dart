@@ -500,6 +500,94 @@ void main() {
   });
 
   group(
+    "Given Second read 6 h ago, at 08:31, and Ruddr's look at it under way since 14:30,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(const Duration(hours: 6)),
+              lookingSince: SubscriptionsDrawn.now.subtract(
+                const Duration(minutes: 1),
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('when you click Claude and then its head, '
+          'then Second says reading… in place of when it was read (S663).', (
+        tester,
+      ) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, claudeMark);
+
+        await tapInProviders(tester, claudeHead);
+
+        expect(
+          providersWords(tester).where((words) => words.startsWith('read')),
+          ['reading…'],
+        );
+      });
+    },
+  );
+
+  group(
+    "Given Second read 6 h ago, at 08:31, and Ruddr's last look at it, which brought no figures, ended at 14:29,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(const Duration(hours: 6)),
+              lookedAt: SubscriptionsDrawn.now.subtract(
+                const Duration(minutes: 2),
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('when you click Claude and then its head, '
+          'then Second still says it was read 6 h ago (S663).', (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, claudeMark);
+
+        await tapInProviders(tester, claudeHead);
+
+        expect(
+          providersWords(tester).where((words) => words.startsWith('read')),
+          ['read 6 h ago'],
+        );
+      });
+
+      testWidgets(
+        'when you click Claude and its head, and rest the pointer on Second\'s "read 6 h ago", '
+        'then its tip says Ruddr looked at 14:29 and Claude gave no figures (S663).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
+          await tapInProviders(tester, claudeHead);
+          final read = inProvidersPanel(
+            find.text('read 6 h ago', findRichText: true),
+          );
+
+          await restOn(tester, read);
+
+          expect(
+            tipSays(read, 'Ruddr looked at 14:29, and Claude gave no figures.'),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given Main as Claude's one subscription, new chats starting on it, with design page 24's windows,",
     () {
       late FakeBackend backend;
