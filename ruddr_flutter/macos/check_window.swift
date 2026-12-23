@@ -216,6 +216,33 @@ func light(_ app: App, _ name: String) -> CGRect? {
   return nil
 }
 
+/// The three lights, from the window's top left.
+func lights(_ app: App) -> [CGRect] {
+  let origin = app.at.origin
+  return [kAXCloseButtonAttribute, kAXMinimizeButtonAttribute, kAXZoomButtonAttribute].map {
+    light(app, $0).map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } ?? .null
+  }
+}
+
+func stand(_ lights: [CGRect]) -> String {
+  lights.map { "x \($0.minX) to \($0.maxX), centred \($0.midY)" }.joined(separator: "; ")
+}
+
+/// Puts the window back at [home], where each step starts.
+func putHome(_ app: App) {
+  let running = AXUIElementCreateApplication(app.process.processIdentifier)
+  guard app.at != home, let window = (value(running, kAXWindowsAttribute) as? [AXUIElement])?.first else { return }
+  var at = home.origin
+  var size = home.size
+  // Its place again once it has its size: macOS keeps a window too large
+  // for where it's put on the screen.
+  AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &at)!)
+  AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
+  AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &at)!)
+  if !until(4, { app.at == home }) { print("    the window is \(app.at), put at \(home)") }
+  wait(0.5)
+}
+
 func middle(_ of: CGRect) -> CGPoint { CGPoint(x: of.midX, y: of.midY) }
 
 /// Presses the app's place in the Dock, as a click there does.
@@ -245,11 +272,11 @@ func need<Found>(_ found: Found?, _ step: String) -> Found? {
   return found
 }
 
-/// Drags [from] and says whether the window went along, as it should when
-/// [moves].
+/// Drags the app's [spot], and says whether the window went along, as it
+/// should when [moves]. Then the window is put back where it stood.
 @discardableResult
-func dragStep(_ app: App, _ step: String, _ from: CGPoint?, moves: Bool) -> Bool {
-  guard let from = need(from, step) else { return false }
+func dragStep(_ app: App, _ step: String, _ spot: String, moves: Bool) -> Bool {
+  guard let from = need(app.spots()[spot], step) else { return false }
   let before = app.at
   let away = CGVector(dx: 90, dy: 40)
   drag(from, by: away)
@@ -257,6 +284,7 @@ func dragStep(_ app: App, _ step: String, _ from: CGPoint?, moves: Bool) -> Bool
   let went = abs(after.minX - before.minX - away.dx) < 25 && abs(after.minY - before.minY - away.dy) < 15
   let ok = moves ? went : after == before
   say(ok, step, by(before, after))
+  putHome(app)
   return ok
 }
 
@@ -270,32 +298,46 @@ func start(_ setting: String) -> App {
     exit(1)
   }
   wait(2)
+  putHome(app)
   return app
 }
 
+/// Gives the screen its largest size, until this ends: the runner's own has
+/// no room around the app's window.
+func enlarge() {
+  let display = CGMainDisplayID()
+  let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] ?? []
+  let usable = modes.filter { $0.isUsableForDesktopGUI() }
+  print("the screen's sizes: \(Set(usable.map { "\($0.width) × \($0.height)" }).sorted().joined(separator: ", "))")
+  guard let largest = usable.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return }
+  let set = CGDisplaySetDisplayMode(display, largest, nil)
+  if set != .success { print("it keeps its size: \(set.rawValue)") }
+  wait(3)
+}
+
 print("may post events: \(AXIsProcessTrusted()) · may picture the screen: \(CGPreflightScreenCaptureAccess())")
+enlarge()
 let screen = NSScreen.main!
 print("the screen: \(screen.frame.size), free \(screen.visibleFrame)")
+/// Where the window stands as each step starts, from the screen's top left:
+/// smaller than the free part, with room to drag it.
+let home = CGRect(
+  x: 40, y: screen.frame.height - screen.visibleFrame.maxY + 20,
+  width: min(1280, screen.visibleFrame.width - 80), height: min(800, screen.visibleFrame.height - 80))
 
 // 1. The lights, and the heads.
 
 let app = start("Maximize")
 picture("window")
-var origin = app.at.origin
-let lights = [kAXCloseButtonAttribute, kAXMinimizeButtonAttribute, kAXZoomButtonAttribute].map {
-  light(app, $0).map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } ?? .null
-}
+let stood = lights(app)
 say(
-  !lights.contains(.null) && abs(lights[2].maxX - 79) < 6 && abs(lights[0].midY - 26) < 3,
-  "the lights", lights.map { "x \($0.minX) to \($0.maxX), centred \($0.midY)" }.joined(separator: "; "))
+  !stood.contains(.null) && abs(stood[2].maxX - 79) < 6 && abs(stood[0].midY - 26) < 3,
+  "the lights", stand(stood))
 
-var spots = app.spots()
-dragStep(app, "a drag on the list's head's empty part", spots["list-empty"], moves: true)
-spots = app.spots()
-dragStep(app, "a drag on the list's +", spots["list-plus"], moves: false)
+dragStep(app, "a drag on the list's head's empty part", "list-empty", moves: true)
+dragStep(app, "a drag on the list's +", "list-plus", moves: false)
 picture("after-drags")
-spots = app.spots()
-if let plus = need(spots["list-plus"], "a press on the list's +") {
+if let plus = need(app.spots()["list-plus"], "a press on the list's +") {
   let before = app.at
   click(plus)
   let state = app.state()
@@ -313,8 +355,8 @@ for (name, ask, button, then) in [
   _ = app.ask(ask)
   wait(4)
   picture("page-\(ask)")
-  dragStep(app, "a drag on the empty part of the head of a page \(name)", app.spots()["page-empty"], moves: true)
-  dragStep(app, "a drag on its \(button)", app.spots()["page-button"], moves: false)
+  dragStep(app, "a drag on the empty part of the head of a page \(name)", "page-empty", moves: true)
+  dragStep(app, "a drag on its \(button)", "page-button", moves: false)
   if let line = need(app.spots()["page-line"], "a drag along its first line") {
     NSPasteboard.general.clearContents()
     let before = app.at
@@ -339,7 +381,7 @@ for (name, ask, button, then) in [
   }
 }
 
-// 3. A double click, set to Zoom, then below to Minimize.
+// 3. A double click, set to Zoom, then below to the others.
 
 _ = app.ask("chat")
 wait(1)
@@ -374,6 +416,8 @@ if let yellow = need(light(app, kAXMinimizeButtonAttribute), "the yellow light")
 }
 if let green = need(light(app, kAXZoomButtonAttribute), "the green light") {
   let before = app.at
+  let reach = "lights " + (app.state().split(separator: " ").first { $0.hasPrefix("lights=") }?.dropFirst(7) ?? "?")
+  let heard = app.words.count
   click(middle(green))
   let full = until(8) { app.at.size == screen.frame.size && app.words.contains("lights 0.0") }
   wait(2)
@@ -395,8 +439,14 @@ if let green = need(light(app, kAXZoomButtonAttribute), "the green light") {
   wait(2)
   picture("after-full-screen")
   say(full && back, "leaving it", "the window is \(app.at), was \(before); \(app.state())")
-  dragStep(app, "then a drag on the list's +", app.spots()["list-plus"], moves: false)
-  dragStep(app, "then a drag on the list's head's empty part", app.spots()["list-empty"], moves: true)
+  let now = lights(app)
+  say(!now.contains(.null) && now == stood, "the lights after it, where they stood", stand(now))
+  let told = app.words.dropFirst(heard).filter { $0.hasPrefix("lights") }
+  say(
+    told == ["lights 0.0", reach], "the name after it, back in one move",
+    "from \(reach), the app was told \(told.joined(separator: ", then "))")
+  dragStep(app, "then a drag on the list's +", "list-plus", moves: false)
+  dragStep(app, "then a drag on the list's head's empty part", "list-empty", moves: true)
 }
 
 // 5. The red light, what still comes with the window closed, and the Dock.
@@ -458,16 +508,31 @@ if closeStep(app, "the red light again, for ⌘Q") {
 }
 if app.process.isRunning { app.process.terminate() }
 
-// 7. The other setting.
+// 7. The other settings.
 
-let second = start("Minimize")
-if let empty = need(second.spots()["list-empty"], "a double click on the list's head, set to Minimize") {
-  doubleClick(empty)
-  let gone = until(4) { !second.shown } && second.process.isRunning
-  picture("double-click-minimize")
-  say(gone, "a double click on the list's head, set to Minimize", gone ? "the window went to the Dock" : "the window is still there")
+for (setting, word, right) in [
+  ("Minimize", "went to the Dock", { (it: App, _: CGRect) in !it.shown && it.process.isRunning }),
+  (
+    "Fill", "filled the screen",
+    { it, _ in
+      let free = screen.visibleFrame.size
+      return it.shown && it.at.width > free.width - 40 && it.at.height > free.height - 40
+    }
+  ),
+  ("None", "stayed as it was", { it, before in it.shown && it.at == before }),
+] as [(String, String, (App, CGRect) -> Bool)] {
+  let it = start(setting)
+  let step = "a double click on the list's head, set to \(setting)"
+  if let empty = need(it.spots()["list-empty"], step) {
+    let before = it.at
+    doubleClick(empty)
+    let ok = until(4) { right(it, before) }
+    picture("double-click-\(setting.lowercased())")
+    say(ok, step, ok ? "the window \(word)" : "the window is \(it.shown ? "at \(it.at), was \(before)" : "gone")")
+  }
+  it.process.terminate()
+  it.process.waitUntilExit()
 }
-second.process.terminate()
 
 print(failed == 0 ? "every step ok" : "\(failed) NO")
 exit(failed == 0 ? 0 : 1)
