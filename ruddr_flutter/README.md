@@ -1,6 +1,6 @@
 # ruddr_flutter
 
-Ruddr's app, in Flutter, for Windows, macOS, Android and iPhone.
+Ruddr's app, in Flutter, for Windows, macOS, Linux, Android and iPhone.
 [The server](../ruddr_server/README.md) keeps your chats, decisions, pages and
 reviews, and the app shows them. On a desktop, it talks to the server on the
 same machine. A phone pairs with that desktop.
@@ -16,6 +16,7 @@ folder:
 |---|---|---|---|
 | Windows | Windows, beside WSL | Visual Studio's C++ tools | [its own steps](#windows) |
 | macOS | a Mac | Xcode and CocoaPods | `flutter build macos --debug` |
+| Linux | Linux | clang, CMake, Ninja, and GTK's and libsecret's headers | `flutter build linux` |
 | Android | any of them | the Android SDK, its NDK and cargo | `flutter build apk` |
 | the iPhone's simulator | a Mac | Xcode and CocoaPods | `FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator` |
 
@@ -145,6 +146,43 @@ package's own folder for an app that runs from one. `path_provider` names that
 folder after the `CompanyName` and `ProductName` of
 `windows/runner/Runner.rc`, so `CompanyName` stays as it is: another name
 would leave the pairing behind.
+
+## Linux
+
+`linux/` builds `ruddr` (`sh.ruddr.app`), for 64-bit PCs with systemd:
+Ubuntu 22.04 and later, Debian 12 and 13, Fedora and Arch. One command puts
+it among your apps, and the same one puts the newest version in its place:
+
+```sh
+curl -fsSL https://ruddr.sh/install.sh | sh
+curl -fsSL https://ruddr.sh/install.sh | sh -s -- --remove
+```
+
+That is `linux/install.sh`, whose header says all it does. It takes the
+newest release's `Ruddr-linux-x64.tar.gz`, checks it against our key with
+openssl before it opens it, and puts it in `~/.local/share/ruddr-app`, with no
+password. An installed app looks for its next version as it starts and every
+6 hours (`lib/src/shell/next_versions.dart`), and the same script, which it
+holds, brings it in: Reopen then turns gold. A version that doesn't come
+down whole, that our key didn't sign, or that's older than the one there,
+changes nothing.
+
+What you hand out comes from `linux/release.sh <folder>`, on Ubuntu 22.04 or
+in a container of it, as a build runs on its own C library or a later one;
+it refuses one that asks for a later one. Stage the server it carries first,
+as for Windows (above); its header says what else it needs. The archive is
+signed with the key that `linux/release_key.sh` makes once and never prints,
+`~/.config/ruddr/release.pem`:
+
+```sh
+openssl dgst -sha256 -sign ~/.config/ruddr/release.pem \
+  -out Ruddr-linux-x64.tar.gz.sig Ruddr-linux-x64.tar.gz
+```
+
+Keep a copy of the key somewhere safe: an installed app takes only what that
+key signs. A release has four files for Linux: the archive, its `.sig`,
+`install.sh`, and `latest.json`, which names the build, its `buildNumber` and
+its `changes`, as a build's own `changes.json` does, and its `version`.
 
 ## Android
 
