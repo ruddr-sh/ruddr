@@ -140,6 +140,11 @@ final class ClaudeKeeps extends FolderKeeps {
     }
   }
 
+  /// Claude takes a trusted folder's trust for each folder inside it that's
+  /// in no repository (S604's probe).
+  @override
+  bool get trustsInside => true;
+
   /// [savedAt]'s entry in its config's `projects`, `hasTrustDialogAccepted`
   /// true, as its trust dialog's Yes saves it and as Claude 2.1.337 tells
   /// you to set it by hand; the entry's other keys and the file's kept,

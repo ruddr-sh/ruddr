@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/approvals/pending_approvals.dart'
+    show defaultDialogAfter;
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
@@ -104,7 +106,8 @@ final class ChatWorld {
   /// answer, [projects] the projects its chats join, started first, and
   /// [recordedLines] the lines its pages take from the server's records.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
-  /// An agent with no status [attentionAfter] after its launch has stopped.
+  /// An agent with no status [attentionAfter] after its launch has stopped,
+  /// and one blocked on a dialog of its own shows it [dialogAfter] later.
   /// With [outside], sessions come in from its homes (§8.5). With
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
@@ -158,7 +161,8 @@ final class ChatWorld {
   /// its agents are taught are [taughtSkills], set before its agents load,
   /// as `run` sets them. With [keeps], the
   /// folder of a chat in no project is trusted in each agent's own files as
-  /// it's made (S353), as `run` trusts it.
+  /// it's made (S353), or left to its agent to ask of in your home (S612), as
+  /// `run` does.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -173,6 +177,7 @@ final class ChatWorld {
     ProjectService? projects,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
     Duration attentionAfter = const Duration(seconds: 20),
+    Duration dialogAfter = defaultDialogAfter,
     Duration pasteHold = const Duration(seconds: 10),
     Duration compactionLimit = m.AgentMachine.notSeenWithin,
     OutsideSessions? outside,
@@ -255,7 +260,9 @@ final class ChatWorld {
       projectHeld: projects?.projectHolding,
       projectFolder: projects?.folderOf,
       trust: keeps?.trust,
+      asksTrust: keeps?.asksIn,
       attentionAfter: attentionAfter,
+      dialogAfter: dialogAfter,
       pasteHold: pasteHold,
       outside: outside,
       images: images,

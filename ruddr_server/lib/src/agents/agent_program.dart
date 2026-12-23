@@ -14,6 +14,7 @@ import '../transcripts/transcript_mirror.dart';
 import '../transcripts/turn_failures.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
+import 'trust_questions.dart';
 import 'outside_sessions.dart';
 import '../projects/agent_keeps.dart';
 import 'server_hc.dart';
@@ -517,6 +518,12 @@ abstract base class AgentProgram {
   /// Its usage limit's question, which Ruddr answers for you (S182); null
   /// when its limit asks nothing, and Ruddr tries it at the reset.
   LimitQuestion? get limitQuestion => null;
+
+  /// Its question about the folder it starts in, which Ruddr answers Yes for
+  /// you where a trust of its own would reach further than the folder you
+  /// asked for ([FolderKeeps.trustsInside]; S612); null for an agent with no
+  /// such folder.
+  TrustQuestion? get trustQuestion => null;
 
   // 6. Its commands.
 
