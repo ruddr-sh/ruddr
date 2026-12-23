@@ -32,7 +32,7 @@ import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart'
-    show SynchronousFuture, ValueNotifier, listEquals;
+    show SynchronousFuture, ValueNotifier, immutable, listEquals, protected;
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 
@@ -2931,19 +2931,33 @@ class FakeBackend implements Backend {
   }
 
   /// Prints [text] on the terminal of yours at [address], to each view that
-  /// watches it, as [printOnTerminal] does; with no view open on it, it
-  /// printed unseen, as its dots say.
+  /// watches it, as [printOnTerminal] does, now as its list says when it
+  /// last printed; with no view open on it, it printed unseen, as its dots
+  /// say.
   void printOnChatTerminal(String address, String text) {
     _yourTerminals.news.add((address, TerminalOutput(utf8.encode(text))));
-    if ((watchingYours[address] ?? 0) > 0) return;
-    _seeChatTerminal(address, unseen: true);
+    _keepChatTerminal(
+      address,
+      unseen: (watchingYours[address] ?? 0) > 0 ? null : true,
+      printedAt: _clock.now(),
+    );
   }
 
   /// Marks the terminal of yours at [address] seen, or [unseen].
-  void _seeChatTerminal(String address, {bool unseen = false}) {
+  void _seeChatTerminal(String address, {bool unseen = false}) =>
+      _keepChatTerminal(address, unseen: unseen);
+
+  /// Keeps the terminal of yours at [address] [unseen] or seen, and as
+  /// printed last at [printedAt]; what's null stays as it was, and a
+  /// terminal kept as it was tells nothing.
+  void _keepChatTerminal(String address, {bool? unseen, DateTime? printedAt}) {
     final at = _chatTerminals.indexWhere((each) => each.address == address);
-    if (at < 0 || _chatTerminals[at].unseen == unseen) return;
+    if (at < 0) return;
     final was = _chatTerminals[at];
+    if ((unseen ?? was.unseen) == was.unseen &&
+        (printedAt ?? was.printedAt) == was.printedAt) {
+      return;
+    }
     _chatTerminals[at] = ChatTerminal(
       address: was.address,
       chat: was.chat,
@@ -2952,8 +2966,8 @@ class FakeBackend implements Backend {
       running: was.running,
       endedAt: was.endedAt,
       printing: was.printing,
-      printedAt: was.printedAt,
-      unseen: unseen,
+      printedAt: printedAt ?? was.printedAt,
+      unseen: unseen ?? was.unseen,
     );
     _chatTerminalsChanged.add(null);
   }
@@ -4014,7 +4028,7 @@ class FakeBackend implements Backend {
           each.id == chat
               ? each.copyWith(
                   state: AgentState.idle,
-                  agentId: 'resumed:${chat.value}',
+                  agentId: _newAgent('resumed', chat),
                 )
               : each,
       ];
@@ -4027,7 +4041,7 @@ class FakeBackend implements Backend {
         each.id == chat
             ? each.copyWith(
                 state: AgentState.idle,
-                agentId: 'resumed:${chat.value}',
+                agentId: _newAgent('resumed', chat),
                 pausedAt: null,
                 resuming: false,
                 inPauseAll: false,
@@ -4054,9 +4068,10 @@ class FakeBackend implements Backend {
   /// it takes them.
   Object? chatMenuRefusal;
 
-  /// The session each chat's latest Start fresh left, which Undo resumes:
-  /// its thread's items before the fresh line.
-  final _freshFrom = <ChatId, int>{};
+  /// The session each chat's latest Start fresh left, whole, which Undo
+  /// puts back (A399; SPEC §19): its transcript the chat's thread's items
+  /// before the fresh line.
+  final _left = <ChatId, FakeSession>{};
 
   /// The chats whose agents' own work runs on, their background shells
   /// (L445): a Start fresh of one waits for their end ([shellsEnd]), as
@@ -4085,45 +4100,163 @@ class FakeBackend implements Backend {
     if (_freshAtRest.remove(chat)) _startedFresh(chat);
   }
 
-  /// [chat]'s agent started fresh, its line in its own chat.
+  /// The terminal of [chat]'s agent started again, [how]: its own each
+  /// time, as the server's every start of an agent gives it one (A399).
+  String _newAgent(String how, ChatId chat) => '$how:${chat.value}:${_made++}';
+
+  /// [chat]'s agent started fresh, its line in its own chat: a new session
+  /// in its place, whole, the one it left kept for Undo with its queue,
+  /// which never goes into the new one, as the server's ends with the agent
+  /// that held it (§12.3). What the server holds for the chat goes into the
+  /// new agent, now up, as it does into whichever comes (SPEC §21).
   void _startedFresh(ChatId chat) {
-    final fresh = _chats.where((each) => each.id == chat).firstOrNull;
-    if (fresh == null) return;
+    final row = _chats.where((each) => each.id == chat).firstOrNull;
+    if (row == null) return;
     final now = _clock.now();
-    _freshFrom[chat] = (_threads[chat] ?? const <ThreadItem>[]).length;
+    final left = _sessionOf(row);
+    sessionLeft(chat, left, kept: true);
+    _leaves(chat, left);
+    _left[chat] = FakeSession.of(
+      row,
+      queue: left.queue,
+      screen: left.screen,
+      size: left.size,
+      goal: left.goal,
+      lostRun: left.lostRun,
+      until: (_threads[chat] ?? const <ThreadItem>[]).length,
+    );
+    final fresh = FakeSession.fresh(
+      row,
+      agentId: _newAgent('fresh', chat),
+      at: now,
+    );
     chats = [
-      for (final each in _chats)
-        each.id == chat
-            ? each.copyWith(
-                state: AgentState.idle,
-                agentId: 'fresh:${chat.value}',
-                latest: 'Started fresh',
-                latestAt: now,
-                context: const AgentContext(tokens: 0),
-              )
-            : each,
+      for (final each in _chats) each.id == chat ? fresh.on(each) : each,
     ];
     // Its line in its own chat alone, as the server's (S178).
     write(chat, [
       Pause(id: 'fresh:${_made++}', at: now, resumed: true, fresh: true),
     ]);
+    _drain(at: now);
   }
 
+  /// Puts the session [chat]'s Start fresh left back, whole, its queue and
+  /// its pause as they were, and the turn it was at stopped, and drops the
+  /// fresh one with all of it, its transcript and its queue too.
   @override
   Future<void> undoFresh(ChatId chat) async {
     freshUndos.add(chat);
     if (chatMenuRefusal case final refusal?) throw refusal;
-    final from = _freshFrom.remove(chat);
-    if (from == null) return;
+    final left = _left.remove(chat);
+    final row = _chats.where((each) => each.id == chat).firstOrNull;
+    if (left == null || row == null) return;
+    final fresh = _sessionOf(row);
+    sessionLeft(chat, fresh, kept: false);
+    _leaves(chat, fresh);
     write(
       chat,
       const [],
       gone: [
-        for (final item in (_threads[chat] ?? const <ThreadItem>[]).skip(from))
+        for (final item in (_threads[chat] ?? const <ThreadItem>[]).skip(
+          left.until ?? 0,
+        ))
           item.id,
       ],
     );
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? left.on(each, stopped: true) : each,
+    ];
+    _comes(chat, left);
   }
+
+  /// [row]'s session as it stands now, with what else is its own.
+  FakeSession _sessionOf(Chat row) => FakeSession.of(
+    row,
+    queue: _queueOf(row.id),
+    screen: screens[row.id],
+    size: terminalSizes[row.id],
+    goal: _goals[row.id],
+    lostRun: _lostRuns[row.id],
+  );
+
+  /// What else is [session]'s own leaves [chat] with it: its queue, its
+  /// terminal's screen and size, its goal and its run of tries.
+  void _leaves(ChatId chat, FakeSession session) {
+    _queueGoes(chat, session.queue);
+    screens.remove(chat);
+    terminalSizes.remove(chat);
+    _lostRuns.remove(chat);
+    if (_goals.remove(chat) != null) _goalChanged.add(chat);
+  }
+
+  /// What else is [session]'s own comes back to [chat] with it, as it was.
+  void _comes(ChatId chat, FakeSession session) {
+    _queueComes(chat, session.queue);
+    if (session.screen case final screen?) screens[chat] = screen;
+    if (session.size case final size?) terminalSizes[chat] = size;
+    if (session.lostRun case final run?) _lostRuns[chat] = run;
+    if (session.goal case final goal?) {
+      _goals[chat] = goal;
+      _goalChanged.add(chat);
+    }
+  }
+
+  /// What waits in [chat]'s agent's own queue, its session's: each message
+  /// of yours queued behind its turn, in the chat or one of its threads,
+  /// as [pullQueue] takes them back; none the server holds.
+  List<FakeQueued> _queueOf(ChatId chat) => [
+    for (final item in _threads[chat] ?? const <ThreadItem>[])
+      if (item case final YourMessage message
+          when message.queued && !message.held)
+        (thread: null, message: message),
+    for (final thread in _chatThreads[chat] ?? const <ChatThread>[])
+      for (final item in _threadItems[thread.id] ?? const <ThreadItem>[])
+        if (item case final YourMessage message
+            when message.queued && !message.held)
+          (thread: thread.id, message: message),
+  ];
+
+  /// [queue] leaves [chat] with the session that held it.
+  void _queueGoes(ChatId chat, List<FakeQueued> queue) {
+    final mine = [
+      for (final (:thread, :message) in queue)
+        if (thread == null) message.id,
+    ];
+    if (mine.isNotEmpty) write(chat, const [], gone: mine);
+    for (final thread in {for (final (:thread, message: _) in queue) ?thread}) {
+      writeToThread(
+        thread,
+        const [],
+        gone: [
+          for (final queued in queue)
+            if (queued.thread == thread) queued.message.id,
+        ],
+      );
+    }
+  }
+
+  /// [queue] comes back to [chat] with the session that held it, as it was.
+  void _queueComes(ChatId chat, List<FakeQueued> queue) {
+    final mine = [
+      for (final (:thread, :message) in queue)
+        if (thread == null) message,
+    ];
+    if (mine.isNotEmpty) write(chat, mine);
+    for (final thread in {for (final (:thread, message: _) in queue) ?thread}) {
+      writeToThread(thread, [
+        for (final queued in queue)
+          if (queued.thread == thread) queued.message,
+      ]);
+    }
+  }
+
+  /// [chat]'s [session] left it: Start fresh's, [kept] for Undo to put
+  /// back, or the fresh one Undo drops (A399). The fake holds nothing else
+  /// of it; a demo ends the turn its agent was at, and drops what it ran in
+  /// one not [kept].
+  @protected
+  void sessionLeft(ChatId chat, FakeSession session, {required bool kept}) {}
 
   @override
   Future<void> archive(ChatId chat) async {
@@ -4144,6 +4277,7 @@ class FakeBackend implements Backend {
               )
             : each,
     ];
+    _endTerminalsOf(team);
   }
 
   @override
@@ -4157,7 +4291,7 @@ class FakeBackend implements Backend {
       for (final each in _chats)
         team.contains(each.id)
             ? each.copyWith(
-                agentId: 'reopened:${each.id.value}',
+                agentId: _newAgent('reopened', each.id),
                 pausedAt: null,
                 archivedAt: null,
               )
@@ -4176,6 +4310,24 @@ class FakeBackend implements Backend {
       for (final each in _chats)
         if (!team.contains(each.id)) each,
     ];
+    _endTerminalsOf(team);
+  }
+
+  /// Ends the terminals of yours listed under [team]'s chats, as the
+  /// server does once a team's chat is archived or deleted (S378;
+  /// `chat_terminals.dart`): each view hears its end, and each goes from
+  /// its list.
+  void _endTerminalsOf(Set<ChatId> team) {
+    final ending = [
+      for (final each in _chatTerminals)
+        if (team.contains(each.chat)) each.address,
+    ];
+    for (final address in ending) {
+      _yourTerminals.news.add((address, const TerminalEnded()));
+    }
+    if (ending.isEmpty) return;
+    _chatTerminals.removeWhere((each) => ending.contains(each.address));
+    _chatTerminalsChanged.add(null);
   }
 
   /// The sessions Bring in finds, by repository, as they were set: those
@@ -10877,4 +11029,164 @@ abstract final class FakeCards {
     sendId: whole.sendId,
     editsTaken: whole.editsTaken,
   );
+}
+
+/// A message of yours waiting in an agent's own queue, behind its turn: in
+/// its chat, or in one of its chat's [thread]s.
+typedef FakeQueued = ({ChatThreadId? thread, YourMessage message});
+
+/// A chat's session as the fake holds it, whole (A399; SPEC §19, *Start
+/// fresh*): whatever changes as its agent starts, stops or answers. That
+/// is every field of the chat's row that [on] takes from it, its agent's
+/// terminal ([agentId]) and the Allow? it waits on among them; the
+/// messages of yours waiting in its agent's own queue, [queue]; what its
+/// terminal shows, [screen], at the size hc holds it at, [size]; the goal
+/// and loop its agent stands with, [goal]; the run of Ruddr's tries on a
+/// lost connection still going, [lostRun]; and, once it left, where its
+/// transcript ends in the chat's thread, [until], the next one's starting
+/// there. What a demo runs in it, its terminal's shell and the turn its
+/// agent is at with its timer, goes with it ([FakeBackend.sessionLeft]).
+///
+/// The rest of the row is the chat's own, whatever session it holds: its
+/// name, project, folder, face and kind, its team, its role and picks, its
+/// place in the list (pinned, archived, read, news, written to), its
+/// threads, its artifacts and its subscription's pick. So are what the
+/// server holds for it until an agent is up, the messages it holds (SPEC
+/// §21), and your terminals, drafts, notes and pages.
+@immutable
+class FakeSession {
+  /// [row]'s session as it stands, with what else is its own, its
+  /// transcript ending at [until] as it leaves.
+  const FakeSession.of(
+    Chat row, {
+    this.queue = const [],
+    this.screen,
+    this.size,
+    this.goal,
+    this.lostRun,
+    this.until,
+  }) : _row = row;
+
+  /// A session started fresh at [at] for [chat]'s agent, in a terminal of
+  /// its own, [agentId]: at rest, waiting on no Allow?, running nothing,
+  /// not paused, with no message queued, its context empty and its line
+  /// saying so. Its launch runs on the subscription and the version
+  /// [chat]'s did.
+  FakeSession.fresh(Chat chat, {required String agentId, required DateTime at})
+    : _row = Chat(
+        id: chat.id,
+        name: '',
+        project: '',
+        subscription: chat.subscription,
+        agentVersion: chat.agentVersion,
+        agentId: agentId,
+        hadTerminal: true,
+        latest: 'Started fresh',
+        latestAt: at,
+        context: const AgentContext(tokens: 0),
+        sessionSince: at,
+      ),
+      queue = const [],
+      screen = null,
+      size = null,
+      goal = null,
+      lostRun = null,
+      until = null;
+
+  /// The row it was read from, whose session's fields are its own.
+  final Chat _row;
+
+  final List<FakeQueued> queue;
+  final String? screen;
+  final (int, int)? size;
+  final ({ChatGoal? goal, ChatLoop? loop})? goal;
+  final LostConnection? lostRun;
+  final int? until;
+
+  /// Its agent's terminal; none while it's paused or gone.
+  String? get agentId => _row.agentId;
+
+  /// [chat] with this session in its place: the chat's own fields as
+  /// [chat] holds them, the session's as this does; [stopped], as Undo puts
+  /// back a session whose turn Start fresh ended, at rest, running nothing,
+  /// what else it was, its Allow? and its pause among it, as it was.
+  Chat on(Chat chat, {bool stopped = false}) {
+    final session = _row;
+    // A turn under way as it left stays so, unless it comes back stopped.
+    final atWork = !stopped;
+    return Chat(
+      // The chat's own.
+      id: chat.id,
+      name: chat.name,
+      titled: chat.titled,
+      project: chat.project,
+      projectId: chat.projectId,
+      palette: chat.palette,
+      seed: chat.seed,
+      folder: chat.folder,
+      kind: chat.kind,
+      coordinator: chat.coordinator,
+      memberName: chat.memberName,
+      members: chat.members,
+      autoCompact: chat.autoCompact,
+      createdAt: chat.createdAt,
+      seenAt: chat.seenAt,
+      answeredAt: chat.answeredAt,
+      newsAt: chat.newsAt,
+      forYouAt: chat.forYouAt,
+      wroteAt: chat.wroteAt,
+      role: chat.role,
+      runsOn: chat.runsOn,
+      pick: chat.pick,
+      takesRole: chat.takesRole,
+      pickStep: chat.pickStep,
+      newsThread: chat.newsThread,
+      answeredThreads: chat.answeredThreads,
+      archivedAt: chat.archivedAt,
+      hasArtifacts: chat.hasArtifacts,
+      hasThreads: chat.hasThreads,
+      threadsWaiting: chat.threadsWaiting,
+      subscriptionPick: chat.subscriptionPick,
+      pinnedAt: chat.pinnedAt,
+      // The session's.
+      state: atWork || session.state != AgentState.working
+          ? session.state
+          : AgentState.idle,
+      approvals: session.approvals,
+      latest: session.latest,
+      latestWrittenAt: session.latestWrittenAt,
+      line: session.line,
+      latestAt: session.latestAt,
+      running: atWork && session.running,
+      command: atWork ? session.command : null,
+      commandSince: atWork ? session.commandSince : null,
+      commandCode: atWork ? session.commandCode : null,
+      agentId: session.agentId,
+      hadTerminal: session.hadTerminal,
+      stop: session.stop,
+      word: session.word,
+      status: atWork ? session.status : null,
+      since: session.since,
+      step: atWork ? session.step : null,
+      attention: session.attention,
+      stopForward: session.stopForward,
+      context: session.context,
+      turnEndedAt: session.turnEndedAt,
+      cacheWarmUntil: session.cacheWarmUntil,
+      compactsAt: session.compactsAt,
+      pausedAt: session.pausedAt,
+      pausing: session.pausing,
+      compactingSince: atWork ? session.compactingSince : null,
+      resuming: session.resuming,
+      inPauseAll: session.inPauseAll,
+      sessionSince: session.sessionSince,
+      machineAtWork: atWork ? session.machineAtWork : null,
+      machineTurnOpen: atWork ? session.machineTurnOpen : null,
+      turnSince: atWork ? session.turnSince : null,
+      comingIn: session.comingIn,
+      interruption: session.interruption,
+      agentVersion: session.agentVersion,
+      subscription: session.subscription,
+    );
+  }
 }

@@ -497,7 +497,7 @@ void main() {
 
     testWidgets(
       'when Docs pass is interrupted, Pricing table, the last chat the world opened with, is deleted from its menu, '
-      'and an Empty team is started from Role in a new chat, '
+      'and an Empty team is started from Role in a new chat, and its agent is ready a beat later, '
       "then its coordinator's chat is its own, with no word of Pricing table's.",
       (tester) async {
         final backend = await showDemo(
@@ -511,6 +511,7 @@ void main() {
         await openNewTeam(tester, 'Empty');
         await tester.tap(inTeamSheet(buttonSaying('Start the team')));
         await settle(tester);
+        await letBeatsPass(tester, 1);
 
         expect(
           (

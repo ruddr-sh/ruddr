@@ -7,6 +7,8 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/goals.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/live_terminal.dart'
+    show hasLiveTerminal;
 
 // The demo's agents as their turns meet what else you do (A390, round 2):
 // an agent that goes, deleted, archived or paused, ends its turn there; one
@@ -38,6 +40,24 @@ int ran(DemoBackend demo, ChatId chat, String summary) => demo
     .whereType<ToolCall>()
     .where((call) => call.summary == summary)
     .length;
+
+/// The words of your messages that wait in [chat]'s agent's queue.
+List<String> queuedIn(DemoBackend demo, ChatId chat) => [
+  for (final message in demo.turnOf(chat).items.whereType<YourMessage>())
+    if (message.queued) message.text,
+];
+
+/// The words of your messages that went into [chat]'s agent since its
+/// Start fresh's line.
+List<String> tookSinceFresh(DemoBackend demo, ChatId chat) => [
+  for (final message
+      in demo
+          .turnOf(chat)
+          .items
+          .skipWhile((item) => item is! Pause || !item.fresh)
+          .whereType<YourMessage>())
+    if (!message.queued) message.text,
+];
 
 /// [chat]'s row as the demo lists it now.
 Chat rowOf(DemoBackend demo, ChatId chat) =>
@@ -78,6 +98,161 @@ void main() {
         await beats(tester, 1);
 
         await demo.archive(DemoWorld.searchId);
+        await beats(tester, 3);
+
+        expect(
+          (
+            command: ran(
+              demo,
+              DemoWorld.searchId,
+              'npm run lint -- src/search',
+            ),
+            reply: said(demo, DemoWorld.searchId, 'passes its lint'),
+            state: rowOf(demo, DemoWorld.searchId).state,
+          ),
+          (command: 0, reply: 0, state: AgentState.idle),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Search is sent Is search fast enough? and started fresh a beat later, as it thinks, and three beats pass, '
+      'then its command and its reply never come, and it rests.',
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        await demo.send(DemoWorld.searchId, 'Is search fast enough?');
+        await beats(tester, 1);
+
+        await demo.startFresh(DemoWorld.searchId);
+        await beats(tester, 3);
+
+        expect(
+          (
+            command: ran(
+              demo,
+              DemoWorld.searchId,
+              'npm run lint -- src/search',
+            ),
+            reply: said(demo, DemoWorld.searchId, 'passes its lint'),
+            state: rowOf(demo, DemoWorld.searchId).state,
+          ),
+          (command: 0, reply: 0, state: AgentState.idle),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Map tiles, waiting on your Allow? of its tile tests, is started fresh, '
+      'then its fresh session waits on no Allow?.',
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        addTearDown(demo.end);
+
+        await demo.startFresh(DemoWorld.mapTilesId);
+
+        expect(rowOf(demo, DemoWorld.mapTilesId).approvals, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'when Map tiles, waiting on your Allow? of its tile tests, is started fresh, and Undo tapped, '
+      'then its Allow? waits again as it did.',
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        addTearDown(demo.end);
+        final waiting = rowOf(demo, DemoWorld.mapTilesId).approvals;
+
+        await demo.startFresh(DemoWorld.mapTilesId);
+        await demo.undoFresh(DemoWorld.mapTilesId);
+
+        expect(rowOf(demo, DemoWorld.mapTilesId).approvals, waiting);
+      },
+    );
+
+    testWidgets(
+      'when Map tiles, waiting on your Allow? of its tile tests, is sent Check the old tile cache first., which queues, '
+      'and is started fresh and sent Review the new legend., and nine beats pass, '
+      'then its fresh agent took Review the new legend. alone.',
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        addTearDown(demo.end);
+        await demo.send(
+          DemoWorld.mapTilesId,
+          'Check the old tile cache first.',
+        );
+
+        await demo.startFresh(DemoWorld.mapTilesId);
+        await demo.send(DemoWorld.mapTilesId, 'Review the new legend.');
+        await beats(tester, 9);
+
+        expect(tookSinceFresh(demo, DemoWorld.mapTilesId), [
+          'Review the new legend.',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when Map tiles, waiting on your Allow? of its tile tests, is sent Check the old tile cache first., which queues, '
+      'and is started fresh, and Undo tapped, '
+      'then Check the old tile cache first. waits in its queue again as it did.',
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        addTearDown(demo.end);
+        await demo.send(
+          DemoWorld.mapTilesId,
+          'Check the old tile cache first.',
+        );
+
+        await demo.startFresh(DemoWorld.mapTilesId);
+        await demo.undoFresh(DemoWorld.mapTilesId);
+
+        expect(queuedIn(demo, DemoWorld.mapTilesId), [
+          'Check the old tile cache first.',
+        ]);
+      },
+    );
+
+    testWidgets('when Search is paused, then started fresh, '
+        "then its fresh session isn't paused, its agent's terminal there.", (
+      tester,
+    ) async {
+      final demo = DemoBackend(clock: Clock.fixed(at));
+      addTearDown(demo.end);
+
+      await demo.pause(DemoWorld.searchId);
+      await demo.startFresh(DemoWorld.searchId);
+
+      expect(
+        (
+          paused: rowOf(demo, DemoWorld.searchId).paused,
+          terminal: hasLiveTerminal(rowOf(demo, DemoWorld.searchId)),
+        ),
+        (paused: false, terminal: true),
+      );
+    });
+
+    testWidgets('when Search is paused, started fresh, and Undo tapped, '
+        'then it stands paused again as it was.', (tester) async {
+      final demo = DemoBackend(clock: Clock.fixed(at));
+      addTearDown(demo.end);
+
+      await demo.pause(DemoWorld.searchId);
+      await demo.startFresh(DemoWorld.searchId);
+      await demo.undoFresh(DemoWorld.searchId);
+
+      expect(rowOf(demo, DemoWorld.searchId).paused, isTrue);
+    });
+
+    testWidgets(
+      'when Search is sent Is search fast enough?, started fresh a beat later, as it thinks, Undo tapped, and three beats pass, '
+      'then its command and its reply never come, and it rests.',
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        await demo.send(DemoWorld.searchId, 'Is search fast enough?');
+        await beats(tester, 1);
+
+        await demo.startFresh(DemoWorld.searchId);
+        await demo.undoFresh(DemoWorld.searchId);
         await beats(tester, 3);
 
         expect(
