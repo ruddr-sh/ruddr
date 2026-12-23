@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
@@ -88,7 +87,9 @@ void main() {
     });
 
     testWidgets('when you write "Tabs after all?" and tap Send, '
-        'then its pages come back, open again.', (tester) async {
+        'then how it was settled is gone, neither option ticked (A434).', (
+      tester,
+    ) async {
       await showPhoneDecision(
         tester,
         backend,
@@ -99,7 +100,11 @@ void main() {
       await sendNote(tester, 'Tabs after all?');
       await settle(tester);
 
-      expect(onDecision(find.byType(PageView)), findsOneWidget);
+      expect(onDecision(find.textContaining('Settled on A at')), findsNothing);
+      expect(ticked(tester, ['Home is the only root', 'Bottom tabs']), [
+        false,
+        false,
+      ]);
     });
 
     testWidgets('when you write "Tabs after all?" and tap Send, '
@@ -118,7 +123,7 @@ void main() {
     });
 
     testWidgets('when you write "Tabs after all?" and tap Send, '
-        'then midway its pages are fading in over how it was settled.', (
+        'then midway how it was settled is fading out as it folds (A434).', (
       tester,
     ) async {
       await showPhoneDecision(
@@ -127,14 +132,20 @@ void main() {
         PhoneDecisionPage.p13.id,
         at: afterTheSettle,
       );
+      final question = onDecision(find.text(PhoneDecisionPage.p13Question));
+      final stood = tester.getTopLeft(question).dy;
 
       await sendNote(tester, 'Tabs after all?');
       await tester.pump(midMotion);
 
       expect(
-        opacityOf(tester, onDecision(find.byType(PageView))),
+        opacityOf(
+          tester,
+          onDecision(find.text('Settled on A at 14:34, as you answered')),
+        ),
         inExclusiveRange(0, 1),
       );
+      expect(tester.getTopLeft(question).dy, lessThan(stood));
     });
   });
 

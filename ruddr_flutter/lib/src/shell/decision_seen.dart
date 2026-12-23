@@ -11,29 +11,20 @@ import 'on_show.dart';
 
 /// Marks decision [id]'s replies seen while what calls it shows them, a reply
 /// that comes meanwhile too, so that none calls you as you read it
-/// (decisions-app.md, A37's answers). With [versions], each version it shows
-/// newer than the newest you had seen is marked seen too, as the panel
-/// marks it; without, the version you saw stays where it was, as on the
-/// phone, which draws no patch marks, so the desktop still marks what a
-/// patch changed (A39's answers). Nothing is seen while it isn't [showing]
-/// the decision, as on its way out.
-void useDecisionSeen(
-  WidgetRef ref,
-  DecisionId id, {
-  required bool versions,
-  required bool showing,
-}) {
+/// (decisions-app.md, A37's answers). Each version it shows newer than the
+/// newest you had seen is marked seen too, in the panel and on the phone
+/// alike, which both draw what a patch changed (A434). Nothing is seen while
+/// it isn't [showing] the decision, as on its way out.
+void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
   final (unseen, seenVersion) = ref.watch(
     decisionsProvider.select((decisions) {
       final row = decisions.value?.where((each) => each.id == id).firstOrNull;
       return (row?.replyUnseen ?? false, row?.seenVersion);
     }),
   );
-  final shown = versions
-      ? ref.watch(
-          decisionViewProvider(id).select((view) => view.value?.version),
-        )
-      : null;
+  final shown = ref.watch(
+    decisionViewProvider(id).select((view) => view.value?.version),
+  );
   // The version it shows, once it is newer than the newest you had seen.
   final newer = switch ((shown, seenVersion)) {
     (final shown?, final seen?) when shown > seen => shown,
@@ -76,7 +67,7 @@ class DecisionSeen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    useDecisionSeen(ref, decision, versions: true, showing: OnShow.of(context));
+    useDecisionSeen(ref, decision, showing: OnShow.of(context));
     return child;
   }
 }

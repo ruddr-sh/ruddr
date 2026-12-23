@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -10,55 +8,38 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
-import '../shell/composer.dart';
 import '../shell/decision_card.dart' show pageQuestionProvider;
-import '../shell/decision_field.dart';
 import '../shell/decision_seen.dart';
-import '../shell/decision_text.dart';
-import '../shell/decision_thread.dart';
 import '../shell/decision_view.dart';
-import '../shell/message_text.dart';
 import '../shell/mentions.dart';
 import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
 import '../shell/pages_state.dart' show answersWithNotes;
 import '../shell/phone_decision.dart';
 import '../shell/thread_landing.dart';
-import '../shell/time.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/follows_foot.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
 import '../widgets/unselected.dart';
 import '../shell/read_selection.dart';
-import '../shell/on_its_way.dart';
 
 /// A decision on the phone, pushed over what opened it (the decisions
-/// page's phone: The question, Option A, Option B, Answer and Answered;
-/// decisions-app.md, A39's answers). Its app bar has ←, its code and topic,
-/// and its chat and where it stands under them, muted. Open, it is pages
-/// you swipe between, the question first and then each option, with dots
-/// under them that say where you are, over a foot that holds the
-/// decision's field on every page: on the question's, a note goes from it
-/// to the question; on an option's, Answer under it answers with the
-/// option and your words, or of several, with what you ticked, each page
-/// its tick. Settled or built, it shows how it was settled,
-/// its question and its thread, over the field, whose note reopens it
-/// (A383), and the pages cross-fade into that as its agent settles it, and
-/// back as it reopens. While it shows, a reply in it is seen, so that none
-/// calls you as you read it, but not as it slides out; the versions you
-/// saw stay as they were, since it marks no patch. Once the server takes
-/// your answer, Answer's or a check's Done, it passes on to the next one
-/// on you where you opened it, or with none, goes back to the screen it
-/// came from ([_passOn]).
+/// page's phone; decisions-app.md, A39's answers): the one view of it
+/// ([DecisionPane]), in the phone's frame (A434). Its app bar has ←, its
+/// code and topic, and its chat and where it stands under them, muted; under
+/// it, the view's pages, which you swipe between ([_Pages]). While it shows,
+/// its replies and its version are seen, so that none calls you as you read
+/// it, but not as it slides out; what a patch changed since you last looked
+/// stays marked until you leave, as in the panel. Once the server takes your
+/// answer, it passes on to the next one on you where you opened it, or with
+/// none, goes back to the screen it came from ([_passOn]).
 class DecisionScreen extends HookConsumerWidget {
   const DecisionScreen({super.key, required this.id});
 
@@ -66,21 +47,21 @@ class DecisionScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final motion = Motion.of(context);
     final decision = ref.watch(
       decisionsProvider.select(
         (decisions) =>
             decisions.value?.where((each) => each.id == id).firstOrNull,
       ),
     );
-    final read = ref.watch(decisionViewProvider(id));
-    final view = read.value;
+    // The newest version you had seen as it opened, once the window knows,
+    // kept while it shows.
+    final seenAtOpen = useRef<int?>(null);
+    seenAtOpen.value ??= decision?.seenVersion;
     // Once Back takes it off, it sees nothing as it slides out.
     final showing = ref.watch(phoneDecisionProvider) == id;
-    useDecisionSeen(ref, id, versions: false, showing: showing);
+    useDecisionSeen(ref, id, showing: showing);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final chat = chats.where((each) => each.id == decision?.chat).firstOrNull;
-    final settled = _showsSettled(decision?.state);
     // An @ in its words and its thread names its chat, then its team, first.
     final screen = OverKeyboard(
       child: Column(
@@ -99,46 +80,24 @@ class DecisionScreen extends HookConsumerWidget {
                   ),
             actions: [?(decision == null ? null : _More(decision: decision))],
           ),
-          // Until it's in, Ruddr's face once it has been on its way a while,
-          // and it fades in as the face goes (loading.md).
           Expanded(
-            child: BoxPlace(
-              // The screen under its app bar is its box's place, half of
-              // which the box grows to with the caret (polish.md, *4*).
-              child: WaitsFor(
-                wait: decision != null && view != null
-                    ? null
-                    : waitOf(
-                            read,
-                            reading: 'Reading the decision',
-                            failed: "Couldn't read the decision",
-                            again: () =>
-                                ref.invalidate(decisionViewProvider(id)),
-                          ) ??
-                          const ViewReading('Reading the decision'),
-                builder: (_) => ReadSelection(
-                  chat: decision!.chat,
-                  child: AnimatedSwitcher(
-                    duration: motion.medium,
-                    switchInCurve: Motion.curve,
-                    switchOutCurve: Motion.reverseCurve,
-                    layoutBuilder: (current, previous) => Stack(
-                      fit: StackFit.expand,
-                      children: [...previous, ?current],
-                    ),
-                    child: settled
-                        ? _Answered(
-                            key: const ValueKey('answered'),
-                            decision: decision,
-                            view: view!,
-                          )
-                        : _Pages(
-                            key: const ValueKey('pages'),
-                            decision: decision,
-                            view: view!,
-                          ),
-                  ),
-                ),
+            child: ReadSelection(
+              chat: decision?.chat,
+              child: DecisionPane(
+                id: id,
+                bar: false,
+                seenAtOpen: seenAtOpen.value,
+                pager: _Pages.new,
+                whenGiven: (decision) {
+                  final container = ProviderScope.containerOf(
+                    context,
+                    listen: false,
+                  );
+                  final navigator = Navigator.of(context);
+                  final screen = ModalRoute.of(context);
+                  return (answer) =>
+                      _passOn(container, navigator, screen, decision, answer);
+                },
               ),
             ),
           ),
@@ -194,15 +153,6 @@ class _More extends ConsumerWidget {
     ),
   );
 }
-
-/// Whether a decision in [state] shows how it was settled, with no pages.
-/// Withdrawn, it shows as a settled one does (S83).
-bool _showsSettled(DecisionState? state) => switch (state) {
-  DecisionState.settled ||
-  DecisionState.built ||
-  DecisionState.withdrawn => true,
-  _ => false,
-};
 
 /// Passes on from [answered]'s screen in [navigator], the one it shows in,
 /// once the server took your answer [answer] to it (design page 2's round
@@ -293,30 +243,12 @@ class _Title extends ConsumerWidget {
         return (waiting.indexOf(entryOf(decision, pages)) + 1, waiting.length);
       }),
     );
-    final stands = switch (decision) {
-      // Your answer waits with its page's notes (S136).
-      Decision(answerWaits: true) => switch (answerOf(decision)) {
-        final given? when decision.kind == DecisionKind.check =>
-          '${given.toLowerCase()}, waits for Send notes',
-        _ => 'answered, waits for Send notes',
-      },
-      Decision(onAgent: true) => switch (answerOf(decision)) {
-        final given? when decision.kind == DecisionKind.check =>
-          '${given.toLowerCase()}, waits on $agent',
-        _? => 'answered, waits on $agent',
-        null => 'waits on $agent',
-      },
-      Decision(state: DecisionState.waiting) when at > 0 =>
-        '$at of $of waiting on you',
-      Decision(state: DecisionState.waiting) => 'waits on you',
-      Decision(state: DecisionState.notBlocking, :final goesOnWith?)
-          when decision.kind != DecisionKind.check =>
-        'goes on with $goesOnWith',
-      Decision(state: DecisionState.notBlocking) => 'not blocking',
-      Decision(state: DecisionState.settled) => 'settled',
-      Decision(state: DecisionState.built) => 'built',
-      Decision(state: DecisionState.withdrawn) => 'withdrawn',
-    };
+    // As the panel's pill says it, in the line it stands in.
+    final stands = at > 0
+        ? '$at of $of waiting on you'
+        : switch (standsOf(decision, agent: agent).$1.replaceAll(' · ', ', ')) {
+            final words => words[0].toLowerCase() + words.substring(1),
+          };
     final under = [?chat, stands].join(' · ');
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -375,26 +307,24 @@ class _Title extends ConsumerWidget {
   }
 }
 
-/// An open decision's pages (the decisions page's `.pd-track`): the
-/// question's, then one for each option, which a swipe goes between,
-/// following the finger, then settling on the page it leaves you nearest
-/// (motion.md's phone row); a tap on an option on the question's page, or
-/// on a dot, glides there. The dots under them say where you are, and the
-/// foot under those changes with the page. On an option's page, the
-/// system's Back glides to the question's, as its dot does, and on the
-/// question's it leaves (navigation.md, *Escape goes up one level*); once
-/// its agent settles it, as the pages fade out, Back leaves from any.
+/// A decision's [pages] (the decisions page's `.pd-track`): the question's,
+/// then one for each option, which a swipe goes between, following the
+/// finger, then settling on the page it leaves you nearest (motion.md's
+/// phone row); a tap on an option on the question's page, or on a dot,
+/// glides there. The dots under them say where you are, and the foot under
+/// those changes with the page. On an option's page, the system's Back
+/// glides to the question's, as its dot does, and on the question's it
+/// leaves (navigation.md, *Escape goes up one level*). They stay as its
+/// agent closes it and as it reopens, the page you read where it was (A434).
 class _Pages extends HookConsumerWidget {
-  const _Pages({super.key, required this.decision, required this.view});
+  const _Pages(this.pages);
 
-  final Decision decision;
-  final DecisionView view;
+  final DecisionPages pages;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
-    final options = view.options;
-    final captures = watchCaptures(context, ref, decision.id, view);
+    final options = pages.options;
     final controller = usePageController();
     final page = useState(0);
     useEffect(() {
@@ -424,24 +354,16 @@ class _Pages extends HookConsumerWidget {
     // Asked to bring its thread's newest reply into sight (A236), it goes
     // to the question's page, whose foot its thread holds.
     ref.listen(
-      footAsksProvider.select((asks) => asks[decisionThread(decision.id)]),
+      footAsksProvider.select(
+        (asks) => asks[decisionThread(pages.decision.id)],
+      ),
       (_, asked) {
         if (asked != null) go(0);
       },
     );
     final at = page.value.clamp(0, options.length);
-    final settled = ref.watch(
-      decisionsProvider.select(
-        (decisions) => _showsSettled(
-          decisions.value
-              ?.where((each) => each.id == decision.id)
-              .firstOrNull
-              ?.state,
-        ),
-      ),
-    );
     return PopScope(
-      canPop: at == 0 || settled,
+      canPop: at == 0,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) go(0);
       },
@@ -453,32 +375,12 @@ class _Pages extends HookConsumerWidget {
               controller: controller,
               physics: _Settling(instant: motion.medium == Duration.zero),
               children: [
-                _QuestionPage(
-                  key: const ValueKey('q'),
-                  decision: decision,
-                  view: view,
-                  onOption: (index) => go(index + 1),
-                ),
-                for (final option in options)
-                  _OptionPage(
-                    key: ValueKey(option.id),
-                    decision: decision,
-                    view: view,
-                    option: option,
-                    read: captures.read,
-                    parts: captures.parts,
-                    shown: captures.shown,
-                    shape: captures.shape,
-                  ),
+                for (var at = 0; at <= options.length; at++) pages.page(at, go),
               ],
             ),
           ),
           if (options.isNotEmpty) _Dots(options: options, at: at, onTap: go),
-          _Foot(
-            decision: decision,
-            view: view,
-            option: at == 0 ? null : options[at - 1],
-          ),
+          pages.foot(at),
         ],
       ),
     );
@@ -504,439 +406,6 @@ class _Settling extends ScrollPhysics {
   SpringDescription get spring => instant
       ? const SpringDescription(mass: 1, stiffness: 1e6, damping: 2e3)
       : const SpringDescription(mass: 1, stiffness: 1100, damping: 66);
-}
-
-/// The question (`.pd-q`), on the question's page and over the settled
-/// decision.
-class _Question extends StatelessWidget {
-  const _Question(this.question);
-
-  final String question;
-
-  @override
-  Widget build(BuildContext context) => MessageLine(
-    question,
-    style: TextStyle(
-      fontSize: 20,
-      fontWeight: FontWeight.w600,
-      height: 1.3,
-      color: Palette.of(context).ink,
-    ),
-  );
-}
-
-/// The question's page (the decisions page's phone, The question): the
-/// question, its context, its options in brief, the recommended one tagged,
-/// each of which glides to its page, and the thread under them. Over them,
-/// what you answered as the screen passed on to it, and while it waits on
-/// its agent with your answer, that band; your answer's option then says
-/// so, ticked, and the others are quiet, with no way to choose (design
-/// page 2's round 2, the phone's You answer and Answered, opened again).
-class _QuestionPage extends HookConsumerWidget {
-  const _QuestionPage({
-    super.key,
-    required this.decision,
-    required this.view,
-    required this.onOption,
-  });
-
-  final Decision decision;
-  final DecisionView view;
-
-  /// Goes to the page of the option at an index.
-  final ValueChanged<int> onOption;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final about = view.context;
-    final answer = latestAnswer(view);
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => answer == null ? null : answeredWhenChanges(answer.at, now),
-    );
-    final passed = ref.watch(passedOnProvider);
-    final agent = ref.watch(agentNameProvider(decision.chat));
-    final ask = footAskOf(ref, decisionThread(decision.id));
-    // At its foot, its thread's, which stands well clear of its box (L94),
-    // it follows what comes in (L69), and goes there as you ask its newest
-    // reply into sight (A236).
-    return FollowsFoot(
-      entries: view.thread.length,
-      calls: callsIn(view),
-      toFoot: ask.toFoot,
-      onToFoot: ask.onToFoot,
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          if (passed != null && passed.to == decision.id)
-            _AnswerBand(
-              '${passed.answered.codeLabel} answered with ${passed.answer}, '
-              'and it waits '
-              // With its page's notes, for Send notes (S136).
-              '${passed.withNotes ? 'for Send notes' : 'on ${ref.watch(agentNameProvider(passed.answered.chat))}'}.',
-            ),
-          if (decision.locked)
-            _AnswerBand(switch (decision.answered!) {
-              _ when decision.kind == DecisionKind.check =>
-                'You ${decision.checkAnswer.youGave}, so it waits on $agent '
-                    'until it settles it or replies.',
-              [] =>
-                'You answered none. Its options are locked until $agent '
-                    'replies.',
-              final options =>
-                'You answered ${answerOf(decision)} · '
-                    '${[for (final option in options) option.title].join(', ')}. '
-                    'Its options are locked until $agent replies.',
-            }),
-          _Question(view.question),
-          if (about.isNotEmpty)
-            DefaultTextStyle.merge(
-              style: TextStyle(fontSize: 15, height: 1.5, color: palette.ink2),
-              child: DecisionText(about, code: view.codeIn('ctx')),
-            ),
-          for (final (index, option) in view.options.indexed)
-            _OptionBrief(
-              option: option,
-              captures: _capturesOf(view, option),
-              yours:
-                  answer != null &&
-                      answer.options.any(
-                        (each) => each.toLowerCase() == option.id.toLowerCase(),
-                      )
-                  ? 'Your answer, ${answeredWhen(answer.at, now)}'
-                  : null,
-              locked: decision.locked,
-              onTap: () => onOption(index),
-            ),
-          DecisionThread(decision: decision, view: view, write: false),
-        ],
-      ),
-    );
-  }
-}
-
-/// A line over the question for your answer (round 2's `.dband.ans`): what
-/// you answered as the screen passed on to this one, or your answer it
-/// waits on its agent with.
-class _AnswerBand extends StatelessWidget {
-  const _AnswerBand(this.words);
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: ControlDecoration(color: palette.hoverRaised),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Glyph(Glyphs.check, size: 14, color: palette.ink3),
-          ),
-          Expanded(
-            child: Text(
-              words,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                height: 1.35,
-                color: palette.ink2,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// How many captures [option] has in [view].
-int _capturesOf(DecisionView view, DecisionBlock option) => view.captures
-    .where((name) => Capture.of(name)?.option == option.id.toLowerCase())
-    .length;
-
-/// An option in brief, on the question's page (`.pd-o`): its letter or
-/// number, its title, and whether it is recommended and how many captures
-/// it has, under it; a tap glides to its page. Your latest answer's says
-/// so in place of its captures; while your answer locks the options, it
-/// is ticked in place of the chevron, and the others' titles are quiet,
-/// with none (design page 2's round 2, Answered, opened again).
-class _OptionBrief extends StatelessWidget {
-  const _OptionBrief({
-    required this.option,
-    required this.captures,
-    required this.yours,
-    required this.locked,
-    required this.onTap,
-  });
-
-  final DecisionBlock option;
-  final int captures;
-
-  /// What it says when your latest answer is of it, as `Your answer, at
-  /// 14:41`; null otherwise.
-  final String? yours;
-
-  final bool locked;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final yours = this.yours;
-    final has = [
-      if (option.recommended) 'Recommended',
-      if (yours != null)
-        yours
-      else if (captures > 0)
-        '$captures ${captures == 1 ? 'capture' : 'captures'}',
-    ].join(' · ');
-    return Semantics(
-      button: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Unselected(
-          joins: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(Radii.card),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 3,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      SizedBox(
-                        width: 20,
-                        child: Text(
-                          option.id,
-                          style: TextStyle(
-                            fontFamily: Fonts.mono,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4,
-                            color: palette.ink2,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: MessageLine(
-                          option.title ?? '',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: locked && yours == null
-                                ? palette.ink3
-                                : palette.ink,
-                          ),
-                        ),
-                      ),
-                      if (!locked || yours != null) ...[
-                        const SizedBox(width: 10),
-                        Glyph(
-                          locked ? Glyphs.check : Glyphs.chevronRight,
-                          size: 16,
-                          color: palette.ink4,
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (has.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 30),
-                      child: Text(
-                        has,
-                        style: TextStyle(fontSize: 13.5, color: palette.ink3),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// An option's page (the decisions page's phone, Option A and Option B):
-/// its capture at the bar's choice, as large as fits, with the capture bar
-/// under it, which switches every option's at once and stays as you left
-/// it from page to page; then its letter or number and its title,
-/// Recommended when it is, and its words. With no captures, it has no
-/// capture or bar. Words too long for the page scroll under the capture,
-/// which keeps at least [_OptionLayout.least] of its height.
-class _OptionPage extends StatelessWidget {
-  const _OptionPage({
-    super.key,
-    required this.decision,
-    required this.view,
-    required this.option,
-    required this.read,
-    required this.parts,
-    required this.shown,
-    required this.shape,
-  });
-
-  final Decision decision;
-  final DecisionView view;
-  final DecisionBlock option;
-
-  /// The decision's captures, read, by name.
-  final Map<String, Uint8List?> read;
-  final CaptureParts parts;
-
-  /// What the bar shows of the captures, null with none.
-  final CaptureShown? shown;
-
-  /// The shape of a capture the agent didn't make, or one not read yet.
-  final Size shape;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
-      children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              option.id,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: palette.ink2,
-              ),
-            ),
-            MessageLine(
-              option.title ?? '',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: palette.ink,
-              ),
-            ),
-            if (option.recommended) const Recommended(),
-          ],
-        ),
-        if (option.text.isNotEmpty)
-          DefaultTextStyle.merge(
-            style: TextStyle(fontSize: 14.5, height: 1.45, color: palette.ink2),
-            child: DecisionText(option.text, code: view.codeIn(option.id)),
-          ),
-      ],
-    );
-    const padding = EdgeInsets.fromLTRB(16, 6, 16, 10);
-    final shown = this.shown;
-    if (shown == null) {
-      return GlideScrollView(
-        bars: BarsAt.head,
-        scrollbar: true,
-        padding: padding,
-        child: words,
-      );
-    }
-    final capture = shown.nameOf(option.id);
-    return Padding(
-      padding: padding,
-      child: CustomMultiChildLayout(
-        delegate: _OptionLayout(),
-        children: [
-          LayoutId(
-            id: _OptionPart.capture,
-            child: CaptureWell(
-              name: view.captures.contains(capture) ? capture : null,
-              label:
-                  '${option.id}, ${shown.state}, ${shown.width}, '
-                  '${shown.theme}',
-              bytes: read[capture],
-              read: view.capturesReading,
-              shape: shape,
-              // A picture alone in the page, a box (look.md, *Corners*).
-              radius: Radii.card,
-            ),
-          ),
-          LayoutId(
-            id: _OptionPart.bar,
-            child: CaptureBar(id: decision.id, parts: parts, shown: shown),
-          ),
-          LayoutId(
-            id: _OptionPart.words,
-            child: GlideScrollView(
-              bars: BarsAt.head,
-              scrollbar: true,
-              child: words,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// An option's page's parts, as [_OptionLayout] lays them.
-enum _OptionPart { capture, bar, words }
-
-/// An option's page laid out as the page draws it (`.pd-cap`, `.pd-ot`,
-/// `.pd-od`): the capture at the top, in its middle, as large as the room
-/// the bar and the words leave it; the bar 8 under it, in its middle; the
-/// words 12 under that. The words take what they need, leaving the capture
-/// at least [least] tall, and scroll past that.
-class _OptionLayout extends MultiChildLayoutDelegate {
-  /// The capture's least height.
-  static const least = 160.0;
-
-  @override
-  void performLayout(Size size) {
-    final across = BoxConstraints(maxWidth: size.width);
-    final bar = layoutChild(_OptionPart.bar, across);
-    const gaps = 8.0 + 12.0;
-    final words = layoutChild(
-      _OptionPart.words,
-      across.copyWith(
-        maxHeight: math.max(0, size.height - bar.height - gaps - least),
-      ),
-    );
-    final capture = layoutChild(
-      _OptionPart.capture,
-      across.copyWith(
-        maxHeight: math.max(0, size.height - bar.height - gaps - words.height),
-      ),
-    );
-    positionChild(
-      _OptionPart.capture,
-      Offset((size.width - capture.width) / 2, 0),
-    );
-    final barTop = capture.height + 8;
-    positionChild(
-      _OptionPart.bar,
-      Offset((size.width - bar.width) / 2, barTop),
-    );
-    positionChild(_OptionPart.words, Offset(0, barTop + bar.height + 12));
-  }
-
-  @override
-  bool shouldRelayout(_OptionLayout oldDelegate) => false;
 }
 
 /// The dots under the pages (`.pd-dots`): one for the question's page and
@@ -996,210 +465,6 @@ class _Dots extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// The foot under the pages (`.pd-foot`): the decision's one foot on the
-/// phone ([DecisionFoot]), the same on every page, and under its box
-/// what the page gives (decisions.md, *The phone answers on the option's
-/// screen*). On the question's page the box's ↑ sends your words as a note
-/// on the question, and a check has Done under it; on an option's, Answer,
-/// which answers with the option and your words at once, or of several,
-/// its tick beside Answer, which answers with what you ticked. The box stays
-/// as you swipe, your words and the keys with it. Once the server takes
-/// an answer, what you ticked is unticked, and the screen passes on.
-class _Foot extends ConsumerWidget {
-  const _Foot({required this.decision, required this.view, this.option});
-
-  final Decision decision;
-  final DecisionView view;
-
-  /// The option whose page shows; null for the question's.
-  final DecisionBlock? option;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = decision.id;
-    final ticks = ref.watch(phoneTicksProvider(id));
-    // What the page's Answer answers with: its option, or of several, what
-    // you ticked, in the decision's order; none until you tick, as your
-    // answer that waits for Send notes shows as the ticks until you tick
-    // again (L218).
-    final answer = switch (option) {
-      null => null,
-      final option when decision.kind == DecisionKind.several => FootAnswer(
-        key: option.id,
-        options: ticks == null || ticks.isEmpty
-            ? null
-            : [
-                for (final each in view.options)
-                  if (ticks.contains(each.id)) each.id,
-              ],
-        beside: _Tick(decision: decision, option: option),
-      ),
-      final option => FootAnswer(key: option.id, options: [option.id]),
-    };
-    return DecisionFoot(
-      decision: decision,
-      view: view,
-      answer: answer,
-      whenGiven: () {
-        final container = ProviderScope.containerOf(context, listen: false);
-        final navigator = Navigator.of(context);
-        final screen = ModalRoute.of(context);
-        return (answer) {
-          container.read(phoneTicksProvider(id).notifier).clear();
-          _passOn(container, navigator, screen, decision, answer);
-        };
-      },
-    );
-  }
-}
-
-/// An option's page's tick, of several choices, beside Answer, which
-/// answers with what you ticked on every page, quiet until you tick one
-/// (the decisions page's phone, Answer, How it behaves 2).
-class _Tick extends ConsumerWidget {
-  const _Tick({required this.decision, required this.option});
-
-  final Decision decision;
-  final DecisionBlock option;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = decision.id;
-    // Your answer that waits for Send notes shows as the ticks until you
-    // tick again (L218).
-    final ticks =
-        ref.watch(phoneTicksProvider(id)) ?? decision.waitingPicks ?? const [];
-    final ticked = ticks.contains(option.id);
-    return Button(
-      label: ticked ? 'Ticked' : 'Tick ${option.id}',
-      glyph: ticked ? Glyphs.check : null,
-      wide: true,
-      onPressed: () =>
-          ref.read(phoneTicksProvider(id).notifier).tick(decision, option.id),
-    );
-  }
-}
-
-/// A settled or built decision on the phone (the decisions page's phone,
-/// Answered): how it was settled, its question, and its thread, where its
-/// agent's reply comes under your answer; at its foot, the decision's
-/// field, whose note reopens it (A383), when the pages come back.
-class _Answered extends ConsumerWidget {
-  const _Answered({super.key, required this.decision, required this.view});
-
-  final Decision decision;
-  final DecisionView view;
-
-  // At its foot, its thread's, it follows what comes in (L69), and goes
-  // there as you ask its newest reply into sight (A236). Under it, the
-  // decision's field, whose note reopens it (A383).
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ask = footAskOf(ref, decisionThread(decision.id));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: FollowsFoot(
-            entries: view.thread.length,
-            calls: callsIn(view),
-            toFoot: ask.toFoot,
-            onToFoot: ask.onToFoot,
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 14,
-              children: [
-                _SettledBand(decision: decision, view: view),
-                _Question(view.question),
-                DecisionThread(decision: decision, view: view, write: false),
-              ],
-            ),
-          ),
-        ),
-        _Foot(decision: decision, view: view),
-      ],
-    );
-  }
-}
-
-/// How a decision was settled (the decisions page's `.dband`, on the phone):
-/// on which options, by their titles, a check's Done, and once built, by
-/// how many commits; or that its agent withdrew it, with its reason under
-/// it (S83).
-class _SettledBand extends StatelessWidget {
-  const _SettledBand({required this.decision, required this.view});
-
-  final Decision decision;
-  final DecisionView view;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final settle = view.settle;
-    final chosen = [
-      if (settle != null)
-        for (final option in view.options)
-          if (settle.options.any(
-            (each) => each.toLowerCase() == option.id.toLowerCase(),
-          ))
-            option,
-    ];
-    final settled = switch ((decision.kind, settle)) {
-      (DecisionKind.check, _) => decision.checkAnswer.given,
-      (_, null) => 'Settled',
-      _ when chosen.isEmpty => 'Settled on none',
-      _ =>
-        'Settled on ${[for (final option in chosen) option.id].join(', ')} · '
-            '${[for (final option in chosen) option.title ?? ''].join(', ')}',
-    };
-    final commits = view.commits.length;
-    final withdrawn = decision.state == DecisionState.withdrawn;
-    final reason = withdrawnReasonOf(decision, view);
-    final words = switch (decision.state) {
-      DecisionState.built =>
-        '$settled, built by $commits ${commits == 1 ? 'commit' : 'commits'}',
-      DecisionState.withdrawn when reason == null => 'Withdrawn with its page',
-      DecisionState.withdrawn => 'Withdrawn',
-      _ => settled,
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: ControlDecoration(
-        color: withdrawn ? palette.hoverRaised : palette.positiveSoft,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: withdrawn
-                ? Glyph(Glyphs.close, size: 14, color: palette.ink3)
-                : Glyph(Glyphs.check, size: 14, color: palette.positive),
-          ),
-          Expanded(
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                height: 1.35,
-                color: withdrawn ? palette.ink2 : palette.ink,
-              ),
-              child: reason == null
-                  ? Text(words)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [Text(words), DecisionText(reason)],
-                    ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

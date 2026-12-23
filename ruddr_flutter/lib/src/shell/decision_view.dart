@@ -39,11 +39,13 @@ import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
+import 'phone_decision.dart' show phoneTicksProvider;
 import 'side_panel.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 import 'on_its_way.dart';
 import '../widgets/unselected.dart';
+import '../widgets/view_swap.dart';
 import '../widgets/tip.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
@@ -66,6 +68,10 @@ import '../widgets/tip.dart';
 /// [pageStandsAt], reads On the page (asks/p1 A). The panel gives it what
 /// it shows of the decision whole, so that it stays as it was as the panel
 /// slides out.
+///
+/// It is the one view of a decision, on the phone's own screen of it too,
+/// whose frame lays its pages out with a [pager] (A434): what differs from
+/// place to place is its [DecisionLayout] alone.
 class DecisionPane extends HookConsumerWidget {
   const DecisionPane({
     super.key,
@@ -81,7 +87,18 @@ class DecisionPane extends HookConsumerWidget {
     this.inset = false,
     this.bar = true,
     this.owner,
+    this.pager,
+    this.whenGiven,
   });
+
+  /// How the phone's screen of it lays out its pages, the question's and one
+  /// for each option ([DecisionLayout.pages]); null everywhere else, where it
+  /// stands down a column.
+  final DecisionPager? pager;
+
+  /// Asked as an answer goes, for what comes once the server takes it
+  /// ([DecisionFoot.whenGiven]); null for the panel, which passes on.
+  final ValueChanged<String> Function(Decision decision)? whenGiven;
 
   /// Whether it has its header: none as an older version on the phone's
   /// screen, whose app bar says which (A114).
@@ -144,7 +161,6 @@ class DecisionPane extends HookConsumerWidget {
       ),
     );
     final version = this.version;
-    final seenAtOpen = this.seenAtOpen;
     final readOnly = version != null;
     final viewRead = ref.watch(
       readOnly
@@ -152,28 +168,182 @@ class DecisionPane extends HookConsumerWidget {
           : decisionViewProvider(id),
     );
     final view = viewRead.value;
-    // Until it's in, Ruddr's face once it has been on its way a while, on
-    // its ground, and it fades in as the face goes (loading.md).
-    if (decision == null || view == null) {
-      return WaitsFor(
-        wait:
-            waitOf(
-              viewRead,
-              reading: 'Reading the decision',
-              failed: "Couldn't read the decision",
-              again: () => ref.invalidate(
-                readOnly
-                    ? decisionVersionProvider((id, version))
-                    : decisionViewProvider(id),
-              ),
-            ) ??
-            const ViewReading('Reading the decision'),
+    // The decision is its box's place, half of which the box grows to
+    // with the caret (polish.md, *4*).
+    return BoxPlace(
+      // Until it's in, Ruddr's face once it has been on its way a while, on
+      // its ground, and it fades in as the face goes (loading.md).
+      child: WaitsFor(
+        wait: decision != null && view != null
+            ? null
+            : waitOf(
+                    viewRead,
+                    reading: 'Reading the decision',
+                    failed: "Couldn't read the decision",
+                    again: () => ref.invalidate(
+                      readOnly
+                          ? decisionVersionProvider((id, version))
+                          : decisionViewProvider(id),
+                    ),
+                  ) ??
+                  const ViewReading('Reading the decision'),
         frame: inset
             ? null
             : (face) => ColoredBox(color: palette.page, child: face),
-        builder: (_) => const SizedBox(),
-      );
-    }
+        builder: (_) => _Decision(pane: this, decision: decision!, view: view!),
+      ),
+    );
+  }
+
+  /// Whether the bar has anything to switch: a part with more than one
+  /// value. One with a single value is left out (decisions-app.md, A36's
+  /// answer 6).
+  static bool _switches(CaptureParts parts) =>
+      parts.states.length > 1 ||
+      parts.widths.length > 1 ||
+      parts.themes.length > 1;
+}
+
+/// How a decision is laid out where it stands, the one thing that differs
+/// from place to place (the owner, 2026-12-22; A434): what it says is the
+/// same in each.
+enum DecisionLayout {
+  /// Down one column: docked in the side panel, beside its page, in a page's
+  /// sheet on the phone, and an older version anywhere.
+  column,
+
+  /// In the whole window, its options side by side.
+  whole,
+
+  /// On the phone's own screen of it: pages you swipe between, the
+  /// question's, its options in brief, then one for each option.
+  pages;
+
+  /// The layout of a decision [expanded] to the window, or [paged] by the
+  /// phone's screen of it.
+  static DecisionLayout of({required bool expanded, required bool paged}) =>
+      switch ((paged, expanded)) {
+        (true, _) => pages,
+        (_, true) => whole,
+        _ => column,
+      };
+}
+
+/// A type's size, and its line's height.
+typedef _Size = ({double size, double? height});
+
+/// How large a decision's words are where it stands ([DecisionLayout]): for
+/// a pointer, or for touch, on the phone's screen of it (the decisions
+/// page's `.pd-q`, `.pd-ctx`, `.pd-ot`, `.pd-od` and `.pd-o`).
+class _Sizes {
+  const _Sizes({
+    required this.question,
+    required this.context,
+    required this.title,
+    required this.words,
+    required this.line,
+  });
+
+  /// Its question, its context, an option's title and words, and the line
+  /// under them of what the option has.
+  final _Size question;
+  final _Size context;
+  final _Size title;
+  final _Size words;
+  final _Size line;
+
+  static _Sizes of(DecisionLayout layout) => switch (layout) {
+    DecisionLayout.column => _column,
+    DecisionLayout.whole => _whole,
+    DecisionLayout.pages => _pages,
+  };
+
+  static const _column = _Sizes(
+    question: (size: 16, height: 1.35),
+    context: (size: 13, height: 1.5),
+    title: (size: FontSizes.m, height: 20 / FontSizes.m),
+    words: (size: FontSizes.s, height: 1.45),
+    line: (size: FontSizes.xs, height: null),
+  );
+
+  static const _whole = _Sizes(
+    question: (size: 16, height: 1.35),
+    context: (size: 13, height: 1.5),
+    title: (size: FontSizes.l, height: 20 / FontSizes.l),
+    words: (size: FontSizes.m, height: 1.45),
+    line: (size: FontSizes.xs, height: null),
+  );
+
+  static const _pages = _Sizes(
+    question: (size: 20, height: 1.3),
+    context: (size: 15, height: 1.5),
+    title: (size: 17, height: null),
+    words: (size: 14.5, height: 1.45),
+    line: (size: 13.5, height: null),
+  );
+}
+
+/// The pages of a decision on the phone's screen of it, whose frame lays
+/// them out ([DecisionPane.pager]): the question's first, then one for each
+/// of its [options].
+@immutable
+class DecisionPages {
+  const DecisionPages({
+    required this.decision,
+    required this.options,
+    required this.page,
+    required this.foot,
+  });
+
+  final Decision decision;
+  final List<DecisionBlock> options;
+
+  /// The page at an index, the question's 0, whose options each go to theirs
+  /// with [go].
+  final Widget Function(int at, ValueChanged<int> go) page;
+
+  /// The decision's one foot, under the page at an index: with what answers
+  /// there.
+  final Widget Function(int at) foot;
+}
+
+/// Lays out a decision's [pages] on the phone.
+typedef DecisionPager = Widget Function(DecisionPages pages);
+
+/// [decision], read as [view], as its [pane] shows it: every piece of it
+/// drawn once, from its one [_Look], down a column, across the window or in
+/// the phone's pages ([DecisionLayout]).
+class _Decision extends HookConsumerWidget {
+  const _Decision({
+    required this.pane,
+    required this.decision,
+    required this.view,
+  });
+
+  final DecisionPane pane;
+  final Decision decision;
+  final DecisionView view;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final DecisionPane(
+      :id,
+      :expanded,
+      :version,
+      :threadOpen,
+      :seenAtOpen,
+      :onPage,
+      :pageStandsAt,
+      :threadFrom,
+      :above,
+      :inset,
+      :bar,
+      :owner,
+      :pager,
+    ) = pane;
+    final layout = DecisionLayout.of(expanded: expanded, paged: pager != null);
+    final palette = Palette.of(context);
+    final readOnly = version != null;
     final chat = ref.watch(
       chatsProvider.select((chats) {
         final all = chats.value ?? const <Chat>[];
@@ -236,6 +406,7 @@ class DecisionPane extends HookConsumerWidget {
             block: version,
     };
     final look = _Look(
+      layout: layout,
       decision: decision,
       view: view,
       chat: chat,
@@ -243,7 +414,8 @@ class DecisionPane extends HookConsumerWidget {
       shown: shown,
       read: read,
       shape: shape,
-      picked: picks
+      // On the phone's pages an option is ticked at its own page's foot.
+      picked: picks && layout != DecisionLayout.pages
           ? picksOf(decision, picked: picked, repicked: repicked, going: going)
           : const [],
       pageStandsAt: onPage ? pageStandsAt : null,
@@ -271,7 +443,18 @@ class DecisionPane extends HookConsumerWidget {
     final passedBand = !readOnly && passed != null && passed.to == id
         ? _PassedBand(passed: passed)
         : null;
-    final band = switch ((passedBand, readOnly ? null : _Band.of(look))) {
+    // Its own cross-fades as it comes to say something else, as what you
+    // answered to how it was settled, its height gliding with it (A434).
+    final ownBand = switch (readOnly ? null : _Band.of(look)) {
+      final own? => SwapInPlace(
+        child: KeyedSubtree(
+          key: ValueKey((own.kind, decision.state)),
+          child: own,
+        ),
+      ),
+      null => null,
+    };
+    final band = switch ((passedBand, ownBand)) {
       (null, final own) => own,
       (final passing?, null) => passing,
       (final passing?, final own?) => Column(
@@ -280,6 +463,115 @@ class DecisionPane extends HookConsumerWidget {
         children: [passing, own],
       ),
     };
+    // What comes once the server takes your answer: its place's, or the
+    // panel's, which passes on.
+    ValueChanged<String> whenGiven() {
+      if (pane.whenGiven case final whenGiven?) return whenGiven(decision);
+      final panel = ref.read(sidePanelProvider.notifier);
+      return (answer) {
+        if (context.mounted) panel.passOn(decision, answer);
+      };
+    }
+
+    // The phone's note goes on the question, so nothing there says where to
+    // pin one, as its foot has no pin.
+    final thread = DecisionThread(
+      decision: decision,
+      view: view,
+      write: !readOnly && layout != DecisionLayout.pages,
+      ruled: !expanded,
+      from: threadFrom,
+    );
+    // What it holds down its column, or its question's page on the phone.
+    // As it settles, its band opens in over the question and its commits
+    // after the options, while the rest glides aside (motion.md); once
+    // you've scrolled, what you read stays where it is (A434).
+    Widget down({ValueChanged<int>? go}) => GlideColumn(
+      gap: 12,
+      fades: true,
+      still: true,
+      children: [
+        if (band != null)
+          KeyedSubtree(key: const ValueKey('band'), child: band),
+        KeyedSubtree(
+          key: const ValueKey('question'),
+          child: _PatchFlash(patched: look.patched['q'], child: _Asked(look)),
+        ),
+        if (view.context.isNotEmpty)
+          KeyedSubtree(
+            key: const ValueKey('context'),
+            child: _PatchFlash(
+              patched: look.patched['ctx'],
+              child: _Context(look),
+            ),
+          ),
+        // On the phone's pages it stands under each option's capture.
+        if (go == null && DecisionPane._switches(parts))
+          KeyedSubtree(
+            key: const ValueKey('bar'),
+            child: CaptureBar(id: id, parts: parts, shown: shown!),
+          ),
+        if (options.isNotEmpty)
+          // Its own column, still too: another option's captures fold away
+          // above the one you read as it settles.
+          GlideColumn(
+            key: const ValueKey('options'),
+            gap: go == null ? 8 : 12,
+            still: true,
+            children: [
+              for (final (index, option) in options.indexed)
+                _Option(
+                  key: ValueKey(option.id),
+                  look: look,
+                  option: option,
+                  onOpen: go == null ? null : () => go(index + 1),
+                ),
+            ],
+          ),
+        if (!readOnly && _settled(decision))
+          KeyedSubtree(
+            key: const ValueKey('commits'),
+            child: _Commits(view.commits, key: commitsKey),
+          ),
+        if (!readOnly)
+          KeyedSubtree(key: const ValueKey('thread'), child: thread),
+      ],
+    );
+    if (pager != null) {
+      return ColoredBox(
+        color: palette.page,
+        child: pager(
+          DecisionPages(
+            decision: decision,
+            options: options,
+            page: (at, go) => at == 0
+                // At its foot, its thread's, which stands well clear of its
+                // box (L94), it follows what comes in (L69), and goes there
+                // as you ask its newest reply into sight (A236).
+                ? FollowsFoot(
+                    key: const ValueKey('q'),
+                    entries: view.thread.length,
+                    calls: callsIn(view),
+                    toFoot: ask.toFoot,
+                    onToFoot: ask.onToFoot,
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
+                    child: down(go: go),
+                  )
+                : _OptionPage(
+                    key: ValueKey(options[at - 1].id),
+                    look: look,
+                    option: options[at - 1],
+                    parts: parts,
+                  ),
+            foot: (at) => _PageFoot(
+              look: look,
+              option: at == 0 ? null : options[at - 1],
+              whenGiven: whenGiven,
+            ),
+          ),
+        ),
+      );
+    }
     // Every decision keeps its foot, the one it has everywhere (design page
     // 108; A424): a closed one's takes a note, which reopens it (A383). The
     // whole window's head says who waits for it.
@@ -299,20 +591,8 @@ class DecisionPane extends HookConsumerWidget {
                 repicked: repicked,
                 going: going,
               ),
-              whenGiven: () {
-                final panel = ref.read(sidePanelProvider.notifier);
-                return (answer) {
-                  if (context.mounted) panel.passOn(decision, answer);
-                };
-              },
+              whenGiven: whenGiven,
             ),
-    );
-    final thread = DecisionThread(
-      decision: decision,
-      view: view,
-      write: !readOnly,
-      ruled: !expanded,
-      from: threadFrom,
     );
     final head = !bar
         ? const SizedBox.shrink()
@@ -389,8 +669,8 @@ class DecisionPane extends HookConsumerWidget {
             child: ColoredBox(color: palette.page, child: part),
           )
         : part;
-    const round = Radius.circular(insetRadius);
-    final pane = expanded
+    const round = Radius.circular(DecisionPane.insetRadius);
+    final drawn = expanded
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -473,63 +753,7 @@ class DecisionPane extends HookConsumerWidget {
                 onToFoot: ask.onToFoot,
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
-                  // As the decision settles, its band opens in over
-                  // the question and its commits after the options,
-                  // while the rest glides aside (motion.md).
-                  child: GlideColumn(
-                    gap: 12,
-                    children: [
-                      if (band != null)
-                        KeyedSubtree(key: const ValueKey('band'), child: band),
-                      KeyedSubtree(
-                        key: const ValueKey('question'),
-                        child: _PatchFlash(
-                          patched: look.patched['q'],
-                          child: DecisionQuestion(view.question),
-                        ),
-                      ),
-                      if (view.context.isNotEmpty)
-                        KeyedSubtree(
-                          key: const ValueKey('context'),
-                          child: _PatchFlash(
-                            patched: look.patched['ctx'],
-                            child: _Context(
-                              view.context,
-                              code: view.codeIn('ctx'),
-                            ),
-                          ),
-                        ),
-                      if (_switches(parts))
-                        KeyedSubtree(
-                          key: const ValueKey('bar'),
-                          child: CaptureBar(
-                            id: id,
-                            parts: parts,
-                            shown: shown!,
-                          ),
-                        ),
-                      if (options.isNotEmpty)
-                        Column(
-                          key: const ValueKey('options'),
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 8,
-                          children: [
-                            for (final option in options)
-                              _Option(look: look, option: option),
-                          ],
-                        ),
-                      if (!readOnly && _settled(decision))
-                        KeyedSubtree(
-                          key: const ValueKey('commits'),
-                          child: _Commits(view.commits, key: commitsKey),
-                        ),
-                      if (!readOnly)
-                        KeyedSubtree(
-                          key: const ValueKey('thread'),
-                          child: thread,
-                        ),
-                    ],
-                  ),
+                  child: down(),
                 ),
               ),
               // With no field under it, as an old version, it ends rounded.
@@ -539,24 +763,8 @@ class DecisionPane extends HookConsumerWidget {
             ),
             foot: grounded(foot, const BorderRadius.vertical(bottom: round)),
           );
-    // The decision is its box's place, half of which the box grows to
-    // with the caret (polish.md, *4*).
-    return BoxPlace(
-      child: WaitsFor(
-        wait: null,
-        builder: (_) =>
-            insetOn ? pane : ColoredBox(color: palette.page, child: pane),
-      ),
-    );
+    return insetOn ? drawn : ColoredBox(color: palette.page, child: drawn);
   }
-
-  /// Whether the bar has anything to switch: a part with more than one
-  /// value. One with a single value is left out (decisions-app.md, A36's
-  /// answer 6).
-  static bool _switches(CaptureParts parts) =>
-      parts.states.length > 1 ||
-      parts.widths.length > 1 ||
-      parts.themes.length > 1;
 }
 
 /// The expanded decision's thread, as a column on its right (the expanded
@@ -683,6 +891,8 @@ class _Sides extends StatelessWidget {
           // (motion.md); each keeps its own width.
           child: GlideColumn(
             gap: 4,
+            fades: true,
+            still: true,
             children: [
               if (band != null)
                 Padding(
@@ -695,7 +905,7 @@ class _Sides extends StatelessWidget {
                 alignment: AlignmentDirectional.topStart,
                 child: _PatchFlash(
                   patched: look.patched['q'],
-                  child: DecisionQuestion(view.question),
+                  child: _Asked(look),
                 ),
               ),
               if (view.context.isNotEmpty)
@@ -704,11 +914,7 @@ class _Sides extends StatelessWidget {
                   alignment: AlignmentDirectional.topStart,
                   child: _PatchFlash(
                     patched: look.patched['ctx'],
-                    child: _Context(
-                      view.context,
-                      code: view.codeIn('ctx'),
-                      measure: true,
-                    ),
+                    child: _Context(look, measure: true),
                   ),
                 ),
             ],
@@ -728,7 +934,7 @@ class _Sides extends StatelessWidget {
               children: [
                 for (final option in options)
                   Expanded(
-                    child: _Option(look: look, option: option, column: true),
+                    child: _Option(look: look, option: option),
                   ),
               ],
             ),
@@ -756,6 +962,7 @@ bool _settled(Decision decision) =>
 @immutable
 class _Look {
   const _Look({
+    required this.layout,
     required this.decision,
     required this.view,
     required this.chat,
@@ -774,6 +981,10 @@ class _Look {
     this.answeredWhen,
     this.replied,
   });
+
+  /// How it is laid out where it stands, and how large its words are there.
+  final DecisionLayout layout;
+  _Sizes get sizes => _Sizes.of(layout);
 
   final Decision decision;
   final DecisionView view;
@@ -842,13 +1053,6 @@ class _Look {
   int capturesOf(DecisionBlock option) => captures
       .where((capture) => capture.option == option.id.toLowerCase())
       .length;
-
-  /// Whether the settle chose [option].
-  bool chose(DecisionBlock option) =>
-      view.settle?.options.any(
-        (chosen) => chosen.toLowerCase() == option.id.toLowerCase(),
-      ) ??
-      false;
 }
 
 /// The decision's header (the decisions page's `.dec-h`): [back] first,
@@ -1495,7 +1699,7 @@ class _Band extends HookConsumerWidget {
   const _Band({required this.look, required this.kind});
 
   /// [look]'s band, or null for a decision with none to show.
-  static Widget? of(_Look look) {
+  static _Band? of(_Look look) {
     final decision = look.decision;
     final kind = switch (decision) {
       Decision(state: DecisionState.settled || DecisionState.built)
@@ -1699,8 +1903,11 @@ class _PassedBand extends ConsumerWidget {
     // In the same panel, as passing on kept you where you answered it
     // (navigation.md, *Your answer passes on where you opened it*), going
     // back where it would have (L175).
-    void openAnswered() =>
-        ref.read(sidePanelProvider.notifier).open(answered.id, keepList: true);
+    void openAnswered() => FormFactor.of(context) == FormFactor.phone
+        ? openOnPhone(ref, answered.id)
+        : ref
+              .read(sidePanelProvider.notifier)
+              .open(answered.id, keepList: true);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1768,31 +1975,60 @@ enum _BandKind { goes, answered, back, settled, withdrawn }
 /// The question (the decisions page's `.dq`), over the decision and over
 /// its history, as its bubble reads it (A69).
 class DecisionQuestion extends StatelessWidget {
-  const DecisionQuestion(this.question, {super.key});
+  const DecisionQuestion(
+    this.question, {
+    super.key,
+    this.size = (size: 16, height: 1.35),
+  });
 
   final String question;
+
+  /// How large it is where it stands, its type's size and its line's height.
+  final ({double size, double? height}) size;
 
   @override
   Widget build(BuildContext context) => MessageLine(
     question,
     style: TextStyle(
-      fontSize: 16,
+      fontSize: size.size,
       fontWeight: FontWeight.w600,
-      height: 1.35,
+      height: size.height,
       color: Palette.of(context).ink,
     ),
   );
 }
 
-/// The context, its embeds where the agent wrote them (the decisions page's
-/// `.dctx` and `.embeds`).
+/// The question [look]'s decision asks, marked as changed until you leave it
+/// once a patch rewrote it, after its words as an option's is after its
+/// title.
+class _Asked extends StatelessWidget {
+  const _Asked(this.look);
+
+  final _Look look;
+
+  @override
+  Widget build(BuildContext context) {
+    final question = DecisionQuestion(
+      look.view.question,
+      size: look.sizes.question,
+    );
+    if (!look.changed.contains('q')) return question;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [question, const _Changed()],
+    );
+  }
+}
+
+/// [look]'s context, its embeds where the agent wrote them (the decisions
+/// page's `.dctx` and `.embeds`), marked as changed over it until you leave
+/// the decision once a patch rewrote it.
 class _Context extends StatelessWidget {
-  const _Context(this.text, {required this.code, this.measure = false});
+  const _Context(this.look, {this.measure = false});
 
-  final String text;
-
-  /// The lines the server read of its code references.
-  final List<DecisionCode> code;
+  final _Look look;
 
   /// Whether its lines keep a reading measure, 96 of its type's figures
   /// (the expanded decision's `.dctx`, `max-width: 96ch`).
@@ -1800,13 +2036,32 @@ class _Context extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final _Look(:view, :sizes, :changed) = look;
     final style = DefaultTextStyle.of(context).style.merge(
-      TextStyle(fontSize: 13, height: 1.5, color: Palette.of(context).ink2),
+      TextStyle(
+        fontSize: sizes.context.size,
+        height: sizes.context.height,
+        color: Palette.of(context).ink2,
+      ),
     );
-    final words = DefaultTextStyle(
+    Widget words = DefaultTextStyle(
       style: style,
-      child: DecisionText(text, code: code),
+      // The lines the server read of its code references.
+      child: DecisionText(view.context, code: view.codeIn('ctx')),
     );
+    if (changed.contains('ctx')) {
+      words = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          const Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _Changed(),
+          ),
+          words,
+        ],
+      );
+    }
     if (!measure) return words;
     final figure = TextPainter(
       text: TextSpan(text: '0', style: style),
@@ -2007,28 +2262,143 @@ class _Switch<T> extends StatelessWidget {
   }
 }
 
-/// An option (the decisions page's `.dopt`, and `.dx-col` in a [column]):
-/// a radio button, a checkbox, or, once settled, a tick for the chosen one;
-/// its letter or number, its title with Recommended as a tag, its words, its
-/// capture at the bar's choice, and what it has: its captures, kept or
-/// deleted at the settle, whether its agent goes on with it, and the notes
-/// pinned to it or to its captures; picked, a page's question's says On the
-/// page, with the eye, while the page beside it shows its state (asks/p1
-/// A). While the decision is open, a click
-/// anywhere on it picks it, or unpicks it: its ground takes the accent's
-/// tint as its radio button or checkbox fills (motion.md, *A decision*).
+/// What an option says, wherever its decision stands: whether it was
+/// chosen, is yours or was left out, and what it has.
+@immutable
+class _Says {
+  const _Says(this.look, this.option);
+
+  final _Look look;
+  final DecisionBlock option;
+
+  bool _in(List<String>? options) =>
+      options?.any((each) => each.toLowerCase() == option.id.toLowerCase()) ??
+      false;
+
+  /// Whether its decision is settled, once its thread has the settle, which
+  /// names the choice, however the decision's row and its thread come in. An
+  /// older version, read-only, came before any settle.
+  bool get settled =>
+      !look.readOnly && _settled(look.decision) && look.view.settle != null;
+
+  /// Whether the settle chose it, or another, which deletes its captures.
+  bool get chosen => settled && _namedAtSettle;
+  bool get gone => settled && !chosen;
+
+  bool get _namedAtSettle => _in(look.view.settle?.options);
+
+  /// Whether news of its settle came, its row's or its thread's, whichever
+  /// is first: the server tells the two apart, and neither waits for the
+  /// other. A note or an answer of yours after a settle opens it again.
+  bool get settles =>
+      !look.readOnly && (_settled(look.decision) || _threadSettles);
+  bool get _threadSettles =>
+      look.view.thread
+          .where(
+            (entry) => switch (entry.kind) {
+              DecisionEntryKind.settle ||
+              DecisionEntryKind.note ||
+              DecisionEntryKind.answer => true,
+              _ => false,
+            },
+          )
+          .lastOrNull
+          ?.kind ==
+      DecisionEntryKind.settle;
+
+  /// Whether that news leaves it out, as far as it has come: its row alone
+  /// names no option.
+  bool get leftOut => settles && !_namedAtSettle;
+
+  /// Withdrawn, none was chosen, and none takes a pick (S83).
+  bool get withdrawn =>
+      !look.readOnly && look.decision.state == DecisionState.withdrawn;
+
+  bool get picked => look.picked.contains(option.id);
+
+  /// Whether your latest answer is of it, until its decision is settled.
+  bool get yours => !settled && _in(look.answer?.options);
+
+  /// Whether it is ticked: chosen, or yours while your answer locks its
+  /// options (design page 2's round 2).
+  bool get ticked => chosen || (look.locked && yours);
+
+  /// Whether, picked, the page beside it shows its state.
+  bool get onThePage => !settled && look.onThePage(option);
+
+  /// Its capture at the bar's choice; none without captures, or once the
+  /// settle deleted them.
+  String? get capture => gone ? null : look.shown?.nameOf(option.id);
+
+  /// What it has, under its words: its captures, kept or deleted at the
+  /// settle, or your answer in their place, whether its agent goes on with
+  /// it, and the notes pinned to it or to its captures. Not how many
+  /// captures where they aren't [counted], as where they show whole, until
+  /// the settle freezes them.
+  List<String> what({bool counted = true}) {
+    final had = look.capturesOf(option);
+    final notes = look.readOnly ? 0 : look.view.notesOn(option);
+    final decision = look.decision;
+    final goesOn =
+        !look.readOnly &&
+        decision.state == DecisionState.notBlocking &&
+        decision.goesOnWith?.toLowerCase() == option.id.toLowerCase();
+    return [
+      if (gone && look.captures.isNotEmpty)
+        'Its captures were deleted at settle'
+      else if (yours)
+        'Your answer, ${look.answeredWhen}'
+      else if (had > 0 && (counted || settled))
+        '$had ${had == 1 ? 'capture' : 'captures'}${settled ? ', frozen' : ''}',
+      if (goesOn) '${look.chat} goes on with this one',
+      if (notes > 0) '$notes ${notes == 1 ? 'note' : 'notes'}',
+    ];
+  }
+
+  /// Its title's ink, muted once it can't be chosen, and its words'.
+  Color ink(Palette palette) => gone || withdrawn ? palette.ink3 : palette.ink;
+  Color words(Palette palette) => gone ? palette.ink3 : palette.ink2;
+}
+
+/// The tick of an option that is chosen, or yours ([_Says.ticked]).
+class _Tick extends StatelessWidget {
+  const _Tick({this.size = 14});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      Glyph(Glyphs.check, size: size, color: Palette.of(context).positive);
+}
+
+/// An option (the decisions page's `.dopt`, and `.dx-col` in the whole
+/// window): a radio button, a checkbox, or, once settled, a tick for the
+/// chosen one; its letter or number, its title with Recommended as a tag,
+/// its words, its capture at the bar's choice, and what it has
+/// ([_Says.what]); picked, a page's question's says On the page, with the
+/// eye, while the page beside it shows its state (asks/p1 A). While the
+/// decision is open, a click anywhere on it picks it, or unpicks it: its
+/// ground takes the accent's tint as its radio button or checkbox fills
+/// (motion.md, *A decision*).
+///
+/// On the phone's page of its question it is in brief (`.pd-o`): its
+/// letter, its title, and what it has in one line under it, Recommended
+/// first, a tap opening its own page ([onOpen]), as its chevron says. Once
+/// it can't be chosen, it has none, and the ticked one its tick there
+/// (design page 2's round 2, Answered, opened again).
 class _Option extends StatefulWidget {
   const _Option({
+    super.key,
     required this.look,
     required this.option,
-    this.column = false,
+    this.onOpen,
   });
 
   final _Look look;
   final DecisionBlock option;
 
-  /// Whether it is a column of the expanded decision.
-  final bool column;
+  /// Opens its own page, in brief; null where it stands whole.
+  final VoidCallback? onOpen;
 
   @override
   State<_Option> createState() => _OptionState();
@@ -2042,71 +2412,187 @@ class _OptionState extends State<_Option> {
     final palette = Palette.of(context);
     final look = widget.look;
     final option = widget.option;
-    final column = widget.column;
-    final decision = look.decision;
-    final readOnly = look.readOnly;
-    // It turns settled once the thread has the settle, which names the
-    // choice, however the decision's row and its thread come in. An older
-    // version, read-only, came before any settle.
-    final settled = !readOnly && _settled(decision) && look.view.settle != null;
-    final chosen = settled && look.chose(option);
-    // Once settled, every other option keeps its words, muted, and its
-    // captures are deleted.
-    final gone = settled && !chosen;
-    // Withdrawn, none was chosen, and none takes a pick (S83).
-    final withdrawn = !readOnly && decision.state == DecisionState.withdrawn;
+    final says = _Says(look, option);
+    final onOpen = widget.onOpen;
     final onPick = look.onPick;
-    final picked = look.picked.contains(option.id);
-    final had = look.capturesOf(option);
-    final notes = readOnly ? 0 : look.view.notesOn(option);
-    final shown = look.shown;
-    final capture = shown == null || gone ? null : shown.nameOf(option.id);
-    final hasCaptures = look.captures.isNotEmpty;
-    final goesOn =
-        !readOnly &&
-        decision.state == DecisionState.notBlocking &&
-        decision.goesOnWith?.toLowerCase() == option.id.toLowerCase();
-    // Your latest answer, while it is open, as its option says it; and,
-    // locked, its tick in place of the radio button or checkbox (design
-    // page 2's round 2).
-    final yours =
-        !settled &&
-        (look.answer?.options.any(
-              (each) => each.toLowerCase() == option.id.toLowerCase(),
-            ) ??
-            false);
-    final locked = look.locked;
-    final what = [
-      if (gone && hasCaptures)
-        'Its captures were deleted at settle'
-      else if (yours)
-        'Your answer, ${look.answeredWhen}'
-      else if (had > 0)
-        '$had ${had == 1 ? 'capture' : 'captures'}${settled ? ', frozen' : ''}',
-      if (goesOn) '${look.chat} goes on with this one',
-      if (notes > 0) '$notes ${notes == 1 ? 'note' : 'notes'}',
-    ];
-    final onThePage = !settled && look.onThePage(option);
-    final ink = gone || withdrawn ? palette.ink3 : palette.ink;
+    void pick() => onPick?.call(option);
+    final onTap = onOpen ?? (onPick == null ? null : pick);
+    // Its card, a box in the page (look.md, *Corners*).
+    final radius = BorderRadius.circular(Radii.card);
+    final column = look.layout == DecisionLayout.whole;
+    final padding = switch (look.layout) {
+      DecisionLayout.pages => const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: 12,
+      ),
+      DecisionLayout.whole => const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      DecisionLayout.column => const EdgeInsets.fromLTRB(12, 10, 12, 11),
+    };
+    // A radio button or a checkbox, picked or not, and once settled, the
+    // choice made, with what it holds read after it; in brief, a button
+    // that says it all, ticked or not once it can't be chosen.
+    final brief = onOpen != null;
+    return Semantics(
+      container: true,
+      explicitChildNodes: !brief,
+      label: brief ? null : '${option.id}. ${option.title ?? ''}',
+      button: brief ? true : null,
+      checked: brief && !_locked ? null : says.ticked || says.picked,
+      inMutuallyExclusiveGroup: brief
+          ? null
+          : look.decision.kind == DecisionKind.one,
+      enabled: onTap != null,
+      // In brief its own tap says it.
+      onTap: brief ? null : onTap,
+      child: MouseRegion(
+        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Unselected(
+          joins: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            // Its ground takes the raised hover's tint while the pointer is
+            // on one that takes a pick, and the accent's once it is picked
+            // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
+            // of state.
+            child: _PatchFlash(
+              patched: look.patched[option.id],
+              radius: radius,
+              child: StateFade(
+                on: _hovered && onPick != null,
+                builder: (context, hover, body) => StateFade(
+                  on: says.picked,
+                  builder: (context, on, body) => Container(
+                    padding: padding,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(
+                        Color.lerp(palette.surface, palette.hoverRaised, hover),
+                        palette.accentSoft,
+                        on,
+                      ),
+                      borderRadius: radius,
+                    ),
+                    child: body,
+                  ),
+                  child: body,
+                ),
+                child: brief
+                    ? _brief(palette, says)
+                    : _whole(palette, says, column: column, padding: padding),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Whether it can't be chosen: your answer locks it, or its decision
+  /// closed.
+  bool get _locked => widget.look.locked || !widget.look.decision.open;
+
+  /// It in brief, on the phone's page of its question.
+  Widget _brief(Palette palette, _Says says) {
+    final look = widget.look;
+    final option = widget.option;
+    final locked = _locked;
+    final line = [
+      if (option.recommended) 'Recommended',
+      ...says.what(),
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 3,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            SizedBox(
+              width: 20,
+              child: Text(
+                option.id,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                  color: palette.ink2,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  MessageLine(
+                    option.title ?? '',
+                    style: TextStyle(
+                      fontSize: FontSizes.l,
+                      fontWeight: FontWeight.w600,
+                      color: locked && !says.ticked
+                          ? palette.ink3
+                          : palette.ink,
+                    ),
+                  ),
+                  if (look.changed.contains(option.id))
+                    _Changed(picked: says.picked),
+                ],
+              ),
+            ),
+            if (!locked || says.ticked) ...[
+              const SizedBox(width: 10),
+              Glyph(
+                says.ticked ? Glyphs.check : Glyphs.chevronRight,
+                size: 16,
+                color: palette.ink4,
+              ),
+            ],
+          ],
+        ),
+        if (line.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 30),
+            child: Text(
+              line,
+              style: TextStyle(
+                fontSize: look.sizes.line.size,
+                color: palette.ink3,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// It whole, in the decision's one column, or a [column] of its own in the
+  /// whole window, [padding] within its card.
+  Widget _whole(
+    Palette palette,
+    _Says says, {
+    required bool column,
+    required EdgeInsets padding,
+  }) {
+    final look = widget.look;
+    final option = widget.option;
+    final sizes = look.sizes;
     final mark = Padding(
-      padding: EdgeInsets.only(top: chosen || (locked && yours) ? 3 : 2),
+      padding: EdgeInsets.only(top: says.ticked ? 3 : 2),
       child: SizedBox.square(
         dimension: 16,
-        child: switch ((settled, chosen)) {
-          (_, true) => Glyph(Glyphs.check, size: 14, color: palette.positive),
-          (true, false) => null,
-          _ when readOnly || withdrawn => null,
-          _ when locked && yours => Glyph(
-            Glyphs.check,
-            size: 14,
-            color: palette.positive,
-          ),
-          _ when locked => null,
-          _ => ChoiceMark(
-            several: decision.kind == DecisionKind.several,
-            picked: picked,
-          ),
-        },
+        child: says.ticked
+            ? const _Tick()
+            : says.settled || look.readOnly || says.withdrawn || look.locked
+            ? null
+            : ChoiceMark(
+                several: look.decision.kind == DecisionKind.several,
+                picked: says.picked,
+              ),
       ),
     );
     final head = Row(
@@ -2137,19 +2623,10 @@ class _OptionState extends State<_Option> {
             runSpacing: 2,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              ExcludeSemantics(
-                child: MessageLine(
-                  option.title ?? '',
-                  style: TextStyle(
-                    fontSize: column ? FontSizes.l : FontSizes.m,
-                    fontWeight: FontWeight.w600,
-                    height: 20 / (column ? FontSizes.l : FontSizes.m),
-                    color: ink,
-                  ),
-                ),
-              ),
+              ExcludeSemantics(child: _OptionTitle(says)),
               if (option.recommended) const Recommended(),
-              if (look.changed.contains(option.id)) _Changed(picked: picked),
+              if (look.changed.contains(option.id))
+                _Changed(picked: says.picked),
             ],
           ),
         ),
@@ -2157,14 +2634,10 @@ class _OptionState extends State<_Option> {
     );
     // Under its title, in a column across its whole width.
     final indent = EdgeInsets.only(left: column ? 0 : 46);
-    final padding = column
-        ? const EdgeInsets.fromLTRB(16, 14, 16, 16)
-        : const EdgeInsets.fromLTRB(12, 10, 12, 11);
-    // Its card, a box in the page (look.md, *Corners*).
-    final radius = BorderRadius.circular(Radii.card);
+    final what = says.what();
     // Its capture folds away in place as the decision settles on another
     // (motion.md).
-    final body = GlideColumn(
+    return GlideColumn(
       gap: column ? 8 : 5,
       children: [
         KeyedSubtree(key: const ValueKey('head'), child: head),
@@ -2172,36 +2645,22 @@ class _OptionState extends State<_Option> {
           Padding(
             key: const ValueKey('words'),
             padding: indent,
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                fontSize: column ? FontSizes.m : FontSizes.s,
-                height: 1.45,
-                color: gone ? palette.ink3 : palette.ink2,
-              ),
-              child: DecisionText(
-                option.text,
-                code: look.view.codeIn(option.id),
-              ),
-            ),
+            child: _OptionWords(says),
           ),
-        if (capture != null)
+        if (says.capture case final capture?)
           Padding(
             key: const ValueKey('capture'),
             padding: indent,
-            child: CaptureWell(
-              name: look.view.captures.contains(capture) ? capture : null,
-              label:
-                  '${option.id}, ${shown!.state}, ${shown.width}, '
-                  '${shown.theme}',
-              bytes: look.read[capture],
-              read: look.view.capturesReading,
-              shape: look.shape,
+            child: _capture(
+              look,
+              option,
+              capture,
               // A picture inside its option's card: the card's corner less
               // the room around it.
               radius: Radii.inside(Radii.card, padding.left + indent.left),
             ),
           ),
-        if (what.isNotEmpty || onThePage)
+        if (what.isNotEmpty || says.onThePage)
           Padding(
             key: const ValueKey('what'),
             padding: indent,
@@ -2210,7 +2669,7 @@ class _OptionState extends State<_Option> {
               runSpacing: 4,
               children: [
                 // Its state on the page beside it (the asks page's `.dm`).
-                if (onThePage)
+                if (says.onThePage)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 6,
@@ -2230,7 +2689,7 @@ class _OptionState extends State<_Option> {
                   Text(
                     words,
                     style: TextStyle(
-                      fontSize: FontSizes.xs,
+                      fontSize: sizes.line.size,
                       color: palette.ink3,
                     ),
                   ),
@@ -2239,57 +2698,390 @@ class _OptionState extends State<_Option> {
           ),
       ],
     );
-    void pick() => onPick?.call(option);
-    // A radio button or a checkbox, picked or not, and once settled, the
-    // choice made, with what it holds read after it.
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: '${option.id}. ${option.title ?? ''}',
-      checked: chosen || picked || (locked && yours),
-      inMutuallyExclusiveGroup: decision.kind == DecisionKind.one,
-      enabled: onPick != null,
-      onTap: onPick == null ? null : pick,
-      child: MouseRegion(
-        cursor: onPick == null ? MouseCursor.defer : SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: Unselected(
-          joins: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onPick == null ? null : pick,
-            // Its ground takes the raised hover's tint while the pointer is
-            // on one that takes a pick, and the accent's once it is picked
-            // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
-            // of state.
-            child: _PatchFlash(
-              patched: look.patched[option.id],
-              radius: radius,
-              child: StateFade(
-                on: _hovered && onPick != null,
-                builder: (context, hover, body) => StateFade(
-                  on: picked,
-                  builder: (context, on, body) => Container(
-                    padding: padding,
-                    decoration: BoxDecoration(
-                      color: Color.lerp(
-                        Color.lerp(palette.surface, palette.hoverRaised, hover),
-                        palette.accentSoft,
-                        on,
-                      ),
-                      borderRadius: radius,
-                    ),
-                    child: body,
-                  ),
-                  child: body,
-                ),
-                child: body,
-              ),
-            ),
-          ),
-        ),
+  }
+}
+
+/// An option's title where it stands whole, on the phone its own page's.
+class _OptionTitle extends StatelessWidget {
+  const _OptionTitle(this.says);
+
+  final _Says says;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = says.look.sizes.title;
+    return MessageLine(
+      says.option.title ?? '',
+      style: TextStyle(
+        fontSize: size.size,
+        fontWeight: FontWeight.w600,
+        height: size.height,
+        color: says.ink(Palette.of(context)),
       ),
+    );
+  }
+}
+
+/// An option's words, its embeds where the agent wrote them.
+class _OptionWords extends StatelessWidget {
+  const _OptionWords(this.says);
+
+  final _Says says;
+
+  @override
+  Widget build(BuildContext context) {
+    final _Says(:look, :option) = says;
+    final size = look.sizes.words;
+    return DefaultTextStyle.merge(
+      style: TextStyle(
+        fontSize: size.size,
+        height: size.height,
+        color: says.words(Palette.of(context)),
+      ),
+      child: DecisionText(option.text, code: look.view.codeIn(option.id)),
+    );
+  }
+}
+
+/// [option]'s capture [name], at the bar's choice, its corners [radius].
+Widget _capture(
+  _Look look,
+  DecisionBlock option,
+  String name, {
+  required double radius,
+}) => CaptureWell(
+  name: look.view.captures.contains(name) ? name : null,
+  label:
+      '${option.id}, ${look.shown!.state}, ${look.shown!.width}, '
+      '${look.shown!.theme}',
+  bytes: look.read[name],
+  read: look.view.capturesReading,
+  shape: look.shape,
+  radius: radius,
+);
+
+/// An option's page on the phone (the decisions page's phone, Option A and
+/// Option B): its capture at the bar's choice, as large as fits, with the
+/// capture bar under it, which switches every option's at once and stays as
+/// you left it from page to page; then its letter or number and its title,
+/// Recommended when it is, its words, and what else it has. With no
+/// captures, it has no capture or bar. Words too long for the page scroll
+/// under the capture, which keeps at least [_OptionLayout.least] of its
+/// height.
+///
+/// The page you're on doesn't change as its decision is settled (A434): its
+/// words, its picture and its height stay as they were, and your place in
+/// them, until you leave it, by turning it or closing the decision. The
+/// settle's news comes in three, in any order: the decision's row, its
+/// thread's settle, and the list of its captures without those it deleted.
+/// It shows around the page, in the foot, and in its bar where it was
+/// settled on another option, which deletes this one's captures: with no
+/// other picture to switch to, it stands off from the first of the three.
+/// Come back to, it says how it was settled, with no picture or bar then.
+class _OptionPage extends HookWidget {
+  const _OptionPage({
+    super.key,
+    required this.look,
+    required this.option,
+    required this.parts,
+  });
+
+  final _Look look;
+  final DecisionBlock option;
+  final CaptureParts parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final now = _Says(look, option);
+    // What it says: as before any news of the settle, where you were on it.
+    final last = useRef(now);
+    if (!now.settles || last.value.settles) last.value = now;
+    final says = last.value;
+    final stays = now.settles && !says.settles;
+    final what = says.what(counted: false);
+    final words = _PatchFlash(
+      patched: says.look.patched[option.id],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (says.ticked) const _Tick(size: 16),
+              Text(
+                option.id,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink2,
+                ),
+              ),
+              _OptionTitle(says),
+              if (option.recommended) const Recommended(),
+              if (says.look.changed.contains(option.id))
+                _Changed(picked: says.picked),
+            ],
+          ),
+          if (says.option.text.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _OptionWords(says),
+            ),
+          Fold(
+            fades: true,
+            child: what.isEmpty
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      what.join(' · '),
+                      style: TextStyle(
+                        fontSize: look.sizes.line.size,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+    const padding = EdgeInsets.fromLTRB(16, 6, 16, 10);
+    // Its picture, the last it showed: another takes its place where there
+    // is one to draw, and never the want of one, as once the settle took the
+    // name of the one it drew off the list. One it never drew reads Missing.
+    final picture = useRef<({_Says says, CaptureParts parts, bool drawn})?>(
+      null,
+    );
+    final had = picture.value;
+    final names = look.view.captures;
+    final name = now.capture;
+    final listed = names.contains(name);
+    final left = had != null && had.drawn && !names.contains(had.says.capture);
+    if (had == null || listed || (name != null && !left)) {
+      picture.value = (
+        says: now,
+        parts: parts,
+        drawn:
+            listed &&
+            (look.read[name] != null ||
+                (had != null && had.drawn && had.says.capture == name)),
+      );
+    }
+    final pictured = picture.value!;
+    final capture = pictured.says.capture;
+    // With none of its pictures left to switch to, its bar stands off.
+    final off = now.leftOut || (left && look.capturesOf(option) == 0);
+    final page = capture == null
+        ? GlideScrollView(
+            bars: BarsAt.head,
+            scrollbar: true,
+            padding: padding,
+            child: words,
+          )
+        : Padding(
+            padding: padding,
+            child: CustomMultiChildLayout(
+              delegate: _OptionLayout(),
+              children: [
+                LayoutId(
+                  id: _OptionPart.capture,
+                  // A picture alone in the page, a box (look.md, *Corners*).
+                  child: _capture(
+                    pictured.says.look,
+                    option,
+                    capture,
+                    radius: Radii.card,
+                  ),
+                ),
+                LayoutId(
+                  id: _OptionPart.bar,
+                  child: IgnorePointer(
+                    ignoring: off,
+                    child: Opacity(
+                      opacity: off ? .45 : 1,
+                      child: CaptureBar(
+                        id: look.decision.id,
+                        parts: pictured.parts,
+                        shown: pictured.says.look.shown!,
+                      ),
+                    ),
+                  ),
+                ),
+                LayoutId(
+                  id: _OptionPart.words,
+                  child: GlideScrollView(
+                    bars: BarsAt.head,
+                    scrollbar: true,
+                    child: words,
+                  ),
+                ),
+              ],
+            ),
+          );
+    // The foot gives back the room of its Answer as it's settled, which the
+    // page leaves empty under it: as tall as it last stood with no keyboard,
+    // and while one is up as it was settled, as it stood over it.
+    final stood = useRef<({double? bare, double full})?>(null);
+    return LayoutBuilder(
+      builder: (context, room) {
+        final view = View.of(context);
+        final keyboard = view.viewInsets.bottom;
+        final under =
+            math.max(keyboard, view.viewPadding.bottom) / view.devicePixelRatio;
+        if (!stays) {
+          stood.value = (
+            bare: keyboard > 0 ? stood.value?.bare : room.maxHeight,
+            full: room.maxHeight + under,
+          );
+        }
+        final (:bare, :full) =
+            stood.value ?? (bare: null, full: double.infinity);
+        final height = [room.maxHeight, full - under, ?bare].reduce(math.min);
+        return Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(height: math.max(0, height), child: page),
+        );
+      },
+    );
+  }
+}
+
+/// An option's page's parts, as [_OptionLayout] lays them.
+enum _OptionPart { capture, bar, words }
+
+/// An option's page laid out as the page draws it (`.pd-cap`, `.pd-ot`,
+/// `.pd-od`): the capture at the top, in its middle, as large as the room
+/// the bar and the words leave it; the bar 8 under it, in its middle; the
+/// words 12 under that. The words take what they need, leaving the capture
+/// at least [least] tall, and scroll past that.
+class _OptionLayout extends MultiChildLayoutDelegate {
+  /// The capture's least height.
+  static const least = 160.0;
+
+  @override
+  void performLayout(Size size) {
+    final across = BoxConstraints(maxWidth: size.width);
+    final bar = layoutChild(_OptionPart.bar, across);
+    const gaps = 8.0 + 12.0;
+    final words = layoutChild(
+      _OptionPart.words,
+      across.copyWith(
+        maxHeight: math.max(0, size.height - bar.height - gaps - least),
+      ),
+    );
+    final capture = layoutChild(
+      _OptionPart.capture,
+      across.copyWith(
+        maxHeight: math.max(0, size.height - bar.height - gaps - words.height),
+      ),
+    );
+    positionChild(
+      _OptionPart.capture,
+      Offset((size.width - capture.width) / 2, 0),
+    );
+    final barTop = capture.height + 8;
+    positionChild(
+      _OptionPart.bar,
+      Offset((size.width - bar.width) / 2, barTop),
+    );
+    positionChild(_OptionPart.words, Offset(0, barTop + bar.height + 12));
+  }
+
+  @override
+  bool shouldRelayout(_OptionLayout oldDelegate) => false;
+}
+
+/// The foot under a page on the phone (`.pd-foot`): the decision's one foot
+/// ([DecisionFoot]), the same on every page, and under its box what the page
+/// gives (decisions.md, *The phone answers on the option's screen*). On the
+/// question's page the box's ↑ sends your words as a note on the question,
+/// and a check has Done under it; on an [option]'s, Answer, which names the
+/// option, as `Answer B`, and answers with it and your words at once, or of
+/// several, its tick beside Answer, which names what you ticked, as
+/// `Answer A, C`, and answers with that. The box stays as you swipe,
+/// your words and the keys with it. Once the server takes an answer, what
+/// you ticked is unticked.
+class _PageFoot extends ConsumerWidget {
+  const _PageFoot({
+    required this.look,
+    required this.option,
+    required this.whenGiven,
+  });
+
+  final _Look look;
+
+  /// The option whose page shows; null for the question's.
+  final DecisionBlock? option;
+
+  final ValueChanged<String> Function() whenGiven;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final _Look(:decision, :view) = look;
+    final ticks = ref.watch(phoneTicksProvider(decision.id));
+    // What the page's Answer answers with: its option, or of several, what
+    // you ticked, in the decision's order; none until you tick, as your
+    // answer that waits for Send notes shows as the ticks until you tick
+    // again (L218).
+    final answer = switch (option) {
+      null => null,
+      final option when decision.kind == DecisionKind.several => FootAnswer.of(
+        ticks == null || ticks.isEmpty
+            ? null
+            : [
+                for (final each in view.options)
+                  if (ticks.contains(each.id)) each.id,
+              ],
+        // The page's, so that its tick stays in place as you tick it.
+        key: option.id,
+        beside: _TickButton(decision: decision, option: option),
+      ),
+      final option => FootAnswer.of([option.id]),
+    };
+    return DecisionFoot(
+      decision: decision,
+      view: view,
+      shown: look.shown,
+      answer: answer,
+      whenGiven: () {
+        final given = whenGiven();
+        final ticks = ref.read(phoneTicksProvider(decision.id).notifier);
+        return (answer) {
+          ticks.clear();
+          given(answer);
+        };
+      },
+    );
+  }
+}
+
+/// An option's page's tick on the phone, of several choices, beside Answer,
+/// which answers with what you ticked on every page, quiet until you tick
+/// one (the decisions page's phone, Answer, How it behaves 2).
+class _TickButton extends ConsumerWidget {
+  const _TickButton({required this.decision, required this.option});
+
+  final Decision decision;
+  final DecisionBlock option;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = decision.id;
+    // Your answer that waits for Send notes shows as the ticks until you
+    // tick again (L218).
+    final ticks =
+        ref.watch(phoneTicksProvider(id)) ?? decision.waitingPicks ?? const [];
+    final ticked = ticks.contains(option.id);
+    return Button(
+      label: ticked ? 'Ticked' : 'Tick ${option.id}',
+      glyph: ticked ? Glyphs.check : null,
+      wide: true,
+      onPressed: () =>
+          ref.read(phoneTicksProvider(id).notifier).tick(decision, option.id),
     );
   }
 }
@@ -2370,7 +3162,7 @@ class ChoiceMark extends StatelessWidget {
 /// decision opened, as an option's tag (the decisions page's `.chg`), until
 /// you leave the decision. On a picked option it takes the page's ground.
 class _Changed extends StatelessWidget {
-  const _Changed({required this.picked});
+  const _Changed({this.picked = false});
 
   final bool picked;
 
@@ -2606,7 +3398,7 @@ class _Commits extends StatelessWidget {
 
 /// A commit's row (the decisions page's `.crow`): its short sha, its
 /// subject and the day it was written, which takes its year once that is
-/// past.
+/// past. Its height and its sha's room grow with the system's text size.
 class _CommitRow extends HookConsumerWidget {
   const _CommitRow(this.commit);
 
@@ -2620,8 +3412,10 @@ class _CommitRow extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => at == null ? null : dayLabelChanges(at, now),
     );
+    final grown =
+        MediaQuery.textScalerOf(context).scale(FontSizes.s) / FontSizes.s;
     return SizedBox(
-      height: 26,
+      height: 26 * grown,
       child: Row(
         spacing: 8,
         children: [
@@ -2630,7 +3424,7 @@ class _CommitRow extends HookConsumerWidget {
             child: Glyph(Glyphs.commit, size: 13, color: palette.ink3),
           ),
           SizedBox(
-            width: 64,
+            width: 64 * grown,
             child: Text(
               commit.short,
               style: TextStyle(

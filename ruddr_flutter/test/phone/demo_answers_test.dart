@@ -337,7 +337,7 @@ void main() {
 
     testWidgets(
       "when Release notes' decision, opened over its chat, is answered A, three beats pass and it opens again, "
-      'then its thread reads it settled on A, One list, newest first.',
+      'then its band reads it settled on A.',
       (tester) async {
         await showDemo(tester, at: at, brightness: Brightness.light);
         await showChat(tester, DemoWorld.releaseNotesId);
@@ -351,7 +351,7 @@ void main() {
         );
 
         expect(
-          onDecision(find.text('Settled on A · One list, newest first')),
+          onDecision(find.textContaining('Settled on A at')),
           findsOneWidget,
         );
       },

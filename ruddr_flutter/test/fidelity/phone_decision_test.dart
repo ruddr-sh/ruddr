@@ -11,7 +11,7 @@ import '../support/semantics.dart';
 import '../support/system.dart';
 import 'decisions_test.dart' show decodeCaptures;
 
-/// After P13 settled, as the page's Answered draws it.
+/// After P13 settled, at 14:34.
 final afterTheSettle = DateTime(2026, 11, 6, 14, 35);
 
 /// Swipes from P13's question to its [pages]th option, chooses Home on its
@@ -249,7 +249,7 @@ void main() {
         at: afterTheSettle,
       );
 
-      final size = await captureWindow(tester, 'phone-decision-answered.light');
+      final size = await captureWindow(tester, 'decision-settled.light');
 
       expect(size, phoneDrawing);
     },
@@ -271,7 +271,63 @@ void main() {
         at: afterTheSettle,
       );
 
-      final size = await captureWindow(tester, 'phone-decision-answered.dark');
+      final size = await captureWindow(tester, 'decision-settled.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P13 answered on the phone, settled on A and built by three commits, in the light theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(
+          decisions: PhoneDecisionPage.decisionsWith(
+            PhoneDecisionPage.p13.copyWith(state: DecisionState.built),
+          ),
+          views: {
+            PhoneDecisionPage.p13.id: PhoneDecisionPage.p13Settled.copyWith(
+              commits: DecisionsPage.rowsCommits,
+            ),
+          },
+        ),
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
+
+      final size = await captureWindow(tester, 'decision-built.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given P13 answered on the phone, settled on A and built by three commits, in the dark theme, '
+    'when the screen is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhoneDecision(
+        tester,
+        PhoneDecisionPage.backend(
+          decisions: PhoneDecisionPage.decisionsWith(
+            PhoneDecisionPage.p13.copyWith(state: DecisionState.built),
+          ),
+          views: {
+            PhoneDecisionPage.p13.id: PhoneDecisionPage.p13Settled.copyWith(
+              commits: DecisionsPage.rowsCommits,
+            ),
+          },
+        ),
+        PhoneDecisionPage.p13.id,
+        at: afterTheSettle,
+      );
+
+      final size = await captureWindow(tester, 'decision-built.dark');
 
       expect(size, phoneDrawing);
     },

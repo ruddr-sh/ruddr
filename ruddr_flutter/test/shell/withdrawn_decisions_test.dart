@@ -334,7 +334,7 @@ void main() {
 
     testWidgets(
       'when its agent withdraws it at 14:33 with its reason, '
-      'then its band, over its question, says Withdrawn, with the reason under it.',
+      'then its band, over its question, says Withdrawn at 14:33, with the reason under it.',
       (tester) async {
         await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
@@ -353,7 +353,7 @@ void main() {
           wordsIn(tester, find.byType(DecisionScreen))
               .takeWhile((words) => words != PhoneDecisionPage.p13Question)
               .skip(2),
-          ['Withdrawn', 'Opened twice: P12 asks it.'],
+          ['Withdrawn at 14:33', 'Opened twice: P12 asks it.'],
         );
       },
     );

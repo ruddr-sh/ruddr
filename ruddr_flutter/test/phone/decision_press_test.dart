@@ -24,8 +24,8 @@ Future<void> openP13AtA(WidgetTester tester, FakeBackend backend) async {
   await swipeToOption(tester, pages: 1);
 }
 
-/// The Answer at the foot of an option's page.
-final screenAnswer = onDecision(find.widgetWithText(Button, 'Answer'));
+/// What answers with A at the foot of its page.
+final screenAnswer = onDecision(find.widgetWithText(Button, 'Answer A'));
 
 /// The check's Done on its screen.
 final screenDone = onDecision(find.widgetWithText(Button, 'Done'));

@@ -354,10 +354,16 @@ void main() {
     },
   );
 
-  group("Given P13's screen over Home,", () {
+  group("Given P13's screen over Home, its v1 seen,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = PhoneDecisionPage.backend());
+    setUp(
+      () => backend = PhoneDecisionPage.backend(
+        decisions: PhoneDecisionPage.decisionsWith(
+          PhoneDecisionPage.p13.copyWith(seenVersion: 1),
+        ),
+      ),
+    );
 
     testWidgets('when you tap ←, '
         'then Home shows again, with no chat open.', (tester) async {
@@ -401,7 +407,7 @@ void main() {
       await tester.tap(onDecision(findGlyph(Glyphs.back)));
       await tester.pump();
       backend.decisions = PhoneDecisionPage.decisionsWith(
-        PhoneDecisionPage.p13.copyWith(replyUnseen: true),
+        PhoneDecisionPage.p13.copyWith(seenVersion: 1, replyUnseen: true),
       );
       await deliver(tester);
       await settle(tester);
@@ -768,7 +774,7 @@ void main() {
 
         await swipeLeft(tester);
 
-        final answer = onDecision(buttonSaying('Answer'));
+        final answer = onDecision(buttonSaying('Answer A'));
         expect(faceOf(tester, answer), goldFace(paletteOf(tester, answer)));
       },
     );
@@ -1206,34 +1212,52 @@ void main() {
     expect(onDecision(find.text(PhoneDecisionPage.p13Question)), findsNothing);
   });
 
-  group("Given P13's A page,", () {
+  group("Given P13's A page, its v1 seen,", () {
     late FakeBackend backend;
 
-    setUp(() => backend = PhoneDecisionPage.backend());
+    setUp(
+      () => backend = PhoneDecisionPage.backend(
+        decisions: PhoneDecisionPage.decisionsWith(
+          PhoneDecisionPage.p13.copyWith(seenVersion: 1),
+        ),
+      ),
+    );
+
+    // Tells its agent's rewrite of A as v2, as the server does: with the
+    // patch in its thread.
+    void agentRewritesA() => backend.patch(
+      PhoneDecisionPage.p13.id,
+      DecisionView(
+        version: 2,
+        blocks: [
+          for (final block in PhoneDecisionPage.p13View.blocks)
+            block.id == 'A'
+                ? const DecisionBlock(
+                    id: 'A',
+                    title: 'Home is the only root',
+                    text: 'Needs you, then chats. No bottom tabs.',
+                    recommended: true,
+                  )
+                : block,
+        ],
+        captures: PhoneDecisionPage.p13Captures,
+        thread: [
+          DecisionEntry(
+            kind: DecisionEntryKind.patch,
+            at: DateTime(2026, 11, 6, 14, 35),
+            block: 'A',
+            version: 2,
+          ),
+        ],
+      ),
+    );
 
     testWidgets("when its agent rewrites A's words as v2, "
-        "then A's page shows them, with no mark of the patch.", (tester) async {
+        "then A's page shows them, marked changed.", (tester) async {
       await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
       await swipeLeft(tester);
 
-      backend.patch(
-        PhoneDecisionPage.p13.id,
-        DecisionView(
-          version: 2,
-          blocks: [
-            for (final block in PhoneDecisionPage.p13View.blocks)
-              block.id == 'A'
-                  ? const DecisionBlock(
-                      id: 'A',
-                      title: 'Home is the only root',
-                      text: 'Needs you, then chats. No bottom tabs.',
-                      recommended: true,
-                    )
-                  : block,
-          ],
-          captures: PhoneDecisionPage.p13Captures,
-        ),
-      );
+      agentRewritesA();
       await deliver(tester);
       await deliver(tester);
       await settle(tester);
@@ -1246,8 +1270,25 @@ void main() {
         'A',
         'Home is the only root',
         'RECOMMENDED',
+        'changed',
         'Needs you, then chats. No bottom tabs.',
       ]);
+    });
+
+    testWidgets("when its agent rewrites A's words as v2, "
+        "and you go to B's page and back, "
+        'then A is still marked changed.', (tester) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      await swipeLeft(tester);
+
+      agentRewritesA();
+      await deliver(tester);
+      await deliver(tester);
+      await settle(tester);
+      await swipeLeft(tester);
+      await swipeRight(tester);
+
+      expect(onDecision(find.text('changed')), findsOneWidget);
     });
   });
 
@@ -1625,7 +1666,7 @@ void main() {
 
       await tapAndSettle(tester, onDecision(find.text('Tick 1')));
 
-      expect(takesTap(tester, onDecision(buttonSaying('Answer'))), isTrue);
+      expect(takesTap(tester, onDecision(buttonSaying('Answer 1'))), isTrue);
     });
 
     testWidgets('when you tap Tick 1, and then Ticked, '
@@ -1855,7 +1896,7 @@ void main() {
   );
 
   group(
-    "Given the screen of Observações's release, a check asking for a go, approved and waiting on Observações,",
+    "Given the screen of Observações's release, a check asking for a go, approved at 14:41 and waiting on Observações,",
     () {
       late FakeBackend backend;
 
@@ -1867,6 +1908,9 @@ void main() {
               answered: () => const [],
             ),
           ],
+          views: {
+            DecisionsPage.releaseCheck.id: DecisionsPage.releaseApprovedView,
+          },
         ),
       );
 
@@ -1879,8 +1923,8 @@ void main() {
         expect(
           onDecision(
             find.text(
-              'You approved, so it waits on Observações until it settles it '
-              'or replies.',
+              'You approved at 14:41, so it waits on Observações until it '
+              'settles it or replies. Notes still go.',
             ),
           ),
           findsOneWidget,
@@ -1927,7 +1971,8 @@ void main() {
         DecisionsPage.releaseCheck.id,
       );
 
-      expect(onDecision(find.text('Approved')), findsNWidgets(3));
+      expect(onDecision(find.text('Approved at 14:44')), findsOneWidget);
+      expect(onDecision(find.text('Approved')), findsNWidgets(2));
     },
   );
 
@@ -1940,8 +1985,8 @@ void main() {
       ),
     );
 
-    testWidgets('when its agent settles it on A, '
-        'then it shows it settled on A · Home is the only root.', (
+    testWidgets('when its agent settles it on A and you swipe back, '
+        'then it shows it settled on A at 14:34, as you answered.', (
       tester,
     ) async {
       await showPhoneDecision(
@@ -1955,16 +2000,16 @@ void main() {
       agentSettlesP13OnA(backend);
       await deliver(tester);
       await settle(tester);
+      await swipeRight(tester);
 
       expect(
-        onDecision(find.text('Settled on A · Home is the only root')),
+        onDecision(find.text('Settled on A at 14:34, as you answered')),
         findsOneWidget,
       );
     });
 
     testWidgets('when its agent settles it on A, '
-        'then the pages go, the dots with them, '
-        'and its field asks for a note that reopens it (A383).', (
+        "then A's page stays, over a field that reopens it (A383; A434).", (
       tester,
     ) async {
       await showPhoneDecision(
@@ -1979,12 +2024,16 @@ void main() {
       await deliver(tester);
       await settle(tester);
 
-      expect(onDecision(find.byType(PageView)), findsNothing);
+      expect(wordsOnDecision(aWords), findsOneWidget);
+      expect(
+        tester.getSemantics(onDecision(find.bySemanticsLabel('Option A'))),
+        isSemantics(isSelected: true),
+      );
       expect(onDecision(find.text('Write to reopen it')), findsOneWidget);
     });
 
     testWidgets('when its agent settles it on A, '
-        'then midway it is fading in, settled, over the pages.', (
+        'then midway Answer is fading out under its field (A434).', (
       tester,
     ) async {
       await showPhoneDecision(
@@ -1999,13 +2048,7 @@ void main() {
       await deliver(tester);
       await tester.pump(midMotion);
 
-      expect(
-        opacityOf(
-          tester,
-          onDecision(find.text('Settled on A · Home is the only root')),
-        ),
-        inExclusiveRange(0, 1),
-      );
+      expect(opacityOf(tester, answerButton), inExclusiveRange(0, 1));
     });
 
     testWidgets('when its agent settles it on A, '
@@ -2051,7 +2094,7 @@ void main() {
   testWidgets(
     'Given P13 settled on A, '
     'when its screen opens, '
-    'then it shows how it was settled, its question, its thread and the field that reopens it (A383).',
+    'then it shows how it was settled, its question, its context, its options, its commits, its thread and the field that reopens it (A383; A434).',
     (tester) async {
       final backend = PhoneDecisionPage.backend(
         decisions: PhoneDecisionPage.decisionsWith(
@@ -2070,8 +2113,17 @@ void main() {
       expect(wordsIn(tester, find.byType(DecisionScreen)), [
         'P13 · Shell',
         'Design pages · settled',
-        'Settled on A · Home is the only root',
+        'Settled on A at 14:34, as you answered',
         'How does the phone navigate?',
+        PhoneDecisionPage.p13View.context,
+        'A',
+        'Home is the only root',
+        'Recommended · 8 captures, frozen',
+        'B',
+        'Bottom tabs',
+        'Its captures were deleted at settle',
+        'COMMITS',
+        'None yet.',
         'THREAD',
         '· 2',
         'you',
@@ -2110,62 +2162,64 @@ void main() {
 
     expect(
       onDecision(
-        find.text('Settled on A · Home is the only root, built by 3 commits'),
+        find.text('Settled on A at 14:34, as you answered, built by 3 commits'),
       ),
       findsOneWidget,
     );
   });
 
-  testWidgets('Given P13 waiting, marked with a reply you have not seen, '
+  testWidgets(
+    'Given P13 waiting, its v1 seen, marked with a reply you have not seen, '
+    'when its screen shows, '
+    'then the window tells the server you saw it, with no version.',
+    (tester) async {
+      final backend = PhoneDecisionPage.backend(
+        decisions: PhoneDecisionPage.decisionsWith(
+          PhoneDecisionPage.p13.copyWith(seenVersion: 1, replyUnseen: true),
+        ),
+      );
+
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+      expect(backend.seen, [(PhoneDecisionPage.p13.id, null)]);
+    },
+  );
+
+  testWidgets('Given P13 at v2, the newest you had seen v1, '
       'when its screen shows, '
+      'then the window tells the server you saw v2.', (tester) async {
+    final backend = PhoneDecisionPage.backend(
+      decisions: PhoneDecisionPage.decisionsWith(
+        PhoneDecisionPage.p13.copyWith(latestVersion: 2, seenVersion: 1),
+      ),
+      views: {
+        PhoneDecisionPage.p13.id: DecisionView(
+          version: 2,
+          blocks: PhoneDecisionPage.p13View.blocks,
+          captures: PhoneDecisionPage.p13Captures,
+        ),
+      },
+    );
+
+    await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+    expect(backend.seen, [(PhoneDecisionPage.p13.id, 2)]);
+  });
+
+  testWidgets("Given P13's screen, its v1 and its replies all seen, "
+      'when its agent replies, as the server marks it, '
       'then the window tells the server you saw it, with no version.', (
     tester,
   ) async {
     final backend = PhoneDecisionPage.backend(
       decisions: PhoneDecisionPage.decisionsWith(
-        PhoneDecisionPage.p13.copyWith(replyUnseen: true),
+        PhoneDecisionPage.p13.copyWith(seenVersion: 1),
       ),
     );
-
-    await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-
-    expect(backend.seen, [(PhoneDecisionPage.p13.id, null)]);
-  });
-
-  testWidgets(
-    'Given P13 at v2, the newest you had seen v1, '
-    'when its screen shows, '
-    'then the window tells the server nothing, so the desktop still marks the patch.',
-    (tester) async {
-      final backend = PhoneDecisionPage.backend(
-        decisions: PhoneDecisionPage.decisionsWith(
-          PhoneDecisionPage.p13.copyWith(latestVersion: 2, seenVersion: 1),
-        ),
-        views: {
-          PhoneDecisionPage.p13.id: DecisionView(
-            version: 2,
-            blocks: PhoneDecisionPage.p13View.blocks,
-            captures: PhoneDecisionPage.p13Captures,
-          ),
-        },
-      );
-
-      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
-
-      expect(backend.seen, isEmpty);
-    },
-  );
-
-  testWidgets("Given P13's screen, its replies all seen, "
-      'when its agent replies, as the server marks it, '
-      'then the window tells the server you saw it, with no version.', (
-    tester,
-  ) async {
-    final backend = PhoneDecisionPage.backend();
     await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
     backend.decisions = PhoneDecisionPage.decisionsWith(
-      PhoneDecisionPage.p13.copyWith(replyUnseen: true),
+      PhoneDecisionPage.p13.copyWith(seenVersion: 1, replyUnseen: true),
     );
     await deliver(tester);
 
