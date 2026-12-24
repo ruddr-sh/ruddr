@@ -21,6 +21,7 @@ import '../model/decision.dart';
 import '../model/feedback.dart';
 import '../model/files.dart';
 import '../model/found.dart';
+import '../model/issues.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/routine.dart';
@@ -3024,6 +3025,133 @@ final class ServerBackend implements Backend {
   Future<void> undeleteRoutine(RoutineId routine) =>
       _refusedIn(() => _api.undeleteRoutine(routine.value));
 
+  /// By their numbers, as [_keyedRows] holds them (S579), with each tab's
+  /// look and the copy's reach of GitHub beside them, as the snapshot, a
+  /// look and each reach tell them; a row of a group the app doesn't know
+  /// changes nothing. Read once a reach comes after the snapshot. The
+  /// server's refusal, as with no repository on GitHub, comes as the
+  /// stream's error.
+  @override
+  Stream<ProjectIssues> watchIssues(ProjectId project) => Stream.multi((
+    listener,
+  ) {
+    var looks = const IssueLooks();
+    DateTime? readAt;
+    var reached = true;
+    final issues = _keyedRows(
+      _watched(() => _api.watchIssues(project.value)),
+      keyOf: (ProjectIssue row) => row.number,
+      moveOf: (event) {
+        switch (event) {
+          case wire.IssuesEvent(kind: wire.IssuesEventKind.snapshot):
+            if (event.looks case final told?) looks = issueLooksOf(told);
+            readAt = event.readAt;
+            return _RowsSnapshot([
+              for (final row in event.rows ?? const <wire.IssueRow>[])
+                ?projectIssueOf(row),
+            ]);
+          case wire.IssuesEvent(
+            kind: wire.IssuesEventKind.changed,
+            :final row?,
+          ):
+            return switch (projectIssueOf(row)) {
+              final shown? => _RowChanged(shown),
+              null => null,
+            };
+          case wire.IssuesEvent(
+            kind: wire.IssuesEventKind.removed,
+            :final number?,
+          ):
+            return _RowRemoved(number);
+          case wire.IssuesEvent(
+            kind: wire.IssuesEventKind.looked,
+            looks: final told?,
+          ):
+            looks = issueLooksOf(told);
+            return const _RowsBeside();
+          case wire.IssuesEvent(kind: wire.IssuesEventKind.reach):
+            readAt = event.readAt;
+            reached = event.reached ?? reached;
+            return const _RowsBeside(read: true);
+          default:
+            return null;
+        }
+      },
+      told: (rows, {required read}) => ProjectIssues(
+        rows,
+        looks: looks,
+        read: read,
+        readAt: readAt,
+        reached: reached,
+      ),
+    ).listen(listener.add, onError: listener.addError, onDone: listener.close);
+    listener.onCancel = issues.cancel;
+  });
+
+  @override
+  Future<void> lookedAtIssues(ProjectId project, IssueTab tab, DateTime upTo) =>
+      _refusedIn(
+        () => _api.lookedAtIssues(project.value, wireIssueTabOf(tab), upTo),
+      );
+
+  /// Each where the server told, the latest first; one of a place the app
+  /// doesn't know is passed by.
+  @override
+  Future<List<IssueFound>> findIssues(
+    ProjectId project,
+    IssueTab tab,
+    String words,
+  ) => _refusedIn(() async {
+    final found = await _api.findIssues(
+      project.value,
+      wireIssueTabOf(tab),
+      words,
+    );
+    return List.unmodifiable([for (final one in found) ?issueFoundOf(one)]);
+  });
+
+  @override
+  Future<void> giveIssue(
+    ProjectId project,
+    int number,
+    ChatId chat,
+    String ask,
+  ) => _refusedIn(() => _api.giveIssue(project.value, number, chat.value, ask));
+
+  /// The new chat comes on the chats' watch, and the issue's link to it on
+  /// [watchIssues].
+  @override
+  Future<void> startIssueCoordinator(
+    ProjectId project,
+    int number, {
+    required AgentKind kind,
+    required String ask,
+    required String seed,
+    String? role,
+    String? model,
+    String? effort,
+  }) => _refusedIn(
+    // The server sets its folder, its name and its message, from the ask
+    // as the box has it (S579).
+    () => _api.startIssueCoordinator(
+      project.value,
+      number,
+      wire.LaunchRequest(
+        kind: wireKindOf(kind),
+        cwd: '',
+        task: ask,
+        avatarSeed: seed,
+        role: role,
+        model: model,
+        effort: effort,
+      ),
+    ),
+  );
+
+  @override
+  Future<void> takeIssueBack(ProjectId project, int number) =>
+      _refusedIn(() => _api.takeIssueBack(project.value, number));
+
   /// The issue's glance as the server reads it from GitHub, then again as
   /// it or your reply moves (S569). After a drop, the server's watch gives
   /// it again whole.
@@ -3087,7 +3215,8 @@ final class ServerBackend implements Backend {
   /// S556), by their keys ([keyOf]): a changed row keeps its place, and a
   /// new one comes last. A snapshot gives them again, whole, as after a
   /// drop, not read until its `read` comes; an event [moveOf] reads as
-  /// none, of a kind or a row the app doesn't know, changes nothing. Each
+  /// none, of a kind or a row the app doesn't know, changes nothing. A
+  /// move beside them ([_RowsBeside]) tells them again as they stand. Each
   /// move that changed them is told whole ([told]), its list unmodifiable;
   /// the server's error is the stream's.
   static Stream<T> _keyedRows<E, K, R, T>(
@@ -3112,6 +3241,8 @@ final class ServerBackend implements Backend {
         case _RowsRead():
           if (read) return;
           read = true;
+        case _RowsBeside(read: final ends):
+          if (ends) read = true;
         case null:
           return;
       }
@@ -5014,4 +5145,13 @@ final class _RowRemoved<K, R> extends _RowsMove<K, R> {
 
 final class _RowsRead<K, R> extends _RowsMove<K, R> {
   const _RowsRead();
+}
+
+/// What the server tells beside the rows moved, as an issue list's looks
+/// or its reach of GitHub (S579): told again, the rows as they stand; with
+/// [read], as a reach, read from then on, as a `read` would.
+final class _RowsBeside<K, R> extends _RowsMove<K, R> {
+  const _RowsBeside({this.read = false});
+
+  final bool read;
 }

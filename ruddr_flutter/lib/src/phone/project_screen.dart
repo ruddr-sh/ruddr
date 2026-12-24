@@ -7,6 +7,7 @@ import '../shell/collaborators_list.dart' show CollaboratorsButton;
 import '../shell/project_colour.dart';
 import '../shell/project_decisions.dart';
 import '../shell/project_menu.dart';
+import '../shell/project_issues.dart' show ProjectIssuesList;
 import '../shell/project_prs.dart';
 import '../shell/project_rename.dart';
 import '../shell/project_terminals.dart';
@@ -54,6 +55,7 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => DecisionsFind(project: project),
       ProjectPage.pages => PagesFind(project: project.id),
       ProjectPage.notes => NotesFind(project: project),
+      ProjectPage.issues ||
       ProjectPage.pullRequests ||
       ProjectPage.code ||
       ProjectPage.terminals => null,
@@ -68,6 +70,7 @@ class ProjectScreen extends StatelessWidget {
         CollaboratorsButton(project: project.id, appBar: true),
       ],
       ProjectPage.decisions ||
+      ProjectPage.issues ||
       ProjectPage.code ||
       ProjectPage.terminals => const [],
     },
@@ -76,6 +79,7 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => ProjectDecisions(project: project),
       ProjectPage.pages => ChatPagesList.ofProject(project: project.id),
       ProjectPage.notes => ProjectNotes(project: project),
+      ProjectPage.issues => ProjectIssuesList(project: project),
       ProjectPage.pullRequests => ProjectPullRequests(
         project: project,
         switchOver: true,

@@ -19,6 +19,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../theme/form_factor.dart';
 import '../widgets/fold.dart';
+import '../widgets/folding_row.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
@@ -49,6 +50,7 @@ import 'post_issue.dart';
 import 'project_choice_menu.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
+import 'project_issues.dart' show IssueTabSwitch, IssuesFind, ProjectIssuesList;
 import 'project_prs.dart';
 import 'project_rename.dart';
 import 'project_routines.dart';
@@ -152,6 +154,38 @@ class ProjectPageView extends HookConsumerWidget {
                         find: NotesFind(project: project),
                         action: NewNoteButton(project: project),
                       ),
+                      // Issues and its repository, then its tabs with their
+                      // counts, then the people button and Find (github.md,
+                      // *One Issues header*; A400), its tabs in a band of
+                      // their own where the head can't hold them, as the
+                      // PRs' lanes.
+                      ProjectPage.issues => Consumer(
+                        builder: (context, ref, _) => _HeadingBeside(
+                          title: ProjectPage.issues.label,
+                          // Its repository alone, as page 106's head.
+                          detail: project.gitHub ?? project.name,
+                          beside: switchBeside.value
+                              ? IssueTabSwitch(project: project.id)
+                              : const SizedBox.shrink(),
+                          widths: IssueTabSwitch.widthsIn(
+                            context,
+                            ref,
+                            project.id,
+                          ),
+                          onBesideFits: (fits) => switchBeside.value = fits,
+                          // Each whole where the head holds them, else each
+                          // at its least: the people button its glyph, and
+                          // Find not there ([IssuesFind]).
+                          end: FoldingRow(
+                            folds: RowFolds(),
+                            spacing: 6,
+                            children: [
+                              CollaboratorsButton(project: project.id),
+                              IssuesFind(project: project.id),
+                            ],
+                          ),
+                        ),
+                      ),
                       // Its lanes' switch beside its heading, as Code's
                       // (look.md, *Tabs*; A222), and the Collaborators list
                       // at its end (design page 98's head), the head giving
@@ -205,6 +239,10 @@ class ProjectPageView extends HookConsumerWidget {
                 wide: true,
               ),
               ProjectPage.notes => ProjectNotes(project: project),
+              ProjectPage.issues => ProjectIssuesList(
+                project: project,
+                switchOver: !switchBeside.value,
+              ),
               ProjectPage.pullRequests => ProjectPullRequests(
                 project: project,
                 switchOver: !switchBeside.value,

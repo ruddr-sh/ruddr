@@ -74,23 +74,33 @@ class IssueFollow extends KeptFollow<(ProjectId, int), IssueGlance> {
       ref.watch(backendProvider).watchIssue(key.$1, key.$2);
 }
 
-/// The issue a project's PRs view shows at a glance: its number, the pull
-/// request whose badge or card opened it, where that was clicked, and
-/// whether it's folding away.
+/// The issue a project's PRs or Issues view shows at a glance: its number,
+/// the pull request whose badge or card opened it, or the first of those
+/// that close it the PRs' list holds, from its row in the Issues view
+/// (A400), where that was clicked, whether the Issues view opened it,
+/// and whether it's folding away.
 @immutable
 final class IssueAtGlance {
   const IssueAtGlance({
     required this.issue,
     required this.pull,
     this.at,
+    this.fromIssues = false,
     this.leaves = false,
   });
 
   final int issue;
-  final PullRequest pull;
+
+  /// The pull request that closes it, which stands under its head; null
+  /// for none known.
+  final PullRequest? pull;
 
   /// Where it was asked, in the window; null for where it wasn't told.
   final Offset? at;
+
+  /// Whether a row of the Issues view opened it, which alone shows it, and
+  /// whose going takes it with it; else the PRs' view's.
+  final bool fromIssues;
 
   /// Whether it folds away, ✕, Esc or a click outside having closed it.
   final bool leaves;
@@ -110,9 +120,24 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
   @override
   IssueAtGlance? build() => null;
 
-  /// Opens [issue], which [pull] closes, grown from [at].
-  void open(int issue, PullRequest pull, {Offset? at}) =>
-      state = IssueAtGlance(issue: issue, pull: pull, at: at);
+  /// Opens [issue], which [pull] closes, grown from [at], over the Issues
+  /// view where it's [fromIssues], else over the PRs'.
+  void open(
+    int issue,
+    PullRequest? pull, {
+    Offset? at,
+    bool fromIssues = false,
+  }) => state = IssueAtGlance(
+    issue: issue,
+    pull: pull,
+    at: at,
+    fromIssues: fromIssues,
+  );
+
+  /// The Issues view went: a glance it opened goes with it, at once.
+  void dropFromIssues() {
+    if (ref.mounted && (state?.fromIssues ?? false)) state = null;
+  }
 
   /// Folds it away, as ✕, Esc and a click outside do.
   void close() {
@@ -122,6 +147,7 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
       issue: shown.issue,
       pull: shown.pull,
       at: shown.at,
+      fromIssues: shown.fromIssues,
       leaves: true,
     );
   }
@@ -165,9 +191,17 @@ class IssueGlanceScope extends InheritedWidget {
 /// ([GlanceFrame]). Post's sheet, which its box opens, stands in it: a
 /// click on the sheet closes the sheet alone.
 class IssueGlanceOver extends ConsumerStatefulWidget {
-  const IssueGlanceOver({super.key, required this.project});
+  const IssueGlanceOver({
+    super.key,
+    required this.project,
+    this.fromIssues = false,
+  });
 
   final ProjectId project;
+
+  /// Whether it stands over the Issues view, which shows the glances its
+  /// rows open alone; else over the PRs' lanes, which show theirs.
+  final bool fromIssues;
 
   /// What it is, to a screen reader.
   static const label = 'The issue at a glance';
@@ -233,10 +267,16 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
       });
   }
 
-  /// ⤢: the issue at a glance, [shown], takes the lane's place, opened.
+  /// ⤢: the issue at a glance, [shown], takes its list's place, opened,
+  /// the Issues view's or the PRs' lanes', as it stands over either: from
+  /// the Issues view with no PR, as a click on its row opens it.
   void _inPlace(IssueAtGlance shown) => ref
       .read(issueOpenedProvider(widget.project).notifier)
-      .open(shown.issue, from: ProjectPage.pullRequests, pull: shown.pull);
+      .open(
+        shown.issue,
+        from: shown.fromIssues ? ProjectPage.issues : ProjectPage.pullRequests,
+        pull: shown.fromIssues ? null : shown.pull,
+      );
 
   @override
   void didChangeDependencies() {
@@ -250,7 +290,9 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
 
   /// Follows the issue open, [next]: it grows in as one opens, folds away
   /// as it leaves, and goes once it has.
-  void _follow(IssueAtGlance? next, {bool building = false}) {
+  void _follow(IssueAtGlance? asked, {bool building = false}) {
+    // Another view's glance isn't this one's to show.
+    final next = asked?.fromIssues == widget.fromIssues ? asked : null;
     final was = _shown;
     void put(void Function() change) =>
         building || !mounted ? change() : setState(change);
@@ -470,7 +512,7 @@ class IssueGlanceView extends HookConsumerWidget {
 
   final ProjectId project;
   final int number;
-  final PullRequest pull;
+  final PullRequest? pull;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -496,7 +538,7 @@ class IssueGlanceView extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         IssueHeadline(number: number, issue: issue, now: now),
-        IssueClosedBy(pull: pull),
+        if (pull case final pull?) IssueClosedBy(pull: pull),
         Container(height: 1, color: palette.line),
         Expanded(
           child: WaitsFor(

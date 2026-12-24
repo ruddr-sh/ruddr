@@ -839,6 +839,7 @@ class Chat {
     this.coordinator,
     this.memberName,
     this.members = const [],
+    this.issues = const [],
     this.context,
     this.turnEndedAt,
     this.cacheWarmUntil,
@@ -1054,6 +1055,10 @@ class Chat {
   /// Its members, when it is a coordinator, the oldest first, ended ones
   /// too.
   final List<Member> members;
+
+  /// The numbers of its project's issues Start gave it, the oldest first,
+  /// which its head names (A400; S579): none for none.
+  final List<int> issues;
 
   /// Whether it is a team's (S367; state-r3/p1 A): a coordinator with a
   /// member, or a member. Its state is then its headline and Today and
@@ -1511,6 +1516,7 @@ class Chat {
     Object? archivedAt = _same,
     Object? comingIn = _same,
     List<Member>? members,
+    List<int>? issues,
     bool? hasArtifacts,
     bool? hasThreads,
     int? threadsWaiting,
@@ -1624,6 +1630,7 @@ class Chat {
     pinnedAt: identical(pinnedAt, _same)
         ? this.pinnedAt
         : pinnedAt as DateTime?,
+    issues: issues ?? this.issues,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -1686,6 +1693,7 @@ class Chat {
     subscription: subscription,
     subscriptionPick: subscriptionPick,
     pinnedAt: pinnedAt,
+    issues: issues,
   );
 }
 

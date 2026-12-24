@@ -595,6 +595,35 @@ abstract interface class ServerApi {
   /// `issues.post(projectId, number, words)` (S569).
   Future<void> postIssueReply(int projectId, int number, String words);
 
+  /// `issues.watchOpen(projectId)` (S579): a snapshot of the server's copy
+  /// of the project's open issues, with each tab's look, then each row as
+  /// it changes, comes or goes, a look as a device moves one, and a reach
+  /// as each read of GitHub ends.
+  Stream<wire.IssuesEvent> watchIssues(int projectId);
+
+  /// `issues.lookedAt(projectId, tab, upTo)` (S579).
+  Future<void> lookedAtIssues(int projectId, wire.IssueTab tab, DateTime upTo);
+
+  /// `issues.find(projectId, tab, words)` (S579).
+  Future<List<wire.IssueFound>> findIssues(
+    int projectId,
+    wire.IssueTab tab,
+    String words,
+  );
+
+  /// `issues.giveTo(projectId, number, chatId, ask)` (S579).
+  Future<void> giveIssue(int projectId, int number, int chatId, String ask);
+
+  /// `issues.startCoordinator(projectId, number, request)` (S579).
+  Future<void> startIssueCoordinator(
+    int projectId,
+    int number,
+    wire.LaunchRequest request,
+  );
+
+  /// `issues.takeBack(projectId, number)` (S579).
+  Future<void> takeIssueBack(int projectId, int number);
+
   /// `reviews.mark(pageId, changes, marked)`.
   Future<void> markReview(int pageId, List<String> changes, bool marked);
 
@@ -2507,6 +2536,39 @@ class ClientApi implements ServerApi {
   @override
   Future<void> postIssueReply(int projectId, int number, String words) =>
       client.issues.post(projectId, number, words);
+
+  @override
+  Stream<wire.IssuesEvent> watchIssues(int projectId) =>
+      _watched(() => streams.issues.watchOpen(projectId));
+
+  @override
+  Future<void> lookedAtIssues(
+    int projectId,
+    wire.IssueTab tab,
+    DateTime upTo,
+  ) => client.issues.lookedAt(projectId, tab, upTo);
+
+  @override
+  Future<List<wire.IssueFound>> findIssues(
+    int projectId,
+    wire.IssueTab tab,
+    String words,
+  ) => client.issues.find(projectId, tab, words);
+
+  @override
+  Future<void> giveIssue(int projectId, int number, int chatId, String ask) =>
+      client.issues.giveTo(projectId, number, chatId, ask);
+
+  @override
+  Future<void> startIssueCoordinator(
+    int projectId,
+    int number,
+    wire.LaunchRequest request,
+  ) => client.issues.startCoordinator(projectId, number, request);
+
+  @override
+  Future<void> takeIssueBack(int projectId, int number) =>
+      client.issues.takeBack(projectId, number);
 
   @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) =>

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
@@ -13,10 +14,13 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/floating.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show PopPanel;
 import '../widgets/touch_target.dart';
+import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import '../widgets/tip.dart';
 import 'chat_acts.dart' show naming;
 import 'chat_menu.dart';
@@ -65,6 +69,86 @@ class ChatName extends ConsumerWidget {
       onKeep: (typed) => ref.read(chatActionsProvider).rename(id, typed),
       asked: ref.watch(renameAskProvider.select((ask) => ask == chat.id)),
       onAskTaken: () => ref.read(renameAskProvider.notifier).taken(id),
+    );
+  }
+}
+
+/// What a chat's head says of the issues Start gave it after its name
+/// ([Chat.issues]; github.md: "its head names the number"; A400's answer
+/// 4): each by its number, the oldest first, muted; none for none.
+String? chatIssuesLabel(Chat chat) => chat.issues.isEmpty
+    ? null
+    : chat.issues.map((number) => '#$number').join(', ');
+
+/// [chatIssuesLabel] short of room: the oldest of its issues, and how many
+/// more it was given, `#5921 +4`.
+String? _chatIssuesShort(Chat chat) => switch (chat.issues) {
+  [] => null,
+  [final only] => '#$only',
+  [final oldest, ...final more] => '#$oldest +${more.length}',
+};
+
+/// A chat's name in its head, [ChatName], the issues Start gave it after
+/// it, muted ([chatIssuesLabel]). Where the head doesn't hold them all, they
+/// give way before the name does, to the oldest and how many more, which
+/// screen readers hear whole still; then the name is cut short.
+class ChatNameWithIssues extends StatelessWidget {
+  const ChatNameWithIssues({
+    super.key,
+    required this.chat,
+    required this.style,
+    this.untitled,
+  });
+
+  final Chat chat;
+  final TextStyle style;
+  final Color? untitled;
+
+  /// The room between the name and its issues.
+  static const _gap = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = ChatName(chat: chat, style: style, untitled: untitled);
+    final all = chatIssuesLabel(chat);
+    final short = _chatIssuesShort(chat);
+    if (all == null || short == null) return name;
+    final muted = style.copyWith(
+      fontWeight: FontWeight.w400,
+      color: Palette.of(context).ink3,
+    );
+    Text issues(String words) => Text(
+      words,
+      semanticsLabel: all,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: muted,
+    );
+    final least = _gap + lineWidthOf(context, short, style: muted);
+    return WidthBuilder(
+      builder: (context, width) => Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          // As wide as it is, up to what its issues leave it at their least.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: math.max(0, width - least)),
+            child: name,
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: _gap),
+              child: WholeOrElse(
+                between: false,
+                whole: issues(all),
+                instead: issues(short),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

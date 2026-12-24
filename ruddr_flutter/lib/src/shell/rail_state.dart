@@ -26,6 +26,10 @@ enum ProjectPage {
   pages('Pages'),
   notes('Notes'),
 
+  /// Its repository's open issues, in their tabs (A400; github.md,
+  /// *Issues*), for a project on GitHub, on the desktop.
+  issues('Issues'),
+
   /// Its repository's open pull requests, in their lanes (A381; github.md,
   /// *PR lanes and a project's PRs*), for a project on GitHub, on the
   /// desktop.

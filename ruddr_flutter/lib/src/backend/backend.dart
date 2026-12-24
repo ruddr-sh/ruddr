@@ -19,6 +19,7 @@ import '../model/decision.dart';
 import '../model/feedback.dart';
 import '../model/files.dart';
 import '../model/found.dart';
+import '../model/issues.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/links.dart';
@@ -1053,6 +1054,65 @@ abstract interface class Backend {
   /// sent staying sent; a reviewer [startReviewer] started for it is
   /// stopped and its chat removed.
   Future<AgentPage> takeReviewBack(PageId page);
+
+  // ---- A project's open issues, as its Issues view lists them (A400;
+  // S579; github.md, *Issues*, *The list*): read from the server's copy of
+  // its repository's issues, each tab's look yours on every device, and
+  // Start, which gives an issue to a chat as Ask an agent gives a review.
+
+  /// Project [project]'s open issues: every row the server's copy holds,
+  /// in no order, with your last look at each tab, read as the view opens,
+  /// then again as one changes, comes or goes, a look moves, or a read of
+  /// GitHub ends, [ProjectIssues.reached] saying whether it reached GitHub.
+  /// A project with no repository on GitHub is an error on the stream.
+  Stream<ProjectIssues> watchIssues(ProjectId project);
+
+  /// You left [tab] of project [project]'s Issues view, having been shown
+  /// what came up to [upTo], the latest [ProjectIssue.othersAt] among its
+  /// rows: its look moves there, never back, for every device.
+  Future<void> lookedAtIssues(ProjectId project, IssueTab tab, DateTime upTo);
+
+  /// Find in [tab] of project [project]'s Issues view: the issues whose
+  /// number, title, author, labels, post or comments hold [words], whatever
+  /// their case, each with where, the latest first.
+  Future<List<IssueFound>> findIssues(
+    ProjectId project,
+    IssueTab tab,
+    String words,
+  );
+
+  /// Start, given to chat [chat]: one message as yours, [ask] as the box
+  /// has it, then the issue's number, its address and its text, and the
+  /// issue linked to the chat. Nothing is written on GitHub. One another
+  /// chat holds is [Refused].
+  Future<void> giveIssue(
+    ProjectId project,
+    int number,
+    ChatId chat,
+    String ask,
+  );
+
+  /// Start on New coordinator: a new chat in the project, named after the
+  /// issue, its agent started on [kind] in [role], on [model] and [effort]
+  /// as [launch] takes them, the message [giveIssue] sends, made from
+  /// [ask], its first, its avatar drawn from [seed]; the issue is linked to
+  /// it.
+  Future<void> startIssueCoordinator(
+    ProjectId project,
+    int number, {
+    required AgentKind kind,
+    required String ask,
+    required String seed,
+    String? role,
+    String? model,
+    String? effort,
+  });
+
+  /// Undo of [giveIssue] or [startIssueCoordinator]: the issue is linked to
+  /// no chat, the message sent staying sent; a coordinator
+  /// [startIssueCoordinator] started for it is stopped and its chat
+  /// removed.
+  Future<void> takeIssueBack(ProjectId project, int number);
 
   /// Project [project]'s Collaborators list (the GitHub page's
   /// Collaborators; design page 98's sheet): each login on it and where it

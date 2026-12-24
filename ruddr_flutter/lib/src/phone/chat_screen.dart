@@ -157,7 +157,7 @@ class ChatScreen extends ConsumerWidget {
                   // team stays, alone: its first prompt or its
                   // transcript's title names nothing (L232).
                   if (draft == null && coordinator == null)
-                    ChatName(
+                    ChatNameWithIssues(
                       chat: chat,
                       style: title.copyWith(color: palette.ink),
                       // Muted until its agent titles it.
