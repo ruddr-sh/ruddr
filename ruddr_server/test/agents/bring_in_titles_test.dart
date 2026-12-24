@@ -157,7 +157,7 @@ void main() {
 
           test(
             'when you bring it in with no name you typed, '
-            'then its chat is named after its first message, "Reply with the word blue.".',
+            'then its chat is named after its first message with no closing full stop, "Reply with the word blue" (L605).',
             () async {
               final started = await world.agents.beginBringIn(
                 LaunchRequest(
@@ -169,7 +169,7 @@ void main() {
 
               expect(
                 world.agents.chat(started.chatId)?.name,
-                'Reply with the word blue.',
+                'Reply with the word blue',
               );
             },
           );

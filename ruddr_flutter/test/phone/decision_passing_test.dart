@@ -387,19 +387,18 @@ void main() {
         ),
       );
 
-      testWidgets('when it shows, '
-          'then its app bar says it is answered and waits on Design pages.', (
-        tester,
-      ) async {
-        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      testWidgets(
+        'when it shows, '
+        'then its app bar says it is answered and waits on Design pages, naming it once (L605).',
+        (tester) async {
+          await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
 
-        expect(
-          onDecision(
-            find.text('Design pages · answered, waits on Design pages'),
-          ),
-          findsOneWidget,
-        );
-      });
+          expect(
+            onDecision(find.text('Answered · waits on Design pages')),
+            findsOneWidget,
+          );
+        },
+      );
 
       testWidgets(
         'when it shows, '
