@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0-36
+<!-- at b6f7bdb4 -->
+
+- feat: An issue opened takes your notes on its words in its margin, as a page's: select words, or Ctrl+click a paragraph, and Note opens a thread there for your agent, here only; with no agent yet, your first note asks who answers in Start's sheet. Start or its chat stands in its head, its box turns to Note with Draft reply, ▷ on its glance starts it, and what you wrote and didn't post waits on all your devices. <!-- 20261224084109-A429.md -->
+- fix: Ask an agent's sheet stands whole from a row near the window's foot, over its button. <!-- 20261224084109-A429.md -->
+- fix: Pause all stops every agent: nothing new reaches one that's pausing, and a command left running no longer holds it up. <!-- 20261224105828-S685.md -->
+- fix: A chat whose move to another agent failed goes back to the first one with nothing of the other's failure. <!-- 20261224105828-S685.md -->
+- fix: Pause all stops every agent, one that was just starting or coming back too. <!-- 20261224142629-S696.md -->
+- fix: A chat you're reading on your computer no longer shows as new on your phone, nor the other way round. <!-- 20261224185617-A512.md -->
+- fix: A chat named after your message no longer ends in a full stop. <!-- 20261224201008-L605.md -->
+- fix: A team's chat no longer shows an empty bar under its name before its agent has written where things stand. <!-- 20261224201918-L608.md -->
+- feat: On the phone, a page says that your notes wait to be sent, and sends them from there. <!-- on phone --> <!-- 20261224201918-L608.md -->
+
 ## 1.1.0-35
 <!-- at 14e7a026 -->
 
