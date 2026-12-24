@@ -997,12 +997,21 @@ final class PageService {
             copied: pinned.copied,
             addresses: asked.addresses,
           );
-    final since = _lastVersionAt(thread) ?? row.openedAt;
+    // Those opened since the version before are those no version's entry
+    // names yet: each names those opened since the one before it, and the
+    // first those since the page opened. A time can't tell them, as a row
+    // keeps its time to the millisecond, and one asked in its page's own
+    // millisecond, or its last version's, reads as asked before it (S666).
+    final earlier = {
+      for (final entry in thread)
+        if (entry['kind'] == 'version')
+          ...?(entry['questions'] as List?)?.cast<String>(),
+    };
     final questions = [
       for (final question in _decisions._rows.values)
         if (_isQuestionOf(question, row) &&
             question.openedAt != null &&
-            question.openedAt!.isAfter(since))
+            !earlier.contains(question.code))
           question.code,
       ?opened?.code,
     ];
@@ -3057,18 +3066,6 @@ final class PageService {
       }
     }
     return entry;
-  }
-
-  /// When [thread]'s last version its agent published was; null for none.
-  /// One you saved (S408) opened none of its questions.
-  static DateTime? _lastVersionAt(List<Map<String, Object?>> thread) {
-    final last = thread
-        .where((entry) => entry['kind'] == 'version' && entry['yours'] != true)
-        .lastOrNull;
-    return switch (last?['at']) {
-      final String at => DateTime.parse(at),
-      _ => null,
-    };
   }
 
   /// The number of a note's, a write's or a reply's [id], as 3 for n3; 0

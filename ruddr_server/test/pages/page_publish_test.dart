@@ -261,6 +261,77 @@ void main() {
     );
 
     group(
+      'Given the page on "design", its clock moving a microsecond each time it\'s read, all of it within one millisecond, '
+      'and the question p1 asked on it in the millisecond it opened,',
+      () {
+        late DecisionWorld world;
+        late String repository;
+        late Teammate coordinator;
+
+        setUp(() async {
+          var now = DateTime.utc(2026, 12, 23, 12);
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            now: () => now = now.add(const Duration(microseconds: 1)),
+          );
+          repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          await writeIn(repository, 'design/index.html', 'v1');
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          await world.decisions.open(
+            coordinator.token,
+            topic: 'design',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown:
+                '# Where does Try it open?\n## A. An overlay\n## B. The App tab',
+            pageOn: '#rules',
+          );
+        });
+
+        test(
+          'when its agent publishes v2, '
+          'then it prints v2 with p1 opened (S666).',
+          () async {
+            await writeIn(repository, 'design/index.html', 'v2');
+
+            expect(
+              await world.pages.publish(coordinator.token, topic: 'design'),
+              'design · v2 · opened p1',
+            );
+          },
+        );
+
+        test(
+          'when its agent publishes v2, asks p2 on it in v2\'s millisecond, and publishes v3, '
+          'then v3 prints p2 opened, and not p1 again (S666).',
+          () async {
+            await writeIn(repository, 'design/index.html', 'v2');
+            await world.pages.publish(coordinator.token, topic: 'design');
+            await world.decisions.open(
+              coordinator.token,
+              topic: 'design',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: '# How wide?\n## A. Narrow\n## B. Wide',
+              pageOn: '#rules',
+            );
+            await writeIn(repository, 'design/index.html', 'v3');
+
+            expect(
+              await world.pages.publish(coordinator.token, topic: 'design'),
+              'design · v3 · opened p2',
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given the page on "design" open by its coordinator, and a second coordinator in its project,',
       () {
         late DecisionWorld world;
