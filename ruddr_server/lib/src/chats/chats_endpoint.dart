@@ -33,17 +33,21 @@ class ChatsEndpoint extends Endpoint {
   /// pages of history the app reads (`chat.history`, `chat.fill`) come on
   /// its streams. With [cards], the app takes each decision and page as its
   /// card reads it, then what moved of it (S527; chat-open/p2 A); an app
-  /// from before names none, and takes each whole, as it moves too.
+  /// from before names none, and takes each whole, as it moves too. With
+  /// [holdsNone], as an app since S567 asks, a review no chat holds is on
+  /// it, its [Page.chatId] 0; an app before it is sent none.
   Stream<ChatModelEvent> watchModels(
     Session session,
     ChatView? view, {
     bool? cards,
+    bool? holdsNone,
   }) => RuddrServices.ownerVoice.checkedStream(
     session,
     () => RuddrServices.chatModels.watch(
       view: view,
       app: Pairing.appOf(session),
       cards: cards ?? false,
+      holdsNone: holdsNone ?? false,
     ),
   );
 

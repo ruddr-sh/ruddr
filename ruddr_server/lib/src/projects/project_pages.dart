@@ -124,6 +124,14 @@ final class ProjectPages {
       if (page == null || _closed) return;
       final projectId = page.page.projectId;
       if (!_projects.containsKey(projectId)) return;
+      // A review no chat holds (S567) is no chat's page, and an app before
+      // it reads none with no chat: it leaves the kept list untold.
+      if (page.page.holder == null) {
+        if (_pages.remove(pageId) case final was?) {
+          was.questions.forEach(_questions.remove);
+        }
+        return;
+      }
       if (page.page.droppedAt != null) {
         if (_pages.remove(pageId) == null) return;
         page.questions.forEach(_questions.remove);

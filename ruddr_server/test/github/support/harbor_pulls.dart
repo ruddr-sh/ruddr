@@ -1,8 +1,13 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import '../../chats/support/model_world.dart';
 import '../../decisions/support/decision_world.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -64,6 +69,7 @@ final class HarborPull {
 final class HarborPulls {
   HarborPulls._({
     required this.world,
+    required this.models,
     required this.github,
     required this.gh,
     required this.checkout,
@@ -73,6 +79,10 @@ final class HarborPulls {
   });
 
   final DecisionWorld world;
+
+  /// The chats' models over [world], as `run` wires them, when it was made
+  /// with them.
+  final ModelWorld? models;
   final FakeGitHub github;
 
   /// The gh GitHub's client asks for its login.
@@ -97,7 +107,8 @@ final class HarborPulls {
 
   /// Puts [pulls] on GitHub among its open PRs, the list last updated at
   /// [updated]: each PR's branch committed and pushed as GitHub's
-  /// `refs/pull/{n}/head`, and its parts put.
+  /// `refs/pull/{n}/head`, and its parts put, its own read and its
+  /// commits' as its review reads them (S567) among them.
   Future<void> put(List<HarborPull> pulls, {required DateTime updated}) async {
     for (final pull in pulls) {
       await gitIn(checkout, ['checkout', '-q', main]);
@@ -130,6 +141,20 @@ final class HarborPulls {
       );
       final number = pull.number;
       github
+        ..put('$api/pulls/$number', _listed[number]!, modified: updated)
+        ..putList('$api/pulls/$number/commits', [
+          {
+            'sha': head,
+            'parents': [
+              {'sha': main},
+            ],
+            'commit': {
+              'message': 'feat: ${pull.title}',
+              'author': {'name': pull.author, 'date': gitHubTime(pull.at)},
+            },
+          },
+        ], modified: updated)
+        ..putList('$api/pulls/$number/comments', [], modified: updated)
         ..putList(
           '$api/issues/$number/timeline',
           pull.timeline,
@@ -240,10 +265,20 @@ Map<int, PullRequestRow> rowsHeld(Iterable<PullRequestEvent> events) {
 }
 
 /// [HarborPulls], its PRs read again every [pullEvery], an hour unless
-/// given, so that no read comes but the first watch's.
+/// given, so that no read comes but the first watch's, its chats starting
+/// in [roles] when given, and with [typesNotes], what the decisions give
+/// a chat typed into its agent, as [DecisionWorld.start] types it; with
+/// [models], the chats' models over them too ([HarborPulls.models]); its
+/// reviews reading code in [languages], none unless given, with no models;
+/// its chats' pages read by what [pager] makes, when given.
 Future<HarborPulls> harborPulls(
   TestSessionBuilder sessionBuilder, {
   Duration pullEvery = const Duration(hours: 1),
+  Roles? roles,
+  bool typesNotes = false,
+  bool models = false,
+  Languages languages = Languages.none,
+  TranscriptPager Function(TranscriptAdapter adapter)? pager,
 }) async {
   final checkout = await gitRepository(name: 'harbor');
   final main = await commitChanges(
@@ -264,19 +299,39 @@ Future<HarborPulls> harborPulls(
   final gh = await FakeGh.make(token: 'gho_harbor');
   final github = await FakeGitHub.start(token: 'gho_harbor', login: 'sam');
   addTearDown(github.close);
-  final world = await DecisionWorld.start(
-    sessionBuilder,
-    github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
-    pullEvery: pullEvery,
-    gitEnvironment: const {
-      'GIT_CONFIG_COUNT': '1',
-      'GIT_CONFIG_KEY_0': 'user.name',
-      'GIT_CONFIG_VALUE_0': 'Sam Reed',
-    },
-  );
+  final client = clientOf(github, gh, now: DateTime.now, log: <String>[]);
+  const gitEnvironment = {
+    'GIT_CONFIG_COUNT': '1',
+    'GIT_CONFIG_KEY_0': 'user.name',
+    'GIT_CONFIG_VALUE_0': 'Sam Reed',
+  };
+  final ModelWorld? modelWorld = models
+      ? await ModelWorld.start(
+          sessionBuilder,
+          github: client,
+          pullEvery: pullEvery,
+          roles: roles,
+          typesNotes: typesNotes,
+          gitEnvironment: gitEnvironment,
+          pager: pager,
+        )
+      : null;
+  final world =
+      modelWorld?.world ??
+      await DecisionWorld.start(
+        sessionBuilder,
+        github: client,
+        pullEvery: pullEvery,
+        roles: roles,
+        typesNotes: typesNotes,
+        gitEnvironment: gitEnvironment,
+        languages: languages,
+        pager: pager,
+      );
   final project = await world.projects.make(checkout, name: 'harbor');
   return HarborPulls._(
     world: world,
+    models: modelWorld,
     github: github,
     gh: gh,
     checkout: checkout,

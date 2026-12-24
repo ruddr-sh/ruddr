@@ -338,6 +338,34 @@ final class ReviewService {
   /// The projects' open PRs, as their PRs views list them (S556).
   late final _lanes = _PullLanes(this);
 
+  /// A PR's review held by no chat, and its gives (S567).
+  late final _gives = _ReviewGives(this);
+
+  /// Opens project [projectId]'s review of its PR #[number] from its row
+  /// (S567; [_ReviewGives.openPull]): as it stands, or new, held by no
+  /// chat. Returns its page.
+  Future<Page> openPull(int projectId, int number) =>
+      _gives.openPull(projectId, number);
+
+  /// Keeps [ask] as PR review [pageId]'s ask, its box's words, for every
+  /// device (S567; [_ReviewGives.setAsk]).
+  Future<void> setAsk(int pageId, String ask) => _gives.setAsk(pageId, ask);
+
+  /// Ask an agent: gives PR review [pageId] to chat [chatId] with [ask]
+  /// (S567; [_ReviewGives.giveTo]). Returns its page.
+  Future<Page> giveTo(int pageId, int chatId, String ask) =>
+      _gives.giveTo(pageId, chatId, ask);
+
+  /// New reviewer: starts [request]'s chat and gives it PR review [pageId]
+  /// (S567; [_ReviewGives.startReviewer]). Returns its agent.
+  Future<AgentView> startReviewer(int pageId, LaunchRequest request) =>
+      _gives.startReviewer(pageId, request);
+
+  /// Undo of a give: PR review [pageId] is yours again, a reviewer New
+  /// reviewer started deleted (S567; [_ReviewGives.takeBack]). Returns its
+  /// page.
+  Future<Page> takeBack(int pageId) => _gives.takeBack(pageId);
+
   /// Project [projectId]'s open PRs, as `pullRequests.watch` streams them
   /// (S556; [_PullLanes]): a snapshot of their rows, then each row as it
   /// changes, comes or goes, and `read` once they're read from GitHub.
@@ -765,7 +793,7 @@ final class ReviewService {
   int? _teamOf(int chatId) {
     for (final MapEntry(key: pageId, value: row) in _rows.entries) {
       if (row.source == ReviewSource.team &&
-          _pages._rows[pageId]?.chatId == chatId) {
+          _pages._rows[pageId]?.holder == chatId) {
         return pageId;
       }
     }
@@ -777,7 +805,7 @@ final class ReviewService {
   int? _workOf(int chatId) {
     for (final MapEntry(key: pageId, value: row) in _rows.entries) {
       if (row.source == ReviewSource.branch &&
-          _pages._rows[pageId]?.chatId == chatId) {
+          _pages._rows[pageId]?.holder == chatId) {
         return pageId;
       }
     }
@@ -793,9 +821,8 @@ final class ReviewService {
     }
   }
 
-  /// Opens the review of the PR at [url] on [caller]'s chat: read through
-  /// gh, its code fetched into the server's clone of its repository, and
-  /// its worktree made at its head.
+  /// Opens the review of the PR at [url] on [caller]'s chat
+  /// ([_pullReview]).
   Future<({String topic, String line})> _openPull(
     _Caller caller,
     String url,
@@ -807,9 +834,26 @@ final class ReviewService {
         'https://github.com/<owner>/<repository>/pull/<number>',
       );
     }
+    final topic = _pullTopicOf(address);
+    return _openOn(
+      caller,
+      topic,
+      await _pullReview(address, topic),
+      same: (held) async => held.url == address.url,
+    );
+  }
+
+  /// The topic of the review of the PR at [address], in its place, as
+  /// `pr-rocket-sled-7`.
+  static String _pullTopicOf(_PullAddress address) =>
+      'pr-${_slugOf(address.repository)}-${address.number}';
+
+  /// The review of the PR at [address], under [topic], as its row is
+  /// written: read through gh, its code fetched into the server's clone
+  /// of its repository, and its worktree made at its head.
+  Future<Review> _pullReview(_PullAddress address, String topic) async {
     final pull = await _pullOf(address);
     final folder = _cloneOf(address);
-    final topic = 'pr-${_slugOf(address.repository)}-${address.number}';
     final head = await _fetched(folder, pull);
     final base = await _git.mergeBase(folder, _baseRef(address), head);
     if (base == null) {
@@ -827,24 +871,19 @@ final class ReviewService {
         what: ReviewWorktrees.reviewOf(const []),
       ),
     );
-    return _openOn(
-      caller,
-      topic,
-      Review(
-        pageId: 0,
-        source: ReviewSource.pr,
-        folder: folder,
-        branch: pull.headRef,
-        baseBranch: pull.baseRef,
-        url: address.url,
-        title: pull.title,
-        worktree: worktree,
-        base: base,
-        head: head,
-        // A PR closed already closes its review no more (S291).
-        pullClosedAt: pull.closed?.at,
-      ),
-      same: (held) async => held.url == address.url,
+    return Review(
+      pageId: 0,
+      source: ReviewSource.pr,
+      folder: folder,
+      branch: pull.headRef,
+      baseBranch: pull.baseRef,
+      url: address.url,
+      title: pull.title,
+      worktree: worktree,
+      base: base,
+      head: head,
+      // A PR closed already closes its review no more (S291).
+      pullClosedAt: pull.closed?.at,
     );
   }
 
@@ -1189,22 +1228,45 @@ final class ReviewService {
   /// Reopen, on a closed review in the app (S334; review.md, A PR's review
   /// closes with its PR: "Opening it again brings it back"): review
   /// [pageId] open again, as its agent's `ruddr review open` brings one
-  /// back ([_openOn]), on the chat that holds it. In one decisions'
-  /// write, its page comes back, with its thread's entry
-  /// ([PageService._bringBack]), and its close is cleared, the PR's close
-  /// it took kept, so the next read of its PR closes it no more
-  /// ([_openRow]); then it's read live again ([_readOpen]) and followed.
-  /// An open one stays as it is, as one its agent's open brought back
-  /// meanwhile. Returns its page.
+  /// back ([_openOn]), on the chat that holds it ([_broughtBack]): its
+  /// page back, its close cleared, the PR's close it took kept, so the
+  /// next read of its PR closes it no more, then read live again and
+  /// followed. An open one stays as it is, as one its agent's open brought
+  /// back meanwhile. Returns its page.
   ///
-  /// Throws [AgentException] `notFound` for no review [pageId], as a page
-  /// that's no review.
+  /// One no chat holds (S567) is refused: its PR's row opens it
+  /// ([openPull]), and an app before S567, which reads [Page.chatId] as a
+  /// chat's, is answered with no page that names none.
+  ///
+  /// Throws [AgentException]: `notFound` for no review [pageId], as a page
+  /// that's no review; `invalid` for one no chat holds.
   Future<Page> reopen(int pageId) async {
     await _reviewOf(pageId);
+    if (_pages._rows[pageId] case final page? when page.holder == null) {
+      throw DecisionService._invalid(
+        'review ${page.topic} is no chat\'s: its PR\'s row opens it',
+      );
+    }
+    await _broughtBack(pageId);
+    return _pages._rows[pageId]!;
+  }
+
+  /// Review [pageId] open again, as Reopen and its PR's row open one
+  /// (S334, S567), when it closed, or its agent dropped it, as its agent's
+  /// open brings one back ([_openOn]; S291: "A review closed comes back as
+  /// a dropped page does"): in one decisions' write, its page comes back,
+  /// with its thread's entry ([PageService._bringBack]), and its close is
+  /// cleared, the PR's close it took kept ([_openRow]); then it's read
+  /// live again ([_readOpen]) and followed. An open one stays as it is.
+  Future<void> _broughtBack(int pageId) async {
     final back = await _decisions._write(() async {
       final page = _pages._rows[pageId];
       final row = _rows[pageId];
-      if (page == null || row == null || row.closed == null) return false;
+      if (page == null ||
+          row == null ||
+          (page.droppedAt == null && row.closed == null)) {
+        return false;
+      }
       await _pages._bringBack(page);
       await _openRow(pageId, pullClosedAt: row.pullClosedAt);
       return true;
@@ -1213,7 +1275,16 @@ final class ReviewService {
       await _inReview(pageId, () => _readOpen(pageId));
       _follow(pageId);
     }
-    return _pages._rows[pageId]!;
+  }
+
+  /// Whether [url], a review's PR's, names the PR at [address], its owner
+  /// and its repository read as GitHub reads them, whatever their case.
+  static bool _samePull(String? url, _PullAddress address) {
+    final named = _addressOf(url ?? '');
+    return named != null &&
+        named.number == address.number &&
+        named.owner.toLowerCase() == address.owner.toLowerCase() &&
+        named.repository.toLowerCase() == address.repository.toLowerCase();
   }
 
   /// Review [pageId]'s row open again, brought back as it was dropped or
@@ -1988,7 +2059,7 @@ final class ReviewService {
             symbols = await _servers.symbolsNamed(
               source.root,
               asked,
-              holder: _holderOf(_pages._rows[pageId]?.chatId ?? 0),
+              holder: _serversHolderOf(pageId),
               cancel: cancel,
               failed: (error) => _decisions._log(
                 'review $pageId: no symbols named $asked: ${error.message}',
@@ -2798,6 +2869,10 @@ final class ReviewService {
   void _threadMoved(int pageId) {
     // Its notes' answers move its row of the work list (S130).
     if (!_closed) _workMoved(pageId);
+    // Its drafts move its PR's row in its lanes (S567).
+    if (!_closed && _rows[pageId]?.source == ReviewSource.pr) {
+      _lanes.draftsMoved(pageId);
+    }
     if (_closed || !_views.hasListener || !_stateQueued.add(pageId)) return;
     unawaited(
       _inReview(pageId, () async {
@@ -6861,9 +6936,10 @@ final class ReviewService {
                 row.archivedAt != null));
   }
 
-  /// [chat] moved: as it comes to rest, each language server only its
-  /// reviews held stops at once (S161; review.md: pausing the chat gives
-  /// back the memory), those Files or another chat's review holds staying.
+  /// [chat] moved: as it comes to rest, each language server only the
+  /// reviews it holds then held stops at once (S161; review.md: pausing the
+  /// chat gives back the memory), who holds each review read at that
+  /// moment (S567), those Files or another review holds staying.
   void _chatMoved(ChatChange change) {
     final chat = change.chat;
     final chatId = chat.id!;
@@ -6873,11 +6949,18 @@ final class ReviewService {
     final rested = _resting[chatId] ?? false;
     _resting[chatId] = rests;
     if (!rests || rested) return;
+    final held = [
+      for (final MapEntry(key: pageId, value: page) in _pages._rows.entries)
+        if (page.holder == chatId && _rows.containsKey(pageId)) pageId,
+    ];
     unawaited(
-      _servers.pause(_holderOf(chatId)).catchError((Object error) {
+      Future.wait([
+        for (final pageId in held) _servers.pause(_serversHolderOf(pageId)),
+      ]).catchError((Object error) {
         _decisions._log(
           'could not stop chat $chatId\'s language servers: $error',
         );
+        return const <void>[];
       }),
     );
   }
@@ -6915,7 +6998,7 @@ final class ReviewService {
     for (final MapEntry(key: pageId, value: page) in _pages._rows.entries) {
       if (page.kind != PageKind.review) continue;
       if (chat != null &&
-          page.chatId != chat.id &&
+          page.holder != chat.id &&
           page.projectId != chat.projectId) {
         continue;
       }
@@ -6925,14 +7008,17 @@ final class ReviewService {
     }
   }
 
-  /// Who chat [chatId]'s reviews are among their language servers'
-  /// holders ([LanguageServers.pause]).
-  static String _holderOf(int chatId) => 'chat:$chatId';
+  /// Who review [pageId] is among its language servers' holders: the
+  /// review itself, always, whichever chat holds it (S567): no give and no
+  /// Undo moves a hold, and the pause of the chat that holds it then gives
+  /// it back ([_chatMoved]).
+  static String _serversHolderOf(int pageId) => 'review:$pageId';
 
   /// What [ask] asks for review [pageId] of the server of [path]'s
   /// language serving [root], with [also] in its workspace, held by the
-  /// review's chat ([LanguageServers.asking]): the server it asked kept as
-  /// one of the review's, by its pid, once the ask started its process.
+  /// review itself ([_serversHolderOf], [LanguageServers.asking]): the
+  /// server it asked kept as one of the review's, by its pid, once the ask
+  /// started its process.
   Future<T?> _asking<T>(
     int pageId,
     String root,
@@ -6942,7 +7028,7 @@ final class ReviewService {
   }) => _servers.asking<T?>(
     root,
     path,
-    holder: _holderOf(_pages._rows[pageId]?.chatId ?? 0),
+    holder: _serversHolderOf(pageId),
     also: also,
     (server) async {
       try {
@@ -8316,6 +8402,7 @@ final class ReviewService {
       seenAt: _rows[pageId]!.seenAt,
       seen: stood,
       box: _rows[pageId]!.box,
+      ask: _rows[pageId]!.ask,
       marked: [
         for (final file in read.view.files)
           for (final change in file.changes)

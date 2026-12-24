@@ -1342,6 +1342,8 @@ Future<Serverpod> run(
     saves: saves,
     decisions: decisions,
   );
+  // Undo of New reviewer deletes the chat it started (S567).
+  decisions.deleteChat = RuddrServices.deletes.delete;
   // Your housekeeping, done by an agent on your ask (S358): the app's own
   // Rename, Archive, Delete, New project, Colour and notes, from its token.
   RuddrServices.housekeeping = Housekeeping(

@@ -39,7 +39,10 @@ part of 'decision_service.dart';
 ///
 /// A review is a page too (S115; [ReviewService]), of the review kind: no
 /// file and no versions, its folder holding its thread alone, its notes on
-/// lines at a commit, and a line in its chat for each new head.
+/// lines at a commit, and a line in its chat for each new head. A PR's
+/// review opened from its row is held by no chat (S567; github-prs/p3 A)
+/// until you give it to one: its notes wait, given to no agent, and it
+/// sends no chat a line ([PageHolder]).
 final class PageService {
   PageService._(this._decisions);
 
@@ -600,7 +603,10 @@ final class PageService {
           return [line(held), if (back) 'back'].join(' · ');
         }
         // What goes into the chat that holds it goes in first.
-        if (_decisions._typing.contains(held.chatId)) return null;
+        if (held.holder case final from?
+            when _decisions._typing.contains(from)) {
+          return null;
+        }
         final moved = await _moveTo(held, caller.chatId);
         if (back) {
           await _bringBack(moved);
@@ -610,7 +616,7 @@ final class PageService {
         return [line(held), if (back) 'back', 'moved here'].join(' · ');
       });
       if (opened != null) return opened;
-      final from = _pageOf(caller.place, topic)?.chatId;
+      final from = _pageOf(caller.place, topic)?.holder;
       if (from == null) continue;
       _decisions._log(
         'the page on $topic moves to chat ${caller.chatId} once chat '
@@ -669,18 +675,30 @@ final class PageService {
     _Caller caller,
     String topic, {
     required Future<void> Function(Page inserted) beside,
+  }) =>
+      _openReviewIn(caller.place, topic, chatId: caller.chatId, beside: beside);
+
+  /// Opens a new review's page under [topic] in place [place], as
+  /// [_openReview] does, on chat [chatId]; with none, held by no chat
+  /// (S567; github-prs/p3 A), a PR's review opened from its row: its card
+  /// in no chat, and no news. Returns its row.
+  Future<Page> _openReviewIn(
+    int place,
+    String topic, {
+    required int? chatId,
+    required Future<void> Function(Page inserted) beside,
   }) async {
     final now = _decisions._now().toUtc();
     final inserted = await _decisions.withSession(
       (session) => Page.db.insertRow(
         session,
         Page(
-          projectId: caller.place,
+          projectId: place,
           topic: topic,
-          chatId: caller.chatId,
+          chatId: chatId ?? noChat,
           kind: PageKind.review,
           file: '',
-          folder: 'pages/${caller.place}/$topic',
+          folder: 'pages/$place/$topic',
           latestVersion: 0,
           openedAt: now,
           heldSince: now,
@@ -692,8 +710,10 @@ final class PageService {
     await beside(inserted);
     _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
     final row = await _told(inserted);
-    _tellChat(row, _cardOf(row));
-    unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.page, now));
+    if (row.holder case final holder?) {
+      _tellChat(row, _cardOf(row));
+      unawaited(_decisions.agents?.forYou(holder, ForYouKind.page, now));
+    }
     return row;
   }
 
@@ -717,36 +737,52 @@ final class PageService {
   /// move at that moment, naming both chats, whose line comes into each
   /// (S114): on the page's card in that chat, and in the one it left where
   /// its card stood, at the time that chat took it. Returns its row.
-  Future<Page> _moveTo(Page row, int chatId) async {
+  ///
+  /// A review no chat held (S567) takes no entry, as no chat left it: its
+  /// card stands in that chat from now on, as a page opened there. With
+  /// no [chatId], a review is given back to you: no chat holds it from now
+  /// on, its notes' images copied into its own folder, the chat's staying
+  /// for the message that named them; its entry names the chat it left
+  /// alone, whose line where its card stood says so, but with no [line],
+  /// for a chat deleted next; and nothing goes to an agent.
+  Future<Page> _moveTo(Page row, int? chatId, {bool line = true}) async {
     final moved = await _update(
-      row.copyWith(chatId: chatId, heldSince: _decisions._now().toUtc()),
+      row.copyWith(
+        chatId: chatId ?? noChat,
+        heldSince: _decisions._now().toUtc(),
+      ),
       (t) => [t.chatId, t.heldSince],
     );
     // Your notes' images go with the words that carried them (S84).
-    _decisions._moveImages(row.chatId, chatId, await _threadOf(row));
-    for (final question in _decisions._rows.values.toList()) {
-      if (_isQuestionOf(question, moved) && question.chatId != chatId) {
-        await _decisions._update(
-          question.copyWith(chatId: chatId),
-          (t) => [t.chatId],
-        );
-        _decisions._moveImages(
-          question.chatId,
-          chatId,
-          await _decisions._threadOf(question),
-        );
+    _decisions._movePageImages(row, chatId, await _threadOf(row));
+    if (chatId != null) {
+      for (final question in _decisions._rows.values.toList()) {
+        if (_isQuestionOf(question, moved) && question.chatId != chatId) {
+          await _decisions._update(
+            question.copyWith(chatId: chatId),
+            (t) => [t.chatId],
+          );
+          _decisions._moveImages(
+            question.chatId,
+            chatId,
+            await _decisions._threadOf(question),
+          );
+        }
       }
+      _tellChat(moved, _cardOf(moved));
     }
-    _tellChat(moved, _cardOf(moved));
     // Its entry keeps when the chat it left took it, where its line stands
     // there (S114).
-    await _addToThread(moved, {
-      'kind': 'move',
-      'at': moved.heldSince.toIso8601String(),
-      'fromChatId': row.chatId,
-      'toChatId': chatId,
-      'heldSince': row.heldSince.toUtc().toIso8601String(),
-    });
+    if (row.holder case final from? when line) {
+      await _addToThread(moved, {
+        'kind': 'move',
+        'at': moved.heldSince.toIso8601String(),
+        'fromChatId': from,
+        'toChatId': ?chatId,
+        'heldSince': row.heldSince.toUtc().toIso8601String(),
+      });
+    }
+    if (chatId == null) return moved;
     _decisions._noteCame(chatId);
     // Opened on that chat, it's an event for you there (S89, S211).
     unawaited(
@@ -766,7 +802,9 @@ final class PageService {
     // Back on its chat, it's an event for you (S89, S211). A review's head
     // is followed again by its open (S115), once it took its PR's close
     // (S291; ReviewService._openOn).
-    unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.page, back.at));
+    if (row.holder case final chatId?) {
+      unawaited(_decisions.agents?.forYou(chatId, ForYouKind.page, back.at));
+    }
   }
 
   /// Ends the caller's page's round on [topic], as `ruddr page publish`
@@ -1603,18 +1641,28 @@ final class PageService {
   };
 
   /// Every page's row, then each change, as `pages.watch` streams them.
-  Stream<PageEvent> watch() {
+  /// A review no chat holds (S567) is on it only with [holdsNone], as an
+  /// app since S567 asks: an app before it reads [Page.chatId] as a chat's,
+  /// and is sent no page with none ([PageHolder]).
+  Stream<PageEvent> watch({bool holdsNone = false}) {
     StreamSubscription<PageEvent>? changes;
     var cancelled = false;
     late final StreamController<PageEvent> controller;
+    bool sent(Page row) => holdsNone || row.holder != null;
     void follow() {
       controller.add(
-        PageEvent(kind: PageEventKind.snapshot, pages: _rows.values.toList()),
+        PageEvent(
+          kind: PageEventKind.snapshot,
+          pages: [
+            for (final row in _rows.values)
+              if (sent(row)) row,
+          ],
+        ),
       );
-      changes = _changes.stream.listen(
-        controller.add,
-        onDone: controller.close,
-      );
+      changes = _changes.stream.listen((event) {
+        if (event.page case final row? when !sent(row)) return;
+        controller.add(event);
+      }, onDone: controller.close);
     }
 
     controller = StreamController<PageEvent>(
@@ -1776,19 +1824,22 @@ final class PageService {
     await _decisions._read.future;
     return [
       for (final row in _rows.values)
-        if (row.chatId == chatId && row.droppedAt == null) row.id!,
+        if (row.holder == chatId && row.droppedAt == null) row.id!,
     ]..sort();
   }
 
   /// The pages of project [projectId] that their agents haven't dropped
   /// (S173), by id, in the order they were opened, once the rows kept were
   /// read: its kept list holds each of them ([ProjectPages]), its chat
-  /// archived or not.
+  /// archived or not; none a chat doesn't hold (S567).
   Future<List<int>> ofProject(int projectId) async {
     await _decisions._read.future;
     return [
       for (final row in _rows.values)
-        if (row.projectId == projectId && row.droppedAt == null) row.id!,
+        if (row.projectId == projectId &&
+            row.droppedAt == null &&
+            row.holder != null)
+          row.id!,
     ]..sort();
   }
 
@@ -2104,7 +2155,9 @@ final class PageService {
   /// Throws [AgentException] `invalid` for a chip [MessageChips.write]
   /// refuses.
   Map<String, Object?> _yours(Page row, String text, List<MessageChip> chips) {
-    _decisions.agents?.withChips(row.chatId, text, chips);
+    if (row.holder case final chatId?) {
+      _decisions.agents?.withChips(chatId, text, chips);
+    }
     final kept = MessageChips.trimmed(text, chips);
     return {
       'text': kept.text,
@@ -2141,30 +2194,36 @@ final class PageService {
   /// words with your picks in the form of the agent holding [row] now
   /// (S230), whichever held it when you wrote it.
   Map<String, Object?> _asGiven(Page row, Map<String, Object?> entry) =>
-      switch ((_chipsIn(entry), entry['text'], _decisions.agents)) {
-        (final chips?, final String text, final agents?) => {
+      switch ((
+        _chipsIn(entry),
+        entry['text'],
+        _decisions.agents,
+        row.holder,
+      )) {
+        (final chips?, final String text, final agents?, final chatId?) => {
           ...entry,
-          'text': agents.withChips(row.chatId, text, chips),
+          'text': agents.withChips(chatId, text, chips),
         },
         _ => entry,
       };
 
   /// Adds [entry], your note or write, to [row]'s thread, as
   /// [_addToThread] does, with [images] kept with the page's chat's
-  /// (S84): none stays when the thread wasn't written.
+  /// (S84), or its own while no chat holds it (S567): none stays when the
+  /// thread wasn't written.
   Future<PageEntry> _addWithImages(
     Page row,
     List<ChatImage> images,
     Map<String, Object?> entry,
   ) async {
-    final kept = _decisions._keepImages(row.chatId, images);
+    final kept = _decisions._keepPageImages(row, images);
     try {
       return await _addToThread(row, {
         ...entry,
         if (kept.isNotEmpty) 'images': kept,
       });
     } on FileSystemException {
-      _decisions._dropImages(row.chatId, kept);
+      _decisions._dropPageImages(row, kept);
       rethrow;
     }
   }
@@ -2232,7 +2291,7 @@ final class PageService {
       final row = await _pageById(pageId);
       if (row.notes == notes) return;
       final letGo = await _letGo(row, notes: notes);
-      if (letGo) _decisions._yoursCame(row.chatId);
+      if (letGo) _yoursCameFor(row);
     });
   }
 
@@ -2247,7 +2306,7 @@ final class PageService {
   Future<void> sendNotes(int pageId) => _decisions._write(() async {
     final row = await _pageById(pageId);
     if (row.notes != PageNotes.together) return;
-    if (await _letGo(row)) _decisions._yoursCame(row.chatId);
+    if (await _letGo(row)) _yoursCameFor(row);
   });
 
   /// Deletes [note], a note or a write of yours on page [pageId], as `n3`,
@@ -2285,7 +2344,7 @@ final class PageService {
     });
     final after = await _threadOf(row);
     final goneNow = _deletedIn(after).difference(gone);
-    _decisions._dropImages(row.chatId, [
+    _decisions._dropPageImages(row, [
       for (final entry in after)
         if (goneNow.contains(entry['id'])) ...DecisionService._imagesIn(entry),
     ]);
@@ -2353,7 +2412,7 @@ final class PageService {
         'sendId': ?sendId,
       });
       final kept = added.images ?? const <String>[];
-      _decisions._dropImages(row.chatId, [
+      _decisions._dropPageImages(row, [
         for (final id in DecisionService._imagesIn(yours))
           if (!kept.contains(id)) id,
       ]);
@@ -2379,6 +2438,15 @@ final class PageService {
   /// ([DecisionService._placesOf], [DecisionService._inChatOrder]).
   /// Returns whether any waited.
   Future<bool> _letGo(Page row, {PageNotes? notes}) async {
+    // A review no chat holds lets nothing go (S567): your notes wait for
+    // the chat it's given to, which takes them with its ask.
+    final chatId = row.holder;
+    if (chatId == null) {
+      if (notes != null && notes != row.notes) {
+        await _update(row.copyWith(notes: notes), (t) => [t.notes]);
+      }
+      return false;
+    }
     final together = row.notes == PageNotes.together;
     final last = _lastYours[row.id] ?? 0;
     final from = row.sentUpTo > row.watchedUpTo
@@ -2526,7 +2594,7 @@ final class PageService {
     final lines = DecisionService._inChatOrder([
       for (final yours in pageBatch)
         if (_lineOf(row, _entryOf(yours.entry), at: at) case final line?)
-          (chatId: row.chatId, line: line, place: places[yours.id]),
+          (chatId: chatId, line: line, place: places[yours.id]),
       for (final question in sending)
         for (final yours in batches[question.id]!)
           if (DecisionService._lineOf(
@@ -2621,6 +2689,22 @@ final class PageService {
       throw DecisionService._invalid('${row.topic}\'s page was dropped');
     }
     return row;
+  }
+
+  /// The bytes of image [imageId] of a note on page [pageId] (S567),
+  /// wherever they're kept: with the chat that holds it, or in its own
+  /// folder while none does ([DecisionService._imagesFolderOf]), so the
+  /// app reads a picture the same way as its review is given.
+  ///
+  /// Throws [AgentException] `notFound` for no such page, or no such
+  /// image there.
+  Future<ByteData> image(int pageId, String imageId) async {
+    final row = await _pageById(pageId);
+    final store = _decisions.images;
+    if (store == null) {
+      throw DecisionService._notFound('no image $imageId on ${row.topic}');
+    }
+    return store.readIn(DecisionService._imagesFolderOf(row), imageId);
   }
 
   /// Page [pageId]'s row, once the rows kept were read.
@@ -3016,7 +3100,7 @@ final class PageService {
   /// Whether chat [chatId]'s agent is owed one of your notes or writes on
   /// the pages it holds: one that doesn't wait to be sent (S81).
   bool _owes(int chatId) => _rows.values.any((row) {
-    if (row.chatId != chatId) return false;
+    if (row.holder != chatId) return false;
     final last = _lastYours[row.id] ?? 0;
     final sendable = row.notes == PageNotes.together && last > row.sentUpTo
         ? row.sentUpTo
@@ -3040,7 +3124,7 @@ final class PageService {
     final lines = <_OwedLine>[];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
-      if (row.chatId != chatId) continue;
+      if (row.holder != chatId) continue;
       if ((_lastYours[row.id] ?? 0) <= row.watchedUpTo) continue;
       var last = row.watchedUpTo;
       final thread = await _threadOf(row);
@@ -3057,13 +3141,43 @@ final class PageService {
             row,
             _asGiven(row, _givenAs(thread, yours.entry)),
           ),
-          paths: _decisions._pathsOf(row.chatId, yours.entry),
+          paths: _decisions._pagePathsOf(row, yours.entry),
           then: null,
         ));
         final number = _numberOf(yours.entry['id']);
         if (number > last) last = number;
       }
       if (last > row.watchedUpTo) upTo[row.id!] = last;
+    }
+    return (lines: lines, upTo: upTo);
+  }
+
+  /// Your notes and writes on [row] no agent was given yet, waiting or
+  /// not, as a give takes them with its ask (S567): their lines as a watch
+  /// prints them, each with its images' paths where [row] keeps them, in
+  /// the order its agent is given them, as [_owedTo] gives a chat's; and
+  /// the latest of them, as 3 for n3, [Page.watchedUpTo] for none.
+  Future<({List<String> lines, int upTo})> _toGive(Page row) async {
+    final thread = await _threadOf(row);
+    final lines = <String>[];
+    var upTo = row.watchedUpTo;
+    var first = 1;
+    for (final yours in _yoursIn(
+      row,
+      thread,
+      (number) => number > row.watchedUpTo,
+    )) {
+      final paths = _decisions._pagePathsOf(row, yours.entry);
+      lines.add(
+        ChatImages.watchLineWith(
+          _watchedLineOf(row, _asGiven(row, _givenAs(thread, yours.entry))),
+          paths,
+          first,
+        ),
+      );
+      first += paths.length;
+      final number = _numberOf(yours.entry['id']);
+      if (number > upTo) upTo = number;
     }
     return (lines: lines, upTo: upTo);
   }
@@ -3238,7 +3352,7 @@ final class PageService {
     final left = _left[chatId] ?? const <int>{};
     return [
       for (final row in [..._rows.values])
-        if (row.chatId == chatId || left.contains(row.id))
+        if (row.holder == chatId || left.contains(row.id))
           ...await _linesOf(row, chatId),
     ];
   }
@@ -3267,7 +3381,7 @@ final class PageService {
     int chatId,
   ) {
     final lines = <_Placed>[];
-    final holds = row.chatId == chatId;
+    final holds = row.holder == chatId;
     if (holds) lines.add((line: _cardOf(row), place: null));
     final gone = _deletedIn(thread);
     final sends = DecisionService._sendsIn(thread);
@@ -3375,13 +3489,23 @@ final class PageService {
   );
 
   /// Tells the chats' streams [line], of the chat that holds [row], or of
-  /// chat [into] when given.
-  void _tellChat(Page row, ChatItem line, {int? into}) =>
-      _decisions._inOrder.tell(() {
-        if (!_decisions._chatLines.isClosed) {
-          _decisions._chatLines.add((chatId: into ?? row.chatId, line: line));
-        }
-      });
+  /// chat [into] when given; none for a review no chat holds (S567).
+  void _tellChat(Page row, ChatItem line, {int? into}) {
+    final chatId = into ?? row.holder;
+    if (chatId == null) return;
+    _decisions._inOrder.tell(() {
+      if (!_decisions._chatLines.isClosed) {
+        _decisions._chatLines.add((chatId: chatId, line: line));
+      }
+    });
+  }
+
+  /// Yours came on [row] ([DecisionService._yoursCame]): typed into the
+  /// chat that holds it. A review no chat holds keeps them (S567), given
+  /// to the chat it's given to.
+  void _yoursCameFor(Page row) {
+    if (row.holder case final chatId?) _decisions._yoursCame(chatId);
+  }
 
   /// Tells [get]'s streams of [row] [event], after your reply and in the
   /// order the writes stored it (S155; ToldInOrder).
@@ -3463,7 +3587,7 @@ final class PageService {
       if (yours) {
         _decisions._took('page:${row.id}:${added.id}');
         _lastYours[row.id!] = _numberOf(added.id);
-        if (!waits) _decisions._yoursCame(row.chatId);
+        if (!waits) _yoursCameFor(row);
       }
     }
     // Whether its agent answered you in a note's thread, read again as it
@@ -4161,3 +4285,17 @@ typedef _Send = ({int from, int upTo, DateTime at, Map<String, int> places});
 /// A line of a chat, and its place in the batch of the Send that sent it,
 /// if one did ([DecisionService._inChatOrder]).
 typedef _Placed = ({ChatItem line, int? place});
+
+/// [Page.chatId] of a page no chat holds (S567): a PR's review opened from
+/// its row (github-prs/p3 A), yours alone until you give it to a chat. The
+/// field stays an `int` on the wire, as the wire only grows (startup.md),
+/// and no chat has this id.
+const noChat = 0;
+
+/// Which chat holds a page (S567): every read of it goes through [holder],
+/// so no list, stream or delivery takes [noChat] for a chat.
+extension PageHolder on Page {
+  /// The chat that holds this page, whose agent its notes go to and whose
+  /// chat shows its card; null for a review no chat holds.
+  int? get holder => chatId == noChat ? null : chatId;
+}

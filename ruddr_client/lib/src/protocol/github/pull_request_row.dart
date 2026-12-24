@@ -188,7 +188,10 @@ abstract class PullRequestRow
   /// taking the next after the last; null while it's not pinned.
   int? pin;
 
-  /// Whether your review of it is pending, not yet submitted.
+  /// Whether your review of it is pending, not yet submitted: begun on
+  /// GitHub, or held here as a draft waiting for Post in the project's
+  /// review of it, whether a chat holds that review or not (S567;
+  /// github.md: "Left unposted, the row reads 'your review, pending'").
   bool reviewPending;
 
   /// Returns a shallow copy of this [PullRequestRow]

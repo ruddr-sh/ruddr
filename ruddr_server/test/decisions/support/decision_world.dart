@@ -7,6 +7,7 @@ import 'package:pool/pool.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/compactions.dart' show Compactor;
@@ -341,6 +342,13 @@ final class DecisionWorld {
     // A chat's review reads its folders from its work, as `run` wires it
     // (S130).
     decisions.chatWork = chats.transcripts.work;
+    // Undo of New reviewer deletes the chat it started, as `run` wires it
+    // (S567).
+    decisions.deleteChat = ChatDeletes(
+      agents: chats.agents,
+      list: chats.list,
+      decisions: decisions,
+    ).delete;
     // A project's kept list sends its pages beside its artifacts, as `run`
     // wires it (S173).
     chats.list.artifacts
@@ -726,12 +734,24 @@ final class DecisionWorld {
     ];
   }
 
+  /// The lines of the thread of the page whose folder is [folder], as its
+  /// row names it, each decoded: one no chat holds too (S567).
+  List<Map<String, Object?>> threadAt(String folder) {
+    final file = File('$directory/$folder/thread.jsonl');
+    if (!file.existsSync()) return [];
+    return [
+      for (final line in file.readAsLinesSync())
+        jsonDecode(line) as Map<String, Object?>,
+    ];
+  }
+
   /// The reviews now (S115), which go with the pages.
   ReviewService get reviews => decisions.reviews;
 
   /// Files beside the reviews, as the server wires them (S209): its Find
   /// reads a review's folder by its key ([ReviewService.codeFolderOf]),
-  /// with the reviews' git; closed after the test or group that made it.
+  /// with the reviews' git, in the reviews' languages and their pool of
+  /// servers (S161); closed after the test or group that made it.
   Future<FilesService> files() async {
     final threads = ThreadService(
       directory: directory,
@@ -748,6 +768,8 @@ final class DecisionWorld {
       agents: chats.agents,
       threads: threads,
       reviewFolder: reviews.codeFolderOf,
+      languages: _languages,
+      servers: decisions.servers,
       // Who works in a worktree, from the chats' transcripts (S130), and
       // the lines your saves there owe them (S408).
       chatWork: chats.transcripts.work,

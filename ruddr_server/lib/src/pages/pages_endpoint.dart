@@ -171,12 +171,22 @@ class PagesEndpoint extends Endpoint {
     return RuddrServices.pages.resolveYours(pageId, note);
   });
 
-  /// Every page's pointer row, then each change.
-  Stream<PageEvent> watch(Session session) =>
+  /// Every page's pointer row, then each change. With [holdsNone], as an
+  /// app since S567 sends it, a review no chat holds is among them, its
+  /// `chatId` 0; an app before it is sent none.
+  Stream<PageEvent> watch(Session session, {bool? holdsNone}) =>
       RuddrServices.ownerVoice.checkedStream(
         session,
-        () => RuddrServices.pages.watch(),
+        () => RuddrServices.pages.watch(holdsNone: holdsNone ?? false),
       );
+
+  /// The bytes of image [imageId] of a note on page [pageId] (S567),
+  /// wherever they're kept: with the chat that holds it, or the review's
+  /// own while no chat does; `notFound` for none.
+  Future<ByteData> image(Session session, int pageId, String imageId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.pages.image(pageId, imageId);
+      });
 
   /// Page [pageId], its row's id: a snapshot of version [version], else its
   /// latest, with its files and its thread; then each new entry of the

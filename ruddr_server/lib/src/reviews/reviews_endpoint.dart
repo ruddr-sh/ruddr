@@ -29,11 +29,68 @@ class ReviewsEndpoint extends Endpoint {
   /// Reopen, on a closed review (S334; A218): review [pageId] open again,
   /// a PR's, a branch's or a local one's, as its agent's `ruddr review
   /// open` brings it back, on the chat that holds it; an open one stays as
-  /// it is. Returns its page. A page that's no review is `notFound`. An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// it is. Returns its page. A page that's no review is `notFound`; one
+  /// no chat holds (S567) is `invalid`, as its PR's row opens it
+  /// ([openPull]). An agent's process is refused (§20, Only the app speaks
+  /// for you).
   Future<Page> reopen(Session session, int pageId) =>
       RuddrServices.ownerVoice.speak(session, () async {
         return RuddrServices.reviews.reopen(pageId);
+      });
+
+  /// A click on a PR's row (S567; github-prs/p3 A): opens project
+  /// [projectId]'s review of its repository's PR #[number], the one it
+  /// has, as it stands, else a new one held by no chat, yours alone,
+  /// which starts nothing. Returns its page: its `chatId` 0 while no chat
+  /// holds it, else that chat's, which Ask an agent offers. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  Future<Page> openPull(Session session, int projectId, int number) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.openPull(projectId, number);
+      });
+
+  /// The words in PR review [pageId]'s box, [ask], kept with it as its ask
+  /// (S567), and every device following it told in its state. An agent's
+  /// process is refused.
+  Future<void> setAsk(Session session, int pageId, String ask) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.reviews.setAsk(pageId, ask);
+      });
+
+  /// Ask an agent, to one of the project's chats (S567): gives PR review
+  /// [pageId] to chat [chatId], which gets one message of yours: [ask],
+  /// kept as [setAsk] keeps it, the PR's URL, your notes no agent was given
+  /// with their images, then the line on changes when notes go. The review
+  /// becomes that chat's page, and its later notes go there. Returns its
+  /// page. One another chat holds is refused, as one review a PR. An
+  /// agent's process is refused.
+  Future<Page> giveTo(Session session, int pageId, int chatId, String ask) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.giveTo(pageId, chatId, ask);
+      });
+
+  /// New reviewer's Start reviewer (S567): launches [request] as
+  /// `agents.launch` takes it, the card's role, agent, model and effort,
+  /// in PR review [pageId]'s project's folder, named after its PR, and
+  /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
+  /// ask, its first message. Returns the new chat's agent. An agent's
+  /// process is refused.
+  Future<AgentView> startReviewer(
+    Session session,
+    int pageId,
+    LaunchRequest request,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.startReviewer(pageId, request);
+  });
+
+  /// Undo of [giveTo] or [startReviewer] (S567): PR review [pageId] is
+  /// yours again, held by no chat, as it was before the give, its notes
+  /// and marks kept, the message sent; a reviewer [startReviewer] started
+  /// for it is stopped and deleted. Returns its page. An agent's process
+  /// is refused.
+  Future<Page> takeBack(Session session, int pageId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.takeBack(pageId);
       });
 
   /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],

@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_views.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/pairing.dart';
+import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
@@ -63,7 +64,11 @@ final class ModelWorld {
   /// left. With [keepsViews], the devices' views a fill fills are kept in
   /// its data across a restart, as `run` keeps them (A170). Its decisions
   /// follow git once started, as `run` sets them off once its list is
-  /// ready; with [follows] false, they wait for the test to (S545).
+  /// ready; with [follows] false, they wait for the test to (S545). Its
+  /// decisions read [github] when given, a project's PRs read again every
+  /// [pullEvery], their git with [gitEnvironment] beside the scratch git's,
+  /// and with [typesNotes], what they give a chat is typed into its agent,
+  /// as [DecisionWorld.start]'s (S567).
   static Future<ModelWorld> start(
     TestSessionBuilder sessionBuilder, {
     ModelWorld? after,
@@ -95,6 +100,10 @@ final class ModelWorld {
     bool keepsViews = false,
     bool readsGoals = false,
     bool follows = true,
+    GitHubClient? github,
+    Duration? pullEvery,
+    Map<String, String> gitEnvironment = const {},
+    bool typesNotes = false,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     final serverHome = after?._home ?? home;
@@ -120,6 +129,10 @@ final class ModelWorld {
       home: serverHome,
       warmingPace: warmingPace,
       follows: follows,
+      github: github,
+      pullEvery: pullEvery,
+      gitEnvironment: gitEnvironment,
+      typesNotes: typesNotes,
       // Before the rows' tails, as `run` starts them.
       beforeRows: (chats) async {
         threads = ThreadService(
@@ -231,9 +244,16 @@ final class ModelWorld {
   /// records of the pages of history that app reads (chat-open/p1 A);
   /// cancelled after the test or group that opened it. With [cards], its
   /// app takes each record as its card reads it, then what moved of it
-  /// (S527), else whole, as an app from before.
-  ModelStream watch({ChatView? view, int? app, bool cards = false}) =>
-      ModelStream(models.watch(view: view, app: app, cards: cards));
+  /// (S527), else whole, as an app from before; with [holdsNone], a page
+  /// no chat holds too, as an app since S567 asks.
+  ModelStream watch({
+    ChatView? view,
+    int? app,
+    bool cards = false,
+    bool holdsNone = false,
+  }) => ModelStream(
+    models.watch(view: view, app: app, cards: cards, holdsNone: holdsNone),
+  );
 
   /// Chat [chatId]'s model as [stream]'s device holds it once its turn
   /// came kept whole (S519): a chat's turn first kept after a start comes

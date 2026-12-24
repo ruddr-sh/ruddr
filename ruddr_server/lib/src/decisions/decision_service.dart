@@ -69,6 +69,7 @@ part 'answers.dart';
 part 'pages.dart';
 part 'pull_github.dart';
 part 'pull_lanes.dart';
+part 'review_gives.dart';
 part 'reviews.dart';
 part 'work.dart';
 
@@ -162,6 +163,11 @@ final class DecisionService {
   /// from. Set once the transcripts are; without it, a chat's work is
   /// the folder it started in alone.
   Future<ChatWork> Function(int chatId)? chatWork;
+
+  /// Delete, which forgets a chat (S101; ChatDeletes), as Undo of New
+  /// reviewer deletes the chat it started (S567). Set once the deletes
+  /// are, which need the decisions; without it, that chat stays.
+  Future<void> Function(int chatId)? deleteChat;
 
   /// The agents your notes and answers are typed into, and whose chats
   /// are told their decisions' and pages' events for you (S89, S211;
@@ -3542,7 +3548,7 @@ final class DecisionService {
         if (row.chatId == chatId)
           for (final entry in await _threadOf(row)) ..._imagesIn(entry),
       for (final page in pages._rows.values.toList())
-        if (page.chatId == chatId)
+        if (page.holder == chatId)
           for (final entry in await pages._threadOf(page)) ..._imagesIn(entry),
     };
   }
@@ -3560,6 +3566,64 @@ final class DecisionService {
     final store = images;
     if (store == null) return const [];
     return [for (final id in _imagesIn(entry)) store.pathOf(chatId, id)];
+  }
+
+  /// Where page [row]'s notes' images are kept (S84): with the chat that
+  /// holds it, or in its own folder while none does (S567).
+  static ImageFolder _imagesFolderOf(Page row) => switch (row.holder) {
+    final chatId? => ImageFolder.chat(chatId),
+    null => ImageFolder.page(row.id!),
+  };
+
+  /// Keeps [list], checked ([_checkImages]), where page [row]'s notes'
+  /// images are ([_imagesFolderOf]), and returns their ids, in order; none
+  /// for none.
+  List<String> _keepPageImages(Page row, List<ChatImage> list) {
+    final store = images;
+    if (store == null || list.isEmpty) return const [];
+    if (row.holder case final chatId?) return _keepImages(chatId, list);
+    final folder = _imagesFolderOf(row);
+    return [
+      for (final path in store.saveIn(folder, list)) store.idIn(folder, path)!,
+    ];
+  }
+
+  /// Removes page [row]'s notes' images [ids], as [_dropImages] removes a
+  /// chat's.
+  void _dropPageImages(Page row, List<String> ids) {
+    final store = images;
+    if (store == null || ids.isEmpty) return;
+    if (row.holder case final chatId?) return _dropImages(chatId, ids);
+    final folder = _imagesFolderOf(row);
+    store.dropIn(folder, [for (final id in ids) store.pathIn(folder, id)]);
+  }
+
+  /// The paths of the images [entry], a line of page [row]'s thread,
+  /// carried, in order, where they're kept ([_imagesFolderOf]); none with
+  /// no [images] store.
+  List<String> _pagePathsOf(Page row, Map<String, Object?> entry) {
+    final store = images;
+    if (store == null) return const [];
+    final folder = _imagesFolderOf(row);
+    return [for (final id in _imagesIn(entry)) store.pathIn(folder, id)];
+  }
+
+  /// Takes the images of [thread], page [row]'s, along as it goes from the
+  /// chat that holds it, or none, to chat [to], or none (S84, S567): from
+  /// a chat to a chat, or from its own folder into a chat's, they move;
+  /// given back to you, they're copied into its own, the chat's staying
+  /// for the message that named them there.
+  void _movePageImages(Page row, int? to, List<Map<String, Object?>> thread) {
+    final store = images;
+    if (store == null) return;
+    final ids = [for (final entry in thread) ..._imagesIn(entry)];
+    final from = _imagesFolderOf(row);
+    switch (to) {
+      case final chatId?:
+        store.moveIn(from, ImageFolder.chat(chatId), ids);
+      case null:
+        store.copyIn(from, ImageFolder.page(row.id!), ids);
+    }
   }
 
   /// The ids of the images [entry], a line of a thread, carried (S84).

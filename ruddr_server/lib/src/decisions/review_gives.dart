@@ -1,0 +1,388 @@
+part of 'decision_service.dart';
+
+/// A PR's review held by no chat, and its gives (S567; github-prs/p3 A;
+/// github.md, *Pull requests, Collaborators*).
+///
+/// A click on a PR's row opens the project's review of it ([openPull]),
+/// yours alone: no chat holds it ([PageHolder]), nothing runs, and your
+/// marks, your notes and your drafts stay with it, your notes given to no
+/// agent. Its box holds the ask, kept with it ([setAsk]).
+///
+/// Ask an agent gives it to a chat ([giveTo]): that chat gets one message
+/// of yours, the ask, the PR and your notes no agent was given, and the
+/// review becomes its page, its card there from then on, its later notes
+/// going to that chat as any page's do. New reviewer ([startReviewer])
+/// starts the chat it's given to, in its project, named after its PR, on
+/// the card's picks. Undo ([takeBack]) gives it back to you, as it was
+/// before the give: its notes and marks kept, those the message carried
+/// owed again to the next give, and the message sent; a reviewer that
+/// New reviewer started is stopped and deleted.
+///
+/// One review per PR: one a chat holds is given to that chat alone, and
+/// its row's open offers that chat.
+final class _ReviewGives {
+  _ReviewGives(this._reviews);
+
+  final ReviewService _reviews;
+
+  DecisionService get _decisions => _reviews._decisions;
+
+  PageService get _pages => _reviews._pages;
+
+  /// The line on changes, after the notes that go with an ask: which of
+  /// them the agent acts on alone (n25).
+  static const changesLine =
+      'Where a note explicitly asks for a change, make it. Otherwise, '
+      'discuss it with me before changing anything.';
+
+  /// Opens project [projectId]'s review of its repository's PR #[number]
+  /// (S567): the one it has, as it stands, one dropped or closed brought
+  /// back as [ReviewService.reopen] brings one back; else a new one, read
+  /// as an agent's open reads it ([ReviewService._pullReview]), held by
+  /// no chat. Returns its page.
+  ///
+  /// Throws [AgentException] `invalid` for a project with no repository
+  /// on GitHub, a topic another page holds, a server that reads no
+  /// GitHub, or a PR gh or git can't read.
+  Future<Page> openPull(int projectId, int number) async {
+    await _decisions._read.future;
+    final repository = await _decisions.reviews._lanes._repositoryOf(
+      projectId,
+    );
+    final address = ReviewService._addressOf(
+      'https://github.com/$repository/pull/$number',
+    );
+    if (address == null || number < 1) {
+      throw DecisionService._invalid(
+        '$repository has no PR #$number to review',
+      );
+    }
+    final topic = ReviewService._pullTopicOf(address);
+    if (await _heldOf(projectId, topic, address) case final page?) {
+      return page;
+    }
+    // Read before the decisions' write, which never waits on git.
+    final review = await _reviews._pullReview(address, topic);
+    final opened = await _decisions._write(() async {
+      if (_pages._pageOf(projectId, topic) != null) return null;
+      return _pages._openReviewIn(
+        projectId,
+        topic,
+        chatId: null,
+        beside: (inserted) async {
+          final pageId = inserted.id!;
+          _reviews._rows[pageId] = await _decisions.withSession(
+            (session) =>
+                Review.db.insertRow(session, review.copyWith(pageId: pageId)),
+          );
+        },
+      );
+    });
+    // Another open made it meanwhile.
+    if (opened == null) return (await _heldOf(projectId, topic, address))!;
+    final pageId = opened.id!;
+    _reviews._follow(pageId);
+    return _pages._rows[pageId]!;
+  }
+
+  /// The review of [address] that project [projectId] has under [topic],
+  /// as it stands, brought back when dropped or closed, as Reopen brings
+  /// one back ([ReviewService._broughtBack]); null for none.
+  ///
+  /// Throws [AgentException] `invalid` for a page on [topic] that's
+  /// another's.
+  Future<Page?> _heldOf(
+    int projectId,
+    String topic,
+    _PullAddress address,
+  ) async {
+    final held = _pages._pageOf(projectId, topic);
+    if (held == null) return null;
+    final pageId = held.id!;
+    if (held.kind != PageKind.review ||
+        !ReviewService._samePull(_reviews._rows[pageId]?.url, address)) {
+      throw DecisionService._invalid(
+        '$topic is another page\'s: one topic has one page',
+      );
+    }
+    await _reviews._broughtBack(pageId);
+    return _pages._rows[pageId];
+  }
+
+  /// Keeps [ask] as PR review [pageId]'s ask, its box's words, and tells
+  /// every device following it ([ReviewState.ask]). Nothing changes when
+  /// it holds [ask] already.
+  ///
+  /// Throws [AgentException]: `notFound` for no review [pageId]; `invalid`
+  /// for one of no PR.
+  Future<void> setAsk(int pageId, String ask) async {
+    await _pullReviewOf(pageId);
+    await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
+  }
+
+  /// Keeps [ask] on review [pageId]'s row, and tells its state again to
+  /// the devices following it, once one read it.
+  Future<void> _keepAsk(int pageId, String ask) async {
+    final row = _reviews._rows[pageId]!;
+    if (row.ask == ask) return;
+    _reviews._rows[pageId] = await _reviews._updated(
+      row.copyWith(ask: ask),
+      (t) => [t.ask],
+    );
+    // A review no device has read yet tells its ask in its first snapshot.
+    if (_reviews._read[pageId] == null) return;
+    _reviews._tell(
+      pageId,
+      ReviewEvent(
+        kind: ReviewEventKind.state,
+        state: await _reviews._stateOf(pageId),
+      ),
+    );
+  }
+
+  /// Ask an agent, to chat [chatId] of its project: gives PR review
+  /// [pageId] to it, with [ask], the box's words, kept as [setAsk] keeps
+  /// them. In one of the decisions' writes, the review becomes that
+  /// chat's page ([PageService._moveTo]), your notes' images going into
+  /// its folder, and your notes no agent was given count as given; then
+  /// the chat gets one message of yours, as `agents.sendToChat` sends one
+  /// for a note (L156), its draft kept: [ask], the PR's URL, those notes
+  /// as a watch prints them, with their images' paths, then
+  /// [changesLine] when notes go. A message that doesn't go gives the
+  /// review back, as Undo does. Returns its page.
+  ///
+  /// Throws [AgentException]: `notFound` for no review [pageId], or no
+  /// chat [chatId]; `invalid` for a review of no PR, a chat of another
+  /// project, archived or deleted, a review another chat holds, or a
+  /// message its chat refuses.
+  Future<Page> giveTo(int pageId, int chatId, String ask) async {
+    await _pullReviewOf(pageId);
+    _checkTaker(pageId, chatId);
+    final message = await _decisions._write(() async {
+      final page = _pages._rows[pageId]!;
+      if (page.holder case final holder? when holder != chatId) {
+        throw DecisionService._invalid(
+          'chat $holder holds review ${page.topic}: one review a PR, given '
+          'to the chat that holds it',
+        );
+      }
+      return _given(pageId, chatId, ask, reviewer: false);
+    });
+    await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
+    await _send(pageId, chatId, message);
+    return _pages._rows[pageId]!;
+  }
+
+  /// New reviewer's Start reviewer: launches [request] as `agents.launch`
+  /// takes it, the card's role, agent, model and effort, in PR review
+  /// [pageId]'s project's folder, named after its PR, then gives the
+  /// review to the new chat as [giveTo] does, with [request]'s task as its
+  /// ask: that message is the new chat's first. Its agent starts at once,
+  /// and the message goes in once it's ready. Undo stops and deletes it
+  /// ([takeBack]); so does a message that doesn't go. Returns the new
+  /// chat's agent.
+  ///
+  /// Throws [AgentException]: `notFound` for no review [pageId]; `invalid`
+  /// for a review of no PR, one a chat holds, a server that starts no
+  /// agents, a project with no folder, and as `agents.launch`.
+  Future<AgentView> startReviewer(int pageId, LaunchRequest request) async {
+    final review = await _pullReviewOf(pageId);
+    final agents = _decisions.agents;
+    final page = _pages._rows[pageId]!;
+    if (page.holder case final holder?) {
+      throw DecisionService._invalid(
+        'chat $holder holds review ${page.topic}: one review a PR, given '
+        'to the chat that holds it',
+      );
+    }
+    if (agents == null) {
+      throw DecisionService._invalid('the server starts no agents');
+    }
+    final folder = await _decisions.projects?.folderOf(page.projectId);
+    if (folder == null) {
+      throw DecisionService._invalid(
+        'project ${page.projectId} has no folder to start a reviewer in',
+      );
+    }
+    final ask = request.task ?? '';
+    // Its first message is the give's, once its notes' images are in its
+    // folder, which only its launch makes.
+    final started = await agents.launch(
+      request.copyWith(
+        cwd: folder,
+        name: review.title ?? '#${_numberOf(review)}',
+        task: null,
+        images: null,
+        chips: null,
+        session: null,
+        stop: null,
+        coordinatorChatId: null,
+      ),
+    );
+    final chatId = started.chatId;
+    final String message;
+    try {
+      message = await _decisions._write(() async {
+        final now = _pages._rows[pageId]!;
+        if (now.holder case final holder?) {
+          throw DecisionService._invalid(
+            'chat $holder took review ${now.topic} meanwhile',
+          );
+        }
+        return _given(pageId, chatId, ask, reviewer: true);
+      });
+    } on Object {
+      await _deleted(chatId);
+      rethrow;
+    }
+    await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
+    // One that doesn't go gives the review back, which deletes it.
+    await _send(pageId, chatId, message);
+    return started;
+  }
+
+  /// Undo of a give: PR review [pageId] is yours again, held by no chat,
+  /// as it was before the give ([_ReviewGives]): its notes and marks kept,
+  /// their images copied back into its own folder, and those the give
+  /// counted as given owed again, the message sent. The chat it leaves
+  /// keeps a line where its card stood; a reviewer [startReviewer]
+  /// started for it is stopped and deleted, with none. One no chat holds
+  /// stays as it is. Returns its page.
+  ///
+  /// Throws [AgentException]: `notFound` for no review [pageId]; `invalid`
+  /// for one of no PR.
+  Future<Page> takeBack(int pageId) async {
+    await _pullReviewOf(pageId);
+    final reviewer = await _decisions._write(() async {
+      final page = _pages._rows[pageId]!;
+      final row = _reviews._rows[pageId]!;
+      final holder = page.holder;
+      if (holder == null) return null;
+      final reviewer = row.reviewerChatId == holder ? holder : null;
+      final moved = await _pages._moveTo(page, null, line: reviewer == null);
+      if (row.givenBefore case final before? when before < moved.watchedUpTo) {
+        await _pages._update(
+          moved.copyWith(watchedUpTo: before),
+          (t) => [t.watchedUpTo],
+        );
+      }
+      _reviews._rows[pageId] = await _reviews._updated(
+        row.copyWith(reviewerChatId: null, givenBefore: null),
+        (t) => [t.reviewerChatId, t.givenBefore],
+      );
+      return reviewer;
+    });
+    _reviews._workMoved(pageId);
+    if (reviewer != null) await _deleted(reviewer);
+    return _pages._rows[pageId]!;
+  }
+
+  /// Gives review [pageId] to chat [chatId], in the decisions' write: it
+  /// becomes that chat's page, unless it holds it already, and your notes
+  /// no agent was given count as given, where they stood kept for Undo;
+  /// with [reviewer], the chat counts as the one New reviewer started for
+  /// it. A give to the chat that holds it already, as a second copy of the
+  /// same ask, keeps what Undo gives back as the first give left it: where
+  /// your notes stood before it, and the reviewer it started. Its
+  /// language servers stay its own: the chat's pause stops them while it
+  /// holds the review ([ReviewService._chatMoved]). Returns the message the
+  /// chat gets.
+  Future<String> _given(
+    int pageId,
+    int chatId,
+    String ask, {
+    required bool reviewer,
+  }) async {
+    var page = _pages._rows[pageId]!;
+    final row = _reviews._rows[pageId]!;
+    final again = page.holder == chatId;
+    final before = again
+        ? row.givenBefore ?? page.watchedUpTo
+        : page.watchedUpTo;
+    if (!again) page = await _pages._moveTo(page, chatId);
+    final notes = await _pages._toGive(page);
+    if (notes.upTo > page.watchedUpTo) {
+      await _pages._update(
+        page.copyWith(watchedUpTo: notes.upTo),
+        (t) => [t.watchedUpTo],
+      );
+    }
+    _reviews._rows[pageId] = await _reviews._updated(
+      row.copyWith(
+        reviewerChatId: reviewer || (again && row.reviewerChatId == chatId)
+            ? chatId
+            : null,
+        givenBefore: before,
+      ),
+      (t) => [t.reviewerChatId, t.givenBefore],
+    );
+    _reviews._workMoved(pageId);
+    return [
+      if (ask.trim().isNotEmpty) ask.trim(),
+      row.url!,
+      if (notes.lines.isNotEmpty) ...[notes.lines.join('\n'), changesLine],
+    ].join('\n\n');
+  }
+
+  /// Sends [message] to chat [chatId] as yours, its draft kept, as the
+  /// app sends a note's (L156); one that doesn't go gives review [pageId]
+  /// back to you, as Undo does, and is rethrown.
+  Future<void> _send(int pageId, int chatId, String message) async {
+    try {
+      await _decisions.agents!.sendToChat(chatId, message, keepsDraft: true);
+    } on Object {
+      await takeBack(pageId);
+      rethrow;
+    }
+  }
+
+  /// Deletes chat [chatId], a reviewer New reviewer started, as Delete
+  /// does (S101): its agent ends. A failure is logged.
+  Future<void> _deleted(int chatId) async {
+    final delete = _decisions.deleteChat;
+    if (delete == null) return;
+    try {
+      await delete(chatId);
+    } on Object catch (error) {
+      _decisions._log('could not delete reviewer chat $chatId: $error');
+    }
+  }
+
+  /// Throws [AgentException] unless chat [chatId] may take review
+  /// [pageId]: `notFound` for no such chat; `invalid` for one of another
+  /// project, archived or deleted.
+  void _checkTaker(int pageId, int chatId) {
+    final agents = _decisions.agents;
+    final chat = agents?.chat(chatId);
+    if (agents == null || chat == null) {
+      throw DecisionService._notFound('no chat $chatId');
+    }
+    final projectId = _pages._rows[pageId]!.projectId;
+    if (chat.projectId != projectId ||
+        chat.deletedAt != null ||
+        agents.rowOf(chatId)?.archivedAt != null) {
+      throw DecisionService._invalid(
+        'chat $chatId isn\'t one of project $projectId\'s chats to give a '
+        'review to',
+      );
+    }
+  }
+
+  /// PR review [pageId]'s row, once the rows kept were read.
+  ///
+  /// Throws [AgentException]: `notFound` for no review [pageId]; `invalid`
+  /// for one of no PR, which its chat always holds.
+  Future<Review> _pullReviewOf(int pageId) async {
+    final row = await _reviews._reviewOf(pageId);
+    if (row.source != ReviewSource.pr) {
+      throw DecisionService._invalid(
+        'review $pageId is a branch\'s: only a PR\'s review is given',
+      );
+    }
+    return row;
+  }
+
+  /// [review]'s PR's number, from its URL.
+  static int _numberOf(Review review) =>
+      ReviewService._addressOf(review.url ?? '')?.number ?? 0;
+}

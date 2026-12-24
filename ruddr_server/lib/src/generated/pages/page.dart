@@ -136,7 +136,13 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   String topic;
 
   /// The chat that holds it, whose agent its notes go to and answers
-  /// them: the one that opened it, or opened it again last.
+  /// them: the one that opened it, or opened it again last, or the one
+  /// a review was given to (S567). 0 while no chat holds it: a PR's
+  /// review opened from its row (github-prs/p3 A), yours alone until an
+  /// agent joins, its notes given to none. It stays an `int`, as the
+  /// wire only grows (startup.md; `tool/wire_check.dart`): an app
+  /// before S567 reads it as required, and is sent no page with none.
+  /// Every read of who holds a page goes through `PageHolder.holder`.
   int chatId;
 
   /// A file's page, or a review (S115), which has no file and no
@@ -610,7 +616,13 @@ class PageTable extends _is.Table<int?> {
   late final _is.ColumnString topic;
 
   /// The chat that holds it, whose agent its notes go to and answers
-  /// them: the one that opened it, or opened it again last.
+  /// them: the one that opened it, or opened it again last, or the one
+  /// a review was given to (S567). 0 while no chat holds it: a PR's
+  /// review opened from its row (github-prs/p3 A), yours alone until an
+  /// agent joins, its notes given to none. It stays an `int`, as the
+  /// wire only grows (startup.md; `tool/wire_check.dart`): an app
+  /// before S567 reads it as required, and is sent no page with none.
+  /// Every read of who holds a page goes through `PageHolder.holder`.
   late final _is.ColumnInt chatId;
 
   /// A file's page, or a review (S115), which has no file and no

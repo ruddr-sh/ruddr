@@ -23,6 +23,6 @@ void main() {
 
     final [call] = client.taken;
     expect((call.endpoint, call.method), ('chat', 'model'));
-    expect(call.args, {'chatId': 12, 'cards': true});
+    expect((call.args['chatId'], call.args['cards']), (12, true));
   });
 }
