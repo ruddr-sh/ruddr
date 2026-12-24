@@ -9,7 +9,8 @@
 #   tool/ci/flakes.sh app <folder> batch:test/shell/a_test.dart,test/model/b_test.dart
 #
 # <part> is server, units, app or client, or tool for tool/test's, which no
-# part runs, and a run is, as ruddr_server/tool/ci_flakes.dart and
+# part runs, or hc for the server's that start its core (S704; hc.sh), which
+# a try gives as files, and a run is, as ruddr_server/tool/ci_flakes.dart and
 # ci_try.dart deal them:
 #
 #   3/11          the part's job 3 of 11, as the CI deals its files. Each

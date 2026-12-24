@@ -8,6 +8,7 @@ import '../../tool/test_batches.dart'
         TestBatchesException,
         batchesFolder,
         batchesHolding,
+        testFilesApart,
         testFilesOn,
         testFilesTagged,
         writeTestBatches;
@@ -747,6 +748,48 @@ void main() {
         'test/group_test.dart',
         'test/one_test.dart',
       ]);
+    },
+  );
+
+  test(
+    "Given a package whose folder test holds whole_test.dart, tagged hc, one_test.dart, one of whose tests is tagged hc, suite_test.dart, tagged hc and suite, inner_test.dart, whose test tagged hc is tagged suite too, here_test.dart, tagged here and hc, mac_test.dart, tagged hc, which runs on a Mac alone (@TestOn), and words_test.dart, which has a test named 'hc', "
+    'when the tool finds those with a test tagged hc and not suite, for linux, '
+    'then it gives whole_test.dart and one_test.dart (S704).',
+    () async {
+      final package = await scratchFolder('package');
+      String tagged(String tags) =>
+          """
+import 'package:test/test.dart';
+
+void main() {
+  test('starts no core', () {});
+
+  test('starts a core', () {}, tags: $tags);
+}
+""";
+      final files = {
+        'test/whole_test.dart': "@Tags(['hc'])\nlibrary;\n\n${passing('a')}",
+        'test/one_test.dart': tagged("'hc'"),
+        'test/suite_test.dart':
+            "@Tags(['hc', 'suite'])\nlibrary;\n\n${passing('a')}",
+        'test/inner_test.dart': tagged("['hc', 'suite']"),
+        'test/here_test.dart':
+            "@Tags(['here', 'hc'])\nlibrary;\n\n${passing('a')}",
+        'test/mac_test.dart':
+            "@TestOn('mac-os')\n@Tags(['hc'])\nlibrary;\n\n${passing('a')}",
+        'test/words_test.dart': passing('hc'),
+      };
+      files.forEach((path, text) => writeFile(package, path, text));
+
+      final apart = testFilesApart(
+        package,
+        [...files.keys],
+        os: 'linux',
+        tag: 'hc',
+        but: 'suite',
+      );
+
+      expect(apart, ['test/whole_test.dart', 'test/one_test.dart']);
     },
   );
 }

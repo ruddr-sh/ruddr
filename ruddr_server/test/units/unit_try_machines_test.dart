@@ -76,7 +76,7 @@ void main() {
       );
 
       group(
-        'Given a project for which GitHub runs 2 machines at once, '
+        'Given a project for which GitHub runs 4 machines at once, '
         'and two of a test each on GitHub, and S80, passed,',
         () {
           late TryTeam team;
@@ -85,7 +85,7 @@ void main() {
           setUpAll(() async {
             team = await _team(
               sessionBuilder,
-              machines: 2,
+              machines: 4,
               passed: {
                 'S80': {'server/s80.txt': 'S80\n'},
               },
@@ -142,7 +142,7 @@ void main() {
       );
 
       group(
-        'Given a project for which GitHub runs 3 machines at once, '
+        'Given a project for which GitHub runs 4 machines at once, '
         'and one of three tests on GitHub, and one of two after it, which waits,',
         () {
           late TryTeam team;
@@ -150,7 +150,7 @@ void main() {
           late String second;
 
           setUpAll(() async {
-            team = await _team(sessionBuilder, machines: 3);
+            team = await _team(sessionBuilder, machines: 4);
             first = await _asked(team, 'lands', paths: ['test']);
             second = await _asked(
               team,
