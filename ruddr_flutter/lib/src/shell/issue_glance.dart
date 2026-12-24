@@ -28,7 +28,7 @@ import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_follow.dart';
-import 'message_text.dart' show launchLinkProvider;
+import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
 import 'on_show.dart' show OnShow;
 import 'page_pane.dart'
@@ -621,8 +621,14 @@ class IssueHeadline extends StatelessWidget {
               spacing: 4,
               children: [
                 if (issue != null)
-                  Text(
-                    issue.title,
+                  Text.rich(
+                    TextSpan(
+                      children: gitHubTitleSpans(
+                        issue.title,
+                        palette: palette,
+                        fontSize: FontSizes.l,
+                      ),
+                    ),
                     style: TextStyle(
                       fontSize: FontSizes.l,
                       fontWeight: FontWeight.w600,
@@ -719,8 +725,17 @@ class IssueClosedBy extends StatelessWidget {
             style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
           ),
           Flexible(
-            child: Text(
-              '${pull.title} · ${pull.author}',
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  ...gitHubTitleSpans(
+                    pull.title,
+                    palette: palette,
+                    fontSize: FontSizes.s,
+                  ),
+                  TextSpan(text: ' · ${pull.author}'),
+                ],
+              ),
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,

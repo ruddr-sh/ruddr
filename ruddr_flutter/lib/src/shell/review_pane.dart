@@ -4577,7 +4577,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           onShownList: review == null ? null : _toggleShownList,
           onTitle: null,
           toSend: toSend,
-          title: review == null ? null : reviewTitleOf(review),
+          title: review == null ? null : reviewTitleRunsOf(review),
           // A commit held while a card is open says it waits (review/p5 D;
           // A213), its head the one you read until none is. A closed one says
           // how it closed, merged or closed, its code kept no more (S291).
@@ -5359,7 +5359,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         noting: _composing && _newOnItself,
         onNoting: page?.dropped ?? false ? null : _noteOnItself,
         onTitle: null,
-        title: review == null ? null : reviewTitleOf(review),
+        title: review == null ? null : reviewTitleRunsOf(review),
         // How it closed, merged or closed, whole after its project (S291).
         kept: review?.closed?.name,
         // No chat: a page's bar names it once (pages.md; page-bar/p1 A).

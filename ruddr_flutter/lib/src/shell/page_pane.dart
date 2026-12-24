@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show LineRun;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart' show AgentKind, Chat, ChatId, DrawnChats, Member;
@@ -1576,7 +1577,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                   Fold(keeps: true, child: all ? null : bar),
               child: PagePhoneBar(
                 page: page,
-                title: title,
+                title: title == null ? null : [LineRun(title)],
                 shown: shown,
                 threads: threads,
                 listOpen: _listOpen,

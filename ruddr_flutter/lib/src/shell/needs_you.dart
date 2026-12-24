@@ -1105,8 +1105,15 @@ class _CardReview extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w500),
         ),
-        under: Text(
-          'Review · ${review.titleLabel}',
+        under: Text.rich(
+          TextSpan(
+            text: 'Review · ',
+            children: titleSpansOf(
+              review.titleRuns,
+              palette: Palette.of(context),
+              fontSize: FontSizes.s,
+            ),
+          ),
           style: const TextStyle(fontSize: FontSizes.s),
         ),
       ),

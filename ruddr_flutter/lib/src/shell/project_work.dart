@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show LineRun, titleRunsOf;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -23,6 +24,7 @@ import 'find_field.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'list_spots.dart';
+import 'message_text.dart' show titleSpansOf;
 import 'on_its_way.dart';
 import 'team.dart' show hasEnded;
 import 'time.dart';
@@ -188,7 +190,7 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
 /// check its work, or answered your note. On the [phone], a row that waits
 /// says where it stands alone, its why shorter. Its row cuts what it is
 /// short, never where it stands.
-({String what, String stands}) workWordsOf(
+({List<LineRun> what, String stands}) workWordsOf(
   WorkRow row,
   Chat chat,
   String agent, {
@@ -199,23 +201,25 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
     null => null,
   };
   final stands = [?row.closed?.name, ?waits].join(' · ');
-  if (phone && waits != null) return (what: '', stands: stands);
+  if (phone && waits != null) return (what: const [], stands: stands);
   final units = row.units.length;
   return (
     what: [
-      switch (row.kind) {
-        WorkKind.chat => agent,
-        WorkKind.team when row.landed => 'a team · its units landed',
-        WorkKind.team when row.inFlight != null => teamCountsOf(
-          inFlight: row.inFlight!,
-          landedToday: row.landedToday ?? 0,
-        ),
-        WorkKind.team when units == 0 => 'a team',
-        WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
-        WorkKind.pr => row.title ?? agent,
-      },
-      if (hasEnded(chat)) 'ended',
-    ].join(' · '),
+      if (row case WorkRow(kind: WorkKind.pr, :final title?))
+        ...titleRunsOf(title)
+      else
+        LineRun(switch (row.kind) {
+          WorkKind.chat || WorkKind.pr => agent,
+          WorkKind.team when row.landed => 'a team · its units landed',
+          WorkKind.team when row.inFlight != null => teamCountsOf(
+            inFlight: row.inFlight!,
+            landedToday: row.landedToday ?? 0,
+          ),
+          WorkKind.team when units == 0 => 'a team',
+          WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
+        }),
+      if (hasEnded(chat)) const LineRun(' · ended'),
+    ],
     stands: stands,
   );
 }
@@ -662,6 +666,11 @@ class WorkRowTile extends ConsumerWidget {
                                       words.what.isEmpty ? kept : '…$kept',
                                       style: detail,
                                     );
+                          final what = titleSpansOf(
+                            words.what,
+                            palette: palette,
+                            fontSize: FontSizes.s,
+                          );
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.baseline,
                             textBaseline: TextBaseline.alphabetic,
@@ -686,15 +695,15 @@ class WorkRowTile extends ConsumerWidget {
                                 child: Padding(
                                   padding: const EdgeInsets.only(left: 8),
                                   child: kept.isEmpty
-                                      ? Text(
-                                          words.what,
+                                      ? Text.rich(
+                                          TextSpan(children: what),
                                           maxLines: 1,
                                           softWrap: false,
                                           overflow: TextOverflow.ellipsis,
                                           style: detail,
                                         )
-                                      : EndCut(
-                                          words.what,
+                                      : EndCut.spans(
+                                          what,
                                           kept: kept,
                                           style: detail,
                                         ),
