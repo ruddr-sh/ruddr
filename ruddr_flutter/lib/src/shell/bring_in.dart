@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/found.dart';
 import 'chat_name.dart';
+import 'mac_install.dart' show installOfferProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -157,6 +158,9 @@ class BringIn extends Notifier<BringInState?> {
   @override
   BringInState? build() {
     ref.onDispose(_unfollow);
+    // A Ruddr that offers to install itself looks for your agents from
+    // Applications, once it's there (A408).
+    if (ref.watch(installOfferProvider) != null) return null;
     ref.listen(chatsProvider, (_, chats) {
       if (_launched) return;
       final listed = chats.value;

@@ -284,9 +284,17 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build macos
 ```
 
 What you hand out comes from `macos/release.sh <folder>` (S413): the
-Release build, each program in it checked, notarized by Apple and stapled,
-assessed as Gatekeeper assesses a download, then zipped. Its header says
-what it needs once, and how to run it over SSH, through `in_session.sh`.
+Release build, each program in it checked, in a disk image, `Ruddr.dmg`,
+beside a link to Applications (A408). The app and the image are each signed,
+notarized by Apple, stapled, and assessed as Gatekeeper assesses a download.
+Its header says what it needs once, and how to run it over SSH, through
+`in_session.sh`. How Finder shows the image is `macos/disk_image/layout.py`'s.
+
+Opened from anywhere but an Applications folder, a build that names itself
+with `RUDDR_BUILD` and `RUDDR_BUILD_NUMBER`, as a release does, registers no
+server: it offers to install itself first (`lib/src/shell/mac_install.dart`).
+A build of your own names neither, so it runs from where it's built.
+`tool/ci/look_mac.sh` does it all in real windows on GitHub's Mac.
 
 With no server named, it talks to the server on the same Mac; with one, to
 that one, plain HTTP to a `*.ts.net` host included, as dart:io's sockets

@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import ServerLoginItem
 import window_manager
 
 class MainFlutterWindow: NSWindow {
@@ -27,8 +28,10 @@ class MainFlutterWindow: NSWindow {
 
   /// The app's first channel into its runner, `ruddr/send_key`, named for its
   /// first use: `take`, whether a page's own view takes ⌘+Enter, read from
-  /// the key itself (SendKeyMonitor; L356), and `theme`, the window's
-  /// theme (A374).
+  /// the key itself (SendKeyMonitor; L356); `theme`, the window's theme
+  /// (A374); `registerServer`, the login item of the server the app carries,
+  /// which the app asks for once it's in its place (ServerLoginItem; S308);
+  /// and `open` and `quit`, the Ruddr in Applications (InstalledCopy; A408).
   private func hearApp(on messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "ruddr/send_key", binaryMessenger: messenger)
     let sendKey = SendKeyMonitor.start(channel: channel)
@@ -38,6 +41,13 @@ class MainFlutterWindow: NSWindow {
         sendKey.take(call.arguments, result: result)
       case ("theme", let window?):
         window.takeTheme(call.arguments, result: result)
+      case ("registerServer", _):
+        ServerLoginItem.atLaunch()
+        result(nil)
+      case ("open", _):
+        InstalledCopy.open(call.arguments, result: result)
+      case ("quit", _):
+        InstalledCopy.quit(call.arguments, result: result)
       default:
         result(FlutterMethodNotImplemented)
       }

@@ -3,9 +3,12 @@ import 'dart:ui' show Brightness, Size;
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/mac_install.dart';
 
 import '../support/captures.dart';
+import '../support/desktop_roots.dart' show startFirstRoots;
 import '../support/first_minutes.dart';
+import '../support/mac_install.dart' show HeldOffer;
 import '../support/system.dart';
 import 'first_minutes_test.dart'
     show
@@ -19,7 +22,9 @@ import 'first_minutes_test.dart'
 // minutes*), at 1280 × 800, light and dark: Ruddr's stop, the agents' tiles
 // and Codex's sign-in, on Windows' line and on a Mac's, and Grok Build's
 // two kinds of account on Windows', and each of them again in a window
-// 500 by 700, the phone's frame, for the coordinator to hold page 104 to.
+// 500 by 700, the phone's frame, for the coordinator to hold page 104 to;
+// and a Mac's offer to install Ruddr, page 107's, with Try a demo beside
+// it, as it offers, installs and fails (A408).
 
 /// A desktop window narrowed to the phone's frame, as page 104's narrow
 /// state is drawn from.
@@ -518,5 +523,141 @@ void main() {
       expect(size, narrow);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'Given Ruddr opened on a Mac from Downloads, its server not answering, and the light theme, '
+    'when it offers to install itself and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final offer = HeldOffer();
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: [installOfferProvider.overrideWithValue(offer)],
+      );
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'install-offer.macos');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'Given Ruddr opened on a Mac from Downloads, its server not answering, and the dark theme, '
+    'when it offers to install itself and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final offer = HeldOffer();
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: [installOfferProvider.overrideWithValue(offer)],
+      );
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'install-offer.macos.dark');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'Given Ruddr opened on a Mac from Downloads, its server not answering, and the light theme, '
+    'when Install is pressed and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final offer = HeldOffer();
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: [installOfferProvider.overrideWithValue(offer)],
+      );
+      await tester.tap(firstButton('Install'));
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'install-going.macos');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'Given Ruddr opened on a Mac from Downloads, its server not answering, and the dark theme, '
+    'when Install is pressed and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final offer = HeldOffer();
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: [installOfferProvider.overrideWithValue(offer)],
+      );
+      await tester.tap(firstButton('Install'));
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'install-going.macos.dark');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'Given Ruddr opened on a Mac from Downloads, its server not answering, and the light theme, '
+    'when Install is pressed, the disk is full and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final offer = HeldOffer();
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: [installOfferProvider.overrideWithValue(offer)],
+      );
+      await tester.tap(firstButton('Install'));
+      offer.installs.single.completeError(
+        const NotInstalled('No space left on device'),
+      );
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'install-failed.macos');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'Given Ruddr opened on a Mac from Downloads, its server not answering, and the dark theme, '
+    'when Install is pressed, the disk is full and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final offer = HeldOffer();
+      await startFirstRoots(
+        tester,
+        notAnsweringYet(),
+        overrides: [installOfferProvider.overrideWithValue(offer)],
+      );
+      await tester.tap(firstButton('Install'));
+      offer.installs.single.completeError(
+        const NotInstalled('No space left on device'),
+      );
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'install-failed.macos.dark');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 }

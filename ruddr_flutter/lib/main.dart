@@ -23,6 +23,7 @@ import 'src/shell/desktop_roots.dart';
 import 'src/shell/handed_view.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/live_pages.dart';
+import 'src/shell/mac_install.dart';
 import 'src/shell/next_versions.dart';
 import 'src/shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'src/shell/calls.dart' show inFront;
@@ -157,6 +158,18 @@ Future<void> main(List<String> args) async {
           executable: Platform.resolvedExecutable,
         )
       : null;
+  // On a Mac, Ruddr opened from anywhere but Applications offers to install
+  // itself there, and does nothing else that stays: no login item, no ask
+  // of a server that runs, no build kept as run, so that the one in
+  // Applications starts as the first (A408).
+  final offer = defaultTargetPlatform == TargetPlatform.macOS
+      ? MacInstall.starting(
+          executable: Platform.resolvedExecutable,
+          build: installedBuild,
+          number: installedBuildNumber,
+          home: Platform.environment['HOME'],
+        )
+      : null;
   // The server the app carries, for this machine's server: on a Mac, a
   // server running another build is asked, once a start, to restart from
   // the app's (S309); on Linux and Windows, a first start whose systemd has
@@ -164,7 +177,7 @@ Future<void> main(List<String> args) async {
   // from Windows inside WSL, through its input, and a server older than it
   // is updated (S282). None for a build that names its server, or that
   // carries none.
-  final carried = desktop && local != null
+  final carried = desktop && local != null && offer == null
       ? await carriedServerOf(
           Platform.resolvedExecutable,
           defaultTargetPlatform,
@@ -181,7 +194,7 @@ Future<void> main(List<String> args) async {
   // The view the window Reopen replaced handed over, when it did: in the
   // app's arguments, or in a file, where the platform opened this one itself,
   // as Windows does after an update from the Microsoft Store (A456).
-  final handed = desktop ? HandedView.here() : null;
+  final handed = desktop && offer == null ? HandedView.here() : null;
   final start = startViewOf([...args, ...?await handed?.take()]);
   // Each chat's live pages as the window before left them, asleep in their
   // places, on the desktop and on the phone (live.md; L105, A93).
@@ -203,7 +216,7 @@ Future<void> main(List<String> args) async {
   final barWindows = BarWindowsFile.here();
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
-  final builds = BuildsFile.here();
+  final builds = offer == null ? BuildsFile.here() : null;
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
   // the launch (A387).
@@ -355,6 +368,7 @@ Future<void> main(List<String> args) async {
     // WSL at once when it didn't (startup.md).
     serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
     installProvider.overrideWithValue(fromStore ?? install),
+    installOfferProvider.overrideWithValue(offer),
     // A Mac's window, whose appearance its web views draw their pages
     // in, takes the theme too (A374).
     macAppearanceProvider.overrideWithValue(

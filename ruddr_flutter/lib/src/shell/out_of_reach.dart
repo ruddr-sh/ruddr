@@ -11,6 +11,7 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
+import 'mac_install.dart' show installOfferProvider;
 import 'on_its_way.dart' show WaitFace, secondsLeft, secondsLeftChange;
 import 'time.dart';
 
@@ -20,7 +21,9 @@ import 'time.dart';
 // again now. Every view keeps what it shows.
 
 /// The app's reach of its server, as its streams tell it
-/// ([Backend.reach]).
+/// ([Backend.reach]). A Ruddr that offers to install itself on a Mac waits
+/// for none: its server comes once it's in Applications, so nothing's out
+/// of reach before (A408).
 final serverReachProvider = NotifierProvider<ServerReachState, ServerReach>(
   ServerReachState.new,
 );
@@ -28,6 +31,9 @@ final serverReachProvider = NotifierProvider<ServerReachState, ServerReach>(
 class ServerReachState extends Notifier<ServerReach> {
   @override
   ServerReach build() {
+    if (ref.watch(installOfferProvider) != null) {
+      return const ServerReach.reached();
+    }
     final reach = ref.watch(backendProvider).reach;
     void heard() => state = reach.value;
     reach.addListener(heard);
