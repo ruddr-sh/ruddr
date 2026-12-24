@@ -79,7 +79,7 @@ void main() {
           });
 
           test(
-            'then each commit the repository holds carries its subject and its author\'s date in UTC, in the order they were linked.',
+            'then each commit the repository holds carries its subject and its author\'s date in UTC, "Dock the window", the one on main, last.',
             () {
               expect(
                 [
@@ -87,21 +87,21 @@ void main() {
                     if (commit.sha != floated) shapeOf(commit),
                 ],
                 [
+                  [popped, 'Pop out', DateTime.utc(2026, 11, 6, 13, 15)],
                   [
                     docked,
                     'Dock the window',
                     DateTime.utc(2026, 11, 5, 17, 30),
                   ],
-                  [popped, 'Pop out', DateTime.utc(2026, 11, 6, 13, 15)],
                 ],
               );
             },
           );
 
           test(
-            'then the commit the repository no longer holds carries its sha alone, last.',
+            'then the commit the repository no longer holds carries its sha alone, before the one on main.',
             () {
-              expect(shapeOf(version.commits!.last), [floated, null, null]);
+              expect(shapeOf(version.commits![1]), [floated, null, null]);
             },
           );
         });

@@ -3492,7 +3492,7 @@ class CaptureWell extends StatelessWidget {
 }
 
 /// The commits that build a settled decision (the decisions page's
-/// `.dcom`), the newest linked first (decisions-app.md, A36's answer 3):
+/// `.dcom`), the newest first, by main's history (L611):
 /// each one's short sha, its subject and the day it was written; one the
 /// repository doesn't hold, its sha alone. None yet says so.
 class _Commits extends HookConsumerWidget {
@@ -3500,7 +3500,7 @@ class _Commits extends HookConsumerWidget {
 
   final DecisionId id;
 
-  /// In the order they were linked.
+  /// The newest last ([DecisionView.commits]).
   final List<DecisionCommit> commits;
 
   @override

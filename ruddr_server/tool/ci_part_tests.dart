@@ -42,6 +42,25 @@ Map<String, List<String>> ciPartTestsIn(String root) {
   };
 }
 
+/// The test files [part] runs in the repository at [root], from its root,
+/// sorted ([ciPartTestsIn]); none for a part that runs no tests.
+///
+/// Throws [FileSystemException] as [ciPartTestsIn] does.
+List<String> ciPartFilesIn(String root, String part) => [
+  for (final each in ciPartTestsIn(root)[part] ?? const <String>[])
+    if (each.endsWith('/'))
+      ...ciTestsUnder(root, each.substring(0, each.length - 1))
+    else
+      each,
+]..sort();
+
+/// The test files in [folder], from [root], sorted.
+List<String> ciTestsUnder(String root, String folder) => [
+  for (final entry in Directory('$root/$folder').listSync(recursive: true))
+    if (entry is File && entry.path.endsWith('_test.dart'))
+      entry.path.substring(root.length + 1),
+]..sort();
+
 /// The part whose [tests] ([ciPartTestsIn]) hold [file], from the
 /// repository's root; null for a file no part runs.
 String? ciPartRunning(Map<String, List<String>> tests, String file) => tests

@@ -41,6 +41,11 @@ final class FlakesException implements Exception {
   String toString() => message;
 }
 
+/// How many of GitHub's machines a hunt takes at most (L525, L541), of the
+/// 60 the organization's plan runs at once: it leaves 20 for what runs
+/// beside it.
+const huntMachines = 40;
+
 /// The company a hunt's files run in: each alone, or together in one run,
 /// as a land runs its failing files again (tool/ci/flakes.sh).
 enum FlakeCompany { alone, batch }
@@ -62,20 +67,20 @@ typedef FlakeJob = ({
 /// A [job]'s folder in the hunt's reports, and its artifact's name.
 String flakeFolder(FlakeJob job) => '${job.part}-${job.place}';
 
-/// The hunt's jobs in the repository at [root], at most [ciMachines]
+/// The hunt's jobs in the repository at [root], at most [huntMachines]
 /// (L525).
 ///
 /// With no [files], every part's tests, [times] times over. Each part has
-/// as many machines as the CI gives its tests when a change touches every
-/// part ([ciJobsFor]), and the app's the ones of the jobs that run no tests
-/// too. A first round deals a part's files to a job for each of its
-/// machines, as the CI does, and each round after to one job more, so other
-/// files run beside each file; the jobs go to the machines in turn. A part
-/// of one job, as the client's, runs whole each round.
+/// as many machines as the CI gives its tests ([ciJobsFor]), and the app's
+/// what the others leave of [huntMachines]. A first round deals a part's
+/// files to a job for each of its machines, as the CI does, and each round
+/// after to one job more, so other files run beside each file; the jobs go
+/// to the machines in turn. A part of one job, as the client's, runs whole
+/// each round.
 ///
 /// With [files], each from [root], those [times] times, in [company], over
 /// as many machines as they have runs, the parts they're of sharing
-/// [ciMachines] evenly.
+/// [huntMachines] evenly.
 ///
 /// Throws [FlakesException] for a [times] under 1 and for a file no part
 /// runs, and [FileSystemException] when the CI's files can't be read.
@@ -114,7 +119,7 @@ typedef _Runs = Map<String, ({int machines, List<String> runs})>;
 
 /// The runs of [parts]' tests whole, [times] times over ([flakeJobs]).
 _Runs _everyPart(String root, Iterable<String> parts, int times) {
-  final deal = ciJobsFor([
+  final deal = ciJobsFor(root, [
     for (final (name, _) in ciPartsIn(root)) (name, true),
   ]);
   final rest = ciJobs.singleWhere((job) => job.machines == null).name;
@@ -124,7 +129,8 @@ _Runs _everyPart(String root, Iterable<String> parts, int times) {
   ].fold(0, (sum, machines) => sum + machines);
   return {
     for (final part in parts)
-      if (part == rest ? ciMachines - others : deal[part]! case final machines)
+      if (part == rest ? huntMachines - others : deal[part]!
+          case final machines)
         part: (
           machines: machines,
           runs: [
@@ -157,7 +163,7 @@ _Runs _filesRuns(
         FlakeCompany.batch => ['batch:${files.join(',')}'],
       },
   ];
-  final share = ciMachines ~/ ofPart.length;
+  final share = huntMachines ~/ ofPart.length;
   return {
     for (final MapEntry(key: part, value: files) in ofPart.entries)
       if (runsOf(files) case final runs)

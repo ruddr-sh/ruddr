@@ -41,7 +41,7 @@ void main() {
       ]..sort();
 
       test(
-        'then it takes the 40 machines a check does, the server\'s 8 and the app\'s 32 that leaves, each with its part\'s setup.',
+        'then it takes 40 machines, the server\'s 8, as in a check, and the app\'s 32 that leaves, each with its part\'s setup.',
         () {
           expect(
             [for (final job in jobs) '${job.part} ${job.needs}'],

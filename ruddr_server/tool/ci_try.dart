@@ -191,7 +191,7 @@ String? _partOf(Map<String, List<String>> tests, String file) =>
     for (final path in paths)
       if (path.replaceFirst(RegExp(r'/+$'), '') case final named)
         named: Directory('$root/$named').existsSync()
-            ? _testsIn(root, named)
+            ? ciTestsUnder(root, named)
             : [named],
   };
   final refused = <String, String>{};
@@ -294,26 +294,14 @@ final _hcNamed = RegExp('[\'"]${_hc.tag}[\'"]');
   return (notRun: notRun, hc: hc);
 }
 
-/// The test files in [folder], from [root], sorted.
-List<String> _testsIn(String root, String folder) => [
-  for (final entry in Directory('$root/$folder').listSync(recursive: true))
-    if (entry is File && entry.path.endsWith('_test.dart'))
-      entry.path.substring(root.length + 1),
-]..sort();
-
 /// How many machines [count] files take that [part]'s script runs: as many
 /// a machine as a check gives it of its own [tests]; one for tool/test's,
 /// which no check runs, and for hc's, as a check's one job runs all of them.
 int _machinesOf(String root, String part, List<String>? tests, int count) {
   if (tests == null) return 1;
-  final all = [
-    for (final each in tests)
-      if (each.endsWith('/'))
-        ..._testsIn(root, each.substring(0, each.length - 1))
-      else
-        each,
-  ].length;
-  return min(count, (count * ciJobsFor([(part, true)])[part]! / all).ceil());
+  final all = ciPartFilesIn(root, part).length;
+  final machines = ciJobsFor(root, [(part, true)])[part]!;
+  return min(count, (count * machines / all).ceil());
 }
 
 /// What the runs of [deal]'s jobs came to, from their reports in [reports],
