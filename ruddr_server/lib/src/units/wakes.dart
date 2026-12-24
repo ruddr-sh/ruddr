@@ -297,7 +297,7 @@ final class Wakes implements OwedLines {
         WakeAsk(
           chatId: caller.id!,
           kind: WakeKind.time,
-          target: _named(when, now),
+          target: timeNamed(when, now),
           wakesAt: when.toUtc(),
           at: now.toUtc(),
         ),
@@ -368,6 +368,16 @@ final class Wakes implements OwedLines {
     for (final ask in _asks.values)
       if (ask.chatId == chatId && _waitsForTests(ask)) ask.target,
   };
+
+  /// The chats that wait for each try ([askTests]), by its name as their
+  /// asks have it, the first asked first (S722).
+  Map<String, List<int>> get testsAwaited {
+    final found = <String, List<int>>{};
+    for (final ask in _asks.values) {
+      if (_waitsForTests(ask)) (found[ask.target] ??= []).add(ask.chatId);
+    }
+    return found;
+  }
 
   /// Whether another chat than [chatId] waits for try [target] ([askTests]).
   bool testsAwaitedBeside(int chatId, String target) =>
@@ -579,7 +589,7 @@ final class Wakes implements OwedLines {
 
   /// [when], in [now]'s zone, as an ask for a time names it: `11:00` on
   /// [now]'s day, else `2026-12-02 11:00`.
-  static String _named(DateTime when, DateTime now) {
+  static String timeNamed(DateTime when, DateTime now) {
     final at = now.isUtc ? when.toUtc() : when.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
     final clock = '${two(at.hour)}:${two(at.minute)}';

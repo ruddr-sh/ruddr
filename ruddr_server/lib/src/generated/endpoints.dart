@@ -10754,6 +10754,50 @@ class Endpoints extends _is.EndpointDispatch {
                     params['number'],
                   ),
         ),
+        'listTries': _is.MethodConnector(
+          name: 'listTries',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['units'] as _idwbktqj.UnitsEndpoint).listTries(
+                    session,
+                    params['token'],
+                  ),
+        ),
+        'moveTry': _is.MethodConnector(
+          name: 'moveTry',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['units'] as _idwbktqj.UnitsEndpoint).moveTry(
+                    session,
+                    params['token'],
+                    params['number'],
+                  ),
+        ),
         'ask': _is.MethodConnector(
           name: 'ask',
           params: {

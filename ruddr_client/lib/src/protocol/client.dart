@@ -7012,6 +7012,29 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr unit try` with no tests, a coordinator's: its team's tries
+  /// ([Tries.list]; S722).
+  _ida.Future<String> listTries(String token) =>
+      caller.callServerEndpoint<String>(
+        'units',
+        'listTries',
+        {'token': token},
+      );
+
+  /// `ruddr unit try --first <n>`, try [number] of a coordinator's team moved
+  /// to the front of its line ([Tries.first]; S722).
+  _ida.Future<String> moveTry(
+    String token,
+    String number,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'moveTry',
+    {
+      'token': token,
+      'number': number,
+    },
+  );
+
   /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
   /// piped in ([Units.ask]).
   _ida.Future<String> ask(

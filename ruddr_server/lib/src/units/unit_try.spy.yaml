@@ -41,6 +41,14 @@ fields:
   ### Whether a unit's review asked for it, as its asker held one in hand
   ### (S692): it goes ahead of the members'.
   review: bool, default=false
+  ### When its team's coordinator moved it to the front of its project's line
+  ### (S722): it goes after those a review asked for and before every other,
+  ### the first moved first. Null for one never moved.
+  movedAt: DateTime?
+  ### The units it's for, by their names (S722): the one whose review's
+  ### worktree [folder] is, else those its asker built, fixed or reviewed as
+  ### it asked. Null for one asked for before they were kept.
+  units: List<String>?
   ### When it stood first in its project's line, with too few machines free
   ### for it (S692): 5 minutes on, nothing goes before it. Null till then.
   firstAt: DateTime?

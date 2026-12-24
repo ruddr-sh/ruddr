@@ -153,6 +153,16 @@ class UnitsEndpoint extends Endpoint {
   Future<String> dropTry(Session session, String token, String number) =>
       RuddrServices.tries.drop(token, number);
 
+  /// `ruddr unit try` with no tests, a coordinator's: its team's tries
+  /// ([Tries.list]; S722).
+  Future<String> listTries(Session session, String token) =>
+      RuddrServices.tries.list(token);
+
+  /// `ruddr unit try --first <n>`, try [number] of a coordinator's team moved
+  /// to the front of its line ([Tries.first]; S722).
+  Future<String> moveTry(Session session, String token, String number) =>
+      RuddrServices.tries.first(token, number);
+
   /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
   /// piped in ([Units.ask]).
   Future<String> ask(

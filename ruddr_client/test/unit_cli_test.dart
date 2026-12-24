@@ -169,10 +169,56 @@ void main() {
   );
 
   test(
-    "Given a try, when unit try names a test beside --drop, then the help of unit try is printed with exit code 2 and nothing is sent.",
+    "Given a team's tries, when unit try is called with no test, then its request asks for them all and the server's lines are printed.",
+    () async {
+      const listed =
+          "try 12 · server-implementer · S80 · 3 machines · on GitHub · since 10:04\n"
+          "try 14 · app-implementer · A9 · 60 machines · waits for room, next in line · since 10:06";
+      final result = await cli.run(["unit", "try"], replies: [listed]);
+
+      expect(result, {
+        "code": 0,
+        "out": "$listed\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/listTries",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a try that waits, when unit try names it with --first, then its request carries its number alone and the server's line is printed.",
+    () async {
+      const moved =
+          "try 14 · moved · waits for room, next in line · takes 6 machines";
+      final result = await cli.run(
+        ["unit", "try", "--first", "14"],
+        replies: [moved],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "$moved\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/moveTry",
+            "body": {"token": "test-token", "number": "14"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given two tries, when unit try names one with --first and the other with --drop, then the help of unit try is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(
-        ["unit", "try", "test/a_test.dart", "--drop", "12"],
+        ["unit", "try", "--first", "14", "--drop", "12"],
         replies: [],
       );
 
@@ -186,9 +232,12 @@ void main() {
   );
 
   test(
-    "Given no test named, when unit try is called, then the help of unit try is printed with exit code 2 and nothing is sent.",
+    "Given a try, when unit try names a test beside --drop, then the help of unit try is printed with exit code 2 and nothing is sent.",
     () async {
-      final result = await cli.run(["unit", "try"], replies: []);
+      final result = await cli.run(
+        ["unit", "try", "test/a_test.dart", "--drop", "12"],
+        replies: [],
+      );
 
       expect(result, {
         "code": 2,
