@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../process_end.dart';
 import '../shell_word.dart';
+import '../git_folder.dart';
 import '../starts/starts.dart';
 import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
@@ -1698,39 +1699,14 @@ final class ReviewGit {
         'GIT_OBJECT_DIRECTORY': store,
         'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects,
       };
-      // The folder's index, as git keeps what it read of each file: only
-      // the files changed since are read again.
-      if (await File(index).exists()) {
-        await File(index).copy(copy.path);
-        // As old as the folder's own: git reads anew a file whose stat it
-        // took in the instant it wrote that one, which may have changed
-        // unseen (racy git); a copy written now would take it as it was.
-        await copy.setLastModified(await File(index).lastModified());
-      } else {
-        await _out(folder, [..._whole, 'read-tree', head], adding: writing);
-      }
-      final added = await _run(folder, [
-        ..._whole,
-        'add',
-        '-A',
-        '--',
-        ':/',
-      ], adding: writing);
-      if (added.exitCode != 0) {
-        // An index git can't take as a copy: the head's.
-        await _out(folder, [..._whole, 'read-tree', head], adding: writing);
-        await _out(folder, [
-          ..._whole,
-          'add',
-          '-A',
-          '--',
-          ':/',
-        ], adding: writing);
-      }
-      final tree = (await _out(folder, [
-        ..._whole,
-        'write-tree',
-      ], adding: writing)).trim();
+      final tree = await treeOfFolder(
+        index: index,
+        copy: copy,
+        head: head,
+        taking: '-A',
+        run: (args) => _run(folder, [..._whole, ...args], adding: writing),
+        must: (args) => _out(folder, [..._whole, ...args], adding: writing),
+      );
       final headTree = await _byBatch(
         folder,
         '$head^{tree}',

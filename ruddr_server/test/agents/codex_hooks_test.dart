@@ -439,7 +439,7 @@ void main() {
             (
               true,
               'prefix_rule(pattern=["ruddr", "unit", '
-                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  '["next", "show", "done", "ask", "findings", "pass", "try"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
                   'decision="allow")\n'
@@ -491,7 +491,7 @@ void main() {
             (
               true,
               'prefix_rule(pattern=["ruddr", "unit", '
-                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  '["next", "show", "done", "ask", "findings", "pass", "try"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
                   'decision="allow")\n'
@@ -515,7 +515,7 @@ void main() {
         await Directory('${codexHome.path}/rules').create();
         await File('${codexHome.path}/rules/ruddr.rules').writeAsString(
           'prefix_rule(pattern=["ruddr", "unit", '
-          '["next", "show", "done", "ask", "findings", "pass"]], '
+          '["next", "show", "done", "ask", "findings", "pass", "try"]], '
           'decision="allow")\n',
         );
       });
@@ -536,7 +536,7 @@ void main() {
             (
               true,
               'prefix_rule(pattern=["ruddr", "unit", '
-                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  '["next", "show", "done", "ask", "findings", "pass", "try"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
                   'decision="allow")\n'
@@ -560,7 +560,7 @@ void main() {
         await Directory('${codexHome.path}/rules').create();
         await File('${codexHome.path}/rules/ruddr.rules').writeAsString(
           'prefix_rule(pattern=["ruddr", "unit", '
-          '["next", "show", "done", "ask", "findings", "pass"]], '
+          '["next", "show", "done", "ask", "findings", "pass", "try"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
           'decision="allow")\n'
@@ -585,7 +585,7 @@ void main() {
             (
               true,
               'prefix_rule(pattern=["ruddr", "unit", '
-                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  '["next", "show", "done", "ask", "findings", "pass", "try"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
                   'decision="allow")\n'
@@ -609,7 +609,7 @@ void main() {
         await Directory('${codexHome.path}/rules').create();
         await File('${codexHome.path}/rules/ruddr.rules').writeAsString(
           'prefix_rule(pattern=["ruddr", "unit", '
-          '["next", "show", "done", "ask", "findings", "pass"]], '
+          '["next", "show", "done", "ask", "findings", "pass", "try"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
           'decision="allow")\n',
@@ -632,7 +632,7 @@ void main() {
             (
               true,
               'prefix_rule(pattern=["ruddr", "unit", '
-                  '["next", "show", "done", "ask", "findings", "pass"]], '
+                  '["next", "show", "done", "ask", "findings", "pass", "try"]], '
                   'decision="allow")\n'
                   'prefix_rule(pattern=["ruddr", "agent", "send"], '
                   'decision="allow")\n'
@@ -658,7 +658,7 @@ void main() {
         final file = File('${codexHome.path}/rules/ruddr.rules');
         await file.writeAsString(
           'prefix_rule(pattern=["ruddr", "unit", '
-          '["next", "show", "done", "ask", "findings", "pass"]], '
+          '["next", "show", "done", "ask", "findings", "pass", "try"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
           'decision="allow")\n'

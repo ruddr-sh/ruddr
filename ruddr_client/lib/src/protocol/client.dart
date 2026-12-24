@@ -6141,6 +6141,22 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr unit try <path>…`, [paths] the test files and folders as named
+  /// from [folder], the one it's called from ([Tries.ask]; S679).
+  _ida.Future<String> tryTests(
+    String token,
+    String folder,
+    List<String> paths,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'tryTests',
+    {
+      'token': token,
+      'folder': folder,
+      'paths': paths,
+    },
+  );
+
   /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
   /// piped in ([Units.ask]).
   _ida.Future<String> ask(

@@ -121,6 +121,46 @@ void main() {
   );
 
   test(
+    "Given a folder of tests, when unit try names a file and a folder, then its request carries them as named, with the folder it's called from.",
+    () async {
+      final result = await cli.run(
+        ["unit", "try", "test/a_test.dart", "test/shell/"],
+        replies: ["try 12 · on GitHub · wakes you once it ends"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "try 12 · on GitHub · wakes you once it ends\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/tryTests",
+            "body": {
+              "token": "test-token",
+              "folder": Directory.current.path,
+              "paths": ["test/a_test.dart", "test/shell/"],
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no test named, when unit try is called, then the help of unit try is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(["unit", "try"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "try"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given a unit, when unit move names --after, then its request carries it and the server's line is printed.",
     () async {
       final result = await cli.run(

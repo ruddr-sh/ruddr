@@ -1,0 +1,134 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/units/try_report.dart';
+import 'package:test/test.dart';
+
+import '../projects/support/folders.dart' show scratchFolder;
+
+/// What a try's member is told of its report (S679): how many of its tests
+/// failed, each with its own lines, and each machine whose run says nothing
+/// of a test, within what a chat takes.
+void main() {
+  test(
+    'Given a report whose 12 tests ran with none failing, a machine whose tests didn\'t compile and one GitHub lost, '
+    'when its words are read, '
+    'then they name both, the first with the last lines of its output.',
+    () async {
+      final folder = await _report({
+        'result.json': jsonEncode({
+          'passed': false,
+          'tests': 12,
+          'failed': const <Object?>[],
+          'unfinished': ['app-2'],
+          'outside': [
+            {'machine': 'units-1', 'why': 'it ended with exit 1'},
+          ],
+        }),
+        'machines/units-1/output.txt':
+            'Compiling\nError: no such name: harbor\n',
+      });
+
+      expect(
+        await tryWords(folder, where: 'its report is there'),
+        'failed · 12 tests ran, none failing · its report is there\n'
+        'app-2 didn\'t end: GitHub lost it, or it ran past its time\n'
+        'units-1: it ended with exit 1, no test of it failing\n'
+        '  Compiling\n'
+        '  Error: no such name: harbor',
+      );
+    },
+  );
+
+  test(
+    'Given a report of 200 tests that failed, each with one line, '
+    'when its words are read, '
+    'then they keep within a mail\'s lines, and count the rest.',
+    () async {
+      final folder = await _report({
+        'result.json': jsonEncode({
+          'passed': false,
+          'tests': 200,
+          'failed': [
+            for (var at = 0; at < 200; at++)
+              {'file': 'test/a_test.dart', 'name': 'test $at', 'words': 'no'},
+          ],
+          'unfinished': const <Object?>[],
+          'outside': const <Object?>[],
+        }),
+      });
+
+      final words = (await tryWords(folder, where: 'there')).split('\n');
+
+      expect(
+        [words.length <= tryMailLines + 2, words.last],
+        [true, 'and ${200 - (words.length - 2) ~/ 2} more, in its report'],
+      );
+    },
+  );
+
+  test(
+    'Given a report of a failed test whose matcher printed 200,000 characters on one line, and a machine whose last line has 1,000, '
+    'when its words are read, '
+    'then each of those lines is cut, ending in …, and the rest stand.',
+    () async {
+      final long = 'x' * 200000;
+      final folder = await _report({
+        'result.json': jsonEncode({
+          'passed': false,
+          'tests': 1,
+          'failed': [
+            {
+              'file': 'test/a_test.dart',
+              'name': 'the rail shows',
+              'words': 'Expected: a rail\n  Actual: $long',
+            },
+          ],
+          'unfinished': const <Object?>[],
+          'outside': [
+            {'machine': 'units-1', 'why': 'it ended with exit 1'},
+          ],
+        }),
+        'machines/units-1/output.txt': 'Compiling\n${'x' * 1000}\n',
+      });
+
+      final words = await tryWords(folder, where: 'its report is there');
+
+      String cut(String start) => '${start.padRight(tryLineChars - 1, 'x')}…';
+      expect(
+        words,
+        'failed · 1 of 1 test · its report is there\n'
+        'test/a_test.dart · the rail shows\n'
+        '  Expected: a rail\n'
+        '${cut('    Actual: ')}\n'
+        'units-1: it ended with exit 1, no test of it failing\n'
+        '  Compiling\n'
+        '${cut('  ')}',
+      );
+    },
+  );
+
+  test(
+    'Given a report whose result was cut short, '
+    'when its words are read, '
+    'then they say it can\'t be read, and where it is.',
+    () async {
+      final folder = await _report({'result.json': '{"passed": tr'});
+
+      expect(
+        await tryWords(folder, where: 'its report is there'),
+        'ended with a result that can\'t be read · its report is there',
+      );
+    },
+  );
+}
+
+/// A folder holding [files], each its path and its text.
+Future<String> _report(Map<String, String> files) async {
+  final folder = await scratchFolder('report');
+  for (final MapEntry(key: path, value: text) in files.entries) {
+    await File('$folder/$path').create(recursive: true);
+    await File('$folder/$path').writeAsString(text);
+  }
+  return folder;
+}

@@ -683,6 +683,25 @@ const commandHelps = [
       in your folder instead: Codex's rule runs it with no approval only
       so, never fed by a here-document, a redirect or a pipe.''',
   ),
+  CommandHelp(
+    'unit',
+    'try',
+    'Runs your folder\'s tests on GitHub\'s machines.',
+    '''
+  $cliName unit try <test file or folder>…
+      Runs those tests on GitHub's machines, for a project whose settings
+      name the workflow that runs them. It takes your folder's change as
+      `unit done` would, a new file once `git add -N` told git of it, over
+      its commit, and pushes it as a branch of its own, try/<name>-<n>,
+      public while it runs where the repository is. A private word in it is
+      refused before anything is pushed. Your unit needn't be done, and
+      your folder is yours again at once. Prints `try 12 · on GitHub ·
+      wakes you once it ends · <its page>`, or that it waits for room, or
+      for GitHub, which it tries again by itself. End your turn or go on:
+      what it came to is typed into your chat, each failing test with its
+      own lines, and its report, the captures too, is in your folder's
+      .ruddr/scratch/tries/12.''',
+  ),
   CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''
   $cliName unit ask <unit> [--block] <<'MD'
   $cliName unit ask <unit> [--block] --file <question>

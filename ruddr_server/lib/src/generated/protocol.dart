@@ -444,6 +444,7 @@ import 'units/unit_pull_request.dart' as _i2ojpafs;
 import 'units/unit_status.dart' as _ifp8tk3f;
 import 'units/unit_step.dart' as _ilhkkugp;
 import 'units/unit_step_kind.dart' as _ixpy1uf2;
+import 'units/unit_try.dart' as _i2h80x4f;
 import 'units/wake_ask.dart' as _ixdf9z7o;
 import 'units/wake_kind.dart' as _ikwwsa28;
 export 'account/ruddr_account.dart';
@@ -835,6 +836,7 @@ export 'units/unit_pull_request.dart';
 export 'units/unit_status.dart';
 export 'units/unit_step.dart';
 export 'units/unit_step_kind.dart';
+export 'units/unit_try.dart';
 export 'units/wake_ask.dart';
 export 'units/wake_kind.dart';
 
@@ -1240,6 +1242,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ifp8tk3f.UnitStatus>,
           _is.getType<_ilhkkugp.UnitStep>,
           _is.getType<_ixpy1uf2.UnitStepKind>,
+          _is.getType<_i2h80x4f.UnitTry>,
           _is.getType<_ixdf9z7o.WakeAsk>,
           _is.getType<_ikwwsa28.WakeKind>,
           _is.getType<_irb0gbfv.RuddrAccount?>,
@@ -1631,6 +1634,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ifp8tk3f.UnitStatus?>,
           _is.getType<_ilhkkugp.UnitStep?>,
           _is.getType<_ixpy1uf2.UnitStepKind?>,
+          _is.getType<_i2h80x4f.UnitTry?>,
           _is.getType<_ixdf9z7o.WakeAsk?>,
           _is.getType<_ikwwsa28.WakeKind?>,
           _is.getType<_imtqc230.MachinePlan?>,
@@ -2240,6 +2244,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'UnitStatus',
           'UnitStep',
           'UnitStepKind',
+          'UnitTry',
           'WakeAsk',
           'WakeKind',
         ],
@@ -7786,6 +7791,163 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'unit_try',
+      dartName: 'UnitTry',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'project',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'onto',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'folder',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'workflow',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'branch',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'base',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tree',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commit',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'paths',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<String>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'most',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'machines',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'askedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pushedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'run',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'url',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'branchGoneAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wakeId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'unit_try_fk_0',
+          columns: ['wakeId'],
+          referenceTable: 'wake_ask',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.setNull,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'unit_try_gone_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'branchGoneAt',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'version_move',
       dartName: 'VersionMove',
       schema: 'public',
@@ -9220,6 +9382,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ixpy1uf2.UnitStepKind) {
       return _ixpy1uf2.UnitStepKind.fromJson(data) as T;
     }
+    if (t == _i2h80x4f.UnitTry) {
+      return _i2h80x4f.UnitTry.fromJson(data) as T;
+    }
     if (t == _ixdf9z7o.WakeAsk) {
       return _ixdf9z7o.WakeAsk.fromJson(data) as T;
     }
@@ -10595,6 +10760,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ixpy1uf2.UnitStepKind?>()) {
       return (data != null ? _ixpy1uf2.UnitStepKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i2h80x4f.UnitTry?>()) {
+      return (data != null ? _i2h80x4f.UnitTry.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ixdf9z7o.WakeAsk?>()) {
       return (data != null ? _ixdf9z7o.WakeAsk.fromJson(data) : null) as T;
@@ -12400,6 +12568,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ifp8tk3f.UnitStatus => 'UnitStatus',
       _ilhkkugp.UnitStep => 'UnitStep',
       _ixpy1uf2.UnitStepKind => 'UnitStepKind',
+      _i2h80x4f.UnitTry => 'UnitTry',
       _ixdf9z7o.WakeAsk => 'WakeAsk',
       _ikwwsa28.WakeKind => 'WakeKind',
       _ => null,
@@ -13202,6 +13371,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'UnitStep';
       case _ixpy1uf2.UnitStepKind():
         return 'UnitStepKind';
+      case _i2h80x4f.UnitTry():
+        return 'UnitTry';
       case _ixdf9z7o.WakeAsk():
         return 'WakeAsk';
       case _ikwwsa28.WakeKind():
@@ -14399,6 +14570,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'UnitStepKind') {
       return deserialize<_ixpy1uf2.UnitStepKind>(data['data']);
     }
+    if (dataClassName == 'UnitTry') {
+      return deserialize<_i2h80x4f.UnitTry>(data['data']);
+    }
     if (dataClassName == 'WakeAsk') {
       return deserialize<_ixdf9z7o.WakeAsk>(data['data']);
     }
@@ -14535,6 +14709,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ij5p11qa.UnitLine.t;
       case _ilhkkugp.UnitStep:
         return _ilhkkugp.UnitStep.t;
+      case _i2h80x4f.UnitTry:
+        return _i2h80x4f.UnitTry.t;
       case _ixdf9z7o.WakeAsk:
         return _ixdf9z7o.WakeAsk.t;
     }
