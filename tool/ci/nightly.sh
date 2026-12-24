@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # The nightly's tests (S473; lands-speed/p5 C): every server test, the
-# files no land's part runs among them, as team.yaml's `nightly:` line runs
-# them each night at the project's tip, in a worktree of their own, under
-# its guard, with RUDDR_TEST_JOBS its jobs.
+# files no land's part runs among them, with RUDDR_TEST_JOBS its jobs. Since
+# S635 they run on GitHub's machines, a job of them each
+# (.github/workflows/night.yml), and those that need this machine here, as
+# github_night.sh gives them; team.yaml's `nightly:` line can still name
+# this script, to run them all here, at the project's tip, in a worktree of
+# their own, under its guard.
 #
 #   tool/ci/nightly.sh --files                # the files it runs
 #   tool/ci/nightly.sh                        # all of them
 #   tool/ci/nightly.sh test/chats/a_test.dart # each file given, by itself
+#   tool/ci/nightly.sh --away --shard 3 8     # GitHub's job 3 of 8
+#   tool/ci/nightly.sh --away test/chats/a_test.dart
 #
 # With --files, it prints the files it runs, a path a line from
 # ruddr_server, as the nightly's files line lists them before they start:
@@ -29,6 +34,12 @@
 # itself: a units one as its part runs it, any other in a dart test of its
 # own. It fails when one does, with the first such exit.
 #
+# With --away, as on another machine, the tests tagged `here`, which need
+# this one, are left out (dart_test.yaml). With --shard, it runs its job
+# alone, of that many, of every folder's but units, whose jobs are
+# units.sh's own: the same 40 batches and the files beside them, dealt
+# whole as server.sh deals its own.
+#
 # With RUDDR_TESTS_REPORT, as the nightly's check gives its runs (S487),
 # each dart test's json report joins that file once it ended, and units.sh
 # writes its files' there itself. Its tests run without it (L486): the
@@ -50,9 +61,26 @@ files() {
     dart run tool/test_batches.dart --here test)
 }
 
+# Whether the tests tagged here run: their words for units.sh, and dart
+# test's for leaving them out.
+units_here=(--here)
+leave=()
+if [ "${1:-}" = --away ]; then
+  units_here=()
+  leave=(-x here)
+  shift
+fi
+# The job of the tests it runs, all of them unless given.
+deal=()
+if [ "${1:-}" = --shard ]; then
+  deal=(--total-shards "$3" --shard-index "$(($2 - 1))" --shard-by-suite)
+  shift 3
+fi
+
 # Runs dart test from ruddr_server with the words given, its json report
 # joining the check's once it ends, when the check gives one.
 tests() {
+  set -- "${leave[@]}" "$@"
   if [ -z "$report_to" ]; then
     (cd ruddr_server && dart test "$@")
     return
@@ -75,7 +103,7 @@ if [ $# -gt 0 ]; then
   status=0
   for file in "$@"; do
     case $file in
-      test/units/*) RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh --here 1 1 "$file" ;;
+      test/units/*) RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1 "$file" ;;
       *) tests -j 1 "$file" ;;
     esac
     ran=$?
@@ -101,9 +129,12 @@ for top in ruddr_server/test/*_test.dart; do
   [ -e "$top" ] && tops+=("${top#ruddr_server/}")
 done
 # shellcheck disable=SC2086 # each path a word
-tests -j "$jobs" $paths "${tops[@]}"
+tests -j "$jobs" "${deal[@]}" $paths "${tops[@]}"
 server=$?
-RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh --here 1 1
+if [ "${#deal[@]}" != 0 ]; then
+  exit "$server"
+fi
+RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1
 units=$?
 echo "nightly: the server's tests exit $server; units exit $units"
 [ "$server" = 0 ] || exit "$server"

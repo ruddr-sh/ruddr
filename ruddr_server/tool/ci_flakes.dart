@@ -25,6 +25,7 @@ import 'dart:math';
 import 'package:yaml/yaml.dart';
 
 import 'ci_part_tests.dart';
+import 'ci_reports.dart';
 import 'ci_touched.dart';
 
 /// The workflow whose jobs the hunt's machines are set up as.
@@ -390,146 +391,25 @@ FlakeRun _runIn(Directory reports, FlakeJob job, int at, String run) {
 bool stoppedAtLimit(FlakeRun run) => run.exit == 124 || run.exit == 137;
 
 /// Adds to [tallies] each test [report], [run]'s, tells of, but those it
-/// skipped; returns whether one failed. It holds one dart test's or
-/// flutter test's json events, or several's, one after another, each from
-/// its start, as units.sh writes them.
+/// skipped, and one that never ended in a run the hunt was cut short in;
+/// returns whether one failed.
 bool _read(File report, FlakeRun run, Map<RanTest, RanTally> tallies) {
   var anyFailed = false;
-  final suites = <int, String>{};
-  final started = <int, _Started>{};
-  void failed(_Started test, String words) {
+  for (final each in testsReported(report, package: run.job.from)) {
+    if (each.skipped || !each.ended && run.exit == null) continue;
+    final test = (file: '${run.job.from}/${each.file}', name: each.name);
+    final tally = tallies.putIfAbsent(test, RanTally.new)..ran += 1;
+    if (each.ended && !each.hidden) tally.shown = true;
+    final failure =
+        each.failure ??
+        (each.ended
+            ? null
+            : 'never ended: its run ${stoppedAtLimit(run) ? 'was stopped after ${run.seconds} s' : 'ended with exit ${run.exit}'}');
+    if (failure == null) continue;
     anyFailed = true;
-    test.counted = true;
-    tallies[test.test]!.failedIn(run, words);
+    tally.failedIn(run, failure);
   }
-
-  // Counts the tests that never ended, in a run that did.
-  void ended() {
-    if (run.exit == null) return;
-    for (final test in started.values) {
-      if (test.done) continue;
-      tallies.putIfAbsent(test.test, RanTally.new).ran++;
-      failed(
-        test,
-        test.error ??
-            'never ended: its run ${stoppedAtLimit(run) ? 'was stopped after ${run.seconds} s' : 'ended with exit ${run.exit}'}',
-      );
-    }
-  }
-
-  for (final line in const LineSplitter().convert(
-    utf8.decode(report.readAsBytesSync(), allowMalformed: true),
-  )) {
-    final Object? event;
-    try {
-      event = jsonDecode(line);
-    } on FormatException {
-      // A line cut short as its run was ended.
-      continue;
-    }
-    switch (event) {
-      case {'type': 'start'}:
-        ended();
-        suites.clear();
-        started.clear();
-      case {
-        'type': 'suite',
-        'suite': {'id': final int id, 'path': final String path},
-      }:
-        suites[id] = path;
-      case {
-        'type': 'testStart',
-        'test': {
-          'id': final int id,
-          'name': final String name,
-          'suiteID': final int suite,
-        },
-      }:
-        started[id] = _Started(
-          _testOf(run.job.from, suites[suite] ?? '', name),
-        );
-      case {
-        'type': 'print',
-        'testID': final int id,
-        'message': final String message,
-      }:
-        started[id]?.printed.add(message);
-      case {
-        'type': 'error',
-        'testID': final int id,
-        'error': final String error,
-      }:
-        final test = started[id];
-        test?.failed(error);
-        // One that comes once its test ended fails it still.
-        if (test != null && test.done && !test.counted) {
-          failed(test, test.error!);
-        }
-      case {
-        'type': 'testDone',
-        'testID': final int id,
-        'result': final String result,
-      }:
-        final test = started[id];
-        if (test == null) continue;
-        test.done = true;
-        if (event['skipped'] == true) continue;
-        final tally = tallies.putIfAbsent(test.test, RanTally.new)..ran += 1;
-        if (event['hidden'] != true) tally.shown = true;
-        if (result != 'success') failed(test, test.error ?? result);
-    }
-  }
-  ended();
   return anyFailed;
-}
-
-/// A test a report tells of: what it printed, its first error, whether it's
-/// [done], and whether its failure is [counted].
-final class _Started {
-  _Started(this.test);
-
-  final RanTest test;
-  final printed = <String>[];
-  String? error;
-  bool done = false;
-  bool counted = false;
-
-  /// Takes [words], an error's. Flutter's framework prints a widget test's
-  /// exception, and its error says only that it's above: that one's words
-  /// are the printed ones, from under their heading to their first blank
-  /// line, before the stack.
-  void failed(String words) {
-    if (error != null) return;
-    error = words;
-    if (!words.startsWith('Test failed. See exception logs above.')) return;
-    final lines = const LineSplitter().convert(printed.join('\n'));
-    final heading = lines.indexWhere(
-      (line) => line.contains('╡ EXCEPTION CAUGHT BY'),
-    );
-    if (heading < 0) return;
-    error = lines
-        .skip(heading + 1)
-        .takeWhile((line) => line.trim().isNotEmpty)
-        .join('\n');
-  }
-}
-
-/// The test a report names [name], of the suite at [path], run from the
-/// folder [package]: its file from the repository's root, a batch's test
-/// by its own file, which its name starts with (test_batches.dart).
-RanTest _testOf(String package, String path, String name) {
-  final from = path.lastIndexOf('/$package/');
-  final file = from < 0 ? path : path.substring(from + package.length + 2);
-  if (file.contains('.dart_tool/test_batches/')) {
-    final batched = RegExp(
-      r'^(\S+_test\.dart) (.*)$',
-      dotAll: true,
-    ).firstMatch(name);
-    if (batched != null) {
-      return (file: '$package/${batched[1]}', name: batched[2]!);
-    }
-  }
-  return (file: '$package/$file', name: name.replaceAll(path, file));
 }
 
 /// The table's lines for [tests], each with its tally.

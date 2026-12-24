@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
 
 import '../../tool/ci_flakes.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart';
 import 'support/ci_repository.dart';
+import 'support/workflow_steps.dart';
 
 /// The hunt for flaky tests on GitHub's machines (L525;
 /// .github/workflows/flakes.yml): what each machine runs, how it runs it,
@@ -778,17 +778,13 @@ exec /usr/bin/head "$@"
     },
   );
 
-  /// The workflow at [path].
-  YamlMap workflow(String path) =>
-      loadYaml(File(path).readAsStringSync()) as YamlMap;
-
   test(
     'Given the hunt\'s workflow and the checks\', '
     'when a check of a unit is requested, '
     'then the hunt\'s workflow runs on it by its name, in the hunt\'s group, ending the hunt under way.',
     () {
-      final hunt = workflow(inRepository('.github/workflows/flakes.yml'));
-      final checks = workflow(inRepository('.github/workflows/ci.yml'));
+      final hunt = workflowAt(inRepository('.github/workflows/flakes.yml'));
+      final checks = workflowAt(inRepository('.github/workflows/ci.yml'));
 
       expect(
         [
@@ -811,42 +807,19 @@ exec /usr/bin/head "$@"
     },
   );
 
-  /// The deal job's step [id], run in [folder] as GitHub runs a bash step,
-  /// with [bin] first on its PATH and [environment]: its exit, what it gave
-  /// as outputs, and what it wrote in the hunt's summary.
+  /// The hunt's deal job's step [id], run in [folder] with [environment]
+  /// ([stepRun]).
   Future<({int exit, String outputs, String summary})> dealStep(
     String id, {
     required String folder,
     required Map<String, String> environment,
-  }) async {
-    final step =
-        (workflow(
-                  inRepository('.github/workflows/flakes.yml'),
-                )['jobs']['deal']['steps']
-                as YamlList)
-            .singleWhere((step) => (step as YamlMap)['id'] == id);
-    final script = File('$folder/step.sh')
-      ..writeAsStringSync(step['run'] as String);
-    final outputs = File('$folder/outputs')..createSync();
-    final summary = File('$folder/summary')..createSync();
-    final ran = await Process.run(
-      'bash',
-      ['--noprofile', '--norc', '-eo', 'pipefail', script.path],
-      workingDirectory: folder,
-      environment: {
-        'PATH': '$folder/bin:${Platform.environment['PATH']}',
-        'GITHUB_REPOSITORY': 'atlas/harbor',
-        'GITHUB_OUTPUT': outputs.path,
-        'GITHUB_STEP_SUMMARY': summary.path,
-        ...environment,
-      },
-    );
-    return (
-      exit: ran.exitCode,
-      outputs: outputs.readAsStringSync(),
-      summary: summary.readAsStringSync(),
-    );
-  }
+  }) => stepRun(
+    workflowAt(inRepository('.github/workflows/flakes.yml')),
+    'deal',
+    id,
+    folder: folder,
+    environment: environment,
+  );
 
   test(
     'Given GitHub\'s runs of the checks, unit/A1\'s ended and unit/S2\'s under way, '

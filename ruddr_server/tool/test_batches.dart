@@ -48,6 +48,13 @@
 //
 //   dart run tool/test_batches.dart --not-run linux test/a_test.dart
 //
+// With --tagged, it writes no batch either, and prints the folders' test
+// files that hold a test of the tag given, sorted by path: those tagged
+// `here` need this machine, so the night keeps them on it (S635;
+// github_night.dart).
+//
+//   dart run tool/test_batches.dart --tagged here test
+//
 // It exits 1, saying why, on a folder with no test file, on any other
 // library annotation, on one of those six dart test couldn't read either,
 // and on a main a group can't run: one that's async, gives a future or
@@ -57,6 +64,7 @@ import 'dart:math';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 // The platform dart test runs a file on names its system so, and
 // backend.dart, which gives the rest, doesn't export it.
 // ignore: implementation_imports
@@ -144,21 +152,71 @@ List<String> testFilesOn(
   String? os,
 }) {
   final platform = _vmOn(os ?? Platform.operatingSystem);
-  final paths = <String>{};
-  for (final folder in folders) {
-    final found = _testFilesIn(root, folder);
-    if (found.isEmpty) {
-      throw TestBatchesException('$folder holds no test file');
-    }
-    paths.addAll(found);
-  }
   return [
-    for (final path in paths.toList()..sort())
+    for (final path in _testFilesOf(root, folders))
       if (_testOn(path, File('$root/$path').readAsStringSync())
           case final selector
           when selector == null || selector.evaluate(platform))
         path,
   ];
+}
+
+/// The test files of [folders], each from [root], the package's folder,
+/// sorted by path, that hold a test tagged [tag]: by the file's library
+/// annotation `@Tags`, or by the `tags` of a test or a group in it, each a
+/// string literal or a list of them, as dart test takes them (S635). Only
+/// the test files are read: a tag that a support file gives isn't seen.
+///
+/// Throws [TestBatchesException] for a folder that isn't there or holds no
+/// test file.
+List<String> testFilesTagged(String root, List<String> folders, String tag) => [
+  for (final path in _testFilesOf(root, folders))
+    if (File('$root/$path').readAsStringSync() case final text
+        // Parsed only when it holds the tag's name at all.
+        when text.contains(tag) && _tagged(path, text, tag))
+      path,
+];
+
+/// Whether the test file at [path], which holds [text], holds a test tagged
+/// [tag] ([testFilesTagged]).
+bool _tagged(String path, String text, String tag) {
+  final tags = _TagsWritten();
+  parseString(
+    content: text,
+    path: path,
+    throwIfDiagnostics: false,
+  ).unit.accept(tags);
+  return tags.written.contains(tag);
+}
+
+/// The tags a test file gives its tests, wherever it does.
+final class _TagsWritten extends RecursiveAstVisitor<void> {
+  final written = <String>{};
+
+  void _take(Expression tags) => written.addAll([
+    for (final each in tags is ListLiteral ? tags.elements : [tags])
+      if (each case StringLiteral(:final String stringValue)) stringValue,
+  ]);
+
+  @override
+  void visitAnnotation(Annotation node) {
+    if (node.name.name.split('.').last == 'Tags') {
+      node.arguments?.arguments.forEach(
+        (argument) => _take(argument.argumentExpression),
+      );
+    }
+    super.visitAnnotation(node);
+  }
+
+  @override
+  void visitArgumentList(ArgumentList node) {
+    for (final argument in node.arguments) {
+      if (argument is NamedArgument && argument.name.lexeme == 'tags') {
+        _take(argument.argumentExpression);
+      }
+    }
+    super.visitArgumentList(node);
+  }
 }
 
 /// The tag of the tests that need the machine their repository's work is
@@ -272,17 +330,9 @@ _written(String root, List<String> folders, {required int batches}) {
     throw TestBatchesException('--batches is $batches, and needs 1 or more');
   }
   final skipped = _skippedTags(root);
-  final paths = <String>{};
-  for (final folder in folders) {
-    final found = _testFilesIn(root, folder);
-    if (found.isEmpty) {
-      throw TestBatchesException('$folder holds no test file');
-    }
-    paths.addAll(found);
-  }
   final batched = <({String path, String arguments})>[];
   final leftOut = <String>[];
-  for (final path in paths.toList()..sort()) {
+  for (final path in _testFilesOf(root, folders)) {
     final arguments = _groupArguments(
       path,
       File('$root/$path').readAsStringSync(),
@@ -346,6 +396,23 @@ Map<String, String> _skippedTags(String root) {
       if (value case {'skip': final skip} when skip != null && skip != false)
         '$key': skip == true ? '' : '$skip',
   };
+}
+
+/// The test files of [folders], each from [root], each once, sorted by
+/// path.
+///
+/// Throws [TestBatchesException] for a folder that isn't there or holds no
+/// test file.
+List<String> _testFilesOf(String root, List<String> folders) {
+  final paths = <String>{};
+  for (final folder in folders) {
+    final found = _testFilesIn(root, folder);
+    if (found.isEmpty) {
+      throw TestBatchesException('$folder holds no test file');
+    }
+    paths.addAll(found);
+  }
+  return paths.toList()..sort();
 }
 
 /// The test files in [folder], from [root], as dart test finds them there:
@@ -627,44 +694,40 @@ String _quoted(String value) => [
   "'",
 ].join();
 
+/// Ends it on a call it doesn't take, saying what it does.
+Never _usage(String takes) {
+  stderr.writeln('usage: dart run tool/test_batches.dart $takes');
+  exit(64);
+}
+
 void main(List<String> args) {
-  if (args.firstOrNull == '--here') {
-    if (args.length < 2) {
-      stderr.writeln(
-        'usage: dart run tool/test_batches.dart --here <folder>...',
-      );
-      exit(64);
-    }
-    final List<String> here;
-    try {
-      here = testFilesOn(Directory.current.path, args.skip(1).toList());
-    } on TestBatchesException catch (error) {
-      stderr.writeln('test_batches: $error');
-      exit(1);
-    }
-    here.forEach(stdout.writeln);
-    return;
-  }
-  if (args.firstOrNull == '--not-run') {
-    if (args.length < 3) {
-      stderr.writeln(
-        'usage: dart run tool/test_batches.dart --not-run <system> <file>...',
-      );
-      exit(64);
-    }
-    final Map<String, String> notRun;
-    try {
-      notRun = testFilesNotRun(
+  final listed = switch (args) {
+    ['--here', final folder, ...final more] => () => testFilesOn(
+      Directory.current.path,
+      [folder, ...more],
+    ),
+    ['--tagged', final tag, final folder, ...final more] =>
+      () => testFilesTagged(Directory.current.path, [folder, ...more], tag),
+    ['--not-run', final system, final file, ...final more] => () => [
+      for (final MapEntry(key: path, value: why) in testFilesNotRun(
         Directory.current.path,
-        args.sublist(2),
-        os: args[1],
-      );
+        [file, ...more],
+        os: system,
+      ).entries)
+        '$path\t${why.replaceAll(RegExp(r'\s+'), ' ')}',
+    ],
+    ['--here' || '--tagged' || '--not-run', ...] => _usage(
+      '--here <folder>... | --tagged <tag> <folder>... | '
+      '--not-run <system> <file>...',
+    ),
+    _ => null,
+  };
+  if (listed != null) {
+    try {
+      listed().forEach(stdout.writeln);
     } on TestBatchesException catch (error) {
       stderr.writeln('test_batches: $error');
       exit(1);
-    }
-    for (final MapEntry(key: file, value: why) in notRun.entries) {
-      stdout.writeln('$file\t${why.replaceAll(RegExp(r'\s+'), ' ')}');
     }
     return;
   }
@@ -685,11 +748,7 @@ void main(List<String> args) {
     }
   }
   if (batches == null || folders.isEmpty || (files?.isEmpty ?? false)) {
-    stderr.writeln(
-      'usage: dart run tool/test_batches.dart --batches <n> <folder>... '
-      '[-- <file>...]',
-    );
-    exit(64);
+    _usage('--batches <n> <folder>... [-- <file>...]');
   }
   final List<String> paths;
   try {

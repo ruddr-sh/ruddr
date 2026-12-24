@@ -1,0 +1,579 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/units/land_steps.dart';
+import 'package:test/test.dart';
+
+import '../../tool/github_night.dart';
+import '../projects/support/folders.dart';
+import 'support/night_checkout.dart';
+import 'support/stand_in_gh.dart';
+
+/// The night on GitHub's machines (S635; tool/ci/github_night.sh): every
+/// server test and a release's rehearsal there, the test files that need
+/// this machine here, and what fails told as nightly.sh tells it, so the
+/// nightly's check reads it as before: a flake by its file, passed alone,
+/// and each run's other failures, or why GitHub gave nothing of it, on that
+/// run's one line.
+void main() {
+  setUpAll(compileNightTools);
+
+  /// A night's run of the server's test test/notes/a_test.dart.
+  final server = serverRun('0123abc', ['test/notes/a_test.dart']);
+
+  /// What the night makes of [server], started at 02:00, on a clock that
+  /// moves only as it waits, while GitHub answers each of its calls with
+  /// what [answer] gives for it so long after: what it prints, or throws
+  /// for one that fails.
+  Future<({NightResult result, List<String> calls})> followed(
+    String Function(String call, Duration after) answer,
+  ) async {
+    final start = DateTime(2026, 12, 24, 2);
+    var now = start;
+    final calls = <String>[];
+    final github = GitHubRuns(
+      gh: (args) async {
+        final call = args.join(' ');
+        calls.add(call);
+        try {
+          return (exit: 0, out: answer(call, now.difference(start)), err: '');
+        } on _Fails catch (failed) {
+          return (exit: 1, out: '', err: failed.words);
+        }
+      },
+      scratch: Directory(await scratchFolder('artifacts')),
+      say: (_) {},
+      now: () => now,
+      wait: (time) async => now = now.add(time),
+    );
+    return (result: await github.follow(server), calls: calls);
+  }
+
+  const page = 'https://github.com/owner/app/actions/runs/7';
+
+  /// How GitHub shows a run, as `gh run view` prints it.
+  String shown(String status, [String conclusion = '']) =>
+      jsonEncode({'status': status, 'conclusion': conclusion});
+
+  group(
+    "Given GitHub, which starts the night's run and then shows it in progress for good, "
+    'when the night waits for it,',
+    () {
+      late NightResult result;
+      late List<String> calls;
+
+      setUpAll(() async {
+        (:result, :calls) = await followed(
+          (call, after) => switch (call) {
+            _ when call.startsWith('workflow run') => page,
+            _ when call.startsWith('run view 7') => shown('in_progress'),
+            _ => '',
+          },
+        );
+      });
+
+      test(
+        "then after 6 h it goes on without it, saying so, with the run's page.",
+        () {
+          expect(
+            (result.lost, result.url),
+            ('it was still going after 6 h, so it was cancelled', page),
+          );
+        },
+      );
+
+      test("then it cancels it, so it holds none of the day's machines.", () {
+        expect(calls.last, 'run cancel 7');
+      });
+    },
+  );
+
+  test(
+    "Given GitHub, which takes the night's run and keeps it queued, "
+    'when the night waits for it, '
+    'then after 1 h it cancels it and goes on, saying that it never started.',
+    () async {
+      final (:result, :calls) = await followed(
+        (call, after) => switch (call) {
+          _ when call.startsWith('workflow run') => page,
+          _ when call.startsWith('run view 7') => shown('queued'),
+          _ => '',
+        },
+      );
+
+      expect(
+        (result.lost, calls.last),
+        (
+          'it never started: still queued after 1 h, so it was cancelled',
+          'run cancel 7',
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given GitHub, which keeps the night's run queued and fails its cancel at 03:00 and 03:01, "
+    'when the night waits for it, '
+    'then it cancels it at 03:02, and says so.',
+    () async {
+      final (:result, :calls) = await followed(
+        (call, after) => switch (call) {
+          _ when call.startsWith('workflow run') => page,
+          _ when call.startsWith('run view 7') => shown('queued'),
+          'run cancel 7' when after.inMinutes < 62 => throw _Fails(
+            'HTTP 500: Internal Server Error',
+          ),
+          _ => '',
+        },
+      );
+
+      expect(
+        (result.lost, calls.where((call) => call == 'run cancel 7').length),
+        (
+          'it never started: still queued after 1 h 2 min, so it was cancelled',
+          3,
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given GitHub, which keeps the night's run queued and refuses to cancel it, "
+    'when the night waits for it, '
+    "then after 1 h of trying it goes on, saying in gh's words that the run may go on, with its page.",
+    () async {
+      final (:result, calls: _) = await followed(
+        (call, after) => switch (call) {
+          _ when call.startsWith('workflow run') => page,
+          _ when call.startsWith('run view 7') => shown('queued'),
+          'run cancel 7' => throw _Fails('HTTP 500: Internal Server Error'),
+          _ => '',
+        },
+      );
+
+      expect(
+        (result.lost, result.url),
+        (
+          'it never started: still queued after 2 h, and gh run cancel '
+              'failed for 1 h, so it may go on: HTTP 500: Internal Server '
+              'Error',
+          page,
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given GitHub, whose run of the night ends just as the night cancels it at 08:00, "
+    'when the night waits for it, '
+    'then it takes how the run ended, not that it was late.',
+    () async {
+      final (:result, calls: _) = await followed(
+        (call, after) => switch (call) {
+          _ when call.startsWith('workflow run') => page,
+          _ when call.startsWith('run view 7') =>
+            after.inMinutes <= 360
+                ? shown('in_progress')
+                : shown('completed', 'success'),
+          'run cancel 7' => throw _Fails(
+            'Cannot cancel a workflow run that is completed',
+          ),
+          _ => '{"artifacts": []}',
+        },
+      );
+
+      expect(result.lost, 'it ended as success and left no finding');
+    },
+  );
+
+  test(
+    "Given GitHub, which starts the night's run at 02:30, shows it queued again from 02:50 as its last job waits for a machine, and shows it cancelled, with no artifact, at 03:20, "
+    'when the night waits for it, '
+    'then it waits past 03:00 to its end, and says it left no finding.',
+    () async {
+      final (:result, calls: _) = await followed(
+        (call, after) => switch (call) {
+          _ when call.startsWith('workflow run') => page,
+          _ when call.startsWith('run view 7') => switch (after.inMinutes) {
+            < 30 => shown('queued'),
+            < 50 => shown('in_progress'),
+            < 80 => shown('queued'),
+            _ => shown('completed', 'cancelled'),
+          },
+          _ when call.startsWith('api ') => '{"artifacts": []}',
+          _ => '',
+        },
+      );
+
+      expect(result.lost, 'it ended as cancelled and left no finding');
+    },
+  );
+
+  test(
+    'Given GitHub out of reach all night, '
+    "when the night starts its run, "
+    'then it tries for 1 h and goes on without it, saying so in gh\'s words.',
+    () async {
+      final (:result, calls: _) = await followed(
+        (call, after) => throw _Fails(
+          'error connecting to api.github.com\n'
+          'check your internet connection or https://githubstatus.com\n',
+        ),
+      );
+
+      expect(
+        (result.lost, result.url),
+        (
+          'gh workflow run failed for 1 h: error connecting to '
+              'api.github.com check your internet connection or '
+              'https://githubstatus.com',
+          null,
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given GitHub out of reach from 02:10 to 02:50, while the night's run goes on and ends, "
+    'when the night waits for it, '
+    'then it goes on waiting, and sees how the run ended.',
+    () async {
+      final (:result, calls: _) = await followed(
+        (call, after) => switch (after.inMinutes) {
+          >= 10 && < 50 => throw _Fails('error connecting to api.github.com'),
+          final minutes => switch (call) {
+            _ when call.startsWith('workflow run') => page,
+            _ when call.startsWith('run view 7') =>
+              minutes < 10
+                  ? shown('in_progress')
+                  : shown('completed', 'success'),
+            _ => '{"artifacts": []}',
+          },
+        },
+      );
+
+      expect(result.lost, 'it ended as success and left no finding');
+    },
+  );
+
+  test(
+    "Given a finding of the server's tests in which 23 tests of test/notes/a_test.dart failed, and which holds nothing of the four files after it, "
+    'when the night tells it, '
+    'then its line names 20 of the tests and three of the files, and counts the rest.',
+    () {
+      final told = toldOf(
+        serverRun('0123abc', [
+          for (final file in ['a', 'b', 'c', 'd', 'e'])
+            'test/notes/${file}_test.dart',
+        ]),
+        (
+          url: page,
+          lost: null,
+          findings: [
+            (
+              name: 'test/notes/a_test.dart',
+              failures: [
+                for (var test = 1; test <= 23; test++)
+                  (name: 'note $test', words: ''),
+              ],
+              again: null,
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        [
+          for (final line in told.lines)
+            if (line.endsWith(' [E]')) line.split('_test.dart: ').skip(1),
+        ],
+        [
+          for (var test = 1; test <= 20; test++)
+            ['test/notes/a', 'note $test [E]'],
+          ['3 more, in the log [E]'],
+          [
+            'not run: test/notes/b_test.dart, test/notes/c_test.dart, '
+                'test/notes/d_test.dart and 1 more · $page [E]',
+          ],
+        ],
+      );
+    },
+  );
+
+  /// How the night runs, as a nightly's check runs it, in a checkout whose
+  /// server tests are [passing], which GitHub's runs of the night check,
+  /// and [here], which holds a test that needs this machine and passes on
+  /// it: how the check reads it, and what ran here. GitHub's run of the
+  /// server's tests ends with the finding [server], and a release's
+  /// rehearsal with [release], each as finding.json holds it; null for a
+  /// run that fails and leaves none.
+  Future<({LandStepsRan steps, List<String> ranHere})> night({
+    required List<String> away,
+    required String here,
+    required List<Object>? server,
+    required List<Object>? release,
+  }) async {
+    final calls = '${await scratchFolder('calls')}/dart';
+    final gh = await StandInGh.make();
+    for (final (workflow, run, finding) in [
+      ('night.yml', '7', server),
+      ('release.yml', '8', release),
+    ]) {
+      await gh.startsRun(
+        workflow,
+        run: run,
+        conclusion: finding == null ? 'failure' : 'success',
+        finding: finding,
+      );
+    }
+    final checkout = await nightCheckout(
+      files: away,
+      texts: {here: "void main() => test('it', () {}, tags: 'here');\n"},
+      dart: standInDart('''
+      *)
+        echo "\$*" >> "$calls"
+        passed "\$@"
+        exit 0 ;;
+'''),
+    );
+    await StandInGh.onGitHub(checkout.checkout);
+    final ran = await nightRan(
+      checkout,
+      'tool/ci/github_night.sh',
+      environment: {
+        'PATH': '${gh.folder}:${checkout.bin}:${Platform.environment['PATH']}',
+      },
+    );
+    return (
+      steps: ran.steps,
+      ranHere: [
+        for (final call in File(calls).readAsLinesSync()) call.split(' ').last,
+      ],
+    );
+  }
+
+  /// The files [steps] ran again by themselves, each with whether it
+  /// passed, and the tests that failed again.
+  List<(String, bool, List<String>)> rerunsOf(LandStepsRan steps) => [
+    for (final rerun in steps.reruns)
+      (
+        rerun.files.single,
+        rerun.passed,
+        [for (final test in rerun.again) test.name],
+      ),
+  ];
+
+  /// Something a finding says passed, by its [name].
+  Map<String, Object> passes(String name) => {'name': name, 'failures': []};
+
+  /// A failure in a finding: test [name], with [words].
+  Map<String, Object> failure(String name, String words) => {
+    'name': name,
+    'words': words,
+  };
+
+  group(
+    "Given GitHub's runs that find test/notes/a_test.dart, test/notes/b_test.dart and each platform's app passing, "
+    'and test/machine/loop_test.dart, which needs this machine and passes on it, '
+    "when the nightly's check runs the night,",
+    () {
+      late LandStepsRan steps;
+      late List<String> ranHere;
+
+      setUpAll(() async {
+        (:steps, :ranHere) = await night(
+          away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
+          here: 'test/machine/loop_test.dart',
+          server: [
+            passes('test/notes/a_test.dart'),
+            passes('test/notes/b_test.dart'),
+          ],
+          release: [
+            passes('linux'),
+            passes('windows'),
+            passes('mac'),
+            passes('iphone'),
+          ],
+        );
+      });
+
+      test('then it passed whole: the two runs, and that file.', () {
+        expect(
+          (steps.passedWhole, steps.whole, steps.reruns.length),
+          (true, (passed: 3, listed: 3), 0),
+        );
+      });
+
+      test('then no other file ran on this machine.', () {
+        expect(ranHere, ['test/machine/loop_test.dart']);
+      });
+    },
+  );
+
+  group(
+    "Given GitHub's run of the server's tests, in which test/notes/b_test.dart's \"a rest\" failed, then passed by itself, and a rehearsal that built each platform's app, "
+    "when the nightly's check runs the night,",
+    () {
+      late LandStepsRan steps;
+      late List<String> ranHere;
+
+      setUpAll(() async {
+        (:steps, :ranHere) = await night(
+          away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
+          here: 'test/machine/loop_test.dart',
+          server: [
+            passes('test/notes/a_test.dart'),
+            {
+              'name': 'test/notes/b_test.dart',
+              'failures': [failure('a rest', 'waited for t1 ended')],
+              'again': <Object>[],
+            },
+          ],
+          release: [
+            passes('linux'),
+            passes('windows'),
+            passes('mac'),
+            passes('iphone'),
+          ],
+        );
+      });
+
+      test('then it says "a rest" failed, by its file, with its words.', () {
+        final failing = steps.failing.single;
+        expect(
+          (failing.file, steps.reruns.single.failureOf(failing)),
+          (
+            'test/notes/b_test.dart',
+            '+2 -1: test/notes/b_test.dart: a rest [E]\n'
+                '  waited for t1 ended',
+          ),
+        );
+      });
+
+      test(
+        'then it passed whole, that file by itself, a flake, and nothing ran again on this machine.',
+        () {
+          expect(
+            [steps.passedWhole, '${rerunsOf(steps)}', ranHere],
+            [
+              true,
+              '[(test/notes/b_test.dart, true, [])]',
+              ['test/machine/loop_test.dart'],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given GitHub's run of the server's tests, in which test/notes/a_test.dart's \"a rest\" failed, by itself too, and which holds nothing of test/notes/b_test.dart, as its machine was lost, and a rehearsal that built each platform's app, "
+    "when the nightly's check runs the night,",
+    () {
+      late LandStepsRan steps;
+
+      setUpAll(() async {
+        (:steps, ranHere: _) = await night(
+          away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
+          here: 'test/machine/loop_test.dart',
+          server: [
+            {
+              'name': 'test/notes/a_test.dart',
+              'failures': [failure('a rest', 'Expected: <2>')],
+              'again': [failure('a rest', 'Expected: <2>')],
+            },
+          ],
+          release: [
+            passes('linux'),
+            passes('windows'),
+            passes('mac'),
+            passes('iphone'),
+          ],
+        );
+      });
+
+      test("then it didn't pass whole, for the server's run alone.", () {
+        expect(
+          [steps.passedWhole, steps.notWhole],
+          [
+            false,
+            [(file: 'github/server_test.dart', failing: true)],
+          ],
+        );
+      });
+
+      test(
+        "then that run's line names the test that failed, by its file, and the file that didn't run, with the run's page.",
+        () {
+          expect(
+            '${rerunsOf(steps)}',
+            '[(github/server_test.dart, false, '
+                '[test/notes/a_test.dart: a rest, '
+                'not run: test/notes/b_test.dart · $page])]',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given GitHub's run of the server's tests, which failed and left no finding, and a rehearsal in which Windows' package failed and the Mac's job was lost, "
+    "when the nightly's check runs the night,",
+    () {
+      late LandStepsRan steps;
+
+      setUpAll(() async {
+        (:steps, ranHere: _) = await night(
+          away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
+          here: 'test/machine/loop_test.dart',
+          server: null,
+          release: [
+            passes('linux'),
+            {
+              'name': 'windows',
+              'failures': [failure("Windows' package", 'error C2039')],
+            },
+            passes('iphone'),
+          ],
+        );
+      });
+
+      test(
+        "then neither run passed whole, and this machine's file did.",
+        () {
+          expect(
+            [steps.whole, steps.notWhole],
+            [
+              (passed: 1, listed: 3),
+              [
+                (file: 'github/server_test.dart', failing: true),
+                (file: 'github/release_test.dart', failing: true),
+              ],
+            ],
+          );
+        },
+      );
+
+      test(
+        "then the server's run says why nothing is known of its tests, and the rehearsal's what failed and what wasn't tried, each with its page.",
+        () {
+          expect(
+            '${rerunsOf(steps)}',
+            '[(github/release_test.dart, false, '
+                "[windows: Windows' package, "
+                'not run: mac · https://github.com/owner/app/actions/runs/8]), '
+                '(github/server_test.dart, false, '
+                '[it ended as failure and left no finding · $page])]',
+          );
+        },
+      );
+    },
+  );
+}
+
+/// A call of gh's that fails with [words].
+final class _Fails implements Exception {
+  _Fails(this.words);
+
+  final String words;
+}
