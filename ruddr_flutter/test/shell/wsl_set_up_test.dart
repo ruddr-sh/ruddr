@@ -1,0 +1,993 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/wsl.dart' show wslDistroAtStartProvider;
+import 'package:ruddr_flutter/src/shell/wsl_set_up.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+
+import '../support/first_minutes.dart';
+import '../support/links.dart';
+import '../support/motion.dart'
+    show eachFrame, fadesEachFrameAway, motionLimit, stepsEachFrameTo;
+import '../support/wsl.dart' show footSays;
+import '../support/wsl_pc.dart';
+import 'first_minutes_test.dart'
+    show goingOpacityOf, lineFilled, ruddrOnWindows, windows;
+
+// WSL put in for you, on a PC that has none (A465; startup.md, *The first
+// minutes*; design page 104, *With no WSL*): behind one permission of
+// Windows', with no terminal and nothing of Ubuntu's asked, a restart only
+// where Windows needs one, and by your click. Ruddr closed at any step goes
+// on from there as it opens, and nothing goes in twice. A distro of yours is
+// used as it is, and a tool's own is none of yours.
+
+const needsWsl = [
+  'Ruddr needs WSL',
+  "It's Windows' own Linux, where your agents run. Windows asks for your "
+      'permission, and may need a restart.',
+  'Install WSL',
+];
+
+const asksYou = [
+  'Ruddr needs WSL',
+  "It's Windows' own Linux, where your agents run. Windows asks for your "
+      'permission, and may need a restart.',
+  'Windows is asking you…',
+];
+
+const installing = [
+  'Installing WSL',
+  "Windows' own Linux, about 800 MB from Microsoft. A few minutes on most "
+      'connections.',
+];
+
+const restartIt = [
+  'Restart your PC',
+  'Windows finishes WSL as it starts. Ruddr opens again by itself, and goes '
+      'on.',
+  'Restart',
+];
+
+const cannotRun = [
+  "This PC can't run WSL yet",
+  "Its virtualization is off. Microsoft's page shows how to turn it on, as "
+      'the PC starts.',
+  'Try again',
+];
+
+const notAllowed = [
+  "This PC's rules don't allow it",
+  "Whoever manages it can install WSL. Ruddr goes on by itself once it's "
+      'there.',
+];
+
+void main() {
+  test(
+    "Given startup.md's table of the first minutes, "
+    "when WSL's states are read beside it, "
+    "then each says the table's words and offers its button, and one that failed says why after its own.",
+    () {
+      expect(
+        {
+          for (final stop in WslStop.values)
+            stop.name: (stop.heading, stop.sentence, stop.press),
+        },
+        {
+          'asked': (needsWsl[0], needsWsl[1], 'Install WSL'),
+          'asking': (needsWsl[0], needsWsl[1], null),
+          'installing': (installing[0], installing[1], null),
+          'restart': (restartIt[0], restartIt[1], 'Restart'),
+          'restarting': (restartIt[0], restartIt[1], null),
+          'virtualizationOff': (cannotRun[0], cannotRun[1], 'Try again'),
+          'notAllowed': (notAllowed[0], notAllowed[1], null),
+          'failed': (
+            'Installing WSL',
+            "WSL couldn't be installed: ",
+            'Try again',
+          ),
+        },
+      );
+    },
+  );
+
+  group('Given a PC with no WSL,', () {
+    late WslPc pc;
+
+    setUp(() => pc = WslPc(withWsl: false, defaultName: null));
+
+    testWidgets('when Ruddr opens there for the first time, '
+        'then it says it needs WSL, with Install WSL.', (tester) async {
+      await openOn(tester, pc);
+
+      expect(firstSays(tester), needsWsl);
+    }, variant: windows);
+
+    testWidgets(
+      'when Ruddr opens there for the first time, '
+      "then its line stands at WSL, Ruddr, An agent and Your first chat after it.",
+      (tester) async {
+        await openOn(tester, pc);
+
+        expect(lineStands(tester), [
+          'WSL ●',
+          'Ruddr',
+          'An agent',
+          'Your first chat',
+        ]);
+      },
+      variant: windows,
+    );
+
+    testWidgets('when Ruddr opens there for the first time, '
+        'then it asks nothing of the PC, and its foot says nothing.', (
+      tester,
+    ) async {
+      final setup = await openOn(tester, pc);
+
+      expect(
+        [pc.asked, setup.asks, footSays(tester)],
+        [isEmpty, isEmpty, isNull],
+      );
+    }, variant: windows);
+
+    testWidgets(
+      'when Ruddr opens there again, closed the first time at Install WSL, '
+      'then it says it needs WSL, with Install WSL.',
+      (tester) async {
+        await openOn(tester, pc);
+        await closeOn(tester, pc);
+
+        await openOn(tester, pc, later: true);
+
+        expect(firstSays(tester), needsWsl);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'when Install WSL is clicked, '
+      "then Windows is asked for it once, and Windows is asking you… stands in the button's place.",
+      (tester) async {
+        await openOn(tester, pc);
+
+        await press(tester, 'Install WSL');
+
+        expect(
+          [pc.asked, firstSays(tester)],
+          [
+            ['ask Windows for WSL'],
+            asksYou,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets('when Install WSL is clicked and you say No to Windows, '
+        'then the button is back, and nothing else is said.', (tester) async {
+      await openOn(tester, pc);
+      await press(tester, 'Install WSL');
+
+      pc.refuses(yourNo);
+      await letItMove(tester);
+
+      expect(firstSays(tester), needsWsl);
+    }, variant: windows);
+
+    testWidgets('when you put WSL in yourself, with Debian, '
+        'then Ruddr goes on by itself, and sets its server up there.', (
+      tester,
+    ) async {
+      final setup = await openOn(tester, pc);
+
+      pc
+        ..someonePutsIn('Debian')
+        ..aMomentPasses();
+      await letItMove(tester);
+
+      expect(
+        [firstSays(tester), setup.installs],
+        [
+          ruddrOnWindows,
+          [null],
+        ],
+      );
+    }, variant: windows);
+
+    testWidgets(
+      'when Install WSL is clicked, you say No to Windows, and put WSL in yourself, with Debian, '
+      'then Ruddr goes on by itself, and sets its server up there.',
+      (tester) async {
+        final setup = await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.refuses(yourNo);
+        await letItMove(tester);
+
+        pc
+          ..someonePutsIn('Debian')
+          ..aMomentPasses();
+        await letItMove(tester);
+
+        expect(
+          [firstSays(tester), setup.installs],
+          [
+            ruddrOnWindows,
+            [null],
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Install WSL is clicked and Windows' prompt ends some other way, with error 1, "
+      'then the button is back, and nothing else is said.',
+      (tester) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+
+        pc.refuses(1);
+        await letItMove(tester);
+
+        expect(firstSays(tester), needsWsl);
+      },
+      variant: windows,
+    );
+
+    testWidgets("when Install WSL is clicked and the PC's rules refuse it, "
+        'then it says so, with nothing to press.', (tester) async {
+      await openOn(tester, pc);
+      await press(tester, 'Install WSL');
+
+      pc.refuses(theRulesNo);
+      await letItMove(tester);
+
+      expect(firstSays(tester), notAllowed);
+    }, variant: windows);
+
+    testWidgets(
+      "when the PC's rules refuse it, and whoever manages it puts WSL in with Debian, "
+      'then Ruddr goes on by itself, and sets its server up there.',
+      (tester) async {
+        final setup = await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.refuses(theRulesNo);
+        await letItMove(tester);
+
+        pc
+          ..someonePutsIn('Debian')
+          ..aMomentPasses();
+        await letItMove(tester);
+
+        expect(
+          [firstSays(tester), setup.installs],
+          [
+            ruddrOnWindows,
+            [null],
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets('when Install WSL is clicked and you say Yes to Windows, '
+        'then it says Installing WSL, with nothing to press.', (tester) async {
+      await openOn(tester, pc);
+      await press(tester, 'Install WSL');
+
+      pc.youSayYes();
+      await letItMove(tester);
+
+      expect(firstSays(tester), installing);
+    }, variant: windows);
+
+    testWidgets(
+      "when you say Yes to Windows, its installer ends, and Ubuntu is in, "
+      'then Ruddr made its user of your Windows name, started it anew and set its server up there, with nothing more to press.',
+      (tester) async {
+        final setup = await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+
+        pc.installerEnds();
+        await letItMove(tester);
+        pc.ubuntuIsIn();
+        await letItMove(tester);
+
+        expect(
+          [pc.asked, setup.installs.length, firstSays(tester)],
+          [
+            [
+              'ask Windows for WSL',
+              'try its machine',
+              'download Ubuntu',
+              'ask whose Ubuntu is',
+              'make the user zoe in Ubuntu',
+              'end Ubuntu',
+              'ask for systemd in Ubuntu',
+            ],
+            1,
+            ruddrOnWindows,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when you say Yes to Windows, and its installer ends with 1603, "
+      "then it says WSL couldn't be installed, and how it ended, with Try again.",
+      (tester) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+
+        pc.installerEnds(code: 1603);
+        await letItMove(tester);
+
+        expect(firstSays(tester), [
+          'Installing WSL',
+          "WSL couldn't be installed: Windows' installer ended with 1603",
+          'Try again',
+        ]);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Windows' installer ended with 1603, and Try again is clicked, "
+      'then Windows is asked for it again.',
+      (tester) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+        pc.installerEnds(code: 1603);
+        await letItMove(tester);
+
+        await press(tester, 'Try again');
+
+        expect(pc.asked, ['ask Windows for WSL', 'ask Windows for WSL']);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Ruddr is closed while Windows' installer runs, and opened again, "
+      'then it says Installing WSL, and Windows is asked nothing more.',
+      (tester) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+        await closeOn(tester, pc);
+
+        await openOn(tester, pc, later: true);
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            installing,
+            ['ask Windows for WSL'],
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Ruddr is closed while Windows' installer runs, opened again, and the installer ends, "
+      "then it goes on to Ubuntu's download.",
+      (tester) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+        await closeOn(tester, pc);
+        await openOn(tester, pc, later: true);
+
+        pc
+          ..installerEnds()
+          ..aMomentPasses();
+        await letItMove(tester);
+
+        expect(pc.asked, [
+          'ask Windows for WSL',
+          'try its machine',
+          'download Ubuntu',
+        ]);
+      },
+      variant: windows,
+    );
+
+    testWidgets('when Install WSL is clicked and you say Yes to Windows, '
+        "then Ruddr needs WSL's words fade out a frame at a time.", (
+      tester,
+    ) async {
+      await openOn(tester, pc);
+      await press(tester, 'Install WSL');
+
+      pc.youSayYes();
+      final seen = await eachFrame(
+        tester,
+        motionLimit,
+        () => goingOpacityOf(tester, 'Ruddr needs WSL'),
+      );
+
+      expect(seen, fadesEachFrameAway);
+    }, variant: windows);
+
+    testWidgets('when Install WSL is clicked, '
+        'then the line fills halfway on to Ruddr, a frame at a time.', (
+      tester,
+    ) async {
+      await openOn(tester, pc);
+
+      await tester.tap(firstButton('Install WSL'));
+      final seen = await eachFrame(
+        tester,
+        motionLimit,
+        () => lineFilled(tester),
+      );
+
+      expect(seen, stepsEachFrameTo(.5 / 3));
+    }, variant: windows);
+  });
+
+  testWidgets(
+    'Given a PC whose server ran in Ubuntu-24.04, and whose WSL was taken out since, '
+    'when Ruddr opens, Install WSL is clicked, you say Yes to Windows, and Ubuntu is in, '
+    'then the server is set up in Ubuntu, never in the one that went.',
+    (tester) async {
+      final pc = WslPc(withWsl: false, defaultName: null);
+      final setup = await openOn(
+        tester,
+        pc,
+        later: true,
+        overrides: [wslDistroAtStartProvider.overrideWithValue('Ubuntu-24.04')],
+      );
+
+      await press(tester, 'Install WSL');
+      pc.youSayYes();
+      await letItMove(tester);
+      pc.installerEnds();
+      await letItMove(tester);
+      pc.ubuntuIsIn();
+      await letItMove(tester);
+
+      expect(setup.installs, ['Ubuntu']);
+    },
+    variant: windows,
+  );
+
+  group(
+    "Given a PC with no WSL, whose Windows hasn't the part WSL's machine runs on,",
+    () {
+      late WslPc pc;
+
+      setUp(
+        () => pc = WslPc(withWsl: false, defaultName: null, hasPart: false),
+      );
+
+      testWidgets(
+        "when you say Yes to Windows, and its installer ends, "
+        'then it says Restart your PC, with Restart, and downloads nothing more.',
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+
+          pc.installerEnds();
+          await letItMove(tester);
+
+          expect(
+            [firstSays(tester), pc.asked],
+            [
+              restartIt,
+              ['ask Windows for WSL'],
+            ],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets('when a restart is due, and Restart is clicked, '
+          'then the PC restarts, with Ruddr to open again by itself.', (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+        pc.installerEnds();
+        await letItMove(tester);
+
+        await press(tester, 'Restart');
+
+        expect(
+          [firstSays(tester).last, pc.asked.last, pc.opensAgain],
+          ['Restarting…', 'restart', r'"C:\Apps\ruddr\ruddr.exe"'],
+        );
+      }, variant: windows);
+
+      testWidgets(
+        "when a restart is due, Restart is clicked, and Windows won't restart, "
+        'then Restart is back.',
+        (tester) async {
+          pc.restarts = false;
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+
+          await press(tester, 'Restart');
+
+          expect(firstSays(tester), restartIt);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when a restart is due, Restart is clicked, and you cancel it where another program holds it, '
+        'then Restart is back, once the app has stood for a while.',
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+
+          await press(tester, 'Restart');
+          pc.aMomentPasses();
+          await letItMove(tester);
+          final first = firstSays(tester).last;
+          for (var passed = 1; passed < 8; passed++) {
+            pc.aMomentPasses();
+            await letItMove(tester);
+          }
+
+          expect([first, firstSays(tester)], ['Restarting…', restartIt]);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when a restart is due, and Ruddr is closed and opened again before it, '
+        'then it says Restart your PC, with Restart.',
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+          await closeOn(tester, pc);
+
+          await openOn(tester, pc, later: true);
+
+          expect(firstSays(tester), restartIt);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Windows has started again, and Ruddr opens, '
+        "then it goes on by itself to Ubuntu's download, and asks Windows for nothing.",
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+          await press(tester, 'Restart');
+          await closeOn(tester, pc);
+          pc
+            ..startsAgain()
+            ..asked.clear();
+
+          await openOn(tester, pc, later: true);
+
+          expect(
+            [firstSays(tester), pc.asked],
+            [
+              installing,
+              ['try its machine', 'download Ubuntu'],
+            ],
+          );
+        },
+        variant: windows,
+      );
+    },
+  );
+
+  group('Given a PC with WSL and no distro in it,', () {
+    late WslPc pc;
+
+    setUp(() => pc = WslPc(defaultName: null));
+
+    testWidgets(
+      'when Ruddr opens, '
+      "then Ubuntu's download starts with nothing pressed, under Installing WSL.",
+      (tester) async {
+        await openOn(tester, pc);
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            installing,
+            ['try its machine', 'download Ubuntu'],
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Ruddr is closed while Ubuntu downloads, and opened again, "
+      'then it says Installing WSL, and downloads nothing twice.',
+      (tester) async {
+        await openOn(tester, pc);
+        await closeOn(tester, pc);
+
+        await openOn(tester, pc, later: true);
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            installing,
+            ['try its machine', 'download Ubuntu'],
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Ruddr is closed while Ubuntu downloads, opened again, and Ubuntu is in, "
+      'then it makes its user, and sets its server up there.',
+      (tester) async {
+        await openOn(tester, pc);
+        await closeOn(tester, pc);
+        final setup = await openOn(tester, pc, later: true);
+
+        pc
+          ..ubuntuIsIn()
+          ..aMomentPasses();
+        await letItMove(tester);
+
+        expect(
+          [pc.asked.skip(2), setup.installs.length],
+          [
+            [
+              'ask whose Ubuntu is',
+              'make the user zoe in Ubuntu',
+              'end Ubuntu',
+              'ask for systemd in Ubuntu',
+            ],
+            1,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Ruddr is closed as its server goes in, Ubuntu stops as idle, and Ruddr is opened again, "
+      'then it starts Ubuntu and sets its server up by itself, under Setting up Ruddr.',
+      (tester) async {
+        await openOn(tester, pc);
+        pc.ubuntuIsIn();
+        await letItMove(tester);
+        await closeOn(tester, pc);
+        pc
+          ..runningNow.clear()
+          ..asked.clear();
+
+        final setup = await openOn(tester, pc, later: true);
+
+        expect(
+          [pc.asked, setup.installs.length, firstSays(tester)],
+          [
+            ['start the default'],
+            1,
+            ruddrOnWindows,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Ubuntu is in, the server answers, Ruddr is closed, Ubuntu shut down, and Ruddr opened again, "
+      "then the foot offers Start the WSL, as on any later start.",
+      (tester) async {
+        final backend = notAnsweringYet();
+        await openOn(tester, pc, backend: backend);
+        pc.ubuntuIsIn();
+        await letItMove(tester);
+        await answerWith(tester, backend, readingWith());
+        await letItMove(tester);
+        await closeOn(tester, pc);
+        pc.runningNow.clear();
+
+        await openOn(tester, pc, later: true);
+
+        expect(
+          [firstMinutes.evaluate().length, footSays(tester)],
+          [0, "WSL isn't running · Start the WSL"],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when Ubuntu's download fails, WSL saying that the server name couldn't be resolved, "
+      "then it says WSL couldn't be installed, in those words, with Try again.",
+      (tester) async {
+        await openOn(tester, pc);
+
+        pc.ubuntuFails(
+          'Downloading: Ubuntu\r\n'
+          "The server name or address couldn't be resolved.\r\n"
+          'Error code: Wsl/InstallDistro/WININET_E_NAME_NOT_RESOLVED\r\n',
+        );
+        await letItMove(tester);
+
+        expect(firstSays(tester), [
+          'Installing WSL',
+          "WSL couldn't be installed: The server name or address couldn't be "
+              'resolved.',
+          'Try again',
+        ]);
+      },
+      variant: windows,
+    );
+
+    testWidgets("when Ubuntu's download fails, and Try again is clicked, "
+        'then it is downloaded again.', (tester) async {
+      await openOn(tester, pc);
+      pc.ubuntuFails("The server name or address couldn't be resolved.\r\n");
+      await letItMove(tester);
+      pc.asked.clear();
+
+      await press(tester, 'Try again');
+
+      expect(pc.asked, ['try its machine', 'download Ubuntu']);
+    }, variant: windows);
+
+    testWidgets(
+      "when Ubuntu's download fails, Ruddr is closed, you put an Ubuntu in yourself, and Ruddr is opened again while it runs, "
+      'then the server is set up there, and nothing is done to it.',
+      (tester) async {
+        await openOn(tester, pc);
+        pc.ubuntuFails("The server name or address couldn't be resolved.\r\n");
+        await letItMove(tester);
+        await closeOn(tester, pc);
+        pc
+          ..someonePutsIn('Ubuntu')
+          ..runningNow.add('Ubuntu')
+          ..asked.clear();
+
+        final setup = await openOn(tester, pc, later: true);
+
+        expect([pc.asked, setup.installs.length], [isEmpty, 1]);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'when Ruddr is closed while Ubuntu downloads, the download fails, you put an Ubuntu in yourself, and Ruddr is opened again, '
+      'then the server is set up there, and that Ubuntu is asked whose it is and nothing more.',
+      (tester) async {
+        await openOn(tester, pc);
+        await closeOn(tester, pc);
+        pc
+          ..ubuntuFails("The server name or address couldn't be resolved.\r\n")
+          ..someonePutsIn('Ubuntu')
+          ..asked.clear();
+
+        final setup = await openOn(tester, pc, later: true);
+
+        expect(
+          [pc.asked, setup.installs.length],
+          [
+            ['ask whose Ubuntu is'],
+            1,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'when Windows blocks the download, saying Access is denied., '
+      "then it says WSL couldn't be installed, in those words, with Try again.",
+      (tester) async {
+        pc.blocks = 'Access is denied.';
+
+        await openOn(tester, pc);
+
+        expect(firstSays(tester), [
+          'Installing WSL',
+          "WSL couldn't be installed: Access is denied.",
+          'Try again',
+        ]);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when the new Ubuntu's first start comes up with no systemd for its user, "
+      'then it is ended and started again, and the server set up once it has one.',
+      (tester) async {
+        pc.startsWithNoSystemd = 1;
+        final setup = await openOn(tester, pc);
+
+        pc.ubuntuIsIn();
+        await letItMove(tester);
+
+        expect(
+          [pc.asked.skip(4), setup.installs.length],
+          [
+            [
+              'end Ubuntu',
+              'ask for systemd in Ubuntu',
+              'end Ubuntu',
+              'ask for systemd in Ubuntu',
+            ],
+            1,
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      "when no start of the new Ubuntu has a systemd for its user, "
+      "then it says Ubuntu's systemd didn't start, with Try again, and sets up no server.",
+      (tester) async {
+        pc.startsWithNoSystemd = 99;
+        final setup = await openOn(tester, pc);
+
+        pc.ubuntuIsIn();
+        await letItMove(tester);
+
+        expect(
+          [firstSays(tester), setup.installs],
+          [
+            [
+              'Installing WSL',
+              "WSL couldn't be installed: Ubuntu's systemd didn't start",
+              'Try again',
+            ],
+            isEmpty,
+          ],
+        );
+      },
+      variant: windows,
+    );
+  });
+
+  group('Given a PC with WSL and no distro in it, its virtualization off,', () {
+    late WslPc pc;
+
+    setUp(() => pc = WslPc(defaultName: null, virtualization: false));
+
+    testWidgets(
+      'when Ruddr opens, '
+      "then it says this PC can't run WSL yet, with Try again, and Ubuntu's download never started.",
+      (tester) async {
+        await openOn(tester, pc);
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            cannotRun,
+            ['try its machine'],
+          ],
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets("when Microsoft's page is clicked, "
+        'then it opens in your browser.', (tester) async {
+      final links = OpenedLinks();
+      await openOn(tester, pc, overrides: [links.override]);
+
+      await tester.tapOnText(find.textRange.ofSubstring("Microsoft's page"));
+      await letItMove(tester);
+
+      expect(links.opened, [
+        (
+          Uri.parse('https://aka.ms/enablevirtualization'),
+          LaunchMode.externalApplication,
+        ),
+      ]);
+    }, variant: windows);
+
+    testWidgets('when virtualization is on, and Try again is clicked, '
+        "then it goes on to Ubuntu's download.", (tester) async {
+      await openOn(tester, pc);
+      pc.virtualization = true;
+
+      await press(tester, 'Try again');
+
+      expect(pc.asked, [
+        'try its machine',
+        'try its machine',
+        'download Ubuntu',
+      ]);
+    }, variant: windows);
+  });
+
+  testWidgets(
+    'Given a PC with WSL and Debian in it, stopped, '
+    'when Ruddr opens there for the first time, '
+    'then Debian is started and the server set up there, and nothing else is done to it.',
+    (tester) async {
+      final pc = WslPc(defaultName: 'Debian');
+
+      final setup = await openOn(tester, pc);
+
+      expect(
+        [pc.asked, setup.installs.length],
+        [
+          ['start the default'],
+          1,
+        ],
+      );
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    "Given a PC with WSL and Docker Desktop's own distro alone, WSL's default, "
+    'when Ruddr opens, and Ubuntu is in, '
+    'then the server is set up in Ubuntu, never in Docker\'s.',
+    (tester) async {
+      final pc = WslPc(defaultName: 'docker-desktop');
+      final setup = await openOn(tester, pc);
+
+      pc.ubuntuIsIn();
+      await letItMove(tester);
+
+      expect(
+        [pc.asked, setup.installs],
+        [
+          contains('download Ubuntu'),
+          ['Ubuntu'],
+        ],
+      );
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    "Given a PC with WSL, Podman's machine its default, and Ubuntu-24.04 of yours beside it, "
+    'when Ruddr opens there for the first time, '
+    'then Ubuntu-24.04 is started, and the server set up there.',
+    (tester) async {
+      final pc = WslPc(
+        defaultName: 'podman-machine-default',
+        others: ['Ubuntu-24.04'],
+      );
+
+      final setup = await openOn(tester, pc);
+
+      expect(
+        [pc.asked, setup.installs],
+        [
+          ['start Ubuntu-24.04'],
+          ['Ubuntu-24.04'],
+        ],
+      );
+    },
+    variant: windows,
+  );
+}

@@ -14,7 +14,8 @@ import 'package:ruddr_flutter/src/shell/wsl.dart';
 // WSL as the startup tests answer it (startup.md; A179), in place of
 // Windows' `wsl.exe`, and the window's foot as they read it.
 
-/// WSL as a test answers it: the distros [runningNow], its default, and
+/// WSL as a test answers it: the distros [runningNow], those [here], its
+/// default first, and
 /// each start asked, by its distro, none for the default. A start waits for
 /// [held] while it's set, stopped as late once its time runs out, as
 /// `wsl.exe` is, unless not [stopsLate], and throws [failure] while that is
@@ -24,11 +25,16 @@ class FakeWsl implements Wsl {
   FakeWsl({
     Set<String> running = const {},
     this.defaultName = 'Ubuntu',
+    List<String> others = const [],
     this.stopsLate = true,
-  }) : runningNow = {...running};
+  }) : runningNow = {...running},
+       here = [?defaultName, ...others];
 
   final Set<String> runningNow;
   final String? defaultName;
+
+  /// The distros it has, its default first.
+  final List<String> here;
 
   /// Whether a held start is stopped once its time runs out: a test that
   /// ends while one is under way, well within its time, leaves no timer
@@ -54,7 +60,10 @@ class FakeWsl implements Wsl {
   Future<Set<String>> running() async => {...runningNow};
 
   @override
-  Future<String?> defaultDistro() async => defaultName;
+  Future<bool> installed() async => true;
+
+  @override
+  Future<List<String>?> distros() async => [...here];
 
   @override
   Future<void> start(String? distro, {required Duration within}) async {
@@ -68,19 +77,32 @@ class FakeWsl implements Wsl {
           : held.future);
     }
     if (failure case final failure?) throw failure;
-    runningNow.add(distro ?? defaultName!);
+    runningNow.add(distro ?? here.first);
   }
 
   @override
   Future<CommandRun?> exec(
     String? distro,
     List<String> command, {
+    String? user,
     required Duration within,
     Stream<List<int>>? input,
   }) async {
     execs.add((distro: distro, command: command));
     return answer(command);
   }
+
+  @override
+  Future<CommandRun?> tryMachine() => throw UnimplementedError();
+
+  @override
+  Future<CommandRun> install(
+    String distro, {
+    required void Function(int process) started,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> terminate(String distro) => throw UnimplementedError();
 }
 
 /// Windows' `wsl.exe`, for the app to run, that runs each command on this
@@ -101,7 +123,7 @@ Future<WslExe> wslHere(String folder, {required String temporary}) async {
     'wait \$!\n',
   );
   await Process.run('chmod', ['+x', exe.path]);
-  return WslExe(executable: exe.path);
+  return WslExe(executable: exe.path, program: exe.path);
 }
 
 /// What [run] gives, where the time it gives something, [within], is up as

@@ -74,9 +74,16 @@ std::wstring KeptDistro() {
   }
 }
 
-// Whether WSL is on this PC, by its own file alone: with none, any call of
-// wsl.exe opens a window of Windows' own, "Press any key to install...",
-// and each try would open one.
+// Whether the app asked for a restart, and to be opened after it: by the
+// mark it leaves in its package's folder (sign_in_start.dart's OpensAgain),
+// which goes as it's found, so that it opens the window once.
+bool TakeOpenAgain() {
+  return ::DeleteFileW((KeepsIn() + L"\\open-again").c_str()) != 0;
+}
+
+// Whether WSL is on this PC, by its own file alone (wsl.dart's
+// WslExe.installed): with none, any call of wsl.exe opens a window of
+// Windows' own, "Press any key to install...", and each try would open one.
 bool HasWsl() {
   wchar_t path[MAX_PATH];
   const DWORD length = ::ExpandEnvironmentStringsW(
@@ -196,6 +203,9 @@ bool RunSignInStart(const std::vector<std::string>& arguments) {
     if (arguments[at] == kDistro) {
       distro = Utf16FromUtf8(arguments[at + 1]);
     }
+  }
+  if (TakeOpenAgain()) {
+    return false;
   }
   ::Sleep(kWaitMs);
   if (distro.empty()) {

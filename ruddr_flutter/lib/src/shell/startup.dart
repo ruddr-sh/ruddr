@@ -17,6 +17,7 @@ import 'pairing_state.dart';
 import 'server_setup.dart';
 import 'theme_choice.dart';
 import 'wsl.dart';
+import 'wsl_set_up.dart';
 
 // What isn't running, brought back from the window's foot (startup.md;
 // design page 41, 3; startup/p3 A): with no server, the Windows app asks
@@ -28,7 +29,9 @@ import 'wsl.dart';
 // another build than the one it carries asks it once to restart from its
 // own, and says so until it does (S309). A Linux or Windows app that
 // carries its server sets it up with the install.sh it carries when systemd
-// has none, and updates one older than it, once a start (S282).
+// has none, and updates one older than it, once a start (S282). On a PC with
+// no WSL, or none it can set the server up in, a Windows app puts it in
+// first ([WslSetUp]; A465), which the first minutes show.
 
 /// A step of the way back, by what it waits for, with its words and how
 /// long it may take (startup.md's timeouts).
@@ -89,6 +92,20 @@ final class StartupReading extends Startup {
 /// WSL doesn't run: the foot offers Start the WSL.
 final class StartupWslOff extends Startup {
   const StartupWslOff();
+}
+
+/// WSL isn't here to run, or has nothing to set the server up in: putting it
+/// in stands at [at] (A465), which the first minutes say in the chat's place.
+final class StartupWslSetUp extends Startup {
+  const StartupWslSetUp(this.at);
+
+  final WslStopped at;
+
+  @override
+  bool operator ==(Object other) => other is StartupWslSetUp && other.at == at;
+
+  @override
+  int get hashCode => at.hashCode;
 }
 
 /// [step] is on its way.
@@ -164,10 +181,12 @@ class StartupState extends Notifier<Startup> {
   var _installing = false;
 
   /// Whether the first minutes stand (startup.md, *The first minutes*):
-  /// from a start where no build of Ruddr ran before, until they say
-  /// they're over ([firstMinutesOver]). While they do, WSL off is started as
-  /// part of setting the server up (A459). They read the way back, so they
-  /// tell it, as it can't read them.
+  /// from a start where no build of Ruddr ran before, or that goes on in the
+  /// Ubuntu an earlier one put in (A465), until they say they're over
+  /// ([firstMinutesOver]). While they do, WSL off is started as part of
+  /// setting the server up (A459). They read the way back, so they tell it,
+  /// as it can't read them.
+  bool get firstMinutes => _firstMinutes;
   var _firstMinutes = false;
 
   /// The first minutes are over: from now on, a WSL off, as one you shut
@@ -177,6 +196,18 @@ class StartupState extends Notifier<Startup> {
   /// The distro the server named in a reading of its machine since the
   /// window started, which an update from Windows installs into (S282).
   String? _serverDistro;
+
+  /// The distro of yours to go on in until a server names its own, where
+  /// WSL's default is a tool's ([yoursOf]); none while the default is yours.
+  String? _yours;
+
+  /// The distro the server's in: the one it last named, else [_yours], else
+  /// WSL's default.
+  String? get _distro => ref.read(wslDistroProvider) ?? _yours;
+
+  /// Whether a server answered since the window started, so that nothing is
+  /// left of putting WSL in.
+  var _wslOver = false;
 
   @override
   Startup build() {
@@ -189,6 +220,10 @@ class StartupState extends Notifier<Startup> {
         if (value.wslDistro case final distro?) {
           ref.read(wslDistroProvider.notifier).named(distro);
           _serverDistro = distro;
+        }
+        if (!_wslOver) {
+          _wslOver = true;
+          unawaited(ref.read(wslSetUpProvider)?.over());
         }
         _readSinceLost = (answers: value.coreAnswers);
         _answers ? _read(value.coreAnswers) : _reached();
@@ -232,6 +267,22 @@ class StartupState extends Notifier<Startup> {
     _startWsl(wsl, _step(StartStep.wsl, endsItself: true));
   }
 
+  /// Goes on with putting WSL in, as the button of the stop it stands at
+  /// asks (A465): asks Windows for it, restarts the PC, or tries again.
+  void goOnWithWsl() {
+    final setUp = ref.read(wslSetUpProvider);
+    if (setUp == null) return;
+    final stands = switch (state) {
+      StartupWslSetUp(at: WslStopped(stop: WslStop.asked)) => setUp.install(),
+      StartupWslSetUp(at: WslStopped(stop: WslStop.restart)) => setUp.restart(),
+      StartupWslSetUp(at: WslStopped(stop: WslStop.failed)) => setUp.tryAgain(),
+      StartupWslSetUp(at: WslStopped(stop: WslStop.virtualizationOff)) =>
+        setUp.goOn(),
+      _ => null,
+    };
+    if (stands != null) unawaited(_follow(++_course, stands));
+  }
+
   /// Starts hc's core, as "start it" asks, within the core's time from
   /// the click: the server says once its core answers, and in its words
   /// why it couldn't start one.
@@ -243,7 +294,7 @@ class StartupState extends Notifier<Startup> {
     _install(
       _step(StartStep.setup, endsItself: true),
       update: false,
-      distro: ref.read(wslDistroProvider),
+      distro: _distro,
     ),
   );
 
@@ -412,7 +463,7 @@ class StartupState extends Notifier<Startup> {
     required void Function() otherwise,
   }) async {
     final setup = ref.read(serverSetupProvider)!;
-    final distro = ref.read(wslDistroProvider);
+    final distro = _distro;
     final there = await setup.installed(distro: distro);
     if (!ref.mounted || course != _course) return;
     if (there) return otherwise();
@@ -476,20 +527,65 @@ class StartupState extends Notifier<Startup> {
     _ask(course);
   }
 
-  /// WSL is off when the distro its server last named, else its default,
-  /// isn't among those running. One that can't be read leaves today's
+  /// WSL is asked nothing until it's known to be here, with a distro to set
+  /// the server up in: until then, it's put in ([WslSetUp]; A465).
+  Future<void> _ask(int course) async => switch (ref.read(wslSetUpProvider)) {
+    final setUp? => await _follow(course, setUp.goOn()),
+    null => await _askRuns(course),
+  };
+
+  /// Follows putting WSL in, a stand at a time, and goes on once there's one
+  /// to go on in: as part of the first minutes, where Ruddr put it in.
+  Future<void> _follow(int course, Stream<WslStand> stands) async {
+    try {
+      await for (final stand in stands) {
+        if (!ref.mounted || course != _course) return;
+        switch (stand) {
+          case WslStopped():
+            state = StartupWslSetUp(stand);
+          case WslReady(:final here, :final putIn):
+            if (putIn) _goesOnInUbuntu();
+            return await _askRuns(course, here: here);
+        }
+      }
+    } on Object catch (error) {
+      if (!ref.mounted || course != _course) return;
+      // Where it was going in, the stop says why it isn't; where nothing was
+      // known to be missing, it's asked as if nothing is.
+      if (state is! StartupWslSetUp) return await _askRuns(course);
+      state = StartupWslSetUp(WslStopped(WslStop.failed, '$error'));
+    }
+  }
+
+  /// The first minutes go on in the Ubuntu Ruddr put in: a distro an earlier
+  /// server named went with the WSL that was here then.
+  void _goesOnInUbuntu() {
+    _firstMinutes = true;
+    if (ref.read(wslDistroProvider) != null) {
+      ref.read(wslDistroProvider.notifier).named(WslSetUp.ubuntu);
+    }
+  }
+
+  /// WSL is off when the distro its server last named, else yours, isn't
+  /// among those running. One that can't be read leaves today's
   /// words. While the first minutes stand, WSL off, as it stops by itself
   /// once idle, is started as part of setting the server up, which they
   /// add by themselves (startup.md, *The first minutes*; A459); once they're
   /// over, on that run too, a WSL off, as one you shut down yourself, is
   /// offered Start the WSL.
-  Future<void> _ask(int course) async {
+  Future<void> _askRuns(int course, {List<String>? here}) async {
     final wsl = ref.read(wslProvider)!;
     var off = false;
     try {
       final running = await wsl.running();
       if (!ref.mounted) return;
-      final distro = ref.read(wslDistroProvider) ?? await wsl.defaultDistro();
+      var distro = ref.read(wslDistroProvider);
+      if (distro == null) {
+        final distros = here ?? await wsl.distros() ?? const [];
+        if (!ref.mounted) return;
+        distro = yoursOf(distros).firstOrNull;
+        _yours = distro == distros.firstOrNull ? null : distro;
+      }
       off = distro == null ? running.isEmpty : !running.contains(distro);
     } catch (_) {
       // Unknown: the server is out of reach, as it says.
@@ -515,10 +611,7 @@ class StartupState extends Notifier<Startup> {
   Future<void> _startWsl(Wsl wsl, int course) async {
     String? why;
     try {
-      await wsl.start(
-        ref.read(wslDistroProvider),
-        within: StartStep.wsl.within,
-      );
+      await wsl.start(_distro, within: StartStep.wsl.within);
     } on WslFailed catch (failed) {
       why = failed.words;
     } catch (error) {
@@ -750,7 +843,8 @@ class StartLine extends Notifier<FootLine?> {
       ),
       StartupOnItsWay(step: final on) => step ? FootOnItsWay(on) : null,
       StartupChecking() => asked && reach.lost ? FootUnreached(reach) : null,
-      StartupReading() => null,
+      // Said in the chat's place, at WSL's own stop.
+      StartupWslSetUp() || StartupReading() => null,
       StartupCoreRefused(:final why) =>
         reach.lost ? FootUnreached(reach) : FootCoreMissing(why),
       StartupIdle() =>

@@ -61,6 +61,7 @@ import 'src/shell/window_place.dart';
 import 'src/shell/windows_package.dart';
 import 'src/shell/windows_store.dart';
 import 'src/shell/wsl.dart';
+import 'src/shell/wsl_set_up.dart';
 
 /// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
 /// none.
@@ -143,21 +144,28 @@ Future<void> main(List<String> args) async {
   // The distro its server last named, which Start the WSL starts, on
   // Windows, where this machine's server runs in WSL (startup.md); none for
   // a build that names its server.
-  final wsl = windows && local != null;
-  final wslFile = wsl ? WslFile.here() : null;
+  final wsl = windows && local != null
+      ? WslExe(
+          folder: switch (keptFileHere('wsl-check')) {
+            final file? => Directory(file.path),
+            null => null,
+          },
+        )
+      : null;
+  final wslFile = wsl == null ? null : WslFile.here();
   final wslDistro = await wslFile?.read();
   // The app's entry in Startup apps, which starts WSL 3 minutes after you
   // sign in (platform.md, *The app sets up its own server*), which the
   // window rewrites as each installed build starts; none for a build of
   // your own, as a probe's, or in a package, which has its startup task.
-  final signInStart = wsl
-      ? SignInStart.forStart(
+  final signInStart = wsl == null
+      ? null
+      : SignInStart.forStart(
           build: installedBuild,
           package: package,
           registry: WindowsRegistry(),
           executable: Platform.resolvedExecutable,
-        )
-      : null;
+        );
   // On a Mac, Ruddr opened from anywhere but Applications offers to install
   // itself there, and does nothing else that stays: no login item, no ask
   // of a server that runs, no build kept as run, so that the one in
@@ -187,7 +195,7 @@ Future<void> main(List<String> args) async {
     (final folder?, TargetPlatform.linux) => LinuxServerSetup(folder),
     (final folder?, TargetPlatform.windows) => WslServerSetup(
       folder,
-      wsl: const WslExe(),
+      wsl: wsl!,
     ),
     _ => null,
   };
@@ -203,6 +211,27 @@ Future<void> main(List<String> args) async {
   final searchEngine = SearchEngineFile.here();
   // Whether the code's long lines wrap on this device (review-speed/p4 n3).
   final codeWrap = CodeWrapFile.here();
+  // Where its server's WSL isn't here yet, the app puts it in, with your
+  // permission, and opens again by itself after a restart it asks for: from
+  // a package, by a mark its startup task finds (A465).
+  final again = wsl == null
+      ? null
+      : OpensAgain(
+          registry: WindowsRegistry(),
+          executable: Platform.resolvedExecutable,
+          mark: package == null ? null : keptFileHere(OpensAgain.markName),
+        );
+  if (again != null) unawaited(again.opened());
+  final wslSetUp = wsl == null || setup == null
+      ? null
+      : WslSetUp(
+          wsl: wsl,
+          installer: const WindowsInstaller(),
+          registry: WindowsRegistry(),
+          again: again!,
+          kept: WslSetUpFile.here(),
+          person: Platform.environment['USERNAME'] ?? '',
+        );
   // The theme this device keeps, on the desktop: the phone follows the
   // system (navigation.md, *Ctrl+Shift+L turns the theme*).
   final themeKept = await keptTheme(desktop ? ThemeChoiceFile.here() : null);
@@ -358,7 +387,8 @@ Future<void> main(List<String> args) async {
     wifiForwardProvider.overrideWithValue(forward),
     systemNotificationsProvider.overrideWithValue(notifications),
     // WSL, which the foot asks whether it runs, and starts (A179).
-    wslProvider.overrideWithValue(wsl ? const WslExe() : null),
+    wslProvider.overrideWithValue(wsl),
+    wslSetUpProvider.overrideWithValue(wslSetUp),
     wslFileProvider.overrideWithValue(wslFile),
     wslDistroAtStartProvider.overrideWithValue(wslDistro),
     signInStartProvider.overrideWithValue(signInStart),

@@ -3,6 +3,7 @@ import 'dart:ui' show Brightness, Size;
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show tryDemoProvider;
 import 'package:ruddr_flutter/src/shell/mac_install.dart';
 
 import '../support/captures.dart';
@@ -10,6 +11,7 @@ import '../support/desktop_roots.dart' show startFirstRoots;
 import '../support/first_minutes.dart';
 import '../support/mac_install.dart' show HeldOffer;
 import '../support/system.dart';
+import '../support/wsl_pc.dart';
 import 'first_minutes_test.dart'
     show
         antigravityMissing,
@@ -23,12 +25,17 @@ import 'first_minutes_test.dart'
 // and Codex's sign-in, on Windows' line and on a Mac's, and Grok Build's
 // two kinds of account on Windows', and each of them again in a window
 // 500 by 700, the phone's frame, for the coordinator to hold page 104 to;
-// and a Mac's offer to install Ruddr, page 107's, with Try a demo beside
-// it, as it offers, installs and fails (A408).
+// a Mac's offer to install Ruddr, page 107's, with Try a demo beside it, as
+// it offers, installs and fails (A408); and WSL's stop on a PC with none, in
+// each of its five drawn states (A465).
 
 /// A desktop window narrowed to the phone's frame, as page 104's narrow
 /// state is drawn from.
 const narrow = Size(500, 700);
+
+/// What opens the demo, as the app's window has it, for WSL's stop, whose
+/// captures stand beside page 104's whole.
+final triesDemo = tryDemoProvider.overrideWithValue(() {});
 
 void main() {
   testWidgets(
@@ -659,5 +666,196 @@ void main() {
       expect(size, desktopDrawing);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, and the light theme, "
+    "when Install WSL shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(withWsl: false, defaultName: null);
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(tester, 'first-wsl-asked.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, and the dark theme, "
+    "when Install WSL shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(withWsl: false, defaultName: null);
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(tester, 'first-wsl-asked.windows.dark');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with WSL and no distro in it, and the light theme, "
+    "when Installing WSL shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(defaultName: null);
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(tester, 'first-wsl-installing.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with WSL and no distro in it, and the dark theme, "
+    "when Installing WSL shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(defaultName: null);
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(
+        tester,
+        'first-wsl-installing.windows.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, whose Windows hasn't the part its machine runs on, and the light theme, "
+    "when Restart your PC shows, once you said Yes to Windows and its installer ended and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(withWsl: false, defaultName: null, hasPart: false);
+      await openOn(tester, pc, overrides: [triesDemo]);
+      await press(tester, 'Install WSL');
+      pc.youSayYes();
+      await letItMove(tester);
+      pc.installerEnds();
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'first-wsl-restart.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, whose Windows hasn't the part its machine runs on, and the dark theme, "
+    "when Restart your PC shows, once you said Yes to Windows and its installer ended and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(withWsl: false, defaultName: null, hasPart: false);
+      await openOn(tester, pc, overrides: [triesDemo]);
+      await press(tester, 'Install WSL');
+      pc.youSayYes();
+      await letItMove(tester);
+      pc.installerEnds();
+      await letItMove(tester);
+
+      final size = await captureWindow(
+        tester,
+        'first-wsl-restart.windows.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with WSL and no distro in it, its virtualization off, and the light theme, "
+    "when This PC can't run WSL yet shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(defaultName: null, virtualization: false);
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(
+        tester,
+        'first-wsl-virtualization-off.windows',
+      );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with WSL and no distro in it, its virtualization off, and the dark theme, "
+    "when This PC can't run WSL yet shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(defaultName: null, virtualization: false);
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(
+        tester,
+        'first-wsl-virtualization-off.windows.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, whose rules refuse it, and the light theme, "
+    "when This PC's rules don't allow it shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(withWsl: false, defaultName: null);
+      await openOn(tester, pc, overrides: [triesDemo]);
+      await press(tester, 'Install WSL');
+      pc.refuses(theRulesNo);
+      await letItMove(tester);
+
+      final size = await captureWindow(tester, 'first-wsl-not-allowed.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, whose rules refuse it, and the dark theme, "
+    "when This PC's rules don't allow it shows and the window is captured, "
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(withWsl: false, defaultName: null);
+      await openOn(tester, pc, overrides: [triesDemo]);
+      await press(tester, 'Install WSL');
+      pc.refuses(theRulesNo);
+      await letItMove(tester);
+
+      final size = await captureWindow(
+        tester,
+        'first-wsl-not-allowed.windows.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 }

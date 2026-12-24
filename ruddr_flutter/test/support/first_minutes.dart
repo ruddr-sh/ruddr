@@ -125,7 +125,10 @@ List<String> firstSays(WidgetTester tester) => [
         .descendant(of: firstLine, matching: find.byWidget(text.widget))
         .evaluate()
         .isEmpty)
-      (text.widget as Text).data ?? '',
+      switch (text.widget as Text) {
+        Text(:final data?) => data,
+        final rich => rich.textSpan!.toPlainText(),
+      },
 ];
 
 /// How the line stands: each stop's words, a done one's with its check,
