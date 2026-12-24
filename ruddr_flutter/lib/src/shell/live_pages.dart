@@ -446,7 +446,7 @@ final webShutProvider = Provider<String?>((ref) => null);
 /// head beside the page*), in the side panel under Pages
 /// ([SidePanelNotifier.openWeb]), as [read] reads them: as a link or an
 /// artifact's line opens it, on the desktop and on the phone, where it has
-/// its own screen (A93).
+/// its own screen (A93). It opens where this device does ([addressHere]).
 ///
 /// Where the app opens no web page, as in the demo ([webShutProvider]), it
 /// opens nothing and its toast says so.
@@ -460,8 +460,9 @@ void openLivePage(
     read(menuToastProvider.notifier).show(words);
     return;
   }
-  read(livePagesProvider.notifier).open(url, chat: from, next: next);
-  read(sidePanelProvider.notifier).openWeb(url, from: from);
+  final at = addressHere(url);
+  read(livePagesProvider.notifier).open(at, chat: from, next: next);
+  read(sidePanelProvider.notifier).openWeb(at, from: from);
 }
 
 /// Every chat's live pages ([LivePages]), and each awake one's view's

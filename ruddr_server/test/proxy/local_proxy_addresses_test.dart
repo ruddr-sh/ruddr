@@ -158,6 +158,50 @@ void main() {
       );
 
       test(
+        'when your phone opens a tunnel to localhost at the port of the page served on 127.0.0.1 alone, through the proxy with "paired-app-token", as an iPhone opens one for each of its localhost links, '
+        'and asks for the page through it, '
+        'then the tunnel opens, and the page comes back through it (S552).',
+        () async {
+          final tunnelled = await throughTunnel(
+            proxyPort,
+            'localhost:${page.port}',
+            '/',
+            token: token,
+          );
+
+          expect(
+            (tunnelled.tunnel, tunnelled.body),
+            (
+              'HTTP/1.1 200 Connection Established',
+              '<script src="/assets/app.js"></script>',
+            ),
+          );
+        },
+      );
+
+      test(
+        'when your phone opens a tunnel to localhost at the port of the page served on [::1] alone, through the proxy with "paired-app-token", as an iPhone opens one for each of its localhost links, '
+        'and asks for the page through it, '
+        'then the tunnel opens, and the page comes back through it (S552).',
+        () async {
+          final tunnelled = await throughTunnel(
+            proxyPort,
+            'localhost:${pageOnIPv6.port}',
+            '/',
+            token: token,
+          );
+
+          expect(
+            (tunnelled.tunnel, tunnelled.body),
+            (
+              'HTTP/1.1 200 Connection Established',
+              '<script src="/assets/app.js"></script>',
+            ),
+          );
+        },
+      );
+
+      test(
         'when your phone, on a connection that carried a request for the page at localhost, opens a tunnel to localhost at the page\'s port with "paired-app-token" and asks for /assets/app.js through it, '
         'then the tunnel opens, and the script comes back through it.',
         () async {

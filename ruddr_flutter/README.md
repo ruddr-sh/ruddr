@@ -376,7 +376,12 @@ warnings, so `flutter build ios -v` shows it. Like Android's network
 security config, App Transport Security lets the web view load plain HTTP
 only from `*.ts.net`, `127.0.0.1` and `localhost` from iOS 17 on, and the
 view's own content rules hold it to them on iOS 15 and 16 too, where ATS
-lets every local host through. Pair with your PC asks iOS once to reach
+lets every local host through. A page's localhost link opens your PC's
+page through the server's proxy, as on Android, from iOS 17 on, which
+takes a proxy for a web view (`ios/Runner/LocalhostProxy.swift`): iOS
+sends names alone through one, so a link to `127.0.0.1` or `[::1]` loads
+at `localhost`, at its port and path; below iOS 17, it says it can't.
+Pair with your PC asks iOS once to reach
 the Wi-Fi (`ios/Runner/LocalNetworkAsk.swift`), and waits for your answer,
 as Android 17's ask does; the simulator, which iOS never asks, goes on at
 once.

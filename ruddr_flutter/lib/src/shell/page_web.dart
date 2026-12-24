@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
@@ -293,7 +294,13 @@ final class PageFailed extends PageEvent {
 /// wasn't found".
 @immutable
 final class LoadFailed implements Exception {
-  const LoadFailed(this.url, {this.status, this.type, this.reason});
+  const LoadFailed(
+    this.url, {
+    this.status,
+    this.type,
+    this.reason,
+    this.lasting = false,
+  });
 
   /// The main frame's failure in [request]'s answer, [status], as a view
   /// tells it.
@@ -314,20 +321,61 @@ final class LoadFailed implements Exception {
   final WebResourceErrorType? type;
   final String? reason;
 
+  /// Whether trying again can't change it, as an iPhone below iOS 17
+  /// reaching the PC's localhost ([beforeIOS17]).
+  final bool lasting;
+
   @override
   bool operator ==(Object other) =>
       other is LoadFailed &&
       other.url == url &&
       other.status == status &&
       other.type == type &&
-      other.reason == reason;
+      other.reason == reason &&
+      other.lasting == lasting;
 
   @override
-  int get hashCode => Object.hash(url, status, type, reason);
+  int get hashCode => Object.hash(url, status, type, reason, lasting);
 
   @override
   String toString() => 'LoadFailed: $url, ${status ?? reason}';
 }
+
+/// Why an iPhone below iOS 17 opens none of the PC's localhost links
+/// (S552), after the site's name, as "Couldn't open localhost · an iPhone
+/// reaches your PC's localhost from iOS 17 on": iOS takes a proxy for a web
+/// view from 17 on, so its load would reach the phone's own.
+const beforeIOS17 = "an iPhone reaches your PC's localhost from iOS 17 on";
+
+/// Whether the app's web views are Android's.
+bool get _onAndroid =>
+    InAppWebViewPlatform.instance is AndroidInAppWebViewPlatform;
+
+/// Whether the app's web views are an iPhone's, WebKit's (S548).
+bool get _onIOS => InAppWebViewPlatform.instance is IOSInAppWebViewPlatform;
+
+/// Whether the app's web views are the phone's, Android's or an iPhone's.
+bool get _onPhone => _onAndroid || _onIOS;
+
+/// Whether [host] is loopback's, as Chromium's own rule reads it: a name
+/// ([_isLocalhost]) or an address.
+bool _isLoopback(String host) =>
+    _isLocalhost(host) || (InternetAddress.tryParse(host)?.isLoopback ?? false);
+
+/// Whether [host] is `localhost`, or a name under it.
+bool _isLocalhost(String host) =>
+    host == 'localhost' || host.endsWith('.localhost');
+
+/// Where this device opens a web page at [url]: on an iPhone, whose proxy
+/// takes names alone, a loopback address's, 127.0.0.1's or [::1]'s, at
+/// `localhost`, at the same port and path, which reaches the PC's dev
+/// server whichever loopback it binds (S552); else [url] itself. A link
+/// opens there from the start, so that its page's address is one, the one
+/// its view tells, and the same link finds it again.
+Uri addressHere(Uri url) =>
+    _onIOS && _isLoopback(url.host) && !_isLocalhost(url.host)
+    ? url.replace(host: 'localhost')
+    : url;
 
 /// Why a web view couldn't reach an address, [type], in words, after the
 /// site's name (L256), as "Couldn't open example.com · its address wasn't
@@ -1067,8 +1115,8 @@ abstract class PageWeb {
   /// phone's own localhost again. Told once the server's readings say
   /// which, and at each change: a site's load of a loopback address waits
   /// until then, and until Android took it, never reaching the phone's own
-  /// localhost by its timing. Nothing away from Android, as the desktop's
-  /// localhost is its own.
+  /// localhost by its timing. On Android and on an iPhone (S552); nothing
+  /// on a desktop, whose localhost is its own.
   void localhost(LocalhostProxy? proxy);
 
   void dispose();
@@ -1225,8 +1273,9 @@ class WebPageWeb implements PageWeb {
     server.listen((request) => unawaited(_answer(request)));
     _pagesPort = server.port;
     // Its pages stay the phone's own, off the server's proxy, before the
-    // first loads (S375; [localhost]).
-    if (_proxy != null) await _overrideProxy();
+    // first loads (S375; [localhost]): an iPhone's proxy takes no address,
+    // so it has nothing to be told.
+    if (_onAndroid && _proxy != null) await _overrideProxy();
     return server;
   }
 
@@ -1460,39 +1509,69 @@ class WebPageWeb implements PageWeb {
   /// ([localhost]).
   final _told = Completer<void>();
 
+  /// The paired token an iPhone's views give [_proxy] as it asks for a
+  /// key, as last set with it (S552): iOS keeps it beside the proxy, where
+  /// Android's views answer each ask ([_keyFor]).
+  String? _proxyToken;
+
+  /// Whether an iPhone's views took [_proxy] as last set: false below iOS
+  /// 17, which takes none, as when the runner couldn't set it; null for
+  /// none set (S552).
+  bool? _proxyTaken;
+
   /// Through the plugin's proxy override on Android, as the app forks it,
-  /// which every web view of the app takes ([_overrideProxy]); nothing
-  /// elsewhere.
+  /// and the runner's own channel on an iPhone (S552), which every web view
+  /// of the app takes ([_overrideProxy]); nothing on a desktop.
   @override
   void localhost(LocalhostProxy? proxy) {
-    if (!_onAndroid) return;
-    if (proxy != _proxy) {
-      _proxy = proxy;
-      unawaited(_overrideProxy());
-    }
+    if (!_onPhone) return;
+    _goThrough(proxy);
     if (!_told.isCompleted) _told.complete();
   }
 
-  /// Completes once a site's load of [url] goes where it should: at once
-  /// for any host but loopback's, and away from Android; for loopback's,
-  /// once the app told whether the server has a proxy ([localhost]) and
-  /// Android took what it told, as Android routes by a new override only
-  /// once it says it took it (AndroidX's ProxyController).
-  Future<void> _routed(Uri url) async {
-    if (!_onAndroid || !_isLoopback(url.host)) return;
-    await _told.future;
-    await _proxying;
+  /// Has every web view go through [proxy], and an iPhone's give it the
+  /// paired token as it stands, once for each change of either.
+  void _goThrough(LocalhostProxy? proxy) {
+    final token = _onIOS && proxy != null ? backend.pairedToken : null;
+    if (proxy == _proxy && token == _proxyToken) return;
+    _proxy = proxy;
+    _proxyToken = token;
+    unawaited(_overrideProxy());
   }
 
-  /// Whether [host] is loopback's, as Chromium's own rule reads it:
-  /// `localhost`, a name under it, or a loopback address.
-  static bool _isLoopback(String host) =>
-      host == 'localhost' ||
-      host.endsWith('.localhost') ||
-      (InternetAddress.tryParse(host)?.isLoopback ?? false);
+  /// Where a site's load of [url] goes, once it goes where it should: at
+  /// once [url] itself, for any host but loopback's, and on a desktop; for
+  /// loopback's on the phone, once the app told whether the server has a
+  /// proxy ([localhost]) and the phone took what it told, as Android routes
+  /// by a new override only once it says it took it (AndroidX's
+  /// ProxyController).
+  ///
+  /// An iPhone's load of a loopback address goes to `localhost`
+  /// ([addressHere]; S552), as one you type does; but the app's own pages,
+  /// on the phone's 127.0.0.1, stay where they are. Below iOS 17, which
+  /// takes no proxy, a loopback load goes nowhere, null, rather than to the
+  /// phone's own localhost. With no proxy, the phone's own localhost it is.
+  Future<Uri?> _routed(Uri url) async {
+    if (!_onPhone || !_isLoopback(url.host)) return url;
+    await _told.future;
+    // Paired again at the same address, the PC tells no new proxy, and
+    // takes the new token alone.
+    if (_onIOS) _goThrough(_proxy);
+    await _proxying;
+    if (!_onIOS || _proxy == null || _isOwnPage(url)) return url;
+    return _proxyTaken == true ? addressHere(url) : null;
+  }
 
-  static bool get _onAndroid =>
-      InAppWebViewPlatform.instance is AndroidInAppWebViewPlatform;
+  /// Whether [url] is one of the app's own pages, which it serves on the
+  /// phone's own 127.0.0.1 ([_pagesPort]).
+  bool _isOwnPage(Uri url) =>
+      url.host == InternetAddress.loopbackIPv4.address &&
+      url.port == _pagesPort;
+
+  /// The runner's own channel on an iPhone, through which every web view
+  /// of the app takes the server's proxy (S552;
+  /// ios/Runner/LocalhostProxy.swift).
+  static const _iPhoneProxy = MethodChannel('ruddr/localhost_proxy');
 
   /// Has every web view go through [_proxy] as it stands now, after the
   /// change before it: only loopback's hosts, as `localhost` and
@@ -1504,6 +1583,7 @@ class WebPageWeb implements PageWeb {
   /// override off. A web view that can't take one keeps its own localhost.
   Future<void> _overrideProxy() => _proxying = _proxying
       .then((_) async {
+        if (_onIOS) return _overrideIPhoneProxy();
         final proxy = _proxy;
         final override = PlatformProxyController(
           const PlatformProxyControllerCreationParams(),
@@ -1521,6 +1601,29 @@ class WebPageWeb implements PageWeb {
         );
       })
       .catchError((Object _) {});
+
+  /// Has every web view of an iPhone go through [_proxy] as it stands now,
+  /// for `localhost` and the names under it, with [_proxyToken] for its ask
+  /// (S552), or reach the phone's own localhost again with none; and keeps
+  /// whether iOS took it ([_proxyTaken]), false for one the runner
+  /// couldn't set.
+  Future<void> _overrideIPhoneProxy() async {
+    final proxy = _proxy;
+    try {
+      if (proxy == null) {
+        _proxyTaken = null;
+        await _iPhoneProxy.invokeMethod<bool>('clear');
+        return;
+      }
+      _proxyTaken = await _iPhoneProxy.invokeMethod<bool>('set', {
+        'host': proxy.host,
+        'port': proxy.port,
+        'token': _proxyToken,
+      });
+    } on Object {
+      if (proxy != null) _proxyTaken = false;
+    }
+  }
 
   /// The paired token, as the key the server's proxy asks a phone's web
   /// view for (S375): only for the proxy's own ask, at its host and in its
@@ -1551,7 +1654,7 @@ class WebPageWeb implements PageWeb {
   /// elsewhere.
   @override
   void timers({required bool running}) {
-    if (InAppWebViewPlatform.instance is! AndroidInAppWebViewPlatform) return;
+    if (!_onAndroid) return;
     final web = AndroidInAppWebViewController.static();
     unawaited(
       (running ? web.resumeAllTimers() : web.pauseAllTimers()).catchError(
@@ -2331,8 +2434,9 @@ class _WebSite implements SiteSurface {
   /// What its view answers the server's proxy with ([WebPageWeb._keyFor]).
   final ProxyKey _proxyKey;
 
-  /// What a load waits for, to go where it should ([WebPageWeb._routed]).
-  final Future<void> Function(Uri url) _routed;
+  /// Where a load goes, once it goes where it should, none for one that
+  /// can't ([WebPageWeb._routed]).
+  final Future<Uri?> Function(Uri url) _routed;
 
   /// The window a page asked for, which its view becomes as it's first
   /// made.
@@ -2622,21 +2726,29 @@ class _WebSite implements SiteSurface {
     }
   }
 
-  /// On the phone, a loopback address once Android routes it through the
-  /// server's proxy, as it stands ([WebPageWeb._routed]); and none once
-  /// the app asked the view for another move meanwhile, a load, Back or
-  /// Forward, as you entered another address while it waited, which an
-  /// older load never takes the place of. Reload keeps it ([reload]).
+  /// On the phone, a loopback address once the phone routes it through
+  /// the server's proxy, as it stands, an iPhone's at `localhost`
+  /// ([WebPageWeb._routed]); and none once the app asked the view for
+  /// another move meanwhile, a load, Back or Forward, as you entered
+  /// another address while it waited, which an older load never takes the
+  /// place of. Reload keeps it ([reload]). One that can't go, as on an
+  /// iPhone below iOS 17, fails at once, saying why ([beforeIOS17]).
   @override
   Future<void> load(Uri url) async {
     final asked = _reads.begin(_SiteRead.go);
     final controller = await _controller;
-    await _routed(url);
+    final to = await _routed(url);
     // In the app's scheme from its first frame.
     await _schemed;
     if (!asked.lands) return;
     asked.end();
-    await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
+    if (to == null) {
+      if (!_failures.isClosed) {
+        _failures.add(LoadFailed(url, reason: beforeIOS17, lasting: true));
+      }
+      return;
+    }
+    await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(to)));
   }
 
   /// A move the app asks of the view now, Back or Forward: a load still
@@ -3247,17 +3359,6 @@ class _WebViewState extends State<_WebView> {
             ),
     ),
   );
-
-  /// Whether it runs on Android's web view.
-  static bool get _onAndroid =>
-      InAppWebViewPlatform.instance is AndroidInAppWebViewPlatform;
-
-  /// Whether it runs on an iPhone's web view, WebKit's (S548).
-  static bool get _onIOS =>
-      InAppWebViewPlatform.instance is IOSInAppWebViewPlatform;
-
-  /// Whether it runs on the phone's web view, Android's or an iPhone's.
-  static bool get _onPhone => _onAndroid || _onIOS;
 
   @override
   void initState() {
