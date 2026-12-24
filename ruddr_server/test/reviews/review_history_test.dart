@@ -617,6 +617,174 @@ void main() {
     );
 
     group(
+      'Given the review of the branch "sleds", whose commit "feat: List every sled" adds lib/sleds.tsv, of 20,001 rows that each name lib/sleds.tsv in their third column, '
+      'then "refactor: Call the brake a stop" moves lib/brake.sled to lib/stop.sled and writes its line 2 over, then "feat: Draw the sled" adds art/sled.png, a binary one, '
+      'then "chore: Merge main" brings in main\'s lib/bell.sled, of 2 lines, read by the app,',
+      () {
+        late DecisionWorld world;
+        late int pageId;
+        late String listed;
+        late String called;
+        late String drawn;
+        late String merged;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'yard');
+          final start = await commitChanges(
+            repository,
+            'chore: Lay the brake',
+            branch: 'main',
+            at: '2026-11-25T08:00:00Z',
+            files: {'lib/brake.sled': numberedLines(9)},
+          );
+          await commitChanges(
+            repository,
+            'feat: Ring the bell',
+            branch: 'main',
+            at: '2026-11-25T08:30:00Z',
+            files: {'lib/bell.sled': numberedLines(2)},
+          );
+          await gitIn(repository, ['checkout', '-q', '-b', 'sleds', start]);
+          listed = await commitChanges(
+            repository,
+            'feat: List every sled',
+            branch: 'sleds',
+            at: '2026-11-25T09:00:00Z',
+            files: {
+              'lib/sleds.tsv': [
+                for (var row = 1; row <= 20001; row++)
+                  '$row\tsled\tlib/sleds.tsv\tred\n',
+              ].join(),
+            },
+          );
+          called = await commitChanges(
+            repository,
+            'refactor: Call the brake a stop',
+            branch: 'sleds',
+            at: '2026-11-25T09:10:00Z',
+            moves: {'lib/brake.sled': 'lib/stop.sled'},
+            files: {
+              'lib/stop.sled': numberedLines(9, replaced: {2: 'stop 2'}),
+            },
+          );
+          drawn = await commitChanges(
+            repository,
+            'feat: Draw the sled',
+            branch: 'sleds',
+            at: '2026-11-25T09:20:00Z',
+            files: {'art/sled.png': 'PNG\x00\x01\x02\n'},
+          );
+          await gitIn(repository, [
+            'merge',
+            '-q',
+            '--no-ff',
+            '-m',
+            'chore: Merge main',
+            'main',
+          ], at: '2026-11-25T09:30:00Z');
+          merged = await gitIn(repository, ['rev-parse', 'HEAD']);
+          final coordinator = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(coordinator.chatId)).id!;
+          await world.reviewViewing(pageId);
+        });
+
+        /// Each file of commit [sha]'s own changes as History lists it: its
+        /// path, the one it was moved from, its status, whether it's binary
+        /// and whether it's folded, and each change's lines at its parent
+        /// and at it.
+        Future<List<Object?>> listedAt(String sha) async => [
+          for (final file in (await world.reviews.commitDiff(
+            pageId,
+            sha,
+          )).files)
+            [
+              file.path,
+              file.from,
+              file.status,
+              (binary: file.binary, folded: file.folded),
+              [
+                for (final change in file.changes)
+                  (change.oldCount, change.newCount),
+              ],
+            ],
+        ];
+
+        test(
+          'when History asks for "feat: List every sled"\'s files, '
+          'then it lists lib/sleds.tsv alone, added, folded as too long to show whole, its 20,001 lines counted, whatever its rows say (S690).',
+          () async {
+            final files = await listedAt(listed);
+
+            expect(files, [
+              [
+                'lib/sleds.tsv',
+                null,
+                ReviewFileStatus.added,
+                (binary: false, folded: true),
+                [(0, 20001)],
+              ],
+            ]);
+          },
+        );
+
+        test(
+          'when History asks for "refactor: Call the brake a stop"\'s files, '
+          'then it lists lib/stop.sled alone, moved from lib/brake.sled, its change of lines 1 to 5.',
+          () async {
+            final files = await listedAt(called);
+
+            expect(files, [
+              [
+                'lib/stop.sled',
+                'lib/brake.sled',
+                ReviewFileStatus.renamed,
+                (binary: false, folded: false),
+                [(5, 5)],
+              ],
+            ]);
+          },
+        );
+
+        test(
+          'when History asks for "feat: Draw the sled"\'s files, '
+          'then it lists art/sled.png alone, added, binary, no line of it counted.',
+          () async {
+            final files = await listedAt(drawn);
+
+            expect(files, [
+              [
+                'art/sled.png',
+                null,
+                ReviewFileStatus.added,
+                (binary: true, folded: false),
+                [(0, 0)],
+              ],
+            ]);
+          },
+        );
+
+        test(
+          'when History asks for "chore: Merge main"\'s files, '
+          'then it lists lib/bell.sled alone, added over the branch\'s own commits, its 2 lines counted.',
+          () async {
+            final files = await listedAt(merged);
+
+            expect(files, [
+              [
+                'lib/bell.sled',
+                null,
+                ReviewFileStatus.added,
+                (binary: false, folded: false),
+                [(0, 2)],
+              ],
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
       'Given the review of a coordinator\'s work on the branch "picker" over main, committed at 8:00, whose commit "feat: Draw the picker" wrote its lib/picker.dart, '
       'then another chat\'s commit "feat: Steer the sled" its lib/sled.dart, read by the app,',
       () {
