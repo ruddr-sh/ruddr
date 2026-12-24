@@ -17,6 +17,7 @@ import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'composer.dart';
 import 'mentions.dart';
@@ -303,6 +304,7 @@ class _AskSheetBody extends HookConsumerWidget {
     final row = ref.watch(agentPageProvider(page));
     final draft = ref.watch(reviewerDraftProvider(page));
     final inset = SendNoteSheet.insetIn(context);
+    final sheet = Popover.inSheet(context);
 
     // Gives the review as [send] does, the one ask on its way: once the
     // server takes it, the sheet closes and the toast names where it went,
@@ -382,13 +384,17 @@ class _AskSheetBody extends HookConsumerWidget {
         inAbout: TextRange.empty,
       ),
       face: const _NewFace(),
+      // ⌃ while its card is open; folded, ⌄ on the phone, whose sheet rests
+      // on no row and says so that it opens in place (design page 116).
       trailing: reviewerOpen.value
           ? Transform.rotate(
               angle: 3.14159265358979,
               child: Glyph(Glyphs.chevronDown, size: 14, color: palette.ink3),
             )
+          : sheet
+          ? Glyph(Glyphs.chevronDown, size: 14, color: palette.ink3)
           : null,
-      selected: !reviewerOpen.value,
+      selected: !reviewerOpen.value && !sheet,
       onRest: () {},
       onTap: () => reviewerOpen.value = !reviewerOpen.value,
     );
@@ -442,7 +448,9 @@ class _AskSheetBody extends HookConsumerWidget {
                   onNotSent: notSent,
                   ground: palette.page,
                   focus: focus,
-                  autofocus: true,
+                  // Not in the phone's sheet, whose keyboard would cover
+                  // the chats under it (design page 116).
+                  autofocus: !sheet,
                   footAtRest: true,
                   foot: notes > 0
                       ? (_) => Padding(
@@ -463,35 +471,48 @@ class _AskSheetBody extends HookConsumerWidget {
           ),
           // A review a chat holds goes to that chat alone (S567).
           if (row?.chat == null) reviewerHead,
-          Fold(
-            child: reviewerOpen.value && row?.chat == null
-                ? NewChatCard(
-                    draftOf: reviewerDraftProvider(page),
-                    picksOf: reviewerDraftProvider(page).notifier,
-                    teams: false,
-                    whenCounts: false,
-                    outlined: false,
-                    action: Button(
-                      label: 'Start reviewer',
-                      small: true,
-                      look: ButtonLook.primary,
-                      onPressed: asking.value ? null : start,
-                    ),
-                  )
-                : null,
-          ),
-          Divider(height: 1, thickness: 1, color: palette.line),
-          // The project's chats step aside while New reviewer's card is
-          // open, and come back as it folds (n37).
+          // Under its row, what scrolls when the sheet has less room than
+          // it takes, as on the phone over the keyboard (A472).
           Flexible(
-            child: Fold(
-              child: reviewerOpen.value || row == null
-                  ? null
-                  : ChatsToSendTo(
-                      project: row.project,
-                      only: row.chat,
-                      onChat: giveTo,
-                    ),
+            child: GlideScrollView(
+              bars: BarsAt.head,
+              controller: Popover.scrollOf(context),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  Fold(
+                    child: reviewerOpen.value && row?.chat == null
+                        ? NewChatCard(
+                            draftOf: reviewerDraftProvider(page),
+                            picksOf: reviewerDraftProvider(page).notifier,
+                            teams: false,
+                            whenCounts: false,
+                            outlined: false,
+                            action: Button(
+                              label: 'Start reviewer',
+                              small: true,
+                              look: ButtonLook.primary,
+                              onPressed: asking.value ? null : start,
+                            ),
+                          )
+                        : null,
+                  ),
+                  Divider(height: 1, thickness: 1, color: palette.line),
+                  // The project's chats step aside while New reviewer's
+                  // card is open, and come back as it folds (n37).
+                  Fold(
+                    child: reviewerOpen.value || row == null
+                        ? null
+                        : ChatsToSendTo(
+                            project: row.project,
+                            only: row.chat,
+                            onChat: giveTo,
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -533,7 +554,8 @@ class AskAgentButton extends ConsumerWidget {
   final Widget Function(VoidCallback toggle)? button;
 
   /// The ask that opens its sheet as it's built, as the review's bar's ⋯
-  /// asks once the button folded there ([Popover.openOn]).
+  /// asks once the button folded there, and a row's menu on the phone
+  /// (A472; [Popover.openOn]).
   final Object? openOn;
 
   final PageId? page;

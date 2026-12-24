@@ -70,13 +70,17 @@ class SendNoteSheet extends ConsumerWidget {
           child: const SheetHead(glyph: Glyphs.message, title: title),
         ),
         Flexible(
-          child: ChatsToSendTo(
-            project: note.project,
-            onChat: (chat) {
-              final notes = ref.read(notesProvider(note.project).notifier);
-              close();
-              notes.sendTo(note.id, chat: chat.id, name: chat.name);
-            },
+          child: GlideScrollView(
+            bars: BarsAt.head,
+            controller: Popover.scrollOf(context),
+            child: ChatsToSendTo(
+              project: note.project,
+              onChat: (chat) {
+                final notes = ref.read(notesProvider(note.project).notifier);
+                close();
+                notes.sendTo(note.id, chat: chat.id, name: chat.name);
+              },
+            ),
           ),
         ),
       ],
@@ -89,7 +93,7 @@ class SendNoteSheet extends ConsumerWidget {
 /// list's row (design page 16's `.ml-r`), its face and name, the one the
 /// pointer rests on on the hover's ground; a click or a tap on one gives
 /// it to [onChat]. With none, it says so. It reads the chats itself, as
-/// the phone's sheet asks.
+/// the phone's sheet asks, and its sheet scrolls it.
 class ChatsToSendTo extends HookConsumerWidget {
   const ChatsToSendTo({
     super.key,
@@ -142,35 +146,31 @@ class ChatsToSendTo extends HookConsumerWidget {
         ),
       );
     }
-    return GlideScrollView(
-      bars: BarsAt.head,
-      controller: Popover.scrollOf(context),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 1,
-        children: [
-          for (final chat in chats)
-            MentionRow(
-              key: ValueKey(chat.id),
-              corner: corner,
-              found: (
-                row: Mentionable(
-                  chat: chat,
-                  mention: Mention(chat.id, chat.name),
-                  about: '',
-                  stands: '',
-                  team: false,
-                ),
-                inName: TextRange.empty,
-                inAbout: TextRange.empty,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 1,
+      children: [
+        for (final chat in chats)
+          MentionRow(
+            key: ValueKey(chat.id),
+            corner: corner,
+            found: (
+              row: Mentionable(
+                chat: chat,
+                mention: Mention(chat.id, chat.name),
+                about: '',
+                stands: '',
+                team: false,
               ),
-              selected: resting.value == chat.id,
-              onRest: () => resting.value = chat.id,
-              onTap: () => onChat(chat),
+              inName: TextRange.empty,
+              inAbout: TextRange.empty,
             ),
-        ],
-      ),
+            selected: resting.value == chat.id,
+            onRest: () => resting.value = chat.id,
+            onTap: () => onChat(chat),
+          ),
+      ],
     );
   }
 }

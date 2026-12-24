@@ -124,13 +124,10 @@ class ProjectViews extends ConsumerWidget {
             selected: page == ProjectPage.notes,
             onTap: () => views.openPage(ProjectPage.notes),
           ),
-          // A project on GitHub has its PRs, on the desktop alone, whatever
-          // the phone's screen draws (A381; github.md, *The phone only
-          // clears the inbox, for now*); none counts, as its lanes are read
-          // once it opens (github.md, *Reads and refresh*).
-          if (project.gitHub != null &&
-              !ref.watch(onPhoneProvider) &&
-              FormFactor.of(context) != FormFactor.phone)
+          // A project on GitHub has its PRs (A381), on the phone too
+          // (github.md, *Pull requests on the phone*; A472); none counts,
+          // as its lanes are read once it opens (*Reads and refresh*).
+          if (project.gitHub != null)
             ProjectViewRow(
               key: const ValueKey(ProjectPage.pullRequests),
               glyph: Glyphs.pullRequest,

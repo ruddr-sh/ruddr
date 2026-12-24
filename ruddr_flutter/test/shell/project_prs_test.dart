@@ -16,7 +16,7 @@ import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/decision_panel.dart' show foldShown;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
-import '../support/phone.dart' show setPhoneDrawingSize, setWindowSize;
+import '../support/phone.dart' show setWindowSize;
 import '../support/project_terminals.dart'
     show projectViewNamed, viewReading, viewsRead, waitOutMotion;
 import '../support/pull_requests.dart';
@@ -1484,19 +1484,9 @@ void main() {
 
     setUp(() => backend = HarborPulls.backend(HarborPulls.all));
 
-    testWidgets("when harbor's views show on the phone, "
-        'then they hold no PRs, which waits for the desktop.', (tester) async {
-      setPhoneDrawingSize(tester);
-      await pumpApp(tester, backend: backend, onPhone: true);
-      await showProject(tester, MadeUp.harbor.id, page: null);
-      await waitOutMotion(tester);
-
-      expect(viewsRead(tester), isNot(contains('PRs')));
-    });
-
     testWidgets(
       "when harbor's Overview shows on a phone whose screen is as wide as the desktop's window, "
-      'then its views read Overview, Decisions, Pages, Notes, Code and Terminals, with no PRs, which waits for the desktop.',
+      "then its views hold PRs between Notes and Code, as on every device (github-issues/p2 B; A472).",
       (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(tester, backend: backend, onPhone: true);
@@ -1509,6 +1499,7 @@ void main() {
           'Decisions',
           'Pages',
           'Notes',
+          'PRs',
           'Code',
           'Terminals',
         ]);

@@ -561,9 +561,13 @@ class SidePanel {
   /// as [shownTerminalsProvider] keeps it; null for none.
   final ChatId? terminalsOf;
 
+  /// The review on its way, while Code shows, a chat's or a PR's, which no
+  /// chat holds ([ReviewAsked.chat]).
+  ReviewAsked? get reviewAsked =>
+      shows == PanelKind.code ? code.reviewing : null;
+
   /// The chat whose review is on its way, while Code shows.
-  ChatId? get reviewShown =>
-      shows == PanelKind.code ? code.reviewing?.chat : null;
+  ChatId? get reviewShown => reviewAsked?.chat;
 
   /// The review that shows, while Code does, with none on its way over it.
   PageId? get reviewPageShown =>

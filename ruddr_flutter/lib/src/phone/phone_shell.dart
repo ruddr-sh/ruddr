@@ -432,7 +432,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // A review, or one the server is opening, where it will stand (A132),
     // over its chat's code, as Code holds them (A156).
     final review = panel.reviewPageShown;
-    final reviewing = panel.reviewShown;
+    final reviewing = panel.reviewAsked;
     final coded = panel.shows == PanelKind.code ? panel.code.of : null;
     // The chat's own Files, whose file stands over its Code door's tree as
     // the project's stands over Code's (A156).
@@ -485,7 +485,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
           panel.threadsShown == null &&
           panel.pageShown == null &&
           panel.webShown == null &&
-          panel.reviewShown == null &&
+          panel.reviewAsked == null &&
           panel.reviewPageShown == null &&
           panel.codeShown == null &&
           newPageOn(panel) == null;
@@ -885,7 +885,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                               final shown = ref.read(sidePanelProvider);
                               return undecided(ref) &&
                                   shown.reviewPageShown == review &&
-                                  shown.reviewShown == reviewing;
+                                  shown.reviewAsked == reviewing;
                             },
                             // A review on its way, until it takes its
                             // place, on the same screen.
@@ -893,9 +893,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                               (final review?, _) => ReviewScreen(
                                 review: review,
                               ),
-                              (null, final chat?) => ReviewOnItsWayScreen(
-                                chat: chat,
-                              ),
+                              (null, ReviewAsked(:final chat)) =>
+                                ReviewOnItsWayScreen(chat: chat),
                               (null, null) => const SizedBox.shrink(),
                             },
                           ),

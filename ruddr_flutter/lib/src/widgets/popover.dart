@@ -1283,7 +1283,9 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   /// control in the screen's upper half that stands lower than that, as
   /// New chat's chips in their row of their own (L128), [_underControl]
   /// under the control's foot, so that it stays in sight. Over a
-  /// [keyboard], which leaves it little room, it keeps Material's.
+  /// [keyboard], which leaves it little room, it keeps Material's, and with
+  /// no control drawn, as a sheet a row's menu opens (A472), since nothing
+  /// is there to keep in sight.
   double _gapUnder(
     RenderObject? screen,
     double height,
@@ -1296,7 +1298,8 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
         !screen.attached ||
         control is! RenderBox ||
         !control.attached ||
-        !control.hasSize) {
+        !control.hasSize ||
+        control.size.isEmpty) {
       return _gap;
     }
     final foot = screen
@@ -1962,8 +1965,9 @@ class MenuPanel extends StatelessWidget {
   final List<Widget> children;
 
   /// Whether it stands on its own ground, outlined; else bare, its items on
-  /// what holds it, as New reviewer's card in Ask an agent's sheet, whose
-  /// box above and line below frame it (page 98's n35; A392).
+  /// what holds it, which scrolls them and has the phone's sheet's grab and
+  /// foot, as New reviewer's card in Ask an agent's sheet, whose box above
+  /// and line below frame it (page 98's n35; A392, A472).
   final bool outlined;
 
   /// How thick its line is.
@@ -2011,6 +2015,18 @@ class MenuPanel extends StatelessWidget {
       ],
     );
     if (width == null) items = IntrinsicWidth(child: items);
+    if (!outlined) {
+      return Container(
+        width: switch (width) {
+          final width? => width + 2 * _line,
+          null => null,
+        },
+        constraints: BoxConstraints(minWidth: least + 2 * _line),
+        // In the phone's sheet its words' own inset is their room.
+        padding: sheet != null ? EdgeInsets.zero : const EdgeInsets.all(_room),
+        child: _worded(palette, sheet: sheet != null, child: items),
+      );
+    }
     // In the phone's sheet, not the screen's own scroll, whose controller
     // would move it too, as a tap on the status bar does on iOS, but the
     // sheet's.
@@ -2045,24 +2061,20 @@ class MenuPanel extends StatelessWidget {
             )
           : const EdgeInsets.all(_room),
       decoration: BoxDecoration(
-        color: outlined ? palette.surface : null,
+        color: palette.surface,
         borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.sheet))
             : BorderRadius.circular(Radii.float),
         // In the phone's sheet, raised on its shadow alone, as every sheet is
         // (page 21's `.sh`), its words [SheetSizes.side] from its edge.
-        border: sheet != null || !outlined
+        border: sheet != null
             ? null
             : PixelBorder.allOf(context, color: palette.line, width: _line),
-        boxShadow: raised && outlined
-            ? Shadows.float(Theme.of(context).brightness)
-            : null,
+        boxShadow: raised ? Shadows.float(Theme.of(context).brightness) : null,
       ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(
-          fontSize: sheet != null ? SheetSizes.words : FontSizes.s,
-          color: palette.ink,
-        ),
+      child: _worded(
+        palette,
+        sheet: sheet != null,
         // Its grab stays on top as its items scroll.
         child: sheet != null
             ? Column(
@@ -2077,6 +2089,19 @@ class MenuPanel extends StatelessWidget {
       ),
     );
   }
+
+  /// [child] in its words' ink, at a menu's size, or the phone's [sheet]'s.
+  static Widget _worded(
+    Palette palette, {
+    required bool sheet,
+    required Widget child,
+  }) => DefaultTextStyle.merge(
+    style: TextStyle(
+      fontSize: sheet ? SheetSizes.words : FontSizes.s,
+      color: palette.ink,
+    ),
+    child: child,
+  );
 }
 
 /// The phone's sheets' sizes, as its lists are (phone.md, *Sheets at the

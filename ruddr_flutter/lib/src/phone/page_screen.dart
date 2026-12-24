@@ -331,13 +331,14 @@ class FindBesideTitle extends HookWidget {
 }
 
 /// A review the server is opening for [chat], on the phone, full screen,
-/// as the side panel holds it ([SidePanel.reviewing]; A132): ←, the chat's
-/// name, and its face where the review will stand, once it has been on
-/// its way a while (loading.md). The review takes its place as it opens.
+/// as the side panel holds it ([SidePanel.reviewAsked]; A132): ←, the
+/// chat's name, and its face where the review will stand, once it has been
+/// on its way a while (loading.md). A PR's, from its row, which no chat
+/// holds, has neither (A472). The review takes its place as it opens.
 class ReviewOnItsWayScreen extends ConsumerWidget {
   const ReviewOnItsWayScreen({super.key, required this.chat});
 
-  final ChatId chat;
+  final ChatId? chat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
