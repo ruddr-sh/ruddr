@@ -38,7 +38,6 @@ void main() {
 
       expect(shown, 'shown');
     },
-    timeout: const Timeout(Duration(minutes: 2)),
   );
 
   test(

@@ -1,3 +1,11 @@
+# A test's limit detects a hang; it measures no speed. A test that runs a
+# program of the machine's waits for its disk to bring the program in, and
+# one machine's first cmake took 40 s, where most take 1 s (L579): ten times
+# the default, 5 minutes, as the server's tests have
+# (ruddr_server/dart_test.yaml). A widget's test keeps its own, Flutter's 10
+# minutes, and a file with its own @Timeout that.
+timeout: 10x
+
 tags:
   # Tests that start the server over a scratch hc core of their own, with a
   # fake Claude: run them with `flutter test --tags server --run-skipped`.

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'programs.dart';
+
 // The Android app's build for Google Play (A377): android/upload_key.sh,
 // which makes the upload key, and the key read as keytool reads it. Each
 // runs in a scratch home, never yours, so neither your upload key nor your
@@ -20,7 +22,7 @@ Future<Ran> runUploadKey({
   required List<String> arguments,
   required String? named,
 }) async {
-  final ran = await Process.run(
+  final ran = await runProgram(
     'android/upload_key.sh',
     arguments,
     environment: {
@@ -47,7 +49,7 @@ Future<Ran> listedKey(String key) async {
   final properties = propertiesOf(
     '${key.substring(0, key.length - '.jks'.length)}.properties',
   );
-  final ran = await Process.run(
+  final ran = await runProgram(
     'keytool',
     [
       '-list',
@@ -135,81 +137,6 @@ Future<Built> buildAndroid(
   return (ran: (exit: exit, output: '$output'), artifact: copy);
 }
 
-/// Stops the process [root] and every process under it, by their pids: each
-/// is held first, so none starts another as the rest go, then killed.
-/// Completes once none of them runs. One already gone is passed over.
-Future<void> stopTree(int root) async {
-  final held = <int>{};
-  for (var round = 0; round < 3; round++) {
-    final more = _treeOf(root, _processes()).difference(held);
-    if (more.isEmpty) break;
-    for (final pid in more) {
-      Process.killPid(pid, ProcessSignal.sigstop);
-    }
-    held.addAll(more);
-  }
-  for (final pid in held) {
-    Process.killPid(pid, ProcessSignal.sigkill);
-  }
-  while (held.any(_runningIn(_processes()))) {
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-  }
-}
-
-/// Whether the process [pid] runs: it's there, and not a zombie whose
-/// parent hasn't read its end yet.
-bool isRunning(int pid) => _runningIn(_processes())(pid);
-
-/// Whether a pid runs among [processes]: there, and no zombie.
-bool Function(int pid) _runningIn(Map<int, _Listed> processes) =>
-    (pid) => switch (processes[pid]) {
-      final listed? => !listed.zombie,
-      null => false,
-    };
-
-/// A process as `ps` lists it: its parent's pid, and whether it's a zombie.
-typedef _Listed = ({int parent, bool zombie});
-
-/// Every process this machine runs, by its pid, as `ps` lists them, on
-/// Linux and macOS alike, which has no `/proc` (A377).
-Map<int, _Listed> _processes() {
-  final listed = Process.runSync('ps', ['-A', '-o', 'pid=,ppid=,stat=']);
-  if (listed.exitCode != 0) {
-    throw StateError('ps listed no processes: ${listed.stderr}');
-  }
-  return {
-    for (final line in (listed.stdout as String).split('\n'))
-      if (line.trim().split(RegExp(r'\s+')) case [
-        final pid,
-        final parent,
-        final state,
-        ...,
-      ])
-        int.parse(pid): (
-          parent: int.parse(parent),
-          zombie: state.startsWith('Z'),
-        ),
-  };
-}
-
-/// [root] and the pids of the processes under it among [processes]: none
-/// when [root] doesn't run.
-Set<int> _treeOf(int root, Map<int, _Listed> processes) {
-  if (!_runningIn(processes)(root)) return {};
-  final children = <int, List<int>>{};
-  for (final MapEntry(key: pid, value: listed) in processes.entries) {
-    (children[listed.parent] ??= []).add(pid);
-  }
-  final tree = <int>{root};
-  final queue = [root];
-  while (queue.isNotEmpty) {
-    for (final child in children[queue.removeLast()] ?? const <int>[]) {
-      if (tree.add(child)) queue.add(child);
-    }
-  }
-  return tree;
-}
-
 /// Copies into [to] what Flutter reads of this package's Android project
 /// before a build: its pubspec, Gradle files and manifest, so the copy holds
 /// no APK.
@@ -239,7 +166,7 @@ Future<Ran> idBeforeABuild({
   final root =
       Platform.environment['FLUTTER_ROOT'] ??
       (throw StateError('FLUTTER_ROOT names no Flutter'));
-  final ran = await Process.run('$root/bin/cache/dart-sdk/bin/dart', [
+  final ran = await runProgram('$root/bin/cache/dart-sdk/bin/dart', [
     '--packages=$root/packages/flutter_tools/.dart_tool/package_config.json',
     probe.path,
     project,
@@ -298,7 +225,7 @@ int _byVersion(String a, String b) {
 }
 
 Future<String> _run(String program, List<String> arguments) async {
-  final ran = await Process.run(program, arguments);
+  final ran = await runProgram(program, arguments);
   if (ran.exitCode != 0) {
     throw StateError('$program ${arguments.join(' ')}: ${ran.stderr}');
   }

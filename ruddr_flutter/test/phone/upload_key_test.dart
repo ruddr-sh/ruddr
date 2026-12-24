@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/android_builds.dart';
+import '../support/programs.dart';
 
 // android/upload_key.sh (A377), which makes the upload key that signs what
 // goes up to Google Play, its passwords in the .properties beside it: run
@@ -286,7 +287,7 @@ void main() {
     setUp(() async {
       checkout = (await Directory.systemTemp.createTemp('upload-key.')).path;
       addTearDown(() => Directory(checkout).delete(recursive: true));
-      await Process.run('git', ['init', '-q', checkout]);
+      await runProgram('git', ['init', '-q', checkout]);
     });
 
     test(
@@ -318,7 +319,7 @@ void main() {
     setUp(() async {
       checkout = (await Directory.systemTemp.createTemp('upload-key.')).path;
       addTearDown(() => Directory(checkout).delete(recursive: true));
-      await Process.run('git', ['init', '-q', checkout]);
+      await runProgram('git', ['init', '-q', checkout]);
       File('$checkout/.gitignore').writeAsStringSync('*.jks\n');
     });
 
@@ -351,7 +352,7 @@ void main() {
     setUp(() async {
       checkout = (await Directory.systemTemp.createTemp('upload-key.')).path;
       addTearDown(() => Directory(checkout).delete(recursive: true));
-      await Process.run('git', ['init', '-q', checkout]);
+      await runProgram('git', ['init', '-q', checkout]);
       File('$checkout/.gitignore').writeAsStringSync('keys/\n');
     });
 

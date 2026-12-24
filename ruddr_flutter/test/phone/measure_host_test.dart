@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../integration_test/sheets_flow.dart' show ActionFailure, WebTold;
+import '../support/programs.dart';
 
 // The phone measure's own checks (A178, A184; measure_sheets.dart): a
 // page's moves count from where it stood as an action began, a reset must
@@ -54,7 +55,7 @@ esac
 printf '%s\\n' "\${!#}" >> "${words.path}"
 ''');
   await Process.run('chmod', ['u+x', adb.path, curl.path]);
-  final result = await Process.run(
+  final result = await runProgram(
     'bash',
     [
       'integration_test/measure_android.sh',
