@@ -22,8 +22,8 @@ final class LinuxPresence implements PcPresence {
   late final DBusClient _systemBus = _system();
 
   @override
-  Duration get idle => _idle;
-  var _idle = Duration.zero;
+  Duration? get idle => _idle;
+  Duration? _idle;
 
   @override
   bool get locked => _locked;
@@ -38,7 +38,7 @@ final class LinuxPresence implements PcPresence {
 
   Future<void> _read() async {
     final (idle, locked) = await (_readIdle(), _readLocked()).wait;
-    _idle = idle ?? Duration.zero;
+    _idle = idle;
     _locked = locked ?? false;
   }
 

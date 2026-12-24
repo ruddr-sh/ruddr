@@ -6,16 +6,28 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
 import 'motion.dart';
 
-/// How high the beam of [avatar] stands above where a still one rests.
+/// How high the beam of [avatar], or its ball, is drawn above where a still
+/// one rests, in the fade it rises in, the last of the avatar's.
 double riseOf(WidgetTester tester, Finder avatar) {
-  final rise = tester.widget<Transform>(
-    find.descendant(
-      of: avatar,
-      matching: find.byType(Transform, skipOffstage: false),
-      skipOffstage: false,
-    ),
-  );
-  return -rise.transform.getTranslation().y;
+  final fade = find
+      .descendant(
+        of: avatar,
+        matching: find.byType(AnimatedOpacity, skipOffstage: false),
+        skipOffstage: false,
+      )
+      .last;
+  final face = find
+      .descendant(
+        of: fade,
+        matching: find.byType(DecoratedBox, skipOffstage: false),
+        skipOffstage: false,
+      )
+      .first;
+  return -tester
+      .renderObject(face)
+      .getTransformTo(tester.renderObject(fade))
+      .getTranslation()
+      .y;
 }
 
 /// The ink ring around [avatar], which a working one wears while it stands

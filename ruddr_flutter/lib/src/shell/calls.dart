@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -417,7 +419,8 @@ ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
 /// unlocked, as far as the desktop tells them ([presence]).
 bool inFront(WindowFrame frame, PcPresence? presence) =>
     frame.focused.value &&
-    (presence == null || (!presence.locked && presence.idle < awayAfter));
+    (presence == null ||
+        (!presence.locked && (presence.idle ?? Duration.zero) < awayAfter));
 
 /// Whether you're in front (SPEC §24, *Where it goes*): the one answer the
 /// calls' place tells the server, and the one what's marked read asks
@@ -430,9 +433,58 @@ bool inFront(WindowFrame frame, PcPresence? presence) =>
 /// locked screen, draws none, and a phone in the background builds nothing.
 final appInSightProvider = NotifierProvider<AppInSight, bool>(AppInSight.new);
 
+/// Whether you're in front, and, from the same focus and the same readings of
+/// the PC, whether somebody has [touched] the window lately, which its working
+/// faces move only with.
 class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
+  /// Whether somebody has touched the window in the last [awayAfter]
+  /// (avatars.md, *Light on the GPU*): the pointer moved over it, a click, a
+  /// scroll, a key, or its coming in front. The app hears those itself, as
+  /// they come, but what a page's own view keeps to itself: a key typed in
+  /// it on Windows, and a click and a scroll too on a Mac. Those it knows
+  /// from the PC's last input, within [presenceRead].
+  ValueListenable<bool> get touched => _touched;
+  final _touched = ValueNotifier(true);
+
+  /// Until the window counts as left.
+  Timer? _leaving;
+
+  void _touch() {
+    _leaving?.cancel();
+    _leaving = Timer(awayAfter, () => _touched.value = false);
+    _touched.value = true;
+  }
+
+  bool _keyed(KeyEvent _) {
+    _touch();
+    return false;
+  }
+
+  void _pointed(PointerEvent event) {
+    // A pointer that only came or went with what's under it touched nothing.
+    if (event is PointerAddedEvent ||
+        event is PointerRemovedEvent ||
+        event is PointerCancelEvent) {
+      return;
+    }
+    _touch();
+  }
+
+  void _hearTouches() {
+    final pointers = GestureBinding.instance.pointerRouter;
+    HardwareKeyboard.instance.addHandler(_keyed);
+    pointers.addGlobalRoute(_pointed);
+    _touch();
+    ref.onDispose(() {
+      HardwareKeyboard.instance.removeHandler(_keyed);
+      pointers.removeGlobalRoute(_pointed);
+      _leaving?.cancel();
+    });
+  }
+
   @override
   bool build() {
+    _hearTouches();
     final frame = ref.watch(windowFrameProvider);
     if (frame == null) {
       final binding = WidgetsBinding.instance..addObserver(this);
@@ -447,7 +499,10 @@ class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
     Timer? reading;
     Future<void> readAgain() async {
       await presence!.refresh();
-      if (reading != null) tell();
+      if (reading == null) return;
+      // An input since the last reading, while the window has the focus.
+      if (presence.idle case final idle? when idle < presenceRead) _touch();
+      tell();
     }
 
     void follow() {
@@ -459,6 +514,7 @@ class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
     }
 
     void focus() {
+      if (frame.focused.value) _touch();
       tell();
       follow();
     }
@@ -474,8 +530,10 @@ class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      this.state = state == AppLifecycleState.resumed;
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _touch();
+    this.state = state == AppLifecycleState.resumed;
+  }
 }
 
 /// Whether you're in front ([appInSightProvider]), as a listenable that
