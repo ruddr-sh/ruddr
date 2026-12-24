@@ -1590,6 +1590,8 @@ void main() {
           await tester.tap(overviewArchivedFoot);
           await tester.pump();
           await tester.pump(midMotion);
+          // Its scroll follows what opened a frame behind.
+          await tester.pump(const Duration(milliseconds: 16));
           final gliding = tester.getRect(overviewArchivedFoot).top;
           await settle(tester);
           final ended = tester.getRect(overviewArchivedFoot).top;

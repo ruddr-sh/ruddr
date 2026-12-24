@@ -63,10 +63,10 @@ void main() {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: twentyStopped()));
 
-      await tester.drag(chatRowOf('Check 20'), const Offset(0, -2000));
+      await tester.drag(chatRowOf('Check 1'), const Offset(0, -2000));
       await tester.pump();
 
-      final last = tester.getRect(chatRowOf('Check 1'));
+      final last = tester.getRect(chatRowOf('Check 20'));
       final rail = tester.getRect(find.byType(Rail));
       expect(
         (top: last.top >= rail.top, bottom: last.bottom <= rail.bottom),

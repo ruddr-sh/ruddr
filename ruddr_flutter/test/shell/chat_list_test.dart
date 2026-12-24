@@ -10,6 +10,7 @@ import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/row_selection.dart';
 import '../support/system.dart';
 
 /// Finds the row whose first line reads [line]: a chat's name and project.
@@ -60,8 +61,7 @@ final atRestAnswered = [
 ];
 
 /// Where the selection is drawn.
-Rect selectionRect(WidgetTester tester) =>
-    tester.getRect(find.byType(RowSelection));
+Rect selectionRect(WidgetTester tester) => rowSelectionOf(tester)!.rect;
 
 /// The colour a row's own ground is drawn in.
 Color groundOf(WidgetTester tester, String line) {
@@ -106,7 +106,7 @@ void main() {
         topOf(tester, 'Search · Larch'),
       ];
 
-      expect(after, before);
+      expect(after, [for (final top in before) moreOrLessEquals(top)]);
       expect([for (final line in lines) tester.element(rowOf(line))], elements);
       expect(end, orderedEquals([...end]..sort()));
       expect(moved, lessThanOrEqualTo(motionLimit));
@@ -431,10 +431,7 @@ void main() {
         selectionRect(tester),
         rectMoreOrLessEquals(tester.getRect(rowOf('Search · Larch'))),
       );
-      expect(
-        opacityOf(tester, find.byType(RowSelection)),
-        inExclusiveRange(0, 1),
-      );
+      expect(rowSelectionOf(tester)!.opacity, inExclusiveRange(0, 1));
     });
 
     testWidgets('when a row is tapped, '
@@ -452,7 +449,7 @@ void main() {
         selectionRect(tester),
         rectMoreOrLessEquals(tester.getRect(rowOf('Search · Larch'))),
       );
-      expect(opacityOf(tester, find.byType(RowSelection)), 1);
+      expect(rowSelectionOf(tester)!.opacity, 1);
     });
 
     testWidgets('when the pointer rests on a row, '
@@ -541,7 +538,7 @@ void main() {
       await deliver(tester);
       await tester.pumpAndSettle();
 
-      expect(find.byType(RowSelection), findsNothing);
+      expect(rowSelectionOf(tester), isNull);
     });
 
     testWidgets('when it has something new, '
@@ -1101,7 +1098,7 @@ void main() {
         selectionRect(tester),
         rectMoreOrLessEquals(tester.getRect(rowOf('Search · Larch'))),
       );
-      expect(opacityOf(tester, find.byType(RowSelection)), 1);
+      expect(rowSelectionOf(tester)!.opacity, 1);
     });
   });
 

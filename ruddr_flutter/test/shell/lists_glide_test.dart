@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart' show windowRectOf;
 import '../support/decision_fixtures.dart';
 import '../support/decisions_view.dart' show clickRow;
 import '../support/decisions_view_fixtures.dart';
@@ -375,7 +376,7 @@ void main() {
 
       await turnWheel(
         tester,
-        tester.getTopLeft(chats) + const Offset(40, 20),
+        windowRectOf(tester, chats).topLeft + const Offset(40, 20),
         50,
       );
       await tester.pump(midMotion);
@@ -390,7 +391,7 @@ void main() {
 
       await turnWheel(
         tester,
-        tester.getTopLeft(chats) + const Offset(40, 20),
+        windowRectOf(tester, chats).topLeft + const Offset(40, 20),
         50,
       );
       await tester.pump(motionLimit);
@@ -407,7 +408,7 @@ void main() {
 
       await turnWheel(
         tester,
-        tester.getTopLeft(chats) + const Offset(40, 20),
+        windowRectOf(tester, chats).topLeft + const Offset(40, 20),
         50,
       );
 

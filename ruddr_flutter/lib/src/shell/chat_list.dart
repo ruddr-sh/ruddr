@@ -24,14 +24,16 @@ import '../widgets/count_pill.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/floating.dart';
 import '../widgets/fold.dart';
-import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
 import '../widgets/hover_rest.dart';
 import '../widgets/line_box.dart';
 import '../widgets/middle_cut.dart' show EndCut;
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/section_label.dart';
+import '../widgets/sliver_mouse_region.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tail_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'agent_card.dart' show agentTip;
@@ -96,6 +98,9 @@ import 'warm_chat.dart';
 /// the one list, the rows that stay gliding to their places and the rest
 /// folding away. The open chat's row keeps its place there too until you
 /// leave it, though it leaves its part.
+///
+/// A sliver, in the scroll of whoever shows it, which builds the rows on
+/// screen and a little past it, however many chats there are (A421).
 class ChatList extends HookConsumerWidget {
   const ChatList({
     super.key,
@@ -111,7 +116,7 @@ class ChatList extends HookConsumerWidget {
 
   /// The chats whose rows it keeps built once they leave it, shut where
   /// they stood, still and out of sight, for when they come back
-  /// ([GlideColumn.keeps]): in the rail, every chat it lists in either
+  /// ([GlideList.keeps]): in the rail, every chat it lists in either
   /// view, so that going between Chats and Projects builds none of their
   /// rows anew (A181). None when null.
   final List<Chat>? keeping;
@@ -304,13 +309,13 @@ class ChatList extends HookConsumerWidget {
       }.contains,
       null => null,
     };
-    // Leaving the list brings your chat back, even with Ctrl held, which
-    // holds a preview between its rows (L141).
-    final list = GlideColumn(
-      gap: Sizes.of(context).rowsGap,
+    final sizes = Sizes.of(context);
+    final list = GlideList(
+      gap: sizes.rowsGap,
+      gapOverFirst: false,
       keeps: kept,
       selected: selected == null ? null : keyOf(selected),
-      selection: const RowSelection(),
+      selection: sizes.rowDecoration(rowGround(context)),
       children: [
         // A new chat's row opens at the top, where you made it, until its
         // chat comes and takes its place.
@@ -343,12 +348,14 @@ class ChatList extends HookConsumerWidget {
           if (kept(key) && !made.containsKey(key)) key: value,
       ...made,
     };
-    return OverList(
-      child: MouseRegion(
+    // Leaving the list brings your chat back, even with Ctrl held, which
+    // holds a preview between its rows (L141).
+    return OverList.sliver(
+      sliver: SliverMouseRegion(
         onExit: (_) => ref.read(warmChatProvider.notifier).drop(),
         // Its rows' projects follow their names in Chats ungrouped, and
         // leave them in Projects, or grouped, under their projects' names.
-        child: ProjectNames(shown: project == null && !grouped, child: list),
+        sliver: ProjectNames(shown: project == null && !grouped, child: list),
       ),
     );
   }
@@ -924,16 +931,59 @@ class ProjectNames extends InheritedWidget {
   bool updateShouldNotify(ProjectNames oldWidget) => shown != oldWidget.shown;
 }
 
-/// A row's name, its project fading in or out with [ProjectNames].
-class _ProjectFade extends StatelessWidget {
+/// A row's name, its project fading in or out with [ProjectNames]: [builder]
+/// builds it with its project or without, as its fade starts and once it
+/// has gone, and what draws it follows how far the project shows between
+/// (A421).
+class _ProjectFade extends StatefulWidget {
   const _ProjectFade({required this.builder});
 
-  final Widget Function(BuildContext context, double shown, Widget? child)
+  final Widget Function({required bool named, required Animation<double> shown})
   builder;
 
   @override
-  Widget build(BuildContext context) =>
-      StateFade(on: ProjectNames.of(context), builder: builder);
+  State<_ProjectFade> createState() => _ProjectFadeState();
+}
+
+class _ProjectFadeState extends State<_ProjectFade>
+    with SingleTickerProviderStateMixin {
+  EasedState? _shown;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final to = ProjectNames.of(context) ? 1.0 : 0.0;
+    final shown = _shown;
+    if (shown == null) {
+      _shown = EasedState(to, vsync: this);
+    } else if (to != shown.end) {
+      shown.ease(to, Motion.of(context).short);
+      // Its one animation from its first fade on.
+      shown.animation
+        ..removeStatusListener(_faded)
+        ..addStatusListener(_faded);
+    }
+  }
+
+  /// Its fade ended: gone, its project leaves the line.
+  void _faded(AnimationStatus status) {
+    if (status.isCompleted && _shown!.end == 0) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _shown?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _shown!;
+    return widget.builder(
+      named: shown.end > 0 || shown.t > 0,
+      shown: shown.animation,
+    );
+  }
 }
 
 /// What a click on a chat's row opens, whatever waits on it: its chat
@@ -1356,37 +1406,39 @@ class ChatRow extends HookConsumerWidget {
                     // ([ProjectNames]): only this name builds as
                     // it does, the row staying as it was.
                     _ProjectFade(
-                      builder: (context, shown, _) {
+                      builder: ({required named, required shown}) {
                         // A new chat with no folder yet has none.
-                        final project = shown > 0 && chat.project.isNotEmpty;
+                        final project = named && chat.project.isNotEmpty;
+                        final name = project ? '${chat.name} ' : chat.name;
                         return LineBox(
                           fontSize: sizes.rowName,
-                          child: Text.rich(
-                            TextSpan(
-                              text: project ? '${chat.name} ' : chat.name,
-                              style: TextStyle(
-                                fontSize: sizes.rowName,
-                                fontWeight: marked
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                // Muted until its agent titles it.
-                                color: chat.titled ? null : palette.ink3,
-                              ),
-                              children: [
-                                if (project)
-                                  TextSpan(
-                                    text: '· ${chat.project}',
-                                    style: muted.copyWith(
-                                      fontWeight: FontWeight.w400,
-                                      color: palette.ink3.withValues(
-                                        alpha: palette.ink3.a * shown,
+                          child: TailFade(
+                            shown: shown,
+                            from: name.length,
+                            child: Text.rich(
+                              TextSpan(
+                                text: name,
+                                style: TextStyle(
+                                  fontSize: sizes.rowName,
+                                  fontWeight: marked
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  // Muted until its agent titles it.
+                                  color: chat.titled ? null : palette.ink3,
+                                ),
+                                children: [
+                                  if (project)
+                                    TextSpan(
+                                      text: '· ${chat.project}',
+                                      style: muted.copyWith(
+                                        fontWeight: FontWeight.w400,
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         );
                       },

@@ -643,7 +643,8 @@ typedef TreeGroup = ({ChatId chat, List<Widget> rows});
 /// them, when [archived] holds any, their
 /// foot, the list's own ([ArchivedFoot]), folded until you open it, which
 /// opens their rows under it, and folds them back (polish.md, *14*);
-/// another project's starts folded.
+/// another project's starts folded. It builds the rows on screen and a
+/// little past it, however many the project has (A421).
 class ProjectTree extends HookWidget {
   const ProjectTree({
     super.key,
@@ -663,63 +664,65 @@ class ProjectTree extends HookWidget {
     final openIn = useState<ProjectId?>(null);
     final open = openIn.value == project;
     final palette = Palette.of(context);
-    return GlideScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: GlideColumn(
-            children: [
-              for (final (index, (:chat, :rows)) in groups.indexed) ...[
-                if (index > 0)
-                  PixelLine(
-                    key: ValueKey(('line', chat)),
-                    margin: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 7,
-                    ),
-                    color: palette.line,
-                  ),
-                ...rows,
-              ],
-              // Its archived chats under the rest (design page 17,
-              // parchived), once their foot opens them, as the list's open
-              // under its own ([ArchivedChats]): how many beside Archived,
-              // the room being the window's, and the rows coming into
-              // sight as they open (L362).
-              if (archived.isNotEmpty)
-                Padding(
-                  key: const ValueKey('archived'),
-                  padding: const EdgeInsets.only(top: 8),
-                  child: KeptInSight(
-                    kept: open,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ArchivedFoot(
-                          count: archived.length,
-                          open: open,
-                          countBeside: true,
-                          onTap: () => openIn.value = open ? null : project,
-                        ),
-                        Fold(
-                          child: open
-                              ? GlideColumn(
-                                  children: [
-                                    for (final (chat: _, :rows) in archived)
-                                      ...rows,
-                                  ],
-                                )
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
+    final children = [
+      for (final (index, (:chat, :rows)) in groups.indexed) ...[
+        if (index > 0)
+          PixelLine(
+            key: ValueKey(('line', chat)),
+            margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            color: palette.line,
+          ),
+        ...rows,
+      ],
+      // Its archived chats under the rest (design page 17,
+      // parchived), once their foot opens them, as the list's open
+      // under its own ([ArchivedChats]): how many beside Archived,
+      // the room being the window's, and the rows coming into
+      // sight as they open (L362).
+      if (archived.isNotEmpty)
+        Padding(
+          key: const ValueKey('archived'),
+          padding: const EdgeInsets.only(top: 8),
+          child: KeptInSight(
+            kept: open,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ArchivedFoot(
+                  count: archived.length,
+                  open: open,
+                  countBeside: true,
+                  onTap: () => openIn.value = open ? null : project,
                 ),
-            ],
+                Fold(
+                  child: open
+                      ? GlideColumn(
+                          children: [
+                            for (final (chat: _, :rows) in archived) ...rows,
+                          ],
+                        )
+                      : null,
+                ),
+              ],
+            ),
           ),
         ),
+    ];
+    // Its column 960 wide at the most, at the left, its room measured
+    // outside the scroll view, as Notes' is ([ProjectNotes]).
+    return LayoutBuilder(
+      builder: (context, constraints) => GlideScrollView.slivers(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              14,
+              math.max(24, constraints.maxWidth - 24 - 960),
+              14,
+            ),
+            sliver: GlideList(children: children),
+          ),
+        ],
       ),
     );
   }

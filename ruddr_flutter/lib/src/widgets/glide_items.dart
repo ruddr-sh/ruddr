@@ -218,7 +218,12 @@ class GlideItems {
     required Set<GlideItem> joined,
     required _Fold? into,
   }) {
-    final old = _items;
+    // One kept shut that the list builds no more is gone: it comes back as
+    // a new one does.
+    final old = [
+      for (final item in _items)
+        if (!item._shut || _built(item.key)) item,
+    ];
     final before = _kept;
     final byKey = {
       for (final item in old) item.key: item,

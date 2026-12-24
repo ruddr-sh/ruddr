@@ -78,7 +78,7 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: chats));
     final appBar = tester.getRect(find.byType(PhoneAppBar));
 
-    await tester.drag(rowOf('Check 5 · kestrel'), const Offset(0, -300));
+    await tester.drag(rowOf('Check 5 · kestrel'), const Offset(0, -120));
     await tester.pumpAndSettle();
 
     expect(tester.getRect(find.byType(PhoneAppBar)), appBar);

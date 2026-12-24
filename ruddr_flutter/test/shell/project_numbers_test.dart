@@ -14,12 +14,11 @@ import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import '../support/project_terminals.dart' show rowDotted, terminalsViewDotted;
+import '../support/project_terminals.dart' show rowDotted;
 import '../support/work_fixtures.dart';
 import 'chat_pages_test.dart' show headingsAndRows;
 import 'project_code_test.dart' show workListed;
 import 'project_kept_pages_test.dart' show archivedDesignPages, railOf;
-import 'projects_rail_test.dart' show projectView;
 
 // The numbers a project's views show in the rail (A440): the server's
 // (S621), each what its view's list counts, so that going to Projects reads
@@ -65,14 +64,19 @@ void tellMoreWaits(FakeBackend backend) => backend
   );
 
 /// What the rail says of kestrel: its Pages' count and its Code's, and
-/// whether its Terminals is dotted.
+/// whether its Terminals is dotted; on the phone, from the frame its views
+/// come in with no height yet.
 ({int pages, int code, bool? printed}) railSays(WidgetTester tester) {
-  int countOf(String view) =>
-      tester.widget<ProjectViewRow>(projectView(view)).count;
+  final views = {
+    for (final row in tester.widgetList<ProjectViewRow>(
+      find.byType(ProjectViewRow, skipOffstage: false),
+    ))
+      row.label: row,
+  };
   return (
-    pages: countOf('Pages'),
-    code: countOf('Code'),
-    printed: terminalsViewDotted(tester),
+    pages: views['Pages']!.count,
+    code: views['Code']!.count,
+    printed: views['Terminals']!.dot,
   );
 }
 

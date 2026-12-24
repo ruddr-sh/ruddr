@@ -26,6 +26,7 @@ import 'agent_card_test.dart'
     show agentValue, chooseAgent, openAgents, openRoles;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/row_selection.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
 
@@ -355,7 +356,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          tester.getRect(find.byType(RowSelection)),
+          rowSelectionOf(tester)!.rect,
           rectMoreOrLessEquals(tester.getRect(rowOf('New chat · Larch'))),
         );
       },

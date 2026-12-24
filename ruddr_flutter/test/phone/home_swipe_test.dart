@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart' show windowRectOf;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -67,7 +68,8 @@ String viewShown(WidgetTester tester) {
 /// the left, and near its left for one to the right, clear of the screen's
 /// edges.
 Offset swipeStart(WidgetTester tester, {required bool left}) {
-  final list = tester.getRect(find.byType(ChatList));
+  // One with no rows to show takes no room of the list's scroll.
+  final list = windowRectOf(tester, find.byType(ChatList, skipOffstage: false));
   return Offset(screenWidth(tester) * (left ? .85 : .15), list.center.dy);
 }
 
@@ -75,7 +77,7 @@ Offset swipeStart(WidgetTester tester, {required bool left}) {
 double listScrolled(WidgetTester tester) => tester
     .state<ScrollableState>(
       find.ancestor(
-        of: find.byType(ChatList),
+        of: find.byType(ChatList, skipOffstage: false),
         matching: find.byType(Scrollable),
       ),
     )
@@ -245,7 +247,7 @@ void main() {
         addTearDown(tester.view.resetSystemGestureInsets);
         await tester.pump();
         final width = screenWidth(tester);
-        final list = tester.getRect(find.byType(ChatList));
+        final list = windowRectOf(tester, find.byType(ChatList));
 
         final finger = await tester.startGesture(
           Offset(width - 10, list.center.dy),

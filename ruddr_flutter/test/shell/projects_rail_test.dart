@@ -14,12 +14,14 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/tail_fade.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart';
+import '../support/row_selection.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
 
@@ -87,17 +89,16 @@ double railRowShown(WidgetTester tester, String name) => tester
 /// How opaque the project's name after the chat's name is drawn in the
 /// rail's row of the chat named [name]: 0 when the row names none.
 double projectNameAlpha(WidgetTester tester, String name) {
-  final text = tester.widget<RichText>(
-    find.descendant(of: railRow(name), matching: find.byType(RichText)).first,
+  final line = find.descendant(
+    of: railRow(name),
+    matching: find.byType(TailFade),
   );
-  var alpha = 0.0;
-  text.text.visitChildren((span) {
-    if (span is TextSpan && (span.text?.startsWith('· ') ?? false)) {
-      alpha = span.style!.color!.a;
-    }
-    return true;
-  });
-  return alpha;
+  final text = tester.widget<RichText>(
+    find.descendant(of: line, matching: find.byType(RichText)),
+  );
+  return text.text.toPlainText().contains(' · ')
+      ? tester.widget<TailFade>(line).shown.value
+      : 0;
 }
 
 /// The heading of the project's view the chat area shows that reads [text].
@@ -194,7 +195,7 @@ void main() {
 
       await showView(tester, 'Projects');
 
-      expect(find.byType(RowSelection), findsNothing);
+      expect(rowSelectionOf(tester), isNull);
     });
 
     testWidgets('when you click Projects, '
@@ -273,7 +274,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.getRect(find.byType(RowSelection)),
+        rowSelectionOf(tester)?.rect,
         rectMoreOrLessEquals(
           tester.getRect(
             find.ancestor(
@@ -369,7 +370,7 @@ void main() {
 
       expect(find.byType(ProjectPageView), findsNothing);
       expect(
-        tester.getRect(find.byType(RowSelection)),
+        rowSelectionOf(tester)?.rect,
         tester.getRect(
           find.ancestor(
             of: find.descendant(
