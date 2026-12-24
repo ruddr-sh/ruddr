@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-30
+<!-- at 55b496bd -->
+
+- fix: A PC with an ARM processor hears at once that Ruddr's server doesn't run there yet. <!-- on windows --> <!-- 20261224143320-A495.md -->
+- fix: Changes a chat's model at once when it had no turn since it started fresh or last compacted, instead of compacting it again first. <!-- 20261224143727-S695.md -->
+- fix: A long chat's pages and work no longer wait for minutes while its agent writes. <!-- 20261224160414-L588.md -->
+- perf: Ruddr answers sooner in its first seconds after a restart. <!-- 20261224160859-L589.md -->
+
 ## 1.1.0-29
 <!-- at 5c548c7e -->
 
