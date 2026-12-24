@@ -205,8 +205,9 @@ final class Units implements OwedLines, TeamUnits {
     this.state = state;
     // A patch built over a sibling's migration that the sibling's land
     // made again is judged over that migration as its land replaced it
-    // (S496).
-    this.worktrees.remakes.replaced ??= _replacedDefinition;
+    // (S496), and over a round of its base that another took the place of,
+    // as that round wrote it (S719).
+    this.worktrees.remakes.replaced = _replacedDefinition;
   }
 
   final WithSession withSession;
@@ -3073,10 +3074,7 @@ final class Units implements OwedLines, TeamUnits {
           unit.round,
         ),
         what: ReviewWorktrees.reviewOf([unit.name]),
-        migrations: MigrationRemake.remake,
       );
-    } on RemakeStopped {
-      throw _restarting('${unit.name} wasn\'t passed: pass it');
     } on ReviewWorktreeException catch (error) {
       throw _invalid(
         error.patch == tests
@@ -4204,7 +4202,9 @@ final class Units implements OwedLines, TeamUnits {
   /// The `definition.json` of migration [version] under [registry], from
   /// the repository's top, as the patch whose land made it again over
   /// holds it (S496): the land whose entry's `remade.replaced` names it,
-  /// that entry's reviewed patch read for the file it adds; null for none.
+  /// that entry's reviewed patch read for the file it adds; else as a round
+  /// of a unit that an open one is built over does (S719), as when that one
+  /// was handed in again with another migration; null for none.
   Future<String?> _replacedDefinition(String registry, String version) async {
     final path =
         '${registry.substring(0, registry.lastIndexOf('/') + 1)}'
@@ -4227,22 +4227,32 @@ final class Units implements OwedLines, TeamUnits {
     });
     for (final entry in entries) {
       if (!(entry.remade?.replaced.contains(version) ?? false)) continue;
-      final String text;
-      try {
-        text = await File(entry.patch).readAsString();
-      } on FileSystemException {
-        continue;
-      }
-      for (final file in patchedFilesOf(text)) {
-        if (file.from == null && file.to == path) {
-          return [
-            for (final hunk in file.hunks)
-              for (final line in hunk.lines) line.text,
-          ].join('\n');
-        }
+      if (await addedBy(entry.patch, path) case final text?) return text;
+    }
+    for (final base in _basesOfOpen()) {
+      for (var round = base.round; round > 0; round--) {
+        final patch = files.patchOf(base.coordinatorChatId, base.name, round);
+        if (await addedBy(patch, path) case final text?) return text;
       }
     }
     return null;
+  }
+
+  /// The units that one neither landed nor dropped is built over, landed or
+  /// not, those they're built over among them.
+  List<TeamUnit> _basesOfOpen() {
+    final found = <int, TeamUnit>{};
+    for (final unit in _units.values) {
+      if (_isOver(unit)) continue;
+      var at = unit;
+      while (at.overUnit != null) {
+        final over = _named(at.coordinatorChatId, at.overUnit!);
+        if (over == null || found.containsKey(over.id)) break;
+        found[over.id!] = over;
+        at = over;
+      }
+    }
+    return [...found.values];
   }
 
   /// Whether [entries]' patches, each made again with its migration, hold

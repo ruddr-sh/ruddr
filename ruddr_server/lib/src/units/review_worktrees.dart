@@ -10,6 +10,7 @@ import '../serial.dart';
 import '../starts/starts.dart';
 import 'migration_remake.dart';
 import 'patch_apply.dart';
+import 'tests_patch.dart' show patchWithout;
 
 /// A repository's main folder, and its common git folder, which its
 /// worktrees share, as one call of git finds them (S312).
@@ -172,7 +173,7 @@ final class ReviewWorktrees {
       );
       if (read.exitCode != 0) return ReviewWorktreeException(_words(read));
       final trees = <String>[];
-      for (final patch in patches) {
+      for (final (nth, patch) in patches.indexed) {
         try {
           await applyPatch(
             (args, {index}) =>
@@ -182,6 +183,7 @@ final class ReviewWorktrees {
             cached: true,
             migrations: migrations,
             remakes: folderOfRemakes,
+            under: patches.sublist(0, nth),
           );
         } on PatchConflict catch (error) {
           return ReviewWorktreeException(
@@ -218,11 +220,13 @@ final class ReviewWorktrees {
   /// it moved since takes both, merged as git merges a file, or is
   /// [unmerged] when they don't merge. A file only [chain] changes that
   /// [tests] changes is [foreign]: its reviewer's of another unit.
-  /// Returns, with neither, the patch from [chain] applied, its [base], a
-  /// tree, to that, as git writes one, binary files whole, the blobs it
-  /// names written to the repository's objects; with either, no patch.
-  /// Counted as [what]. A patch whose one conflict is its migration
-  /// registry is taken as [migrations] says (S496).
+  /// Returns, with neither, [own] as its member handed it in, but for
+  /// [files], which it has as they stand so from [chain] applied, its
+  /// [base], a tree, as git writes them, binary files whole, the blobs they
+  /// name written to the repository's objects; with either, no patch. So a
+  /// migration of [own]'s is its member's still, after the one it was made
+  /// over: this check makes none again, nor keeps a name of its own making
+  /// (S719). Counted as [what].
   ///
   /// Throws [ReviewWorktreeException] with git's words, naming the patch
   /// that doesn't apply, [tests] for one that doesn't where it's read.
@@ -242,16 +246,16 @@ final class ReviewWorktrees {
     required List<String> files,
     ({String tree, String head})? reviewed,
     required FolderWorkView what,
-    MigrationRemake migrations = MigrationRemake.none,
   }) => _locked(cwd, what, _Lane.scratch, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-tests.');
     try {
       final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
       if (shown.exitCode != 0) throw ReviewWorktreeException(_words(shown));
       final top = '${shown.stdout}'.trim();
-      final folderOfRemakes = migrations == MigrationRemake.none
-          ? null
-          : remakes.of((await _repositoryOf(cwd)).repository, checks: true);
+      final folderOfRemakes = remakes.of(
+        (await _repositoryOf(cwd)).repository,
+        checks: true,
+      );
       Future<ProcessResult> inIndex(String index, List<String> args) =>
           _git(top, args, {'GIT_INDEX_FILE': index});
       // A scratch index at [at], with [patches] applied: the tree each
@@ -289,7 +293,10 @@ final class ReviewWorktrees {
       }
 
       final index = '${scratch.path}/index';
-      final unitTrees = await applied(index, [...chain, own], migrations);
+      final unitTrees = await applied(index, [
+        ...chain,
+        own,
+      ], MigrationRemake.sort);
       final head = unitTrees.first;
       final base = unitTrees[chain.length];
       final unit = unitTrees.last;
@@ -356,6 +363,16 @@ final class ReviewWorktrees {
           unmerged: unmerged,
         );
       }
+      final (:kept, :out) = patchWithout(await File(own).readAsBytes(), files);
+      // None to read again: with no path, git would give every file's.
+      if (out.isEmpty) {
+        return (
+          patch: kept,
+          base: base,
+          foreign: const <String>[],
+          unmerged: const <String>[],
+        );
+      }
       final diff = await _starts.run(
         git,
         [
@@ -373,13 +390,15 @@ final class ReviewWorktrees {
           '--dst-prefix=b/',
           base,
           await _treeOf(top, index: index),
+          '--',
+          for (final file in out) ':(top,literal)$file',
         ],
         environment: environment,
         stdoutEncoding: null,
       );
       if (diff.exitCode != 0) throw ReviewWorktreeException(_words(diff));
       return (
-        patch: diff.stdout as List<int>,
+        patch: [...kept, ...diff.stdout as List<int>],
         base: base,
         foreign: const <String>[],
         unmerged: const <String>[],
@@ -779,7 +798,7 @@ final class ReviewWorktrees {
     final indexFile =
         indexFileOf(path, environment: environment) ??
         (throw ReviewWorktreeException('$path is in no git repository'));
-    for (final patch in patches) {
+    for (final (nth, patch) in patches.indexed) {
       try {
         final applied = await applyPatch(
           (args, {index}) => _git(path, args, {'GIT_INDEX_FILE': ?index}),
@@ -787,6 +806,7 @@ final class ReviewWorktrees {
           index: indexFile,
           migrations: migrations,
           remakes: remakes.of(repository),
+          under: patches.sublist(0, nth),
         );
         if (applied.threeWay) threeWay.add(patch);
         made.add(applied.migration);
