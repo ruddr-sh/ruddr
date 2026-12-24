@@ -26,11 +26,14 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
+import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
+import '../phone/phone_shell.dart' show PhoneShell;
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart';
@@ -689,14 +692,18 @@ class _OverviewTree extends HookConsumerWidget {
     final open = openIn.value == project.id;
     final folds = find.trim().isEmpty && routines.length > _routinesWhole;
     final first = folds ? _routinesFirst : routines.length;
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    // The names that share a column with what's beside them: on the phone,
+    // where an agent's row takes two lines, its routines' alone.
     final names = [
       for (final routine in routines) (routine.name, false),
-      for (final chat in all)
-        if (!chat.archived) ...[
-          (chat.name, false),
-          for (final member in membersOf(chat, found))
-            (teamNameOf(member, chat), true),
-        ],
+      if (!phone)
+        for (final chat in all)
+          if (!chat.archived) ...[
+            (chat.name, false),
+            for (final member in membersOf(chat, found))
+              (teamNameOf(member, chat), true),
+          ],
     ];
     final type = DefaultTextStyle.of(context).style;
     final scaler = MediaQuery.textScalerOf(context);
@@ -717,6 +724,7 @@ class _OverviewTree extends HookConsumerWidget {
     ];
     return ProjectTree(
       project: project.id,
+      side: phone ? TreeFaces.phoneSide : ProjectTree.drawnSide,
       first: [
         ...rowsOf(routines.take(first)),
         if (folds) ...[
@@ -740,11 +748,12 @@ class _OverviewTree extends HookConsumerWidget {
                   chat: chat,
                   name: name,
                 ),
-                for (final member in membersOf(chat, found))
+                for (final (index, member) in membersOf(chat, found).indexed)
                   TreeRow(
                     key: ValueKey(('member', member.id)),
                     chat: member,
                     coordinator: chat,
+                    first: index == 0,
                     name: name,
                   ),
               ],
@@ -807,7 +816,8 @@ typedef TreeGroup = ({ChatId chat, List<Widget> rows});
 /// The tree of a project's chats, the Overview's and its Terminals' (the
 /// pause sheet's, app.css's `.ptree`): [first]'s rows, a group of their own
 /// when there are any, then each of [groups], a line between
-/// them, in a column that scrolls, 960 wide at the most. A row that comes
+/// them, in a column that scrolls, [side] in from its sides and 960 wide at
+/// the most. A row that comes
 /// opens in at its place, and one that goes folds away (motion.md). Under
 /// them, when [archived] holds any, their
 /// foot, the list's own ([ArchivedFoot]), folded until you open it, which
@@ -818,12 +828,18 @@ class ProjectTree extends HookWidget {
   const ProjectTree({
     super.key,
     required this.project,
+    this.side = drawnSide,
     this.first = const [],
     required this.groups,
     this.archived = const [],
   });
 
   final ProjectId project;
+
+  /// How far in from its sides its rows stand, and how far as drawn.
+  final double side;
+  static const drawnSide = 24.0;
+
   final List<Widget> first;
   final List<TreeGroup> groups;
   final List<TreeGroup> archived;
@@ -887,9 +903,9 @@ class ProjectTree extends HookWidget {
         slivers: [
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
-              24,
+              side,
               14,
-              math.max(24, constraints.maxWidth - 24 - 960),
+              math.max(side, constraints.maxWidth - side - 960),
               14,
             ),
             sliver: GlideList(children: children),
@@ -958,6 +974,7 @@ class _ArchivedRow extends HookConsumerWidget {
         builder: (context, room) => TreeRowFrame(
           chat: chat,
           member: false,
+          faces: TreeFaces.overviewOf(context),
           height: 44,
           hangFrom: 0,
           ring: palette.page,
@@ -1018,8 +1035,8 @@ int columnsIn(double room, List<double> columns) {
 /// stopped and when it goes on still stand whole (L592), then the time, then
 /// the word, and the name gives way last, once what it's on has only its
 /// first words left, so that every row keeps the same columns at the same
-/// places, whatever its agents do. On the phone, a row is its name and what
-/// it's on.
+/// places, whatever its agents do. On the phone, where an agent's row takes
+/// two lines ([TreeRow]), a routine's is its name and when it runs next.
 @immutable
 class TreeColumns {
   const TreeColumns._({
@@ -1039,7 +1056,8 @@ class TreeColumns {
     required bool phone,
   }) {
     final names = phone ? name : math.max(name, _name);
-    final left = width - _frame - names - _gap;
+    final faces = phone ? TreeFaces.phone : TreeFaces.drawn;
+    final left = width - faces.frame - names - _gap;
     const columns = [_gap + wordWidth, _gap + timeWidth, _gap + runsOnWidth];
     final held = phone ? 0 : columnsIn(left - _onBeside, columns);
     return TreeColumns._(
@@ -1085,16 +1103,13 @@ class TreeColumns {
   /// How much further in a member's name starts than its chat's.
   static const hang = 26.0;
 
-  /// A row's margins and its avatar, with its gap.
-  static const _frame = 48.0;
-
   static const _gap = 10.0;
 
   /// The names' column as drawn, which wider names widen.
   static const _name = 184.0;
 
   /// The room a row's drawn name takes, with its margins and its avatar.
-  static const _least = _frame + _name + _gap;
+  static final _least = TreeFaces.drawn.frame + _name + _gap;
 
   static const runsOnWidth = 124.0;
   static const wordWidth = 56.0;
@@ -1129,6 +1144,11 @@ class TreeColumns {
 /// team; what it runs on, its model and effort, else its agent's name; hc's
 /// word for it; what it's on ([_OnWords]); and for how long it has been so,
 /// each column there while the row's width has room for it ([TreeColumns]).
+///
+/// On the phone (design page 123's `.ov2`) it takes two lines: its name and,
+/// at its end, for how long; and under them what it's on, whole but for its
+/// end where it's longer than the row.
+///
 /// A member's row hangs under its chat's. Tapping a row opens that agent's
 /// chat, a member's in place; a right-click, or a long press on the phone,
 /// opens its chat's menu.
@@ -1137,6 +1157,7 @@ class TreeRow extends HookConsumerWidget {
     super.key,
     required this.chat,
     this.coordinator,
+    this.first = false,
     required this.name,
   });
 
@@ -1145,8 +1166,46 @@ class TreeRow extends HookConsumerWidget {
   /// Its chat's coordinator, when it is a member.
   final Chat? coordinator;
 
+  /// Whether it's the first member under its chat.
+  final bool first;
+
   /// How wide its tree's widest name is ([TreeColumns.widestName]).
   final double name;
+
+  /// How tall the phone's two lines stand, a member's and a chat's, and how
+  /// far under its chat's face the first member's line starts, in the
+  /// screen's points (page 123's `.ov2`).
+  static const _phoneMember = 48 / PhoneShell.zoom;
+  static const _phoneChat = 54 / PhoneShell.zoom;
+  static const _underFace = 7 / PhoneShell.zoom;
+
+  /// The phone's two lines' type: its name, with for how long beside it,
+  /// and what it's on.
+  static const _nameLine = TextStyle(
+    fontSize: FontSizes.m,
+    height: 20 / 14.5,
+    fontWeight: FontWeight.w500,
+  );
+  static const _timeType = TextStyle(
+    fontSize: 11.5,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+  static const _onLine = TextStyle(fontSize: FontSizes.s, height: 19 / 13.4);
+
+  /// The room between its name and the time, at the least.
+  static const _gap = 10 / PhoneShell.zoom;
+
+  /// How tall the phone's row of a [member] or a chat stands, taller by as
+  /// much as its two lines are at the text's [scaler].
+  static double _phoneHeight(TextScaler scaler, {required bool member}) {
+    double linesAt(TextScaler scaler) => [
+      _nameLine,
+      _onLine,
+    ].fold(0, (sum, type) => sum + scaler.scale(type.fontSize!) * type.height!);
+    return (member ? _phoneMember : _phoneChat) +
+        linesAt(scaler) -
+        linesAt(TextScaler.noScaling);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1162,6 +1221,11 @@ class TreeRow extends HookConsumerWidget {
     );
     final word = isStarting(chat) ? '' : StatusWord.of(chat, ended: ended).$1;
     final muted = TextStyle(color: palette.ink3);
+    final named = coordinator == null
+        ? chat.name
+        : teamNameOf(chat, coordinator);
+    final soFar = since == null ? '' : spanLabel(now.difference(since));
+    void open() => ref.read(openChatIdProvider.notifier).open(chat.id);
     final phone = FormFactor.of(context) == FormFactor.phone;
     // A right-click on it opens its chat's menu, the one its chat's ⋯
     // does, under the pointer, and on the phone a long press its sheet
@@ -1169,73 +1233,165 @@ class TreeRow extends HookConsumerWidget {
     // own, a coordinator's its team's.
     return RightClickMenu(
       menu: (context, asked) => ChatMenu(chat: chat.id, openOn: asked),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final columns = TreeColumns.at(
-            constraints.maxWidth,
-            name: name,
-            phone: phone,
-          );
-          return TreeRowFrame(
-            chat: chat,
-            member: member,
-            height: member ? 26 : 30,
-            hangFrom: 8,
-            ring: palette.page,
-            dim: ended,
-            onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
-            children: [
-              SizedBox(
-                width: math.max(
-                  0,
-                  columns.name - (member ? TreeColumns.hang : 0),
-                ),
-                child: Text(
-                  coordinator == null
-                      ? chat.name
-                      : teamNameOf(chat, coordinator),
-                  style: TreeColumns.nameType(member).copyWith(
-                    // A chat's muted until its agent titles it.
-                    color: switch (member) {
-                      true => null,
-                      false when chat.titled => palette.ink,
-                      false => palette.ink3,
-                    },
-                  ),
-                ),
-              ),
-              if (columns.runsOn) ...[
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: TreeColumns.runsOnWidth,
-                  child: Text(chat.runsOn?.label ?? agent.name, style: muted),
-                ),
-              ],
-              if (columns.word) ...[
-                const SizedBox(width: 10),
-                SizedBox(width: TreeColumns.wordWidth, child: Text(word)),
-              ],
-              const SizedBox(width: 10),
-              Expanded(
-                child: _OnWords(chat: chat, agent: agent),
-              ),
-              if (columns.time) ...[
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: TreeColumns.timeWidth,
-                  child: Text(
-                    since == null ? '' : spanLabel(now.difference(since)),
-                    textAlign: TextAlign.end,
-                    style: muted.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
+      child: phone
+          ? _onPhone(
+              context,
+              named: named,
+              soFar: soFar,
+              agent: agent,
+              ended: ended,
+              open: open,
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = TreeColumns.at(
+                  constraints.maxWidth,
+                  name: name,
+                  phone: false,
+                );
+                return TreeRowFrame(
+                  chat: chat,
+                  member: member,
+                  height: member ? 26 : 30,
+                  hangFrom: 8,
+                  ring: palette.page,
+                  dim: ended,
+                  onTap: open,
+                  children: [
+                    SizedBox(
+                      width: math.max(
+                        0,
+                        columns.name - (member ? TreeColumns.hang : 0),
+                      ),
+                      child: Text(
+                        named,
+                        style: TreeColumns.nameType(member).copyWith(
+                          // A chat's muted until its agent titles it.
+                          color: switch (member) {
+                            true => null,
+                            false when chat.titled => palette.ink,
+                            false => palette.ink3,
+                          },
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                    if (columns.runsOn) ...[
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: TreeColumns.runsOnWidth,
+                        child: Text(
+                          chat.runsOn?.label ?? agent.name,
+                          style: muted,
+                        ),
+                      ),
+                    ],
+                    if (columns.word) ...[
+                      const SizedBox(width: 10),
+                      SizedBox(width: TreeColumns.wordWidth, child: Text(word)),
+                    ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _OnWords(chat: chat, agent: agent),
+                    ),
+                    if (columns.time) ...[
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: TreeColumns.timeWidth,
+                        child: Text(
+                          soFar,
+                          textAlign: TextAlign.end,
+                          style: muted.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+    );
+  }
+
+  /// Its two lines on the phone: [named] and [soFar], how long it has been
+  /// so, then what it's on.
+  Widget _onPhone(
+    BuildContext context, {
+    required String named,
+    required String soFar,
+    required AgentDescriptor agent,
+    required bool ended,
+    required VoidCallback open,
+  }) {
+    final palette = Palette.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final member = coordinator != null;
+    double heightOf({required bool member}) =>
+        _phoneHeight(scaler, member: member);
+    return TreeRowFrame(
+      chat: chat,
+      member: member,
+      faces: TreeFaces.phone,
+      height: heightOf(member: member),
+      // From the face it hangs under: its chat's, or the one before it's.
+      hangFrom: first
+          ? (heightOf(member: false) - TreeFaces.phone.chat) / 2 - _underFace
+          : heightOf(member: true) / 2,
+      ring: palette.page,
+      dim: ended,
+      onTap: open,
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              WidthBuilder(
+                builder: (context, width) {
+                  final least = lineWidthOf(context, named, style: _nameLine);
+                  // Where both don't fit, as with larger text on a narrow
+                  // phone, the time gives way to the name, unless that one
+                  // is cut without it too.
+                  final timed =
+                      least > width ||
+                      least +
+                              _gap +
+                              lineWidthOf(context, soFar, style: _timeType) <=
+                          width;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          named,
+                          style: _nameLine.copyWith(
+                            // A chat's muted until its agent titles it.
+                            color: member || chat.titled
+                                ? palette.ink
+                                : palette.ink3,
+                          ),
+                        ),
+                      ),
+                      if (timed) ...[
+                        const SizedBox(width: _gap),
+                        Text(
+                          soFar,
+                          style: _timeType.copyWith(color: palette.ink3),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+              DefaultTextStyle.merge(
+                style: _onLine.copyWith(color: palette.ink3),
+                child: _OnWords(chat: chat, agent: agent, keepsWhen: true),
+              ),
             ],
-          );
-        },
-      ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1260,10 +1416,19 @@ DateTime? standsSince(Chat chat) => switch (chat) {
 /// in the words its chat says it, else its unit, by its name and title, or
 /// the one it reviews, else its chat's headline, or its last words.
 class _OnWords extends HookConsumerWidget {
-  const _OnWords({required this.chat, required this.agent});
+  const _OnWords({
+    required this.chat,
+    required this.agent,
+    this.keepsWhen = false,
+  });
 
   final Chat chat;
   final AgentDescriptor agent;
+
+  /// Whether when one that stopped goes on stays whole where its words are
+  /// longer than the row, why it stopped ending short before it, as on the
+  /// phone (A505).
+  final bool keepsWhen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1285,21 +1450,25 @@ class _OnWords extends HookConsumerWidget {
     final named = chatNumbers.hasMatch(words)
         ? ref.watch(chatNamesProvider)
         : ChatNames.none;
+    // Why it stopped, [why], and when it goes on.
+    Widget stopped(String? why, String? when) =>
+        keepsWhen && why != null && when != null
+        ? EndCut(why, kept: ' · $when')
+        : Text([?why, ?when].join(' · '));
     return switch (chat) {
       _ when late => Text('On its way', style: TextStyle(color: palette.ink3)),
       Chat(:final switchingTo?) => MessageLine(switchingLabel(switchingTo)),
       Chat(state: AgentState.stopped, :final stop?) => Text(
         stopReason(stop, agent, interruption: chat.interruption),
       ),
-      _ when wait != null => Text(
-        [
-          limitWaitWords(wait, code: false),
-          ?limitWaitWhen(wait, now),
-        ].join(' · '),
+      _ when wait != null => stopped(
+        limitWaitWords(wait, code: false),
+        limitWaitWhen(wait, now),
       ),
-      _ when interruption != null && !interruption.waitsForYou => Text(
-        interruptionWords(interruption, agent, now),
-      ),
+      _ when interruption != null && !interruption.waitsForYou =>
+        switch (interruptionSays(interruption, agent, now)) {
+          (:final why, :final next) => stopped(why, next),
+        },
       Chat(:final unit?) => Text.rich(
         TextSpan(
           children: [
@@ -1325,6 +1494,81 @@ class _OnWords extends HookConsumerWidget {
   }
 }
 
+/// How large the faces of a tree's rows are, and where they, the words after
+/// them and the line a member hangs from stand, from a row's start: a chat's
+/// face, [chat] wide, [side] in; a member's, [member] wide, [memberSide] in;
+/// each with its gap before its words.
+@immutable
+class TreeFaces {
+  const TreeFaces._({
+    required this.chat,
+    required this.gap,
+    required this.member,
+    required this.memberSide,
+    required this.memberGap,
+    required this.line,
+    required this.lineWidth,
+    required this.end,
+  });
+
+  /// As drawn everywhere but in the phone's Overview (app.css's `.pt-r`).
+  static const drawn = TreeFaces._(
+    chat: 24,
+    gap: 10,
+    member: 16,
+    memberSide: 40,
+    memberGap: 10,
+    line: 17,
+    lineWidth: 12,
+    end: 8,
+  );
+
+  /// The phone's Overview's, in the screen's points (design page 123's
+  /// `.ov2`).
+  static const phone = TreeFaces._(
+    chat: 32 / PhoneShell.zoom,
+    gap: 12 / PhoneShell.zoom,
+    member: 22 / PhoneShell.zoom,
+    memberSide: side + 28 / PhoneShell.zoom,
+    memberGap: 11 / PhoneShell.zoom,
+    line: side + 16 / PhoneShell.zoom,
+    lineWidth: 9 / PhoneShell.zoom,
+    end: side,
+  );
+
+  /// How far in from the screen's sides the phone's Overview's rows start,
+  /// whose faces stand 16 of its points in.
+  static const phoneSide = 16 / PhoneShell.zoom - side;
+
+  /// Those of [context]'s project's Overview.
+  static TreeFaces overviewOf(BuildContext context) =>
+      switch (FormFactor.of(context)) {
+        FormFactor.phone => phone,
+        FormFactor.desktop => drawn,
+      };
+
+  final double chat;
+  final double gap;
+  final double member;
+  final double memberSide;
+  final double memberGap;
+
+  /// Where the line a member hangs from stands, and how far along to its
+  /// face it goes.
+  final double line;
+  final double lineWidth;
+
+  /// The room at a row's end.
+  final double end;
+
+  /// How far in a row's face stands from its start.
+  static const side = 6.0;
+
+  /// What a chat's row takes beside its words: its margins and its face,
+  /// with its gap.
+  double get frame => side + chat + gap + end;
+}
+
 /// An agent's row in a tree of chats with their members under them (app.css's
 /// `.pt-r`), the Overview's ([TreeRow]), Pause all's sheet's and the
 /// project's Terminals' ([ProjectTerminals]): on the hover's ground while
@@ -1339,6 +1583,7 @@ class TreeRowFrame extends HookWidget {
     this.chat,
     this.lead,
     required this.member,
+    this.faces = TreeFaces.drawn,
     required this.height,
     required this.hangFrom,
     required this.ring,
@@ -1355,6 +1600,9 @@ class TreeRowFrame extends HookWidget {
 
   /// Whether it is a member's row, under its chat's.
   final bool member;
+
+  /// How large its face is, and where it and its words stand.
+  final TreeFaces faces;
 
   final double height;
 
@@ -1380,7 +1628,10 @@ class TreeRowFrame extends HookWidget {
       on: hovered.value,
       builder: (context, t, row) => Container(
         height: height,
-        padding: EdgeInsets.only(left: member ? 40 : 6, right: 8),
+        padding: EdgeInsets.only(
+          left: member ? faces.memberSide : TreeFaces.side,
+          right: faces.end,
+        ),
         decoration: BoxDecoration(
           color: palette.hoverRaised.withValues(
             alpha: palette.hoverRaised.a * t,
@@ -1401,9 +1652,9 @@ class TreeRowFrame extends HookWidget {
               // The line from its chat's avatar down to it (app.css's
               // `.pt-r.m::before`), to its middle.
               Positioned(
-                left: -23,
+                left: faces.line - faces.memberSide,
                 top: -hangFrom,
-                width: 12,
+                width: faces.lineWidth,
                 bottom: height / 2,
                 child: CustomPaint(
                   painter: HangLine(
@@ -1415,7 +1666,7 @@ class TreeRowFrame extends HookWidget {
             Row(
               children: [
                 SizedBox(
-                  width: member ? 16 : 24,
+                  width: member ? faces.member : faces.chat,
                   child: Center(
                     child: switch ((lead, chat)) {
                       (final lead?, _) => lead,
@@ -1423,17 +1674,18 @@ class TreeRowFrame extends HookWidget {
                         member: chat,
                         ring: ring,
                         dim: dim,
+                        size: faces.member,
                       ),
                       (null, final chat?) => ChatAvatar(
                         chat: chat,
-                        size: 24,
+                        size: faces.chat,
                         ring: ring,
                       ),
                       (null, null) => const SizedBox.shrink(),
                     },
                   ),
                 ),
-                const SizedBox(width: 10),
+                SizedBox(width: member ? faces.memberGap : faces.gap),
                 ...children,
               ],
             ),
