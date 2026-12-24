@@ -42,6 +42,7 @@ const ciJobs = <({String name, List<String> parts, int? machines})>[
   (name: 'analysis', parts: ['app', 'server'], machines: 1),
   (name: 'client', parts: ['client', 'generated', 'wire'], machines: 1),
   (name: 'server', parts: ['server'], machines: 8),
+  (name: 'hc', parts: ['server'], machines: 1),
   (name: 'units', parts: ['units'], machines: 6),
   (name: 'app', parts: ['app'], machines: null),
 ];

@@ -444,6 +444,138 @@ exit 69
       });
     },
   );
+
+  /// A test file tagged hc and suite, as the live runner's, which its
+  /// stand-in dart runs.
+  const suiteTagged = """
+@Tags(['hc', 'suite'])
+library;
+
+void main() {}
+""";
+
+  group(
+    'Given a checkout whose server tests are test/notes/a_test.dart and test/contract/live_suite_test.dart, tagged hc and suite,',
+    () {
+      late NightCheckout checkout;
+      late String ran;
+
+      setUp(() async {
+        ran = '${await scratchFolder('ran')}/words';
+        checkout = await nightCheckout(
+          files: ['test/notes/a_test.dart'],
+          texts: {'test/contract/live_suite_test.dart': suiteTagged},
+          dart: standInDart(
+            '*) echo "\${HC_BIN:-no hc}: dart \$*" >> "$ran"; exit 0 ;;\n',
+            leftOut: ['test/contract/live_suite_test.dart'],
+          ),
+          units: '#!/bin/bash\necho "units.sh \$*" >> "$ran"\n',
+        );
+      });
+
+      test(
+        "when nightly.sh runs GitHub's job of the files tagged suite, on a runner given /opt/atlas/hc, "
+        'then test/contract/live_suite_test.dart runs by itself on that hc, and nothing else does (S639).',
+        () async {
+          await _run(checkout, ['--away', '--suite'], hc: '/opt/atlas/hc');
+
+          expect(File(ran).readAsLinesSync(), [
+            '/opt/atlas/hc: dart test -x here -j 1 -P hc test/contract/live_suite_test.dart',
+          ]);
+        },
+      );
+
+      test(
+        "when nightly.sh runs GitHub's job 3 of 8, on a runner given /opt/atlas/hc, "
+        'then test/contract/live_suite_test.dart, which would skip there, is none of its files (S639).',
+        () async {
+          await _run(checkout, [
+            '--away',
+            '--shard',
+            '3',
+            '8',
+          ], hc: '/opt/atlas/hc');
+
+          expect(
+            File(ran).readAsStringSync(),
+            isNot(contains('test/contract/live_suite_test.dart')),
+          );
+        },
+      );
+
+      test(
+        'when nightly.sh runs test/contract/live_suite_test.dart again, on a runner given /opt/atlas/hc, '
+        'then it runs by itself on that hc (S639).',
+        () async {
+          await _run(checkout, [
+            '--away',
+            'test/contract/live_suite_test.dart',
+          ], hc: '/opt/atlas/hc');
+
+          expect(File(ran).readAsLinesSync(), [
+            '/opt/atlas/hc: dart test -x here -j 1 -P hc test/contract/live_suite_test.dart',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a checkout whose test/notes/a_test.dart passes in its batch, and whose test/contract/live_suite_test.dart, tagged hc and suite, passes on an hc and skips without one,',
+    () {
+      late NightCheckout checkout;
+
+      setUp(() async {
+        checkout = await nightCheckout(
+          files: ['test/notes/a_test.dart'],
+          texts: {'test/contract/live_suite_test.dart': suiteTagged},
+          dart: standInDart(
+            '''
+      *.dart_tool/test_batches/*)
+        batched "\$@" -- test/notes/a_test.dart:success
+        exit 0 ;;
+      *test/contract/live_suite_test.dart*)
+        passed "\$@"
+        exit 0 ;;
+''',
+            leftOut: ['test/contract/live_suite_test.dart'],
+          ),
+          units: '#!/bin/bash\nexit 0\n',
+        );
+      });
+
+      test(
+        "when its nightly's check runs with HC_BIN given, "
+        'then the night passed whole, both files counted (S639).',
+        () async {
+          final steps = (await _night(checkout, {
+            'HC_BIN': '/opt/atlas/hc',
+          })).steps;
+
+          expect(
+            [steps.whole, steps.notWhole, steps.passedWhole],
+            [(passed: 2, listed: 2), isEmpty, true],
+          );
+        },
+      );
+
+      test(
+        "when its nightly's check runs with no HC_BIN, "
+        "then test/contract/live_suite_test.dart is said not run, never passed as it skips, so the night didn't pass whole (S639).",
+        () async {
+          final steps = (await _night(checkout, {'HC_BIN': ''})).steps;
+
+          expect(
+            [steps.notWhole, steps.passedWhole],
+            [
+              [(file: 'test/contract/live_suite_test.dart', failing: false)],
+              false,
+            ],
+          );
+        },
+      );
+    },
+  );
 }
 
 /// What a units test does that runs a job of its own, as ci_jobs_test
@@ -453,14 +585,20 @@ exit 69
 const _writesOverItsReport =
     r'''if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then echo '{"type":"start","time":0}' > "$RUDDR_TESTS_REPORT"; fi''';
 
-/// Runs [checkout]'s nightly.sh with [args] (mechanics only).
-Future<void> _run(NightCheckout checkout, List<String> args) => Process.run(
+/// Runs [checkout]'s nightly.sh with [args], on a runner given [hc], when
+/// it's given one (mechanics only).
+Future<void> _run(
+  NightCheckout checkout,
+  List<String> args, {
+  String? hc,
+}) => Process.run(
   'tool/ci/nightly.sh',
   args,
   workingDirectory: checkout.checkout,
   environment: {
     'PATH': '${checkout.bin}:${Platform.environment['PATH']}',
     'RUDDR_TEST_JOBS': '1',
+    'HC_BIN': ?hc,
   },
 );
 
