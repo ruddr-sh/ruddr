@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-11
+<!-- at 7f20aabe -->
+
+- fix: Coming back to Chats, the chat you have open stands where you left it. <!-- 20261223183742-L530.md -->
+
 ## 1.1.0-10
 <!-- at 476afaf6 -->
 
