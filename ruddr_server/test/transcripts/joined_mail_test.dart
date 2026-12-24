@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
@@ -5,7 +7,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
 import '../chats/support/compaction_world.dart'
-    show claudeEnqueue, claudePrompt, claudeRemove, takenWithImage;
+    show claudeEnqueue, claudePrompt, claudeRemove, claudeReply, takenWithImage;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fixtures.dart';
@@ -79,7 +81,7 @@ List<ChatItem> from(List<ChatItem> items, String id) {
 /// docs/probes/l103-probe.txt): the chat draws your message, which takes
 /// your bubble's place, then the mail; the server's typed note draws
 /// nothing of its own, as its decision's lines stand for it. In either
-/// order.
+/// order. Two mails taken as one message draw as two, neither yours (S697).
 void main() {
   withServerpod(
     'A message of yours with a mail joined to it',
@@ -208,6 +210,60 @@ void main() {
               (ChatItemKind.userText, null, 'Look'),
               (ChatItemKind.fromAgent, 't7', 'Two bugs in x.rs'),
             ]);
+          },
+        );
+
+        group(
+          'when it says "On it.", then takes t7\'s mail and t8\'s after it as one message, each a paste, and gives its chat a title,',
+          () {
+            late ChatPage page;
+
+            setUp(() async {
+              await chat.write([
+                claudeReply('said', 'On it.', second(1), tokens: 1000),
+                claudePrompt(
+                  'two',
+                  '\n\n<pasted_content id="7a1e">\n'
+                      '$mail\n'
+                      '</pasted_content id="7a1e">\n\n'
+                      '<pasted_content id="7a1e">\n'
+                      '<hc from="t8 builder">Both fixed</hc>\n'
+                      '</pasted_content id="7a1e">\n',
+                  second(2),
+                ),
+                jsonEncode({'type': 'ai-title', 'aiTitle': 'The x.rs bugs'}),
+              ], id: 'two');
+              page = await chat.world.streams.page(chat.agent.chatId);
+              await rowRead(
+                chat.world.list,
+                chat.agent.chatId,
+                (row) => row.name == 'The x.rs bugs',
+              );
+            });
+
+            test('then the stream shows each as its sender\'s (S697).', () {
+              expect(from(chat.items, 'two').map(drawn), [
+                (ChatItemKind.fromAgent, 't7', 'Two bugs in x.rs'),
+                (ChatItemKind.fromAgent, 't8', 'Both fixed'),
+              ]);
+            });
+
+            test('then its page shows each as its sender\'s (S697).', () {
+              expect(from(page.items, 'two').map(drawn), [
+                (ChatItemKind.fromAgent, 't7', 'Two bugs in x.rs'),
+                (ChatItemKind.fromAgent, 't8', 'Both fixed'),
+              ]);
+            });
+
+            test(
+              'then its row still says "On it.", no mail your words (S697).',
+              () {
+                expect(
+                  chat.world.list.rowOf(chat.agent.chatId)?.latestMessage,
+                  'On it.',
+                );
+              },
+            );
           },
         );
 

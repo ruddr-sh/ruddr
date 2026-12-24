@@ -94,7 +94,7 @@ final class QueuedMessage {
     this.item,
     this.taskNotice = false,
     this.boxLines = 1,
-    this.joined,
+    this.joined = const [],
     this.from = QueuedFrom.unknown,
   });
 
@@ -116,10 +116,14 @@ final class QueuedMessage {
   /// agent's or a notice (S207).
   final DateTime? at;
 
-  /// For one of yours that Claude's box joined to another agent's message
-  /// or the server's typed note (L103), that message or note as it was
-  /// sent, which Up types back into the agent as it would that one alone.
-  final String? joined;
+  /// The messages that Claude's box joined into it, but your words (L103,
+  /// S697), each as it was sent; none for a message that is one.
+  final List<String> joined;
+
+  /// The messages in it that aren't yours, each as it was sent: those
+  /// [joined], or it alone. What goes into the agent again goes in as each
+  /// of them, whose line proves each (S697): Up's and a restart's.
+  List<String> get others => item == null && joined.isEmpty ? [text] : joined;
 
   /// Its queued item, for one of yours; null for another agent's, or a
   /// notice, a background task's or hc's, or the server's typed note, or
@@ -1034,7 +1038,7 @@ final class ChatTail {
           : _marked(showing ? queuedImages?.queued(item) ?? item : item),
       taskNotice: enqueued.taskNotice,
       boxLines: enqueued.boxLines,
-      joined: from == QueuedFrom.you ? enqueued.joined : null,
+      joined: enqueued.joined,
       from: from,
     );
     _queued.add(message);
@@ -1129,6 +1133,28 @@ final class ChatTail {
             at: at,
             kind: kind,
             end: kind == ThreadSpanKind.message ? lineEnd() : null,
+          ),
+        );
+      }
+    }
+
+    // The server's typed [notes] that [line] holds, each known by its line's
+    // place, which a proof spends once (S207), and its own place among them
+    // where Claude's box joined several (S697).
+    void notesIn(
+      List<({String text, DateTime at})> notes,
+      TailLine line, {
+      bool queued = false,
+    }) {
+      if (notes.isEmpty) return;
+      flush();
+      for (final (index, (:text, :at)) in notes.indexed) {
+        _tell(
+          TailNoteIn(
+            text: text,
+            at: at,
+            line: '$_key@${line.offset}${index == 0 ? '' : ':$index'}',
+            queued: queued,
           ),
         );
       }
@@ -1255,6 +1281,8 @@ final class ChatTail {
           }
           if (context != null) reading = context;
           spans(routed!, line, item.at);
+          // The server's typed notes joined to it, which draw nothing (S697).
+          notesIn(noteLinesOf(entry), line);
           // Its words first, then why its turn ended short (S146): with
           // its end, below, when its line ends its turn.
           if (failure != null && !endsTurn) {
@@ -1284,19 +1312,16 @@ final class ChatTail {
         case final Enqueued enqueued:
           final message = _queue(enqueued);
           if (message.item case final item?) items.add(item);
-          // The server's typed note waits in Claude's queue: what proves
-          // the turn ask that typed it, as your queued item does (S296).
-          if (enqueued.typedNote) {
-            flush();
-            _tell(
-              TailNoteIn(
-                text: enqueued.text,
-                at: enqueued.at,
-                line: '$_key@${line.offset}',
-                queued: true,
-              ),
-            );
-          }
+          // Each of the server's typed notes in it waits in Claude's queue:
+          // what proves the turn ask that typed it, as your queued item
+          // does (S296).
+          notesIn(
+            [
+              for (final note in enqueued.notes) (text: note, at: enqueued.at),
+            ],
+            line,
+            queued: true,
+          );
         case TitleEntry(:final title):
           flush();
           _tell(TailTitle(title));
@@ -1317,15 +1342,7 @@ final class ChatTail {
         // taken into the turn under way: what proves the turn ask that
         // typed it, after what the lines before it drew (S296).
         case Skipped() when noteLineOf(entry) != null:
-          final note = noteLineOf(entry)!;
-          flush();
-          _tell(
-            TailNoteIn(
-              text: note.text,
-              at: note.at,
-              line: '$_key@${line.offset}',
-            ),
-          );
+          notesIn(noteLinesOf(entry), line);
         // Where a message's images came from (S72): the transcript
         // service's reader takes it in. What a queue's line took, it took
         // above.

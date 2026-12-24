@@ -123,6 +123,71 @@ void main() {
         );
       }
 
+      /// Has [agent]'s turn, at work, stop at 17:00 on Main's usage limit as
+      /// Claude's limit question holds its queue, then its new process report
+      /// in on its session, [session], take its resume and go to work.
+      /// Returns its terminal (mechanics only).
+      Future<String> goneOn(
+        ResumeWorld world,
+        ({String agentId, int chatId, String path}) agent, {
+        required String session,
+      }) async {
+        world.chats.terminals.status(
+          agent.agentId,
+          'blocked',
+          kind: 'question',
+        );
+        await world.chats.agents.until(
+          agent.chatId,
+          (record) => record.liveTerminal?.status == AgentState.blocked,
+          timeout: hangAfter,
+        );
+        await world.writes(agent.path, [
+          usageLimit('limit', limitAt, mainReset),
+        ]);
+        await until(
+          () => runsFor(world, agent.chatId).length == 2,
+          what: 'the restart\'s run',
+        );
+        final back = latestTerminalOf(world, agent.chatId);
+        await world.chats.labelSession(
+          back,
+          sessionId: session,
+          path: agent.path,
+          source: 'resume',
+        );
+        await until(
+          () => world.chats.list.follows(agent.chatId),
+          what: 'its tail on its new process',
+        );
+        await world.status(back, 'idle');
+        await until(
+          () => world.typedInto(back).contains(resumeNote),
+          what: 'the resume note on its new process',
+        );
+        await world.status(back, 'working');
+        return back;
+      }
+
+      /// Waits until the [count] messages kept for chat [chatId]'s new process
+      /// are typed into it, as its record holds them once hc answers
+      /// (mechanics only).
+      Future<void> typedAgain(ResumeWorld world, int chatId, int count) =>
+          world.chats.agents.until(
+            chatId,
+            (record) =>
+                record.held == 0 &&
+                record.liveAsks
+                        .where(
+                          (it) =>
+                              it.what == m.Typing.held &&
+                              it.phase == m.AskPhase.typed,
+                        )
+                        .length ==
+                    count,
+            timeout: hangAfter,
+          );
+
       group(
         'Given Second kept, which no chat ran on yet, and a Claude chat on Main, on opus at high effort, whose account reads its week all used until Nov 27 at 09:00,',
         () {
@@ -749,6 +814,239 @@ void main() {
 
               test(
                 'then it rests: the watch\'s take mid-turn proves its own ask (S296, R1).',
+                () {
+                  expect(record?.phase, m.AgentPhase.resting);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with a wake\'s note, a unit\'s note and t7\'s mail joined as one message in Claude\'s own queue,',
+        () {
+          const wake = '<ruddr-watch>\nwake w1 · try 1 passed\n</ruddr-watch>';
+          const step =
+              '<ruddr-watch>\nunit U2 · passed, round 1\n</ruddr-watch>';
+          const mail = '<hc from="t7">U1 is ready</hc>';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            (:world, second: _, :agent) = await onMain(
+              's697-joined',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.status(agent.agentId, 'working');
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                '$wake$step$mail',
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+              timeout: hangAfter,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, its new process goes on with its session, and its transcript then shows its resume taken, all three taken again as one message, and that turn ended,',
+            () {
+              late String back;
+              late m.AgentRecord? record;
+
+              setUpAll(() async {
+                back = await goneOn(world, agent, session: 's697-joined');
+                await typedAgain(world, agent.chatId, 3);
+                final at = limitAt.add(const Duration(seconds: 1));
+                await world.writes(agent.path, [
+                  claudePrompt('resume', resumeNote, at),
+                  claudeTakenMidTurn(
+                    'again',
+                    '$wake$step$mail',
+                    at.add(const Duration(seconds: 1)),
+                  ),
+                  claudeTurnEnd('end', at.add(const Duration(seconds: 2))),
+                ]);
+                await world.status(back, 'idle');
+                record = await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.phase == m.AgentPhase.resting,
+                  timeout: hangAfter,
+                );
+              });
+
+              test(
+                'then each goes into its new process by itself, once, after "Continue where you stopped." (S697).',
+                () {
+                  expect(world.typedInto(back), [resumeNote, wake, step, mail]);
+                },
+              );
+
+              test(
+                'then it rests: that line proves each of the three (S697).',
+                () {
+                  expect(record?.phase, m.AgentPhase.resting);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with t7\'s mail alone in Claude\'s own queue,',
+        () {
+          const mail = '<hc from="t7">U1 is ready</hc>';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            (:world, second: _, :agent) = await onMain(
+              's697-mail',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.status(agent.agentId, 'working');
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                mail,
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+              timeout: hangAfter,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, its new process goes on with its session, and its transcript then shows its resume taken, the mail taken again, and that turn ended,',
+            () {
+              late String back;
+              late m.AgentRecord? record;
+
+              setUpAll(() async {
+                back = await goneOn(world, agent, session: 's697-mail');
+                await typedAgain(world, agent.chatId, 1);
+                final at = limitAt.add(const Duration(seconds: 1));
+                await world.writes(agent.path, [
+                  claudePrompt('resume', resumeNote, at),
+                  claudeTakenMidTurn(
+                    'again',
+                    mail,
+                    at.add(const Duration(seconds: 1)),
+                  ),
+                  claudeTurnEnd('end', at.add(const Duration(seconds: 2))),
+                ]);
+                await world.status(back, 'idle');
+                record = await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.phase == m.AgentPhase.resting,
+                  timeout: hangAfter,
+                );
+              });
+
+              test(
+                'then the mail goes into its new process once, after "Continue where you stopped." (S697).',
+                () {
+                  expect(world.typedInto(back), [resumeNote, mail]);
+                },
+              );
+
+              test(
+                'then it rests: that line proves the mail (S697).',
+                () {
+                  expect(record?.phase, m.AgentPhase.resting);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with your "Look at the logs" and t7\'s mail joined as one message in Claude\'s own queue,',
+        () {
+          const mail = '<hc from="t7">U1 is ready</hc>';
+          const words = 'Look at the logs';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            (:world, second: _, :agent) = await onMain(
+              's697-words',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.status(agent.agentId, 'working');
+            await world.chats.agents.sendToChat(agent.chatId, words);
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                '$words$mail',
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+              timeout: hangAfter,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, its new process goes on with its session, and its transcript then shows its resume taken, both taken again as one message, and that turn ended,',
+            () {
+              late String back;
+              late m.AgentRecord? record;
+
+              setUpAll(() async {
+                back = await goneOn(world, agent, session: 's697-words');
+                await typedAgain(world, agent.chatId, 2);
+                final at = limitAt.add(const Duration(seconds: 1));
+                await world.writes(agent.path, [
+                  claudePrompt('resume', resumeNote, at),
+                  claudeTakenMidTurn(
+                    'again',
+                    '$mail$words',
+                    at.add(const Duration(seconds: 1)),
+                  ),
+                  claudeTurnEnd('end', at.add(const Duration(seconds: 2))),
+                ]);
+                await world.status(back, 'idle');
+                record = await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.phase == m.AgentPhase.resting,
+                  timeout: hangAfter,
+                );
+              });
+
+              test(
+                'then each goes into its new process by itself, once, after "Continue where you stopped." (S697).',
+                () {
+                  expect(world.typedInto(back), [resumeNote, mail, words]);
+                },
+              );
+
+              test(
+                'then it rests: that line proves both (S697).',
                 () {
                   expect(record?.phase, m.AgentPhase.resting);
                 },
