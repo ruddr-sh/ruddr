@@ -20,11 +20,14 @@ import '../transcripts/pager.dart';
 /// Claude's own, as its `/rate-limit-options`, never is.
 ///
 /// Reads backwards from the end, at most [maxScan] bytes, across the
-/// transcripts; false when it doesn't find that end.
+/// transcripts; false when it doesn't find that end. Given [adapterOf],
+/// each transcript that names its agent is read by that agent's adapter
+/// (S648), any other by [adapter].
 Future<bool> yourTurnEndingAt(
   List<TranscriptFile> files,
   TranscriptAdapter adapter,
   DateTime end, {
+  AdapterOf? adapterOf,
   int maxScan = 4 * 1024 * 1024,
 }) async {
   final budget = ReadBudget(maxScan);
@@ -38,13 +41,14 @@ Future<bool> yourTurnEndingAt(
     if (budget.spent) break;
     final source = File(file.path);
     if (!await source.exists()) continue;
+    final reader = file.readBy(adapter, adapterOf);
     final raf = await source.open();
     try {
       final last = await FileTail.wholeToOf(file.path, budget: budget) ?? 0;
       await for (final line in linesBefore(raf, last, budget: budget)) {
         final text = line.text;
         if (text == null) continue;
-        final entry = adapter.parse(text);
+        final entry = reader.parse(text);
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.
         switch (turnEndIn(entry)) {

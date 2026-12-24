@@ -1,0 +1,12 @@
+### A part of a chat's transcript (S648; ChatTranscript.parts): where it
+### starts in its file, and its time, by which the chat shows it among its
+### other transcripts. It runs to where the next part starts, the last to
+### its file's end.
+class: TranscriptPart
+serverOnly: true
+fields:
+  ### Where it starts, a line's start: 0 for the first.
+  from: int
+  ### The first's, the time its row stood at as its session first went on
+  ### after another transcript; each next one's, when it went on from there.
+  at: DateTime

@@ -11,6 +11,15 @@ fields:
   ### When the hook last labelled it; the chat's transcripts go in this
   ### order, the newest last.
   at: DateTime
+  ### The agent that wrote it, its terminal's as its row was made (S648):
+  ### each reader of its lines reads them as that agent's. None on a row
+  ### made before rows named theirs, which reads as its chat's agent.
+  agent: AgentKind?, scope=serverOnly
+  ### Its parts, oldest first, where its session went on after another of
+  ### its chat's transcripts (S648): the chat shows each in its place among
+  ### them by its time, as what was said came. None for a transcript shown
+  ### whole in its own place, by [at].
+  parts: List<TranscriptPart>?, scope=serverOnly
 indexes:
   chat_transcript_session_idx:
     fields: chatId, sessionId

@@ -699,9 +699,19 @@ final class CallService {
     if (row.coordinatorChatId != null) return false;
     final files = [
       for (final transcript in await transcripts.transcriptsOf(row.chatId))
-        TranscriptFile(key: transcript.sessionId, path: transcript.path),
+        TranscriptFile(
+          key: transcript.sessionId,
+          path: transcript.path,
+          // Read by the agent that wrote it (S648).
+          agent: transcript.writtenBy(row.agentKind),
+        ),
     ];
-    return yourTurnEndingAt(files, adapterFor(row.agentKind), end);
+    return yourTurnEndingAt(
+      files,
+      adapterFor(row.agentKind),
+      end,
+      adapterOf: eachOnce(adapterFor),
+    );
   }
 
   /// Makes [item]'s call unless it was made, or came before the first

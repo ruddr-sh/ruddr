@@ -58,6 +58,20 @@ TranscriptAdapter adapterFor(AgentKind kind, {bool wholeToolText = false}) =>
     programOf(kind)?.adapter(wholeToolText: wholeToolText) ??
     const _NoAdapter();
 
+/// The adapter a read of several transcripts reads those of [agent] by
+/// (S648): each the agent's that wrote it, as a chat's may hold two
+/// agents'.
+typedef AdapterOf = TranscriptAdapter Function(AgentKind agent);
+
+/// [make]'s adapter of each agent, made once for a read, as it first
+/// reaches a transcript of that agent's: a read reads all of one agent's
+/// transcripts by one, as it did before a chat could hold two agents'
+/// (S648).
+AdapterOf eachOnce(TranscriptAdapter Function(AgentKind agent) make) {
+  final made = <AgentKind, TranscriptAdapter>{};
+  return (agent) => made[agent] ??= make(agent);
+}
+
 /// The tool an adapter names a message to another session of its agent's
 /// by (S57), which a team line never is: Claude's `SendMessage`.
 const peerMessageTool = 'SendMessage';

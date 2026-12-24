@@ -186,31 +186,34 @@ final class ChatWorkReader {
   /// alone.
   String? get directory => _readings.directory;
 
-  /// The work of chat [chatId], whose agent, of [kind], wrote [paths]: its
-  /// transcripts' together, each file and folder once, with the latest
+  /// The work of chat [chatId], whose transcripts at [paths] each the
+  /// agent [agents] names for it wrote (S648), else its own, of [kind]:
+  /// its transcripts' together, each file and folder once, with the latest
   /// time. What it did in its session's own folder, which its lines name
   /// none of (LineWork.ownFolder; S507), it did in [folder], its chat's,
-  /// where its agent runs; none, and that counts nowhere. A chat's
+  /// where its agents run; none, and that counts nowhere. A chat's
   /// readings run one at a time.
   Future<ChatWork> read(
     int chatId,
     AgentKind kind,
     List<String> paths, {
     String? folder,
-  }) => _readings.read(chatId, kind, paths, (readings) {
-    final all = _Told(kind);
+    Map<String, AgentKind> agents = const {},
+  }) => _readings.read(chatId, kind, paths, agents: agents, (readings) {
+    final wrote = <String, DateTime>{};
+    final worked = <String, DateTime>{};
     for (final told in readings) {
       for (final MapEntry(:key, :value) in told.wrote.entries) {
-        _Told._later(all.wrote, key, value);
+        _Told._later(wrote, key, value);
       }
       for (final MapEntry(:key, :value) in told.worked.entries) {
-        _Told._later(all.worked, key, value);
+        _Told._later(worked, key, value);
       }
       if (told.ownFolder case final at? when isFullPath(folder)) {
-        _Told._later(all.worked, folder!, at);
+        _Told._later(worked, folder!, at);
       }
     }
-    return ChatWork(wrote: all.wrote, worked: all.worked);
+    return ChatWork(wrote: wrote, worked: worked);
   });
 
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
