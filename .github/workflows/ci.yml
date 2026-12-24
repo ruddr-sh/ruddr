@@ -57,6 +57,8 @@ jobs:
       client_shards: ${{ steps.parts.outputs.client_shards }}
       server_jobs: ${{ steps.parts.outputs.server_jobs }}
       server_shards: ${{ steps.parts.outputs.server_shards }}
+      hc_jobs: ${{ steps.parts.outputs.hc_jobs }}
+      hc_shards: ${{ steps.parts.outputs.hc_shards }}
       units_jobs: ${{ steps.parts.outputs.units_jobs }}
       units_shards: ${{ steps.parts.outputs.units_shards }}
       app_jobs: ${{ steps.parts.outputs.app_jobs }}
@@ -202,6 +204,32 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
+  # The server's tests that start a core of hc's own, tagged hc (S639).
+  hc:
+    name: hc
+    needs: project
+    if: needs.project.outputs.hc_jobs != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          needs: hc grok shells chromium
+          packages: ruddr_client ruddr_server
+      - name: Its tests
+        run: tool/ci/tests.sh hc 1 1
+        env:
+          FLAKES_DIR: ${{ runner.temp }}/flakes
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flakes-hc-1
+          path: ${{ runner.temp }}/flakes
+          if-no-files-found: ignore
+          overwrite: true
+
   client:
     name: client
     needs: project
@@ -274,7 +302,7 @@ jobs:
   # failed or was cancelled, and passes when each passed or wasn't needed.
   checks:
     name: checks
-    needs: [project, analysis, app, server, client, units]
+    needs: [project, analysis, app, server, hc, client, units]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

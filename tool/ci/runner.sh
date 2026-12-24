@@ -11,7 +11,7 @@
 #   grok      Grok's own Node, which Grok's reader runs on, as the runner's
 #             Node (24, at least the 22.13 the SDK needs), where Grok keeps
 #             its runtimes; the SDK it reads through comes with the
-#             server's tests (tool/ci/server.sh);
+#             server's tests (tool/ci/server.sh, tool/ci/hc.sh);
 #   shells    zsh and fish, so no login shell's test skips;
 #   user      systemd's user manager, with its bus, which a land's runner
 #             and the guard start their scopes in;
