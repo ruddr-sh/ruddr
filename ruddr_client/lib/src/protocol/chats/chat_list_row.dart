@@ -96,6 +96,7 @@ abstract class ChatListRow
     this.forYouAt,
     this.atWork,
     this.turnOpen,
+    this.waitsOnYou,
     this.turnSince,
     this.startingSince,
     this.startLimitSeconds,
@@ -172,6 +173,7 @@ abstract class ChatListRow
     DateTime? forYouAt,
     bool? atWork,
     bool? turnOpen,
+    bool? waitsOnYou,
     DateTime? turnSince,
     DateTime? startingSince,
     int? startLimitSeconds,
@@ -386,6 +388,9 @@ abstract class ChatListRow
       turnOpen: jsonSerialization['turnOpen'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['turnOpen']),
+      waitsOnYou: jsonSerialization['waitsOnYou'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['waitsOnYou']),
       turnSince: jsonSerialization['turnSince'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['turnSince']),
@@ -757,6 +762,15 @@ abstract class ChatListRow
   /// word read it. Null from a server before it.
   bool? turnOpen;
 
+  /// Whether its agent's turn waits on you, on an Allow?, a question or a
+  /// sign-in, as its machine knows it (L603): neither at work nor at rest,
+  /// from hc's word that it asks until its word that it works again, or
+  /// rests, is kept, in one change with atWork, turnOpen and turnSince. So
+  /// right after you answer, while the Allow? is gone and its agent isn't
+  /// at work yet, a call of its turn never reads as a command it left
+  /// running. Null from a server before it.
+  bool? waitsOnYou;
+
   /// While its turn is open (turnOpen), when its agent went to work on it,
   /// as its machine knows it (S404; chat.md, Its next step, 4): the turn's
   /// start its transcript read, or its return from an Allow? or a
@@ -896,6 +910,7 @@ abstract class ChatListRow
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     bool? atWork,
     bool? turnOpen,
+    bool? waitsOnYou,
     DateTime? turnSince = const _isc.$UndefinedDateTime(),
     DateTime? startingSince = const _isc.$UndefinedDateTime(),
     int? startLimitSeconds,
@@ -980,6 +995,7 @@ abstract class ChatListRow
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
       if (turnOpen != null) 'turnOpen': turnOpen,
+      if (waitsOnYou != null) 'waitsOnYou': waitsOnYou,
       if (turnSince != null) 'turnSince': turnSince?.toJson(),
       if (startingSince != null) 'startingSince': startingSince?.toJson(),
       if (startLimitSeconds != null) 'startLimitSeconds': startLimitSeconds,
@@ -1067,6 +1083,7 @@ abstract class ChatListRow
       if (forYouAt != null) 'forYouAt': forYouAt?.toJson(),
       if (atWork != null) 'atWork': atWork,
       if (turnOpen != null) 'turnOpen': turnOpen,
+      if (waitsOnYou != null) 'waitsOnYou': waitsOnYou,
       if (turnSince != null) 'turnSince': turnSince?.toJson(),
       if (startingSince != null) 'startingSince': startingSince?.toJson(),
       if (startLimitSeconds != null) 'startLimitSeconds': startLimitSeconds,
@@ -1198,6 +1215,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? forYouAt,
     bool? atWork,
     bool? turnOpen,
+    bool? waitsOnYou,
     DateTime? turnSince,
     DateTime? startingSince,
     int? startLimitSeconds,
@@ -1272,6 +1290,7 @@ class _ChatListRowImpl extends ChatListRow {
          forYouAt: forYouAt,
          atWork: atWork,
          turnOpen: turnOpen,
+         waitsOnYou: waitsOnYou,
          turnSince: turnSince,
          startingSince: startingSince,
          startLimitSeconds: startLimitSeconds,
@@ -1355,6 +1374,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? forYouAt = const _isc.$UndefinedDateTime(),
     Object? atWork = _Undefined,
     Object? turnOpen = _Undefined,
+    Object? waitsOnYou = _Undefined,
     DateTime? turnSince = const _isc.$UndefinedDateTime(),
     DateTime? startingSince = const _isc.$UndefinedDateTime(),
     Object? startLimitSeconds = _Undefined,
@@ -1480,6 +1500,7 @@ class _ChatListRowImpl extends ChatListRow {
       forYouAt: forYouAt is _isc.UndefinedSentinel ? this.forYouAt : forYouAt,
       atWork: atWork is bool? ? atWork : this.atWork,
       turnOpen: turnOpen is bool? ? turnOpen : this.turnOpen,
+      waitsOnYou: waitsOnYou is bool? ? waitsOnYou : this.waitsOnYou,
       turnSince: turnSince is _isc.UndefinedSentinel
           ? this.turnSince
           : turnSince,

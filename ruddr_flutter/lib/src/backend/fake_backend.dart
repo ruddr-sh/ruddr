@@ -13698,6 +13698,7 @@ class FakeSession {
       sessionSince: session.sessionSince,
       machineAtWork: atWork ? session.machineAtWork : null,
       machineTurnOpen: atWork ? session.machineTurnOpen : null,
+      machineWaitsOnYou: atWork ? session.machineWaitsOnYou : null,
       turnSince: atWork ? session.turnSince : null,
       comingIn: session.comingIn,
       interruption: session.interruption,

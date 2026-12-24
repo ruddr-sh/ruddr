@@ -1038,6 +1038,7 @@ final class ChatList {
         forYouAt: agents.forYouAtOf(chatId),
         atWork: agents.atWorkOf(chatId),
         turnOpen: agents.turnOpenOf(chatId),
+        waitsOnYou: agents.waitsOnYouOf(chatId),
         turnSince: agents.turnSinceOf(chatId),
         startingSince: agents.startingSinceOf(chatId),
         startLimitSeconds: _startLimitOf(chatId),
@@ -1484,6 +1485,7 @@ final class ChatList {
     _readSignIn(chatId, event.moved.record.liveTerminal);
     final atWork = agents.atWorkOf(chatId);
     final turnOpen = agents.turnOpenOf(chatId);
+    final waitsOnYou = agents.waitsOnYouOf(chatId);
     final turnSince = agents.turnSinceOf(chatId);
     final startingSince = agents.startingSinceOf(chatId);
     final startLimitSeconds = _startLimitOf(chatId);
@@ -1499,6 +1501,7 @@ final class ChatList {
     final window = _windowOf(chatId, row.agentKind);
     if (row.atWork == atWork &&
         row.turnOpen == turnOpen &&
+        row.waitsOnYou == waitsOnYou &&
         row.turnSince == turnSince &&
         row.startingSince == startingSince &&
         row.startLimitSeconds == startLimitSeconds &&
@@ -1516,6 +1519,7 @@ final class ChatList {
       row.copyWith(
         atWork: atWork,
         turnOpen: turnOpen,
+        waitsOnYou: waitsOnYou,
         turnSince: turnSince,
         startingSince: startingSince,
         startLimitSeconds: startLimitSeconds,
@@ -3133,6 +3137,7 @@ final class ChatList {
         unit: _unitOf?.call(chat.id!),
         sendId: chat.sendId,
         issues: _issuesOf(chat.id!),
+        waitsOnYou: agents.waitsOnYouOf(chat.id!),
       ),
     );
   }
