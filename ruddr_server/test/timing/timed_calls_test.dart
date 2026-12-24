@@ -8,18 +8,21 @@ import 'package:ruddr_server/src/timing/call_timing.dart';
 import 'package:ruddr_server/src/timing/loop_watch.dart';
 import 'package:ruddr_server/src/timing/timed_database.dart';
 import 'package:ruddr_server/src/timing/timed_endpoints.dart';
+import 'package:ruddr_server/src/transcripts/launch_reads.dart' show readApart;
 import 'package:serverpod/serverpod.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
+import '../transcripts/support/large_transcripts.dart' show holdReadsApart;
 
 /// Every call timed (S155): its time kept as its endpoint's and method's,
 /// and a call of 100 ms or more telling its session's log, which
 /// Serverpod writes as a slow session's, where that time went; and where it
-/// went kept beside it (S629): the lock it waited for, the database's
-/// writer, and the event loop, each by its name.
+/// went kept beside it (S629): the lock it waited for, a long read's turn
+/// (L589), the database's writer, and the event loop, each by its name; and
+/// of a chat's call, which chat's.
 void main() {
   /// How long a call is held in these tests: far over what one takes here
   /// with nothing in its way.
@@ -94,6 +97,103 @@ void main() {
       },
     );
   });
+
+  group('Given as many long reads going on as run at once,', () {
+    late String folder;
+    late Future<void> Function() endThem;
+
+    setUpAll(() async {
+      folder = (await scratchFolder()).path;
+      endThem = await holdReadsApart();
+    });
+
+    test(
+      'when a call waits 100 ms for its own long read\'s turn, '
+      'then its record names the long read\'s turn, with that time, and no lock nor other part.',
+      () async {
+        final call = timedCall(folder, () => readApart(() {}));
+        final answered = call();
+        final waited = Stopwatch()..start();
+        await until(() => waited.elapsed >= holds, what: '100 ms to pass');
+        await endThem();
+        final kept = await answered;
+
+        expect(
+          [
+            kept.locks,
+            kept.parts.keys.toList(),
+            kept.of(CallPart.longRead) >= holds,
+          ],
+          [
+            <String, Duration>{},
+            [CallPart.longRead],
+            true,
+          ],
+        );
+      },
+    );
+  });
+
+  group(
+    'Given chat.links and chats.archive timed, the calls\' times kept in a scratch folder,',
+    () {
+      late String folder;
+      late CallTimes times;
+      late _Endpoints endpoints;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        endpoints = _Endpoints({
+          'chat': {'links': (session, params) async {}},
+          'chats': {'archive': (session, params) async {}},
+        });
+        times = CallTimes(folder: folder);
+        addTearDown(times.close);
+        timeCalls(endpoints, times);
+      });
+
+      /// The call kept once [endpoint]'s [name] was called for chat
+      /// [chatId] (mechanics only).
+      Future<CallTime> called(
+        String endpoint,
+        String name, {
+        required int chatId,
+      }) async {
+        final call =
+            endpoints.connectors[endpoint]!.methodConnectors[name]!
+                as MethodConnector;
+        final session = _Session();
+        await call.call(session, {'chatId': chatId});
+        await session.closeNow();
+        await times.flush();
+        final kept = await CallTimes.readCalls(
+          folder,
+          since: DateTime.utc(2000),
+        );
+        return kept.single.call;
+      }
+
+      test(
+        'when chat 26\'s links are asked for, '
+        'then the call\'s record names chat 26.',
+        () async {
+          final kept = await called('chat', 'links', chatId: 26);
+
+          expect((kept.call, kept.chat), ('chat.links', 26));
+        },
+      );
+
+      test(
+        'when chat 26 is archived, '
+        'then the call\'s record names no chat.',
+        () async {
+          final kept = await called('chats', 'archive', chatId: 26);
+
+          expect((kept.call, kept.chat), ('chats.archive', null));
+        },
+      );
+    },
+  );
 
   group('Given the event loop watched every 10 ms,', () {
     late String folder;

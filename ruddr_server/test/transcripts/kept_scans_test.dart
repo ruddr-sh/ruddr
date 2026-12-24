@@ -14,7 +14,19 @@ import 'package:ruddr_server/src/transcripts/file_tail.dart';
 import 'package:ruddr_server/src/transcripts/kept_scans.dart';
 import 'package:ruddr_server/src/transcripts/launch_reads.dart';
 import 'package:ruddr_server/src/transcripts/line_machine.dart';
-import 'package:serverpod/serverpod.dart' show Session;
+import 'package:serverpod/serverpod.dart'
+    show
+        Column,
+        Database,
+        Expression,
+        Include,
+        LockBehavior,
+        LockMode,
+        Session,
+        TableRow,
+        Transaction,
+        TransactionFunction,
+        TransactionSettings;
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
@@ -509,6 +521,117 @@ void main() {
               expect([kept.readTo, kept.open], [end, {}]);
             },
           );
+        },
+      );
+
+      /// The scan of the transcript at [path], chat [chatId]'s, read to
+      /// [readTo], the skill at [skill] held.
+      KeptScan scanOf(
+        int chatId,
+        String path, {
+        required int readTo,
+        String? skill,
+      }) => KeptScan(
+        chatId: chatId,
+        path: path,
+        reading: 'claude 1',
+        readTo: readTo,
+        mark: readTo,
+        commands: const [],
+        skills: skill == null
+            ? null
+            : [ScannedSkill(skill: skill, hash: 'h1', at: 1)],
+        at: at(1),
+      );
+
+      group(
+        'Given the scans of 40 transcripts of a Claude chat and of one of a chat deleted, its row kept as its id\'s alone,',
+        () {
+          late String folder;
+          late List<KeptScan> scans;
+
+          setUpAll(() async {
+            folder = '/srv/${DateTime.now().microsecondsSinceEpoch}';
+            final chatId = await chatOf(AgentKind.claude);
+            final deleted = await chatOf(AgentKind.claude);
+            final session = builder.build();
+            final row = (await Chat.db.findById(session, deleted))!;
+            await Chat.db.updateRow(session, row.copyWith(deletedAt: at(1)));
+            scans = [
+              for (var n = 1; n <= 40; n++)
+                scanOf(chatId, '$folder/$n.jsonl', readTo: n * 100),
+              scanOf(deleted, '$folder/deleted.jsonl', readTo: 100),
+            ];
+          });
+
+          group('when they are kept together,', () {
+            late _Writes writes;
+            late Map<String, int> kept;
+
+            setUpAll(() async {
+              writes = _Writes();
+              await DatabaseScanKeeps(
+                <T>(action) => action(writes.counting(builder.build())),
+              ).keep(scans);
+              kept = {
+                for (final row in await KeptScan.db.find(
+                  builder.build(),
+                  where: (t) => t.path.like('$folder/%'),
+                ))
+                  row.path: row.readTo,
+              };
+            });
+
+            test('then the database is asked for one write.', () {
+              expect(writes.count, 1);
+            });
+
+            test(
+              'then each of the 40 is kept where it stopped, and the deleted chat\'s isn\'t.',
+              () {
+                expect(kept, {
+                  for (var n = 1; n <= 40; n++) '$folder/$n.jsonl': n * 100,
+                });
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a transcript\'s scan kept at byte 100, the skill plan held,',
+        () {
+          late int chatId;
+          late String path;
+
+          setUpAll(() async {
+            chatId = await chatOf(AgentKind.claude);
+            path = '/srv/${DateTime.now().microsecondsSinceEpoch}.jsonl';
+            await DatabaseScanKeeps(withSession).keep([
+              scanOf(chatId, path, readTo: 100, skill: '/srv/skills/plan'),
+            ]);
+          });
+
+          group('when it is kept again at byte 200, no skill held,', () {
+            late List<KeptScan> rows;
+
+            setUpAll(() async {
+              await DatabaseScanKeeps(
+                withSession,
+              ).keep([scanOf(chatId, path, readTo: 200)]);
+              rows = await KeptScan.db.find(
+                builder.build(),
+                where: (t) => t.path.equals(path),
+              );
+            });
+
+            test('then it has one row, at byte 200 with no skill.', () {
+              expect(
+                [for (final row in rows) (row.readTo, row.mark, row.skills)],
+                [(200, 200, null)],
+              );
+            });
+          });
         },
       );
 
@@ -1671,4 +1794,128 @@ final class _Written implements ScanKeeps {
     await keeps.keep(scans);
     written.addAll(scans);
   }
+}
+
+/// How many times a keep asks the database to write, whatever each writes
+/// (mechanics only).
+final class _Writes {
+  var count = 0;
+
+  /// [session], its database's writes counted here.
+  Session counting(Session session) => _CountedSession(session, this);
+}
+
+final class _CountedSession implements Session {
+  _CountedSession(this._inner, this._writes);
+
+  final Session _inner;
+  final _Writes _writes;
+
+  @override
+  Database get db => _CountedDatabase(_inner.db, _writes);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The reads and writes a keep of scans may ask for, each write counted;
+/// any other fails.
+final class _CountedDatabase implements Database {
+  _CountedDatabase(this._inner, this._writes);
+
+  final Database _inner;
+  final _Writes _writes;
+
+  @override
+  Future<R> transaction<R>(
+    TransactionFunction<R> transactionFunction, {
+    TransactionSettings? settings,
+  }) => _inner.transaction(transactionFunction, settings: settings);
+
+  @override
+  Future<List<T>> find<T extends TableRow>({
+    Expression? where,
+    int? limit,
+    int? offset,
+    Column? orderBy,
+    List<Column>? orderByList,
+    Transaction? transaction,
+    Include? include,
+    LockMode? lockMode,
+    LockBehavior? lockBehavior,
+  }) => _inner.find<T>(
+    where: where,
+    limit: limit,
+    offset: offset,
+    orderBy: orderBy,
+    orderByList: orderByList,
+    transaction: transaction,
+    include: include,
+    lockMode: lockMode,
+    lockBehavior: lockBehavior,
+  );
+
+  @override
+  Future<T?> findFirstRow<T extends TableRow>({
+    Expression? where,
+    int? offset,
+    Column? orderBy,
+    List<Column>? orderByList,
+    Transaction? transaction,
+    Include? include,
+    LockMode? lockMode,
+    LockBehavior? lockBehavior,
+  }) => _inner.findFirstRow<T>(
+    where: where,
+    offset: offset,
+    orderBy: orderBy,
+    orderByList: orderByList,
+    transaction: transaction,
+    include: include,
+    lockMode: lockMode,
+    lockBehavior: lockBehavior,
+  );
+
+  @override
+  Future<T> insertRow<T extends TableRow>(T row, {Transaction? transaction}) {
+    _writes.count++;
+    return _inner.insertRow<T>(row, transaction: transaction);
+  }
+
+  @override
+  Future<T> updateRow<T extends TableRow>(
+    T row, {
+    List<Column>? columns,
+    Transaction? transaction,
+  }) {
+    _writes.count++;
+    return _inner.updateRow<T>(
+      row,
+      columns: columns,
+      transaction: transaction,
+    );
+  }
+
+  @override
+  Future<List<T>> upsert<T extends TableRow>(
+    List<T> rows, {
+    required List<Column> conflictColumns,
+    List<Column>? updateColumns,
+    Expression? updateWhere,
+    Transaction? transaction,
+    bool noReturn = false,
+  }) {
+    _writes.count++;
+    return _inner.upsert<T>(
+      rows,
+      conflictColumns: conflictColumns,
+      updateColumns: updateColumns,
+      updateWhere: updateWhere,
+      transaction: transaction,
+      noReturn: noReturn,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -2,9 +2,10 @@ import 'call_timing.dart';
 
 /// One call's time and where it went (S629), as the call times keep it
 /// ([CallTimes.record]) and its session's log says it ([words]): its waits
-/// for each lock by its name, its files, its wait for the database's one
-/// writer, its own statements, and how long the event loop was held
-/// meanwhile. Names and times alone: nothing of what the call was given.
+/// for each lock by its name, its wait for a long read's turn, its files,
+/// its wait for the database's one writer, its own statements, and how long
+/// the event loop was held meanwhile. Names, times and a chat's number
+/// alone: nothing else of what the call was given.
 ///
 /// The parts are summed over the call, so ones that overlap, as two reads
 /// at once, may add up to more than it took. The loop's hold overlaps them
@@ -14,21 +15,24 @@ final class CallTime {
   const CallTime(
     this.call,
     this.took, {
+    this.chat,
     this.locks = const {},
     this.parts = const {},
     this.loop = Duration.zero,
   });
 
-  /// [call]'s, which took [took], from its [timing]; the event loop held
-  /// for [loop] of it.
+  /// [call]'s, of chat [chat], when given, which took [took], from its
+  /// [timing]; the event loop held for [loop] of it.
   factory CallTime.of(
     String call,
     Duration took,
     CallTiming timing, {
+    int? chat,
     Duration loop = Duration.zero,
   }) => CallTime(
     call,
     took,
+    chat: chat,
     locks: timing.locks,
     parts: {for (final part in CallPart.values) part: timing.of(part)},
     loop: loop,
@@ -38,6 +42,10 @@ final class CallTime {
   final String call;
 
   final Duration took;
+
+  /// The chat's id a call of the chat's endpoint was for (L589), as
+  /// `chat.links`; null for any other's.
+  final int? chat;
 
   /// Its wait for each lock, by the lock's name ([Serial.name]).
   final Map<String, Duration> locks;
@@ -69,6 +77,7 @@ final class CallTime {
   /// each part of [told] or more.
   Map<String, Object?> toJson() => {
     'call': call,
+    'chat': ?chat,
     'ms': _ms(took),
     if (locks.values.any((wait) => wait >= told))
       'locks': {
@@ -87,6 +96,10 @@ final class CallTime {
       return CallTime(
         call,
         _duration(ms),
+        chat: switch (json['chat']) {
+          final int chat => chat,
+          _ => null,
+        },
         locks: {
           if (json['locks'] case final Map<String, Object?> locks)
             for (final MapEntry(key: name, value: wait) in locks.entries)

@@ -9,11 +9,13 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart';
 import '../state/support/held_folders.dart';
 import '../team/support/team_support.dart';
+import '../units/support/unit_world.dart';
 import 'support/decision_world.dart';
 
 /// Your answer and your note wait for their own records alone (S600;
 /// docs/probes/s597-slow-calls.md): never for a page's files being copied,
-/// for git, or for the lines of code and the pictures an agent hands in.
+/// for git, for the lines of code and the pictures an agent hands in, or
+/// for a write of the units under way (L589).
 /// What is made or read beside the writes meanwhile is kept whole: two
 /// publishes of a page, two patches of a decision, a settle and a link.
 /// The pages and questions are made up.
@@ -606,6 +608,112 @@ void main() {
                 expect(
                   (note.path, note.element),
                   ('lib/picker.dart:2-3', 'line 2\nline 3'),
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator\'s "Which way?" waiting for you, '
+        'and your note "Shorter" on it and its wake for its member first\'s rest both refused by hc, its agent blocked, '
+        'and a write of the units under way,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Decision question;
+          late int refused;
+          final unitsWrite = Completer<void>();
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final first = await world.member(
+              coordinator,
+              'implementer',
+              name: 'first',
+            );
+            await world.status(first, 'working');
+            await world.decisions.open(
+              coordinator.token,
+              topic: 'shell',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: way,
+            );
+            final project = world.chats.agents.chat(coordinator.chatId)!;
+            question = world.decisions.decisionIn(
+              project.projectId!,
+              'shell/p1',
+            )!;
+            await world.wakes.rest(coordinator.token, 'first');
+            await world.status(coordinator, 'blocked');
+            world.chats.terminals.refuseSend = 'blocked';
+            await world.status(first, 'idle');
+            await world.endTurn(first);
+            await world.watchWith(coordinator, 'wake w');
+            await until(
+              () => !world.decisions.typingInto(coordinator.chatId),
+              what: 'hc\'s refusal of the wake kept',
+            );
+            await world.decisions.note(
+              question.id!,
+              version: 1,
+              pin: 'A',
+              text: 'Shorter',
+            );
+            await world.watchWith(coordinator, 'shell/p1 note n1');
+            await until(
+              () => !world.decisions.typingInto(coordinator.chatId),
+              what: 'hc\'s refusal of your note kept',
+            );
+            refused = world.watchesOf(coordinator).length;
+            unawaited(world.units.locked(() => unitsWrite.future));
+            addTearDown(() {
+              if (!unitsWrite.isCompleted) unitsWrite.complete();
+            });
+          });
+
+          group(
+            'when its agent is ready and hc takes them, you answer with A before the units\' write ends, and it ends,',
+            () {
+              late DecisionEntry answer;
+              late List<String> typed;
+
+              setUpAll(() async {
+                world.chats.terminals.refuseSend = null;
+                await world.status(coordinator, 'idle');
+                await until(
+                  () => world.decisions.rowOf(question.id!)?.watchedUpTo == 1,
+                  what: 'your note given',
+                );
+                answer = await untilDone(
+                  world.decisions.answer(
+                    question.id!,
+                    version: 1,
+                    options: ['A'],
+                  ),
+                  'your answer',
+                  within: whileHeld,
+                );
+                unitsWrite.complete();
+                await world.watchWith(coordinator, 'shell/p1 answer');
+                typed = [
+                  for (final lines
+                      in world.watchesOf(coordinator).skip(refused))
+                    ...lines,
+                ];
+              });
+
+              test('then your answer is taken.', () {
+                expect(answer.options, ['A']);
+              });
+
+              test('then its agent is typed the wake once.', () {
+                expect(
+                  typed.where((line) => line.startsWith('wake w')),
+                  hasLength(1),
                 );
               });
             },

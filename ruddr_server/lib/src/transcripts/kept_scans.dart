@@ -27,9 +27,14 @@ final class DatabaseScanKeeps implements ScanKeeps {
         KeptScan.db.findFirstRow(session, where: (t) => t.path.equals(path)),
   );
 
-  /// In one transaction, whose commit is what a keep costs (S354's map:
-  /// 10 to 22 ms whatever its size): none of a chat that went, deleted,
-  /// whose row stays as its id's alone (S101), its scans gone with it.
+  /// In one transaction, two trips to the database whatever their number
+  /// (S354's map: its commit is what a keep costs; L589): which of their
+  /// chats stand, then every scan in one write, in place of its
+  /// transcript's before. The database's one writer is held for no more
+  /// turns of the server's loop than that, as each one waits behind all the
+  /// loop does at a start. None of a chat that went, deleted, whose row
+  /// stays as its id's alone (S101), its scans gone with it: read in the
+  /// same transaction, so no delete comes between.
   @override
   Future<void> keep(List<KeptScan> scans) => withSession(
     (session) => session.db.transaction((transaction) async {
@@ -42,27 +47,16 @@ final class DatabaseScanKeeps implements ScanKeeps {
         ))
           chat.id,
       };
-      for (final scan in scans) {
-        if (!chats.contains(scan.chatId)) continue;
-        final kept = await KeptScan.db.findFirstRow(
-          session,
-          where: (t) => t.path.equals(scan.path),
-          transaction: transaction,
-        );
-        if (kept == null) {
-          await KeptScan.db.insertRow(
-            session,
-            scan.copyWith(id: null),
-            transaction: transaction,
-          );
-        } else {
-          await KeptScan.db.updateRow(
-            session,
-            scan.copyWith(id: kept.id),
-            transaction: transaction,
-          );
-        }
-      }
+      await KeptScan.db.upsert(
+        session,
+        [
+          for (final scan in scans)
+            if (chats.contains(scan.chatId)) scan.copyWith(id: null),
+        ],
+        conflictColumns: (t) => [t.path],
+        transaction: transaction,
+        noReturn: true,
+      );
     }),
   );
 }
@@ -71,7 +65,7 @@ final class DatabaseScanKeeps implements ScanKeeps {
 /// each transcript's scan too*): a reader whose scan moved is kept once
 /// [keepAfter] passed since the first move not kept yet, with every other
 /// that moved meanwhile, each taken in one step ([BackgroundReader.kept])
-/// and written together in one transaction, those that changed alone. A
+/// and written together in one write, those that changed alone. A
 /// stop keeps every reader's now ([keepNow]), as its tail left it too.
 final class KeptScans implements ScanKeeper {
   KeptScans(

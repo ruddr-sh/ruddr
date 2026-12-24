@@ -1,10 +1,11 @@
 // Each call's times, as the server kept them (S155; CallTimes): by call,
 // how many, the median, the 95th percentile and the slowest, in
 // milliseconds, the slowest first. Then the 20 slowest calls, each with
-// where its time went (S629; CallTime): each lock it waited for, by name,
-// its files, its wait for the database's writer, its own statements, what
-// none of them took, and how long the event loop was held meanwhile. Then
-// the 20 longest times the event loop was held: a call that came meanwhile
+// where its time went (S629; CallTime): the chat it was for, a chat's
+// call's (L589), each lock it waited for, by name, its wait for a long
+// read's turn, its files, its wait for the database's writer, its own
+// statements, what none of them took, and how long the event loop was held
+// meanwhile. Then the 20 longest times the event loop was held: a call that came meanwhile
 // began only after, its own time short. Then the chats' models its devices'
 // streams built (S342; ModelBuild), the 20 slowest first, each with its
 // chat, its device and stream, its place in that stream, how its map's
@@ -80,7 +81,8 @@ Future<void> main(List<String> args) async {
     for (final (:at, :call) in calls.take(20)) {
       stdout.writeln(
         '${timeOf(at)}  ${call.call.padRight(width)}  '
-        '${'${call.took.inMilliseconds}'.padLeft(7)}  ${call.words}',
+        '${'${call.took.inMilliseconds}'.padLeft(7)}  '
+        '${call.chat == null ? '' : 'chat ${call.chat} · '}${call.words}',
       );
     }
   }

@@ -8,7 +8,8 @@ import 'loop_watch.dart';
 /// Times every call of [endpoints]' (S155), but a stream's: each runs in a
 /// [CallTiming] of its own, counted among the calls running
 /// ([CallTiming.idle]), and as its session closes, its time and where it
-/// went go to [times] (S629), with how long [loop] saw the event loop held
+/// went go to [times] (S629), a call of the chat's endpoint with its
+/// chat's id (L589), with how long [loop] saw the event loop held
 /// meanwhile, and, when it took [slow] or more, in its session's log, which
 /// Serverpod writes as the slow session's.
 ///
@@ -43,6 +44,10 @@ void timeCalls(
               call,
               clock.elapsed,
               timing,
+              chat: switch (params) {
+                {'chatId': final int chat} when endpoint == 'chat' => chat,
+                _ => null,
+              },
               loop: (loop?.late ?? Duration.zero) - before,
             );
             times.record(time);

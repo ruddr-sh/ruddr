@@ -1,8 +1,9 @@
 import 'dart:async';
 
 /// Where one call's time went (S155, S629): how long it waited for each
-/// lock, by its name, read and wrote files, waited for the database's one
-/// writer, and talked to the database, each summed over the call. The
+/// lock, by its name, waited for its turn to read a long transcript, read
+/// and wrote files, waited for the database's one writer, and talked to the
+/// database, each summed over the call. The
 /// call's own work runs in its zone, so whatever it awaits counts for it;
 /// work it hands on after its reply doesn't.
 final class CallTiming {
@@ -106,6 +107,10 @@ final class CallTiming {
 /// What a call's time goes to, its waits for locks aside
 /// ([CallTiming.locks]; S155).
 enum CallPart {
+  /// Waiting for its turn to read a long stretch of a transcript, behind
+  /// the ones being read (L589; readApart).
+  longRead('a long read\'s turn'),
+
   /// Reading and writing the data folder's files.
   files('files'),
 
