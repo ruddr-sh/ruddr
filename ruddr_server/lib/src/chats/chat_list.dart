@@ -169,13 +169,12 @@ final class ChatList {
 
   /// The start's reads of the chats' transcripts, in one order (S520):
   /// each live chat's tail as it opens, and each row's reads of its
-  /// transcripts' end, the most recently active chat's first, as many at
-  /// once as the machine's cores unless a test gives how many
-  /// (`startReadsAtOnce`), a chat a device shows going first ([seen]),
-  /// each device's stream's builds of the chats' models in an order alike
-  /// (StartReads.alike). A test's
-  /// `startPace` is waited for before each is taken. The warming waits
-  /// for them (ChatWarming).
+  /// transcripts' end, the most recently active chat's first,
+  /// [StartReads.fewAtOnce] at once unless a test gives how many
+  /// (`startReadsAtOnce`; S715), a chat a device shows going first
+  /// ([seen]), each device's stream's builds of the chats' models in an
+  /// order alike (StartReads.alike). A test's `startPace` is waited for
+  /// before each is taken. The warming waits for them all (ChatWarming).
   late final StartReads startReads;
 
   final DateTime Function() _now;
