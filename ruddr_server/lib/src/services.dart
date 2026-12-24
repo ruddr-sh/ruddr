@@ -44,6 +44,7 @@ import 'team/team_service.dart';
 import 'terminals/chat_terminals.dart';
 import 'files/files_service.dart';
 import 'threads/thread_service.dart';
+import 'transcripts/said_files.dart';
 import 'transcripts/transcript_service.dart';
 import 'rows/rule_rows.dart';
 import 'units/units.dart';
@@ -345,6 +346,10 @@ abstract final class RuddrServices {
       _threads ?? (throw StateError('the threads are not set up'));
 
   static set threads(ThreadService? threads) => _threads = threads;
+
+  /// The files of what was said in each chat, for the agent that takes it
+  /// over (S649). Null before `run` sets them up.
+  static SaidFiles? said;
 
   static FilesService? _files;
 

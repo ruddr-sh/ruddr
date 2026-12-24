@@ -612,6 +612,93 @@ final class TranscriptService {
     );
   }
 
+  /// Reads what chat [chatId]'s pages draw past [from], each of its
+  /// transcripts' path and offset, by its session, where a read before
+  /// this one ended (S649; SaidFiles): a transcript [from] doesn't name is
+  /// read whole. Returns its pages, newest first, as its map reads them
+  /// ([_pagesPast]), each with what it draws, its threads' lines left out
+  /// as its pages leave them, and the tries of a lost connection that its
+  /// lines stand for, the typed notes it read, which draw nothing, one in
+  /// its threads' lines too, and whether it settled: one whose call still
+  /// runs doesn't, nor those after it ([_unsettled]). With them, where the
+  /// next read goes on from: past the settled pages, as the map is cut,
+  /// those that didn't read again then; and the chat's recorded lines
+  /// ([recordedLines]). Null for a chat this server doesn't have, and for
+  /// one whose transcript [from] names is another file now, or shorter
+  /// than [from] says: none is read, and a read of it whole starts anew.
+  Future<
+    ({
+      List<
+        ({
+          List<ChatItem> items,
+          List<({String text, DateTime at})> notes,
+          bool settled,
+        })
+      >
+      pages,
+      Map<String, ({String path, int offset})> ends,
+      List<ChatItem> recorded,
+    })?
+  >
+  readOn(
+    int chatId, {
+    required Map<String, ({String path, int offset})> from,
+  }) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    final rows = await transcriptsOf(chatId);
+    final ends = {
+      for (final row in rows) row.sessionId: await _lineEndOf(row.path),
+    };
+    for (final MapEntry(key: session, value: read) in from.entries) {
+      final row = rows.where((row) => row.sessionId == session).firstOrNull;
+      if (row == null ||
+          row.path != read.path ||
+          ends[session]! < read.offset) {
+        return null;
+      }
+    }
+    final recorded = await _recordedLinesOf(chatId);
+    final notes = <int, List<({String text, DateTime at})>>{};
+    final (:files, :shown, :pages, :minItems) = await _pagesPast(
+      chat,
+      chatId,
+      rows: _inParts(rows),
+      ends: ends,
+      from: from,
+      noted: (page, note) => (notes[page] ??= []).add(note),
+    );
+    final read = {for (final file in files) file.key};
+    final uncut = _unsettled(pages, minItems);
+    final cut = pages.sublist(uncut);
+    final next = {
+      ...from,
+      for (final row in rows)
+        if (!read.contains(row.sessionId))
+          row.sessionId: (path: row.path, offset: ends[row.sessionId]!),
+      if (cut.isNotEmpty)
+        for (final (file, offset) in _cutEnds(
+          files,
+          shown,
+          cut,
+          pages.sublist(0, uncut),
+        ))
+          file.key: (path: file.path, offset: offset),
+    };
+    return (
+      pages: [
+        for (final (index, page) in pages.indexed)
+          (
+            items: withoutTries(page.items, recorded),
+            notes: notes[index] ?? const [],
+            settled: index >= uncut,
+          ),
+      ],
+      ends: next,
+      recorded: recorded,
+    );
+  }
+
   /// Chat [chatId]'s newest transcript of its agent's ([newestOf]) and
   /// where it ends now, as a launch that resumes its session finds it
   /// before its agent writes a line (L274; [launchIn]'s `after`); null for
@@ -2640,6 +2727,147 @@ final class TranscriptService {
     });
   }
 
+  /// Chat [chatId]'s pages past [from], each of its transcripts [rows], as
+  /// its pages show them ([_inParts]), read from where [from] says it was
+  /// read up to, by its session, to where it ends now, [ends]: each part
+  /// of each to where its next part starts, or its file's end (S648). Its
+  /// pages come newest first, each with its top: one read for all of them,
+  /// each line read and parsed once (S475), each page's look-ahead the
+  /// lines the one before it read. As its map cuts them, and as its said
+  /// file reads them (S649), each typed note a page reads told [noted] by
+  /// the page's place among them. Returns the files it read, oldest first,
+  /// each one's place among [rows], [shown], and the pager's least page.
+  Future<
+    ({
+      List<TranscriptFile> files,
+      List<int> shown,
+      List<_MapPage> pages,
+      int minItems,
+    })
+  >
+  _pagesPast(
+    Chat chat,
+    int chatId, {
+    required List<ChatTranscript> rows,
+    required Map<String, int> ends,
+    required Map<String, ({String path, int offset})> from,
+    void Function(int page, ({String text, DateTime at}) note)? noted,
+  }) async {
+    // The transcripts, each part of each, with lines past where they were
+    // read, oldest first, each read from there to where it ends now: where
+    // its next part starts, or its file's end. Each one's place among
+    // [rows].
+    final shown = <int>[];
+    final files = <TranscriptFile>[];
+    for (final (index, file) in _partFiles(chatId, rows).indexed) {
+      final start = max(file.from, from[file.key]?.offset ?? 0);
+      final to = file.to ?? ends[file.key]!;
+      if (to <= start) continue;
+      shown.add(index);
+      files.add(
+        TranscriptFile(
+          key: file.key,
+          path: file.path,
+          from: start,
+          to: to,
+          leftOut: file.leftOut,
+          movedPast: file.movedPast,
+          agent: file.agent,
+        ),
+      );
+    }
+    final pages = <_MapPage>[];
+    var minItems = 0;
+    PagePosition? at = files.isEmpty
+        ? null
+        : PagePosition(files.length - 1, files.last.to);
+    final pass = PagesPass();
+    while (at != null) {
+      final top = at;
+      final (:pager, :adapterOf) = _pagerOf(
+        chat,
+        _adaptersOf(chat, pass: pass),
+      );
+      minItems = pager.minItems;
+      final page0 = pages.length;
+      // Where each item it draws starts, as the map's pieces keep it.
+      final places = <String, LinePlace>{};
+      final page = await pager.page(
+        files,
+        before: top,
+        ledgerOf: _ledgerOf(chat),
+        pass: pass,
+        adapterOf: adapterOf,
+        drawnAt: (key, offset, items) {
+          for (final (skip, item) in items.indexed) {
+            places[item.id] = (session: key, offset: offset, skip: skip);
+          }
+        },
+        notedAt: noted == null ? null : (note) => noted(page0, note),
+      );
+      final index = shown[top.index];
+      // A page that went on into older transcripts holds the current
+      // one's newest items alone: those its read of that one gave, needed
+      // only to tell whose its running calls are (S475).
+      final ofCurrent = index == rows.length - 1 ? page.ofFirst : 0;
+      pages.add((
+        row: rows[index],
+        shown: index,
+        offset: top.offset ?? files[top.index].to!,
+        items: page.items,
+        current: ofCurrent,
+        places: places,
+      ));
+      at = page.before;
+    }
+    return (files: files, shown: shown, pages: pages, minItems: minItems);
+  }
+
+  /// How many of [pages], the newest first, still change: a page whose
+  /// call still runs settles only once it ends, as its end may change what
+  /// the page draws (a Codex call's line goes as its output comes), and
+  /// those above it with it. Only the current transcript's calls can still
+  /// end, and one that [_runningHeld] pages' worth of items came after
+  /// never will.
+  static int _unsettled(List<_MapPage> pages, int minItems) {
+    var uncut = 0;
+    var after = 0;
+    for (final (index, page) in pages.indexed) {
+      for (var at = page.items.length - 1; at >= 0; at--) {
+        if (_runs(page.items[at]) &&
+            at >= page.items.length - page.current &&
+            after < _runningHeld * minItems) {
+          uncut = index + 1;
+        }
+        after++;
+      }
+    }
+    return uncut;
+  }
+
+  /// Where each of [files], as [_pagesPast] read them, each one's place
+  /// among its rows [shown], is read up to once [cut], the older of its
+  /// pages, are taken, and [held], the newer, aren't: each to its end, but
+  /// those above the cut, which keep where they were, and the one the cut
+  /// stops in, to there; each part of one to its own end (S648), the
+  /// newest it reached standing last.
+  static Iterable<(TranscriptFile, int)> _cutEnds(
+    List<TranscriptFile> files,
+    List<int> shown,
+    List<_MapPage> cut,
+    List<_MapPage> held,
+  ) sync* {
+    final top = cut.first;
+    final topIndex = shown.indexOf(top.shown);
+    for (final (index, file) in files.indexed) {
+      if (index > topIndex) continue;
+      yield (
+        file,
+        index == topIndex && held.isNotEmpty ? top.offset : file.to!,
+      );
+    }
+  }
+
   /// Chat [chatId]'s map, [kept] cut on with what its transcripts [rows],
   /// as its pages show them ([_inParts]), ending at [ends] now, gained
   /// since it was cut, and its recorded [lines] among them, kept unless not
@@ -2660,94 +2888,16 @@ final class TranscriptService {
       for (final line in lines)
         if (!kept.recorded.contains(line.id)) line,
     ]);
-    // The transcripts, each part of each, with lines past where they're
-    // cut, oldest first, each read from there to where it ends now: where
-    // its next part starts, or its file's end. Each one's place among
-    // [rows].
-    final shown = <int>[];
-    final files = <TranscriptFile>[];
-    for (final (index, file) in _partFiles(chatId, rows).indexed) {
-      final from = max(file.from, kept.cutTo[file.key]?.offset ?? 0);
-      final to = file.to ?? ends[file.key]!;
-      if (to <= from) continue;
-      shown.add(index);
-      files.add(
-        TranscriptFile(
-          key: file.key,
-          path: file.path,
-          from: from,
-          to: to,
-          leftOut: file.leftOut,
-          movedPast: file.movedPast,
-          agent: file.agent,
-        ),
-      );
-    }
-    // What they hold, in pages, the newest first, each with its top.
-    final pages = <_MapPage>[];
-    var minItems = 0;
-    PagePosition? at = files.isEmpty
-        ? null
-        : PagePosition(files.length - 1, files.last.to);
-    // One read for all its pages, each line read and parsed once (S475):
-    // each page's look-ahead is the lines the one before it read.
-    final pass = PagesPass();
-    while (at != null) {
-      final top = at;
-      final (:pager, :adapterOf) = _pagerOf(
-        chat,
-        _adaptersOf(chat, pass: pass),
-      );
-      minItems = pager.minItems;
-      final ledgerOf = _ledgerOf(chat);
-      // Where each item it draws starts, as the map's pieces keep it.
-      final places = <String, LinePlace>{};
-      final page = await pager.page(
-        files,
-        before: top,
-        ledgerOf: ledgerOf,
-        pass: pass,
-        adapterOf: adapterOf,
-        drawnAt: (key, offset, items) {
-          for (final (skip, item) in items.indexed) {
-            places[item.id] = (session: key, offset: offset, skip: skip);
-          }
-        },
-      );
-      final index = shown[top.index];
-      // A page that went on into older transcripts holds the current
-      // one's newest items alone: those its read of that one gave, needed
-      // only to tell whose its running calls are (S475).
-      final ofCurrent = index == rows.length - 1 ? page.ofFirst : 0;
-      pages.add((
-        row: rows[index],
-        shown: index,
-        offset: top.offset ?? files[top.index].to!,
-        items: page.items,
-        current: ofCurrent,
-        places: places,
-      ));
-      at = page.before;
-    }
+    final (:files, :shown, :pages, :minItems) = await _pagesPast(
+      chat,
+      chatId,
+      rows: rows,
+      ends: ends,
+      from: kept.cutTo,
+    );
     int countOf(Iterable<_MapPage> pages) =>
         pages.fold(0, (count, page) => count + page.items.length);
-    // A page whose call still runs is cut only once it ends, as its end
-    // may change what the page draws (a Codex call's line goes as its
-    // output comes): the cut stops below the oldest such page. Only the
-    // current transcript's calls can still end, and one that [_runningHeld]
-    // pages' worth of items came after never will.
-    var uncut = 0;
-    var after = 0;
-    for (final (index, page) in pages.indexed) {
-      for (var at = page.items.length - 1; at >= 0; at--) {
-        if (_runs(page.items[at]) &&
-            at >= page.items.length - page.current &&
-            after < _runningHeld * minItems) {
-          uncut = index + 1;
-        }
-        after++;
-      }
-    }
+    final uncut = _unsettled(pages, minItems);
     final growing = countOf(pages) < minItems;
     final held = growing ? pages : pages.sublist(0, uncut);
     final cut = growing ? const <_MapPage>[] : pages.sublist(uncut);
@@ -2761,17 +2911,8 @@ final class TranscriptService {
         newestUntil: held.lastOrNull?.items.firstOrNull?.at,
         runs: lines,
       );
-      // Each transcript is cut to its end, but those the stretches left
-      // above the cut, and the one the cut stops in, to there; each part
-      // of one to its own end (S648).
-      final top = cut.first;
-      final topIndex = shown.indexOf(top.shown);
-      for (final (index, file) in files.indexed) {
-        if (index > topIndex) continue;
-        kept.cutTo[file.key] = (
-          path: file.path,
-          offset: index == topIndex && held.isNotEmpty ? top.offset : file.to!,
-        );
+      for (final (file, offset) in _cutEnds(files, shown, cut, held)) {
+        kept.cutTo[file.key] = (path: file.path, offset: offset);
       }
       kept.leftOut = _leftOutUpTo(chatId, kept.cutTo);
       kept.runs = _runsInto(kept, lines);

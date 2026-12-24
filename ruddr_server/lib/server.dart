@@ -130,6 +130,7 @@ import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/kept_scans.dart';
 import 'src/transcripts/session_titles.dart';
+import 'src/transcripts/said_files.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/landing.dart';
 import 'src/units/nightly.dart';
@@ -1177,6 +1178,17 @@ Future<Serverpod> run(
     list: chatList,
     log: (message) => stderr.writeln('threads: $message'),
   );
+  // What was said in each chat, a file for the agent that takes it over
+  // (S649), beside the decisions, read through the chats' and their
+  // threads' pages.
+  final said = RuddrServices.said = SaidFiles(
+    directory: '${pod.serverDirectory.path}/said',
+    transcripts: transcripts,
+    threadsOf: threads.threadsOf,
+    threadPage: threads.page,
+    threadsRead: () => threads.ready,
+    log: (message) => stderr.writeln('said: $message'),
+  );
   // Files reads the projects' repositories as they stand, with the git
   // this machine found (S137), in the decisions' languages, who works where
   // from the chats' work, and its notes on lines are threads (S132). Its
@@ -1436,6 +1448,7 @@ Future<Serverpod> run(
     asks: asks,
     wakes: wakes,
     saves: saves,
+    said: said,
     decisions: decisions,
   );
   // Undo of New reviewer deletes the chat it started (S567).
