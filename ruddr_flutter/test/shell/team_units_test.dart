@@ -8,8 +8,10 @@ import 'package:ruddr_flutter/src/shell/state_today.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
+import '../phone/team_test.dart' show isCutShort, secondLineOf, sheetTextsOf;
 import '../support/app.dart';
 import '../support/motion.dart';
+import '../support/phone.dart' show narrowPhone;
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
@@ -471,6 +473,96 @@ void main() {
         (listed: moreListed(tester).length, last: moreListed(tester).last),
         (listed: 7 - dots, last: 'Retry on a 503'),
       );
+    },
+  );
+
+  group("Given Sync v2's team with its units, on the phone,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = StatePage.backend(state: StatePage.team));
+
+    testWidgets(
+      'when its team sheet opens, '
+      "then the implementer's row reads waits on you, and on its second line Batch uploads with its item's question.",
+      (tester) async {
+        await showStatePageOnPhone(tester, backend, StatePage.syncV2.id);
+
+        await openTeamStrip(tester);
+
+        expect(sheetTextsOf(tester, 'implementer'), [
+          'implementer',
+          'Claude',
+          'waits on you',
+          'Batch uploads: 500 or 1000 per batch?',
+        ]);
+        expect(secondLineOf(tester, 'implementer'), isNotNull);
+      },
+    );
+
+    testWidgets(
+      'when its team sheet opens on a phone 412 wide, '
+      "then the implementer's name, Claude and waits on you each stand whole.",
+      (tester) async {
+        await showStatePageOnPhone(tester, backend, StatePage.syncV2.id);
+
+        await openTeamStrip(tester);
+
+        expect(
+          [
+            for (final words in ['implementer', 'Claude', 'waits on you'])
+              isCutShort(tester, 'implementer', words),
+          ],
+          [false, false, false],
+        );
+      },
+    );
+
+    testWidgets('when its team sheet opens on a phone 360 wide, '
+        'then waits on you stands whole.', (tester) async {
+      await showStatePageOnPhone(
+        tester,
+        backend,
+        StatePage.syncV2.id,
+        window: narrowPhone,
+      );
+
+      await openTeamStrip(tester);
+
+      expect(isCutShort(tester, 'implementer', 'waits on you'), isFalse);
+    });
+  });
+
+  testWidgets(
+    "Given Sync v2's team sheet open on the phone, with no units, "
+    'when Batch uploads comes to wait on you, '
+    "then the implementer's row says so, its name and Claude where they stood.",
+    (tester) async {
+      final backend = StatePage.backend();
+      await showStatePageOnPhone(tester, backend, StatePage.syncV2.id);
+      await openTeamStrip(tester);
+      List<double> lefts() => [
+        for (final words in ['implementer', 'Claude'])
+          tester
+              .getRect(
+                find.descendant(
+                  of: find.widgetWithText(StripRow, 'implementer'),
+                  matching: find.text(words),
+                ),
+              )
+              .left,
+      ];
+
+      final stood = (word: wordsOn(tester, 'implementer')[2], lefts: lefts());
+      backend.tellState(StatePage.syncV2.id, StatePage.team);
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect(stood.word, isNot('waits on you'));
+      expect(sheetTextsOf(tester, 'implementer').skip(2), [
+        'waits on you',
+        'Batch uploads: 500 or 1000 per batch?',
+      ]);
+      expect(lefts(), stood.lefts);
     },
   );
 

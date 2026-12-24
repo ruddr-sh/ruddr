@@ -53,6 +53,56 @@ List<Chat> buildingInBackground() => [
       chat,
 ];
 
+/// The drawing's chats at rest, Search's team five strong (L578): its
+/// prototyper on its turn, its implementer and its tester with commands left
+/// running in the background since 14:19 and 12:20, the tester's wider than
+/// the phone, its reviewer done, and its writer idle with no status.
+List<Chat> teamOfFive() {
+  final members = [
+    TeamState.prototyper,
+    TeamState.implementer.copyWith(
+      running: true,
+      command: 'dart test test/integration',
+      commandSince: DateTime(2026, 11, 6, 14, 19),
+      commandCode: true,
+    ),
+    TeamState.reviewer,
+    TeamState.member(
+      id: 24,
+      name: 'tester',
+      of: ChatState.search,
+      kind: AgentKind.claude,
+      seed: 'ajuy',
+      agentId: 't14',
+      word: 'done',
+    ).copyWith(
+      running: true,
+      command:
+          'dart test test/server/pairing test/server/chats --concurrency 4 '
+          '--reporter expanded',
+      commandSince: DateTime(2026, 11, 6, 12, 20),
+      commandCode: true,
+    ),
+    TeamState.member(
+      id: 25,
+      name: 'writer',
+      of: ChatState.search,
+      kind: AgentKind.codex,
+      seed: '252m',
+      agentId: 't15',
+      word: 'idle',
+    ),
+  ];
+  return [
+    for (final chat in TeamState.atRest)
+      if (chat.id == TeamState.search.id)
+        TeamState.teamOf(chat, members)
+      else if (!members.any((member) => member.id == chat.id))
+        chat,
+    ...members,
+  ];
+}
+
 /// The reviewer's word in Search's strip, which reads running.
 final runningWord = find.descendant(
   of: find.widgetWithText(StripRow, 'reviewer'),
@@ -265,6 +315,44 @@ void main() {
         tester,
         'phone-home-long-background.light',
       );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's team of five, two of them with a command running in the background, in the light theme, "
+    "when Search's team sheet opens on the phone and the window is captured, "
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await pumpApp(tester, backend: FakeBackend(chats: teamOfFive()));
+      await tester.tap(find.text('Search · Larch'));
+      await waitOutMotion(tester);
+      await tester.tap(find.byType(TeamButton));
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'phone-team-steps.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Search's team of five, two of them with a command running in the background, in the dark theme, "
+    "when Search's team sheet opens on the phone and the window is captured, "
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await pumpApp(tester, backend: FakeBackend(chats: teamOfFive()));
+      await tester.tap(find.text('Search · Larch'));
+      await waitOutMotion(tester);
+      await tester.tap(find.byType(TeamButton));
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'phone-team-steps.dark');
 
       expect(size, phoneDrawing);
     },

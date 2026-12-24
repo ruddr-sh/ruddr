@@ -9,7 +9,7 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../phone/team_test.dart' show openTeamSheet;
+import '../phone/team_test.dart' show openTeamSheet, sheetTextsOf;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -159,7 +159,7 @@ void main() {
 
         await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
 
-        expect(stripTextsOf(tester, 'reviewer'), [
+        expect(sheetTextsOf(tester, 'reviewer'), [
           'reviewer',
           'Codex',
           'running',
