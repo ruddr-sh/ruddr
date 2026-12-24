@@ -1910,6 +1910,38 @@ final class PageService {
   /// Throws [AgentException] `notFound` for no such page, version or file
   /// of it.
   Future<ByteData> file(int pageId, int version, String path) async {
+    final (:file, :drawnFrom) = await _keptFile(pageId, version, path);
+    if (drawnFrom != null) {
+      final drawn = markdownPage(await drawnFrom.readAsString());
+      return ByteData.sublistView(utf8.encode(drawn));
+    }
+    return ByteData.sublistView(await file.readAsBytes());
+  }
+
+  /// The part [range] asks of the file [file] gives (L557), no more of it
+  /// read; null for a Markdown page's drawn page, which comes whole.
+  ///
+  /// Throws [AgentException] as [file] does.
+  Future<PageFilePart?> filePart(
+    int pageId,
+    int version,
+    String path,
+    ByteRange range,
+  ) async {
+    final (:file, :drawnFrom) = await _keptFile(pageId, version, path);
+    return drawnFrom == null ? pageFilePartOf(file, range) : null;
+  }
+
+  /// Where version [version] of page [pageId] keeps [path], and for a
+  /// Markdown page's drawn page the file it's drawn from.
+  ///
+  /// Throws [AgentException] `notFound` for no such page, version or file
+  /// of it.
+  Future<({File file, File? drawnFrom})> _keptFile(
+    int pageId,
+    int version,
+    String path,
+  ) async {
     final row = await _pageById(pageId);
     final kept = await _versionOf(row, version);
     if (!kept.files.contains(path)) {
@@ -1918,17 +1950,15 @@ final class PageService {
       );
     }
     final files = '$_directory/${row.folder}/v$version/files';
-    if (row.kind != PageKind.review &&
+    final drawn =
+        row.kind != PageKind.review &&
         path != row.file &&
         path == _openedAs(row.file) &&
-        kept.files.contains(row.file)) {
-      final drawn = markdownPage(
-        await File('$files/${row.file}').readAsString(),
-      );
-      return ByteData.sublistView(utf8.encode(drawn));
-    }
-    final bytes = await File('$files/$path').readAsBytes();
-    return ByteData.sublistView(bytes);
+        kept.files.contains(row.file);
+    return (
+      file: File('$files/$path'),
+      drawnFrom: drawn ? File('$files/${row.file}') : null,
+    );
   }
 
   /// Version [version] of page [pageId] pictured in the app's [dark] or

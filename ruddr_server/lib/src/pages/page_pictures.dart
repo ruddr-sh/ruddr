@@ -4,11 +4,23 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/content_types.dart';
+import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 
+import '../generated/protocol.dart' show PageFilePart;
 import '../machine/system_reader.dart';
 import 'headless_chromium.dart';
 import 'page_shot.dart';
+
+/// The part [range] asks of [file], as the app is sent it (L557).
+Future<PageFilePart> pageFilePartOf(File file, ByteRange range) async {
+  final (:bytes, :size, :mark) = await partOfFile(file, range);
+  return PageFilePart(
+    bytes: ByteData.sublistView(bytes),
+    size: size,
+    mark: mark,
+  );
+}
 
 /// A page's pictures (S93; pages.md, A page's picture): each version
 /// pictured twice, light and dark, the page's top at 1,280 by 800 as WebP,
@@ -274,8 +286,12 @@ final class PagePictures {
           response.statusCode = HttpStatus.notFound;
         } else {
           // As the app serves it.
-          response.headers.contentType = contentTypeOf(segments.last);
-          await response.addStream(file.openRead());
+          await answerPageFile(
+            request,
+            segments.last,
+            whole: () async => file.openRead(),
+            part: (range) => partOfFile(file, range),
+          );
         }
       } on Object {
         response.statusCode = HttpStatus.internalServerError;

@@ -3596,6 +3596,49 @@ class Endpoints extends _is.EndpointDispatch {
                     params['path'],
                   ),
         ),
+        'pageFilePart': _is.MethodConnector(
+          name: 'pageFilePart',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'first': _is.ParameterDescription(
+              name: 'first',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'last': _is.ParameterDescription(
+              name: 'last',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['files'] as _idx8vriz.FilesEndpoint).pageFilePart(
+                    session,
+                    params['projectId'],
+                    params['worktree'],
+                    params['path'],
+                    params['first'],
+                    params['last'],
+                  ),
+        ),
         'watchFilesTree': _is.MethodStreamConnector(
           name: 'watchFilesTree',
           params: {
@@ -4731,6 +4774,49 @@ class Endpoints extends _is.EndpointDispatch {
                 params['version'],
                 params['path'],
               ),
+        ),
+        'filePart': _is.MethodConnector(
+          name: 'filePart',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'first': _is.ParameterDescription(
+              name: 'first',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+            'last': _is.ParameterDescription(
+              name: 'last',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).filePart(
+                    session,
+                    params['pageId'],
+                    params['version'],
+                    params['path'],
+                    params['first'],
+                    params['last'],
+                  ),
         ),
         'picture': _is.MethodConnector(
           name: 'picture',
