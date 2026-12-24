@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.0-14
+<!-- at 16eac369 -->
+
+- feat: Calls you with macOS's own notifications on a Mac while another app is in front, a click on one opening what it's about, once you allow them as the first one comes. <!-- 20261222102041-A405.md -->
+- feat: Calls you with the desktop's own notifications on Linux while another app is in front, a click on one opening what it's about. <!-- 20261222102041-A405.md -->
+- feat: Sends your calls to your phone when a Mac or a Linux PC is locked, or has had no input for 5 minutes, with Ruddr in front on it. <!-- 20261222102041-A405.md -->
+- fix: Takes a notification away as soon as you answer on another device while Ruddr's window is minimized or closed, not once the window is back. <!-- 20261222102041-A405.md -->
+- fix: Takes a notification away once you read its reply or its finished turn on another device, or hand its decision back with a note, not only once it's settled. <!-- 20261222102041-A405.md -->
+- fix: Keeps a reply on a decision unread, and its notification up, while the decision is open in a window behind another app. <!-- 20261222102041-A405.md -->
+- feat: A PR's row opens its review for you alone, and Ask an agent sends it to one of the project's chats or to a new reviewer, without leaving the list. <!-- 20261222143256-A392.md -->
+- fix: Sign in on a first start, clicked again after Cancel, opens your agent's sign-in, where the server answered that the one you cancelled still waited, or nothing opened. <!-- 20261223172425-A459.md -->
+- fix: Try again, after your agent's install failed on a first start, says Installing… on its tile at once, where the tiles stood plain and clickable until the server told it. <!-- 20261223172425-A459.md -->
+- fix: Ruddr's stop on a first start says Setting up Ruddr while hc's core starts after Ruddr installed hc, where for a moment it said hc's core couldn't start, with Try again. <!-- 20261223172425-A459.md -->
+- fix: A first start on Windows starts your WSL itself when it's stopped, as WSL stops when idle, and goes on to your agent, where it waited for Start the WSL; a WSL that won't start says why at Setting up Ruddr, with Try again. <!-- 20261223172425-A459.md -->
+
 ## 1.1.0-13
 <!-- at 31bbea6a -->
 
