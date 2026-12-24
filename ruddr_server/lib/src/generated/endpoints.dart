@@ -37,6 +37,7 @@ import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
     as _ig2bro0f;
+import 'package:ruddr_server/src/generated/future_calls.dart' as _islq0jtz;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
     as _ifbwupbm;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
@@ -85,6 +86,7 @@ import '../projects/notes_endpoint.dart' as _ihmy47b3;
 import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../reviews/reviews_endpoint.dart' as _iiv23w4j;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
+import '../routines/routines_endpoint.dart' as _ityg3r93;
 import '../rows/rows_endpoint.dart' as _ir9tvt00;
 import '../star/star_endpoint.dart' as _ixi9ht1r;
 import '../state/state_endpoint.dart' as _i13fkwog;
@@ -93,6 +95,7 @@ import '../terminals/terminals_endpoint.dart' as _i3zsjxqv;
 import '../threads/threads_endpoint.dart' as _ic7a5ntr;
 import '../units/units_endpoint.dart' as _idwbktqj;
 import '../units/wakes_endpoint.dart' as _idkdk07p;
+export 'future_calls.dart' show ServerpodFutureCallsGetter;
 
 class Endpoints extends _is.EndpointDispatch {
   @override
@@ -239,6 +242,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'roles',
+          null,
+        ),
+      'routines': _ityg3r93.RoutinesEndpoint()
+        ..initialize(
+          server,
+          'routines',
           null,
         ),
       'rows': _ir9tvt00.RowsEndpoint()
@@ -7770,6 +7779,208 @@ class Endpoints extends _is.EndpointDispatch {
         ),
       },
     );
+    connectors['routines'] = _is.EndpointConnector(
+      name: 'routines',
+      endpoint: endpoints['routines']!,
+      methodConnectors: {
+        'setActive': _is.MethodConnector(
+          name: 'setActive',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'active': _is.ParameterDescription(
+              name: 'active',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['routines'] as _ityg3r93.RoutinesEndpoint)
+                  .setActive(
+                    session,
+                    params['id'],
+                    params['active'],
+                  ),
+        ),
+        'delete': _is.MethodConnector(
+          name: 'delete',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['routines'] as _ityg3r93.RoutinesEndpoint).delete(
+                    session,
+                    params['id'],
+                  ),
+        ),
+        'undelete': _is.MethodConnector(
+          name: 'undelete',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['routines'] as _ityg3r93.RoutinesEndpoint)
+                  .undelete(
+                    session,
+                    params['id'],
+                  ),
+        ),
+        'set': _is.MethodConnector(
+          name: 'set',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'cron': _is.ParameterDescription(
+              name: 'cron',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'instructions': _is.ParameterDescription(
+              name: 'instructions',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['routines'] as _ityg3r93.RoutinesEndpoint).set(
+                    session,
+                    params['token'],
+                    params['name'],
+                    params['cron'],
+                    params['instructions'],
+                  ),
+        ),
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['routines'] as _ityg3r93.RoutinesEndpoint).list(
+                    session,
+                    params['token'],
+                  ),
+        ),
+        'turn': _is.MethodConnector(
+          name: 'turn',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['routines'] as _ityg3r93.RoutinesEndpoint).turn(
+                    session,
+                    params['token'],
+                    params['name'],
+                    params['on'],
+                  ),
+        ),
+        'drop': _is.MethodConnector(
+          name: 'drop',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['routines'] as _ityg3r93.RoutinesEndpoint).drop(
+                    session,
+                    params['token'],
+                    params['name'],
+                  ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['routines'] as _ityg3r93.RoutinesEndpoint).watch(
+                session,
+                params['projectId'],
+              ),
+        ),
+      },
+    );
     connectors['rows'] = _is.EndpointConnector(
       name: 'rows',
       endpoint: endpoints['rows']!,
@@ -10141,5 +10352,10 @@ class Endpoints extends _is.EndpointDispatch {
         ),
       },
     );
+  }
+
+  @override
+  _is.FutureCallDispatch? get futureCalls {
+    return _islq0jtz.FutureCalls();
   }
 }

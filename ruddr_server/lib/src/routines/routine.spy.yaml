@@ -1,0 +1,37 @@
+### What a chat's agent does by itself at a time that comes back, as the
+### week's posts every Sunday at 10:00 (S682; routines.md): its agent set
+### it with `ruddr routine set`, for its own chat alone. The app lists it,
+### switches it off and on, and deletes it (`routines.watch`).
+class: Routine
+table: routine
+fields:
+  ### The chat whose agent set it, which its runs open turns in: it goes
+  ### with the chat, stops while it's archived, and stays through a fresh
+  ### start and a move to another agent.
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Its name, which names it in its chat's thread, its lists and its
+  ### agent's calls: one routine's in its chat, and never changed.
+  name: String
+  ### What its agent gets at each run, whole, in Markdown.
+  instructions: String
+  ### When it runs, in words, on the PC's clock: "Sundays at 10:00". Made
+  ### from its cron each time it's read; null for a cron Ruddr has no words
+  ### for, whose next run alone says it.
+  runs: String?, !persist
+  ### When it runs next, in UTC; null while it's off.
+  nextAt: DateTime?
+  ### Whether it's on: its switch.
+  active: bool
+  ### Its five cron fields, as its agent wrote them, read on the PC's
+  ### clock.
+  cron: String?, scope=serverOnly
+  ### The latest of its times that came and wasn't told its agent yet, in
+  ### UTC: its run is owed, once, however many came meanwhile. Null for
+  ### none.
+  dueAt: DateTime?, scope=serverOnly
+  ### When it was deleted, kept a while for Undo; null for one that
+  ### stands.
+  deletedAt: DateTime?, scope=serverOnly
+indexes:
+  routine_chat_idx:
+    fields: chatId

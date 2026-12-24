@@ -13,7 +13,7 @@
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// Who took a step of a goal's or a loop's (S531; GoalLine.by,
-/// ChatGoal.pausedBy).
+/// ChatGoal.pausedBy), or of a routine's (S682; RoutineLine.by).
 enum GoalActor implements _is.SerializableModel {
   /// You: its command, typed in the box or in its terminal.
   you,

@@ -3297,6 +3297,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       HouseKind.recolouredProject,
     ),
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
+    // A routine's line and its run's (S682), which its door's unit draws.
+    wire.ChatItemKind.routine || wire.ChatItemKind.routineRun => null,
     // A chat's move to another agent (S650): drawn once A458's line is in,
     // as a line the app doesn't know until then.
     wire.ChatItemKind.switchedAgent ||

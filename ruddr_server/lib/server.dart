@@ -111,6 +111,8 @@ import 'src/machine/wsl_hold.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/reviews/review_git.dart';
 import 'src/roles/roles.dart';
+import 'src/routines/routine_calls.dart';
+import 'src/routines/routines.dart';
 import 'src/rows/rule_rows.dart';
 import 'src/services.dart';
 import 'src/star/star_asks.dart';
@@ -723,6 +725,14 @@ Future<Serverpod> run(
   final saves = SaveLines(withSession: withSession, agents: agents);
   // A member's compaction its coordinator asked, not seen (S483).
   final notSeen = NotSeenLines(agents);
+  // The routines agents set (S682), each one's time a Future Call's.
+  final routines = RuddrServices.routines = Routines(
+    withSession: withSession,
+    team: team,
+    times: RoutineFutureCalls(pod, withSession: withSession),
+    log: (message) => stderr.writeln('routines: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Routines', routines.close);
   // The files the chats' models read at once, at most, the decisions' and
   // the state's together (S352): one bound for the server.
   final files = filesBound();
@@ -750,6 +760,8 @@ Future<Serverpod> run(
     saves: saves,
     // A member's compaction not seen, told to its coordinator (S483).
     notSeen: notSeen,
+    // A routine's run, a message of its own (S682).
+    runs: routines,
     // Your notes' images, with their chat's (S84).
     images: images,
     // A review's git runs as yours does too (S303), its worktrees' and
@@ -1039,6 +1051,8 @@ Future<Serverpod> run(
       ...agents.switchLinesOf(chatId),
       // Your housekeeping its agent did on your ask (S358).
       ...agents.houseLinesOf(chatId),
+      // Its routines, set, changed, turned off or on, or deleted (S682).
+      ...routines.linesOf(chatId),
       // Its runs of tries of a lost connection or capacity (S244).
       ...agents.lostConnectionLinesOf(chatId),
       // Its moves onto a newer Claude Code or Codex (S147).
@@ -1156,7 +1170,7 @@ Future<Serverpod> run(
     // (S301).
     reads: DatabaseRowReads(withSession),
     log: (message) => stderr.writeln('chats: $message'),
-  );
+  )..routines = routines;
   // What the rows read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
   // A project's kept list sends its pages beside its artifacts (S173),
@@ -1472,6 +1486,7 @@ Future<Serverpod> run(
     wakes: wakes,
     saves: saves,
     said: said,
+    routines: routines,
     decisions: decisions,
   );
   // Undo of New reviewer deletes the chat it started (S567).
@@ -1669,6 +1684,7 @@ Future<Serverpod> run(
   await wakes.start();
   await tries.start();
   await saves.start();
+  await routines.start();
   // Before the gateway starts, for hc's first snapshot's ready, as the
   // state (S545).
   await decisions.start();
@@ -1844,6 +1860,7 @@ Future<Serverpod> run(
   unawaited(wakes.follow());
   tries.follow();
   unawaited(saves.follow());
+  unawaited(routines.follow());
   notSeen.follow();
   await history.start();
   return pod;

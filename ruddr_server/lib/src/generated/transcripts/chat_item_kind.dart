@@ -229,6 +229,16 @@ enum ChatItemKind implements _is.SerializableModel {
   /// "Switched from Claude to `Codex` · sol, high". An app from before it
   /// shows it as a line it doesn't know.
   switchedAgent,
+
+  /// A routine set, changed, turned off or on, or deleted (S682;
+  /// routines.md, *Setting one*), by its agent or by you: from the server's
+  /// records, at `at`, with id `routine:<id>`; what it tells in routine.
+  routine,
+
+  /// A run of a routine (S682; routines.md, *A run*), which opens its turn
+  /// at `at`: its name, and when it was due where that's another moment, in
+  /// routine. It's what Ruddr typed into its agent, never your message.
+  routineRun,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -317,6 +327,10 @@ enum ChatItemKind implements _is.SerializableModel {
         return ChatItemKind.runRest;
       case 'switchedAgent':
         return ChatItemKind.switchedAgent;
+      case 'routine':
+        return ChatItemKind.routine;
+      case 'routineRun':
+        return ChatItemKind.routineRun;
       case 'unknown':
         return ChatItemKind.unknown;
       default:
