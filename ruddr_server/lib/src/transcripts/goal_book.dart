@@ -1,3 +1,4 @@
+import '../cron.dart';
 import '../generated/protocol.dart';
 import 'adapter.dart' show chatItem;
 
@@ -506,11 +507,9 @@ final class GoalBook {
         nextAt:
             fact.nextAt ??
             switch ((fact.cron, fact.everySeconds)) {
-              (final cron?, _) => nextOfCron(
+              (final cron?, _) => Cron.parse(
                 cron,
-                after: fact.at,
-                offsetAt: offsetAt,
-              ),
+              )?.next(after: fact.at, offsetAt: offsetAt),
               (null, final every?) => fact.at.add(Duration(seconds: every)),
               _ => null,
             },
@@ -535,11 +534,9 @@ final class GoalBook {
       return;
     }
     loop.nextAt = switch ((loop.cron, loop.everySeconds)) {
-      (final cron?, _) => switch (nextOfCron(
+      (final cron?, _) => switch (Cron.parse(
         cron,
-        after: fact.at,
-        offsetAt: offsetAt,
-      )) {
+      )?.next(after: fact.at, offsetAt: offsetAt)) {
         final next? => next.add(Duration(milliseconds: loop.offsetMs ?? 0)),
         null => null,
       },
@@ -714,115 +711,6 @@ String loopPromptOf(String prompt) {
 }
 
 final _interval = RegExp(r'^(\d+)([smhd])(?:\s+|$)');
-
-/// How often a five-field [cron] fires, in seconds, when it's at a fixed
-/// interval Claude's /loop gives one (L461): `*/5 * * * *` every five
-/// minutes, `7 * * * *` every hour, `0 */2 * * *` every two hours; null
-/// for any other, whose agent's own words say how often.
-int? everySecondsOfCron(String? cron) {
-  final fields = cron?.trim().split(RegExp(r'\s+'));
-  if (fields == null || fields.length != 5) return null;
-  if (fields.skip(2).any((field) => field != '*')) return null;
-  final [minute, hour, ...] = fields;
-  final everyMinutes = RegExp(r'^\*/(\d+)$').firstMatch(minute);
-  if (hour == '*') {
-    if (minute == '*') return 60;
-    if (everyMinutes != null) return int.parse(everyMinutes[1]!) * 60;
-    if (int.tryParse(minute) != null) return 3600;
-    return null;
-  }
-  final everyHours = RegExp(r'^\*/(\d+)$').firstMatch(hour);
-  if (everyHours != null && int.tryParse(minute) != null) {
-    return int.parse(everyHours[1]!) * 3600;
-  }
-  return null;
-}
-
-/// The machine's own offset from UTC at [at]: Claude reads a cron's hours
-/// in its machine's local time (L461's `3 9 * * *` fired at 12:03Z at
-/// -03).
-Duration localOffsetAt(DateTime at) => at.toLocal().timeZoneOffset;
-
-/// The next minute after [after] that the five-field [cron] matches, read
-/// at the offset from UTC [offsetAt] gives, as a moment in UTC, its
-/// seconds none (L461: a cron loop fires at each match, at its job's
-/// offset past the minute); null for a cron it can't read, or one that
-/// matches nothing within a month.
-DateTime? nextOfCron(
-  String cron, {
-  required DateTime after,
-  Duration Function(DateTime at) offsetAt = localOffsetAt,
-}) {
-  final fields = cron.trim().split(RegExp(r'\s+'));
-  if (fields.length != 5) return null;
-  final sets = [
-    _cronField(fields[0], 0, 59),
-    _cronField(fields[1], 0, 23),
-    _cronField(fields[2], 1, 31),
-    _cronField(fields[3], 1, 12),
-    _cronField(fields[4], 0, 7),
-  ];
-  if (sets.any((set) => set == null)) return null;
-  final [minutes!, hours!, days!, months!, weekdays!] = sets;
-  // The cron's fields are read on the clock its zone shows, held as UTC's
-  // fields; the match goes back by that zone's offset then.
-  final from = after.toUtc();
-  final offset = offsetAt(from);
-  final shown = from.add(offset);
-  var at = DateTime.utc(
-    shown.year,
-    shown.month,
-    shown.day,
-    shown.hour,
-    shown.minute,
-  ).add(const Duration(minutes: 1));
-  // A day of the month and of the week both given match either, as
-  // cron's do.
-  final anyDay = fields[2] == '*' || fields[4] == '*';
-  for (var tries = 0; tries < 31 * 24 * 60; tries++) {
-    final weekday = at.weekday % 7;
-    final dayMatches = anyDay
-        ? days.contains(at.day) &&
-              (weekdays.contains(weekday) ||
-                  (weekday == 0 && weekdays.contains(7)))
-        : days.contains(at.day) ||
-              weekdays.contains(weekday) ||
-              (weekday == 0 && weekdays.contains(7));
-    if (minutes.contains(at.minute) &&
-        hours.contains(at.hour) &&
-        months.contains(at.month) &&
-        dayMatches) {
-      return at.subtract(offsetAt(at.subtract(offset)));
-    }
-    at = at.add(const Duration(minutes: 1));
-  }
-  return null;
-}
-
-/// The values a cron [field] matches, from [low] to [high]: `*`, a number,
-/// a range `a-b`, each with a step `/n`, and lists of them; null for one
-/// it can't read.
-Set<int>? _cronField(String field, int low, int high) {
-  final values = <int>{};
-  for (final part in field.split(',')) {
-    final match = RegExp(r'^(\*|\d+)(?:-(\d+))?(?:/(\d+))?$').firstMatch(part);
-    if (match == null) return null;
-    final step = int.tryParse(match[3] ?? '1') ?? 1;
-    final (from, to) = match[1] == '*'
-        ? (low, high)
-        : (
-            int.parse(match[1]!),
-            match[2] == null
-                ? (match[3] == null ? int.parse(match[1]!) : high)
-                : int.parse(match[2]!),
-          );
-    if (step < 1 || from < low || to > high || from > to) return null;
-    for (var value = from; value <= to; value += step) {
-      values.add(value);
-    }
-  }
-  return values;
-}
 
 /// A goal's or a loop's information line (S531; goals.md, The thread tells
 /// each step): [line]'s step, by [id], written [at], with the words its

@@ -124,12 +124,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
     }
     final content = message['content'];
     // A notice Claude took at its prompt: it begins a turn of its own, as
-    // one taken mid-turn, its queued command's attachment, doesn't.
+    // one taken mid-turn, its queued command's attachment, doesn't. Nor does
+    // one it only wrote down, as of a command that ended with the process
+    // before it, which it tells as it resumes and rests on (S683's probe, on
+    // Claude Code 2.1.358): its next turn reads it.
     if (_originKind(json) == _taskNotification) {
       final text = _promptText(content);
       return ItemEntry(
         _notice(id, at, text),
-        startsTurn: true,
+        startsTurn: json['queueTranscriptOnly'] != true,
         sentAs: SentAs(sentText(text)),
       );
     }
@@ -527,8 +530,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
               peerMessageIn(text) != null ||
               _wholeHandBack.hasMatch(text),
           // Its enqueue names no origin: only its text tells it. The
-          // server's resume is Ruddr's (S146).
-          notice: task || hcNoticeIn(text) != null || isResumeNote(text),
+          // server's resume is Ruddr's (S146), and so is a routine's run
+          // (S682).
+          notice:
+              task ||
+              hcNoticeIn(text) != null ||
+              isResumeNote(text) ||
+              routineRunIn(text) != null,
           taskNotice: task,
           // One whose notes carried images holds their placeholders first
           // (S84's probe).

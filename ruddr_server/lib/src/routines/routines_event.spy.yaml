@@ -1,0 +1,14 @@
+### What `routines.watch` streams of a project's routines (S682; SPEC
+### §12.1): all of them first, then each one that changed.
+class: RoutinesEvent
+fields:
+  kind: RoutinesEventKind
+  ### A snapshot's: every routine of the project's chats, in the order they
+  ### were set, but those of its archived chats, which stop while they are.
+  routines: List<Routine>?
+  ### A change's: the routine as it is now, a new one and one that's back
+  ### included.
+  routine: Routine?
+  ### A removal's: the routine that went, deleted, or with its chat's
+  ### delete, archive or move to another project.
+  routineId: int?

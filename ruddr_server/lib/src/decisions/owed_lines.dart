@@ -7,7 +7,9 @@ typedef OwedLine = ({int id, DateTime at, String line});
 /// steps, to its members and its coordinator (S79), the wakes agents
 /// asked for (S157), and a skill changed since a session loaded it
 /// (S289). Each line goes once, with your notes: typed in as a
-/// line of the `<ruddr-watch>` message (DecisionService).
+/// line of the `<ruddr-watch>` message (DecisionService); a routine's run
+/// alone is a message whole, typed in by itself, as it opens a turn
+/// (S682).
 abstract interface class OwedLines {
   /// The chats owed a new line, as it comes: it's typed in.
   Stream<int> get owed;

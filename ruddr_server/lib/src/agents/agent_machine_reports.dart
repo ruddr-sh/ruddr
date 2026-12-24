@@ -865,6 +865,7 @@ abstract final class _Reports {
             resumedAt: move.resumedAt,
             owesLoop: _owesLoop(record, launch),
             owesGoal: _owesGoal(record, launch),
+            owesLine: _owesLine(record, launch),
           ),
         ],
       );
@@ -891,8 +892,35 @@ abstract final class _Reports {
           resumedAt: move.resumedAt,
           owesLoop: _owesLoop(record, launch),
           owesGoal: _owesGoal(record, launch),
+          owesLine: _owesLine(record, launch),
         ),
       ],
+    );
+  }
+
+  /// What [launch]'s terminal owes its agent the line of (S683;
+  /// [TerminalRec.owesLine]): a launch that resumes its session, whose
+  /// terminal before it, [record]'s latest, ended with commands its agent
+  /// had left running, or lost its turn to a restart while a pause waited
+  /// for that turn's end, or owed such a line still, both told in one. One
+  /// that waited on you, as on your Allow?, comes back as it did, with
+  /// nothing told.
+  static EndedWork? _owesLine(AgentRecord record, LaunchRec launch) {
+    final before = record.latestTerminal;
+    if (before == null || launch.kind != LaunchKind.resume || !launch.session) {
+      return null;
+    }
+    final kept = before.owesLine;
+    final turn =
+        before.phase == TerminalPhase.lost &&
+        before.inTurn &&
+        record.pauses.any((it) => it.took == before.id);
+    if (before.waitedOnYou || (before.tasks.isEmpty && !turn)) return kept;
+    return EndedWork(
+      commands: {...?kept?.commands, ...before.tasks},
+      turn: turn || (kept?.turn ?? false),
+      crons: before.crons.isNotEmpty,
+      at: before.closedAt ?? record.pausedAt,
     );
   }
 
@@ -987,6 +1015,7 @@ abstract final class _Reports {
         own: !killed,
         owesLoop: _owesLoop(record, it),
         owesGoal: _owesGoal(record, it),
+        owesLine: _owesLine(record, it),
       ),
     );
   }
@@ -1421,6 +1450,7 @@ abstract final class _Handle {
   }) => t.copyWith(
     phase: phase,
     closedSeq: opens.id(),
+    closedAt: opens.now,
     exitCode: exitCode,
     ownEnd: own,
     blockedAt: null,
@@ -1438,6 +1468,7 @@ abstract final class _Handle {
     ({String path, int offset})? resumedAt,
     bool owesLoop = false,
     bool owesGoal = false,
+    EndedWork? owesLine,
   }) {
     opens.open(
       TerminalRec(
@@ -1450,6 +1481,7 @@ abstract final class _Handle {
         owesGoal: owesGoal,
         // Its session takes them from its settings as it starts (S596).
         windows: opens.windows,
+        owesLine: owesLine,
       ),
     );
     return launch.copyWith(
@@ -1492,8 +1524,8 @@ abstract final class _Handle {
   /// Its process ended before hc's answer: it ends, its terminal
   /// [address], when known, recorded ended, with its [exitCode] and
   /// whether its program ended it itself ([own]; S213), and the loop it
-  /// owed still owed ([owesLoop]; S532), and its goal's resume
-  /// ([owesGoal]; S541).
+  /// owed still owed ([owesLoop]; S532), its goal's resume ([owesGoal];
+  /// S541), and its line ([owesLine]; S683).
   static LaunchRec endedOn(
     LaunchRec it,
     String? address,
@@ -1502,6 +1534,7 @@ abstract final class _Handle {
     bool own = false,
     bool owesLoop = false,
     bool owesGoal = false,
+    EndedWork? owesLine,
   }) {
     if (address != null) {
       opens.open(
@@ -1512,10 +1545,12 @@ abstract final class _Handle {
           session: it.session,
           phase: TerminalPhase.ended,
           closedSeq: opens.id(),
+          closedAt: opens.now,
           exitCode: exitCode,
           ownEnd: own,
           owesLoop: owesLoop,
           owesGoal: owesGoal,
+          owesLine: owesLine,
         ),
       );
     }

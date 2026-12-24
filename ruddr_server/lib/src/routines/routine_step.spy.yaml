@@ -1,0 +1,13 @@
+### What a routine's line in its chat's thread tells (S682; RoutineLine).
+enum: RoutineStep
+serialized: byName
+default: unknown
+values:
+  ### Its agent set it.
+  - wasSet
+  ### Its agent set it again: its times or its instructions changed.
+  - changed
+  - turnedOff
+  - turnedOn
+  - deleted
+  - unknown

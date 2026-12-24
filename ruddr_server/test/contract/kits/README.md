@@ -1697,3 +1697,18 @@ set:
 4. `Call ScheduleWakeup with delaySeconds 10, …`: its result
    `{clampedDelaySeconds: 60, wasClamped: true}`, and its firing, `Claude
    resumed as scheduled (…)` with `taskKind: loop`.
+
+### claude/left_running_resumed.jsonl (Claude Code 2.1.358, `claude-haiku-5-5`, in a scratch folder, S683's probe, on 2026-12-24)
+
+One session, run as the server's recipe runs it, on a scratch hc core of its
+own, with `--allowedTools 'Bash(sleep:*)'`: a message that has it leave
+`sleep 300` running in the background and end its turn; its terminal ended
+as a pause ends one (`terminal.kill`); then its session resumed, and nothing
+sent.
+
+- **As its process ends,** Claude queues a notice of the command, `killed`,
+  which it never takes: a line after its turn's end, the queue's alone.
+- **As it resumes,** it queues another, "Background shell command didn't
+  finish before the previous session ended", takes it at once, and writes it
+  as a user line with `queueTranscriptOnly: true`. It starts no turn by it: hc
+  says idle, its box is empty, and no reply follows. Its next turn reads it.

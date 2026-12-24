@@ -80,8 +80,8 @@ void main() {
     "then it is Ruddr's resume, an information line saying what the restart ended (S452).",
     () {
       const line =
-          'WSL restarted at 22:17, ending the commands you had running: '
-          'run again what was in flight.';
+          'WSL restarted at 22:17, ending the command you had running, '
+          '`sleep 300`: run again what was in flight, and go on from there.';
       final item =
           (claude.parse(claudePrompt(lineId, resumeNoteOf(line), at))
                   as ItemEntry)
@@ -100,8 +100,8 @@ void main() {
     "then it is Ruddr's resume, the same information line (S452).",
     () {
       const line =
-          'WSL restarted at 22:17, ending the commands you had running: '
-          'run again what was in flight.';
+          'WSL restarted at 22:17, ending the command you had running, '
+          '`sleep 300`: run again what was in flight, and go on from there.';
       final item =
           (codex.parse(codexLine(resumeNoteOf(line))) as ItemEntry).item;
 

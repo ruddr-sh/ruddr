@@ -331,8 +331,9 @@ void main() {
                         if (isResumeNote(text)) resumeLineIn(text),
                     ],
                     [
-                      'WSL restarted at 14:35, ending the commands you had '
-                          'running: run again what was in flight.',
+                      'WSL restarted at 14:35, ending the command you had '
+                          'running, `sleep 30`: run again what was in '
+                          'flight, and go on from there.',
                     ],
                   );
                 },

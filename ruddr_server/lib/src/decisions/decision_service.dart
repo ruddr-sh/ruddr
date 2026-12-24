@@ -132,6 +132,7 @@ final class DecisionService {
     this.skills,
     this.saves,
     this.notSeen,
+    this.runs,
     this.images,
     this.pictures,
     this.git = 'git',
@@ -223,6 +224,11 @@ final class DecisionService {
   /// (S483; NotSeenLines): each coordinator is owed a line of each, as
   /// your notes are; none without it.
   final OwedLines? notSeen;
+
+  /// The runs of the routines an agent set (S682; Routines), owed as a
+  /// wake's line is, each a message of its own, once nothing else is owed;
+  /// none without it.
+  final OwedLines? runs;
 
   /// The sources of lines owed beside your notes: [asks], [units],
   /// [freshes], [handovers], [wakes], [skills], [saves] and [notSeen].
@@ -542,7 +548,7 @@ final class DecisionService {
         _lastNoted[row.id!] = _lastNotedIn(await _threadOf(row));
       }
       // A member's ask and a unit's line are owed as a note is.
-      for (final source in _lineSources) {
+      for (final source in [..._lineSources, ?runs]) {
         _linesOwed.add(source.owed.listen(_noteCame));
       }
       // What a paused agent was owed goes in once it's ready.
@@ -1873,6 +1879,9 @@ final class DecisionService {
   /// it as they go ([_yoursCame]; S462), the rest wait for it. What found
   /// its agent taking no typing waits for that ready, and a later note
   /// goes with it then, never before it (S236).
+  ///
+  /// A routine's run goes by itself, a message whole, once nothing else is
+  /// owed (S682): one at each of its agent's rests, as each opens a turn.
   Future<void> _typeOwed(int chatId) async {
     final agents = this.agents;
     if (agents == null ||
@@ -1883,39 +1892,47 @@ final class DecisionService {
       return;
     }
     try {
-      final owed = await _write(() async {
-        if (!_free(chatId) ||
-            _waitsReady.contains(chatId) ||
-            _asking.containsKey(chatId)) {
-          return null;
-        }
-        // One moving to another agent takes it once that one is in, and
-        // the one it leaves none (S650).
-        if (!agents.takesTyping(chatId)) {
-          _waitsReady.add(chatId);
-          return null;
-        }
-        final owed = await _owedTo(chatId);
-        if (owed.lines.isEmpty) {
-          // Only the server's own Done is past what went in, its notes
-          // before it given: given now, typed into no agent (S236).
-          await _given(owed.upTo, const {}, const {});
-          return null;
-        }
-        _typing.add(chatId);
-        _readyMeanwhile.remove(chatId);
-        return owed;
-      });
-      if (owed == null) return;
+      final going =
+          await _write<({String text, Future<void> Function() given})?>(
+            () async {
+              if (!_free(chatId) ||
+                  _waitsReady.contains(chatId) ||
+                  _asking.containsKey(chatId)) {
+                return null;
+              }
+              // One moving to another agent takes it once that one is in,
+              // and the one it leaves none (S650).
+              if (!agents.takesTyping(chatId)) {
+                _waitsReady.add(chatId);
+                return null;
+              }
+              final owed = await _owedTo(chatId);
+              final run = owed.lines.isEmpty ? _runFor(chatId) : null;
+              if (owed.lines.isEmpty) {
+                // Only the server's own Done is past what went in, its notes
+                // before it given: given now, typed into no agent (S236).
+                await _given(owed.upTo, const {}, const {});
+                if (run == null) return null;
+              }
+              _typing.add(chatId);
+              _readyMeanwhile.remove(chatId);
+              return run ??
+                  (
+                    text: typedNote(owed.lines),
+                    given: () => _given(owed.upTo, owed.pagesUpTo, owed.asked),
+                  );
+            },
+          );
+      if (going == null) return;
       var taken = false;
       try {
-        taken = await agents.typeFor(chatId, typedNote(owed.lines));
+        taken = await agents.typeFor(chatId, going.text);
       } on Object catch (error) {
         _log('chat $chatId\'s agent didn\'t take its notes: $error');
       }
       await _write(() async {
         try {
-          if (taken) await _given(owed.upTo, owed.pagesUpTo, owed.asked);
+          if (taken) await going.given();
         } finally {
           _typing.remove(chatId);
           if (!_typingEnded.isClosed) _typingEnded.add(chatId);
@@ -1927,6 +1944,14 @@ final class DecisionService {
     } on Object catch (error) {
       _log('could not type chat $chatId\'s notes: $error');
     }
+  }
+
+  /// The run chat [chatId]'s agent is owed next ([runs]), the message it's
+  /// typed as and what keeps that it went in; none for none owed.
+  ({String text, Future<void> Function() given})? _runFor(int chatId) {
+    final next = runs?.owedTo(chatId).firstOrNull;
+    if (next == null) return null;
+    return (text: next.line, given: () => runs!.given([next.id]));
   }
 
   /// Whether nothing stands before typing chat [chatId]'s notes: none of
@@ -1941,7 +1966,9 @@ final class DecisionService {
   /// Whether chat [chatId]'s agent is owed anything: one of yours
   /// ([_owesYours]), or a line of the server's, a member's ask or a unit's.
   bool _owes(int chatId) =>
-      _owesYours(chatId) || _lineSources.any((source) => source.owes(chatId));
+      _owesYours(chatId) ||
+      _lineSources.any((source) => source.owes(chatId)) ||
+      (runs?.owes(chatId) ?? false);
 
   /// Whether chat [chatId]'s agent is owed one of yours: a note or an
   /// answer on its decisions, one not typed in yet, that doesn't wait to
