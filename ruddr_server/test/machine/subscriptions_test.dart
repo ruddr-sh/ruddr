@@ -4,6 +4,8 @@ import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/held_sessions.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/given_accounts.dart';
 import 'support/subscriptions.dart';
@@ -184,6 +186,43 @@ void main() {
               [for (final row in subscriptions.all) row.name],
               ['Second'],
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a server starting, none kept besides Main, and the database\'s answer to its read of them on its way,',
+      () {
+        late HeldSessions sessions;
+        late Subscriptions subscriptions;
+        late Future<void> starting;
+
+        setUp(() async {
+          await keptSubscriptions(builder);
+          sessions = HeldSessions(builder)
+            ..hold(picks: () => true, answers: true);
+          subscriptions = Subscriptions(withSession: sessions.call);
+          addTearDown(subscriptions.close);
+          starting = subscriptions.start();
+          await sessions.held;
+        });
+
+        test(
+          'when Second is added, and that answer comes once the add went as far as it can, '
+          'then Second is kept (L576).',
+          () async {
+            final adding = subscriptions.add('Second', token);
+            await pumpEventQueue();
+            await until(
+              () => sessions.running == 1,
+              what: 'the read\'s answer alone to be on its way',
+            );
+            sessions.release();
+            await untilDone(starting, 'the server\'s read');
+            await untilDone(adding, 'the add');
+
+            expect([for (final row in subscriptions.all) row.name], ['Second']);
           },
         );
       },

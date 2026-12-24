@@ -118,8 +118,10 @@ final class Subscriptions {
   var _read = false;
 
   /// Reads the subscriptions the database keeps, each agent's Main record
-  /// among them.
-  Future<void> start() async {
+  /// among them. In turn with what adds, removes or changes one, as the
+  /// server answers calls while it still starts: one added as this read has
+  /// its answer comes after it, never dropped by it (L576).
+  Future<void> start() => _serial.run(() async {
     final (rows, removed, mains) = await withSession(
       (session) async => (
         await AgentSubscription.db.find(
@@ -146,7 +148,7 @@ final class Subscriptions {
       ..clear()
       ..addAll({for (final main in mains) main.agentKind: main});
     _read = true;
-  }
+  });
 
   /// Each removed subscription's agent and name, by its id: a process
   /// launched on one still runs on it until it changes (S371), its login's
