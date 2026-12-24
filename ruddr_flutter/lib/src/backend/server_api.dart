@@ -552,11 +552,20 @@ abstract interface class ServerApi {
   /// `reviews.setAsk(pageId, ask)` (S567).
   Future<void> setReviewAsk(int pageId, String ask);
 
-  /// `reviews.giveTo(pageId, chatId, ask)` (S567).
-  Future<wire.Page> giveReview(int pageId, int chatId, String ask);
+  /// `reviews.giveTo(pageId, chatId, ask, keepAsk: keepAsk)` (S567; S698).
+  Future<wire.Page> giveReview(
+    int pageId,
+    int chatId,
+    String ask, {
+    required bool keepAsk,
+  });
 
-  /// `reviews.startReviewer(pageId, request)` (S567).
-  Future<wire.AgentView> startReviewer(int pageId, wire.LaunchRequest request);
+  /// `reviews.startReviewer(pageId, request, keepAsk: keepAsk)` (S567; S698).
+  Future<wire.AgentView> startReviewer(
+    int pageId,
+    wire.LaunchRequest request, {
+    required bool keepAsk,
+  });
 
   /// `reviews.takeBack(pageId)` (S567).
   Future<wire.Page> takeReviewBack(int pageId);
@@ -2492,14 +2501,19 @@ class ClientApi implements ServerApi {
       client.reviews.setAsk(pageId, ask);
 
   @override
-  Future<wire.Page> giveReview(int pageId, int chatId, String ask) =>
-      client.reviews.giveTo(pageId, chatId, ask);
+  Future<wire.Page> giveReview(
+    int pageId,
+    int chatId,
+    String ask, {
+    required bool keepAsk,
+  }) => client.reviews.giveTo(pageId, chatId, ask, keepAsk: keepAsk);
 
   @override
   Future<wire.AgentView> startReviewer(
     int pageId,
-    wire.LaunchRequest request,
-  ) => client.reviews.startReviewer(pageId, request);
+    wire.LaunchRequest request, {
+    required bool keepAsk,
+  }) => client.reviews.startReviewer(pageId, request, keepAsk: keepAsk);
 
   @override
   Future<wire.Page> takeReviewBack(int pageId) =>

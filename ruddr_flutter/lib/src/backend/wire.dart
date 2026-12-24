@@ -1155,6 +1155,47 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   state: reviewStateOf(state),
 );
 
+/// [checks], a PR's, as its review draws them (S698).
+ReviewChecks reviewChecksOf(wire.ReviewChecks checks) => ReviewChecks(
+  head: checks.head,
+  checks: checks.checks,
+  runningChecks: checks.runningChecks,
+  failedChecks: checks.failedChecks,
+  failingCheck: checks.failingCheck,
+  rows: List.unmodifiable(checks.rows.map(_reviewChecksRowOf)),
+);
+
+/// What [move] says moved of a PR's checks (S698).
+ReviewChecksMove reviewChecksMoveOf(wire.ReviewChecksMove move) =>
+    ReviewChecksMove(
+      head: move.head,
+      checks: move.checks,
+      runningChecks: move.runningChecks,
+      failedChecks: move.failedChecks,
+      failingCheck: move.failingCheck,
+      moved: List.unmodifiable(move.moved.map(_reviewChecksRowOf)),
+      gone: List.unmodifiable(move.gone),
+    );
+
+/// One of a PR's checks; one that stands some way the app doesn't know yet
+/// says nothing, as a neutral one.
+ReviewChecksRow _reviewChecksRowOf(wire.ReviewChecksRow row) => ReviewChecksRow(
+  id: row.id,
+  name: row.name,
+  state: switch (row.state) {
+    wire.ReviewChecksState.failed => ReviewChecksState.failed,
+    wire.ReviewChecksState.running => ReviewChecksState.running,
+    wire.ReviewChecksState.passed => ReviewChecksState.passed,
+    wire.ReviewChecksState.skipped => ReviewChecksState.skipped,
+    wire.ReviewChecksState.neutral ||
+    wire.ReviewChecksState.unknown => ReviewChecksState.neutral,
+  },
+  startedAt: row.startedAt,
+  endedAt: row.endedAt,
+  url: row.url,
+  step: row.step,
+);
+
 /// A PR's own parts of its review as the app draws them (S258): an item of
 /// its Conversation of a kind the app doesn't know yet left out, as one
 /// the server adds later, and a verdict it doesn't know none.

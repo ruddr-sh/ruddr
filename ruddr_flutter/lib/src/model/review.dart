@@ -9,11 +9,13 @@ import 'code_symbols.dart';
 import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
 import 'page.dart';
+import 'review_checks.dart';
 import 'review_github.dart';
 import 'state.dart' show UnitStatus;
 
 export 'code_blame.dart';
 export 'code_symbols.dart';
+export 'review_checks.dart';
 export 'review_github.dart';
 
 /// The line that follows a review's ask when your notes go with it
@@ -1326,6 +1328,7 @@ class Review implements ReviewHead {
     this.lensesFailed = const {},
     this.written = ReviewWritten.none,
     this.github,
+    this.checks,
     this.closed,
     this.scope,
   }) : listed = listed ?? files;
@@ -1351,6 +1354,10 @@ class Review implements ReviewHead {
   /// lines and your review begun on GitHub, as gh last read them; none
   /// before a read, and for a review of no PR.
   final ReviewGitHub? github;
+
+  /// A PR's checks (S698), as the server last read them; none before a read,
+  /// for a review of no PR, and from a server that reads none.
+  final ReviewChecks? checks;
 
   /// Why the lines of each of its files whose reading failed couldn't be
   /// read (S224), by its path; and each commit's lens's, by its key: each
@@ -1515,6 +1522,7 @@ class Review implements ReviewHead {
     Map<String, Object>? lensesFailed,
     ReviewWritten? written,
     ReviewGitHub? github,
+    ReviewChecks? checks,
   }) => Review(
     page: page,
     source: source,
@@ -1539,6 +1547,7 @@ class Review implements ReviewHead {
     lensesFailed: lensesFailed ?? this.lensesFailed,
     written: written ?? this.written,
     github: github ?? this.github,
+    checks: checks ?? this.checks,
     closed: closed,
     scope: scope,
   );
@@ -1643,6 +1652,7 @@ class Review implements ReviewHead {
       lensesFailed: lensesFailed,
       written: written,
       github: github,
+      checks: checks,
       scope: unit,
     );
   }
@@ -1736,6 +1746,17 @@ class Review implements ReviewHead {
   /// carries none.
   Review withGitHub(ReviewGitHub? github) =>
       github == null || github == this.github ? this : _with(github: github);
+
+  /// It with its PR's [checks] whole, as a snapshot or a `checks` event
+  /// tells them (S698); as it is for none, as a new head's event carries
+  /// none.
+  Review withChecks(ReviewChecks? checks) =>
+      checks == null || checks == this.checks ? this : _with(checks: checks);
+
+  /// It with what moved of its PR's checks, as a `checksMoved` event tells
+  /// it (S698); as it is before they're told whole.
+  Review withChecksMoved(ReviewChecksMove move) =>
+      withChecks(checks?.moved(move));
 
   /// Whether it is a PR's, whose own parts Conversation and Post review
   /// show (S258).
@@ -2091,6 +2112,7 @@ class Review implements ReviewHead {
       setEquals(other.lensesFailed.keys.toSet(), lensesFailed.keys.toSet()) &&
       other.written == written &&
       other.github == github &&
+      other.checks == checks &&
       other.closed == closed &&
       other.scope == scope;
 
@@ -2115,7 +2137,7 @@ class Review implements ReviewHead {
     wslDistro,
     Object.hashAllUnordered(linesFailed.keys),
     Object.hashAllUnordered(lensesFailed.keys),
-    Object.hash(written, github, closed, scope),
+    Object.hash(written, github, checks, closed, scope),
   );
 }
 

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/message_words.dart' show ChatId;
 
+import 'review_checks.dart' show CheckCounts;
+
 // A project's open pull requests, as its PRs view lists them in their lanes
 // (github.md, *PR lanes and a project's PRs*; the GitHub page's
 // Collaborators): what each row draws, as the server reads it from GitHub
@@ -69,7 +71,7 @@ class PullRequestIssue {
 /// dependabot's, its tag, its review load, its CI, when it was opened, its
 /// pin, and whether your review of it is pending.
 @immutable
-class PullRequest {
+class PullRequest implements CheckCounts {
   const PullRequest({
     required this.number,
     required this.title,
@@ -132,9 +134,13 @@ class PullRequest {
   /// How many checks ran or run on its head, none for none, how many of
   /// them still run, how many failed, and the first that failed, by its
   /// name.
+  @override
   final int checks;
+  @override
   final int runningChecks;
+  @override
   final int failedChecks;
+  @override
   final String? failingCheck;
 
   /// When it was opened, which its age counts from.

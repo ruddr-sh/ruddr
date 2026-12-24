@@ -367,6 +367,40 @@ DateTime elapsedLabelChanges(DateTime since, DateTime now) => since.add(
   Duration(seconds: math.max(0, now.difference(since).inSeconds) + 1),
 );
 
+/// How long a check of a PR took, as its row in the review says it (design
+/// page 98's `.ck-t`): `22 s`, at least one, then `6 min 12 s`, and
+/// `1 h 4 min` past the hour.
+String tookLabel(Duration span) {
+  final seconds = math.max(1, span.inSeconds);
+  if (seconds < 60) return '$seconds s';
+  final (whole, unit, rest, small) = seconds < 60 * 60
+      ? (seconds ~/ 60, 'min', seconds % 60, 's')
+      : (seconds ~/ 3600, 'h', seconds % 3600 ~/ 60, 'min');
+  return rest == 0 ? '$whole $unit' : '$whole $unit $rest $small';
+}
+
+/// How long a check that began at [since] has run at [now], as its row says
+/// it while it runs (design page 98's `.ck-t`): `22 s so far` within the
+/// minute, then its whole minutes, `4 min so far`.
+String soFarLabel(DateTime since, DateTime now) {
+  final span = now.difference(since);
+  final shown = span < const Duration(minutes: 1)
+      ? span
+      : Duration(minutes: span.inMinutes);
+  return '${tookLabel(shown)} so far';
+}
+
+/// When [soFarLabel] of [since] next changes after [now]: at its next whole
+/// second within the first minute, then at its next whole minute.
+DateTime soFarLabelChanges(DateTime since, DateTime now) {
+  final span = now.difference(since);
+  return since.add(
+    span < const Duration(minutes: 1)
+        ? Duration(seconds: math.max(1, span.inSeconds + 1))
+        : Duration(minutes: span.inMinutes + 1),
+  );
+}
+
 /// [minutes] as Orca shows a span, as the status bar does a reset's: 2d
 /// 18h, then 2h 10m, then 45m.
 String shortSpanLabel(int minutes) {

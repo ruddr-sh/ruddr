@@ -1060,13 +1060,22 @@ abstract interface class Backend {
   /// says what to do with them. The review becomes that chat's page, its
   /// notes and marks kept, and later notes go to it. One another chat holds
   /// is [Refused].
-  Future<AgentPage> giveReview(PageId page, ChatId chat, String ask);
+  ///
+  /// With [keepAsk] false, the review keeps the ask it had (S698), as [ask] is
+  /// about one of its checks; an older server keeps [ask] all the same.
+  Future<AgentPage> giveReview(
+    PageId page,
+    ChatId chat,
+    String ask, {
+    bool keepAsk = true,
+  });
 
   /// New reviewer's Start reviewer (S567): a new chat in the review's
   /// project, named after its PR, its agent started on [kind] in [role],
   /// on [model] and [effort] as [launch] takes them, the message
   /// [giveReview] sends, made from [ask], its first, its avatar drawn from
-  /// [seed]. The review goes to it. Returns the new chat.
+  /// [seed]. The review goes to it, keeping its own ask or not as
+  /// [giveReview] says. Returns the new chat.
   Future<ChatId> startReviewer(
     PageId page, {
     required AgentKind kind,
@@ -1075,6 +1084,7 @@ abstract interface class Backend {
     String? role,
     String? model,
     String? effort,
+    bool keepAsk = true,
   });
 
   /// Undo of [giveReview] or [startReviewer] (S567): review [page] is

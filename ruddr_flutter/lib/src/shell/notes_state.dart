@@ -939,7 +939,8 @@ class NotesNotifier extends Notifier<Notes> {
 /// was (L153), or the issue it was posted as (flags.md), and how many times
 /// one has shown, so that another delete shows its own. A review Ask an
 /// agent gave (A392), or an issue Start gave (A400), shows its own, with
-/// the review or the issue's number in place of a note.
+/// the review or the issue's number in place of a note. It has Undo while it
+/// [undoes], and a posted one's Open in its place.
 typedef NoteToastShown = ({
   ProjectId project,
   String note,
@@ -948,6 +949,7 @@ typedef NoteToastShown = ({
   PostedIssue? posted,
   PageId? review,
   int? issue,
+  bool undoes,
   int shown,
 });
 
@@ -980,6 +982,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       posted: null,
       review: null,
       issue: null,
+      undoes: true,
       shown: ++_shown,
     );
     _went(before, note);
@@ -989,11 +992,14 @@ class NoteToast extends Notifier<NoteToastShown?> {
   /// agent to the chat named [sentTo], new or one of the project's, with
   /// the ask it went with, [line], and Undo, which gives it back to you
   /// ([takeBack]; github.md, *Either way, you stay where you were*; A392).
+  /// One that chat held before you asked [undoes] nothing: it was never
+  /// yours to have back (A488).
   void reviewSent(
     ProjectId project,
     PageId review, {
     required String sentTo,
     required String line,
+    bool undoes = true,
   }) {
     final before = state;
     state = (
@@ -1004,6 +1010,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       posted: null,
       review: review,
       issue: null,
+      undoes: undoes,
       shown: ++_shown,
     );
     _went(before, '');
@@ -1046,6 +1053,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       posted: null,
       review: null,
       issue: issue,
+      undoes: true,
       shown: ++_shown,
     );
     _went(before, '');
@@ -1081,6 +1089,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       posted: issue,
       review: null,
       issue: null,
+      undoes: true,
       shown: ++_shown,
     );
     _went(before, note);

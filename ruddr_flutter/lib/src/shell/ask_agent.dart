@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:flutter_riverpod/misc.dart'
+    show KeepAliveLink, ProviderListenable;
 import 'package:ruddr_client/message_words.dart' show startedNameOf;
 
 import '../backend/backend.dart';
@@ -41,6 +42,30 @@ import 'time.dart';
 String reviewAskOf(int? number) =>
     'Review${number == null ? '' : ' #$number'}: read its change, then '
     'leave your notes on its lines.';
+
+/// What an ask is about when it isn't the PR's change whole, as one of its
+/// checks (A488): [id], which names it, and the [words] its box starts from.
+/// What you write in its box is its own: the ask the review keeps
+/// ([ReviewState.ask]) stays as it was.
+@immutable
+class AskAbout {
+  const AskAbout({required this.id, required this.words});
+
+  final Object id;
+  final String words;
+
+  /// By what it's about alone, so that a box open on it stays as it is while
+  /// what it would start from moves, as a check that ends does.
+  @override
+  bool operator ==(Object other) => other is AskAbout && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// Which of Ask an agent's boxes one is: review [page]'s, of PR [number],
+/// for its change whole, or [about] a part of it.
+typedef AskKey = ({PageId page, int? number, AskAbout? about});
 
 /// The role New reviewer starts in (github.md, *New reviewer opens its
 /// picker in place*).
@@ -133,33 +158,33 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   }
 }
 
-/// New reviewer's draft in Ask an agent's sheet for review [page] (A392),
-/// in the review's project, in the reviewer's role ([AskDraft]).
+/// New reviewer's draft in Ask an agent's sheet for a review (A392), in the
+/// review's project, in the reviewer's role ([AskDraft]).
 final reviewerDraftProvider = NotifierProvider.autoDispose
-    .family<ReviewerDraft, NewChat?, PageId>(ReviewerDraft.new);
+    .family<ReviewerDraft, NewChat?, AskKey>(ReviewerDraft.new);
 
 class ReviewerDraft extends AskDraft {
-  ReviewerDraft(this.page);
+  ReviewerDraft(this.key);
 
-  final PageId page;
+  final AskKey key;
 
   @override
   String get role => reviewerRole;
 
   @override
-  Object get draftKey => (#reviewer, page.value);
+  Object get draftKey => (#reviewer, key.page.value);
 
   @override
   ProjectId? projectOf() =>
-      ref.watch(agentPageProvider(page).select((row) => row?.project));
+      ref.watch(agentPageProvider(key.page).select((row) => row?.project));
 
   /// Start reviewer: a new chat named after the PR, the review going to it
-  /// (S567).
+  /// (S567). One about a check leaves the review the ask it had (A488).
   @override
   Future<void> launched(AgentKind kind, String ask, NewChat draft) => ref
       .read(backendProvider)
       .startReviewer(
-        page,
+        key.page,
         kind: kind,
         ask: ask,
         seed: draft.seed,
@@ -168,35 +193,51 @@ class ReviewerDraft extends AskDraft {
         // file, else the agent's own, as a new chat's start does.
         model: draft.pickedModel,
         effort: draft.pickedEffort,
+        keepAsk: key.about == null,
       );
 }
 
-/// What Ask an agent's box holds for review [key].$1, of PR [key].$2: what
-/// you wrote there, else the ask kept with the review ([ReviewState.ask]),
-/// once its reading comes, else what it starts from ([reviewAskOf]).
+/// What Ask an agent's box holds for a review: what you wrote there, else the
+/// ask kept with the review ([ReviewState.ask]), once its reading comes, else
+/// what it starts from ([reviewAskOf]). One [AskKey.about] a check holds what
+/// you wrote there until it goes, for as long as the window stands, else the
+/// check's own words.
 final reviewAskProvider = NotifierProvider.autoDispose
-    .family<ReviewAsk, String, (PageId, int?)>(ReviewAsk.new);
+    .family<ReviewAsk, String, AskKey>(ReviewAsk.new);
 
 class ReviewAsk extends Notifier<String> {
   ReviewAsk(this.key);
 
-  final (PageId, int?) key;
+  final AskKey key;
 
   /// What you wrote in the box; null until you write.
   String? _written;
 
+  /// What keeps the words you wrote about a check once its sheet closed.
+  KeepAliveLink? _keeps;
+
   @override
   String build() =>
       _written ??
+      key.about?.words ??
       ref.watch(
-        reviewShownProvider(key.$1).select((review) => review.value?.state.ask),
+        reviewShownProvider(
+          key.page,
+        ).select((review) => review.value?.state.ask),
       ) ??
-      reviewAskOf(key.$2);
+      reviewAskOf(key.number);
 
   /// You wrote [text] in the box.
   void write(String text) {
     _written = text;
+    if (key.about != null) _keeps ??= ref.keepAlive();
     state = text;
+  }
+
+  /// It went: what you write next about the check starts from its words.
+  void went() {
+    _keeps?.close();
+    _keeps = null;
   }
 }
 
@@ -206,7 +247,7 @@ class ReviewAsk extends Notifier<String> {
 class ReviewAskWords implements BoxWords {
   const ReviewAskWords(this.key);
 
-  final (PageId, int?) key;
+  final AskKey key;
 
   @override
   String read(WidgetRef ref) => ref.read(reviewAskProvider(key));
@@ -227,8 +268,9 @@ class ReviewAskWords implements BoxWords {
 
 /// What Ask an agent's box for review [page] is known by, as a message box's
 /// place is ([MessageBox.draft]), which says why an ask didn't go
-/// ([SaysWhyNotSent]).
-Object askDraftOf(PageId page) => (#reviewAsk, page);
+/// ([SaysWhyNotSent]); one [about] a check is known apart.
+Object askDraftOf(PageId page, [AskAbout? about]) =>
+    about == null ? (#reviewAsk, page) : (#reviewAsk, page, about);
 
 /// An ask's sheet, under the button that opened it (github.md, *Ask an
 /// agent opens the sheet a note's Send to an agent opens*; *Start opens
@@ -546,7 +588,11 @@ class AskSheet extends HookConsumerWidget {
 /// it the review, and the toast names where it went, with Undo
 /// ([NoteToast.reviewSent]). A review a chat holds offers that chat alone,
 /// with no New reviewer, as the server gives it no other (S567's
-/// `openPull`).
+/// `openPull`), and its toast has no Undo: the review was that chat's before
+/// you asked.
+///
+/// One [about] a check starts from its words, and leaves the review's own ask
+/// as it was (A488).
 ///
 /// Until the review's reading comes, which tells the ask it keeps, the
 /// sheet says it opens the review, and once that failed, why
@@ -557,11 +603,13 @@ class AskAgentSheet extends ConsumerWidget {
     super.key,
     required this.page,
     required this.number,
+    this.about,
     required this.close,
   });
 
   final PageId page;
   final int? number;
+  final AskAbout? about;
   final VoidCallback close;
 
   /// Its head, and the label of what opens it.
@@ -576,6 +624,7 @@ class AskAgentSheet extends ConsumerWidget {
         AsyncValue(hasValue: true) => _AskSheetBody(
           page: page,
           number: number,
+          about: about,
           close: close,
         ),
         final reading => _AskOpening(
@@ -591,20 +640,24 @@ class _AskSheetBody extends HookConsumerWidget {
   const _AskSheetBody({
     required this.page,
     required this.number,
+    required this.about,
     required this.close,
   });
 
   final PageId page;
   final int? number;
+  final AskAbout? about;
   final VoidCallback close;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final askKey = (page, number);
+    final askKey = (page: page, number: number, about: about);
+    // The review's own ask, which it keeps, or a check's, which it doesn't.
+    final keeps = about == null;
     // Your notes that go with it: those no agent was given.
     final notes = ref.watch(pageNotesToSendProvider(page));
     // What you wrote there stays with the review as the sheet goes, unless
-    // it's what the review already keeps.
+    // it's what the review already keeps, or about a check.
     final written = useRef(ref.read(reviewAskProvider(askKey)));
     ref.listen(reviewAskProvider(askKey), (_, now) => written.value = now);
     final keptNow = useRef<String?>(null);
@@ -615,7 +668,7 @@ class _AskSheetBody extends HookConsumerWidget {
     useEffect(
       () => () {
         final ask = written.value;
-        if (ask != (keptNow.value ?? reviewAskOf(number))) {
+        if (keeps && ask != (keptNow.value ?? reviewAskOf(number))) {
           unawaited(backend.setReviewAsk(page, ask).catchError((_) {}));
         }
       },
@@ -624,25 +677,37 @@ class _AskSheetBody extends HookConsumerWidget {
     final row = ref.watch(agentPageProvider(page));
     // Read as you click, as the sheet may be gone once the server answers.
     final toasts = ref.read(noteToastProvider.notifier);
+    final box = ref.read(reviewAskProvider(askKey).notifier);
+    // Undo gives the review back to you, which one a chat held before you
+    // asked never was.
+    final undoes = row?.chat == null;
     return AskSheet(
       title: AskAgentSheet.title,
       glyph: Glyphs.agent,
-      draftKey: askDraftOf(page),
+      draftKey: askDraftOf(page, about),
       words: ReviewAskWords(askKey),
       line: notes > 0 ? notesGoLine : null,
       newLabel: 'New reviewer',
       startLabel: 'Start reviewer',
-      draftOf: reviewerDraftProvider(page),
+      draftOf: reviewerDraftProvider(askKey),
       project: row?.project,
       only: row?.chat,
       started: switch (row?.title) {
         final title? => startedNameOf(title),
         null => reviewAskOf(number),
       },
-      give: (chat, words) => backend.giveReview(page, chat.id, words),
+      give: (chat, words) =>
+          backend.giveReview(page, chat.id, words, keepAsk: keeps),
       sent: (to, words) {
+        box.went();
         if (row?.project case final project?) {
-          toasts.reviewSent(project, page, sentTo: to, line: words);
+          toasts.reviewSent(
+            project,
+            page,
+            sentTo: to,
+            line: words,
+            undoes: undoes,
+          );
         }
       },
       close: close,
@@ -672,10 +737,14 @@ class AskAgentButton extends ConsumerWidget {
     this.page,
     required this.project,
     required this.number,
+    this.about,
     this.onOpen,
     this.openOn,
     this.button,
   });
+
+  /// What its ask is about, for one on a check of [page]'s (A488).
+  final AskAbout? about;
 
   /// What opens its sheet, given what toggles it: a ghost [Button] unless
   /// given, as the review's bar gives its own, which folds to its icon as
@@ -711,6 +780,7 @@ class AskAgentButton extends ConsumerWidget {
       (final page?, _) => AskAgentSheet(
         page: page,
         number: number,
+        about: about,
         close: close,
       ),
       (null, final number?) => Consumer(
@@ -732,6 +802,79 @@ class AskAgentButton extends ConsumerWidget {
       (null, null) => const SizedBox.shrink(),
     },
   );
+}
+
+/// A row's menu on the phone, which a long press on it opens in a sheet as
+/// [openOn] changes, [title] over what stands [under] it: what the desktop's
+/// row shows on a hover, Ask an agent, then its own [items], then GitHub's
+/// door (github.md, *Pull requests on the phone*; design page 116), on a PR's
+/// row in its lane and on a check's in its review. Ask an agent opens its own
+/// sheet as this one goes.
+class AskRowMenu extends HookWidget {
+  const AskRowMenu({
+    super.key,
+    required this.title,
+    this.under,
+    required this.openOn,
+    this.onOpen,
+    this.items = const [],
+    this.onGitHub,
+    this.ask,
+  });
+
+  final String title;
+  final TextSpan? under;
+  final Object openOn;
+  final ValueChanged<bool>? onOpen;
+  final List<({GlyphData glyph, String label, VoidCallback onTap})> items;
+  final VoidCallback? onGitHub;
+
+  /// Ask an agent's sheet, given what it opens on.
+  final Widget Function(Object openOn)? ask;
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = useState(0);
+    final ask = this.ask;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Popover(
+          openOn: openOn,
+          onOpen: onOpen,
+          anchor: (context, toggle) => const SizedBox.shrink(),
+          panel: (context, close) {
+            VoidCallback then(VoidCallback does) => () {
+              close();
+              does();
+            };
+            return MenuPanel(
+              sheetTitle: SheetTitle(title: Text(title), under: under),
+              children: [
+                if (ask != null)
+                  MenuItem(
+                    glyph: Glyphs.agent,
+                    label: AskAgentSheet.title,
+                    onTap: then(() => asked.value++),
+                  ),
+                for (final (:glyph, :label, :onTap) in items)
+                  MenuItem(glyph: glyph, label: label, onTap: then(onTap)),
+                if (onGitHub case final open?)
+                  MenuItem(
+                    glyph: Glyphs.external,
+                    label: 'Open on GitHub',
+                    onTap: then(open),
+                  ),
+              ],
+            );
+          },
+        ),
+        // Its sheet, built once it's chosen (A318).
+        if (ask != null)
+          AskedFor(asked: asked.value, builder: (context, asked) => ask(asked)),
+      ],
+    );
+  }
 }
 
 /// Ask an agent's sheet while its review opens: under its head, what it

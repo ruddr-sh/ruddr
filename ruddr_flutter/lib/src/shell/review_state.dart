@@ -1006,6 +1006,18 @@ final class ReviewTestsShows extends ReviewShows {
   int get hashCode => (ReviewTestsShows).hashCode;
 }
 
+/// A PR's checks in the code's place (A488; github.md, *Pull requests,
+/// Collaborators*): what failed, what runs, and the rest folded.
+final class ReviewChecksShows extends ReviewShows {
+  const ReviewChecksShows();
+
+  @override
+  bool operator ==(Object other) => other is ReviewChecksShows;
+
+  @override
+  int get hashCode => (ReviewChecksShows).hashCode;
+}
+
 /// Whether [shows] is a lens on the bar, Since your review or Landed since
 /// main, which Escape and ‹ turn off first, back to what it took the place
 /// of.
@@ -1227,6 +1239,10 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   /// staying.
   void showConversation() =>
       _set(state._with(shows: const ReviewConversationShows(), goes: true));
+
+  /// Shows a PR's checks in the code's place (A488), the list's key staying.
+  void showChecks() =>
+      _set(state._with(shows: const ReviewChecksShows(), goes: true));
 
   /// Shows the review's Tests in the code's place (A364), the list's key
   /// staying.
@@ -1690,9 +1706,10 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
     case ReviewAllShows():
       takes = (_, _) => true;
     // History lists the commits in the code's place, with no code, as
-    // Conversation and Tests stand there.
+    // Conversation, Checks and Tests stand there.
     case ReviewHistoryShows() ||
         ReviewConversationShows() ||
+        ReviewChecksShows() ||
         ReviewTestsShows():
       return const [];
   }
@@ -1734,6 +1751,7 @@ Set<String>? brightOf(Review review, ReviewShows shows) => switch (shows) {
   ReviewAllShows() ||
   ReviewHistoryShows() ||
   ReviewConversationShows() ||
+  ReviewChecksShows() ||
   ReviewTestsShows() => null,
   ReviewCommitShows(:final commit) => {review.commitOf(commit)?.key ?? commit},
   ReviewSinceShows() => {...review.state.since},
