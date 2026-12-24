@@ -125,15 +125,20 @@ final class ReportedAnswers {
     }
   }
 
-  static String _lineOf(cloud.AdminAnswerReport report) {
-    final words = _start(report.words);
-    return [
-      report.id.uuid,
-      _dayOf(report),
-      _start([report.agent, ?report.model].join(', ')),
-      words.isEmpty ? 'no words, on “${_start(report.quote)}”' : '“$words”',
-    ].join(' · ');
-  }
+  static String _lineOf(cloud.AdminAnswerReport report) => [
+    report.id.uuid,
+    _dayOf(report),
+    [report.agent, ?report.model].map(_inQuotes).join(', '),
+    if (_start(report.words).isEmpty)
+      'no words, on ${_inQuotes(report.quote)}'
+    else
+      _inQuotes(report.words),
+  ].join(' · ');
+
+  /// The start of [text] in quotation marks, those it holds as apostrophes,
+  /// so that none of its own closes them.
+  static String _inQuotes(String text) =>
+      '“${_start(text).replaceAll(RegExp('["“”„‟«»″＂]'), "'")}”';
 
   static String _wholeOf(cloud.AdminAnswerReport report) => [
     '${report.id.uuid} · ${_dayOf(report)}',
