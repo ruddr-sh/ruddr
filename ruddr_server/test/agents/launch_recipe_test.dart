@@ -41,11 +41,12 @@ void main() {
     );
 
     test(
-      'then the environment marks the agent and names the hooks\' folder.',
+      'then the environment marks the agent, names the hooks\' folder and turns Claude\'s prompt suggestions off (S680).',
       () {
         expect(recipe.env, {
           'RUDDR_AGENT': '1',
           'RUDDR_HOOKS': '/srv/ruddr/hooks',
+          'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION': 'false',
         });
       },
     );
@@ -132,6 +133,7 @@ void main() {
               'RUDDR_AGENT': '1',
               'RUDDR_HOOKS': '/srv/ruddr/hooks',
               'ENABLE_CLAUDEAI_MCP_SERVERS': 'false',
+              'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION': 'false',
             });
           },
         );
@@ -347,9 +349,9 @@ void main() {
   );
 
   test(
-    'Given launch 42 (S609), '
+    'Given launch 43 (S680), '
     'when its recipes are built for Claude and Codex with all they take, '
-    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 42\'s, so a change to them bumps the version.',
+    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 43\'s, so a change to them bumps the version.',
     () {
       LaunchRecipe recipeOf(AgentKind kind) => LaunchRecipe.forAgent(
         kind: kind,
@@ -389,8 +391,13 @@ void main() {
           hashOf('hooks/quiet/skills/quiet/SKILL.md'),
         ],
         [
-          42,
-          ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN'],
+          43,
+          [
+            'RUDDR_AGENT',
+            'RUDDR_HOOKS',
+            'RUDDR_TOKEN',
+            'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION',
+          ],
           ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN', 'RUDDR_TEXT_WAY'],
           [
             '--settings',

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/star/star_asks.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -9,8 +10,10 @@ import 'support/star_world.dart';
 /// When Ruddr may ask you for a star on GitHub, the star itself, and its
 /// end (S642; stars.md, *The app asks once*; stars/p1 A): from your second
 /// day, after ten messages or answers, once GitHub said your login hasn't
-/// starred it, and never again once you closed it or starred. GitHub and
-/// gh are stand-ins, and the clock is the test's.
+/// starred it, and never again once you closed it or starred. Whether you've
+/// starred it, which Star Ruddr behind the R goes by, is read as the server
+/// starts and once a day until you have (L564). GitHub and gh are stand-ins,
+/// and the clock is the test's.
 void main() {
   withServerpod('The ask for a star', (sessionBuilder, _) {
     /// 23 December at 22:30, this machine's time, and the two days' times
@@ -37,12 +40,12 @@ void main() {
 
         test(
           'when ten messages of yours go before midnight, '
-          'then it doesn\'t ask, and GitHub isn\'t read (stars/p1 A).',
+          'then it doesn\'t ask, and GitHub isn\'t read again since the server started (stars/p1 A).',
           () async {
             await world.youSend(10);
 
             expect(world.appReads, ('ana-dev', asks: false, starred: false));
-            expect(world.github.requests, isEmpty);
+            expect(world.starRequests, [('GET', 'Bearer gho_ana-dev')]);
           },
         );
 
@@ -54,6 +57,44 @@ void main() {
             await world.timeComes(on24th(0));
 
             expect(world.appReads, ('ana-dev', asks: true, starred: false));
+          },
+        );
+
+        test(
+          'when ten messages of yours go, ana-dev stars it on GitHub before midnight, and midnight comes, '
+          'then it never asked, and reads starred.',
+          () async {
+            await world.youSend(10);
+            world.github.stars.add(ruddr);
+            await world.timeComes(on24th(0));
+
+            expect([
+              for (final ask in world.seen) ask.asks,
+            ], everyElement(false));
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
+          },
+        );
+
+        test(
+          'when ana-dev stars it on GitHub, and it\'s 22:39 the next day, '
+          'then GitHub isn\'t read again yet.',
+          () async {
+            world.github.stars.add(ruddr);
+            await world.timeComes(on24th(22, 39));
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: false));
+            expect(world.starRequests, hasLength(1));
+          },
+        );
+
+        test(
+          'when ana-dev stars it on GitHub, and it\'s 22:40 the next day, '
+          'then it reads starred.',
+          () async {
+            world.github.stars.add(ruddr);
+            await world.timeComes(on24th(22, 40));
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
           },
         );
       },
@@ -76,23 +117,26 @@ void main() {
 
         test(
           'when nine messages of yours go, '
-          'then it doesn\'t ask, and GitHub isn\'t read (stars/p1 A).',
+          'then it doesn\'t ask, and GitHub isn\'t read again since the server started (stars/p1 A).',
           () async {
             await world.youSend(9);
 
             expect(world.appReads, ('ana-dev', asks: false, starred: false));
-            expect(world.github.requests, isEmpty);
+            expect(world.starRequests, [('GET', 'Bearer gho_ana-dev')]);
           },
         );
 
         test(
           'when ten messages of yours go, '
-          'then it asks as ana-dev, GitHub read once (stars/p1 A).',
+          'then it asks as ana-dev, GitHub read once more since the server started (stars/p1 A).',
           () async {
             await world.youSend(10);
 
             expect(world.appReads, ('ana-dev', asks: true, starred: false));
-            expect(world.starRequests, [('GET', 'Bearer gho_ana-dev')]);
+            expect(world.starRequests, [
+              ('GET', 'Bearer gho_ana-dev'),
+              ('GET', 'Bearer gho_ana-dev'),
+            ]);
           },
         );
 
@@ -128,12 +172,46 @@ void main() {
 
         test(
           'when the server starts again, '
-          'then it asks as before, and GitHub isn\'t read again.',
+          'then it asks as before.',
           () async {
             await world.serverStarts();
 
             expect(world.appReads, ('ana-dev', asks: true, starred: false));
-            expect(world.starRequests, [('GET', 'Bearer gho_ana-dev')]);
+          },
+        );
+
+        test(
+          'when ana-dev stars it on GitHub, and a day goes by, '
+          'then it asks no more, and reads starred.',
+          () async {
+            world.github.stars.add(ruddr);
+            await world.timeComes(on24th(9).add(StarAsks.readEvery));
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
+          },
+        );
+
+        test(
+          'when you close it, ana-dev stars it on GitHub, and a day goes by, '
+          'then it reads starred.',
+          () async {
+            await world.star.close();
+            world.github.stars.add(ruddr);
+            await world.timeComes(on24th(9).add(StarAsks.readEvery));
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
+          },
+        );
+
+        test(
+          'when you close it, ana-dev stars it on GitHub, and the server starts again, '
+          'then it reads starred.',
+          () async {
+            await world.star.close();
+            world.github.stars.add(ruddr);
+            await world.serverStarts();
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
           },
         );
 
@@ -161,8 +239,10 @@ void main() {
 
         group('when you star it,', () {
           late StarOutcome outcome;
+          late int asked;
 
           setUp(() async {
+            asked = world.starRequests.length;
             outcome = await world.star.give();
           });
 
@@ -175,8 +255,7 @@ void main() {
           });
 
           test('then GitHub was asked it in one write, as ana-dev.', () {
-            expect(world.starRequests, [
-              ('GET', 'Bearer gho_ana-dev'),
+            expect(world.starRequests.skip(asked), [
               ('PUT', 'Bearer gho_ana-dev'),
             ]);
           });
@@ -194,10 +273,7 @@ void main() {
             await world.serverStarts();
 
             expect(world.appReads, ('ana-dev', asks: false, starred: true));
-            expect(
-              [for (final (method, _) in world.starRequests) method],
-              ['GET', 'PUT'],
-            );
+            expect(world.starRequests.last, ('PUT', 'Bearer gho_ana-dev'));
           },
         );
 
@@ -250,6 +326,113 @@ void main() {
 
             expect(world.starRequests.last, ('PUT', 'Bearer gho_ben-dev'));
             expect(world.appReads, ('ben-dev', asks: false, starred: true));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Ruddr first starts on 23 December at 22:30, and ana-dev, gh\'s login, starred it on GitHub already,',
+      () {
+        late StarWorld world;
+
+        setUp(() async {
+          world = await StarWorld.make(
+            sessionBuilder,
+            firstStart: on23rd(22, 30),
+            now: on23rd(22, 30),
+            login: 'ana-dev',
+          );
+          world.github.stars.add(ruddr);
+        });
+
+        test(
+          'when the server starts, '
+          'then it reads starred on that first day.',
+          () async {
+            await world.serverStarts();
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
+          },
+        );
+
+        test(
+          'when the server starts, and a day goes by, '
+          'then GitHub isn\'t read again.',
+          () async {
+            await world.serverStarts();
+            await world.timeComes(on23rd(22, 30).add(StarAsks.readEvery));
+
+            expect(world.starRequests, hasLength(1));
+          },
+        );
+
+        test(
+          'when the server starts as GitHub refuses the read, and an hour goes by, '
+          'then it reads starred.',
+          () async {
+            world.github.answerNext(
+              HttpStatus.unauthorized,
+              path: starPath,
+              body: {'message': 'Bad credentials'},
+            );
+            await world.serverStarts();
+            final refused = world.appReads;
+            await world.timeComes(on23rd(23, 30));
+
+            expect(refused, ('ana-dev', asks: false, starred: false));
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Ruddr first started on 23 December at 22:30, gh with no login, and ana-dev, who starred it on GitHub already,',
+      () {
+        late StarWorld world;
+
+        setUp(() async {
+          world = await StarWorld.make(
+            sessionBuilder,
+            firstStart: on23rd(22, 30),
+            now: on23rd(22, 30),
+            login: null,
+          );
+          world.github.stars.add(ruddr);
+          await world.serverStarts();
+        });
+
+        test(
+          'when a day goes by, '
+          'then GitHub isn\'t read.',
+          () async {
+            await world.timeComes(on23rd(22, 30).add(StarAsks.readEvery));
+
+            expect(world.github.requests, isEmpty);
+          },
+        );
+
+        test(
+          'when gh logs in as ana-dev, and an hour goes by, '
+          'then it reads starred.',
+          () async {
+            await world.logsIn('ana-dev');
+            await world.timeComes(on23rd(23, 30));
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
+          },
+        );
+
+        test(
+          'when you close the ask, gh logs in as ana-dev, and you send a message, '
+          'then it reads starred.',
+          () async {
+            await world.star.close();
+            await world.logsIn('ana-dev');
+            await world.youSend(1);
+
+            expect(world.appReads, ('ana-dev', asks: false, starred: true));
           },
         );
       },
@@ -342,6 +525,7 @@ void main() {
       'Given ten messages of yours went on your second day, at 9:00, as GitHub couldn\'t be reached, ana-dev not having starred Ruddr,',
       () {
         late StarWorld world;
+        late int read;
 
         setUp(() async {
           world = await StarWorld.make(
@@ -353,6 +537,7 @@ void main() {
           await world.serverStarts();
           world.github.loseNextAnswer(starPath, taken: false);
           await world.youSend(10);
+          read = world.starRequests.length;
         });
 
         test(
@@ -363,7 +548,7 @@ void main() {
             await world.youSend(1);
 
             expect(world.appReads, ('ana-dev', asks: false, starred: false));
-            expect(world.starRequests, hasLength(1));
+            expect(world.starRequests, hasLength(read));
           },
         );
 
@@ -374,7 +559,7 @@ void main() {
             await world.timeComes(on24th(10));
 
             expect(world.appReads, ('ana-dev', asks: true, starred: false));
-            expect(world.starRequests, hasLength(2));
+            expect(world.starRequests, hasLength(read + 1));
           },
         );
       },

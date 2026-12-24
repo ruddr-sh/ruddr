@@ -1798,7 +1798,8 @@ void main() {
                 what: 'chat one idle after the interrupt',
               );
               await world.chats.status(resumed.id, 'working');
-              await world.chats.labelSession(
+              // The pause it lets go ends its terminal at once.
+              world.chats.reportSession(
                 resumed.id,
                 sessionId: 's129-late',
                 path: '${world.claudeFolderOf(renamed)}/s129-late.jsonl',
