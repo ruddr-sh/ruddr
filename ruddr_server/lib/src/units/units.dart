@@ -7760,8 +7760,9 @@ final class Units implements OwedLines, TeamUnits {
   /// behind them. One opened before, made again as one under it left, keeps
   /// its place and goes at once, as does one whose commit a stop left to
   /// push. One waits till each under it was pushed, its patch as it lands
-  /// then, and while it waits for lands it doesn't apply over
-  /// ([_waitsOver]). Within the units' lock.
+  /// then, while it waits for lands it doesn't apply over ([_waitsOver]),
+  /// and while another merges on its branch, on whose merge it's made then
+  /// ([_mergesOn]; S687). Within the units' lock.
   List<UnitLand> _pullsToMake() {
     bool runs(UnitLand land) =>
         !_pullsFailing.contains(land.key) &&
@@ -7782,7 +7783,7 @@ final class Units implements OwedLines, TeamUnits {
         continue;
       }
       if (land.pullRequest!.head == null) {
-        if (_waitsOver(land)) continue;
+        if (_waitsOver(land) || _mergesOn(land)) continue;
         final over = _overFor(land);
         if (!over.every(pushed)) continue;
         final atOnce =
@@ -7977,9 +7978,10 @@ final class Units implements OwedLines, TeamUnits {
   /// its run is kept ([_keepsRun]), its push's time, [own]'s, with it; else
   /// it starts over (the coordinator's ruling on S425's round 3).
   ///
-  /// Null for one that waits in the queue, unmade ([_waitsOverThem]): its
-  /// patch applies on the tip but not over them, or changes a pinned test
-  /// unnamed there, whose pin one of them may add.
+  /// Null for one that waits in the queue, unmade: its patch applies on
+  /// the tip but not over them, or changes a pinned test unnamed there,
+  /// whose pin one of them may add ([_waitsOverThem]); or another land's
+  /// merge has its branch ahead on its remote ([_tipOnBoth]).
   ///
   /// Throws [_CheckFails] for a patch that doesn't apply, or tests it
   /// changes unnamed; [LandException] for git that failed, or a branch its
@@ -7992,8 +7994,14 @@ final class Units implements OwedLines, TeamUnits {
     required bool sameRound,
   }) async {
     final place = land.place;
-    final (:tip, :over, tries: _, since: _) = await _tipRead(land);
-    await _onRemote(place, tip);
+    var read = await _tipRead(land);
+    while (true) {
+      final both = await _tipOnBoth(land);
+      if (both == null) return null;
+      if (both == read.tip) break;
+      read = await _tipRead(land);
+    }
+    final (:tip, :over, tries: _, since: _) = read;
     final ({String path, GitHome home}) placed;
     try {
       placed = await worktrees.landPathOf(place.folder, land.key);
@@ -8184,20 +8192,135 @@ final class Units implements OwedLines, TeamUnits {
     }
   });
 
-  /// Refuses a land by pull request on [tip], its branch's here, unless
-  /// its place's remote has its branch at [tip] too (S425): GitHub merges
-  /// a pull request into the remote's, so one opened on commits the
-  /// remote hasn't would carry them, squashed, under its unit's message.
+  /// The commit [land]'s branch is at, here and on its place's remote
+  /// (S425; S687; lands.md): a land by pull request is made, and merges, on
+  /// what both have, as GitHub merges it into the remote's. A remote ahead
+  /// of it here holds:
+  /// - another land's merge, which that land is to bring here ([_mergesOn]):
+  ///   null then, as [land] waits for it;
+  /// - else what someone else put there, brought here now, as a land brings
+  ///   its own ([_followed]).
   ///
-  /// Throws [LandException] saying where each is.
-  Future<void> _onRemote(LandPlace place, String tip) async {
-    final there = await landing.remoteTipOf(place.folder, place.branch);
-    if (there == tip) return;
-    throw LandException(
-      '${place.branch} is at ${tip.substring(0, 7)} here, and '
-      '${there == null ? 'not on its remote' : 'at ${there.substring(0, 7)} on its remote'}, '
-      'so a pull request on it would carry what ${place.branch} there '
-      'hasn\'t: push ${place.branch}, or land without --pr',
+  /// Throws [LandException] saying where each is, for a commit here that
+  /// the remote hasn't, as a pull request on it would carry it, squashed,
+  /// under its unit's message; for a branch gone, git that failed, or an
+  /// index that didn't take what came.
+  Future<String?> _tipOnBoth(UnitLand land) async {
+    final place = land.place;
+    while (true) {
+      await _branchMoveOf(land);
+      final here = await _tipHere(place);
+      final there = await landing.remoteTipOf(place.folder, place.branch);
+      if (there == here) return here;
+      if (_mergesOn(land)) return null;
+      // Another brings it here, or it moved here as its remote was read.
+      if (_branchMoveOf(land) != null) continue;
+      final ended = Completer<void>();
+      _movesStarted++;
+      _branchMoves[land.key] = (land: land, ended: ended);
+      try {
+        if (await _tipHere(place) != here) continue;
+        if (there != null) {
+          await landing.fetch(place.folder, place.branch);
+          if (await landing.leadsTo(place.folder, here, there)) {
+            await _followed(land, from: here, to: there);
+            return there;
+          }
+        }
+      } finally {
+        _branchMoves.remove(land.key);
+        ended.complete();
+      }
+      throw LandException(
+        '${place.branch} is at ${here.substring(0, 7)} here, and '
+        '${there == null ? 'not on its remote' : 'at ${there.substring(0, 7)} on its remote'}, '
+        'so a pull request on it would carry what ${place.branch} there '
+        'hasn\'t: push ${place.branch}, or land without --pr',
+      );
+    }
+  }
+
+  /// The commit [place]'s branch is at here.
+  ///
+  /// Throws [LandException] for a branch gone.
+  Future<String> _tipHere(LandPlace place) async =>
+      await landing.tipOf(place.folder, place.branch) ??
+      (throw LandException(
+        '${place.folder} has no branch ${place.branch} now',
+      ));
+
+  /// Whether the merge of another land by pull request was asked on
+  /// [land]'s branch, which hasn't moved here to it yet (S687): GitHub may
+  /// have merged it already. As its row says it, so through a restart, and
+  /// while the merge can't be read ([_mergeUnread]). The lands are handed on
+  /// once it moved, or ended ([_commitRun]).
+  bool _mergesOn(UnitLand land) => _open.values.any(
+    (other) =>
+        other.key != land.key &&
+        other.movedAt == null &&
+        other.pullRequest?.mergeStartedAt != null &&
+        _sameBranch(other, land),
+  );
+
+  /// Moves [land]'s branch here from [from] to [to], where its remote is,
+  /// as someone else put commits there (S687), with the index of the tree
+  /// that has it, as a land's commit moves them ([_landCommitted],
+  /// [_synced]): both under the index's own lock, the branch first, as
+  /// nothing else is to be written between the two.
+  ///
+  /// Throws [LandException] for a branch that moved, or an index that
+  /// stages changes to the files that came, or that another holds; nothing
+  /// moves then.
+  Future<void> _followed(
+    UnitLand land, {
+    required String from,
+    required String to,
+  }) async {
+    final place = land.place;
+    final what =
+        'where its remote is, from ${from.substring(0, 7)} to '
+        '${to.substring(0, 7)}';
+    Future<void> move() async {
+      if (await landing.move(place.folder, place.branch, to, from)
+          case final now?) {
+        throw LandException(
+          '${place.branch} moved to ${now.substring(0, 7)} here, as it was '
+          'brought $what: land again',
+        );
+      }
+    }
+
+    final holder = await landing.holderOf(place.folder, place.branch);
+    if (holder == null) {
+      await move();
+    } else {
+      final index = await landing.indexOf(holder);
+      await landing.takeIndex(index, _tokenOf(land.key));
+      try {
+        await landing.syncIndex(
+          holder,
+          index,
+          from: from,
+          to: to,
+          keeping: (kept) async {
+            if (kept.isNotEmpty) {
+              throw LandException(
+                '$holder\'s index holds staged changes to '
+                '${wordList(kept)}, so ${place.branch} wasn\'t brought $what: '
+                'commit or unstage them, then land again',
+              );
+            }
+            await move();
+          },
+        );
+      } on Object {
+        await landing.releaseIndex(index);
+        rethrow;
+      }
+    }
+    _log(
+      '${place.branch} was brought $what, by what someone else put there, for '
+      'the land of ${_namesOrCommit(land)}',
     );
   }
 
@@ -8421,13 +8544,21 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Whether [land]'s pull request, with no run yet, conflicts on GitHub
   /// with its branch, which moved since its head was made (S670), as when one
-  /// under it merged before GitHub took it: GitHub starts no run on one that
+  /// under it merged before GitHub took it, or someone else put a commit on
+  /// its remote (S687; [_tipOnBoth]): GitHub starts no run on one that
   /// conflicts, so it's made again on its branch's tip, and over the lands
-  /// ahead of it then.
+  /// ahead of it then. While its branch's tip can't be told, it isn't known
+  /// to, and it's asked again in a minute.
   Future<bool> _pullConflicts(UnitLand land) async {
     final place = land.place;
     final head = land.pullRequest!.head!;
-    final tip = await landing.tipOf(place.folder, place.branch);
+    final String? tip;
+    try {
+      tip = await _tipOnBoth(land);
+    } on LandException catch (error) {
+      _pullTroubled(land, 'where ${place.branch} is', error);
+      return false;
+    }
     if (tip == null || tip == land.tip) return false;
     if (await landing.squashedOn(place.folder, tip, head) != null) {
       return false;
@@ -8577,6 +8708,10 @@ final class Units implements OwedLines, TeamUnits {
   /// between its merge's start and the ask leaves it: what was asked of the
   /// tip then is asked of this one.
   ///
+  /// The tip is what its branch and its remote both have ([_tipOnBoth]),
+  /// read again before it goes on: one that moved meanwhile is asked all of
+  /// this too.
+  ///
   /// Throws [_CheckFails] for a patch that doesn't apply on the new tip;
   /// [LandException] for a branch gone, git that failed, or a push that
   /// failed; [_MergeUnread] for a merge to read again.
@@ -8584,13 +8719,8 @@ final class Units implements OwedLines, TeamUnits {
     if (land.commit != null || land.movedAt != null) return land;
     final place = land.place;
     final pr = land.pullRequest!;
-    final now =
-        await landing.tipOf(place.folder, place.branch) ??
-        (throw LandException(
-          '${place.folder} has no branch ${place.branch} now',
-        ));
     if (_commitsStarted(land)) {
-      if (now == land.tip) return land;
+      if (await _tipHere(place) == land.tip) return land;
       final seen = await _mergeRead(
         land,
         'the merge of its pull request #${pr.number}',
@@ -8605,11 +8735,12 @@ final class Units implements OwedLines, TeamUnits {
         ),
       );
     }
+    final now = await _tipOnBoth(land);
+    // Another's merge to read again goes first ([_toCommit]).
+    if (now == null) return null;
     final tip = land.tip!;
     // Checked on the tip itself, over no other land.
     if (now == tip && (land.checkedOn ?? tip) == tip) return land;
-    // Rebased on what its remote has, as GitHub merges into that.
-    await _onRemote(place, now);
     final changed = await landing.changed(
       place.folder,
       land.checkedOn ?? tip,
@@ -8665,9 +8796,12 @@ final class Units implements OwedLines, TeamUnits {
             '${changed.isEmpty ? '${place.branch} moved since, $moved, by what its run was on already' : 'what merged on ${place.branch} since its run, $moved, touches no part of its own, nor one they read, nor one that reads them'}',
           );
         }
-        return _saveLand(
+        final ready = await _saveLand(
           _appliedThreeWay(land, prepared.threeWay).copyWith(tip: now),
         );
+        return await _tipOnBoth(ready) == now
+            ? ready
+            : _pullRebased(ready, names);
       }
     }
     final head = await landing.commit(
@@ -8716,31 +8850,26 @@ final class Units implements OwedLines, TeamUnits {
   /// [land], by pull request, ready to merge (S425): refused while
   /// [holder]'s index stages changes to its files, those its head changes
   /// on the tip it was pushed on, which may be older than its tip now
-  /// (S620; [_pullRebased]), as a land's commit is, or while its branch's
-  /// remote isn't at its tip ([_onRemote]), as GitHub squashes it onto the
-  /// remote's.
+  /// (S620; [_pullRebased]), as a land's commit is.
   ///
   /// Throws [LandException] saying why nothing was merged.
   Future<void> _mergeReady(UnitLand land, String? holder) async {
-    final tip = land.tip!;
-    if (holder != null) {
-      final head = land.pullRequest!.head!;
-      final (:changed, :already) = await landing.alreadyIn(
-        holder,
-        from: await landing.parentOf(land.place.folder, head) ?? tip,
-        to: head,
+    if (holder == null) return;
+    final head = land.pullRequest!.head!;
+    final (:changed, :already) = await landing.alreadyIn(
+      holder,
+      from: await landing.parentOf(land.place.folder, head) ?? land.tip!,
+      to: head,
+    );
+    if (await landing.staged(holder, [
+      for (final path in changed)
+        if (!already.contains(path)) path,
+    ])) {
+      throw LandException(
+        '$holder\'s index holds staged changes to its files, so nothing '
+        'was merged: commit or unstage them, then land again',
       );
-      if (await landing.staged(holder, [
-        for (final path in changed)
-          if (!already.contains(path)) path,
-      ])) {
-        throw LandException(
-          '$holder\'s index holds staged changes to its files, so nothing '
-          'was merged: commit or unstage them, then land again',
-        );
-      }
     }
-    await _onRemote(land.place, tip);
   }
 
   /// [reading], of [land]'s merge once it was asked (S425): one that fails
@@ -8767,17 +8896,17 @@ final class Units implements OwedLines, TeamUnits {
   /// commit's message its own, its head still the one its CI passed on,
   /// unless it reads as merged already, as a restart after the ask finds
   /// it. Then its merge fetched, its commit and its entry's that merge,
-  /// which its branch moves to, once its parent is its tip. A read of
-  /// GitHub or a fetch that fails once the merge was asked leaves it
-  /// committing, read again in a minute ([_mergeUnread]): it may have
-  /// merged.
+  /// which its branch moves to from where it is here, its tip then: what
+  /// someone else put on the remote just before it comes here under it
+  /// (S687). A read of GitHub or a fetch that fails once the merge was
+  /// asked leaves it committing, read again in a minute ([_mergeUnread]):
+  /// it may have merged.
   ///
-  /// Throws [LandException] for one that didn't merge, or that merged
-  /// anywhere but on its tip; [_MergeUnread] for one to read again.
+  /// Throws [LandException] for one that didn't merge, or whose branch here
+  /// holds a commit its merge doesn't; [_MergeUnread] for one to read again.
   Future<UnitLand> _merged(UnitLand land) async {
     final place = land.place;
     final pr = land.pullRequest!;
-    final tip = land.tip!;
     final number = pr.number!;
     Future<T> read<T>(String what, Future<T> Function() reading) =>
         _mergeRead(land, what, reading);
@@ -8813,22 +8942,29 @@ final class Units implements OwedLines, TeamUnits {
         '${refused == null ? ', ${seen?.state.toLowerCase() ?? 'gone'} on GitHub' : ': ${refused.message}'}',
       );
     }
+    // What another land was bringing here as the merge was asked comes
+    // first; none brings any since ([_mergesOn]).
+    await _branchMoveOf(land);
     await read(
       'the fetch of its merge',
       () => landing.fetch(place.folder, place.branch),
     );
     _pullTrouble.remove(land.key);
-    if (await landing.parentOf(place.folder, merged) != tip) {
+    final here = await _tipHere(place);
+    final follows =
+        here != merged && await landing.leadsTo(place.folder, here, merged);
+    if (!follows && !await landing.holds(place.folder, place.branch, merged)) {
       throw LandException(
-        'it merged on GitHub as ${merged.substring(0, 7)}, but not on '
-        '${place.branch}\'s tip ${tip.substring(0, 7)}, so '
-        '${place.branch} didn\'t follow the merge',
+        'it merged on GitHub as ${merged.substring(0, 7)}, but '
+        '${place.branch} here, at ${here.substring(0, 7)}, holds what '
+        '${place.branch} there hasn\'t, so it didn\'t follow the merge',
       );
     }
     return _saveLand(
-      _withEntries(land.copyWith(commit: merged), [
-        for (final entry in _entriesOf(land)) entry.copyWith(commit: merged),
-      ]),
+      _withEntries(
+        land.copyWith(commit: merged, tip: follows ? here : land.tip),
+        [for (final entry in _entriesOf(land)) entry.copyWith(commit: merged)],
+      ),
     );
   }
 
@@ -9155,7 +9291,6 @@ final class Units implements OwedLines, TeamUnits {
     if (land.movedAt != null) return land;
     final place = land.place;
     final cwd = place.folder;
-    final tip = land.tip!;
     final holder = await landing.holderOf(cwd, place.branch);
     if (land.moveStartedAt == null) {
       if ((place.team, place.named) case (final team?, final named?)) {
@@ -9191,6 +9326,7 @@ final class Units implements OwedLines, TeamUnits {
       }
       land = await _merged(land);
     }
+    final tip = land.tip!;
     land = await _locked(() async {
       if (land.moveStartedAt == null && land.pullRequest == null) {
         await _stillToLand(land, 'committed');
