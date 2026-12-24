@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0-23
+<!-- at 90c2eb0a -->
+
+- fix: A message you send as Ruddr restarts still starts its agent. <!-- 20261223201912-S662.md -->
+- perf: In a review of thousands of files, a mark or a note shows at once. <!-- 20261223205745-A462.md -->
+- perf: In a review of thousands of files, an agent's answer shows at once. <!-- 20261223215037-A464.md -->
+- fix: A first start that can't start hc's core says why the first time. <!-- 20261224080716-L554.md -->
+- perf: Claude no longer drafts a next message that Ruddr doesn't show. <!-- 20261224093127-S680.md -->
+- fix: An issue left open while you're away keeps its new comments new. <!-- 20261224093326-L562.md -->
+- feat: A member hands in any of its units once it's finished, whichever it has in hand. <!-- 20261224094607-S688.md -->
+- fix: A PR you open from its row starts on its conversation, and Ask an agent shows the whole line that goes with your notes. <!-- on desktop --> <!-- 20261224103821-L565.md -->
+- fix: Star Ruddr leaves the R's menu when you've starred it on GitHub yourself. <!-- 20261224103823-L564.md -->
+
 ## 1.1.0-22
 <!-- at 6370138e -->
 
