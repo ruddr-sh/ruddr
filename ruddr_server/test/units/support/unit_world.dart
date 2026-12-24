@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentMachine, CancelPause;
@@ -1623,6 +1624,11 @@ Future<void> _rowsGoAfter(TestSessionBuilder sessionBuilder) async {
     }
   });
 }
+
+/// The first 12 characters of the sha256 of the patch at [path], as a done
+/// prints it (mechanics only).
+String shortShaOf(String path) =>
+    sha256.convert(File(path).readAsBytesSync()).toString().substring(0, 12);
 
 /// A brief for unit [name], titled [title]: its first line names it.
 String briefOf(String name, String title, {String body = 'Build it.'}) =>

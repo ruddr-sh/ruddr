@@ -681,8 +681,11 @@ const commandHelps = [
     '''
   $cliName unit done <unit> --patch <file> <<'MD'
       Hands your unit on with its patch and the note you give, its flags
-      too: to its reviewer, or to your coordinator for a light one. The
-      patch must apply on the coordinator's HEAD. Prints
+      too: to its reviewer, or to your coordinator for a light one. It
+      takes any of your units once it's finished, whichever you have in
+      hand: one still queued starts and goes on in one step, unless it's
+      held or waits for a land. The patch must apply on the coordinator's
+      HEAD. Prints
       `S79 · to <reviewer>, round 1 · sha256 <sha>`, then what you do
       next: with a unit still in your hand,
       `go on with S80 · ruddr unit next`, and you go on with it; else end

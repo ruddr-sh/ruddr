@@ -359,8 +359,10 @@ final class LaunchRecipe {
   /// suggestion of your next message turned off unless you chose it
   /// (S680; AgentProgram.unshownOffIn), which changes neither kind's
   /// latest, as 41's: a running Claude takes it at its next launch, a
-  /// resume or a switch, and none is relaunched for it.
-  static const version = 43;
+  /// resume or a switch, and none is relaunched for it; 44 a
+  /// member's done for any unit of its, whichever it has in hand, in the
+  /// CLI's skill (S688), which changes neither kind's latest, as 40's.
+  static const version = 44;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way
