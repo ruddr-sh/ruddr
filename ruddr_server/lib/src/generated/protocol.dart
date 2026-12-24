@@ -213,6 +213,7 @@ import 'github/issue_comment.dart' as _i4hil7kp;
 import 'github/issue_glance.dart' as _idvieb44;
 import 'github/issue_post_sheet.dart' as _iz0dxfog;
 import 'github/issue_reply.dart' as _ij8h1vzf;
+import 'github/issue_reply_draft.dart' as _ikcpceif;
 import 'github/pull_request_event.dart' as _i3lfmblc;
 import 'github/pull_request_event_kind.dart' as _iahhz987;
 import 'github/pull_request_issue.dart' as _inr2scs9;
@@ -609,6 +610,7 @@ export 'github/issue_comment.dart';
 export 'github/issue_glance.dart';
 export 'github/issue_post_sheet.dart';
 export 'github/issue_reply.dart';
+export 'github/issue_reply_draft.dart';
 export 'github/pull_request_event.dart';
 export 'github/pull_request_event_kind.dart';
 export 'github/pull_request_issue.dart';
@@ -1019,6 +1021,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_idvieb44.IssueGlance>,
           _is.getType<_iz0dxfog.IssuePostSheet>,
           _is.getType<_ij8h1vzf.IssueReply>,
+          _is.getType<_ikcpceif.IssueReplyDraft>,
           _is.getType<_i3lfmblc.PullRequestEvent>,
           _is.getType<_iahhz987.PullRequestEventKind>,
           _is.getType<_inr2scs9.PullRequestIssue>,
@@ -1415,6 +1418,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_idvieb44.IssueGlance?>,
           _is.getType<_iz0dxfog.IssuePostSheet?>,
           _is.getType<_ij8h1vzf.IssueReply?>,
+          _is.getType<_ikcpceif.IssueReplyDraft?>,
           _is.getType<_i3lfmblc.PullRequestEvent?>,
           _is.getType<_iahhz987.PullRequestEventKind?>,
           _is.getType<_inr2scs9.PullRequestIssue?>,
@@ -2033,6 +2037,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'IssueGlance',
           'IssuePostSheet',
           'IssueReply',
+          'IssueReplyDraft',
           'PullRequestEvent',
           'PullRequestEventKind',
           'PullRequestIssue',
@@ -4374,6 +4379,66 @@ class Protocol extends _is.DatabaseSerializationManager
           ],
           type: 'btree',
           isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'issue_reply_draft',
+      dartName: 'IssueReplyDraft',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'words',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'writtenAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'issue_reply_draft_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
           isPrimary: false,
         ),
       ],
@@ -8721,6 +8786,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ij8h1vzf.IssueReply) {
       return _ij8h1vzf.IssueReply.fromJson(data) as T;
     }
+    if (t == _ikcpceif.IssueReplyDraft) {
+      return _ikcpceif.IssueReplyDraft.fromJson(data) as T;
+    }
     if (t == _i3lfmblc.PullRequestEvent) {
       return _i3lfmblc.PullRequestEvent.fromJson(data) as T;
     }
@@ -9985,6 +10053,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ij8h1vzf.IssueReply?>()) {
       return (data != null ? _ij8h1vzf.IssueReply.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ikcpceif.IssueReplyDraft?>()) {
+      return (data != null ? _ikcpceif.IssueReplyDraft.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_i3lfmblc.PullRequestEvent?>()) {
       return (data != null ? _i3lfmblc.PullRequestEvent.fromJson(data) : null)
@@ -12426,6 +12498,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _idvieb44.IssueGlance => 'IssueGlance',
       _iz0dxfog.IssuePostSheet => 'IssuePostSheet',
       _ij8h1vzf.IssueReply => 'IssueReply',
+      _ikcpceif.IssueReplyDraft => 'IssueReplyDraft',
       _i3lfmblc.PullRequestEvent => 'PullRequestEvent',
       _iahhz987.PullRequestEventKind => 'PullRequestEventKind',
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
@@ -13000,6 +13073,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'IssuePostSheet';
       case _ij8h1vzf.IssueReply():
         return 'IssueReply';
+      case _ikcpceif.IssueReplyDraft():
+        return 'IssueReplyDraft';
       case _i3lfmblc.PullRequestEvent():
         return 'PullRequestEvent';
       case _iahhz987.PullRequestEventKind():
@@ -13974,6 +14049,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'IssueReply') {
       return deserialize<_ij8h1vzf.IssueReply>(data['data']);
     }
+    if (dataClassName == 'IssueReplyDraft') {
+      return deserialize<_ikcpceif.IssueReplyDraft>(data['data']);
+    }
     if (dataClassName == 'PullRequestEvent') {
       return deserialize<_i3lfmblc.PullRequestEvent>(data['data']);
     }
@@ -14750,6 +14828,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ismbzuvx.Decision.t;
       case _i1cnl8b1.CollaboratorLogin:
         return _i1cnl8b1.CollaboratorLogin.t;
+      case _ikcpceif.IssueReplyDraft:
+        return _ikcpceif.IssueReplyDraft.t;
       case _ivx8oo22.PullRequestPin:
         return _ivx8oo22.PullRequestPin.t;
       case _ig2gi11t.AgentSubscription:

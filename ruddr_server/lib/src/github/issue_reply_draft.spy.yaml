@@ -1,0 +1,20 @@
+### Your reply to an issue of a project's repository, written in its
+### glance's box and kept as its one draft until Post sends it (S569;
+### github-prs/p4 A; github.md, *What Post sends*): nothing of it reaches
+### GitHub before. By project and issue alone, whoever wrote it first.
+### Gone once Post sends it, or once you discard it.
+class: IssueReplyDraft
+serverOnly: true
+table: issue_reply_draft
+fields:
+  projectId: int
+  ### The issue's number in the project's repository.
+  number: int
+  ### Its words, Markdown, as they go.
+  words: String
+  ### When it was last written.
+  writtenAt: DateTime
+indexes:
+  issue_reply_draft_idx:
+    fields: projectId, number
+    unique: true

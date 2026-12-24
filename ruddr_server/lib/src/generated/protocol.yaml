@@ -134,6 +134,12 @@ files:
   - page:
   - pageFile:
   - notes:
+issues:
+  - watch:
+  - reply:
+  - discardReply:
+  - postSheet:
+  - post:
 pullRequests:
   - watch:
   - pin:

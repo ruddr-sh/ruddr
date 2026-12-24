@@ -548,6 +548,23 @@ abstract interface class ServerApi {
   /// `pullRequests.removeCollaborator(projectId, login)` (S556).
   Future<void> removeCollaborator(int projectId, String login);
 
+  /// `issues.watch(projectId, number)` (S569): the issue at a glance, as
+  /// the server read it from GitHub, with your reply, then again each time
+  /// either moves.
+  Stream<wire.IssueGlance> watchIssue(int projectId, int number);
+
+  /// `issues.reply(projectId, number, words)` (S569).
+  Future<void> replyToIssue(int projectId, int number, String words);
+
+  /// `issues.discardReply(projectId, number)` (S569).
+  Future<void> discardIssueReply(int projectId, int number);
+
+  /// `issues.postSheet(projectId, number)` (S569).
+  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number);
+
+  /// `issues.post(projectId, number, words)` (S569).
+  Future<void> postIssueReply(int projectId, int number, String words);
+
   /// `reviews.mark(pageId, changes, marked)`.
   Future<void> markReview(int pageId, List<String> changes, bool marked);
 
@@ -2394,6 +2411,26 @@ class ClientApi implements ServerApi {
   @override
   Future<void> removeCollaborator(int projectId, String login) =>
       client.pullRequests.removeCollaborator(projectId, login);
+
+  @override
+  Stream<wire.IssueGlance> watchIssue(int projectId, int number) =>
+      _watched(() => streams.issues.watch(projectId, number));
+
+  @override
+  Future<void> replyToIssue(int projectId, int number, String words) =>
+      client.issues.reply(projectId, number, words);
+
+  @override
+  Future<void> discardIssueReply(int projectId, int number) =>
+      client.issues.discardReply(projectId, number);
+
+  @override
+  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number) =>
+      client.issues.postSheet(projectId, number);
+
+  @override
+  Future<void> postIssueReply(int projectId, int number, String words) =>
+      client.issues.post(projectId, number, words);
 
   @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) =>

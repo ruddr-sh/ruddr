@@ -94,6 +94,10 @@ import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
 import 'package:ruddr_client/src/protocol/github/collaborators_event.dart'
     as _iimy00r3;
+import 'package:ruddr_client/src/protocol/github/issue_glance.dart'
+    as _i23mpq5z;
+import 'package:ruddr_client/src/protocol/github/issue_post_sheet.dart'
+    as _i4rzoxbm;
 import 'package:ruddr_client/src/protocol/github/pull_request_event.dart'
     as _ihf7niqy;
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
@@ -2464,6 +2468,110 @@ class EndpointFiles extends _isc.EndpointRef {
         },
         {},
       );
+}
+
+/// The issues of a project's repository on GitHub (S569; github.md, *Pull
+/// requests, Collaborators*): an issue a PR closes at a glance, read as
+/// your gh login, and your reply to it, kept as a draft until Post sends
+/// it, as Post alone writes to GitHub (AGENTS.md, *GitHub*). Errors are
+/// [AgentException]s.
+/// {@category Endpoint}
+class EndpointIssues extends _isc.EndpointRef {
+  EndpointIssues(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'issues';
+
+  /// Project [projectId]'s issue [number] at a glance: as GitHub has it,
+  /// its head, its opening post and its comments, read as the first watch
+  /// opens and again as the PRs' lanes find it moved, with your reply
+  /// waiting for Post, then again each time either moves. A project with
+  /// no repository on GitHub, or a first read GitHub refused, is an error
+  /// on the stream.
+  _ida.Stream<_i23mpq5z.IssueGlance> watch(
+    int projectId,
+    int number,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i23mpq5z.IssueGlance>,
+        _i23mpq5z.IssueGlance
+      >(
+        'issues',
+        'watch',
+        {
+          'projectId': projectId,
+          'number': number,
+        },
+        {},
+      );
+
+  /// Keeps [words] as your reply to project [projectId]'s issue [number],
+  /// its one draft, in place of one that stands, for every device: nothing
+  /// reaches GitHub until Post. Blank words are refused. An agent's
+  /// process is refused.
+  _ida.Future<void> reply(
+    int projectId,
+    int number,
+    String words,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'reply',
+    {
+      'projectId': projectId,
+      'number': number,
+      'words': words,
+    },
+  );
+
+  /// Discards your reply to project [projectId]'s issue [number]: it never
+  /// reaches GitHub. An agent's process is refused.
+  _ida.Future<void> discardReply(
+    int projectId,
+    int number,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'discardReply',
+    {
+      'projectId': projectId,
+      'number': number,
+    },
+  );
+
+  /// Post's sheet for your reply to project [projectId]'s issue [number],
+  /// read again as it opens: as whom it's sent, to which repository, whom
+  /// GitHub notifies, the issue's author and those who commented, never
+  /// you, and its words. With no reply waiting, it's refused.
+  _ida.Future<_i4rzoxbm.IssuePostSheet> postSheet(
+    int projectId,
+    int number,
+  ) => caller.callServerEndpoint<_i4rzoxbm.IssuePostSheet>(
+    'issues',
+    'postSheet',
+    {
+      'projectId': projectId,
+      'number': number,
+    },
+  );
+
+  /// Post, on your click on its sheet: your reply to project [projectId]'s
+  /// issue [number] goes to GitHub as your comment on it, once, while it
+  /// reads [words], the sheet's; then no draft stands, and the issue's
+  /// glance reads it among its comments. One GitHub refuses, or whose
+  /// words moved since the sheet read them, stays your draft, refused in
+  /// GitHub's words or the server's. An agent's process is refused.
+  _ida.Future<void> post(
+    int projectId,
+    int number,
+    String words,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'post',
+    {
+      'projectId': projectId,
+      'number': number,
+      'words': words,
+    },
+  );
 }
 
 /// A project's open pull requests, as its PRs view lists them in their
@@ -6440,6 +6548,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointFiles files = EndpointFiles(this);
 
+  late final EndpointIssues issues = EndpointIssues(this);
+
   late final EndpointPullRequests pullRequests = EndpointPullRequests(this);
 
   late final EndpointMachine machine = EndpointMachine(this);
@@ -6489,6 +6599,7 @@ class Client extends _isc.ServerpodClientShared {
     'feedback': feedback,
     'reportedAnswers': reportedAnswers,
     'files': files,
+    'issues': issues,
     'pullRequests': pullRequests,
     'machine': machine,
     'ruddr': ruddr,

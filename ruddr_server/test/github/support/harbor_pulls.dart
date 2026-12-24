@@ -224,6 +224,30 @@ final class HarborPulls {
     return events;
   }
 
+  /// Puts issue [issue] of harbor on GitHub, its number's, with
+  /// [comments], oldest first, as an issue's glance reads them (S569),
+  /// last modified at [modified].
+  void putIssue(
+    Map<String, Object?> issue, {
+    List<Map<String, Object?>> comments = const [],
+    required DateTime modified,
+  }) {
+    final number = issue['number']! as int;
+    github
+      ..put('$api/issues/$number', issue, modified: modified)
+      ..putList('$api/issues/$number/comments', comments, modified: modified);
+  }
+
+  /// What a device showing issue [number] at a glance is told (S569),
+  /// followed until the test or group ends, once its first glance came.
+  Future<List<IssueGlance>> watchIssue(int number) async {
+    final glances = <IssueGlance>[];
+    final watching = world.reviews.issue(projectId, number).listen(glances.add);
+    addTearDown(watching.cancel);
+    await until(() => glances.isNotEmpty, what: 'harbor\'s #$number read');
+    return glances;
+  }
+
   /// What a device watching the project's Collaborators list is told,
   /// followed until the test or group ends, once its first list came.
   Future<List<CollaboratorsEvent>> watchList() async {

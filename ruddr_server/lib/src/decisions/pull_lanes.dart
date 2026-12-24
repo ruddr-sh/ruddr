@@ -992,6 +992,11 @@ final class _PullLanes {
     final issue = (await _decisions.github!.read(
       '/repos/$repository/issues/$number',
     )).json;
+    // Its glance, while one is watched, is read again once it moved
+    // (S569).
+    if (issue case final Map<String, Object?> read) {
+      _reviews._glances.issueRead(repository, number, read);
+    }
     if (issue case {
       'title': final String title,
       'state': final String state,

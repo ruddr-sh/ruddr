@@ -38,8 +38,8 @@ void main() {
     ];
 
     /// Your note on [lines] of [pull]'s review at its head, its draft for
-    /// GitHub [text].
-    Future<void> draftOnLines(
+    /// GitHub [text]: its id.
+    Future<String> draftOnLines(
       PullOnGitHub pull,
       String lines,
       String text,
@@ -53,6 +53,7 @@ void main() {
         text: 'This?',
       );
       await pull.world.reviews.editDraft(pull.pageId, note.id!, text);
+      return note.id!;
     }
 
     /// Your note in GitHub's [thread] of [pull]'s review, its draft for
@@ -1715,6 +1716,64 @@ void main() {
     );
 
     group(
+      'Given the PR\'s review read by a device, your draft "Name this constant." on your note on lib/sled.dart:2 at its head, and your Post of it with Comment, which GitHub took, its answer lost, '
+      'and Post\'s sheet opened again on your reviews as GitHub held them before it (S569),',
+      () {
+        late PullOnGitHub pull;
+        late ReviewPostSheet stale;
+
+        setUpAll(() async {
+          pull = await pullOnGitHub(
+            sessionBuilder,
+            author: 'sled-maker',
+            description: 'Softer brakes for the hill.',
+            commits: [
+              (message: 'feat: Tune the brakes', lines: {2: 'brakes 2'}),
+            ],
+          );
+          await pull.open();
+          await pull.readByDevice();
+          await draftOnLines(pull, 'lib/sled.dart:2', 'Name this constant.');
+          final sheet = await pull.world.reviews.postSheet(pull.pageId);
+          pull.github.loseNextAnswer(
+            '$api/pulls/7/reviews',
+            taken: true,
+            then: () => pull.github.answerNext(
+              304,
+              path: '$api/pulls/7/reviews?per_page=100',
+            ),
+          );
+          await pull.world.reviews
+              .post(pull.pageId, ReviewVerdict.comment, '', sheet.stamp)
+              .then<void>((_) {}, onError: (Object _) {});
+          stale = await pull.world.reviews.postSheet(pull.pageId);
+        });
+
+        group('when you Post it with Comment again,', () {
+          setUpAll(() async {
+            await pull.world.reviews
+                .post(pull.pageId, ReviewVerdict.comment, '', stale.stamp)
+                .then<void>((_) {}, onError: (Object _) {});
+          });
+
+          test('then GitHub got one review.', () {
+            expect(
+              [for (final write in pull.github.writes) write.path],
+              ['$api/pulls/7/reviews'],
+            );
+          });
+
+          test(
+            'then the draft that went is marked posted, as Post\'s read finds it on GitHub.',
+            () {
+              expect(postedIn(pull), [('n1', 'n2', 9001)]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
       'Given the PR\'s review read by a device, your draft "Name this constant." on your note on lib/sled.dart:2 at its head, and your Post of it with Comment, whose connection GitHub lost before it took your review,',
       () {
         late PullOnGitHub pull;
@@ -1755,6 +1814,55 @@ void main() {
           test('then nothing is marked posted.', () {
             expect(postedIn(pull), isEmpty);
           });
+        });
+      },
+    );
+
+    group(
+      'Given the PR\'s review read by a device, your draft "First." on your note on lib/sled.dart:2 at its head, your Post of it with Comment, whose connection GitHub lost before it took your review, '
+      'and that draft since edited to "Second." and posted with Comment, which GitHub took as its review (S569),',
+      () {
+        late PullOnGitHub pull;
+
+        setUpAll(() async {
+          pull = await pullOnGitHub(
+            sessionBuilder,
+            author: 'sled-maker',
+            description: 'Softer brakes for the hill.',
+            commits: [
+              (message: 'feat: Tune the brakes', lines: {2: 'brakes 2'}),
+            ],
+          );
+          await pull.open();
+          await pull.readByDevice();
+          final note = await draftOnLines(pull, 'lib/sled.dart:2', 'First.');
+          final reviews = pull.world.reviews;
+          final sheet = await reviews.postSheet(pull.pageId);
+          pull.github.loseNextAnswer('$api/pulls/7/reviews', taken: false);
+          await reviews
+              .post(pull.pageId, ReviewVerdict.comment, '', sheet.stamp)
+              .then<void>((_) {}, onError: (Object _) {});
+          await reviews.editDraft(pull.pageId, note, 'Second.');
+          final again = await reviews.postSheet(pull.pageId);
+          await reviews.post(
+            pull.pageId,
+            ReviewVerdict.comment,
+            '',
+            again.stamp,
+          );
+        });
+
+        group('when Post\'s sheet opens again,', () {
+          setUpAll(() async {
+            await pull.world.reviews.postSheet(pull.pageId);
+          });
+
+          test(
+            'then only the draft that went, "Second.", is marked posted, as GitHub\'s review.',
+            () {
+              expect(postedIn(pull), [('n1', 'n3', 9001)]);
+            },
+          );
         });
       },
     );
