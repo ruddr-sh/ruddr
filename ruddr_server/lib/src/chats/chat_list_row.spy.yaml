@@ -273,6 +273,14 @@ fields:
   ### goes, the live line and its Stop, the composer and the team strip's
   ### word read it. Null from a server before it.
   turnOpen: bool?
+  ### Whether its agent's turn waits on you, on an Allow?, a question or a
+  ### sign-in, as its machine knows it (L603): neither at work nor at rest,
+  ### from hc's word that it asks until its word that it works again, or
+  ### rests, is kept, in one change with atWork, turnOpen and turnSince. So
+  ### right after you answer, while the Allow? is gone and its agent isn't
+  ### at work yet, a call of its turn never reads as a command it left
+  ### running. Null from a server before it.
+  waitsOnYou: bool?
   ### While its turn is open (turnOpen), when its agent went to work on it,
   ### as its machine knows it (S404; chat.md, Its next step, 4): the turn's
   ### start its transcript read, or its return from an Allow? or a
