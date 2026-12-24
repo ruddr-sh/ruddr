@@ -69,6 +69,11 @@ void main() {
               for (final (method, params) in core.calls)
                 {'method': method, 'params': params},
             ]);
+            // Killed, so its folder is read as it stood while it ran, with
+            // nothing writing in it: a file it writes whole goes by a passing
+            // name first, gone between the listing and the read, and a
+            // planned stop writes and clears files of its own.
+            await server.kill();
             filesHolding = [];
             var hash = false;
             await for (final entity in Directory(
