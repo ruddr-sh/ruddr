@@ -386,7 +386,8 @@ class _Decision extends HookConsumerWidget {
     final agent = ref.watch(agentNameProvider(decision.chat));
     // Your latest answer, and what of yours its agent replied to last
     // (design page 2's round 2).
-    final answer = readOnly ? null : latestAnswer(view);
+    // One on its way is none of its thread's yet.
+    final answer = readOnly || going != null ? null : latestAnswer(view);
     final replied = readOnly ? null : repliedTo(decision, view);
     final now = useTime(
       ref.watch(clockProvider),
@@ -515,11 +516,16 @@ class _Decision extends HookConsumerWidget {
             still: true,
             children: [
               for (final (index, option) in options.indexed)
-                _Option(
+                // Picked, it stands whole over the foot that grows for it,
+                // scrolling as it grows (L607).
+                KeptInSight(
                   key: ValueKey(option.id),
-                  look: look,
-                  option: option,
-                  onOpen: go == null ? null : () => go(index + 1),
+                  kept: look.picked.contains(option.id),
+                  child: _Option(
+                    look: look,
+                    option: option,
+                    onOpen: go == null ? null : () => go(index + 1),
+                  ),
                 ),
             ],
           ),
@@ -951,7 +957,8 @@ class _Look {
   /// The name its agent goes by ([agentNameProvider]).
   final String agent;
 
-  /// Your latest answer in its thread, while it is open; null for none.
+  /// Your latest answer in its thread, while it is open; null for none, or
+  /// while another is on its way.
   final DecisionEntry? answer;
 
   /// When [answer] went, as its option says it, `at 14:41`.
@@ -1551,12 +1558,18 @@ Widget decisionBackOf(WidgetRef ref, Object? owner) => BackButtonGhost(
 /// Where a page's [question] stands, as its card in the page's margin and
 /// its row in the page's list say it beside its title (design page 2's
 /// round 2): answered, with its answer, as `Answered A`, and then whom it
-/// waits on, its agent called [agent], after where it is on the page; else
-/// as its pill, with nothing after where it is.
+/// waits on, its agent called [agent], after where it is on the page, or
+/// that it's on its way, [late] ([answerLateProvider]); else as its pill,
+/// with nothing after where it is.
 ({String stands, String? after}) pageStandsOf(
   Decision question,
-  String agent,
-) => switch (answerOf(question)) {
+  String agent, {
+  bool late = false,
+}) => switch (answerOf(question)) {
+  final answer? when question.open && late => (
+    stands: question.kind == DecisionKind.check ? answer : 'Answered $answer',
+    after: 'on its way',
+  ),
   final answer? when question.onAgent => (
     stands: question.kind == DecisionKind.check ? answer : 'Answered $answer',
     after: 'waits on $agent',
@@ -1985,10 +1998,12 @@ class _PassedBand extends ConsumerWidget {
     final code = answered.codeLabel;
     final left = passed.left;
     // Your answer waits for Send notes with its page's notes (S136), else
-    // on its agent.
-    final waits = passed.withNotes
-        ? 'for Send notes'
-        : 'on ${ref.watch(agentNameProvider(answered.chat))}';
+    // on its agent, once the server has it (L607).
+    final stands = switch (passed) {
+      _ when ref.watch(answerLateProvider(answered.id)) => 'is on its way',
+      PassedOn(withNotes: true) => 'waits for Send notes',
+      _ => 'waits on ${ref.watch(agentNameProvider(answered.chat))}',
+    };
     final words = switch (passed.refusal) {
       // Refused once it passed on (A425's answer 1): it says so where you
       // are, and takes you back with a click.
@@ -1997,7 +2012,7 @@ class _PassedBand extends ConsumerWidget {
         '$code answered with ${passed.answer}. Next here, '
             '${left == 1 ? 'the one left' : '1 of the $left left'}.',
       null =>
-        '$code answered with ${passed.answer}, and it waits $waits. Next, '
+        '$code answered with ${passed.answer}, and it $stands. Next, '
             '${left == 1 ? 'the one left here' : 'the newest of the $left left here'}.',
     };
     // In the same panel, as passing on kept you where you answered it
@@ -2428,8 +2443,17 @@ class _Says {
 
   bool get picked => look.picked.contains(option.id);
 
-  /// Whether your latest answer is of it, until its decision is settled.
-  bool get yours => !settled && _in(look.answer?.options);
+  /// Whether your latest answer is of it, until its decision is settled:
+  /// while it locks the options, as the decision has it, from the frame you
+  /// give it, on its way too (L607).
+  bool get yours =>
+      !settled &&
+      _in(switch (look.decision.answered) {
+        final answered? when look.locked => [
+          for (final option in answered) option.id,
+        ],
+        _ => look.answer?.options,
+      });
 
   /// Whether it is ticked: chosen, or yours while your answer locks its
   /// options (design page 2's round 2).
@@ -2459,7 +2483,7 @@ class _Says {
       if (gone && look.captures.isNotEmpty)
         'Its captures were deleted at settle'
       else if (yours)
-        'Your answer, ${look.answeredWhen}'
+        ['Your answer', ?look.answeredWhen].join(', ')
       else if (had > 0 && (counted || settled))
         '$had ${had == 1 ? 'capture' : 'captures'}${settled ? ', frozen' : ''}',
       if (goesOn) '${look.chat} goes on with this one',
@@ -2499,12 +2523,7 @@ class _Tick extends StatelessWidget {
 /// it can't be chosen, it has none, and the ticked one its tick there
 /// (design page 2's round 2, Answered, opened again).
 class _Option extends StatefulWidget {
-  const _Option({
-    super.key,
-    required this.look,
-    required this.option,
-    this.onOpen,
-  });
+  const _Option({required this.look, required this.option, this.onOpen});
 
   final _Look look;
   final DecisionBlock option;

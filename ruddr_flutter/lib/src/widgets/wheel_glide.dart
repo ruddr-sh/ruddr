@@ -706,7 +706,9 @@ class _Glide extends ScrollActivity {
 /// whole, at either end, its start when it's taller than the scroll. One
 /// that grows as it turns on, as Archived's rows open under its foot in a
 /// project's Overview, is followed each frame while its size changes, so
-/// that what opens comes into sight as it opens (L362).
+/// that what opens comes into sight as it opens (L362); and so is one whose
+/// view gives way as it turns on, as a decision's option to the foot that
+/// grows as you pick it (L607).
 class KeptInSight extends StatefulWidget {
   const KeptInSight({super.key, required this.kept, required this.child});
 
@@ -724,24 +726,39 @@ class _KeptInSightState extends State<KeptInSight> {
     if (widget.kept && !oldWidget.kept) _keepAfterFrame(stood: null);
   }
 
-  /// After the next frame, while it's still kept and its size isn't the
-  /// one it [stood] at the frame before, the least scroll that shows it;
-  /// then again after the frame after.
-  void _keepAfterFrame({required Size? stood}) {
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
+  /// After the next frame, while it's still kept and its size and its
+  /// view's length aren't those it [stood] at, as of the frame at [since],
+  /// the least scroll that shows it; then again after the frame after. What
+  /// opens or gives way can stand a frame or more at one length on its way,
+  /// as one of whole pixels does near its end: it's followed until it has
+  /// stood for as long as anything moves, through the frames that come,
+  /// asking for none.
+  void _keepAfterFrame({
+    required (Size?, double?)? stood,
+    Duration since = Duration.zero,
+  }) {
+    final binding = WidgetsBinding.instance
+      ..addPostFrameCallback((at) {
         if (!mounted || !widget.kept) return;
-        final size = context.size;
-        if (size == stood) return;
+        final stands = (
+          context.size,
+          Scrollable.maybeOf(context)?.position.viewportDimension,
+        );
+        if (stands == stood) {
+          if (at - since < Motion.full.long) {
+            _keepAfterFrame(stood: stood, since: since);
+          }
+          return;
+        }
         for (final policy in [
           ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
           ScrollPositionAlignmentPolicy.keepVisibleAtStart,
         ]) {
           Scrollable.ensureVisible(context, alignmentPolicy: policy);
         }
-        _keepAfterFrame(stood: size);
-      })
-      ..ensureVisualUpdate();
+        _keepAfterFrame(stood: stands, since: at);
+      });
+    if (stood == null) binding.ensureVisualUpdate();
   }
 
   @override

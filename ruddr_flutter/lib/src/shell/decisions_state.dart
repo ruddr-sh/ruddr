@@ -19,6 +19,7 @@ import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'out_of_reach.dart' show serverReachProvider;
 import 'pages_elsewhere.dart'
     show PagesElsewhere, openPageElsewhere, pagesThereProvider;
 import 'pages_state.dart';
@@ -2659,11 +2660,19 @@ final answersGoingProvider = Provider<Map<DecisionId, DecisionGiving>>(
   },
 );
 
-/// Whether your answer to decision [id] has been on its way past
-/// [Acts.wait] with no answer from the server (A425's answer 2).
+/// Whether your answer to decision [id] shows as on its way: it has been
+/// past [Acts.wait] with no answer from the server (A425's answer 2), or it
+/// goes while the server can't be reached, which doesn't have it (L607).
+/// Everywhere that says who has the answer reads it here.
 final answerLateProvider = Provider.family<bool, DecisionId>(
   (ref, id) =>
-      ref.watch(actsProvider.select((acts) => lateIn(acts, decisionActs, id))),
+      ref.watch(
+        actsProvider.select((acts) => lateIn(acts, decisionActs, id)),
+      ) ||
+      (ref.watch(
+            answersGoingProvider.select((going) => going.containsKey(id)),
+          ) &&
+          ref.watch(serverReachProvider.select((reach) => reach.lost))),
 );
 
 /// [decision], at [view], as your answer of [options] makes it, in the
