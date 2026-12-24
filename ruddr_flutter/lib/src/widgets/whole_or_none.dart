@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
@@ -106,7 +107,11 @@ class RenderWholeOrNone extends RenderProxyBox {
 /// 0, to all, 1, as a tab's words fade from one ink to the other as it's
 /// chosen (A244, A267): each laid out once in the room it's given, as its
 /// words are, and the fade only paints them, unless the two differ in
-/// size, as much between them as it shows.
+/// size, as much between them as it shows, which is then its least width
+/// and its most.
+///
+/// As it comes to show the one more than the other, it tells [onWhole],
+/// after the frame, whether that's [whole].
 class WholeOrElse extends MultiChildRenderObjectWidget {
   WholeOrElse({
     super.key,
@@ -114,6 +119,7 @@ class WholeOrElse extends MultiChildRenderObjectWidget {
     required Widget instead,
     this.shows,
     this.between = true,
+    this.onWhole,
   }) : assert(shows == null || (shows >= 0 && shows <= 1)),
        super(children: [whole, instead]);
 
@@ -125,12 +131,14 @@ class WholeOrElse extends MultiChildRenderObjectWidget {
   /// cross-fading there, rather than [instead] alone.
   final bool between;
 
+  final ValueChanged<bool>? onWhole;
+
   @override
   MultiChildRenderObjectElement createElement() => _WholeOrElseElement(this);
 
   @override
   RenderWholeOrElse createRenderObject(BuildContext context) =>
-      RenderWholeOrElse(shows: shows, between: between);
+      RenderWholeOrElse(shows: shows, between: between)..onWhole = onWhole;
 
   @override
   void updateRenderObject(
@@ -138,7 +146,8 @@ class WholeOrElse extends MultiChildRenderObjectWidget {
     RenderWholeOrElse renderObject,
   ) => renderObject
     ..shows = shows
-    ..between = between;
+    ..between = between
+    ..onWhole = onWhole;
 }
 
 /// Finders find the one that shows more alone, as it alone is touched and
@@ -164,6 +173,8 @@ class RenderWholeOrElse extends RenderBox
   RenderWholeOrElse({double? shows, this._between = true})
     : _shows = shows,
       _whole = shows ?? 1;
+
+  ValueChanged<bool>? onWhole;
 
   /// How much of the whole one shows as [WholeOrElse.shows] gives it; null
   /// while the width says.
@@ -219,7 +230,14 @@ class RenderWholeOrElse extends RenderBox
   /// Shows [share] of the whole one, the rest of the other.
   void _take(double share) {
     if (share == _whole) return;
-    if ((share >= .5) != _wholeShown) markNeedsSemanticsUpdate();
+    if ((share >= .5) case final whole when whole != _wholeShown) {
+      markNeedsSemanticsUpdate();
+      if (onWhole != null) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (attached && _wholeShown == whole) onWhole?.call(whole);
+        });
+      }
+    }
     final crossing = _crossing;
     _whole = share;
     if (_crossing != crossing) markNeedsCompositingBitsUpdate();
@@ -252,11 +270,18 @@ class RenderWholeOrElse extends RenderBox
 
   @override
   double computeMinIntrinsicWidth(double height) =>
-      lastChild!.getMaxIntrinsicWidth(height);
+      _widthShowing(_shows ?? 0, height);
 
   @override
   double computeMaxIntrinsicWidth(double height) =>
-      firstChild!.getMaxIntrinsicWidth(height);
+      _widthShowing(_shows ?? 1, height);
+
+  /// How wide it is, showing [share] of the whole one.
+  double _widthShowing(double share, double height) => lerpDouble(
+    lastChild!.getMaxIntrinsicWidth(height),
+    firstChild!.getMaxIntrinsicWidth(height),
+    share,
+  )!;
 
   @override
   double computeMinIntrinsicHeight(double width) => math.max(

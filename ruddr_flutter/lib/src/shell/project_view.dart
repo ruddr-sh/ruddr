@@ -12,6 +12,7 @@ import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
+import '../model/unposted.dart' show UnpostedKind;
 import '../model/routine.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
@@ -69,6 +70,7 @@ import 'routines_state.dart' show shownRoutinesProvider;
 import 'repository_door.dart';
 import 'send_note.dart';
 import 'team.dart';
+import 'unposted_state.dart';
 import 'chat_acts.dart' show chatActLateProvider;
 import 'time.dart';
 import 'window_bar.dart';
@@ -164,9 +166,11 @@ class ProjectPageView extends HookConsumerWidget {
                       // counts, then the people button and Find (github.md,
                       // *One Issues header*; A400), its tabs in a band of
                       // their own where the head can't hold them, as the
-                      // PRs' lanes.
-                      ProjectPage.issues => Consumer(
-                        builder: (context, ref, _) => _HeadingBeside(
+                      // PRs' lanes. While Unposted stands after them, Find
+                      // rests as its glass (page 122; A398).
+                      ProjectPage.issues => _BesideUnposted(
+                        of: (project.id, UnpostedKind.reply),
+                        builder: (context, ref, unposted) => _HeadingBeside(
                           title: ProjectPage.issues.label,
                           // Its repository alone, as page 106's head, the
                           // PRs' door to your fork and its source (A493).
@@ -181,23 +185,29 @@ class ProjectPageView extends HookConsumerWidget {
                             named: false,
                           ),
                           beside: switchBeside.value
-                              ? IssueTabSwitch(project: project.id)
+                              ? IssueTabSwitch(
+                                  project: project.id,
+                                  unposted: unposted,
+                                )
                               : const SizedBox.shrink(),
                           widths: IssueTabSwitch.widthsIn(
                             context,
                             ref,
                             project.id,
+                            unposted: unposted,
                           ),
                           onBesideFits: (fits) => switchBeside.value = fits,
                           // Each whole where the head holds them, else each
-                          // at its least: the people button its glyph, and
-                          // Find not there ([IssuesFind]).
+                          // at its least, its glyph ([IssuesFind]).
                           end: FoldingRow(
                             folds: RowFolds(),
                             spacing: 6,
                             children: [
                               CollaboratorsButton(project: project.id),
-                              IssuesFind(project: project.id),
+                              IssuesFind(
+                                project: project.id,
+                                asGlass: unposted.stands,
+                              ),
                             ],
                           ),
                         ),
@@ -211,20 +221,25 @@ class ProjectPageView extends HookConsumerWidget {
                       // The repository it reads after the project's name,
                       // a door to your fork and its source once its folder
                       // holds both (page 115; A471).
-                      ProjectPage.pullRequests => Consumer(
-                        builder: (context, ref, _) => _HeadingBeside(
+                      ProjectPage.pullRequests => _BesideUnposted(
+                        of: (project.id, UnpostedKind.review),
+                        builder: (context, ref, unposted) => _HeadingBeside(
                           title: ProjectPage.pullRequests.label,
                           detail: ProjectRepository.wordsOf(project),
                           detailMore: ProjectRepository.moreThanWords(project),
                           detailed: (style) =>
                               ProjectRepository(project: project, style: style),
                           beside: switchBeside.value
-                              ? PullRequestLaneSwitch(project: project.id)
+                              ? PullRequestLaneSwitch(
+                                  project: project.id,
+                                  unposted: unposted,
+                                )
                               : const SizedBox.shrink(),
                           widths: PullRequestLaneSwitch.widthsIn(
                             context,
                             ref,
                             project.id,
+                            unposted: unposted,
                           ),
                           onBesideFits: (fits) => switchBeside.value = fits,
                           end: CollaboratorsButton(project: project.id),
@@ -301,6 +316,25 @@ class ProjectPageView extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// A PRs' or Issues' head, [builder], given Unposted as it stands among its
+/// tabs, coming and going ([useUnpostedTab]; A398), so that the head gives
+/// its switch the width it takes at each step.
+class _BesideUnposted extends HookConsumerWidget {
+  const _BesideUnposted({required this.of, required this.builder});
+
+  final UnpostedOf of;
+  final Widget Function(
+    BuildContext context,
+    WidgetRef ref,
+    UnpostedTab unposted,
+  )
+  builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      builder(context, ref, useUnpostedTab(context, ref, of));
 }
 
 /// A view's header with its Find, Decisions', Pages' and Notes': its

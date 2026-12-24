@@ -755,6 +755,16 @@ class ChatActions {
     refused: 'No review of #$number',
   );
 
+  /// A row of what you haven't posted on a pull request (A398): opens
+  /// [page], the review that holds it, as [reviewPull] opens one, one
+  /// closed with its pull request too, which stays closed.
+  void reviewPage(PageId page) => _reviewIn(
+    null,
+    expand: true,
+    open: (_) async => page,
+    doing: "while opening a review that isn't posted",
+  );
+
   /// Writes coordinator [chat]'s team as team template [name] in [place];
   /// Roles and teams, while it shows, lists it once it's written, and New
   /// team's From as it opens.

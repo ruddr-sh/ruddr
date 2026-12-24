@@ -14,11 +14,13 @@ import '../model/page.dart' show PageId;
 import '../model/project.dart';
 import '../model/review.dart' show ReviewBox;
 import '../model/thread.dart';
+import '../model/unposted.dart';
 import 'composer.dart' show composerDraftsProvider;
 import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'issue_glance.dart' show issueBoxSideProvider;
+import 'menu_toast.dart';
 import 'thread_state.dart';
 
 // A project's notes as its Notes view shows and writes them (the shell page,
@@ -944,7 +946,8 @@ class NotesNotifier extends Notifier<Notes> {
 /// agent gave (A392), or an issue Start gave (A400), shows its own, with
 /// the review or the issue's number in place of a note; an issue's also
 /// with your first note on it that went with the Start, if one did
-/// ([first]; A429). It has Undo while it [undoes], and a posted one's Open in
+/// ([first]; A429); and so does what you deleted unposted (A398), with what
+/// brings it back. It has Undo while it [undoes], and a posted one's Open in
 /// its place.
 typedef NoteToastShown = ({
   ProjectId project,
@@ -956,6 +959,7 @@ typedef NoteToastShown = ({
   int? issue,
   bool undoes,
   FirstNoteSent? first,
+  ({String dropped, UnpostedKind kind})? unposted,
   int shown,
 });
 
@@ -994,6 +998,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       issue: null,
       undoes: true,
       first: null,
+      unposted: null,
       shown: ++_shown,
     );
     _went(before, note);
@@ -1023,6 +1028,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       issue: null,
       undoes: undoes,
       first: null,
+      unposted: null,
       shown: ++_shown,
     );
     _went(before, '');
@@ -1069,9 +1075,52 @@ class NoteToast extends Notifier<NoteToastShown?> {
       issue: issue,
       undoes: true,
       first: first,
+      unposted: null,
       shown: ++_shown,
     );
     _went(before, '');
+  }
+
+  /// Shows the toast of what you hadn't posted on [row], of [project]'s,
+  /// deleted as [dropped]: its title, and Undo, which brings all of it back
+  /// ([undoUnposted]; design page 122; A398).
+  void unpostedDeleted(ProjectId project, String dropped, Unposted row) {
+    final before = state;
+    state = (
+      project: project,
+      note: '',
+      line: row.titleLabel,
+      sentTo: null,
+      posted: null,
+      review: null,
+      issue: null,
+      undoes: true,
+      first: null,
+      unposted: (dropped: dropped, kind: row.kind),
+      shown: ++_shown,
+    );
+    _went(before, '');
+  }
+
+  /// Undo of a Delete of what you hadn't posted, [dropped]: it's back where
+  /// it stood (S709). One the server refuses says why in the menu's toast.
+  void undoUnposted(String dropped) {
+    if (state?.unposted?.dropped != dropped) return;
+    state = null;
+    unawaited(
+      ref
+          .read(backendProvider)
+          .restoreUnposted(dropped)
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              if (error case Refused(:final reason)) {
+                ref.read(menuToastProvider.notifier).show(reason);
+              }
+              _report(error, stack, "while bringing back what isn't posted");
+            },
+          ),
+    );
   }
 
   /// Undo of Start: [project]'s issue [issue] is linked to no chat, a
@@ -1123,6 +1172,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       issue: null,
       undoes: true,
       first: null,
+      unposted: null,
       shown: ++_shown,
     );
     _went(before, note);
@@ -1135,6 +1185,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
     if (before != null &&
         before.review == null &&
         before.issue == null &&
+        before.unposted == null &&
         before.note != note) {
       ref
           .read(notesProvider(before.project).notifier)
@@ -1147,7 +1198,9 @@ class NoteToast extends Notifier<NoteToastShown?> {
     final shown = state;
     if (shown == null || shown.note != note) return;
     state = null;
-    if (shown.review != null || shown.issue != null) return;
+    if (shown.review != null || shown.issue != null || shown.unposted != null) {
+      return;
+    }
     ref.read(notesProvider(shown.project).notifier).forgetDeleted(note);
   }
 

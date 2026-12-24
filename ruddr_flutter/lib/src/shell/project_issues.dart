@@ -12,6 +12,8 @@ import '../model/chat.dart';
 import '../model/issues.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
+import '../model/unposted.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
@@ -25,7 +27,7 @@ import '../widgets/shown_fade.dart';
 import '../widgets/switch_band.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
-import '../widgets/whole_or_none.dart';
+import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show StartIssueButton;
 import 'chat_menu.dart' show chatActionsProvider;
@@ -33,18 +35,21 @@ import 'issue_glance.dart';
 import 'issue_view.dart' show issueOpenedProvider;
 import 'find_field.dart';
 import 'github_reach.dart';
+import 'github_row.dart';
 import 'issues_state.dart';
 import 'list_spots.dart';
 import 'list_groups.dart';
-import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
+import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
 import 'project_decisions.dart' show NoneFound;
 import 'project_prs.dart' show ColumnName, projectPullRequestsProvider;
 import 'chat_area.dart' show viewRise;
+import 'project_unposted.dart';
 import 'project_work.dart' show WorkChip;
 import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
+import 'unposted_state.dart';
 
 // A project's Issues view (A400; github.md, *Issues*, *The list*; design
 // page 106, The list): its repository's open issues in three tabs, Yours,
@@ -109,22 +114,32 @@ abstract final class IssueColumns {
 
 /// Project [project]'s Issues view's tabs, beside its heading (design page
 /// 106's `.tabs.prt`): Yours, Collaborators and Community, each with how
-/// many it holds, the rail's tabs (look.md, *Tabs*).
+/// many it holds, the rail's tabs (look.md, *Tabs*); then Unposted, with how
+/// many wait there, while something does ([unposted]; page 122; A398).
 class IssueTabSwitch extends ConsumerWidget {
-  const IssueTabSwitch({super.key, required this.project});
+  const IssueTabSwitch({
+    super.key,
+    required this.project,
+    this.unposted = UnpostedTab.none,
+  });
 
   final ProjectId project;
+
+  /// Unposted after its tabs ([useUnpostedTab]).
+  final UnpostedTab unposted;
 
   /// How wide project [project]'s switch stands in [context]'s type, as a
   /// head lays out what stands beside it ([PullRequestLaneSwitch.widthsIn]).
   static ({double whole, double least}) widthsIn(
     BuildContext context,
     WidgetRef ref,
-    ProjectId project,
-  ) {
+    ProjectId project, {
+    UnpostedTab unposted = UnpostedTab.none,
+  }) {
     final tabs = _tabs(
       context,
       _sizesIn(ref, project),
+      unposted,
       IssueTab.collaborators,
       onChosen: (_) {},
     );
@@ -157,20 +172,24 @@ class IssueTabSwitch extends ConsumerWidget {
     }),
   );
 
-  static Tabs<IssueTab> _tabs(
+  /// Its tabs, then Unposted, null among them, while it [unposted] stands.
+  static Tabs<IssueTab?> _tabs(
     BuildContext context,
     ({int yours, int collaborators, int community}) sizes,
-    IssueTab chosen, {
-    required ValueChanged<IssueTab> onChosen,
-  }) => Tabs<IssueTab>(
-    values: IssueTab.values,
+    UnpostedTab unposted,
+    IssueTab? chosen, {
+    required ValueChanged<IssueTab?> onChosen,
+  }) => Tabs<IssueTab?>(
+    values: [...IssueTab.values, if (unposted.stands) null],
     chosen: chosen,
-    labelOf: (tab) => tab.label,
+    labelOf: (tab) => tab?.label ?? UnpostedTab.label,
     sizeOf: (tab) => switch (tab) {
       IssueTab.yours => sizes.yours,
       IssueTab.collaborators => sizes.collaborators,
       IssueTab.community => sizes.community,
+      null => unposted.count,
     },
+    comesOf: (tab) => tab == null ? unposted.comes : 1,
     onChosen: onChosen,
     height: Tabs.heightOn(context),
   );
@@ -179,8 +198,18 @@ class IssueTabSwitch extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => _tabs(
     context,
     _sizesIn(ref, project),
-    ref.watch(issueTabProvider(project)),
-    onChosen: ref.read(issueTabProvider(project).notifier).show,
+    unposted,
+    ref.watch(unpostedShownProvider((project, UnpostedKind.reply)))
+        ? null
+        : ref.watch(issueTabProvider(project)),
+    onChosen: (tab) {
+      final chosen = ref.read(
+        unpostedChosenProvider((project, UnpostedKind.reply)).notifier,
+      );
+      if (tab == null) return chosen.show();
+      chosen.leave();
+      ref.read(issueTabProvider(project).notifier).show(tab);
+    },
   );
 }
 
@@ -205,30 +234,74 @@ class IssuesFinding extends Notifier<String> {
 /// Find, in a project's Issues view's head (github.md, *Find narrows the
 /// tab as you type*): it narrows the tab shown, with no count of what it
 /// found, which a [FindField] this narrow doesn't draw; Escape or × clears
-/// it.
-class IssuesFind extends ConsumerWidget {
-  const IssuesFind({super.key, required this.project});
+/// it. Where the head can't hold it at its width, as beside a review that
+/// takes the window, and while Unposted, a fourth tab, takes its room
+/// ([asGlass]; design page 122; A398), it rests as its glass. A click on
+/// that opens the field in its place, with the keys in it, as Ctrl+F does,
+/// the rest of the head giving way, and it folds back once the keys leave
+/// it empty.
+class IssuesFind extends HookConsumerWidget {
+  const IssuesFind({super.key, required this.project, this.asGlass = false});
 
   final ProjectId project;
+
+  /// Whether it rests as its glass, whatever room the head has.
+  final bool asGlass;
 
   /// How wide it stands in the head (page 106's `.iv .find`).
   static const width = 142.0;
 
+  /// What it says while empty, and what its glass does.
+  static const hint = 'Find an issue';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final find = ref.watch(issuesFindProvider(project));
-    // At the width page 106's head draws it, which the head reads as its
-    // end's, as Find doesn't narrow there; where the head can't hold it so
-    // wide, as beside a review that takes the window, it isn't there.
-    return WholeOrNone(
-      child: SizedBox(
+    final focus = useFocusNode(debugLabel: hint);
+    final focused = useListenableSelector(focus, () => focus.hasFocus);
+    // Its field open, or its glass; null where the head's room says.
+    final bool? opens = focused || find.isNotEmpty
+        ? true
+        : asGlass
+        ? false
+        : null;
+    final motion = useAnimationController(initialValue: opens ?? true ? 1 : 0)
+      ..duration = Motion.of(context).medium;
+    final open = useMemoized(() => Motion.curved(motion), [motion]);
+    useEffect(() => open.dispose, [open]);
+    // Whether its field stood as the head last laid it out, and as the room
+    // last said, which it goes back to.
+    final stood = useRef(opens ?? true);
+    final byRoom = useRef(true);
+    final was = useRef(opens);
+    useEffect(() {
+      if (was.value == null && opens != null) {
+        byRoom.value = stood.value;
+        motion.value = stood.value ? 1 : 0;
+      }
+      was.value = opens;
+      opens ?? byRoom.value ? motion.forward() : motion.reverse();
+      return null;
+    }, [opens]);
+    final share = useAnimation(open);
+    return WholeOrElse(
+      between: false,
+      shows: opens == null && !motion.isAnimating ? null : share,
+      onWhole: (whole) => stood.value = whole,
+      whole: SizedBox(
         width: width,
         child: FindField(
-          hint: 'Find an issue',
+          hint: hint,
           text: find,
           onChanged: ref.read(issuesFindProvider(project).notifier).look,
           maxWidth: width,
+          focusNode: focus,
         ),
+      ),
+      instead: IconButtonGhost(
+        glyph: Glyphs.search,
+        label: hint,
+        onPressed: focus.requestFocus,
       ),
     );
   }
@@ -265,7 +338,9 @@ String? foundInLabel(IssueFound found) => switch (found.where) {
 /// click opens its issue in the list's place, which ‹ brings back as it
 /// was (A432); with Shift, at a glance over the list ([IssueGlanceOver]),
 /// which goes as the view does. Leaving the view moves the tab's look, for
-/// every device.
+/// every device. Under Unposted, a further tab, your replies that wait for
+/// Post ([UnpostedList]; design page 122; A398), the tab you were on back in
+/// its place once the last goes.
 class ProjectIssuesList extends HookConsumerWidget {
   const ProjectIssuesList({
     super.key,
@@ -308,26 +383,47 @@ class ProjectIssuesList extends HookConsumerWidget {
       },
       const [],
     );
-    final was = useRef(tab);
-    final forward = tab.index >= was.value.index;
-    was.value = tab;
+    final of = (id, UnpostedKind.reply);
+    final unposted = useUnpostedShown(ref, of);
+    final unpostedTab = useUnpostedTab(context, ref, of);
+    // Unposted takes you off the tab as another does.
+    useEffect(() {
+      if (unposted) looking.leave();
+      return null;
+    }, [unposted]);
+    final at = unposted ? IssueTab.values.length : tab.index;
+    final was = useRef(at);
+    final forward = at >= was.value;
+    was.value = at;
     final list = IssueGlanceScope(
       project: id,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ViewSwap(
-            rise: forward ? viewRise : -viewRise,
-            // Another repository's is a list of its own, in this one's place
-            // at once: none of what it held, its order or its look, is that
-            // one's (A493).
-            child: KeyedSubtree(
-              key: ValueKey(tab),
-              child: IssuesTabList(
-                key: ValueKey(project.gitHub),
-                project: project,
-                tab: tab,
-              ),
+          UnpostedPost(
+            project: id,
+            builder: (context, post) => ViewSwap(
+              rise: forward ? viewRise : -viewRise,
+              child: unposted
+                  ? UnpostedList(
+                      key: const ValueKey(#unposted),
+                      project: project,
+                      kind: UnpostedKind.reply,
+                      sides: sides,
+                      find: ref.watch(issuesFindProvider(id)),
+                      onPost: post,
+                    )
+                  // Another repository's is a list of its own, in this one's
+                  // place at once: none of what it held, its order or its
+                  // look, is that one's (A493).
+                  : KeyedSubtree(
+                      key: ValueKey(tab),
+                      child: IssuesTabList(
+                        key: ValueKey(project.gitHub),
+                        project: project,
+                        tab: tab,
+                      ),
+                    ),
             ),
           ),
           IssueGlanceOver(project: id, fromIssues: true),
@@ -340,7 +436,7 @@ class ProjectIssuesList extends HookConsumerWidget {
       children: [
         SwitchBand(
           side: sides + IssueColumns.side,
-          child: IssueTabSwitch(project: id),
+          child: IssueTabSwitch(project: id, unposted: unpostedTab),
         ),
         Expanded(child: list),
       ],
@@ -677,13 +773,6 @@ class IssueTile extends HookConsumerWidget {
       ),
       null => null,
     };
-    final small = TextStyle(fontSize: 12.7, color: palette.ink3);
-    final mono = TextStyle(
-      fontFamily: Fonts.mono,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      fontSize: 12,
-      color: palette.ink3,
-    );
     final repository = project.gitHub;
     final showsHover = hovered.value || starting.value;
     return Semantics(
@@ -711,44 +800,11 @@ class IssueTile extends HookConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 3.5,
               children: [
-                Text.rich(
-                  TextSpan(
-                    children: gitHubTitleSpans(
-                      row.title,
-                      palette: palette,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 17 / 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: palette.ink,
-                  ),
-                ),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: '#${row.number}',
-                        style: TextStyle(
-                          fontFamily: Fonts.mono,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: palette.ink2,
-                        ),
-                      ),
-                      TextSpan(text: ' · ${row.byYou ? 'you' : row.author}'),
-                      if (found case final found?) TextSpan(text: ' · $found'),
-                    ],
-                  ),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: small.copyWith(height: 18 / 12.7),
+                GitHubRowTitle(row.title),
+                GitHubRowByline(
+                  number: row.number,
+                  by: row.byYou ? 'you' : row.author,
+                  found: found,
                 ),
               ],
             ),
@@ -787,11 +843,7 @@ class IssueTile extends HookConsumerWidget {
             time: Stack(
               alignment: Alignment.centerRight,
               children: [
-                Text(
-                  spanLabel(now.difference(row.at)),
-                  maxLines: 1,
-                  style: mono,
-                ),
+                GitHubRowTime(spanLabel(now.difference(row.at))),
                 if (repository != null)
                   ShownFade(
                     shown: showsHover,

@@ -605,6 +605,21 @@ abstract interface class ServerApi {
   /// `issues.discardReply(projectId, number)` (S569).
   Future<void> discardIssueReply(int projectId, int number);
 
+  /// `issues.replyFromBox(projectId, number)` (S709): the words left on the
+  /// Reply side of the issue's box become your reply, and leave the box.
+  Future<void> replyFromBox(int projectId, int number);
+
+  /// `unposted.watch(projectId)` (S709): what you haven't posted on GitHub in
+  /// the project, a row for each PR and each issue that holds some, then
+  /// each as it changes, comes or goes.
+  Stream<wire.UnpostedEvent> watchUnposted(int projectId);
+
+  /// `unposted.drop(key)` (S709): returns what [restoreUnposted] takes.
+  Future<String> dropUnposted(String key);
+
+  /// `unposted.restore(dropped)` (S709).
+  Future<void> restoreUnposted(String dropped);
+
   /// `issues.seen(projectId, number, upTo)` (S591).
   Future<void> seenIssue(int projectId, int number, int upTo);
 
@@ -2617,6 +2632,21 @@ class ClientApi implements ServerApi {
   @override
   Future<void> discardIssueReply(int projectId, int number) =>
       client.issues.discardReply(projectId, number);
+
+  @override
+  Future<void> replyFromBox(int projectId, int number) =>
+      client.issues.replyFromBox(projectId, number);
+
+  @override
+  Stream<wire.UnpostedEvent> watchUnposted(int projectId) =>
+      _watched(() => streams.unposted.watch(projectId));
+
+  @override
+  Future<String> dropUnposted(String key) => client.unposted.drop(key);
+
+  @override
+  Future<void> restoreUnposted(String dropped) =>
+      client.unposted.restore(dropped);
 
   @override
   Future<void> seenIssue(int projectId, int number, int upTo) =>
