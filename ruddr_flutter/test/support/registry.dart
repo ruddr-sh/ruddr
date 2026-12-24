@@ -28,6 +28,13 @@ class MemoryRegistry implements Registry {
   void seed(String key, String name, Object value) =>
       (_keys[key] ??= {})[name] = value;
 
+  /// Takes [key] out, whole, as Windows does one it keeps until it starts
+  /// again.
+  void forget(String key) => _keys.remove(key);
+
+  /// The machine's keys, HKEY_LOCAL_MACHINE's, as Windows has them.
+  final ofMachine = <String>{};
+
   /// What [name] in [key] holds; null for none.
   Object? valueOf(String key, String name) => _keys[key]?[name];
 
@@ -37,4 +44,8 @@ class MemoryRegistry implements Registry {
     if (refuses) throw const RegistryFailed(5);
     seed(key, name, value);
   }
+
+  @override
+  bool has(String key, {bool ofMachine = false}) =>
+      ofMachine ? this.ofMachine.contains(key) : _keys.containsKey(key);
 }

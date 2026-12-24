@@ -59,4 +59,35 @@ void main() {
       },
     );
   });
+
+  group('Given a scratch key with a value in it,', () {
+    setUpAll(() {
+      WindowsRegistry().write('$root\\Lxss\\InstallStatus', '', 'Feature');
+    });
+
+    test('when it is looked for, '
+        'then it is there (A465).', () {
+      final there = WindowsRegistry().has('$root\\Lxss\\InstallStatus');
+
+      expect(there, isTrue);
+    });
+
+    test('when one beside it that nobody made is looked for, '
+        "then it isn't there (A465).", () {
+      final there = WindowsRegistry().has('$root\\Lxss\\Other');
+
+      expect(there, isFalse);
+    });
+  });
+
+  test("Given Windows' own services under HKEY_LOCAL_MACHINE, "
+      'when the key of its task scheduler is looked for there, '
+      'then it is there (A465).', () {
+    final there = WindowsRegistry().has(
+      r'SYSTEM\CurrentControlSet\Services\Schedule',
+      ofMachine: true,
+    );
+
+    expect(there, isTrue);
+  });
 }

@@ -16,6 +16,7 @@ import 'call_toast.dart';
 import 'chat_menu.dart';
 import 'new_chat.dart';
 import 'note_toast.dart';
+import 'on_show.dart' show OnShow;
 import 'mentions.dart' show chatNamesProvider;
 import 'machine_state.dart';
 import 'menu_toast.dart';
@@ -380,10 +381,11 @@ void _usePush(
 }
 
 /// Where the app is, as it changes, for the server's routing (calls.md,
-/// *A42's answers*), on the platform it runs on, with the chat its window
-/// shows, where decisions show as [shows] says ([useFront]).
+/// *A42's answers*), on the platform it runs on, in front or not
+/// ([appInSightProvider]), with the chat its window shows, where decisions
+/// show as [shows] says.
 ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
-  final front = useFront(ref);
+  final front = useInSight(ref);
   final chat = ref.watch(shownChatProvider(shows));
   final latestChat = useRef(chat);
   latestChat.value = chat;
@@ -417,32 +419,31 @@ bool inFront(WindowFrame frame, PcPresence? presence) =>
     frame.focused.value &&
     (presence == null || (!presence.locked && presence.idle < awayAfter));
 
-/// Whether the app is in front, as it changes, with or without a frame: a
-/// window that's closed or minimized, or behind a Mac's locked screen, draws
-/// none. On a desktop, as [inFront] says, read as the window takes the focus
-/// and every [presenceRead] while it has it. On the phone, while the app
-/// shows.
-ValueListenable<bool> useFront(WidgetRef ref) {
-  final frame = ref.watch(windowFrameProvider);
-  final presence = ref.watch(pcPresenceProvider);
-  final front = useMemoized(() {
-    bool read() => frame == null
-        ? switch (WidgetsBinding.instance.lifecycleState) {
-            null || AppLifecycleState.resumed => true,
-            _ => false,
-          }
-        : inFront(frame, presence);
-    return (now: ValueNotifier(read()), read: read);
-  }, [frame, presence]);
-  useEffect(() {
-    void tell() => front.now.value = front.read();
+/// Whether you're in front (SPEC §24, *Where it goes*): the one answer the
+/// calls' place tells the server, and the one what's marked read asks
+/// ([shownChatProvider] in news.dart, [OnShow.seenOf]), so that nothing is
+/// read while a call about it goes to your phone (A450). On a desktop, as
+/// [inFront] says, read as the window takes the focus or loses it, and
+/// every [presenceRead] while it has it. On the phone, while the app shows.
+/// Read from the window, the desktop and the binding as they change, never
+/// from a build: a window that's closed or minimized, or behind a Mac's
+/// locked screen, draws none, and a phone in the background builds nothing.
+final appInSightProvider = NotifierProvider<AppInSight, bool>(AppInSight.new);
+
+class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
+  @override
+  bool build() {
+    final frame = ref.watch(windowFrameProvider);
     if (frame == null) {
-      final heard = AppLifecycleListener(onStateChange: (_) => tell());
-      return () {
-        heard.dispose();
-        front.now.dispose();
+      final binding = WidgetsBinding.instance..addObserver(this);
+      ref.onDispose(() => binding.removeObserver(this));
+      return switch (binding.lifecycleState) {
+        null || AppLifecycleState.resumed => true,
+        _ => false,
       };
     }
+    final presence = ref.watch(pcPresenceProvider);
+    void tell() => state = inFront(frame, presence);
     Timer? reading;
     Future<void> readAgain() async {
       await presence!.refresh();
@@ -464,12 +465,33 @@ ValueListenable<bool> useFront(WidgetRef ref) {
 
     follow();
     frame.focused.addListener(focus);
-    return () {
+    ref.onDispose(() {
       frame.focused.removeListener(focus);
       reading?.cancel();
       reading = null;
-      front.now.dispose();
+    });
+    return inFront(frame, presence);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      this.state = state == AppLifecycleState.resumed;
+}
+
+/// Whether you're in front ([appInSightProvider]), as a listenable that
+/// turns as it does, with or without a frame.
+ValueListenable<bool> useInSight(WidgetRef ref) {
+  final front = useMemoized(() => ValueNotifier(ref.read(appInSightProvider)));
+  useEffect(() {
+    final heard = ref.listenManual(
+      appInSightProvider,
+      (_, now) => front.value = now,
+      fireImmediately: true,
+    );
+    return () {
+      heard.close();
+      front.dispose();
     };
-  }, [front]);
-  return front.now;
+  }, const []);
+  return front;
 }

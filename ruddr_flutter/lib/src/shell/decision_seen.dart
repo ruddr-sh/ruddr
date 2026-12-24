@@ -7,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/decision.dart';
 import 'decisions_state.dart';
-import 'news.dart' show appInSightProvider;
 import 'on_show.dart';
 
 /// Marks decision [id]'s replies seen while what calls it shows them, a reply
@@ -15,10 +14,11 @@ import 'on_show.dart';
 /// (decisions-app.md, A37's answers). Each version it shows newer than the
 /// newest you had seen is marked seen too, in the panel and on the phone
 /// alike, which both draw what a patch changed (A434). Nothing is seen while
-/// it isn't [showing] the decision, as on its way out, nor while the app is
-/// out of sight, its window behind another app's or the phone's app left
-/// ([appInSightProvider]), as a chat's isn't: a reply that comes then calls
-/// you, and is seen as you come back to it.
+/// it isn't [showing] the decision, as on its way out, nor while what it
+/// stands in isn't seen ([OnShow.seenOf]): off show, or with you away, its
+/// window behind another app's, the PC left or locked, or the phone's app
+/// left, as a chat isn't (A450). A reply that comes then calls you, and is
+/// seen as you come back to it.
 void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
   final (unseen, seenVersion) = ref.watch(
     decisionsProvider.select((decisions) {
@@ -34,7 +34,7 @@ void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
     (final shown?, final seen?) when shown > seen => shown,
     _ => null,
   };
-  final seeing = ref.watch(appInSightProvider) && showing;
+  final seeing = OnShow.seenOf(useContext()) && showing;
   useEffect(() {
     if (seeing && (unseen || newer != null)) {
       unawaited(seeDecisionIn(ref, id, version: newer));
@@ -61,9 +61,9 @@ Future<void> seeDecisionIn(WidgetRef ref, DecisionId id, {int? version}) async {
 }
 
 /// [child], decision [decision] shown, its replies and versions seen while
-/// it is on show ([OnShow]; [useDecisionSeen]), in the panel's Decisions
-/// and in a page's question: only this builds again as that turns, never
-/// [child] (A280).
+/// it is on show with you in front ([OnShow.seenOf]; [useDecisionSeen]), in
+/// the panel's Decisions and in a page's question: only this builds again
+/// as that turns, never [child] (A280).
 class DecisionSeen extends HookConsumerWidget {
   const DecisionSeen({super.key, required this.decision, required this.child});
 

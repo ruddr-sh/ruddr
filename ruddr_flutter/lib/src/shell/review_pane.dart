@@ -635,7 +635,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   _told;
 
   /// Tells the server what showing it to you does, as it builds and as it
-  /// comes on show ([OnShow]), which builds nothing else of it (A280).
+  /// comes on show ([OnShow]) or to be seen ([OnShow.seenNow]), which builds
+  /// nothing else of it (A280), while it's seen, with you in front (A450).
   /// You opened it once it shows to you, its review read, outside a chat's
   /// preview, while its agent's ask waits on you; and again as another ask
   /// comes, as it shows again, or as the server is reached again (A199).
@@ -647,9 +648,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (told == null || !mounted) return;
     final (:asked, :review, :previewed, :lost) = told;
     final active = OnShow.now(context);
+    // Seen, with you in front as well (A450): what came while you were away
+    // is told as you come back, as an open it had told already isn't.
+    final seen = OnShow.seenNow(context);
     if (asked == null || review == null || !active || previewed || lost) {
       _toldOpenedFor = null;
-    } else if (asked != _toldOpenedFor) {
+    } else if (seen && asked != _toldOpenedFor) {
       _toldOpenedFor = asked;
       unawaited(
         _quietly(
@@ -668,7 +672,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (review != null &&
         review.closed == null &&
         review.state.seenHead == null &&
-        active &&
+        seen &&
         !_sawFirst) {
       _sawFirst = true;
       unawaited(
@@ -4189,9 +4193,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   // so that a close, which takes them away, leaves it open (S291).
   @override
   Widget build(BuildContext context) => OnShowHeard(
-    // Its coming on show is told alone: its code and its threads stand
-    // as they were (A280).
+    // Its coming on show, or to be seen, is told alone: its code and its
+    // threads stand as they were (A280).
     onChanged: (_) => _tellShown(),
+    onSeen: (_) => _tellShown(),
     // Its notes' images read by its page, whichever chat holds it, or none
     // (S567).
     child: PageImages(

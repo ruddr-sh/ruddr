@@ -14,8 +14,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // The app's entry in Startup apps, or its package's startup task, runs it
   // with its flag, which starts WSL, holds it until Ruddr's server does, and
-  // ends here, before any console, COM, engine or window is made
-  // (sign_in_start.h).
+  // ends here, before any console, COM, engine or window is made; or goes on
+  // to its window, after a restart the app asked for (sign_in_start.h).
   if (RunSignInStart(command_line_arguments)) {
     return EXIT_SUCCESS;
   }

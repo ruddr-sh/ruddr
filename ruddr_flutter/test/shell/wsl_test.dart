@@ -3,10 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
+import 'package:ruddr_flutter/src/shell/wsl_set_up.dart' show installWhy;
+
+import '../support/windows_programs.dart';
 
 // What the app reads of `wsl.exe` (startup.md; A179's probe): the distros
-// running, its default, the first line of a failure, in UTF-8 or UTF-16,
-// and the distro this machine keeps.
+// running and those here, the first line of a failure, in UTF-8 or UTF-16,
+// and the distro this machine keeps; that it runs none of it on a PC with no
+// WSL; and what it runs to put an Ubuntu in (A465).
 
 /// [text] as UTF-16LE, as a WSL that doesn't read `WSL_UTF8` writes it,
 /// with its byte order mark when [mark].
@@ -20,7 +24,7 @@ Future<WslExe> wslExeIn(Directory folder, String script) async {
   final exe = File('${folder.path}/wsl.exe')
     ..writeAsStringSync('#!/bin/sh\n$script');
   await Process.run('chmod', ['+x', exe.path]);
-  return WslExe(executable: exe.path);
+  return WslExe(executable: exe.path, program: exe.path);
 }
 
 void main() {
@@ -42,22 +46,48 @@ void main() {
     expect(distrosIn('There are no running distributions.\r\n'), isEmpty);
   });
 
-  test("Given `--list --verbose` marking Debian with *, Ubuntu after it, "
-      'when its default is read, '
-      'then it is Debian.', () {
-    const verbose =
-        '  NAME      STATE      VERSION\r\n'
-        '* Debian    Stopped    2\r\n'
-        '  Ubuntu    Running    2\r\n';
+  test(
+    "Given Docker Desktop's and Rancher Desktop's distros, Podman's machine and the app's own check beside Debian and Ubuntu, "
+    'when those of yours are asked for, '
+    'then they are Debian and Ubuntu, in their order.',
+    () {
+      expect(
+        yoursOf([
+          'docker-desktop',
+          'docker-desktop-data',
+          'Debian',
+          'rancher-desktop',
+          'rancher-desktop-data',
+          'podman-machine-default',
+          'ruddr-check',
+          'Ubuntu',
+        ]),
+        ['Debian', 'Ubuntu'],
+      );
+    },
+  );
 
-    expect(defaultDistroIn(verbose), 'Debian');
-  });
+  test(
+    "Given WSL's words as Ubuntu's download fails, after its own on its way, "
+    'when why it failed is read, '
+    'then it is the first line past those on its way.',
+    () {
+      const said = (
+        code: -1,
+        out:
+            'Downloading: Ubuntu\r\n'
+            'Installing: Ubuntu\r\n'
+            'There is not enough space on the disk.\r\n'
+            'Error code: Wsl/InstallDistro/ERROR_DISK_FULL\r\n',
+        err: '',
+      );
 
-  test('Given `--list --verbose` marking no distro, '
-      'when its default is read, '
-      'then there is none.', () {
-    expect(defaultDistroIn('  NAME  STATE  VERSION\r\n'), isNull);
-  });
+      expect(
+        installWhy(said, 'Ubuntu'),
+        'There is not enough space on the disk.',
+      );
+    },
+  );
 
   test('Given a failure written as a blank line, its words, then its code, '
       'when its first line is read, '
@@ -241,6 +271,212 @@ void main() {
       );
     },
   );
+
+  group("Given a PC with Windows' own small wsl.exe, and no WSL,", () {
+    late WindowsPrograms pc;
+    late WslExe wsl;
+
+    setUp(() async {
+      pc = await WindowsPrograms.scratch();
+      await pc.put('wsl.exe', 'echo "Press any key to install"');
+      wsl = WslExe(
+        executable: pc.pathOf('wsl.exe'),
+        program: pc.pathOf('Program Files/WSL/wsl.exe'),
+      );
+    });
+
+    test('when the app asks which distros run, and which are here, '
+        'then none is, and wsl.exe was never run.', () async {
+      final asked = [await wsl.running(), await wsl.distros()];
+
+      expect(
+        [asked, pc.calls],
+        [
+          [isEmpty, isEmpty],
+          isEmpty,
+        ],
+      );
+    });
+
+    test(
+      'when the app starts WSL, as Start the WSL does, '
+      "then it fails, saying WSL isn't installed, and wsl.exe was never run.",
+      () async {
+        Object? failed;
+
+        try {
+          await wsl.start(null, within: const Duration(seconds: 30));
+        } on WslFailed catch (error) {
+          failed = error.words;
+        }
+
+        expect([failed, pc.calls], ["WSL isn't installed", isEmpty]);
+      },
+    );
+
+    test(
+      "when the app asks a distro's systemd for its server, "
+      "then it fails, saying WSL isn't installed, and wsl.exe was never run.",
+      () async {
+        Object? failed;
+
+        try {
+          await wsl.exec(null, [
+            'systemctl',
+            '--user',
+            'cat',
+            'ruddr-server.service',
+          ], within: const Duration(seconds: 30));
+        } on WslFailed catch (error) {
+          failed = error.words;
+        }
+
+        expect([failed, pc.calls], ["WSL isn't installed", isEmpty]);
+      },
+    );
+  });
+
+  group('Given a PC with WSL,', () {
+    late WindowsPrograms pc;
+    late WslExe wsl;
+
+    setUp(() async {
+      pc = await WindowsPrograms.scratch();
+      wsl = WslExe(
+        executable: pc.pathOf('wsl.exe'),
+        program: pc.pathOf('wsl.exe'),
+        tar: 'tar',
+        folder: Directory(pc.pathOf('check')),
+      );
+    });
+
+    test(
+      "when its distros are asked for, Debian its default and Ubuntu beside it, "
+      'then they are Debian and Ubuntu, asked in a way that starts none and leaves out none that is busy.',
+      () async {
+        await pc.put('wsl.exe', r"printf 'Debian\r\nUbuntu\r\n'");
+
+        final distros = await wsl.distros();
+
+        expect(
+          [distros, pc.calls],
+          [
+            ['Debian', 'Ubuntu'],
+            ['wsl.exe --list --all --quiet'],
+          ],
+        );
+      },
+    );
+
+    test(
+      'when its distros are asked for while Ubuntu, its one, is exported, which WSL lists with --all alone, '
+      'then Ubuntu is among them.',
+      () async {
+        await pc.put('wsl.exe', r'case "$*" in *--all*) echo Ubuntu ;; esac');
+
+        final distros = await wsl.distros();
+
+        expect(distros, ['Ubuntu']);
+      },
+    );
+
+    test("when its distros are asked for, and WSL's service doesn't answer, "
+        "then it can't say.", () async {
+      await pc.put('wsl.exe', 'echo "Error code: Wsl/0x80040154"; exit 255');
+
+      final distros = await wsl.distros();
+
+      expect(distros, isNull);
+    });
+
+    test(
+      "when it tries WSL's machine, "
+      'then a distro of an empty etc goes in and out again, and its folder with it.',
+      () async {
+        await pc.put(
+          'wsl.exe',
+          '[ "\$1" != --import ] || tar -tf "\$4" >> "${pc.pathOf('packed')}"',
+        );
+
+        final tried = await wsl.tryMachine();
+
+        final check = pc.pathOf('check');
+        expect(
+          [
+            tried?.code,
+            pc.calls,
+            File(pc.pathOf('packed')).readAsLinesSync(),
+            Directory(check).existsSync(),
+          ],
+          [
+            0,
+            [
+              'wsl.exe --unregister ruddr-check',
+              'wsl.exe --import ruddr-check $check/disk $check/empty.tar --version 2',
+              'wsl.exe --unregister ruddr-check',
+            ],
+            ['etc/'],
+            isFalse,
+          ],
+        );
+      },
+    );
+
+    test("when it tries WSL's machine, and its folder can't be removed after, "
+        'then what WSL said of the machine is given all the same.', () async {
+      final check = pc.pathOf('check');
+      addTearDown(() => Process.run('chmod', ['-R', '700', check]));
+      await pc.put(
+        'wsl.exe',
+        '[ "\$1" != --import ] || '
+            '{ mkdir -p "$check/disk/held"; chmod 500 "$check/disk"; }',
+      );
+
+      final tried = await wsl.tryMachine();
+
+      expect(
+        [tried?.code, Directory('$check/disk/held').existsSync()],
+        [0, isTrue],
+      );
+    });
+
+    test(
+      'when Ubuntu is put in, '
+      'then it is downloaded and never started, and the process that does is told.',
+      () async {
+        await pc.put('wsl.exe', 'echo \$\$ > "${pc.pathOf('pid')}"');
+        int? told;
+
+        final ran = await wsl.install(
+          'Ubuntu',
+          started: (process) => told = process,
+        );
+
+        expect(
+          [ran.code, pc.calls, '$told'],
+          [
+            0,
+            ['wsl.exe --install Ubuntu --no-launch'],
+            File(pc.pathOf('pid')).readAsStringSync().trim(),
+          ],
+        );
+      },
+    );
+
+    test('when a command is run in Ubuntu as root, '
+        'then WSL is told both.', () async {
+      await pc.put('wsl.exe', ':');
+
+      await wsl.exec(
+        'Ubuntu',
+        ['id', '-u'],
+        user: 'root',
+        within: const Duration(seconds: 30),
+      );
+
+      expect(pc.calls, ['wsl.exe -d Ubuntu -u root --cd ~ --exec id -u']);
+    });
+  });
 
   group('Given a folder for the app to keep its files in,', () {
     late Directory folder;

@@ -66,6 +66,12 @@ windows" only supported on Windows hosts), so it takes two machines in one:
 - **On Windows,** Flutter for Windows, with Visual Studio's "Desktop
   development with C++".
 
+On a PC with no WSL, an app that carries its server puts one in first, with an
+Ubuntu, behind one permission of Windows' (`lib/src/shell/wsl_set_up.dart`):
+it reads the PC before each step, so one closed midway goes on from there. It
+runs `wsl.exe` only once `C:\Program Files\WSL\wsl.exe` is there, since on a
+PC with none Windows answers any call of it with a window of its own.
+
 First, in WSL, from the root of the checkout, stage the server the app carries:
 
 ```sh

@@ -515,7 +515,7 @@ void main() {
 
       final failed = WslServerSetup(
         '$root/server',
-        wsl: WslExe(executable: '$root/wsl.exe'),
+        wsl: WslExe(executable: '$root/wsl.exe', program: '$root/wsl.exe'),
       ).install(within: const Duration(minutes: 2));
 
       await expectLater(

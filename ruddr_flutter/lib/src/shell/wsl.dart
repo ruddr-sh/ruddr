@@ -7,23 +7,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'sign_in_start.dart';
 import 'window_place.dart';
 
-// WSL as the Windows app asks it (startup.md, *The app, on Windows*): which
-// distros run, which starts nothing, its default, a start, and a command
-// run in it (S282), through `wsl.exe` with no window.
+// WSL as the Windows app asks it (startup.md, *The app, on Windows*):
+// whether it's here, read from its own file, which distros it has and which
+// run, which starts nothing, a start, and a command run in it (S282),
+// through `wsl.exe` with no window; and what puts an Ubuntu in it (A465).
+//
+// With no WSL here, Windows has a small `wsl.exe` of its own, which any call
+// but its install's opens a window from, "Press any key to install…". So
+// nothing here runs `wsl.exe` until WSL's own file is there.
 
 /// What a command run wrote, and how it ended: in WSL, or as the app sets
 /// its server up on Linux (S282).
 typedef CommandRun = ({int code, String out, String err});
 
-/// WSL on this machine: which distros run, its default, a start, and a
-/// command run in it. Windows' runs `wsl.exe` ([WslExe]); a test answers
-/// one of its own.
+/// WSL on this machine: whether it's here, its distros, which of them run,
+/// a start, a command run in one, and what puts one in. Windows' runs
+/// `wsl.exe` ([WslExe]); a test answers one of its own.
 abstract interface class Wsl {
+  /// Whether WSL is on this machine. It's read, and nothing is asked.
+  Future<bool> installed();
+
   /// The names of the distros running now. It starts nothing.
   Future<Set<String>> running();
 
-  /// WSL's default distro, by its name; null for none.
-  Future<String?> defaultDistro();
+  /// The names of the distros here, WSL's default first, one that's busy
+  /// among them, as while it's exported, converted or put in; null where WSL
+  /// can't say. It starts nothing.
+  Future<List<String>?> distros();
 
   /// Starts [distro], else WSL's default, and returns once it runs, held up
   /// long enough for a slow start to reach the server, which holds it from
@@ -32,17 +42,36 @@ abstract interface class Wsl {
   /// afresh, and throws [WslFailed.late].
   Future<void> start(String? distro, {required Duration within});
 
-  /// Runs [command] in [distro], else WSL's default, from your home folder,
-  /// which starts it if it doesn't run, and returns what it wrote and how
-  /// it ended (S282); null for one still running [within], which is
-  /// stopped. It reads [input], when given, as its own input, to its end. A
-  /// `wsl.exe` that can't run throws [WslFailed].
+  /// Runs [command] in [distro], else WSL's default, as [user], else the
+  /// one it starts as, from their home folder, which starts it if it
+  /// doesn't run, and returns what it wrote and how it ended (S282); null
+  /// for one still running [within], which is stopped. It reads [input],
+  /// when given, as its own input, to its end. A `wsl.exe` that can't run
+  /// throws [WslFailed].
   Future<CommandRun?> exec(
     String? distro,
     List<String> command, {
+    String? user,
     required Duration within,
     Stream<List<int>>? input,
   });
+
+  /// Tries whether this machine can run WSL, with nothing to download: a
+  /// distro of an empty folder goes in, which starts WSL's machine, and out
+  /// again. Returns what WSL said of it; null for one that didn't end.
+  Future<CommandRun?> tryMachine();
+
+  /// Downloads [distro] from Microsoft and puts it in, never started, and
+  /// so asking nothing; [started] is told the process that does, once it
+  /// runs. Returns what WSL said, and how it ended.
+  Future<CommandRun> install(
+    String distro, {
+    required void Function(int process) started,
+  });
+
+  /// Ends [distro] and all that runs in it, so that its next start reads
+  /// its settings anew: for one the app put in alone.
+  Future<void> terminate(String distro);
 }
 
 /// Why WSL didn't start, in its own words: the first line it wrote.
@@ -65,23 +94,63 @@ final wslProvider = Provider<Wsl?>((ref) => null);
 
 /// Windows' WSL, through `wsl.exe`, which the app runs with no window and
 /// which never takes the focus (A179's probe): its words in UTF-8, as
-/// `WSL_UTF8` asks ([wslText]). A test names another [executable].
+/// `WSL_UTF8` asks ([wslText]). None of its calls runs `wsl.exe` until
+/// WSL's own file, [program], is there: one made before throws [WslFailed],
+/// and a list names none. A test names another [executable], [program],
+/// [tar] and [folder].
 final class WslExe implements Wsl {
-  const WslExe({this.executable = 'wsl.exe'});
+  const WslExe({
+    this.executable = 'wsl.exe',
+    this.program,
+    this.tar,
+    this.folder,
+  });
 
   final String executable;
+
+  /// Where WSL's own `wsl.exe` is once it's here, else `WSL\\wsl.exe` in
+  /// Program Files. A WSL without it is Windows' older one, whose distros
+  /// have no systemd, which the server runs on.
+  final String? program;
+
+  /// Windows' own `tar.exe`, else by its path in System32: another on the
+  /// PATH, as Git's, takes `C:` for a computer's name.
+  final String? tar;
+
+  /// The folder [tryMachine] works in, made and removed by it, which WSL
+  /// must reach by the same path: never one Windows keeps to a package
+  /// alone.
+  final Directory? folder;
+
+  /// Its own file's path, where nothing else names one.
+  static String _under(String variable, String fallback, String rest) =>
+      '${Platform.environment[variable] ?? fallback}$rest';
+
+  @override
+  Future<bool> installed() => File(
+    program ?? _under('ProgramFiles', r'C:\Program Files', r'\WSL\wsl.exe'),
+  ).exists();
+
+  /// Throws where WSL isn't here, so that nothing runs `wsl.exe` then.
+  Future<void> _here() async {
+    if (!await installed()) throw const WslFailed("WSL isn't installed");
+  }
 
   /// A list that fails, as `--running` may with none running, names none.
   @override
   Future<Set<String>> running() async {
+    if (!await installed()) return const {};
     final ran = await _run(['--list', '--running', '--quiet']);
     return ran.code == 0 ? distrosIn(ran.out) : const {};
   }
 
+  /// `--all`, since `--list` leaves out one that's busy, which the app would
+  /// take for one that's gone.
   @override
-  Future<String?> defaultDistro() async {
-    final ran = await _run(['--list', '--verbose']);
-    return ran.code == 0 ? defaultDistroIn(ran.out) : null;
+  Future<List<String>?> distros() async {
+    if (!await installed()) return const [];
+    final ran = await _run(['--list', '--all', '--quiet']);
+    return ran.code == 0 ? [...distrosIn(ran.out)] : null;
   }
 
   /// How long a start's `wsl.exe` stays in the distro: WSL stops one 15 s
@@ -98,22 +167,17 @@ final class WslExe implements Wsl {
   /// by its own process.
   @override
   Future<void> start(String? distro, {required Duration within}) async {
-    final CommandRun ran;
-    try {
-      ran = await _run(
-        [
-          if (distro != null) ...['-d', distro],
-          '--exec',
-          '/bin/sh',
-          '-c',
-          'echo $_runs; exec sleep ${holds.inSeconds}',
-        ],
-        within: within,
-        until: _runs,
-      );
-    } on ProcessException catch (failed) {
-      throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
-    }
+    final ran = await _run(
+      [
+        if (distro != null) ...['-d', distro],
+        '--exec',
+        '/bin/sh',
+        '-c',
+        'echo $_runs; exec sleep ${holds.inSeconds}',
+      ],
+      within: within,
+      until: _runs,
+    );
     if (ran.code == 0) return;
     throw WslFailed(
       firstLineOf(ran.out) ??
@@ -128,14 +192,17 @@ final class WslExe implements Wsl {
   Future<CommandRun?> exec(
     String? distro,
     List<String> command, {
+    String? user,
     required Duration within,
     Stream<List<int>>? input,
   }) async {
+    await _here();
     try {
       return await runWithin(
         executable,
         [
           if (distro != null) ...['-d', distro],
+          if (user != null) ...['-u', user],
           '--cd',
           '~',
           '--exec',
@@ -150,22 +217,87 @@ final class WslExe implements Wsl {
     }
   }
 
+  /// The distro [tryMachine] puts in, a moment long.
+  static const tried = 'ruddr-check';
+
+  /// How long WSL's machine has to start, the first time.
+  static const _tryWithin = Duration(minutes: 2);
+
+  /// The distro is an archive of an empty `etc`, all WSL asks of one
+  /// (S636's report). One left by a try cut short goes first.
+  @override
+  Future<CommandRun?> tryMachine() async {
+    await _here();
+    final work = folder ?? await Directory.systemTemp.createTemp('ruddr-wsl-');
+    final slash = Platform.pathSeparator;
+    final archive = '${work.path}${slash}empty.tar';
+    try {
+      await Directory('${work.path}${slash}etc').create(recursive: true);
+      final packed = await runWithin(
+        tar ?? _under('SystemRoot', r'C:\Windows', r'\System32\tar.exe'),
+        ['-cf', archive, '-C', work.path, 'etc'],
+        within: _tryWithin,
+      );
+      if (packed == null || packed.code != 0) return packed;
+      await _run(['--unregister', tried]);
+      return await runWithin(
+        executable,
+        [
+          '--import',
+          tried,
+          '${work.path}${slash}disk',
+          archive,
+          '--version',
+          '2',
+        ],
+        within: _tryWithin,
+        environment: _utf8,
+      );
+    } finally {
+      await _run(['--unregister', tried]);
+      try {
+        await work.delete(recursive: true);
+      } on FileSystemException {
+        // One held for a moment, as by a scanner, stays: it says nothing of
+        // the machine.
+      }
+    }
+  }
+
+  @override
+  Future<CommandRun> install(
+    String distro, {
+    required void Function(int process) started,
+  }) => _run(['--install', distro, '--no-launch'], started: started);
+
+  @override
+  Future<void> terminate(String distro) => _run(['--terminate', distro]);
+
   /// Runs `wsl.exe` with [arguments], stopped once it ran [within], when
   /// given, which throws [WslFailed.late] once it ended; left to run on once
-  /// it wrote [until], when given.
+  /// it wrote [until], when given. One that can't run throws [WslFailed].
   Future<CommandRun> _run(
     List<String> arguments, {
     Duration? within,
     String? until,
-  }) async =>
-      await runWithin(
+    void Function(int process)? started,
+  }) async {
+    await _here();
+    final CommandRun? ran;
+    try {
+      ran = await runWithin(
         executable,
         arguments,
         within: within,
         until: until,
         environment: _utf8,
-      ) ??
-      (throw WslFailed.late(within!));
+        started: started,
+      );
+    } on ProcessException catch (failed) {
+      throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
+    }
+    return ran ?? (throw WslFailed.late(within!));
+  }
 
   /// What `wsl.exe` is run with: its words in UTF-8.
   static const _utf8 = {'WSL_UTF8': '1'};
@@ -176,8 +308,8 @@ final class WslExe implements Wsl {
 /// given, to its end. One still running [within], when given, is stopped,
 /// by its own process, and gives null once it ended. One that writes [until],
 /// plain ASCII, when given, is left to run on from there, by itself, and
-/// reads as ended well, having written nothing. Throws [ProcessException]
-/// when it can't run.
+/// reads as ended well, having written nothing. [started] is told its process
+/// as it starts. Throws [ProcessException] when it can't run.
 Future<CommandRun?> runWithin(
   String executable,
   List<String> arguments, {
@@ -186,12 +318,14 @@ Future<CommandRun?> runWithin(
   Map<String, String>? environment,
   Stream<List<int>>? input,
   String Function(List<int> bytes) text = wslText,
+  void Function(int process)? started,
 }) async {
   final process = await Process.start(
     executable,
     arguments,
     environment: environment,
   );
+  started?.call(process.pid);
   final wrote = Completer<int>();
   final out = process.stdout.fold(<int>[], (all, bytes) {
     all.addAll(bytes);
@@ -246,7 +380,7 @@ String wslText(List<int> bytes) {
   return String.fromCharCodes(units);
 }
 
-/// The distros `wsl.exe --list --quiet` names in [text], one a line: a
+/// The distros `wsl.exe --list`, `--quiet`, names in [text], one a line: a
 /// line with a space in it, as words saying none runs, names none.
 Set<String> distrosIn(String text) => {
   for (final line in const LineSplitter().convert(text))
@@ -254,15 +388,26 @@ Set<String> distrosIn(String text) => {
       if (!name.contains(RegExp(r'\s'))) name,
 };
 
-/// The distro `wsl.exe --list --verbose` marks with `*` in [text], its
-/// default; null for none.
-String? defaultDistroIn(String text) {
-  for (final line in const LineSplitter().convert(text)) {
-    final words = line.trim().split(RegExp(r'\s+'));
-    if (words.length >= 2 && words.first == '*') return words[1];
-  }
-  return null;
-}
+/// Those of [distros] that are yours, in their order: a tool's own, which it
+/// puts beside yours for itself, is none (the coordinator, 2026-12-23), nor
+/// is the one the app tries WSL's machine with ([WslExe.tried]). It's asked
+/// wherever the app picks a distro, since a tool's can be WSL's default.
+List<String> yoursOf(Iterable<String> distros) => [
+  for (final distro in distros)
+    if (!_tools.contains(distro) && !distro.startsWith(_podman)) distro,
+];
+
+/// The distros of Docker Desktop and Rancher Desktop, and the app's own.
+const _tools = {
+  'docker-desktop',
+  'docker-desktop-data',
+  'rancher-desktop',
+  'rancher-desktop-data',
+  WslExe.tried,
+};
+
+/// What each of Podman's machines starts with, as `podman-machine-default`.
+const _podman = 'podman-machine-';
 
 /// The first line of [text] with words on it, trimmed; null for none.
 String? firstLineOf(String text) => const LineSplitter()
@@ -270,6 +415,13 @@ String? firstLineOf(String text) => const LineSplitter()
     .map((line) => line.trim())
     .where((line) => line.isNotEmpty)
     .firstOrNull;
+
+/// The last line of [text] with words on it, trimmed; null for none.
+String? lastLineOf(String text) => const LineSplitter()
+    .convert(text)
+    .map((line) => line.trim())
+    .where((line) => line.isNotEmpty)
+    .lastOrNull;
 
 /// The file this machine keeps the distro its server last named in, beside
 /// the window's other files ([keptFileHere]).
