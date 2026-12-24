@@ -120,7 +120,7 @@ void main() {
       (tester) async {
         await showPhone(tester, backend);
         await openProvidersSheet(tester);
-        await tapInProviders(tester, addSubscriptionButton);
+        await tapInProviders(tester, addOn(tester, 'Claude'));
         final adding = inProvidersPanel(
           find.text('Add a Claude subscription', findRichText: true),
         ).evaluate().length;

@@ -101,6 +101,15 @@ void main() {
   );
 
   test(
+    "Given the server's word that an agent's sign-in asks how you sign in before its link, "
+    'when the app reads it, '
+    'then it reads it as what the agent can do (A449).',
+    () {
+      expect(agentCanOf(wire.AgentCan.signInMenu), AgentCan.signInMenu);
+    },
+  );
+
+  test(
     "Given the server's registry, Claude with its Allow? hook and a warm cache, compacting when idle, then Codex with resets, "
     'when the app reads it, '
     'then each agent reads its name, its program, its mark, what it can do and its idle rule, in its order.',

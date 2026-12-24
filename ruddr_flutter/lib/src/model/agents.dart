@@ -40,8 +40,10 @@ enum AgentCan {
   lists,
 
   /// Its subscriptions are login files its own login writes, a credential
-  /// per process, each read on its own (S319, S383): Grok's. Providers
-  /// shows each apart, with its own bars, and adds none by a token.
+  /// per process, each read on its own (S319, S383): Grok's, and Codex's,
+  /// each a login in a home of its own (S572). Providers signs one in by
+  /// its agent's own login, names each by its tier as read, and adds none
+  /// by a token.
   loginSubscriptions,
 
   /// A switch of its model or effort in its session, as a running chat's
@@ -72,6 +74,12 @@ enum AgentCan {
   /// that do while its own does; with none, as from a server before S650,
   /// its Agent row stays locked.
   takesOver,
+
+  /// Its sign-in ([loginSubscriptions]) asks in its terminal how you sign
+  /// in before it prints its link (A449): Grok's, Cursor or Grok. Add says
+  /// to pick there first; without it, the link and its code come at once,
+  /// as Codex's do.
+  signInMenu,
 }
 
 /// An agent Ruddr runs, as the server's registry describes it (S180, A147;

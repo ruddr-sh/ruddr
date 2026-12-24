@@ -8,7 +8,9 @@
 /// XSalsa20 and Poly1305), through pinenacl, as unpadded base64url text.
 /// What it seals is the push's data as its message would carry it in the
 /// clear, `{type, chatId?, decisionId?, approvalId?, gone?}`, as JSON: an
-/// opened note goes down the same paths as a clear message's data.
+/// opened note goes down the same paths as a clear message's data. A
+/// call's own, not its gone's, carries its words too, `heading` and
+/// `title`, which an iPhone shows before Ruddr opens (S557).
 library;
 
 import 'dart:convert';
@@ -58,6 +60,15 @@ abstract final class PushNote {
     return _textOf(SealedBox(PublicKey(key)).encrypt(plain));
   }
 
+  /// How long a note of [fields] is, sealed to any key, as [seal] writes it:
+  /// what a push carries of them, which APNs holds to its limit (S557).
+  static int lengthOf(Map<String, String> fields) {
+    final sealed = _sealBytes + utf8.encode(jsonEncode(fields)).length;
+    // Unpadded base64url: four characters for each three bytes, and two or
+    // three for the one or two bytes after them.
+    return (sealed * 4 + 2) ~/ 3;
+  }
+
   /// The fields [note] sealed, opened with [pair]; null for a note sealed
   /// to another key, one changed on its way, or text that isn't a note.
   static Map<String, String>? open(String note, NoteKeyPair pair) {
@@ -81,6 +92,10 @@ abstract final class PushNote {
     return null;
   }
 }
+
+/// What a sealed box adds to what it seals: its one-time public key and
+/// its MAC, 32 and 16 bytes (libsodium's `crypto_box_SEALBYTES`).
+const _sealBytes = 48;
 
 /// [bytes] as unpadded base64url.
 String _textOf(Uint8List bytes) => base64Url.encode(bytes).replaceAll('=', '');

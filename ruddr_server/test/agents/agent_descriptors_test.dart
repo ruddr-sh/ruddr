@@ -89,7 +89,7 @@ void main() {
       );
 
       test(
-        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), run on its subscriptions, which are login files (S383), save a pick as your default by its switch and its launch alike (other-agents/p9 C), and keep a goal and a loop (S531).',
+        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), run on its subscriptions, which are login files (S383), save a pick as your default by its switch and its launch alike (other-agents/p9 C), keep a goal and a loop (S531), and ask how you sign in before its sign-in\'s link (A449).',
         () {
           expect(descriptors[3].can, [
             AgentCan.allowHook,
@@ -101,6 +101,7 @@ void main() {
             AgentCan.launchSavesDefault,
             AgentCan.goals,
             AgentCan.loops,
+            AgentCan.signInMenu,
           ]);
         },
       );

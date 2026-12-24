@@ -11207,6 +11207,9 @@ class FakeBackend implements Backend {
   /// What the sign-in open prints next, while it runs.
   void Function(String text)? _signInPrints;
 
+  /// The agent whose sign-in is open, whose subscription it keeps.
+  AgentKind? _signInAgent;
+
   /// Has the sign-in open print [text] on its terminal, as Grok's login
   /// prints its link once you picked how to sign in.
   void printOnSignIn(String text) => _signInPrints?.call(text);
@@ -11239,6 +11242,7 @@ class FakeBackend implements Backend {
       }
     });
     final ends = _signInEnds = Completer<Refused?>();
+    _signInAgent = agent;
     void prints(String text) {
       if (!ended) listener.add(TerminalOutput(utf8.encode(text)));
     }
@@ -11262,28 +11266,30 @@ class FakeBackend implements Backend {
     };
   });
 
-  /// Ends the sign-in open as the server keeps it: Grok's subscription
-  /// [account], after its others, its id after every agent's, on [tier]
-  /// with its week [used]% used, resetting at [resetsAt], read now, as each
-  /// watch of the machine is told; with none before, Main comes first.
+  /// Ends the sign-in open as the server keeps it: its agent's
+  /// subscription [account], as Grok's or Codex's, after its others, its id
+  /// after every agent's, on [tier] with its week [used]% used, resetting
+  /// at [resetsAt], read now, as each watch of the machine is told; with
+  /// none before, Main comes first.
   void keepSignIn({
     required String account,
     required String tier,
     required double used,
     required DateTime resetsAt,
   }) {
-    const grok = AgentKind('grok');
-    final subscriptions = _machine.subscriptionsOf(grok);
+    final agent = _signInAgent;
+    if (agent == null) return;
+    final subscriptions = _machine.subscriptionsOf(agent);
     final now = _clock.now();
     machine = _machine.copyWith(
       subscriptions: [
         for (final each in _machine.subscriptions)
-          if (each.vendor != grok) each,
+          if (each.vendor != agent) each,
         if (subscriptions.isEmpty)
-          Subscription(vendor: grok, name: 'Main', login: true),
+          Subscription(vendor: agent, name: 'Main', login: true),
         ...subscriptions,
         Subscription(
-          vendor: grok,
+          vendor: agent,
           name: account,
           id:
               [
@@ -11293,7 +11299,7 @@ class FakeBackend implements Backend {
           readApart: true,
           windows: [
             UsageWindow(
-              vendor: grok,
+              vendor: agent,
               kind: UsageWindowKind.week,
               usedPercent: used,
               resetsAt: resetsAt,
@@ -11784,12 +11790,21 @@ abstract final class FakeAgents {
     fileMark: '@',
   );
 
+  /// Codex's agent, as the server's registry describes it: its account's
+  /// resets, its lists, its subscriptions, logins each in a home of its
+  /// own (S572), whose sign-in prints its link and code at once (A449),
+  /// and its switch saving a pick as your default.
   static const codex = AgentDescriptor(
     kind: AgentKind.codex,
     name: 'Codex',
     program: 'Codex',
     mark: _codexMark,
-    can: {AgentCan.resets, AgentCan.lists, AgentCan.switchSavesDefault},
+    can: {
+      AgentCan.resets,
+      AgentCan.lists,
+      AgentCan.loginSubscriptions,
+      AgentCan.switchSavesDefault,
+    },
     skillMark: r'$',
     commandMark: '/',
   );
@@ -11816,9 +11831,9 @@ abstract final class FakeAgents {
 
   /// Grok's agent, as the server's registry describes it (S318, S383),
   /// which the fake describes where it's given: its own dialog's Allow?,
-  /// its subscriptions, login files on no plan, and its lists, its own
-  /// mark, the server's SVG, and `/`, `/` and `@` before a skill, a command
-  /// and a file.
+  /// its subscriptions, login files on no plan, its sign-in asking how you
+  /// sign in first (A449), and its lists, its own mark, the server's SVG,
+  /// and `/`, `/` and `@` before a skill, a command and a file.
   static const grok = AgentDescriptor(
     kind: AgentKind('grok'),
     name: 'Grok',
@@ -11827,6 +11842,7 @@ abstract final class FakeAgents {
     can: {
       AgentCan.allowHook,
       AgentCan.loginSubscriptions,
+      AgentCan.signInMenu,
       AgentCan.lists,
       AgentCan.switchSavesDefault,
       AgentCan.launchSavesDefault,

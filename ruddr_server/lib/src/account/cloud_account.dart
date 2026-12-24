@@ -405,10 +405,9 @@ final class CloudAccount {
   /// is [token], through Ruddr's relay (S449; SPEC §24), as the calls'
   /// pushes ask: what the cloud says came of it. Neither the token nor the
   /// note is logged. [kind] is how the relay sends it on to an iPhone
-  /// (S551): a call's as an alert, whose Notification Service Extension
-  /// opens its note into what it shows, and its gone in the background,
-  /// which shows nothing. It isn't passed to the cloud yet, which sends a
-  /// push of no kind as it did before kinds, until S557 passes it.
+  /// (S551, S557): a call's as an alert, whose Notification Service
+  /// Extension opens its note into what it shows, and its gone in the
+  /// background, which shows nothing.
   ///
   /// Throws [AgentException]: `invalid` while it isn't signed in, or when
   /// the cloud refused the credential, signed out; `unavailable` when the
@@ -424,6 +423,7 @@ final class CloudAccount {
         credential: credential,
         token: token,
         note: note,
+        kind: kind,
       );
     } on cloud.MachineCredentialRefused {
       await _forget(credential, _noLongerKnown);
