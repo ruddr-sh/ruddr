@@ -2270,7 +2270,6 @@ class FakeBackend implements Backend {
       yoursIn: true,
       agentAt: row.agentAt,
       readAt: row.readAt,
-      unread: row.unread,
       lines: row.lines,
       sendId: row.sendId,
       resolveSendId: row.resolveSendId,

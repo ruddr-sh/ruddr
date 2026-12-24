@@ -723,8 +723,9 @@ class AgentPageView {
   /// It with [entry], the next of its thread, as the server streams it: a
   /// reply marks its note as one with a reply you haven't read, as its
   /// agent's own note marks itself (S333), and a read of yours that reaches
-  /// the note's latest reply clears the mark, as your resolve of the note
-  /// does, read as far as its agent's words before it (L338). Your
+  /// the note's latest reply clears the mark, as your write in the note's
+  /// thread and your resolve of it do, read as far as its agent's words
+  /// before them (L338). Your
   /// delete takes the note or write it deletes out of the thread, a note's
   /// writes with it, and is kept no more than a send is (S81). Your edit
   /// puts its words and images in the note's or the write's place, and
@@ -744,7 +745,8 @@ class AgentPageView {
           when (entry.upTo ?? 0) >= _latestReplyIn(note):
         unread.remove(note);
         thread.add(entry);
-      case PageEntry(kind: PageEntryKind.resolve, byYou: true, :final note?):
+      case PageEntry(kind: PageEntryKind.write, :final note?) ||
+          PageEntry(kind: PageEntryKind.resolve, byYou: true, :final note?):
         unread.remove(note);
         thread.add(entry);
       case PageEntry(kind: PageEntryKind.delete, :final deletes?):
@@ -911,21 +913,29 @@ class PageNote {
       .lastOrNull;
 
   /// The ids of the replies a mark for one you haven't read is on, while
-  /// it is [unread]: those after the latest your reads reached, its
-  /// agent's own note that starts it among them (S333), and the draft for
-  /// GitHub that stands in it, when its agent wrote it, never your edit of
-  /// one, which the server counts as its words you haven't read too (S258).
-  /// A draft it replaced, discarded or posted stands nowhere to be read
-  /// ([reviewDraftsOf]).
-  List<String> get unreadReplies {
-    if (!unread) return const [];
+  /// it is [unread]: those of [repliesSinceYours] after the latest your
+  /// reads reached.
+  List<String> get unreadReplies => !unread
+      ? const []
+      : [
+          for (final reply in repliesSinceYours)
+            if (entryNumberOf(reply) > readUpTo) reply,
+        ];
+
+  /// The ids of the replies after your last words in it, which alone can
+  /// be new to you: its agent's own note that starts it among them (S333),
+  /// and the draft for GitHub that stands in it, when its agent wrote it,
+  /// never your edit of one, which the server counts as its words you
+  /// haven't read too (S258). A draft it replaced, discarded or posted
+  /// stands nowhere to be read ([reviewDraftsOf]).
+  List<String> get repliesSinceYours {
     final draft = reviewDraftsOf(thread)[id];
+    final last = thread.lastIndexWhere((entry) => entry.yours);
     return [
-      for (final entry in thread)
-        if ((entry.kind == PageEntryKind.reply ||
-                entry.kind == PageEntryKind.agentNote ||
-                (identical(entry, draft) && !entry.byYou)) &&
-            entryNumberOf(entry.id) > readUpTo)
+      for (final entry in thread.skip(last + 1))
+        if (entry.kind == PageEntryKind.reply ||
+            entry.kind == PageEntryKind.agentNote ||
+            (identical(entry, draft) && !entry.byYou))
           ?entry.id,
     ];
   }

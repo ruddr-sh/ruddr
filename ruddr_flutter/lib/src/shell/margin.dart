@@ -2397,16 +2397,22 @@ class MoreRow extends StatelessWidget {
 /// note's and a chat's thread's (threads.md, *One core*; design page 9's
 /// `.rep p .new`; A187): each of [unread], the replies you haven't read,
 /// while it [shows] them whole, kept until it no longer does, though
-/// reading them takes them out of [unread] meanwhile.
+/// reading them takes them out of [unread] meanwhile, or until a message of
+/// yours comes after them: what's new to you is among [sinceYours], the
+/// replies after your last message in it.
 Set<String> useUnreadMarks({
   required bool shows,
   required Iterable<String> unread,
+  required Iterable<String> sinceYours,
 }) {
   final marked = useRef(const <String>{});
   if (!shows) {
     marked.value = const {};
-  } else if (unread.isNotEmpty) {
-    marked.value = {...marked.value, ...unread};
+  } else if (unread.isNotEmpty || marked.value.isNotEmpty) {
+    marked.value = {
+      ...marked.value,
+      ...unread,
+    }.intersection(sinceYours.toSet());
   }
   return marked.value;
 }

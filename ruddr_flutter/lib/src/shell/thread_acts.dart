@@ -38,13 +38,13 @@ Touch<ChatThread> resolving(
 /// [row], as your acts on their way make it, as your words written in it
 /// [at] make it, as the server will (S94): a reply more, yours the last
 /// word, open again if it was resolved (threads.md: "Writing opens it
-/// again"). A word of its agent's the server tells since stands as the
-/// last. It counts one more than what it's laid over, each act on the
-/// thread counting its own reply (A425), until the server's count reaches
-/// [counted], the count the server's answer gave it, or, before the answer
-/// comes, the count it would make over [row]; the server's row brings it
-/// then. An act before it that the server refused counts nothing, and this
-/// one counts its own reply alone.
+/// again"). A word of its agent's the server tells since stands as the last,
+/// and its words before yours are new to you no more. It counts one more than
+/// what it's laid over, each act on the thread counting its own reply (A425),
+/// until the server's count reaches [counted], the count the server's answer
+/// gave it, or, before the answer comes, the count it would make over [row];
+/// the server's row brings it then. An act before it that the server refused
+/// counts nothing, and this one counts its own reply alone.
 Touch<ChatThread> writing(
   ChatThread row, {
   required DateTime at,
@@ -64,6 +64,7 @@ Touch<ChatThread> writing(
         resolvedAt: () => null,
         resolvedByAgent: () => null,
         waitsOnYou: since ? null : false,
+        unread: since ? null : false,
       );
     },
     shows: (held) => held.replies >= replies,

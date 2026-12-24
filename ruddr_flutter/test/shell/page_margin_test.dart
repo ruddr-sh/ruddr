@@ -642,7 +642,7 @@ void main() {
 
       setUp(() {
         backend = unreadBackend(
-          thread: PagesPage.v1TwoNotes.thread,
+          thread: [PagesPage.note, PagesPage.reply, PagesPage.n4],
           unread: {'n1'},
         );
         web = webWith();
@@ -798,7 +798,7 @@ void main() {
 
     setUp(() {
       backend = unreadBackend(
-        thread: PagesPage.v1TwoNotes.thread,
+        thread: [PagesPage.note, PagesPage.reply, PagesPage.n4],
         unread: {'n1'},
       );
     });

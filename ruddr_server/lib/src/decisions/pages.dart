@@ -3070,7 +3070,8 @@ final class PageService {
 
   /// The notes of [row]'s [thread] with a reply you haven't read, by id,
   /// in its order: a reply in its thread after the reply its last read
-  /// reached, and after the row's [Page.notesReadUpTo]. Your resolve of a
+  /// reached, and after the row's [Page.notesReadUpTo]. Your write in it
+  /// answers its agent's words before it, so it reads them, and your resolve of a
   /// note reads it as far as its agent's words before it, its replies or
   /// its own note, as opening its card would have (L338): it waits on you
   /// again only for a reply after it.
@@ -3096,7 +3097,8 @@ final class PageService {
         case {'kind': 'read', 'note': final String note}:
           final upTo = entry['upTo'] as int? ?? 0;
           if (upTo > (readUpTo[note] ?? 0)) readUpTo[note] = upTo;
-        case {'kind': 'resolve', 'note': final String note, 'yours': true}:
+        case {'kind': 'write', 'note': final String note} ||
+            {'kind': 'resolve', 'note': final String note, 'yours': true}:
           final upTo = lastReply[note] ?? 0;
           if (upTo > (readUpTo[note] ?? 0)) readUpTo[note] = upTo;
       }
