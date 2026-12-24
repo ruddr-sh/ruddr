@@ -6727,6 +6727,20 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr unit try --drop <n>`, the caller's try [number] taken back
+  /// ([Tries.drop]; L595).
+  _ida.Future<String> dropTry(
+    String token,
+    String number,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'dropTry',
+    {
+      'token': token,
+      'number': number,
+    },
+  );
+
   /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
   /// piped in ([Units.ask]).
   _ida.Future<String> ask(
