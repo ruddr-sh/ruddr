@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart';
 
 import '../support/fake_api.dart';
 import '../support/fixtures.dart';
@@ -21,10 +22,11 @@ void main() {
     "Given the chats' models followed, Search listed, and the window telling the server Search shows,",
     () {
       late FakeApi api;
+      late Backend backend;
 
       setUp(() async {
         api = FakeApi()..pages[(2, null)] = wire.ChatPage(items: []);
-        final backend = backendOver(api);
+        backend = backendOver(api);
         heard(backend.watchModels());
         await pumpEventQueue();
         await backend.seeChat(ChatState.search.id, shows: true);
@@ -40,6 +42,22 @@ void main() {
           ['seenChat', 2, true],
         ]);
       });
+
+      test(
+        "when it's told you saw Search's news as it came, and the models' stream drops and opens again, "
+        'then the server is told again that Search shows (A512).',
+        () async {
+          await backend.seeChat(ChatState.search.id);
+          await api.modelStreams.last.close();
+          await pumpEventQueue();
+
+          expect(seensOf(api), [
+            ['seenChat', 2, true],
+            ['seenChat', 2, null],
+            ['seenChat', 2, true],
+          ]);
+        },
+      );
     },
   );
 

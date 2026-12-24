@@ -119,14 +119,18 @@ class SeesChat extends HookConsumerWidget {
   }
 }
 
-/// Tells the server you see a chat as it shows and as it stops showing
-/// (S82's chats.seen), so that its row's seenAt, on every device, is when
-/// you last saw it: news that comes while it shows leaves no dot (round 2,
-/// rback 2, "Its chat gets the dot if it isn't open"). Each says which
-/// (S520): the server reads a chat that shows first as it starts. A call
-/// that doesn't go is let go: the next one tells it.
+/// Tells the server you see a chat as it shows, as it stops showing (S82's
+/// chats.seen), and as each news of its team comes while it shows, so that
+/// its row's seenAt, on every device, is when you last saw it: news you
+/// were there to read dots it on none of them (round 2, rback 2, "Its chat
+/// gets the dot if it isn't open"; A512). That news is what [newsIn] would
+/// mark here if the chat weren't the one shown, told once each, never its
+/// agent's lines. The first two say which (S520): the server reads a chat
+/// that shows first as it starts, which news moves nothing of. A call that
+/// doesn't go is let go: the next one tells it, as the one that says what
+/// shows once the server is back in reach.
 final chatSeenProvider = Provider<void>((ref) {
-  Future<void> see(ChatId id, {required bool shows}) async {
+  Future<void> see(ChatId id, {bool? shows}) async {
     try {
       await ref.read(backendProvider).seeChat(id, shows: shows);
     } on Object catch (error, stack) {
@@ -134,25 +138,45 @@ final chatSeenProvider = Provider<void>((ref) {
     }
   }
 
-  // What the server last heard you see. Whether you're in front is told at
-  // once, though no frame comes, as in the background, where what depends
-  // on it waits for one.
+  // What the server last heard you see, and when the latest of the news it
+  // heard you saw there came: a row told again before the server's echo, or
+  // from a server whose clock is ahead of this device's, still holds that
+  // news. Whether you're in front is told at once, though no frame comes,
+  // as in the background, where what depends on it waits for one.
   ChatId? told;
+  DateTime? toldNews;
   void tell({bool? inSight}) {
     final showing = _shownOf(
       ref.read(selectedChatProvider),
       inSight: inSight ?? ref.read(appInSightProvider),
       onScreen: ref.read(chatsOnScreenProvider),
     );
-    if (showing == told) return;
-    if (told case final shown?) unawaited(see(shown, shows: false));
-    if (showing != null) unawaited(see(showing, shows: true));
-    told = showing;
+    final news = showing == null
+        ? null
+        : _latestNewsOf(
+            showing,
+            ref.read(chatsProvider).value,
+            ref.read(decisionsProvider).value,
+          );
+    if (showing != told) {
+      final shown = told;
+      told = showing;
+      toldNews = news;
+      if (shown != null) unawaited(see(shown, shows: false));
+      if (showing != null) unawaited(see(showing, shows: true));
+    } else if (showing != null &&
+        news != null &&
+        (toldNews?.isBefore(news) ?? true)) {
+      toldNews = news;
+      unawaited(see(showing));
+    }
   }
 
   ref
     ..listen(shownChatProvider, (_, _) => tell(), fireImmediately: true)
-    ..listen(appInSightProvider, (_, inSight) => tell(inSight: inSight));
+    ..listen(appInSightProvider, (_, inSight) => tell(inSight: inSight))
+    ..listen(chatsProvider, (_, _) => tell())
+    ..listen(decisionsProvider, (_, _) => tell());
 });
 
 /// Whether [chat]'s team has news that needs you as [chats] and [decisions]
@@ -179,6 +203,17 @@ bool newsIn(
   ChatId? shown,
 }) {
   if (chat.id == shown) return false;
+  return _newsOf(chat, chats, decisions, shown: shown).isNotEmpty;
+}
+
+/// When each news of [chat]'s team came that [newsIn] marks it for, null for
+/// one that doesn't say.
+Iterable<DateTime?> _newsOf(
+  Chat chat,
+  List<Chat> chats,
+  List<Decision>? decisions, {
+  ChatId? shown,
+}) sync* {
   final team = [chat, ...membersOf(chat, chats)];
   for (final each in team) {
     if (each.id == shown) continue;
@@ -189,28 +224,38 @@ bool newsIn(
     // Once its row carries its machine's reading, that alone: none before
     // its first event for you.
     if (each.machineAtWork != null || each.forYouAt != null) {
-      if (each.forYouAt case final forYou? when after(forYou)) return true;
+      if (each.forYouAt case final forYou? when after(forYou)) yield forYou;
       continue;
     }
     if (each.answeredAt case final answered? when after(answered)) {
-      return true;
+      yield answered;
     }
     if (each.newsThread case final thread? when after(thread.agentAt)) {
-      return true;
+      yield thread.agentAt;
     }
     final approvals = member ? each.approvalsReachingYou : each.approvals;
-    if (approvals.any((approval) => after(approval.requestedAt))) {
-      return true;
+    for (final approval in approvals) {
+      if (after(approval.requestedAt)) yield approval.requestedAt;
     }
     for (final decision in decisions ?? const <Decision>[]) {
-      if (decision.chat == each.id &&
-          decision.needsYou &&
-          after(decision.waitsSince ?? decision.openedAt)) {
-        return true;
+      final since = decision.waitsSince ?? decision.openedAt;
+      if (decision.chat == each.id && decision.needsYou && after(since)) {
+        yield since;
       }
     }
   }
-  return false;
+}
+
+/// When the latest news of chat [id]'s team came that [newsIn] would mark it
+/// for if it didn't show; null for none.
+DateTime? _latestNewsOf(
+  ChatId id,
+  List<Chat>? chats,
+  List<Decision>? decisions,
+) {
+  final chat = chats?.where((each) => each.id == id).firstOrNull;
+  if (chat == null) return null;
+  return _newsOf(chat, chats!, decisions).fold(null, _later);
 }
 
 /// The later of [one] and [other], either when the other is null.

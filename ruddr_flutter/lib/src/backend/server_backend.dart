@@ -2153,13 +2153,15 @@ final class ServerBackend implements Backend {
   /// server's echo agrees with it. The chat that shows is kept ([_shows]),
   /// for the models' stream to tell again as it opens again.
   @override
-  Future<void> seeChat(ChatId id, {required bool shows}) {
+  Future<void> seeChat(ChatId id, {bool? shows}) {
     _seenHere[id.value] = _clock.now();
     _seenChanged.add(id.value);
-    if (shows) {
-      _shows = id.value;
-    } else if (_shows == id.value) {
-      _shows = null;
+    switch (shows) {
+      case true:
+        _shows = id.value;
+      case false when _shows == id.value:
+        _shows = null;
+      case _:
     }
     return _api.seenChat(id.value, shows: shows);
   }

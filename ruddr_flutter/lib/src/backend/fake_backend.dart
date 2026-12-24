@@ -6801,12 +6801,12 @@ class FakeBackend implements Backend {
   final seenChats = <ChatId>[];
 
   /// The same, each with whether it said the chat shows from then on, or
-  /// stopped showing (S520).
-  final seens = <({ChatId chat, bool shows})>[];
+  /// stopped showing (S520); null for news you saw as it came (A512).
+  final seens = <({ChatId chat, bool? shows})>[];
 
   /// Keeps when you saw chat [id] on its row, as the server does.
   @override
-  Future<void> seeChat(ChatId id, {required bool shows}) async {
+  Future<void> seeChat(ChatId id, {bool? shows}) async {
     seenChats.add(id);
     seens.add((chat: id, shows: shows));
     if (!_chats.any((each) => each.id == id)) return;
