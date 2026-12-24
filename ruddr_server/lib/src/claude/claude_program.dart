@@ -403,6 +403,11 @@ final class ClaudeProgram extends AgentProgram {
   @override
   String get loginHow => 'Run `claude` in a terminal and type `/login`';
 
+  /// `claude auth login` (S580's probe, 2.1.355): it opens its page
+  /// through `BROWSER`, and its page comes back to it on localhost.
+  @override
+  List<String> get ownLoginFlags => const ['auth', 'login'];
+
   /// A token from `claude setup-token` can't be logged in again: a new one
   /// takes its place (subscriptions.md, Add a subscription).
   @override

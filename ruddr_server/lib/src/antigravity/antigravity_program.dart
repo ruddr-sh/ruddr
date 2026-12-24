@@ -335,6 +335,17 @@ final class AntigravityProgram extends AgentProgram {
   @override
   String get loginHow => 'Run `agy` in a terminal and follow its login link';
 
+  /// `agy login` (S580's probe): with a display named, it opens its page
+  /// through `xdg-open`, and its page comes back to it on localhost.
+  @override
+  List<String> get ownLoginFlags => const ['login'];
+
+  /// With no display named, its login says "Browser sign-in isn't
+  /// available here (no graphical display available)" and asks for a code
+  /// pasted into its terminal (S580's probe).
+  @override
+  Map<String, String> get ownLoginEnvironment => const {'DISPLAY': ':0'};
+
   // 10. Its sessions' titles.
 
   /// Its conversations' titles, `annotations/<conversation>.pbtxt` in its

@@ -134,12 +134,13 @@ WantedBy=default.target
         );
 
         test(
-          'then the service\'s folder holds the server, its production config and model lists, the migrations, the hooks and its uninstall.sh and restore.sh, and nothing half made.',
+          'then the service\'s folder holds the server, its production config, model lists and installers, the migrations, the hooks and its uninstall.sh and restore.sh, and nothing half made.',
           () {
             expect(scripts.serviceFiles(), [
               'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
+              'config/installers',
               'config/models.yaml',
               'config/production.yaml',
               'grok/package-lock.json',
@@ -215,6 +216,7 @@ WantedBy=default.target
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
               'config/changes.json',
+              'config/installers',
               'config/models.yaml',
               'config/production.yaml',
               'grok/package-lock.json',
@@ -1419,7 +1421,11 @@ exec /usr/bin/mv "$@"
                     'Run the install again to put it back.\n',
               ),
             );
-            expect(setAside, ['config/models.yaml', 'config/production.yaml']);
+            expect(setAside, [
+              'config/installers',
+              'config/models.yaml',
+              'config/production.yaml',
+            ]);
           },
         );
 
@@ -2055,6 +2061,7 @@ exec /usr/bin/mv "$@"
               'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
+              'config/installers',
               'config/models.yaml',
               'config/production.yaml',
               'grok/package-lock.json',
@@ -2192,6 +2199,7 @@ exec /usr/bin/mv "$@"
               'bundle/bin/libirohdart_ffi.so',
               'bundle/bin/main',
               'bundle/lib/libsqlite3.so',
+              'config/installers',
               'config/models.yaml',
               'config/production.yaml',
               'grok/package-lock.json',
@@ -4146,6 +4154,51 @@ Around it, for your agents:
       });
     });
   });
+
+  group(
+    'Given grok and agy missing, and a bundle, its list naming their makers\' installers (S580),',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'tools ${made++}');
+        await scripts.standInMachine({
+          'grok': Tool.named('grok').off,
+          'agy': Tool.named('agy').off,
+        });
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        scripts.clearCalls();
+      });
+
+      group('when it\'s installed and you decline both offers,', () {
+        late ProcessResult installed;
+
+        setUp(() async {
+          installed = await scripts.install(bundle, answers: ['n', 'n']);
+        });
+
+        test(
+          'then each was offered in turn, with what it turns off and its maker\'s own installer.',
+          () {
+            expect(_Scripts.offers(installed.stdout as String), [
+              'grok is missing: ${Tool.named('grok').off}. Install it with its '
+                  'official installer, curl -fsSL '
+                  'https://x.ai/cli/unified/install.sh | bash? [y/N] n',
+              'agy is missing: ${Tool.named('agy').off}. Install it with its '
+                  'official installer, curl -fsSL '
+                  'https://antigravity.google/cli/install.sh | bash? [y/N] n',
+            ]);
+          },
+        );
+
+        test('then nothing was installed.', () {
+          expect(scripts.curlCalls(), isEmpty);
+        });
+      });
+    },
+  );
 }
 
 /// A stand-in for a build of the server named [name]: a program, as the
@@ -4215,6 +4268,7 @@ final class _Scripts {
       'config/production.yaml',
     ).copy('$source/config/production.yaml');
     await File('config/models.yaml').copy('$source/config/models.yaml');
+    await File('config/installers').copy('$source/config/installers');
     await File('$source/config/development.yaml').writeAsString('dev\n');
     // The lock, which pins iroh_quic, and iroh's library where
     // tool/build_iroh.sh puts it in the scratch home's caches, a stand-in,

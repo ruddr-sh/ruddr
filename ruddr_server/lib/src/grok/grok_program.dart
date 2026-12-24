@@ -460,6 +460,26 @@ final class GrokProgram extends AgentProgram {
   @override
   String get loginHow => 'Run `grok login` in a terminal';
 
+  /// `grok login` (S580's probe, 2.0.25): a menu of its two ways first
+  /// ([signInWays]), then its page's address printed ([ownLoginPageAfter]),
+  /// opened by no browser of its own, and its sign-in waited for by asking
+  /// its own server, with nothing back on localhost.
+  @override
+  List<String> get ownLoginFlags => const ['login'];
+
+  /// Its menu's two, in its order: "Sign in with Grok Build", a Cursor
+  /// account, and "Sign in with Grok", the Grok account a SuperGrok plan
+  /// is on ("SuperGrok plans aren't available for Cursor sign-ins yet", in
+  /// its own words).
+  @override
+  List<OwnSignInWay> get signInWays => const [
+    (id: 'cursor', name: 'Cursor account', line: 'Sign in with Grok Build'),
+    (id: 'grok', name: 'Grok account', line: 'Sign in with Grok'),
+  ];
+
+  @override
+  String get ownLoginPageAfter => 'Open this URL in a browser to sign in:';
+
   /// Its login written to [file] (S319), as `grok login` writes it where
   /// `GROK_AUTH_PATH` names (grok/c3), the path one word in quotes, so the
   /// command pasted still names it where Ruddr's folder has a space, as a

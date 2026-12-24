@@ -202,4 +202,76 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given agy\'s login status ending with 0, '
+    'when the server reads whether Antigravity\'s own login is in (S580), '
+    'then it\'s in.',
+    () async {
+      final accounts = ProviderAccounts(
+        signedIns: {
+          AgentKind.antigravity: ['/bin/sh', '-c', 'exit 0'],
+        },
+      );
+      addTearDown(accounts.close);
+
+      final signedIn = await accounts.signedIn(AgentKind.antigravity);
+
+      expect(signedIn, isTrue);
+    },
+  );
+
+  test(
+    'Given agy\'s login status ending with 1 on "Error: not signed in; run \'agy login\' to sign in", as S580\'s probe saw it, '
+    'when the server reads whether Antigravity\'s own login is in, '
+    'then it\'s out.',
+    () async {
+      final accounts = ProviderAccounts(
+        signedIns: {
+          AgentKind.antigravity: [
+            '/bin/sh',
+            '-c',
+            'echo "Error: not signed in; run \'agy login\' to sign in" >&2; '
+                'exit 1',
+          ],
+        },
+      );
+      addTearDown(accounts.close);
+
+      final signedIn = await accounts.signedIn(AgentKind.antigravity);
+
+      expect(signedIn, isFalse);
+    },
+  );
+
+  test(
+    'Given agy\'s login status ending with 1 on "Error: request failed: connection refused", '
+    'when the server reads whether Antigravity\'s own login is in, '
+    'then the read fails with those words, telling neither.',
+    () async {
+      final accounts = ProviderAccounts(
+        signedIns: {
+          AgentKind.antigravity: [
+            '/bin/sh',
+            '-c',
+            'echo "Error: request failed: connection refused" >&2; exit 1',
+          ],
+        },
+      );
+      addTearDown(accounts.close);
+      Object? failed;
+
+      try {
+        await accounts.signedIn(AgentKind.antigravity);
+      } on AccountException catch (error) {
+        failed = error.message;
+      }
+
+      expect(
+        failed,
+        'Antigravity\'s login status ended with 1: '
+        'Error: request failed: connection refused',
+      );
+    },
+  );
 }

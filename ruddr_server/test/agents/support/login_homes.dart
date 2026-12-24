@@ -16,7 +16,8 @@ String? installedShell(String name) {
 
 /// What a fake agent saw as a launch ran it ([LoginHome.run]): the lines
 /// its shell's profile printed, its arguments, the variables it names, the
-/// full paths `ruddr` and `hc` resolve to by their names, and its PATH.
+/// full paths `ruddr`, `hc` and `xdg-open` resolve to by their names, and
+/// its PATH.
 typedef Launched = ({
   List<String> profile,
   List<String> args,
@@ -38,25 +39,27 @@ typedef Launched = ({
 /// - [cli] and [givenHc] are a CLI and another hc, each in a folder of its
 ///   own, off every PATH, for a launch to give by their full paths.
 final class LoginHome {
-  LoginHome._(this.root, this.shell);
+  LoginHome._(this.root, this.shell, {required this.agentOnPath});
 
   /// Makes one for the login shell at [shell], whose [bin] holds the
-  /// programs [onPath] beside claude, whose profile defines [aliases], each
-  /// name for what it runs, and exports [exports], each variable as its
-  /// value, after the rest, and whose agent prints the variables
-  /// [variables] beside Ruddr's.
+  /// programs [onPath] beside claude, unless [agentOnPath] is false, which
+  /// puts claude in a folder of its own off every PATH, as an installer
+  /// may; whose profile defines [aliases], each name for what it runs, and
+  /// exports [exports], each variable as its value, after the rest; and
+  /// whose agent prints the variables [variables] beside Ruddr's.
   static Future<LoginHome> create(
     String shell, {
     required List<String> onPath,
     Map<String, String> aliases = const {},
     Map<String, String> exports = const {},
     List<String> variables = const [],
+    bool agentOnPath = true,
   }) async {
     final root = (await Directory.systemTemp.createTemp(
       'login-home.',
     )).resolveSymbolicLinksSync();
     addTearDown(() => Directory(root).delete(recursive: true));
-    final home = LoginHome._(root, shell);
+    final home = LoginHome._(root, shell, agentOnPath: agentOnPath);
     await Directory(home.bin).create(recursive: true);
     await _write(home.agent, _agent([...ruddrVariables, ...variables]));
     for (final stub in [...onPath.map(home.own), home.cli, home.givenHc]) {
@@ -116,8 +119,13 @@ final class LoginHome {
   /// The folder the profile puts at PATH's front.
   String get bin => '$home/bin';
 
-  /// The fake agent, `claude`, in [bin].
-  String get agent => '$bin/claude';
+  /// Whether the fake agent is in [bin], on the profile's PATH, or off
+  /// every PATH ([create]).
+  final bool agentOnPath;
+
+  /// The fake agent, `claude`, in [bin], or in `installed` off every PATH
+  /// ([agentOnPath]).
+  String get agent => agentOnPath ? '$bin/claude' : '$root/installed/claude';
 
   /// The profile's own [program], in [bin].
   String own(String program) => '$bin/$program';
@@ -180,7 +188,7 @@ final class LoginHome {
                 .substring(line.indexOf('=') + 1),
       },
       found: {
-        for (final program in ['ruddr', 'hc'])
+        for (final program in ['ruddr', 'hc', 'xdg-open'])
           program: seen('found $program') ?? '',
       },
       path: seen('PATH') ?? '',
@@ -188,7 +196,7 @@ final class LoginHome {
   }
 
   /// The fake agent: it prints each argument, each of [variables], where
-  /// `ruddr` and `hc` are found, and its PATH, a line each.
+  /// `ruddr`, `hc` and `xdg-open` are found, and its PATH, a line each.
   static String _agent(List<String> variables) => [
     '#!/bin/sh',
     r'''for a in "$@"; do printf 'agent arg=%s\n' "$a"; done''',
@@ -196,6 +204,7 @@ final class LoginHome {
       'printf \'agent env %s=%s\\n\' $variable "\${$variable:-}"',
     r'''printf 'agent found ruddr=%s\n' "$(command -v ruddr)"''',
     r'''printf 'agent found hc=%s\n' "$(command -v hc)"''',
+    r'''printf 'agent found xdg-open=%s\n' "$(command -v xdg-open)"''',
     r'''printf 'agent PATH=%s\n' "$PATH"''',
     '',
   ].join('\n');

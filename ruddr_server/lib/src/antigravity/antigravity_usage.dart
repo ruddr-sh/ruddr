@@ -56,6 +56,29 @@ final class AntigravityAccount extends AccountPart {
   /// What a logged-out agy says on its error output as its `usage` ends.
   static const _signIn = 'Please sign in to view account usage';
 
+  /// `agy login --status` (S580's probe), which asks no account: it ends
+  /// with 0 signed in, and with 1 signed out.
+  @override
+  List<String> get signedInFlags => const ['login', '--status'];
+
+  /// In as its status ends with 0; out as it ends with 1 saying "not
+  /// signed in" on its error output (S580's probe: "Error: not signed in;
+  /// run 'agy login' to sign in").
+  ///
+  /// Throws [AccountException] for any other end, with its words.
+  @override
+  Future<bool> signedIn(AccountTalk talk) async {
+    final (:code, :error) = await talk.ended();
+    if (code == 0) return true;
+    if (code == 1 && (error?.contains(_signedOut) ?? false)) return false;
+    throw AccountException(
+      'Antigravity\'s login status ended with $code: ${error ?? 'no words'}',
+    );
+  }
+
+  /// What a signed-out agy says on its error output as its status ends.
+  static const _signedOut = 'not signed in';
+
   @override
   AccountRead readOf(DateTime Function() now) => (talk) async {
     final answer = await talk.next(

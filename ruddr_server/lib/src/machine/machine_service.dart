@@ -12,8 +12,10 @@ import '../process_end.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'disk_service.dart';
+import 'machine_adds.dart';
 import 'machine_holders.dart';
 import 'provider_accounts.dart';
+import 'sign_ins.dart';
 import 'subscription_limits.dart';
 import 'subscription_room.dart';
 import 'subscriptions.dart';
@@ -321,12 +323,26 @@ final class MachineService implements SubscriptionRooms {
   bool Function(AgentKind vendor)? holdsLimit;
 
   /// What the server couldn't find on this machine at its start, as
-  /// ThisMachine named it (S137): in every [Machine] sent.
+  /// ThisMachine named it (S137): in every [Machine] sent, less what Ruddr
+  /// added since ([adds]).
   final List<MachineGap> missing;
 
   /// What Grok's chats lack now, while what reads them isn't here
   /// (GrokSdkHere.gap; S575): after [missing] in every [Machine] sent.
   final MachineGap? Function()? grokGap;
+
+  /// What Ruddr adds to this machine while it runs (S580): [missing] as it
+  /// stands now, and what's being added, in every [Machine] sent. Set by
+  /// the server; with none, [missing] is the start's.
+  MachineAdds? adds;
+
+  /// The agents' own sign-ins (S580): which agents found here are signed
+  /// out, which signs in, and the ways each signs in with, in every
+  /// [Machine] sent. Set by the server; with none, none is told.
+  SignIns? signIns;
+
+  /// Sends a reading now, as what [adds] or [signIns] tell changed.
+  Future<void> tellNow() => _tick();
 
   /// How long after the loop ends it starts again.
   final Duration restartAfter;
@@ -1577,7 +1593,11 @@ $out.Flush()
             subscribed[program.kind],
           ),
       ],
-      missing: [...missing, ?grokGap?.call()],
+      missing: [..._missing, ?grokGap?.call()],
+      adding: adds?.adding,
+      signedOut: signIns?.signedOut,
+      signingIn: signIns?.signingIn,
+      signInWays: signIns?.signInWays,
       host: host,
       name: name,
       os: inVm ? windows?.os : os,
@@ -1602,16 +1622,23 @@ $out.Flush()
     if (!_firstRead.isCompleted && _whole(windows)) _firstRead.complete();
   }
 
+  /// What the server can't find on this machine now: [adds]' [missing],
+  /// else the start's.
+  List<MachineGap> get _missing => adds?.missing ?? missing;
+
   /// Whether a reading with Windows' figures [windows] is whole, as the
   /// first one sent must be (S301; startup.md, *A figure not read yet
   /// keeps the app's last one*): off a VM, any; in one, once Windows' loop
   /// gave a line, or once there's no loop to give one, as it can't run or
-  /// stopped trying.
+  /// stopped trying. Either way, once [signIns] read which agents are
+  /// signed out (S580): null there is an older server's alone
+  /// (first-minutes-wire.md), on which the app leaves its first minutes.
   bool _whole(_Windows? windows) =>
-      vm == null ||
-      windows != null ||
-      _loop?.command == null ||
-      _stopped != null;
+      (vm == null ||
+          windows != null ||
+          _loop?.command == null ||
+          _stopped != null) &&
+      (signIns?.readOnce ?? true);
 
   /// Whether hc's core answers, as the readings say it (S301): the
   /// gateway's connection once it has connected; before, what the start's
@@ -2102,7 +2129,7 @@ $out.Flush()
         reading?.at ?? (resets == null ? null : account?.resetsReadAt);
     final command = Tool.of(program).name;
     final failure = _readFailures[program.kind];
-    final state = missing.any((gap) => gap.what == command)
+    final state = _missing.any((gap) => gap.what == command)
         ? ProviderReadState.notHere
         : failure != null
         ? ProviderReadState.failed

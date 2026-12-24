@@ -52,6 +52,7 @@ final class CoreStart {
   CoreStart({
     required this.script,
     required this.hc,
+    this.hcAdded,
     required this.shell,
     required this.environment,
     Map<String, String>? asHcHasIt,
@@ -64,9 +65,14 @@ final class CoreStart {
   /// The start's script, `start-core.sh` beside the hooks.
   final String script;
 
-  /// The hc the script runs, by its full path; null where the machine has
-  /// none.
+  /// The hc the script runs, by its full path; null where the machine's
+  /// start found none.
   final String? hc;
+
+  /// Where Ruddr added hc since the server started without it (S580;
+  /// MachineAdds), which the script runs in [hc]'s place; null while it
+  /// hasn't.
+  final String? Function()? hcAdded;
 
   /// Your login shell, as the machine found it; null for none known, which
   /// the script takes as sh.
@@ -203,7 +209,7 @@ final class CoreStart {
       );
     }
     if (await coreAnswers(socket, wait: wait)) return;
-    final hc = this.hc;
+    final hc = this.hc ?? hcAdded?.call();
     if (hc == null) {
       throw const CoreStartException('hc isn\'t on this machine');
     }

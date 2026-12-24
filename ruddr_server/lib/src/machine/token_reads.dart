@@ -321,7 +321,10 @@ final class TokenReads {
         look(
           await gateway.run(
             argv: [
-              ...paths.shell.credential(variable, reached: paths.reached),
+              ...paths.shell.credential(
+                variable,
+                reached: paths.reachedOf(program.kind),
+              ),
               file,
               program.command,
               ...flags,
@@ -332,6 +335,7 @@ final class TokenReads {
               'RUDDR_HOOKS': hooksDirectory,
               'RUDDR_TOKEN': newToken(_random, secret),
               ...paths.env,
+              ...paths.programEnv(program.kind),
             },
             labels: {
               'app': 'ruddr',

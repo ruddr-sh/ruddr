@@ -138,6 +138,19 @@ abstract base class AccountPart {
   /// `whoami`, or that names none.
   AccountName? get signedInAs => null;
 
+  /// The flags after its program for a read of whether its own login, the
+  /// one it keeps for itself, is in (S580; Machine.signedOut), as cheap as
+  /// its program allows: its [loginFlags]', unless it has a cheaper one of
+  /// its own, as Antigravity's `login --status`, which asks no account.
+  List<String>? get signedInFlags => loginFlags;
+
+  /// Whether its own login is in, as its program answers [signedInFlags]'
+  /// read: [loginStatus]'s, unless it reads its own way.
+  ///
+  /// Throws [AccountException] when its answer tells neither.
+  Future<bool> signedIn(AccountTalk talk) async =>
+      (await loginStatus(talk)).loggedIn;
+
   /// Whether [window], all used, holds the whole subscription it was read
   /// of out until its reset (S319; subscriptions.md, The switch, at the
   /// limit), as Grok's one window, its week or its month, does. Claude's
@@ -210,6 +223,7 @@ final class ProviderAccounts implements AccountReads {
     Map<AgentKind, List<String>> reads = const {},
     Map<AgentKind, List<String>> checks = const {},
     this.logins = const {},
+    this.signedIns = const {},
     this.logouts = const {},
     this.tokenLogins = const {},
     this.credentials,
@@ -222,12 +236,11 @@ final class ProviderAccounts implements AccountReads {
     Directory? under,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : reads = {
-         ...reads,
+  }) : reads = _withOld(reads, {
          AgentKind.claude: ?claude,
          AgentKind.codex: ?codex,
-       },
-       checks = {...checks, AgentKind.claude: ?claudeCheck},
+       }),
+       checks = _withOld(checks, {AgentKind.claude: ?claudeCheck}),
        wait = wait ?? const Duration(minutes: 1),
        under = under ?? Directory.systemTemp,
        _now = now ?? DateTime.now,
@@ -244,6 +257,19 @@ final class ProviderAccounts implements AccountReads {
   /// The command line that reads whether each agent's login works (S318),
   /// by its kind; none reads none.
   final Map<AgentKind, List<String>> logins;
+
+  /// [given] as it is, read as it stands when asked, as the server's are,
+  /// made of the agents found here now (S580; MachineAdds.byAgent); a copy
+  /// with [old]'s besides when a caller gives any, the commands of the
+  /// entry points from before S180.
+  static Map<AgentKind, List<String>> _withOld(
+    Map<AgentKind, List<String>> given,
+    Map<AgentKind, List<String>> old,
+  ) => old.isEmpty ? given : {...given, ...old};
+
+  /// The command line that reads whether each agent's own login is in
+  /// (S580; AccountPart.signedInFlags), by its kind; none reads none.
+  final Map<AgentKind, List<String>> signedIns;
 
   /// The command line that signs one of each agent's subscriptions out as
   /// it's removed (S411; AgentProgram.signOutFlags), by its kind, as
@@ -450,6 +476,20 @@ final class ProviderAccounts implements AccountReads {
       return null;
     }
     return _onLogin(command, program, file, named);
+  }
+
+  /// Whether [vendor]'s own login, the one it keeps for itself, is in now
+  /// (S580; Machine.signedOut), as its program reads it
+  /// (AccountPart.signedIn), run as its launches run, through your login
+  /// shell; null when there's no command that reads it.
+  ///
+  /// Throws [AccountException] when the read fails.
+  Future<bool?> signedIn(AgentKind vendor) async {
+    final command = signedIns[vendor];
+    final program = programOf(vendor);
+    final part = program?.account;
+    if (command == null || program == null || part == null) return null;
+    return _talk(command, program.name, part.signedIn);
   }
 
   /// Signs [vendor]'s subscription whose login file is [file] out (S411;
@@ -695,6 +735,14 @@ Future<T> talkWith<T>(
 /// `agy usage` says why there (L317).
 final class AccountTalk {
   AccountTalk._(this._process, this._vendor) {
+    // Its ends fail quietly where no one waits on them, marked here, in the
+    // zone it began in, whatever zone fails them: the server's shutdown
+    // fails the reads under way from a zone of its own, and a handler of
+    // its own there would cross into theirs, where its error goes
+    // unhandled and ends the server (S580; [fail]).
+    for (final end in [_printed.future, _whole.future, _end.future]) {
+      end.ignore();
+    }
     final errorsEnded = _process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
@@ -780,17 +828,11 @@ final class AccountTalk {
   /// Ends every wait with [error], and every later one.
   void fail(AccountException error) {
     _failed ??= error;
-    for (final printed in [_printed, _whole]) {
-      if (!printed.isCompleted) {
-        printed.completeError(error);
-        // Its error is a waiter's, when there is one.
-        unawaited(printed.future.then<void>((_) {}, onError: (Object _) {}));
-      }
+    // Its error is a waiter's, when there is one.
+    for (final end in [_printed, _whole]) {
+      if (!end.isCompleted) end.completeError(error);
     }
-    if (!_end.isCompleted) {
-      _end.completeError(error);
-      unawaited(_end.future.then<void>((_) {}, onError: (Object _) {}));
-    }
+    if (!_end.isCompleted) _end.completeError(error);
     for (final waiting in [
       ..._waiting.values,
       for (final (_, waiting) in _watching) waiting,

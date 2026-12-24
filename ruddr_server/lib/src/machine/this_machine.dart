@@ -514,47 +514,20 @@ final class ThisMachine {
     };
     final tools = <Tool, String>{};
     for (final tool in Tool.values) {
-      final variable = [tool.variable, ...tool.also].firstWhere(
-        (variable) => _set(environment[variable]) != null,
-        orElse: () => '',
-      );
-      final (source, named) = variable.isEmpty
-          ? (settingsName, settings.tools[tool])
-          : (variable, environment[variable]);
-      if (named != null) {
-        if (isRunnable(named)) {
-          tools[tool] = named;
-        } else {
-          missing.add(
-            MachineGap(
-              what: tool.name,
-              words:
-                  '${tool.off}: $source names $named for ${tool.name}, which '
-                  'isn\'t a program here.',
-            ),
-          );
-        }
-        continue;
-      }
-      final found = search(
+      switch (_lookFor(
         tool,
-        folders,
-        apps: on == MachineOs.macOS
-            ? ['$root/Applications', if (home != null) '$home/Applications']
-            : const [],
-      );
-      if (found != null) {
-        tools[tool] = found;
-      } else {
-        missing.add(
-          MachineGap(
-            what: tool.name,
-            words:
-                '${tool.off}: there\'s no ${tool.label} on your login shell\'s '
-                'PATH or in the usual places. Install it, or name it in '
-                '$settingsName.',
-          ),
-        );
+        environment: environment,
+        settings: settings,
+        folders: folders,
+        os: on,
+        home: home,
+        root: root,
+      )) {
+        case (final path?, _):
+          tools[tool] = path;
+        case (_, final gap?):
+          missing.add(gap);
+        case _:
       }
     }
 
@@ -614,6 +587,101 @@ final class ThisMachine {
       paths: FolderPaths.here(
         home ?? dataFolder,
         macOS: on == MachineOs.macOS,
+      ),
+    );
+  }
+
+  /// [tool] looked for again, as [find] looks for it at the server's
+  /// start (S580; startup.md, The first minutes), once an installer may
+  /// have put it somewhere new: its variable's path, else the settings',
+  /// else on the PATH your login shell gives now, read anew as [find]
+  /// reads it, as an installer may have changed your profile; then in the
+  /// usual places, on the server's own PATH, and, on macOS, as an app in
+  /// Applications. [environment] is the server's, as [find] was given it,
+  /// and the system's own folders are under [root]. Its full path; null
+  /// while it isn't there, or isn't a program where it's named.
+  Future<String?> findAgain(
+    Tool tool, {
+    required Map<String, String> environment,
+    Duration shellWait = const Duration(seconds: 10),
+    String root = '',
+  }) async {
+    final unread = <MachineGap>[];
+    final settings = _Settings.read(
+      settingsFile,
+      home: home,
+      missing: unread,
+    );
+    final shell = this.shell;
+    final shellPath = shell == null
+        ? const <String>[]
+        : await _shellPath(shell, environment, shellWait, unread);
+    final (path, _) = _lookFor(
+      tool,
+      environment: environment,
+      settings: settings,
+      folders: {
+        ...shellPath,
+        ...usualPlaces(os, home: home, root: root),
+        ..._pathOf(environment['PATH']),
+      },
+      os: os,
+      home: home,
+      root: root,
+    );
+    return path;
+  }
+
+  /// Where [tool] is, as [find] and [findAgain] look for it: its variable's
+  /// path, else the settings', else the first of [folders] that holds it,
+  /// then, on macOS, an app in Applications. Its full path, or the gap its
+  /// absence is, by what it turns off and the agent it's the program of.
+  static (String?, MachineGap?) _lookFor(
+    Tool tool, {
+    required Map<String, String> environment,
+    required _Settings settings,
+    required Set<String> folders,
+    required MachineOs os,
+    required String? home,
+    required String root,
+  }) {
+    final variable = [tool.variable, ...tool.also].firstWhere(
+      (variable) => _set(environment[variable]) != null,
+      orElse: () => '',
+    );
+    final (source, named) = variable.isEmpty
+        ? (settingsName, settings.tools[tool])
+        : (variable, environment[variable]);
+    if (named != null) {
+      if (isRunnable(named)) return (named, null);
+      return (
+        null,
+        MachineGap(
+          what: tool.name,
+          words:
+              '${tool.off}: $source names $named for ${tool.name}, which '
+              'isn\'t a program here.',
+          agent: tool.agent,
+        ),
+      );
+    }
+    final found = search(
+      tool,
+      folders,
+      apps: os == MachineOs.macOS
+          ? ['$root/Applications', if (home != null) '$home/Applications']
+          : const [],
+    );
+    if (found != null) return (found, null);
+    return (
+      null,
+      MachineGap(
+        what: tool.name,
+        words:
+            '${tool.off}: there\'s no ${tool.label} on your login shell\'s '
+            'PATH or in the usual places. Install it, or name it in '
+            '$settingsName.',
+        agent: tool.agent,
       ),
     );
   }

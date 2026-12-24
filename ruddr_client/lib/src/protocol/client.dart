@@ -2582,6 +2582,65 @@ class EndpointMachine extends _isc.EndpointRef {
     {},
   );
 
+  /// Adds [what] to this machine with its maker's own installer (S580;
+  /// startup.md, The first minutes), hc or an agent's own program, by its
+  /// name as [watch]'s `missing` names it, or tries again after one failed,
+  /// for the owner alone, from the computer's app: as you, in your login
+  /// shell, with no sudo, one at a time. Returns as its installer starts;
+  /// [watch]'s `adding` tells the rest, and `missing` loses it once it's
+  /// found, with no restart.
+  ///
+  /// Throws [AgentException]: `unauthorized` for an agent's process and a
+  /// phone's app; `invalid`, in words, for anything else, one here
+  /// already, one with no installer for this system, and while another
+  /// add runs.
+  _ida.Future<void> add(String what) => caller.callServerEndpoint<void>(
+    'machine',
+    'add',
+    {'what': what},
+  );
+
+  /// Starts [agent]'s own sign-in (S580; startup.md, The first minutes:
+  /// "you sign in with your own plan"), the login it keeps for itself, by
+  /// its program's own login in a terminal no view shows, for the owner
+  /// alone, from the computer's app: [way] names its kind of account, one
+  /// of [watch]'s `signInWays` for an agent with more than one. Returns
+  /// the address of its maker's page, for the app to open in your
+  /// browser; null when the agent opened it itself, as Codex does on a
+  /// Mac. [watch]'s `signingIn` says it waits, and `signedOut` loses the
+  /// agent once its login reads in. Ruddr reads, copies and logs no
+  /// credential of it.
+  ///
+  /// Throws [AgentException]: `unauthorized` for an agent's process and a
+  /// phone's app; `invalid`, in words, for an agent Ruddr can't sign in so,
+  /// one not here, one signed in already, a way it doesn't take or none
+  /// for one with more than one, and while another sign-in waits;
+  /// `unavailable` while hc isn't connected, and when no page came, in
+  /// words that name the command to run in a terminal of yours.
+  _ida.Future<String?> signInAgent(
+    _ik4xnqtv.AgentKind agent, {
+    String? way,
+  }) => caller.callServerEndpoint<String?>(
+    'machine',
+    'signInAgent',
+    {
+      'agent': agent,
+      'way': way,
+    },
+  );
+
+  /// Stops the agent's own sign-in under way (S580; [signInAgent]), as its
+  /// Cancel does, for the owner alone, from the computer's app: its
+  /// terminal stopped, and no file of its left. Nothing when none waits.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process and a
+  /// phone's app.
+  _ida.Future<void> cancelAgentSignIn() => caller.callServerEndpoint<void>(
+    'machine',
+    'cancelAgentSignIn',
+    {},
+  );
+
   /// Names this PC [name] as a phone calls it (S448; phone.md, On your own
   /// Wi-Fi), for the owner alone, in the settings file; an empty one goes
   /// back to its own name, its host's. [watch]'s `name` tells it. Returns

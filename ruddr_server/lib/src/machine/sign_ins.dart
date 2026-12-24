@@ -50,6 +50,11 @@ import 'subscriptions.dart';
 /// - **Its terminal is the server's own,** labelled `app=ruddr` and with
 ///   [LaunchRecipe.signInLabel] in place of a chat's: no fleet, chat count
 ///   or Providers' row holds it.
+///
+/// It signs in each agent's own login too, the one the agent keeps for
+/// itself, never a subscription's (S580; startup.md, The first minutes),
+/// as [signInOwn] says, and reads which agents found here have none in
+/// ([signedOut]).
 final class SignIns {
   SignIns({
     required this.gateway,
@@ -60,6 +65,16 @@ final class SignIns {
     this.paths = const LaunchPaths(),
     this.homes = const {},
     Duration? stopWait,
+    this.own,
+    this.opener,
+    this.signedIn,
+    this.isHere,
+    this.onMac = false,
+    this.pageWait = const Duration(seconds: 30),
+    this.ownWait = const Duration(minutes: 15),
+    this.signingEvery = const Duration(seconds: 2),
+    this.outEvery = const Duration(seconds: 15),
+    this.screenEvery = const Duration(milliseconds: 200),
     void Function(String message)? log,
   }) : stopWait = stopWait ?? const Duration(seconds: 5),
        _log = log ?? ((_) {});
@@ -100,6 +115,50 @@ final class SignIns {
   /// terminal is removed.
   final Duration stopWait;
 
+  /// Where each own sign-in's folder is made ([signInOwn]): its browser,
+  /// the address it was given, and its terminal's record; none signs none
+  /// in.
+  final LoginFolders? own;
+
+  /// The browser of an own sign-in, `hooks/sign-in-page.sh`, which keeps
+  /// the address it's given in place of opening it; none signs none in.
+  final String? opener;
+
+  /// Whether [kind]'s own login is in now, as its program reads it
+  /// (ProviderAccounts.signedIn); null where it isn't read. Throws when
+  /// the read fails. None reads none, and [signedOut] stays null.
+  final Future<bool?> Function(AgentKind kind)? signedIn;
+
+  /// Whether [kind]'s own program is on this machine now
+  /// (MachineAdds.commandOf): only those are read, and signed in.
+  final bool Function(AgentKind kind)? isHere;
+
+  /// Whether the server runs on macOS, where an agent may open its own
+  /// page itself (AgentProgram.opensOwnPageOnMac).
+  final bool onMac;
+
+  /// How long an own sign-in waits for its page's address.
+  final Duration pageWait;
+
+  /// How long an own sign-in waits for its login to read in before it
+  /// stops.
+  final Duration ownWait;
+
+  /// How often an own sign-in's login is read while it waits.
+  final Duration signingEvery;
+
+  /// How often the agents signed out are read again, as one may sign in in
+  /// a terminal of yours.
+  final Duration outEvery;
+
+  /// How often an own sign-in's terminal's screen is read while its menu
+  /// or its address is waited for.
+  final Duration screenEvery;
+
+  /// Told each time [signedOut], [signingIn] or [signInWays] changes, so
+  /// the machine's readings send it at once. Set by the server.
+  void Function()? onChange;
+
   final void Function(String message) _log;
 
   /// The agents signing one in now.
@@ -114,6 +173,26 @@ final class SignIns {
 
   StreamSubscription<HcChange>? _watch;
   Future<void>? _closing;
+
+  /// Each agent found here whose own login a read answered, by its kind,
+  /// as last read: true in, false out, null for one whose login isn't
+  /// read here. One whose every read failed so far isn't in it, so it
+  /// never reads as in. Null before the first read.
+  Map<AgentKind, bool?>? _read;
+
+  /// The own sign-in under way.
+  _OwnSignIn? _ownSignIn;
+
+  /// The last own sign-in's start, done once what it made is ended or
+  /// handed on, a terminal hc answered with after a Cancel included
+  /// ([_endLate]): a sign-in after it, and the sign-ins' close, start
+  /// once it is, so none overlaps its terminal.
+  Future<void> _starting = Future<void>.value();
+
+  /// The read of the logins under way, each after the one before.
+  Future<void> _reading = Future.value();
+
+  Timer? _again;
 
   /// Signs a new subscription of [kind]'s in, in a terminal [view] shows,
   /// sizes and types into, as a chat's live terminal's does
@@ -220,6 +299,21 @@ final class SignIns {
         _log('${program.name}\'s login folders couldn\'t be read: $error');
       }
     }
+    if (own case final own?) {
+      for (final program in agentPrograms) {
+        try {
+          for (final folder in await own.left(program.kind, const {})) {
+            if (await own.recorded(folder) case final terminal?) {
+              _left[folder] = terminal;
+            } else {
+              await _drop(folder);
+            }
+          }
+        } on FileSystemException catch (error) {
+          _log('${program.name}\'s sign-in folders couldn\'t be read: $error');
+        }
+      }
+    }
     if (_left.isEmpty) return;
     if (gateway.synced) {
       unawaited(_closeLeft());
@@ -246,11 +340,527 @@ final class SignIns {
   /// for the next start's [sweep].
   Future<void> close() => _closing ??= () async {
     await _watch?.cancel();
+    _again?.cancel();
+    // Its terminal and its folder go with it: the next start's sweep
+    // finds what an end that failed left.
+    if (_ownSignIn case final signIn?) await _endOwn(signIn);
+    // A terminal hc answers with as it closes is ended, or recorded for
+    // the next start's sweep, before the server goes on stopping.
+    await _starting;
+    await _reading.catchError((Object _) {});
     // Each one's outcome is its stream's, or its log's.
     await Future.wait([
       for (final end in _ends) end.catchError((Object _) {}),
     ]);
   }();
+
+  /// The agents found here whose own login, the one each keeps for itself,
+  /// isn't in (S580; Machine.signedOut), in the registry's order, as last
+  /// read ([readOwn]): read out, or no read of it answered yet, as when
+  /// each failed; null before the first read.
+  List<AgentKind>? get signedOut => switch (_read) {
+    final read? => [
+      for (final program in agentPrograms)
+        if (_here(program.kind) &&
+            (!read.containsKey(program.kind) || read[program.kind] == false))
+          program.kind,
+    ],
+    null => null,
+  };
+
+  /// Whether [signedOut] is read: once the first read ended, each of its
+  /// agents read or failed; at once for sign-ins that read none, and
+  /// once they close.
+  bool get readOnce => signedIn == null || _read != null || _closing != null;
+
+  /// The agent whose own sign-in waits in your browser ([signInOwn]); null
+  /// while none does.
+  AgentKind? get signingIn => _ownSignIn?.kind;
+
+  /// The kinds of account each agent in [signedOut] signs in with, for one
+  /// that takes more than one, in its login's order
+  /// (AgentProgram.signInWays); null before the first read.
+  List<AgentSignInWay>? get signInWays => switch (signedOut) {
+    final out? => [
+      for (final kind in out)
+        for (final way in programOf(kind)!.signInWays)
+          AgentSignInWay(agent: kind, id: way.id, name: way.name),
+    ],
+    null => null,
+  };
+
+  /// Reads whether the own login of each agent found here is in, [only]
+  /// those when given, one read after another: [signedOut] from then, and
+  /// [onChange] told when it changed. One whose read fails stays as it was
+  /// last read, why in the log, and one never read so is out; one that
+  /// isn't here leaves [signedOut]. The own sign-in under way ends once its
+  /// agent's login reads in. Those still out are read again [outEvery]
+  /// after.
+  Future<void> readOwn({Iterable<AgentKind>? only}) {
+    final read = _reading.then((_) => _readOwn(only?.toSet()));
+    _reading = read.catchError((Object _) {});
+    return read;
+  }
+
+  Future<void> _readOwn(Set<AgentKind>? only) async {
+    final read = signedIn;
+    if (read == null || _closing != null) return;
+    _again?.cancel();
+    final before = signedOut;
+    final answers = {...?_read};
+    for (final program in agentPrograms) {
+      if (only != null && !only.contains(program.kind)) continue;
+      if (!_here(program.kind)) {
+        answers.remove(program.kind);
+        continue;
+      }
+      try {
+        answers[program.kind] = await read(program.kind);
+      } on Object catch (error) {
+        _log('${program.name}\'s own login couldn\'t be read: $error');
+      }
+    }
+    if (_closing != null) return;
+    _read = answers;
+    if (_ownSignIn case final signIn? when answers[signIn.kind] == true) {
+      signIn.signedIn = true;
+    }
+    final out = signedOut!;
+    if (before == null || before.join(' ') != out.join(' ')) _changed();
+    if (out.isNotEmpty) {
+      _again = Timer(outEvery, () => unawaited(readOwn(only: out)));
+    }
+  }
+
+  /// Signs [kind]'s own login in (S580; startup.md, The first minutes:
+  /// "you sign in with your own plan"), by its program's own login
+  /// (AgentProgram.ownLoginFlags), in a terminal of hc's no view shows, in
+  /// a folder of [own]'s: its PATH has that folder's `bin` first, where
+  /// [opener] is `xdg-open` and `open`, and names [opener] in `BROWSER`
+  /// too, so the address its login would open in a browser is kept there,
+  /// never opened. [way] names the kind of account, for an agent that
+  /// takes more than one (AgentProgram.signInWays): its menu's line is
+  /// picked by its own words, and Enter typed only once the picked line
+  /// reads them. Answers with its page's address, for the app to open in
+  /// your browser: the one its login gave [opener], or the one it printed
+  /// after its words (AgentProgram.ownLoginPageAfter); null for an agent
+  /// that opens its page itself here (AgentProgram.opensOwnPageOnMac).
+  /// Nothing of the login's is read but whether it's in: no credential is
+  /// read, copied or logged.
+  ///
+  /// It waits, as [signingIn] says, until its login reads in, which
+  /// [signedOut] then says; its program ends; [cancelOwn]; or [ownWait]
+  /// passes. Then its terminal is stopped and removed, and its folder goes.
+  ///
+  /// Throws [AgentException]: `invalid`, in words, for an agent Ruddr
+  /// can't sign in so, one not here, one signed in already, a [way] it
+  /// doesn't take or none for one that takes more than one, and while
+  /// another sign-in waits; `unavailable` when hc couldn't run it, and when
+  /// no address came, or its menu read otherwise, in words that name the
+  /// command to run in a terminal of yours; `failed` when its folder
+  /// couldn't be made.
+  Future<String?> signInOwn(AgentKind kind, {String? way}) async {
+    final program = programOf(kind);
+    final flags = program?.ownLoginFlags;
+    final folders = own;
+    final opener = this.opener;
+    if (program == null ||
+        flags == null ||
+        folders == null ||
+        opener == null ||
+        signedIn == null) {
+      throw _invalid(
+        '${program?.name ?? kind.name} can\'t be signed in from Ruddr',
+      );
+    }
+    if (!_here(kind)) {
+      throw _invalid('${program.name} isn\'t on this machine: add it first');
+    }
+    final ways = program.signInWays;
+    final picked = ways.where((each) => each.id == way).firstOrNull;
+    if (ways.isNotEmpty && picked == null) {
+      throw _invalid(
+        '${program.name} signs in with '
+        '${ways.map((each) => '`${each.id}`, a ${each.name}').join(', or ')}: '
+        '${way == null ? 'name one' : '$way isn\'t one of them'}',
+      );
+    }
+    if (ways.isEmpty && way != null) {
+      throw _invalid('${program.name} signs in one way: name none');
+    }
+    // The last one's start ends first, its terminal with it when Cancel
+    // ended it before hc answered.
+    await _starting;
+    if (_closing != null) {
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'the server is stopping',
+      );
+    }
+    if (_ownSignIn case final other?) {
+      throw _invalid(
+        '${programOf(other.kind)!.name}\'s sign-in waits in your browser: '
+        'cancel it first',
+      );
+    }
+    if (_read?[kind] == true) {
+      throw _invalid('${program.name} is signed in already');
+    }
+    final signIn = _ownSignIn = _OwnSignIn(kind);
+    _changed();
+    try {
+      final start = _startOwn(signIn, program, flags, folders, opener);
+      _starting = start.then<void>((_) {}, onError: (Object _) {});
+      final terminal = await start;
+      // A Cancel as its start ended: its end stopped what the start made.
+      if (signIn.over) throw _cancelled(program);
+      signIn.watch = _endsOf(signIn, terminal.address);
+      _log('${program.name} signs its own login in at ${terminal.address}');
+      final String? address;
+      if (onMac && program.opensOwnPageOnMac) {
+        address = null;
+      } else if (program.ownLoginPageAfter case final words?) {
+        address = await _pageOnScreen(signIn, program, words, picked);
+      } else {
+        address = await _pageGiven(
+          signIn,
+          program,
+          '${signIn.folder}/$pageName',
+        );
+      }
+      unawaited(_waitOwn(signIn));
+      return address;
+    } on Object {
+      await _endOwn(signIn);
+      if (signIn.cancelled) throw _cancelled(program);
+      rethrow;
+    }
+  }
+
+  /// [signIn]'s start: its folder made, the browser in its `bin`, then its
+  /// login run in a terminal of hc's and recorded. Its terminal; throws as
+  /// [signInOwn] says. A Cancel ends what it holds as it comes
+  /// ([_endOwn]), so what the start makes after it, a folder or a terminal
+  /// hc answered with since, the start ends itself, and throws.
+  Future<HcTerminal> _startOwn(
+    _OwnSignIn signIn,
+    AgentProgram program,
+    List<String> flags,
+    LoginFolders folders,
+    String opener,
+  ) async {
+    final String folder;
+    try {
+      folder = signIn.folder = await folders.make(signIn.kind);
+      if (signIn.over) throw _cancelled(program);
+      final bin = await Directory('$folder/bin').create();
+      for (final name in const ['xdg-open', 'open']) {
+        await Link('${bin.path}/$name').create(opener);
+      }
+    } on FileSystemException catch (error) {
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            '${program.name}\'s sign-in folder couldn\'t be made: '
+            '${error.message}',
+      );
+    } on AgentException {
+      await _drop(signIn.folder!);
+      rethrow;
+    }
+    if (signIn.over) {
+      await _drop(folder);
+      throw _cancelled(program);
+    }
+    final HcTerminal terminal;
+    signIn.running = true;
+    try {
+      terminal = await gateway.run(
+        // Your profile may export a BROWSER of its own: the sign-in's is
+        // set again after it, and the program is reached where the
+        // machine found it.
+        argv: [
+          ...paths.shell.withFirst(
+            binVariable,
+            setting: const {'BROWSER': browserVariable},
+            reached: paths.programReached(signIn.kind),
+          ),
+          program.command,
+          ...flags,
+        ],
+        cwd: folder,
+        env: {
+          ...program.ownLoginEnvironment,
+          ...paths.programEnv(signIn.kind),
+          binVariable: '$folder/bin',
+          pageVariable: '$folder/$pageName',
+          browserVariable: opener,
+          'BROWSER': opener,
+        },
+        labels: {
+          ...ServerHc.filter,
+          LaunchRecipe.signInLabel: folder.split('/').last,
+        },
+      );
+    } on Object catch (error) {
+      // Its end, if one came meanwhile, left its folder to it.
+      if (signIn.over) await _drop(folder);
+      throw agentErrorOf(error) ?? error;
+    } finally {
+      signIn.running = false;
+    }
+    signIn
+      ..address = terminal.address
+      ..createdMs = terminal.createdMs;
+    // Recorded first, so a terminal that can't be stopped now is one the
+    // next start's sweep finds.
+    try {
+      await folders.record(folder, terminal);
+    } on FileSystemException catch (error) {
+      _log('$folder\'s sign-in terminal couldn\'t be recorded: $error');
+    }
+    if (signIn.over) {
+      await _endLate(folder, terminal);
+      throw _cancelled(program);
+    }
+    return terminal;
+  }
+
+  /// Ends the terminal hc answered with after its sign-in ended, and its
+  /// [folder], as [_endOwn] ends one it holds: one that can't be stopped
+  /// stays, its record in its folder, for hc's next word of its terminals
+  /// or the next start's sweep.
+  Future<void> _endLate(String folder, HcTerminal terminal) async {
+    if (await _stop(terminal.address)) return _drop(folder);
+    _left[folder] = (address: terminal.address, createdMs: terminal.createdMs);
+    _closeAtResync();
+  }
+
+  /// The refusal of [program]'s own sign-in that Cancel ended.
+  static AgentException _cancelled(AgentProgram program) => AgentException(
+    kind: AgentErrorKind.stopped,
+    message: '${program.name}\'s sign-in was cancelled',
+  );
+
+  /// Stops the own sign-in under way ([signInOwn]), as Cancel does: its
+  /// terminal stopped and removed, its folder gone. Done once it is;
+  /// nothing when none waits.
+  Future<void> cancelOwn() async {
+    final signIn = _ownSignIn;
+    if (signIn == null) return;
+    signIn.cancelled = true;
+    _log('${programOf(signIn.kind)!.name}\'s own sign-in was cancelled');
+    await _endOwn(signIn);
+  }
+
+  /// The variable that names an own sign-in's `bin`, first on its PATH.
+  static const binVariable = 'RUDDR_SIGN_IN_BIN';
+
+  /// The variable that names the file [opener] keeps its address in.
+  static const pageVariable = 'RUDDR_SIGN_IN_PAGE';
+
+  /// The variable that names [opener], which `BROWSER` is set to again
+  /// once your profile has run.
+  static const browserVariable = 'RUDDR_SIGN_IN_BROWSER';
+
+  /// That file's name, in its sign-in's folder.
+  static const pageName = 'page';
+
+  /// The address [signIn]'s login gave its browser, as [opener] keeps it
+  /// in [page], once it does, within [pageWait].
+  ///
+  /// Throws [AgentException] `unavailable` when none came: its program
+  /// ended, it was cancelled, or [pageWait] passed.
+  Future<String> _pageGiven(
+    _OwnSignIn signIn,
+    AgentProgram program,
+    String page,
+  ) async {
+    final until = DateTime.now().add(pageWait);
+    while (!signIn.over && DateTime.now().isBefore(until)) {
+      final file = File(page);
+      if (await file.exists()) {
+        final address = (await file.readAsString()).trim();
+        if (_isPage(address)) return address;
+        throw _noPage(program, 'gave no page to open');
+      }
+      if (!_runs(signIn)) break;
+      await Future<void>.delayed(screenEvery);
+    }
+    throw _noPage(program, 'gave no page to open');
+  }
+
+  /// The address [signIn]'s login printed on the line after [words] on its
+  /// screen, within [pageWait], once its menu's line of [way] is picked by
+  /// its own words and Enter typed, for an agent that takes more than one
+  /// way (AgentProgram.signInWays): the arrow goes down a line at a time,
+  /// as many as its ways but one, until the picked line reads [way]'s
+  /// words whole.
+  ///
+  /// Throws [AgentException] `unavailable` when its menu reads otherwise,
+  /// or no address came.
+  Future<String> _pageOnScreen(
+    _OwnSignIn signIn,
+    AgentProgram program,
+    String words,
+    OwnSignInWay? way,
+  ) async {
+    final until = DateTime.now().add(pageWait);
+    if (way != null) {
+      final mark = program.signInMenuMark;
+      String? pickedOn(String screen) => [
+        for (final line in screen.split('\n'))
+          if (line.trimLeft().startsWith(mark))
+            line.trimLeft().substring(mark.length).trim(),
+      ].lastOrNull;
+      String? picked;
+      for (var moves = 0; ; moves++) {
+        final before = picked;
+        picked = null;
+        while (picked == null || picked == before) {
+          if (signIn.over ||
+              !_runs(signIn) ||
+              !DateTime.now().isBefore(until)) {
+            throw _noPage(program, 'showed no menu Ruddr knows');
+          }
+          picked = pickedOn(await _screen(signIn));
+          if (picked == null || picked == before) {
+            await Future<void>.delayed(screenEvery);
+          }
+        }
+        if (picked == way.line) break;
+        if (moves >= program.signInWays.length - 1) {
+          throw _noPage(program, 'showed a menu Ruddr doesn\'t know');
+        }
+        await gateway.keys(signIn.address!, const ['down']);
+      }
+      await gateway.keys(signIn.address!, const ['enter']);
+    }
+    while (!signIn.over && DateTime.now().isBefore(until)) {
+      final lines = (await _screen(signIn)).split('\n');
+      for (var at = 0; at + 1 < lines.length; at++) {
+        if (lines[at].trim() != words) continue;
+        final address = lines[at + 1].trim();
+        if (_isPage(address)) return address;
+      }
+      if (!_runs(signIn)) break;
+      await Future<void>.delayed(screenEvery);
+    }
+    throw _noPage(program, 'gave no page to open');
+  }
+
+  /// What [signIn]'s terminal shows now, its history too; empty when hc
+  /// couldn't read it.
+  Future<String> _screen(_OwnSignIn signIn) async {
+    try {
+      return (await gateway.read(signIn.address!)).text;
+    } on Object catch (error) {
+      _log('${signIn.address}\'s screen couldn\'t be read: $error');
+      return '';
+    }
+  }
+
+  /// Waits, once [signIn] gave its address, for its login to read in, its
+  /// program to end, a cancel, or [ownWait]; then ends it ([_endOwn]) and
+  /// reads its agent's login again.
+  Future<void> _waitOwn(_OwnSignIn signIn) async {
+    final until = DateTime.now().add(ownWait);
+    while (!signIn.over && !signIn.signedIn) {
+      if (!_runs(signIn)) break;
+      if (!DateTime.now().isBefore(until)) {
+        _log(
+          '${programOf(signIn.kind)!.name}\'s own sign-in waited '
+          '${ownWait.inMinutes} minutes: it stops',
+        );
+        break;
+      }
+      await Future<void>.delayed(signingEvery);
+      if (signIn.over) return;
+      await readOwn(only: [signIn.kind]);
+    }
+    if (signIn.over) return;
+    await _endOwn(signIn);
+    await readOwn(only: [signIn.kind]);
+  }
+
+  /// Ends [signIn], once: its terminal stopped and removed, then its folder
+  /// gone, and [signingIn] cleared. A terminal it couldn't stop, as with hc
+  /// away, keeps its folder and its record, and goes once hc tells its
+  /// terminals again ([_closeLeft]).
+  Future<void> _endOwn(_OwnSignIn signIn) => signIn.ended ??= () async {
+    signIn.over = true;
+    await signIn.watch?.cancel();
+    try {
+      final folder = signIn.folder;
+      final address = signIn.address;
+      if (address != null && !await _stop(address)) {
+        if (folder != null) {
+          _left[folder] = (address: address, createdMs: signIn.createdMs!);
+          _closeAtResync();
+        }
+      } else if (folder != null && !signIn.running) {
+        // One hc is still to answer keeps its folder for its terminal's
+        // end, which the start makes as hc answers ([_endLate]).
+        await _drop(folder);
+      }
+    } finally {
+      if (identical(_ownSignIn, signIn)) _ownSignIn = null;
+      _changed();
+    }
+  }();
+
+  /// Whether [signIn]'s program still runs: true until hc tells it ended
+  /// ([_endsOf]).
+  bool _runs(_OwnSignIn signIn) => !signIn.programEnded;
+
+  /// Follows hc's word of the terminal at [address], [signIn]'s, as it
+  /// ran: its program's end, as hc's mirror holds it now or tells it from
+  /// now, ends [_runs]. One hc no longer holds after it tells its
+  /// terminals again ended too.
+  StreamSubscription<HcChange> _endsOf(_OwnSignIn signIn, String address) {
+    if (gateway.terminals[address] case final known? when !known.live) {
+      signIn.programEnded = true;
+    }
+    return gateway.changes.listen((change) {
+      final ended = switch (change) {
+        HcChanged(:final terminal) when terminal.address == address =>
+          !terminal.live,
+        HcRemoved(:final terminal) => terminal.address == address,
+        HcResync(:final terminals) => !(terminals[address]?.live ?? false),
+        _ => false,
+      };
+      if (ended) signIn.programEnded = true;
+    });
+  }
+
+  /// Whether [kind]'s own program is here now.
+  bool _here(AgentKind kind) => isHere?.call(kind) ?? false;
+
+  /// Whether [address] is a page's, one a browser opens.
+  static bool _isPage(String address) =>
+      Uri.tryParse(address)?.isScheme('https') == true ||
+      Uri.tryParse(address)?.isScheme('http') == true;
+
+  /// The refusal of an own sign-in of [program]'s that [what], in words
+  /// that name the command to run in a terminal of yours.
+  static AgentException _noPage(AgentProgram program, String what) {
+    final how = program.loginHow;
+    return AgentException(
+      kind: AgentErrorKind.unavailable,
+      message:
+          '${program.name}\'s sign-in $what: '
+          '${how.substring(0, 1).toLowerCase()}${how.substring(1)} of yours, '
+          'and Ruddr sees once it\'s in',
+    );
+  }
+
+  void _changed() {
+    try {
+      onChange?.call();
+    } on Object catch (error) {
+      _log('the machine wasn\'t told of a sign-in: $error');
+    }
+  }
 
   /// [signIn]'s start: its agent's turn taken, its folder made, its
   /// terminal run there and recorded.
@@ -296,12 +906,18 @@ final class SignIns {
       try {
         terminal = await gateway.run(
           argv: [
-            ...paths.shell.keeping(login.keys),
+            ...paths.shell.keeping(
+              login.keys,
+              reached: paths.programReached(kind),
+            ),
             program.command,
             ...flags,
           ],
           cwd: folder,
-          env: LoginShell.keptEnvironment(login),
+          env: {
+            ...LoginShell.keptEnvironment(login),
+            ...paths.programEnv(kind),
+          },
           labels: {
             ...ServerHc.filter,
             LaunchRecipe.signInLabel: folder.split('/').last,
@@ -477,10 +1093,12 @@ final class SignIns {
     return false;
   }
 
-  /// Removes [folder]. Never throws: what fails is logged.
+  /// Removes [folder], a subscription's or an own sign-in's. Never throws:
+  /// what fails is logged.
   Future<void> _drop(String folder) async {
     try {
       await folders.drop(folder);
+      await own?.drop(folder);
     } on FileSystemException catch (error) {
       _log('the login folder $folder couldn\'t be removed: $error');
     }
@@ -488,6 +1106,40 @@ final class SignIns {
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);
+}
+
+/// An own sign-in under way ([SignIns.signInOwn]).
+final class _OwnSignIn {
+  _OwnSignIn(this.kind);
+
+  final AgentKind kind;
+
+  /// Its folder, once made.
+  String? folder;
+
+  /// Its terminal's address, and when hc made it, once hc ran it.
+  String? address;
+  int? createdMs;
+
+  /// Whether hc is asked to run its terminal and hasn't answered yet.
+  bool running = false;
+
+  /// Its end, once it started ([SignIns._endOwn]).
+  Future<void>? ended;
+
+  /// Whether its end started.
+  bool over = false;
+
+  /// Its following of hc's word of its terminal, and whether hc told its
+  /// program ended (SignIns._endsOf).
+  StreamSubscription<HcChange>? watch;
+  bool programEnded = false;
+
+  /// Whether its agent's login read in since it started.
+  bool signedIn = false;
+
+  /// Whether Cancel ended it.
+  bool cancelled = false;
 }
 
 /// A sign-in under way ([SignIns.signIn]).

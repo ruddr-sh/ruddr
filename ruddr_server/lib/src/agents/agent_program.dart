@@ -665,6 +665,44 @@ abstract base class AgentProgram {
   /// tokens.
   String loginHowWithToken(String name) => loginHow;
 
+  /// What signs its own login in, the one it keeps for itself, never a
+  /// subscription's (S580; startup.md, The first minutes;
+  /// `machine.signInAgent`), its program's flags: a sign-in in your
+  /// browser, which its login opens through `BROWSER`, `xdg-open` or
+  /// `open`, Ruddr's own there (SignIns.signInOwn), or prints, then
+  /// waits for: Claude's `auth login`, Codex's `login`, Grok's `login`,
+  /// Antigravity's `login`. Null for an agent Ruddr can't sign in so.
+  List<String>? get ownLoginFlags => null;
+
+  /// What its own login's environment adds for it to sign in in a browser
+  /// (S580's probe), as Antigravity's `DISPLAY`: with no display named, it
+  /// asks for a code pasted into its terminal instead. Ruddr's own
+  /// `xdg-open` takes the address, so no window comes of it.
+  Map<String, String> get ownLoginEnvironment => const {};
+
+  /// Whether its own login opens its page itself on macOS, whatever
+  /// `BROWSER` and `open` say (S580), as Codex's library does there: its
+  /// sign-in answers no address, and the app opens nothing.
+  bool get opensOwnPageOnMac => false;
+
+  /// The kinds of account its own login signs in with, for an agent that
+  /// takes more than one, in its login's own order (S580;
+  /// Machine.signInWays): each with the words of its line in the menu its
+  /// login shows first, which Ruddr picks it by, as Grok Build's Cursor
+  /// account and Grok account. None for an agent with one way.
+  List<OwnSignInWay> get signInWays => const [];
+
+  /// The words its own login prints its page's address after, on a line
+  /// of their own, the address on the next (S580's probe), as Grok's "Open
+  /// this URL in a browser to sign in:", for a login that opens no
+  /// browser: its address is read from its terminal's screen. Null for
+  /// one whose address comes through its browser.
+  String? get ownLoginPageAfter => null;
+
+  /// What marks the picked line of the menu its own login shows first
+  /// ([signInWays]), as Grok's `▶`.
+  String get signInMenuMark => '▶';
+
   /// Whether its terminal, its login refused, stays at its own sign-in
   /// once its login works again, as Grok's does (S318's probe): its try
   /// relaunches it on its session, as a switch of subscriptions does
@@ -872,6 +910,12 @@ abstract interface class LostEnter {
   /// yours that wasn't sent (S335), as typed after it, it would join it.
   String get stillInBox;
 }
+
+/// A kind of account an agent's own login signs in with (S580;
+/// AgentProgram.signInWays): its [id], as `machine.signInAgent` takes it,
+/// its [name] as the app shows it, and the words its [line] in its login's
+/// menu reads, whole, which Ruddr picks it by.
+typedef OwnSignInWay = ({String id, String name, String line});
 
 /// One command of a pick (AgentProgram.pickSteps): its text; whether its
 /// session naming the pick's model alone takes it, else the model and the

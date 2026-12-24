@@ -1,0 +1,19 @@
+# The makers' own installers Ruddr runs (S580; startup.md, The first
+# minutes), which install.sh offers and the server runs: a line for each
+# tool, its name as the machine finds it, the systems its maker's script
+# installs it on, linux and macos, WSL's Linux among them, and that
+# script's command, as its maker's documentation gives it, split by tabs.
+# Each runs as you, in your login shell, with no sudo. A tool with no line
+# for your system has no installer Ruddr runs: you install it yourself.
+#
+# Where each comes from:
+# - hc: hc's own script, https://releases.herdr.dev/core/install.sh
+# - claude: https://code.claude.com/docs/en/setup
+# - codex: https://learn.chatgpt.com/docs/codex/cli
+# - grok: https://docs.grok.com/build/overview
+# - agy: https://antigravity.google/docs/getting-started
+hc	linux macos	curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+claude	linux macos	curl -fsSL https://claude.ai/install.sh | bash
+codex	linux macos	curl -fsSL https://chatgpt.com/codex/install.sh | sh
+grok	linux macos	curl -fsSL https://x.ai/cli/unified/install.sh | bash
+agy	linux macos	curl -fsSL https://antigravity.google/cli/install.sh | bash

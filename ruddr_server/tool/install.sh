@@ -403,13 +403,12 @@ system_id() {
 }
 
 # The command that installs the tool $1 with its own official installer:
-# hc's, Claude's and Codex's own scripts; git, gh and Chromium from the
-# system's packages, through sudo. None for any other.
+# hc's and each agent's maker's own script, as the bundle's
+# config/installers lists it for Linux, the list the server runs from too
+# (S580); git, gh and Chromium from the system's packages, through sudo.
+# None for any other.
 installer_of() {
   case $1 in
-    hc) printf '%s\n' 'curl -fsSL https://releases.herdr.dev/core/install.sh | sh' ;;
-    claude) printf '%s\n' 'curl -fsSL https://claude.ai/install.sh | bash' ;;
-    codex) printf '%s\n' 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' ;;
     git | gh | chromium)
       # Ubuntu's Chromium is a snap: apt's only installs that.
       if [ "$1" = chromium ] && [ "$(system_id)" = ubuntu ] &&
@@ -428,7 +427,13 @@ installer_of() {
         return 1
       fi
       ;;
-    *) return 1 ;;
+    *)
+      awk -F "$tab" -v what="$1" '
+        !/^#/ && $1 == what && (" " $2 " ") ~ / linux / && $3 != "" {
+          print $3; found = 1; exit
+        }
+        END { exit !found }' "$bundle/config/installers" 2> /dev/null
+      ;;
   esac
 }
 

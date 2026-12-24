@@ -204,12 +204,14 @@ import 'github/pull_request_issue.dart' as _inr2scs9;
 import 'github/pull_request_lane.dart' as _i8gj18a2;
 import 'github/pull_request_row.dart' as _igofs35x;
 import 'machine/agent_sessions.dart' as _i1pfxwxd;
+import 'machine/agent_sign_in_way.dart' as _i1urz4px;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
 import 'machine/disk_part.dart' as _ihkb8kzr;
 import 'machine/disk_part_kind.dart' as _in9bwv1r;
 import 'machine/disk_reading.dart' as _i5ljpgbt;
 import 'machine/machine.dart' as _ihja130y;
+import 'machine/machine_adding.dart' as _idzml7vp;
 import 'machine/machine_event.dart' as _ii4j2dhl;
 import 'machine/machine_event_kind.dart' as _icbqejlz;
 import 'machine/machine_gap.dart' as _i2lzizib;
@@ -545,12 +547,14 @@ export 'github/pull_request_issue.dart';
 export 'github/pull_request_lane.dart';
 export 'github/pull_request_row.dart';
 export 'machine/agent_sessions.dart';
+export 'machine/agent_sign_in_way.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
 export 'machine/disk_part.dart';
 export 'machine/disk_part_kind.dart';
 export 'machine/disk_reading.dart';
 export 'machine/machine.dart';
+export 'machine/machine_adding.dart';
 export 'machine/machine_event.dart';
 export 'machine/machine_event_kind.dart';
 export 'machine/machine_gap.dart';
@@ -901,12 +905,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i8gj18a2.PullRequestLane>,
           _isc.getType<_igofs35x.PullRequestRow>,
           _isc.getType<_i1pfxwxd.AgentSessions>,
+          _isc.getType<_i1urz4px.AgentSignInWay>,
           _isc.getType<_i8yxadr1.DiskEvent>,
           _isc.getType<_i06nsdye.DiskEventKind>,
           _isc.getType<_ihkb8kzr.DiskPart>,
           _isc.getType<_in9bwv1r.DiskPartKind>,
           _isc.getType<_i5ljpgbt.DiskReading>,
           _isc.getType<_ihja130y.Machine>,
+          _isc.getType<_idzml7vp.MachineAdding>,
           _isc.getType<_ii4j2dhl.MachineEvent>,
           _isc.getType<_icbqejlz.MachineEventKind>,
           _isc.getType<_i2lzizib.MachineGap>,
@@ -1242,12 +1248,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i8gj18a2.PullRequestLane?>,
           _isc.getType<_igofs35x.PullRequestRow?>,
           _isc.getType<_i1pfxwxd.AgentSessions?>,
+          _isc.getType<_i1urz4px.AgentSignInWay?>,
           _isc.getType<_i8yxadr1.DiskEvent?>,
           _isc.getType<_i06nsdye.DiskEventKind?>,
           _isc.getType<_ihkb8kzr.DiskPart?>,
           _isc.getType<_in9bwv1r.DiskPartKind?>,
           _isc.getType<_i5ljpgbt.DiskReading?>,
           _isc.getType<_ihja130y.Machine?>,
+          _isc.getType<_idzml7vp.MachineAdding?>,
           _isc.getType<_ii4j2dhl.MachineEvent?>,
           _isc.getType<_icbqejlz.MachineEventKind?>,
           _isc.getType<_i2lzizib.MachineGap?>,
@@ -1509,6 +1517,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_inj1xnrb.ProviderReading>?>,
           _isc.getType<List<_i2lzizib.MachineGap>>,
           _isc.getType<List<_i2lzizib.MachineGap>?>,
+          _isc.getType<List<_izkpm8ig.AgentKind>>,
+          _isc.getType<List<_izkpm8ig.AgentKind>?>,
+          _isc.getType<List<_i1urz4px.AgentSignInWay>>,
+          _isc.getType<List<_i1urz4px.AgentSignInWay>?>,
           _isc.getType<List<_ittzhzmj.MachineHolder>>,
           _isc.getType<List<_ittzhzmj.MachineHolder>?>,
           _isc.getType<List<_injglmo5.MachinePart>>,
@@ -1776,12 +1788,14 @@ class Protocol extends _isc.SerializationManager
           'PullRequestLane',
           'PullRequestRow',
           'AgentSessions',
+          'AgentSignInWay',
           'DiskEvent',
           'DiskEventKind',
           'DiskPart',
           'DiskPartKind',
           'DiskReading',
           'Machine',
+          'MachineAdding',
           'MachineEvent',
           'MachineEventKind',
           'MachineGap',
@@ -2446,6 +2460,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _i1pfxwxd.AgentSessions) {
       return _i1pfxwxd.AgentSessions.fromJson(data) as T;
     }
+    if (t == _i1urz4px.AgentSignInWay) {
+      return _i1urz4px.AgentSignInWay.fromJson(data) as T;
+    }
     if (t == _i8yxadr1.DiskEvent) {
       return _i8yxadr1.DiskEvent.fromJson(data) as T;
     }
@@ -2463,6 +2480,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ihja130y.Machine) {
       return _ihja130y.Machine.fromJson(data) as T;
+    }
+    if (t == _idzml7vp.MachineAdding) {
+      return _idzml7vp.MachineAdding.fromJson(data) as T;
     }
     if (t == _ii4j2dhl.MachineEvent) {
       return _ii4j2dhl.MachineEvent.fromJson(data) as T;
@@ -3546,6 +3566,10 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i1pfxwxd.AgentSessions.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i1urz4px.AgentSignInWay?>()) {
+      return (data != null ? _i1urz4px.AgentSignInWay.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_i8yxadr1.DiskEvent?>()) {
       return (data != null ? _i8yxadr1.DiskEvent.fromJson(data) : null) as T;
     }
@@ -3564,6 +3588,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ihja130y.Machine?>()) {
       return (data != null ? _ihja130y.Machine.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_idzml7vp.MachineAdding?>()) {
+      return (data != null ? _idzml7vp.MachineAdding.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_ii4j2dhl.MachineEvent?>()) {
       return (data != null ? _ii4j2dhl.MachineEvent.fromJson(data) : null) as T;
@@ -4737,6 +4765,34 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_izkpm8ig.AgentKind>) {
+      return (data as List)
+              .map((e) => deserialize<_izkpm8ig.AgentKind>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_izkpm8ig.AgentKind>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_izkpm8ig.AgentKind>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i1urz4px.AgentSignInWay>) {
+      return (data as List)
+              .map((e) => deserialize<_i1urz4px.AgentSignInWay>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i1urz4px.AgentSignInWay>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i1urz4px.AgentSignInWay>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ittzhzmj.MachineHolder>) {
       return (data as List)
               .map((e) => deserialize<_ittzhzmj.MachineHolder>(e))
@@ -5580,12 +5636,14 @@ class Protocol extends _isc.SerializationManager
       _i8gj18a2.PullRequestLane => 'PullRequestLane',
       _igofs35x.PullRequestRow => 'PullRequestRow',
       _i1pfxwxd.AgentSessions => 'AgentSessions',
+      _i1urz4px.AgentSignInWay => 'AgentSignInWay',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
       _ihkb8kzr.DiskPart => 'DiskPart',
       _in9bwv1r.DiskPartKind => 'DiskPartKind',
       _i5ljpgbt.DiskReading => 'DiskReading',
       _ihja130y.Machine => 'Machine',
+      _idzml7vp.MachineAdding => 'MachineAdding',
       _ii4j2dhl.MachineEvent => 'MachineEvent',
       _icbqejlz.MachineEventKind => 'MachineEventKind',
       _i2lzizib.MachineGap => 'MachineGap',
@@ -6094,6 +6152,8 @@ class Protocol extends _isc.SerializationManager
         return 'PullRequestRow';
       case _i1pfxwxd.AgentSessions():
         return 'AgentSessions';
+      case _i1urz4px.AgentSignInWay():
+        return 'AgentSignInWay';
       case _i8yxadr1.DiskEvent():
         return 'DiskEvent';
       case _i06nsdye.DiskEventKind():
@@ -6106,6 +6166,8 @@ class Protocol extends _isc.SerializationManager
         return 'DiskReading';
       case _ihja130y.Machine():
         return 'Machine';
+      case _idzml7vp.MachineAdding():
+        return 'MachineAdding';
       case _ii4j2dhl.MachineEvent():
         return 'MachineEvent';
       case _icbqejlz.MachineEventKind():
@@ -6949,6 +7011,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'AgentSessions') {
       return deserialize<_i1pfxwxd.AgentSessions>(data['data']);
     }
+    if (dataClassName == 'AgentSignInWay') {
+      return deserialize<_i1urz4px.AgentSignInWay>(data['data']);
+    }
     if (dataClassName == 'DiskEvent') {
       return deserialize<_i8yxadr1.DiskEvent>(data['data']);
     }
@@ -6966,6 +7031,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'Machine') {
       return deserialize<_ihja130y.Machine>(data['data']);
+    }
+    if (dataClassName == 'MachineAdding') {
+      return deserialize<_idzml7vp.MachineAdding>(data['data']);
     }
     if (dataClassName == 'MachineEvent') {
       return deserialize<_ii4j2dhl.MachineEvent>(data['data']);
