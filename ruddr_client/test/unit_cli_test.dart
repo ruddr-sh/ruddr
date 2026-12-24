@@ -147,6 +147,45 @@ void main() {
   );
 
   test(
+    "Given a try, when unit try names it with --drop, then its request carries its number alone and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "try", "--drop", "12"],
+        replies: ["try 12 · dropped · its run is stopped"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "try 12 · dropped · its run is stopped\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/dropTry",
+            "body": {"token": "test-token", "number": "12"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a try, when unit try names a test beside --drop, then the help of unit try is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(
+        ["unit", "try", "test/a_test.dart", "--drop", "12"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "try"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given no test named, when unit try is called, then the help of unit try is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run(["unit", "try"], replies: []);

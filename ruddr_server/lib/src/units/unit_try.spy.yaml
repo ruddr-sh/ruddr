@@ -35,6 +35,8 @@ fields:
   ### still.
   most: int
   machines: int
+  ### When it was asked for, or when the one whose place in line it took was
+  ### (L595).
   askedAt: DateTime
   ### Whether a unit's review asked for it, as its asker held one in hand
   ### (S692): it goes ahead of the members'.
@@ -48,7 +50,9 @@ fields:
   ### Its run on GitHub, and that run's page, once found.
   run: String?
   url: String?
-  ### When its asker's wake was fired with what it came to.
+  ### When its asker's wake was fired with what it came to, or when it was
+  ### taken back, by its asker or by a newer one in its place, and tells no
+  ### one (L595): what's left is its run's stop and its branch's end.
   endedAt: DateTime?
   ### When its branch was gone from GitHub.
   branchGoneAt: DateTime?

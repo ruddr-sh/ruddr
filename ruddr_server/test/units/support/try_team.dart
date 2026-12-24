@@ -115,6 +115,25 @@ done
     '#!/bin/sh\necho "$words" >&2\nexit 1\n',
   );
 
+  /// Holds each push of a branch as GitHub takes it, until [letPushes].
+  void holdPushes() {
+    File('${lands.remote}/held').createSync();
+    writeExecutable(
+      '${lands.remote}/hooks/pre-receive',
+      '#!/bin/sh\ntouch "\$GIT_DIR/coming"\n'
+          'while [ -f "\$GIT_DIR/held" ]; do sleep 0.05; done\n',
+    );
+  }
+
+  /// Waits until a push is held by [holdPushes].
+  Future<void> pushHeld() => until(
+    () => File('${lands.remote}/coming').existsSync(),
+    what: 'a push to be on its way',
+  );
+
+  /// Lets the pushes held by [holdPushes] through.
+  void letPushes() => File('${lands.remote}/held').deleteSync();
+
   /// A folder of its own for a member, [name], a worktree of the project's
   /// repository at main, with [files] written in it; those of [told] git is
   /// told of, by `git add -N`.

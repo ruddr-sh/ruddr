@@ -721,7 +721,15 @@ const commandHelps = [
       itself. A reviewer's go first. End your turn or go on: what it came
       to is typed into your chat, each failing test with its own lines,
       and its report, the captures too, is in your folder's
-      .ruddr/scratch/tries/12.''',
+      .ruddr/scratch/tries/12. Asked again as your folder moved on, it
+      takes the place in line of yours from that folder that wait still,
+      when its tests hold all of theirs, and prints `try 14 · takes try
+      12's place, 3 before it · …`; one on GitHub already runs on.
+  $cliName unit try --drop <n>
+      Takes back a try of yours: one that waits leaves the line, and one
+      on GitHub is stopped, its branch gone and its machines the next's.
+      Nothing of it is typed into your chat. Prints `try 12 · dropped`,
+      and whether its run is stopped or nothing was pushed.''',
   ),
   CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''
   $cliName unit ask <unit> [--block] <<'MD'

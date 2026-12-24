@@ -136,6 +136,11 @@ class UnitsEndpoint extends Endpoint {
     List<String> paths,
   ) => RuddrServices.tries.ask(token, folder, paths);
 
+  /// `ruddr unit try --drop <n>`, the caller's try [number] taken back
+  /// ([Tries.drop]; L595).
+  Future<String> dropTry(Session session, String token, String number) =>
+      RuddrServices.tries.drop(token, number);
+
   /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
   /// piped in ([Units.ask]).
   Future<String> ask(

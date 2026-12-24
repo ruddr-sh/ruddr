@@ -147,13 +147,24 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'try',
-      const ArgumentShape(rest: 'path', minimumRest: 1),
-      (client, token, args) => client.units.tryTests(
-        token,
-        // Each path as the caller names it, from its own folder.
-        Directory.current.path,
-        args.tail(0),
+      ArgumentShape(
+        rest: 'path',
+        intermixed: true,
+        options: const {'drop': CliOption.value},
+        // Tests to run, or a try to take back (L595).
+        validate: (raw, args) => requireArguments(
+          args.tail(0).isEmpty == (args.value('drop') != null),
+        ),
       ),
+      (client, token, args) => switch (args.value('drop')) {
+        final number? => client.units.dropTry(token, number),
+        null => client.units.tryTests(
+          token,
+          // Each path as the caller names it, from its own folder.
+          Directory.current.path,
+          args.tail(0),
+        ),
+      },
       // Its change is checked and pushed first; its run goes on without it.
       timeout: (_) => const Duration(minutes: 2),
     );
