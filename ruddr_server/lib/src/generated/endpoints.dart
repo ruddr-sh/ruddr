@@ -5960,6 +5960,50 @@ class Endpoints extends _is.EndpointDispatch {
                     params['color'],
                   ),
         ),
+        'openPulls': _is.MethodConnector(
+          name: 'openPulls',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .openPulls(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'pickGitHub': _is.MethodConnector(
+          name: 'pickGitHub',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .pickGitHub(
+                    session,
+                    params['projectId'],
+                    params['repository'],
+                  ),
+        ),
         'rename': _is.MethodConnector(
           name: 'rename',
           params: {

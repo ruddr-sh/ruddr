@@ -2869,7 +2869,7 @@ final class ServerBackend implements Backend {
         _RowsSnapshot([
           for (final row in event.rows ?? const <wire.PullRequestRow>[])
             ?pullRequestOf(row),
-        ]),
+        ], repository: event.repository),
       wire.PullRequestEvent(
         kind: wire.PullRequestEventKind.changed,
         :final row?,
@@ -2887,19 +2887,24 @@ final class ServerBackend implements Backend {
         const _RowsRead(),
       _ => null,
     },
-    told: (rows, {required read}) => PullRequests(rows, read: read),
+    told: (rows, {required read, repository}) =>
+        PullRequests(rows, read: read, repository: repository),
   );
 
-  /// The door's counts and picks come with S673's calls, `projects.openPulls`
-  /// and `projects.pickGitHub`: until then a project from this server has no
-  /// fork, so its head shows no door.
   @override
-  Future<List<RepositoryPulls>> openPulls(ProjectId project) =>
-      Future.error(UnsupportedError('projects.openPulls comes with S673'));
+  Future<List<RepositoryPulls>> openPulls(ProjectId project) => _refusedIn(
+    () async => [
+      for (final each in await _api.openPulls(project.value))
+        RepositoryPulls(each.repository, open: each.open),
+    ],
+  );
 
   @override
   Future<Project> pickGitHub(ProjectId project, String repository) =>
-      Future.error(UnsupportedError('projects.pickGitHub comes with S673'));
+      _refusedIn(
+        () async =>
+            projectOfView(await _api.pickGitHub(project.value, repository)),
+      );
 
   @override
   Future<void> pinPullRequest(
@@ -3018,7 +3023,7 @@ final class ServerBackend implements Backend {
             _RowRemoved(RoutineId(routineId)),
           _ => null,
         },
-        told: (rows, {required read}) => rows,
+        told: (rows, {required read, repository}) => rows,
       ).handleError(
         (Object error) => throw refusedOf(error as wire.AgentException),
         test: (error) => error is wire.AgentException,
@@ -3088,7 +3093,7 @@ final class ServerBackend implements Backend {
             return null;
         }
       },
-      told: (rows, {required read}) => ProjectIssues(
+      told: (rows, {required read, repository}) => ProjectIssues(
         rows,
         looks: looks,
         read: read,
@@ -3219,13 +3224,14 @@ final class ServerBackend implements Backend {
       wire.WorkEvent(kind: wire.WorkEventKind.read) => const _RowsRead(),
       _ => null,
     },
-    told: (rows, {required read}) => WorkRows(rows, read: read),
+    told: (rows, {required read, repository}) => WorkRows(rows, read: read),
   );
 
   /// A project's rows as a keyed stream of the server's tells them (S159,
   /// S556), by their keys ([keyOf]): a changed row keeps its place, and a
   /// new one comes last. A snapshot gives them again, whole, as after a
-  /// drop, not read until its `read` comes; an event [moveOf] reads as
+  /// drop, not read until its `read` comes, and of the repository it names,
+  /// where it names one (S673); an event [moveOf] reads as
   /// none, of a kind or a row the app doesn't know, changes nothing. A
   /// move beside them ([_RowsBeside]) tells them again as they stand. Each
   /// move that changed them is told whole ([told]), its list unmodifiable;
@@ -3234,14 +3240,17 @@ final class ServerBackend implements Backend {
     Stream<E> events, {
     required K Function(R row) keyOf,
     required _RowsMove<K, R>? Function(E event) moveOf,
-    required T Function(List<R> rows, {required bool read}) told,
+    required T Function(List<R> rows, {required bool read, String? repository})
+    told,
   }) => Stream.multi((listener) {
     final rows = <K, R>{};
     var read = false;
+    String? of;
     final changes = events.listen((event) {
       switch (moveOf(event)) {
-        case _RowsSnapshot(rows: final snapshot):
+        case _RowsSnapshot(rows: final snapshot, :final repository):
           read = false;
+          of = repository;
           rows
             ..clear()
             ..addAll({for (final row in snapshot) keyOf(row): row});
@@ -3257,7 +3266,9 @@ final class ServerBackend implements Backend {
         case null:
           return;
       }
-      listener.add(told(List.unmodifiable(rows.values), read: read));
+      listener.add(
+        told(List.unmodifiable(rows.values), read: read, repository: of),
+      );
     }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });
@@ -5137,9 +5148,12 @@ sealed class _RowsMove<K, R> {
 }
 
 final class _RowsSnapshot<K, R> extends _RowsMove<K, R> {
-  const _RowsSnapshot(this.rows);
+  const _RowsSnapshot(this.rows, {this.repository});
 
   final List<R> rows;
+
+  /// The repository they're of, where the server names it (S673).
+  final String? repository;
 }
 
 final class _RowChanged<K, R> extends _RowsMove<K, R> {

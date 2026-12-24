@@ -1,0 +1,13 @@
+### A project's repository on GitHub beside the other one its folder holds
+### (S673; github.md, Which repository a project reads): your fork and its
+### source, both among the folder's remotes, as GitHub named the fork's
+### parent. The door in the view's head opens these two.
+class: GitHubFork
+fields:
+  ### The source of your fork, as `owner/name`.
+  source: String
+  ### Your fork, as `owner/name`.
+  fork: String
+  ### Which of the two gh reads in this folder, as `owner/name`: [source]
+  ### or [fork]. gh keeps its own default; nothing is written there.
+  ghDefault: String

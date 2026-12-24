@@ -166,6 +166,7 @@ final class DecisionWorld {
       withSession: <T>(action) => action(sessionBuilder.build()),
       environment: scratchGit,
       home: home,
+      gitHub: github,
     );
     final data = directory ?? await _dataFolder();
     final images = ChatImages(directory: '$data/images', now: now);

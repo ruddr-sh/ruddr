@@ -13,10 +13,17 @@ fields:
   notes: int
   ### Its rename while it runs (S129); null otherwise.
   renaming: ProjectRenaming?
-  ### Its repository on GitHub, as `owner/name` (S150): the remote gh
-  ### would take, on github.com; null for none, and Post as an issue is
-  ### refused.
+  ### Its repository on GitHub, as `owner/name` (S150): the one it reads,
+  ### its PRs, its issues, a new issue and `#123` in its chats. That's the
+  ### remote gh would take, on github.com, but the source of your fork when
+  ### the folder holds both, or the one of the two you picked (S673). Null
+  ### for none, and Post as an issue is refused.
   gitHub: String?
+  ### Its fork and the fork's source (S673), once its folder holds both
+  ### among its remotes: the head names [gitHub] as a door that opens the
+  ### two. Null for a project with one repository on GitHub, or none, whose
+  ### head names [gitHub] as plain words, and from a server before S673.
+  gitHubFork: GitHubFork?
   ### Whether its folder is a git repository's (S212): false for a folder
   ### in none, whose Files lists the folder as it stands and whose Work
   ### has no changes to show, until it's a repository's top (S106), as

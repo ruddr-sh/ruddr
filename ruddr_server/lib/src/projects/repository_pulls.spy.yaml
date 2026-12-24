@@ -1,0 +1,8 @@
+### How many PRs a repository has open (S673), as the door shows each of
+### its two.
+class: RepositoryPulls
+fields:
+  ### The repository, as `owner/name`.
+  repository: String
+  ### How many PRs it has open; null when GitHub can't say now.
+  open: int?

@@ -1924,5 +1924,102 @@ void main() {
         },
       );
     });
+
+    group(
+      'Given harbor\'s open issue #5 "Dredge the channel" by mira, whom you put among its Collaborators, '
+      'and your fork sam/harbor of it, its folder\'s remote fork, with its own open issue #5 "Sand the deck" by mira, '
+      'and GitHub read again every hour,',
+      () {
+        late HarborPulls harbor;
+
+        setUp(() async {
+          harbor = await harborPulls(
+            sessionBuilder,
+            pullEvery: const Duration(hours: 1),
+          );
+          await harbor.addFork(
+            HarborPulls.other,
+            remote: 'fork',
+            updated: december(1),
+          );
+          harbor
+            ..putRepoIssue(
+              issue(
+                5,
+                title: 'Dredge the channel',
+                author: 'mira',
+                association: 'NONE',
+                at: december(1),
+              ),
+            )
+            ..github.putRepoIssue(
+              HarborPulls.other,
+              issue(
+                5,
+                title: 'Sand the deck',
+                author: 'mira',
+                association: 'NONE',
+                at: december(1),
+              ),
+            );
+          await harbor.world.reviews.addCollaborator(harbor.projectId, 'mira');
+        });
+
+        test(
+          'when a device watches harbor\'s issues, and you pick sam/harbor, '
+          'then the device holds sam/harbor\'s #5 alone at once, among its Collaborators\'.',
+          () async {
+            final events = await harbor.watchIssues();
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              HarborPulls.other,
+            );
+            await until(
+              () => issueRowsHeld(events)[5]?.title == 'Sand the deck',
+              what: 'sam/harbor\'s #5 on the device',
+            );
+
+            expect(
+              [
+                for (final row in issueRowsHeld(events).values)
+                  (row.number, row.title, row.group),
+              ],
+              [(5, 'Sand the deck', IssueGroup.collaborators)],
+            );
+          },
+        );
+
+        test(
+          'when you pick sam/harbor while harbor\'s issues are first read for a device, '
+          'then the device\'s snapshot is sam/harbor\'s, its #5 alone.',
+          () async {
+            final held = Completer<void>();
+            harbor.github
+              ..holdsOnly = ((path) => path == '/graphql')
+              ..holdsAnswers = held.future;
+            final events = <IssuesEvent>[];
+            final watching = harbor.world.reviews
+                .openIssues(harbor.projectId)
+                .listen(events.add);
+            addTearDown(watching.cancel);
+            await until(
+              () => harbor.github.requestsOf('/graphql').isNotEmpty,
+              what: 'harbor\'s issues asked for',
+            );
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              HarborPulls.other,
+            );
+            held.complete();
+            await until(() => events.isNotEmpty, what: 'the snapshot');
+
+            expect(
+              [for (final row in events.first.rows!) (row.number, row.title)],
+              [(5, 'Sand the deck')],
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

@@ -2,17 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:test/test.dart';
 
-import '../chats/support/chat_world.dart' show scratchGit;
 import '../github/support/fake_github.dart' show FakeGh, FakeGitHub, clientOf;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/review_repos.dart' show gitIn;
 import '../team/support/team_support.dart';
 import 'support/folders.dart';
+import 'support/github_projects.dart';
 
 /// A project's repository on GitHub, its flags' fold, and Post as an issue
 /// (S150; flags.md; github.md, What Post sends): the project's view names
@@ -21,27 +20,6 @@ import 'support/folders.dart';
 /// leaves Notes.
 void main() {
   withServerpod('A project on GitHub', (builder, _) {
-    /// The projects, started, writing to [gitHub] when given, on the clock
-    /// [now] when given; each write of a project waits for [projectWrite]
-    /// first, when given.
-    Future<ProjectService> projectsOn({
-      GitHubClient? gitHub,
-      DateTime Function()? now,
-      Future<void> Function()? projectWrite,
-    }) async {
-      final projects = ProjectService(
-        withSession: <T>(action) async {
-          if (T == Project) await projectWrite?.call();
-          return action(builder.build());
-        },
-        environment: scratchGit,
-        gitHub: gitHub,
-        now: now,
-      );
-      await projects.start();
-      return projects;
-    }
-
     group(
       'Given a project whose repository\'s origin is git@github.com:acme/rocket-sled.git,',
       () {
@@ -56,7 +34,7 @@ void main() {
           'when the app reads the project, '
           'then it names acme/rocket-sled as its repository on GitHub.',
           () async {
-            final projects = await projectsOn();
+            final projects = await projectsOn(builder);
             final view = await projects.view(
               (await projects.projectFor(repository))!,
             );
@@ -87,7 +65,7 @@ void main() {
           'when the app reads the project, '
           'then it names upstream\'s, as gh would take it.',
           () async {
-            final projects = await projectsOn();
+            final projects = await projectsOn(builder);
             final view = await projects.view(
               (await projects.projectFor(repository))!,
             );
@@ -123,7 +101,7 @@ void main() {
           'when the app reads the project, '
           'then it names the one gh repo set-default marked.',
           () async {
-            final projects = await projectsOn();
+            final projects = await projectsOn(builder);
             final view = await projects.view(
               (await projects.projectFor(repository))!,
             );
@@ -153,7 +131,7 @@ void main() {
           'when the app reads the project, '
           'then it names the one gh repo set-default chose.',
           () async {
-            final projects = await projectsOn();
+            final projects = await projectsOn(builder);
             final view = await projects.view(
               (await projects.projectFor(repository))!,
             );
@@ -172,7 +150,7 @@ void main() {
 
         setUpAll(() async {
           final folder = await scratchFolder('sled-later');
-          projects = await projectsOn();
+          projects = await projectsOn(builder);
           projectId = (await projects.projectFor(folder))!;
           await gitInit(folder);
           await gitOrigin(folder, 'git@github.com:acme/rocket-sled.git');
@@ -206,7 +184,7 @@ void main() {
           'when the app reads them, '
           'then neither names a repository on GitHub.',
           () async {
-            final projects = await projectsOn();
+            final projects = await projectsOn(builder);
             final views = [
               await projects.view((await projects.projectFor(onGitLab))!),
               await projects.view((await projects.projectFor(outside))!),
@@ -228,7 +206,7 @@ void main() {
         setUpAll(() async {
           repository = await gitRepository(name: 'sled-moved');
           await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
-          projects = await projectsOn();
+          projects = await projectsOn(builder);
           projectId = (await projects.projectFor(repository))!;
           await projects.view(projectId);
         });
@@ -261,6 +239,7 @@ void main() {
 
         setUpAll(() async {
           projects = await projectsOn(
+            builder,
             now: () => DateTime.utc(2026, 11, 20, 9),
             projectWrite: () async {
               if (!holding) return;
@@ -324,7 +303,7 @@ void main() {
 
       setUpAll(() async {
         clock = DateTime.utc(2026, 11, 20, 8);
-        projects = await projectsOn(now: () => clock);
+        projects = await projectsOn(builder, now: () => clock);
         projectId = (await projects.projectFor(await scratchFolder('folded')))!;
         events = <ProjectEvent>[];
         final watching = projects.watch().listen(events.add);
@@ -375,6 +354,7 @@ void main() {
           final repository = await gitRepository(name: 'sled-posted');
           await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
           projects = await projectsOn(
+            builder,
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
           projectId = (await projects.projectFor(repository))!;
@@ -459,6 +439,7 @@ void main() {
           final repository = await gitRepository(name: 'sled-twice');
           await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
           projects = await projectsOn(
+            builder,
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
           await projects.save(
@@ -513,6 +494,7 @@ void main() {
           fake = await FakeGitHub.start(token: 'gho_yours', login: 'you');
           final gh = await FakeGh.make(token: 'gho_yours');
           projects = await projectsOn(
+            builder,
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
           projectId = (await projects.projectFor(
@@ -579,6 +561,7 @@ void main() {
           final repository = await gitRepository(name: 'sled-refused');
           await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
           projects = await projectsOn(
+            builder,
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
           projectId = (await projects.projectFor(repository))!;
@@ -638,6 +621,7 @@ void main() {
           final repository = await gitRepository(name: 'sled-untitled');
           await gitOrigin(repository, 'git@github.com:acme/rocket-sled.git');
           projects = await projectsOn(
+            builder,
             gitHub: clientOf(fake, gh, now: DateTime.now, log: []),
           );
           await projects.save(

@@ -35,6 +35,8 @@ import 'package:ruddr_client/src/protocol/projects/project_folder.dart'
     as _izorrmay;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
+import 'package:ruddr_client/src/protocol/projects/repository_pulls.dart'
+    as _ijg61yu9;
 import 'package:ruddr_client/src/protocol/reviews/review_commit_changes.dart'
     as _ia1qi03c;
 import 'package:ruddr_client/src/protocol/reviews/review_found_symbol.dart'
@@ -274,6 +276,7 @@ import 'projects/artifacts_event.dart' as _i3vc1mrf;
 import 'projects/artifacts_event_kind.dart' as _ild5ak9t;
 import 'projects/folder_work_kind.dart' as _i36s2wkv;
 import 'projects/folder_work_view.dart' as _iarn4dbw;
+import 'projects/github_fork.dart' as _i2wxef9x;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_author.dart' as _i2vbbbi4;
 import 'projects/note_view.dart' as _ihroa95k;
@@ -288,6 +291,7 @@ import 'projects/project_numbers_event_kind.dart' as _iaf5tbg4;
 import 'projects/project_palette.dart' as _iwd98cku;
 import 'projects/project_renaming.dart' as _i4z6w5vh;
 import 'projects/project_view.dart' as _i9095ikn;
+import 'projects/repository_pulls.dart' as _ind04dd7;
 import 'reviews/review_blame.dart' as _iky56yb7;
 import 'reviews/review_blame_commit.dart' as _i4a9wbs7;
 import 'reviews/review_box.dart' as _iy3zl9t2;
@@ -640,6 +644,7 @@ export 'projects/artifacts_event.dart';
 export 'projects/artifacts_event_kind.dart';
 export 'projects/folder_work_kind.dart';
 export 'projects/folder_work_view.dart';
+export 'projects/github_fork.dart';
 export 'projects/note.dart';
 export 'projects/note_author.dart';
 export 'projects/note_view.dart';
@@ -654,6 +659,7 @@ export 'projects/project_numbers_event_kind.dart';
 export 'projects/project_palette.dart';
 export 'projects/project_renaming.dart';
 export 'projects/project_view.dart';
+export 'projects/repository_pulls.dart';
 export 'reviews/review_blame.dart';
 export 'reviews/review_blame_commit.dart';
 export 'reviews/review_box.dart';
@@ -1021,6 +1027,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ild5ak9t.ArtifactsEventKind>,
           _isc.getType<_i36s2wkv.FolderWorkKind>,
           _isc.getType<_iarn4dbw.FolderWorkView>,
+          _isc.getType<_i2wxef9x.GitHubFork>,
           _isc.getType<_iiahb00e.Note>,
           _isc.getType<_i2vbbbi4.NoteAuthor>,
           _isc.getType<_ihroa95k.NoteView>,
@@ -1035,6 +1042,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwd98cku.ProjectPalette>,
           _isc.getType<_i4z6w5vh.ProjectRenaming>,
           _isc.getType<_i9095ikn.ProjectView>,
+          _isc.getType<_ind04dd7.RepositoryPulls>,
           _isc.getType<_iky56yb7.ReviewBlame>,
           _isc.getType<_i4a9wbs7.ReviewBlameCommit>,
           _isc.getType<_iy3zl9t2.ReviewBox>,
@@ -1387,6 +1395,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ild5ak9t.ArtifactsEventKind?>,
           _isc.getType<_i36s2wkv.FolderWorkKind?>,
           _isc.getType<_iarn4dbw.FolderWorkView?>,
+          _isc.getType<_i2wxef9x.GitHubFork?>,
           _isc.getType<_iiahb00e.Note?>,
           _isc.getType<_i2vbbbi4.NoteAuthor?>,
           _isc.getType<_ihroa95k.NoteView?>,
@@ -1401,6 +1410,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwd98cku.ProjectPalette?>,
           _isc.getType<_i4z6w5vh.ProjectRenaming?>,
           _isc.getType<_i9095ikn.ProjectView?>,
+          _isc.getType<_ind04dd7.RepositoryPulls?>,
           _isc.getType<_iky56yb7.ReviewBlame?>,
           _isc.getType<_i4a9wbs7.ReviewBlameCommit?>,
           _isc.getType<_iy3zl9t2.ReviewBox?>,
@@ -1717,6 +1727,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i0459iad.NoteView>>,
           _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_i5uuxpii.ArtifactLink>>,
+          _isc.getType<List<_ijg61yu9.RepositoryPulls>>,
           _isc.getType<List<_izorrmay.ProjectFolder>>,
           _isc.getType<List<_ia1qi03c.ReviewCommitChanges>>,
           _isc.getType<List<_i0jico3z.ReviewText>>,
@@ -1957,6 +1968,7 @@ class Protocol extends _isc.SerializationManager
           'ArtifactsEventKind',
           'FolderWorkKind',
           'FolderWorkView',
+          'GitHubFork',
           'Note',
           'NoteAuthor',
           'NoteView',
@@ -1971,6 +1983,7 @@ class Protocol extends _isc.SerializationManager
           'ProjectPalette',
           'ProjectRenaming',
           'ProjectView',
+          'RepositoryPulls',
           'ReviewBlame',
           'ReviewBlameCommit',
           'ReviewBox',
@@ -2786,6 +2799,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _iarn4dbw.FolderWorkView) {
       return _iarn4dbw.FolderWorkView.fromJson(data) as T;
     }
+    if (t == _i2wxef9x.GitHubFork) {
+      return _i2wxef9x.GitHubFork.fromJson(data) as T;
+    }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
     }
@@ -2827,6 +2843,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i9095ikn.ProjectView) {
       return _i9095ikn.ProjectView.fromJson(data) as T;
+    }
+    if (t == _ind04dd7.RepositoryPulls) {
+      return _ind04dd7.RepositoryPulls.fromJson(data) as T;
     }
     if (t == _iky56yb7.ReviewBlame) {
       return _iky56yb7.ReviewBlame.fromJson(data) as T;
@@ -3994,6 +4013,9 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _iarn4dbw.FolderWorkView.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i2wxef9x.GitHubFork?>()) {
+      return (data != null ? _i2wxef9x.GitHubFork.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
     }
@@ -4046,6 +4068,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i9095ikn.ProjectView?>()) {
       return (data != null ? _i9095ikn.ProjectView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ind04dd7.RepositoryPulls?>()) {
+      return (data != null ? _ind04dd7.RepositoryPulls.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_iky56yb7.ReviewBlame?>()) {
       return (data != null ? _iky56yb7.ReviewBlame.fromJson(data) : null) as T;
@@ -5724,6 +5750,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ijg61yu9.RepositoryPulls>) {
+      return (data as List)
+              .map((e) => deserialize<_ijg61yu9.RepositoryPulls>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_izorrmay.ProjectFolder>) {
       return (data as List)
               .map((e) => deserialize<_izorrmay.ProjectFolder>(e))
@@ -6019,6 +6051,7 @@ class Protocol extends _isc.SerializationManager
       _ild5ak9t.ArtifactsEventKind => 'ArtifactsEventKind',
       _i36s2wkv.FolderWorkKind => 'FolderWorkKind',
       _iarn4dbw.FolderWorkView => 'FolderWorkView',
+      _i2wxef9x.GitHubFork => 'GitHubFork',
       _iiahb00e.Note => 'Note',
       _i2vbbbi4.NoteAuthor => 'NoteAuthor',
       _ihroa95k.NoteView => 'NoteView',
@@ -6033,6 +6066,7 @@ class Protocol extends _isc.SerializationManager
       _iwd98cku.ProjectPalette => 'ProjectPalette',
       _i4z6w5vh.ProjectRenaming => 'ProjectRenaming',
       _i9095ikn.ProjectView => 'ProjectView',
+      _ind04dd7.RepositoryPulls => 'RepositoryPulls',
       _iky56yb7.ReviewBlame => 'ReviewBlame',
       _i4a9wbs7.ReviewBlameCommit => 'ReviewBlameCommit',
       _iy3zl9t2.ReviewBox => 'ReviewBox',
@@ -6625,6 +6659,8 @@ class Protocol extends _isc.SerializationManager
         return 'FolderWorkKind';
       case _iarn4dbw.FolderWorkView():
         return 'FolderWorkView';
+      case _i2wxef9x.GitHubFork():
+        return 'GitHubFork';
       case _iiahb00e.Note():
         return 'Note';
       case _i2vbbbi4.NoteAuthor():
@@ -6653,6 +6689,8 @@ class Protocol extends _isc.SerializationManager
         return 'ProjectRenaming';
       case _i9095ikn.ProjectView():
         return 'ProjectView';
+      case _ind04dd7.RepositoryPulls():
+        return 'RepositoryPulls';
       case _iky56yb7.ReviewBlame():
         return 'ReviewBlame';
       case _i4a9wbs7.ReviewBlameCommit():
@@ -7597,6 +7635,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'FolderWorkView') {
       return deserialize<_iarn4dbw.FolderWorkView>(data['data']);
     }
+    if (dataClassName == 'GitHubFork') {
+      return deserialize<_i2wxef9x.GitHubFork>(data['data']);
+    }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);
     }
@@ -7638,6 +7679,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ProjectView') {
       return deserialize<_i9095ikn.ProjectView>(data['data']);
+    }
+    if (dataClassName == 'RepositoryPulls') {
+      return deserialize<_ind04dd7.RepositoryPulls>(data['data']);
     }
     if (dataClassName == 'ReviewBlame') {
       return deserialize<_iky56yb7.ReviewBlame>(data['data']);

@@ -51,8 +51,8 @@ final class _IssueLists {
   final _copies = <String, _RepoCopy>{};
 
   /// Each project's repository, in lower case, as last found: as the
-  /// decisions start for one with links, then as its issues are asked for
-  /// ([_readsNow]).
+  /// decisions start for one with links, as its issues are asked for, then
+  /// as it moves to another ([_readsNow]).
   final _repositories = <int, String>{};
 
   /// Each project's links from its issues to their chats, by their
@@ -100,9 +100,10 @@ final class _IssueLists {
   /// the one its opening starts first among them. A copy never read is
   /// read before its snapshot; one read before, after a restart too, is
   /// read again behind it, as its view opens (github.md, *Reads and
-  /// refresh*, When). Once the project reads another repository, as its
-  /// folder's remote names another, each watch is given that one's snapshot,
-  /// as its copy holds it, then what its read brings ([_readAgain]).
+  /// refresh*, When). Once the project reads another repository, by your
+  /// pick, GitHub's answer or its folder's remotes (S673), each watch is
+  /// given that one's snapshot at once, as its copy holds it, then what its
+  /// read brings ([_readsNow], [_readAgain]).
   ///
   /// Refused on the stream, which ends: a project with no repository on
   /// GitHub, a server that reads no GitHub, and a first read GitHub
@@ -118,13 +119,17 @@ final class _IssueLists {
     return _feed.watch(
       projectId,
       before: () async {
-        final name = await _repositoryOf(projectId);
-        await _reviews._lanes._loaded(projectId, name);
-        await _linksOf(projectId);
-        copy = await _copyOf(name.toLowerCase());
-        await _youOf();
-        first = copy.read.readAt == null;
-        if (first) await _readOrRefuse(projectId, copy);
+        while (true) {
+          final name = (await _repositoryOf(projectId)).toLowerCase();
+          await _reviews._lanes._ready(projectId);
+          await _linksOf(projectId);
+          copy = await _copyOf(name);
+          await _youOf();
+          first = copy.read.readAt == null;
+          if (first) await _readOrRefuse(projectId, copy);
+          // The project moved as it read (S673): the one it reads now.
+          if ((await _repositoryOf(projectId)).toLowerCase() == name) break;
+        }
         if (gone) return;
         watching = true;
         if ((_watchers[projectId] = (_watchers[projectId] ?? 0) + 1) == 1) {
@@ -197,8 +202,12 @@ final class _IssueLists {
       final copy = await _copyOf(
         (await _repositoryOf(projectId)).toLowerCase(),
       );
+      // Its rows' groups go by its Collaborators list, held with its PRs.
+      await _reviews._lanes._ready(projectId);
       final shown = _shown[projectId];
       if (_closed || shown == null) return;
+      // It moved again meanwhile, which reads it again itself.
+      if (_repositories[projectId] != copy.repository) return;
       if (shown.repository != copy.repository) {
         _feed.tell(projectId, _snapshotOf(projectId, copy));
       }

@@ -145,6 +145,8 @@ import 'package:ruddr_client/src/protocol/projects/project_numbers_event.dart'
     as _ikwsxkc8;
 import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
+import 'package:ruddr_client/src/protocol/projects/repository_pulls.dart'
+    as _ijg61yu9;
 import 'package:ruddr_client/src/protocol/reviews/review_blame.dart'
     as _ir2uhvnn;
 import 'package:ruddr_client/src/protocol/reviews/review_box.dart' as _ib6ck6wh;
@@ -2558,9 +2560,10 @@ class EndpointIssues extends _isc.EndpointRef {
   /// Project [projectId]'s issue [number] at a glance: as GitHub has it,
   /// its head, its opening post and its comments, read as the first watch
   /// opens and again as the PRs' lanes find it moved, with your reply
-  /// waiting for Post, then again each time either moves. A project with
-  /// no repository on GitHub, or a first read GitHub refused, is an error
-  /// on the stream.
+  /// waiting for Post, then again each time either moves. It ends once the
+  /// project reads another repository on GitHub (S673), whose issue
+  /// [number] it is when opened again. A project with no repository on
+  /// GitHub, or a first read GitHub refused, is an error on the stream.
   _ida.Stream<_i23mpq5z.IssueGlance> watch(
     int projectId,
     int number,
@@ -4162,6 +4165,37 @@ class EndpointProjects extends _isc.EndpointRef {
     {
       'projectId': projectId,
       'color': color,
+    },
+  );
+
+  /// Project [projectId]'s two repositories as its door opens (S673;
+  /// github.md, Which repository a project reads): its [GitHubFork]'s
+  /// source, then its fork, each with how many PRs it has open, read from
+  /// GitHub now. None for a project with no [GitHubFork]. A count GitHub
+  /// can't give now is null, and the door still opens.
+  _ida.Future<List<_ijg61yu9.RepositoryPulls>> openPulls(int projectId) =>
+      caller.callServerEndpoint<List<_ijg61yu9.RepositoryPulls>>(
+        'projects',
+        'openPulls',
+        {'projectId': projectId},
+      );
+
+  /// Reads [repository], `owner/name`, for project [projectId] from now
+  /// on, one of its [GitHubFork]'s two (S673: a click on the other one):
+  /// kept with the project on every device, over the rule, until you pick
+  /// again or its folder loses that remote. Answers the project as it is
+  /// now, and [watch] tells it on every device, as its PRs' watches move to
+  /// it. A repository that isn't one of the two is refused, and so is an
+  /// agent's process (§20, Only the app speaks for you).
+  _ida.Future<_ijf67sg8.ProjectView> pickGitHub(
+    int projectId,
+    String repository,
+  ) => caller.callServerEndpoint<_ijf67sg8.ProjectView>(
+    'projects',
+    'pickGitHub',
+    {
+      'projectId': projectId,
+      'repository': repository,
     },
   );
 

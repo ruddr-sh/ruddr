@@ -16,13 +16,17 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// Your reply to an issue of a project's repository, written in its
 /// glance's box and kept as its one draft until Post sends it (S569;
 /// github-prs/p4 A; github.md, *What Post sends*): nothing of it reaches
-/// GitHub before. By project and issue alone, whoever wrote it first.
+/// GitHub before. By project, repository and issue, whoever wrote it first:
+/// a project can read another repository (S673), whose issue of the same
+/// number is another one. One for each, as an issue's writes go one after
+/// another.
 /// Gone once Post sends it, or once you discard it.
 abstract class IssueReplyDraft
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   IssueReplyDraft._({
     this.id,
     required this.projectId,
+    this.repository,
     required this.number,
     required this.words,
     required this.writtenAt,
@@ -31,6 +35,7 @@ abstract class IssueReplyDraft
   factory IssueReplyDraft({
     int? id,
     required int projectId,
+    String? repository,
     required int number,
     required String words,
     required DateTime writtenAt,
@@ -40,6 +45,7 @@ abstract class IssueReplyDraft
     return IssueReplyDraft(
       id: jsonSerialization['id'] as int?,
       projectId: jsonSerialization['projectId'] as int,
+      repository: jsonSerialization['repository'] as String?,
       number: jsonSerialization['number'] as int,
       words: jsonSerialization['words'] as String,
       writtenAt: _is.DateTimeJsonExtension.fromJson(
@@ -57,7 +63,12 @@ abstract class IssueReplyDraft
 
   int projectId;
 
-  /// The issue's number in the project's repository.
+  /// The issue's repository on GitHub, as `owner/name` in lower case. Null
+  /// for one kept before S673, until it's read: the one gh reads in the
+  /// project's folder, as every project then did.
+  String? repository;
+
+  /// The issue's number in it.
   int number;
 
   /// Its words, Markdown, as they go.
@@ -75,6 +86,7 @@ abstract class IssueReplyDraft
   IssueReplyDraft copyWith({
     int? id,
     int? projectId,
+    String? repository,
     int? number,
     String? words,
     DateTime? writtenAt,
@@ -85,6 +97,7 @@ abstract class IssueReplyDraft
       '__className__': 'IssueReplyDraft',
       if (id != null) 'id': id,
       'projectId': projectId,
+      if (repository != null) 'repository': repository,
       'number': number,
       'words': words,
       'writtenAt': writtenAt.toJson(),
@@ -130,12 +143,14 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
   _IssueReplyDraftImpl({
     int? id,
     required int projectId,
+    String? repository,
     required int number,
     required String words,
     required DateTime writtenAt,
   }) : super._(
          id: id,
          projectId: projectId,
+         repository: repository,
          number: number,
          words: words,
          writtenAt: writtenAt,
@@ -148,6 +163,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
   IssueReplyDraft copyWith({
     Object? id = _Undefined,
     int? projectId,
+    Object? repository = _Undefined,
     int? number,
     String? words,
     DateTime? writtenAt,
@@ -155,6 +171,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
     return IssueReplyDraft(
       id: id is int? ? id : this.id,
       projectId: projectId ?? this.projectId,
+      repository: repository is String? ? repository : this.repository,
       number: number ?? this.number,
       words: words ?? this.words,
       writtenAt: writtenAt ?? this.writtenAt,
@@ -167,6 +184,11 @@ class IssueReplyDraftUpdateTable extends _is.UpdateTable<IssueReplyDraftTable> {
 
   _is.ColumnValue<int, int> projectId(int value) => _is.ColumnValue(
     table.projectId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> repository(String? value) => _is.ColumnValue(
+    table.repository,
     value,
   );
 
@@ -195,6 +217,10 @@ class IssueReplyDraftTable extends _is.Table<int?> {
       'projectId',
       this,
     );
+    repository = _is.ColumnString(
+      'repository',
+      this,
+    );
     number = _is.ColumnInt(
       'number',
       this,
@@ -213,7 +239,12 @@ class IssueReplyDraftTable extends _is.Table<int?> {
 
   late final _is.ColumnInt projectId;
 
-  /// The issue's number in the project's repository.
+  /// The issue's repository on GitHub, as `owner/name` in lower case. Null
+  /// for one kept before S673, until it's read: the one gh reads in the
+  /// project's folder, as every project then did.
+  late final _is.ColumnString repository;
+
+  /// The issue's number in it.
   late final _is.ColumnInt number;
 
   /// Its words, Markdown, as they go.
@@ -226,6 +257,7 @@ class IssueReplyDraftTable extends _is.Table<int?> {
   List<_is.Column> get columns => [
     id,
     projectId,
+    repository,
     number,
     words,
     writtenAt,

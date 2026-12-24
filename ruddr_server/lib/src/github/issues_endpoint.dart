@@ -20,9 +20,10 @@ class IssuesEndpoint extends Endpoint {
   /// Project [projectId]'s issue [number] at a glance: as GitHub has it,
   /// its head, its opening post and its comments, read as the first watch
   /// opens and again as the PRs' lanes find it moved, with your reply
-  /// waiting for Post, then again each time either moves. A project with
-  /// no repository on GitHub, or a first read GitHub refused, is an error
-  /// on the stream.
+  /// waiting for Post, then again each time either moves. It ends once the
+  /// project reads another repository on GitHub (S673), whose issue
+  /// [number] it is when opened again. A project with no repository on
+  /// GitHub, or a first read GitHub refused, is an error on the stream.
   Stream<IssueGlance> watch(Session session, int projectId, int number) =>
       RuddrServices.ownerVoice.checkedStream(
         session,
