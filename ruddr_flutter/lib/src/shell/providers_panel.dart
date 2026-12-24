@@ -12,6 +12,7 @@ import '../model/agents.dart';
 import '../model/chat.dart' show AgentKind;
 import '../model/live_terminal.dart' show SignInTerminal;
 import '../model/machine.dart';
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -1833,6 +1834,9 @@ class MachineBar extends StatelessWidget {
   }
 }
 
+/// Reset now's tip while every window reads 100% left (n6).
+const _nothingToReset = 'Nothing to reset';
+
 /// An agent's resets, as Codex's (design page 24's `.rs`; machine/p4 A),
 /// for one whose account holds them ([AgentCan.resets]): how many its
 /// account holds, and when the first of them expires, muted after the
@@ -1840,7 +1844,8 @@ class MachineBar extends StatelessWidget {
 /// date as the rows' tips do ([TapTip]; page 66's `#desk` and `#phone-one`,
 /// n3); one that never expires, or an account that gives the count alone,
 /// reads the count alone. Reset now asks first in the app's own confirm
-/// ([ResetSheet]), then has the agent reset its windows. The row says it
+/// ([ResetSheet]), on the phone at the screen's centre ([AskOnce]; L538),
+/// then has the agent reset its windows. The row says it
 /// resets while it does, and the new count once Codex's account is read
 /// again; or that it couldn't and why, Reset now staying. With none left,
 /// the button goes, and the row reads the count, whatever failed before.
@@ -1914,6 +1919,19 @@ class _Resets extends ConsumerWidget {
         null => (_Words('$left available'), null),
       },
     };
+    void reset() =>
+        unawaited(ref.read(resetNowProvider(vendor.kind).notifier).reset());
+    Widget resetNow(VoidCallback ask) {
+      final button = Button(
+        label: 'Reset now',
+        small: !sheet,
+        onPressed: underWay || nothingUsed ? null : ask,
+      );
+      return nothingUsed && !underWay
+          ? Tip(tip: _nothingToReset, child: button)
+          : button;
+    }
+
     final row = SizedBox(
       height: sheet ? _sheetHeight : _height,
       child: Row(
@@ -1925,27 +1943,32 @@ class _Resets extends ConsumerWidget {
           ),
           Expanded(child: words),
           if (left > 0)
-            Popover(
-              sheetWidth: ResetSheet.width,
-              anchor: (context, toggle) {
-                final button = Button(
-                  label: 'Reset now',
-                  small: !sheet,
-                  onPressed: underWay || nothingUsed ? null : toggle,
-                );
-                return nothingUsed && !underWay
-                    ? Tip(tip: 'Nothing to reset', child: button)
-                    : button;
-              },
-              panel: (context, close) => ResetSheet(
-                vendor: vendor,
-                left: left,
-                close: close,
-                onReset: () => unawaited(
-                  ref.read(resetNowProvider(vendor.kind).notifier).reset(),
+            // On the phone, it asks at the screen's centre, as everything
+            // that can't be undone does there (phone.md, *Unpair*; L538).
+            if (FormFactor.of(context) == FormFactor.phone)
+              AskOnce(
+                title: ResetSheet.titleOf(vendor),
+                words: ResetSheet.wordsOf(vendor, left),
+                yes: 'Reset now',
+                look: ButtonLook.ink,
+                off: nothingUsed ? _nothingToReset : null,
+                onYes: () {
+                  reset();
+                  return null;
+                },
+                anchor: (context, ask) => resetNow(ask),
+              )
+            else
+              Popover(
+                sheetWidth: ResetSheet.width,
+                anchor: (context, toggle) => resetNow(toggle),
+                panel: (context, close) => ResetSheet(
+                  vendor: vendor,
+                  left: left,
+                  close: close,
+                  onReset: reset,
                 ),
               ),
-            ),
         ],
       ),
     );
@@ -2013,6 +2036,20 @@ class ResetSheet extends ConsumerWidget {
   /// How wide it is over the window, as Delete's is.
   static const width = 520.0;
 
+  /// What it asks, by [vendor]'s name, as Codex's: here, and at the phone's
+  /// centre.
+  static String titleOf(AgentDescriptor vendor) =>
+      "Reset ${vendor.name}'s windows?";
+
+  /// That it uses one of the [left] resets [vendor]'s account holds, or the
+  /// last of them, and that its windows start over now.
+  static String wordsOf(AgentDescriptor vendor, int left) {
+    final uses = left == 1
+        ? 'This uses the last reset your account holds.'
+        : 'This uses one of the $left resets your account holds.';
+    return "$uses ${vendor.name}'s windows start over now.";
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -2038,9 +2075,6 @@ class ResetSheet extends ConsumerWidget {
               onReset();
             },
     );
-    final uses = left == 1
-        ? 'This uses the last reset your account holds.'
-        : 'This uses one of the $left resets your account holds.';
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -2049,12 +2083,9 @@ class ResetSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          SheetHead(
-            glyph: Glyphs.reload,
-            title: "Reset ${vendor.name}'s windows?",
-          ),
+          SheetHead(glyph: Glyphs.reload, title: titleOf(vendor)),
           Text(
-            "$uses ${vendor.name}'s windows start over now.",
+            wordsOf(vendor, left),
             style: TextStyle(
               fontSize: FontSizes.s,
               height: 1.5,
@@ -2073,10 +2104,7 @@ class ResetSheet extends ConsumerWidget {
                   tall: phone,
                   onPressed: close,
                 ),
-                if (nothing)
-                  Tip(tip: 'Nothing to reset', child: reset)
-                else
-                  reset,
+                if (nothing) Tip(tip: _nothingToReset, child: reset) else reset,
               ],
             ),
           ),

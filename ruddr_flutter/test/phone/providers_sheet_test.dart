@@ -4,18 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
-import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
+import '../shell/providers_plans_test.dart' show codexAllLeft;
 import '../support/app.dart' show deliver, drawingClock, pumpApp;
+import '../support/ask_once.dart';
 import '../support/keys.dart' show tipSays;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
-import '../support/motion.dart' show uncutOf;
+import '../support/motion.dart' show motionLimit, uncutOf;
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/system.dart' show setReducedMotion;
+import '../support/templates.dart' show buttonSaying;
 import 'state_today_test.dart' show pressBack;
 
 // Providers as the phone's sheet (design page 24, `#p-pprov`; machine.md,
@@ -81,9 +83,13 @@ final resetNow = inProvidersPanel(
   find.ancestor(of: find.text('Reset now'), matching: find.byType(Button)),
 );
 
-/// What [finder] finds in Reset now's confirm.
-Finder inResetSheet(Finder finder) =>
-    find.descendant(of: find.byType(ResetSheet), matching: finder);
+/// What stands of Reset now: whether its question shows, whether
+/// Providers' sheet does under it, and how many of Codex's resets were used.
+({bool asks, bool sheet, int used}) resetNowStands(FakeBackend backend) => (
+  asks: question.evaluate().isNotEmpty,
+  sheet: providersPanel.evaluate().isNotEmpty,
+  used: backend.codexResets,
+);
 
 void main() {
   group("Given design page 24's providers, Codex's account holding 2 resets,", () {
@@ -334,7 +340,7 @@ void main() {
 
     testWidgets(
       "when you tap the vendors' half of Home's foot and then Reset now, "
-      "then its confirm rises, asking Reset Codex's windows?, with none used yet.",
+      "then it asks Reset Codex's windows? at the screen's centre, over the whole screen dimmed, Providers' sheet under it, with none used yet (L538).",
       (tester) async {
         await showPhone(tester, backend);
         await openProvidersSheet(tester);
@@ -342,36 +348,116 @@ void main() {
         await tapInProviders(tester, resetNow);
 
         expect(
-          (
-            head: tester.any(inResetSheet(find.text("Reset Codex's windows?"))),
-            used: backend.codexResets,
-          ),
-          (head: true, used: 0),
+          {
+            'words': questionWords(tester),
+            'centred': questionOffCentre(tester).distance < 1,
+            'dimmed': screenDimmed(tester),
+            'now': resetNowStands(backend),
+          },
+          {
+            'words': [
+              "Reset Codex's windows?",
+              "This uses one of the 2 resets your account holds. Codex's windows start over now.",
+              'Cancel',
+              'Reset now',
+            ],
+            'centred': true,
+            'dimmed': true,
+            'now': (asks: true, sheet: true, used: 0),
+          },
         );
       },
     );
 
     testWidgets(
-      "when you tap the vendors' half of Home's foot, Reset now, and Reset now in its confirm, "
-      "then the confirm goes and Codex's resets read 1 available.",
+      "when you tap the vendors' half of Home's foot, Reset now, and Reset now in its question, "
+      "then the question goes and Codex's resets read 1 available.",
       (tester) async {
         await showPhone(tester, backend);
         await openProvidersSheet(tester);
         await tapInProviders(tester, resetNow);
 
-        await tapInProviders(tester, inResetSheet(find.text('Reset now')));
+        await tapInProviders(tester, inQuestion(find.text('Reset now')));
 
         expect(
           (
-            confirm: tester.any(find.byType(ResetSheet)),
-            used: backend.codexResets,
+            now: resetNowStands(backend),
             count: tester.any(inProvidersPanel(find.text('1 available'))),
           ),
-          (confirm: false, used: 1, count: true),
+          (now: (asks: false, sheet: true, used: 1), count: true),
         );
       },
     );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, Reset now, and Cancel in its question, "
+      "then the question goes, Providers' sheet still open, with none used.",
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+        await tapInProviders(tester, resetNow);
+
+        await tapInProviders(tester, inQuestion(find.text('Cancel')));
+
+        expect(resetNowStands(backend), (asks: false, sheet: true, used: 0));
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, Reset now, and then Back, "
+      "then the question goes, Providers' sheet still open, with none used.",
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+        await tapInProviders(tester, resetNow);
+
+        await pressBack(tester);
+
+        expect(resetNowStands(backend), (asks: false, sheet: true, used: 0));
+      },
+    );
+
+    testWidgets(
+      "when you tap the vendors' half of Home's foot, Reset now, and then the dimmed screen outside the question, "
+      "then the question goes, Providers' sheet still open, with none used.",
+      (tester) async {
+        await showPhone(tester, backend);
+        await openProvidersSheet(tester);
+        await tapInProviders(tester, resetNow);
+
+        await tester.tapAt(
+          tester.getRect(questionBox).topCenter - const Offset(0, 40),
+        );
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        expect(resetNowStands(backend), (asks: false, sheet: true, used: 0));
+      },
+    );
   });
+
+  testWidgets(
+    "Given design page 24's providers, Codex with 68% of its week left, and Reset now's question open on the phone, "
+    'when a reading shows every Codex window 100% left, '
+    "then the question's Reset now is off (n6).",
+    (tester) async {
+      final backend = FakeBackend(machine: ProvidersDrawn.machine);
+      await showPhone(tester, backend);
+      await openProvidersSheet(tester);
+      await tapInProviders(tester, resetNow);
+
+      await tellMachine(tester, backend, codexAllLeft());
+      // The question, a route of its own, takes the reading a frame after
+      // the row it's asked from.
+      await tester.pump();
+
+      expect(
+        tester.widget<Button>(inQuestion(buttonSaying('Reset now'))).onPressed,
+        isNull,
+      );
+    },
+  );
 
   testWidgets(
     "Given Claude's windows as design page 24 draws them, and Codex not read yet, "
@@ -734,7 +820,7 @@ void main() {
 
       testWidgets(
         "when you tap the vendors' half of Home's foot and then Reset now, "
-        'then its confirm opens, with no tip over the row.',
+        'then its question opens, with no tip over the row.',
         (tester) async {
           await showPhone(tester, backend);
           await openProvidersSheet(tester);
@@ -743,9 +829,7 @@ void main() {
 
           expect(
             (
-              head: tester.any(
-                inResetSheet(find.text("Reset Codex's windows?")),
-              ),
+              head: tester.any(inQuestion(find.text("Reset Codex's windows?"))),
               tip: tester.any(find.text('The first expires Thu 18:00')),
             ),
             (head: true, tip: false),

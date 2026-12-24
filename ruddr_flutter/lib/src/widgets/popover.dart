@@ -2889,6 +2889,13 @@ class AskedFor extends StatefulWidget {
 
   final Widget Function(BuildContext context, int asked) builder;
 
+  /// Whether [openOn] is the ask that built what [context] is in, in the
+  /// frame it came, which it takes, so that no other opens on it: what
+  /// opens otherwise than a [Popover] does, as a question at the phone's
+  /// centre, opens on it so.
+  static bool builtBy(BuildContext context, Object? openOn) =>
+      _BuiltByAsk.take(context, openOn);
+
   @override
   State<AskedFor> createState() => _AskedForState();
 }

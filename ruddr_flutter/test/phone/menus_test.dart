@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/web_page_pane.dart'
 import '../shell/menus_test.dart' show menuShown;
 import '../shell/team_lines_test.dart' show clipboardOf;
 import '../support/app.dart';
+import '../support/ask_once.dart';
 import '../support/page_fixtures.dart' show ClaudeArtifact;
 import '../support/pages.dart' show letPageSettle, siteWeb;
 import '../support/chat_menu.dart';
@@ -109,7 +110,7 @@ void main() {
 
       testWidgets(
         'when its row on Home is long-pressed and Delete… chosen in its sheet, '
-        "then Delete's sheet asks to delete Conflict resolution v2 (A318).",
+        "then it asks to delete Conflict resolution v2, at the screen's centre (A318; L538).",
         (tester) async {
           setPhoneDrawingSize(tester);
           await pumpApp(
@@ -123,7 +124,7 @@ void main() {
           await chooseInSheet(tester, 'Delete…');
 
           expect(
-            inDeleteSheet(find.text('Delete Conflict resolution v2?')),
+            inQuestion(find.text('Delete Conflict resolution v2?')),
             findsOneWidget,
           );
         },

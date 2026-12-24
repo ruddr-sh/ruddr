@@ -12,7 +12,8 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
 import '../support/bring_in.dart' show inFoundRow, letBringInCome;
-import '../support/chat_menu.dart' show chooseInChatMenu, inDeleteSheet;
+import '../support/ask_once.dart' show inQuestion;
+import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/templates.dart'
     show buttonSaying, inTeamSheet, openChatOf, openNewTeam;
 import '../support/threads.dart' show newThreadBox;
@@ -99,12 +100,12 @@ Future<void> answerReleaseNotesA(WidgetTester tester) async {
   await tester.pump(motionLimit);
 }
 
-/// Deletes [chat] from its menu, as Delete… and its sheet's Delete do, and
+/// Deletes [chat] from its menu, as Delete… and its question's Delete do, and
 /// lets what that moves end.
 Future<void> deleteFromItsMenu(WidgetTester tester, ChatId chat) async {
   await showChat(tester, chat);
   await chooseInChatMenu(tester, 'Delete…');
-  await tester.tap(inDeleteSheet(find.text('Delete')));
+  await tester.tap(inQuestion(find.text('Delete')));
   await settle(tester);
 }
 

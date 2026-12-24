@@ -13,24 +13,30 @@ import 'escape_order.dart';
 import 'fold.dart';
 import 'pointer_gate.dart';
 import 'popover.dart';
+import 'tip.dart';
 import 'whole_pixels.dart';
 
 /// What can't be undone, asked once (unpair/p1 B; S574), as a
 /// subscription's Remove and a phone's Unpair: [title], what goes in its
-/// [words], Cancel, and [yes] on the negative, which does [onYes].
+/// [words] and its [more], Cancel, and [yes] on the negative, or as its
+/// [look] has it, which does [onYes].
 ///
 /// On the desktop it asks in place, floating by its [anchor], as a menu
 /// does ([Popover]). On the phone, where what asks it stands in a sheet, it
 /// asks at the screen's centre, over the whole screen dimmed (phone.md, *On
-/// your own Wi-Fi*; design page 102, 7): Cancel, Back, Escape or a tap
-/// outside closes it. It fades in there, growing the last of its size, as
-/// the screen dims, and goes back the same way (motion.md).
+/// your own Wi-Fi*; design page 102, 7), as the phone's Reset now and a
+/// chat's Delete do (L538): Cancel, Back, Escape or a tap outside closes
+/// it. It fades in there, growing the last of its size, as the screen dims,
+/// and goes back the same way (motion.md).
 class AskOnce extends StatefulWidget {
   const AskOnce({
     super.key,
     required this.title,
     required this.words,
+    this.more,
     required this.yes,
+    this.look = ButtonLook.negative,
+    this.off,
     required this.onYes,
     required this.anchor,
     this.openOn,
@@ -40,8 +46,20 @@ class AskOnce extends StatefulWidget {
   final String title;
   final String words;
 
+  /// Words of a paragraph of their own under [words], as Delete's that the
+  /// chat's session stays its agent's.
+  final String? more;
+
   /// The words of the button that does it.
   final String yes;
+
+  /// How [yes] looks: on the negative, or in ink as Reset now, which spends
+  /// one of the resets its account holds (machine/p4 A).
+  final ButtonLook look;
+
+  /// Why [yes] is off while it is, which its tip says, as Reset now's while
+  /// every window reads 100% left (the providers page's n6).
+  final String? off;
 
   /// Does it. Once it's done, none, the question goes; while it's under way
   /// the question waits, its button off; and what didn't go says why, in
@@ -71,6 +89,19 @@ class _AskOnceState extends State<AskOnce> {
 
   /// Whether it asks at the centre, as on the phone, rather than in place.
   bool get _centred => FormFactor.of(context) == FormFactor.phone;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Built by the ask it opens on, as Delete's on its first Delete…
+    // ([AskedFor]), it opens after the frame it's built in. In place, its
+    // popover takes that ask.
+    if (_centred && AskedFor.builtBy(context, widget.openOn)) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ask();
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(AskOnce oldWidget) {
@@ -367,6 +398,12 @@ class _AskedOnceState extends State<AskedOnce> {
       height: centred ? 1.48 : 1.45,
       color: centred ? palette.ink2 : palette.ink3,
     );
+    final yes = Button(
+      label: ask.yes,
+      look: ask.look,
+      tall: centred,
+      onPressed: _doing || ask.off != null ? null : _yes,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -381,6 +418,10 @@ class _AskedOnceState extends State<AskedOnce> {
         ),
         const SizedBox(height: PopPanel.gap),
         Text(ask.words, style: words),
+        if (ask.more case final more?) ...[
+          const SizedBox(height: PopPanel.gap),
+          Text(more, style: words),
+        ],
         Fold(
           child: switch (_why) {
             final why? => Padding(
@@ -407,12 +448,10 @@ class _AskedOnceState extends State<AskedOnce> {
               tall: centred,
               onPressed: widget.close,
             ),
-            Button(
-              label: ask.yes,
-              look: ButtonLook.negative,
-              tall: centred,
-              onPressed: _doing ? null : _yes,
-            ),
+            switch (ask.off) {
+              final off? => Tip(tip: off, child: yes),
+              null => yes,
+            },
           ],
         ),
       ],
