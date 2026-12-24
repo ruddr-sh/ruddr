@@ -33,6 +33,7 @@ import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 import 'package:ruddr_server/src/units/tries.dart';
 import 'package:ruddr_server/src/units/unit_files.dart';
+import 'package:ruddr_server/src/units/unit_rows.dart';
 import 'package:ruddr_server/src/units/units.dart';
 import 'package:ruddr_server/src/units/wakes.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -96,6 +97,7 @@ final class UnitWorld {
     this._reviewGit,
     this._remakes,
     this._nightly,
+    this._held,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -122,7 +124,9 @@ final class UnitWorld {
   /// run on Codex (S190), and each role's frontmatter holds [roleKeys]'
   /// lines for it beside its agent, as `lane: light` (L349). The rows it writes go after the test or group
   /// that started it (S306). Its hc's gateway subscribes again each time
-  /// nothing comes from hc for [heartbeatTimeout] ([ChatWorld.start]).
+  /// nothing comes from hc for [heartbeatTimeout] ([ChatWorld.start]). The
+  /// units hold their rows in [held]'s, made at each start of them, when
+  /// given, as those that note each unit looked at (S711).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -146,6 +150,7 @@ final class UnitWorld {
     Duration compactionLimit = AgentMachine.notSeenWithin,
     MigrationRemakes? remakes,
     bool nightly = false,
+    UnitRows Function()? held,
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
@@ -268,6 +273,7 @@ final class UnitWorld {
       (git: reviewGit, environment: reviewGitEnvironment),
       remakes,
       nightly,
+      held,
     );
     world.roles = roles.path;
     await world._startUnits();
@@ -327,6 +333,10 @@ final class UnitWorld {
 
   /// Whether it runs the projects' nightlies (S473).
   final bool _nightly;
+
+  /// The rows the units hold theirs in, made at each start of them (S711),
+  /// when given.
+  final UnitRows Function()? _held;
 
   /// What the units logged, across restarts.
   final logLines = <String>[];
@@ -431,6 +441,7 @@ final class UnitWorld {
       state: state,
       gather: _gather,
       freshWait: const Duration(seconds: 10),
+      held: _held?.call(),
       now: _now,
       timer: _timers?.create,
       log: logLines.add,

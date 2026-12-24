@@ -2731,9 +2731,8 @@ final class ChatList {
   /// [coordinatorId]'s members, the oldest first (§19).
   List<TeamMember> _membersOf(int coordinatorId) {
     final members = [
-      for (final chat in agents.chats.values)
-        if (chat.coordinatorChatId == coordinatorId && chat.memberName != null)
-          chat,
+      for (final chat in agents.membersOf(coordinatorId))
+        if (chat.memberName != null) chat,
     ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     return [
       for (final member in members)

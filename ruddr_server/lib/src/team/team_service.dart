@@ -1176,10 +1176,10 @@ final class TeamService {
     String name, {
     bool Function(Chat member)? among,
   }) {
-    final named = [
-      for (final member in membersOf(team))
-        if (member.memberName == name && (among?.call(member) ?? true)) member,
-    ];
+    final named = _oldestFirst([
+      for (final member in agents.membersNamed(team, name))
+        if (among?.call(member) ?? true) member,
+    ]);
     return named
             .where((member) => agents.recordOf(member.id!)?.endedAt == null)
             .lastOrNull ??
@@ -1187,10 +1187,10 @@ final class TeamService {
   }
 
   /// [team]'s members, the oldest first.
-  List<Chat> membersOf(int team) => [
-    for (final chat in agents.chats.values)
-      if (chat.coordinatorChatId == team) chat,
-  ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  List<Chat> membersOf(int team) => _oldestFirst(agents.membersOf(team));
+
+  static List<Chat> _oldestFirst(List<Chat> chats) =>
+      chats..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
   /// [team]'s members, the newest of each name, the oldest first.
   List<Chat> _newestByName(int team) {

@@ -3035,6 +3035,15 @@ final class AgentService {
   /// Every chat row of this server, by id.
   Map<int, Chat> get chats => Map.unmodifiable(_chats);
 
+  /// The members of the team chat [coordinatorChatId] coordinates, among
+  /// [chats], in their order (S711; [ChatRows.membersOf]).
+  List<Chat> membersOf(int coordinatorChatId) =>
+      _chats.membersOf(coordinatorChatId);
+
+  /// Those of [membersOf] named [name] (S711).
+  List<Chat> membersNamed(int coordinatorChatId, String name) =>
+      _chats.membersNamed(coordinatorChatId, name);
+
   /// The scope an agent's own calls carry, as [authenticate] finds them
   /// (S446): what a class that requires a login takes besides a paired
   /// app's, which no owner's call takes ([OwnerVoice.check]).
