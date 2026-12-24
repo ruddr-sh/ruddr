@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0-34
+<!-- at d2877ccf -->
+
+- perf: A new commit in a large review shows at once, and what you were reading stays where it was. <!-- 20261224022601-A475.md -->
+- feat: A project's issues follow the repository you pick for its PRs, and the pick is in their head too. <!-- 20261224145331-A493.md -->
+- fix: A project whose folder holds your fork and its source shows the source's pull requests, where it showed your fork's. <!-- 20261224145331-A493.md -->
+- fix: On the phone, a decision says its version and what it was built in. <!-- 20261224161204-A503.md -->
+- fix: On the phone, a file's notes scroll in the same sheet as a page's, so none is out of reach, and a page's thread there says On its way while your Resolve is. <!-- on phone --> <!-- 20261224163921-A498.md -->
+- feat: The threads beside a file have Open, Resolved and All, and count the open ones, as a page's do. <!-- on desktop --> <!-- 20261224163921-A498.md -->
+- fix: A note on a file that didn't go now says why, as a page's does. <!-- 20261224163921-A498.md -->
+- feat: On the phone, a project's Overview says all an agent is on, and when a stopped one goes on. <!-- 20261224164728-A505.md -->
+
 ## 1.1.0-33
 <!-- at 022a550c -->
 
