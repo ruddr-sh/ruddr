@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart' show deliver, openChat;
 import '../support/fixtures.dart';
+import '../support/links.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/pair_with_pc.dart';
@@ -750,9 +751,30 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given a phone that keeps nothing, '
+    'when it starts, '
+    'then Pair with your PC says where Ruddr for the PC is, and to choose Pair a phone there.',
+    (tester) async {
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing(),
+        scanner: StillScanner(),
+      );
+
+      expect(
+        find.text(
+          "Get Ruddr for your PC at ruddr.sh. There, open the R's menu and "
+          'choose Pair a phone. Your phone and your PC need the same Wi-Fi.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('Given a phone that keeps nothing, '
-      'when it starts, '
-      'then Pair with your PC says to choose Pair a phone on your PC.', (
+      'when a screen reader reads Pair with your PC, '
+      'then it says ruddr dot sh, as words with nothing to tap.', (
     tester,
   ) async {
     await showPairingPhone(
@@ -761,13 +783,37 @@ void main() {
       scanner: StillScanner(),
     );
 
+    final read = tester.getSemantics(find.textContaining('ruddr.sh'));
+
     expect(
-      find.text(
-        "On your PC, open the R's menu and choose Pair a phone. "
-        'Your phone and your PC need the same Wi-Fi.',
+      read,
+      isSemantics(
+        label:
+            "Get Ruddr for your PC at ruddr dot sh. There, open the R's menu "
+            'and choose Pair a phone. Your phone and your PC need the same '
+            'Wi-Fi.',
+        isLink: false,
+        isButton: false,
+        hasTapAction: false,
       ),
-      findsOneWidget,
     );
+  });
+
+  testWidgets('Given a phone that keeps nothing, on Pair with your PC, '
+      'when ruddr.sh is tapped, '
+      'then no page opens (payments.md, n41).', (tester) async {
+    final links = OpenedLinks();
+    await showPairingPhone(
+      tester,
+      phoneKeepingNothing(),
+      scanner: StillScanner(),
+      overrides: [links.override],
+    );
+
+    await tester.tapOnText(find.textRange.ofSubstring('ruddr.sh'));
+    await settle(tester);
+
+    expect(links.opened, isEmpty);
   });
 
   testWidgets(
