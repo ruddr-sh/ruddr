@@ -1,0 +1,24 @@
+### How far the server's copy of a repository's issues has read GitHub,
+### and your looks at its tabs (S579; [IssueLooks]): one per repository,
+### as `owner/name` in lower case.
+class: IssueCopyRead
+serverOnly: true
+table: issue_copy_read
+fields:
+  repository: String
+  ### When the copy last matched GitHub; null before its first read ended.
+  readAt: DateTime?
+  ### The latest `updated_at` the copy has read, of an issue or a comment,
+  ### as GitHub wrote it: the next read asks for what changed since.
+  since: String?
+  ### Your login on GitHub as the copy's last read took it: Yours and Find
+  ### in it read by it after a restart while GitHub can't tell it.
+  login: String?
+  ### Your last look at each tab: the latest `othersAt` shown there.
+  yours: DateTime?
+  collaborators: DateTime?
+  community: DateTime?
+indexes:
+  issue_copy_read_idx:
+    fields: repository
+    unique: true

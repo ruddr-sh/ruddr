@@ -365,10 +365,12 @@ final class _PullLanes {
     );
   }
 
-  /// Tells project [projectId]'s list's watches the list as it stands.
+  /// Tells project [projectId]'s list's watches the list as it stands, and
+  /// its Issues view's rows, whose groups go by it (S579).
   void _tellList(int projectId) {
     if (_projects.containsKey(projectId)) {
       _lists.tell(projectId, _listOf(projectId));
+      _reviews._issueLists.lanesMoved(projectId);
     }
   }
 
@@ -449,6 +451,8 @@ final class _PullLanes {
       try {
         await _readAll(projectId);
         if (first != null && !first.isCompleted) first.complete();
+        // The issues its PRs close, on the Issues view's rows (S579).
+        _reviews._issueLists.lanesMoved(projectId);
       } on GitHubException catch (error) {
         _decisions._log('project $projectId\'s PRs: not read now: $error');
       } on Object catch (error, stack) {

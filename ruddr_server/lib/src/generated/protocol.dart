@@ -28,6 +28,8 @@ import 'package:ruddr_server/src/generated/decisions/decision_match.dart'
 import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
 import 'package:ruddr_server/src/generated/files/files_worktree.dart'
     as _ibbbyx05;
+import 'package:ruddr_server/src/generated/github/issue_found.dart'
+    as _it08che0;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
     as _i5yo7ogr;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -213,11 +215,24 @@ import 'github/collaborator_place.dart' as _iq5qxngv;
 import 'github/collaborator_standing.dart' as _ibp8tggc;
 import 'github/collaborators_event.dart' as _iniuhj0q;
 import 'github/collaborators_event_kind.dart' as _i3fcdrj6;
+import 'github/issue_chat.dart' as _iy44j1kq;
 import 'github/issue_comment.dart' as _i4hil7kp;
+import 'github/issue_copy.dart' as _ibyu4oo4;
+import 'github/issue_copy_comment.dart' as _iln68t9t;
+import 'github/issue_copy_read.dart' as _ir3plvk2;
+import 'github/issue_found.dart' as _i8w51v2d;
+import 'github/issue_found_in.dart' as _idumqfu9;
 import 'github/issue_glance.dart' as _idvieb44;
+import 'github/issue_group.dart' as _iftmie1b;
+import 'github/issue_looks.dart' as _impy0val;
 import 'github/issue_post_sheet.dart' as _iz0dxfog;
 import 'github/issue_reply.dart' as _ij8h1vzf;
 import 'github/issue_reply_draft.dart' as _ikcpceif;
+import 'github/issue_row.dart' as _i00ixar5;
+import 'github/issue_tab.dart' as _iqzkmego;
+import 'github/issue_word.dart' as _i3y88x1a;
+import 'github/issues_event.dart' as _iai7w7ge;
+import 'github/issues_event_kind.dart' as _ig0eamvc;
 import 'github/pull_request_event.dart' as _i3lfmblc;
 import 'github/pull_request_event_kind.dart' as _iahhz987;
 import 'github/pull_request_issue.dart' as _inr2scs9;
@@ -622,11 +637,24 @@ export 'github/collaborator_place.dart';
 export 'github/collaborator_standing.dart';
 export 'github/collaborators_event.dart';
 export 'github/collaborators_event_kind.dart';
+export 'github/issue_chat.dart';
 export 'github/issue_comment.dart';
+export 'github/issue_copy.dart';
+export 'github/issue_copy_comment.dart';
+export 'github/issue_copy_read.dart';
+export 'github/issue_found.dart';
+export 'github/issue_found_in.dart';
 export 'github/issue_glance.dart';
+export 'github/issue_group.dart';
+export 'github/issue_looks.dart';
 export 'github/issue_post_sheet.dart';
 export 'github/issue_reply.dart';
 export 'github/issue_reply_draft.dart';
+export 'github/issue_row.dart';
+export 'github/issue_tab.dart';
+export 'github/issue_word.dart';
+export 'github/issues_event.dart';
+export 'github/issues_event_kind.dart';
 export 'github/pull_request_event.dart';
 export 'github/pull_request_event_kind.dart';
 export 'github/pull_request_issue.dart';
@@ -1046,11 +1074,24 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibp8tggc.CollaboratorStanding>,
           _is.getType<_iniuhj0q.CollaboratorsEvent>,
           _is.getType<_i3fcdrj6.CollaboratorsEventKind>,
+          _is.getType<_iy44j1kq.IssueChat>,
           _is.getType<_i4hil7kp.IssueComment>,
+          _is.getType<_ibyu4oo4.IssueCopy>,
+          _is.getType<_iln68t9t.IssueCopyComment>,
+          _is.getType<_ir3plvk2.IssueCopyRead>,
+          _is.getType<_i8w51v2d.IssueFound>,
+          _is.getType<_idumqfu9.IssueFoundIn>,
           _is.getType<_idvieb44.IssueGlance>,
+          _is.getType<_iftmie1b.IssueGroup>,
+          _is.getType<_impy0val.IssueLooks>,
           _is.getType<_iz0dxfog.IssuePostSheet>,
           _is.getType<_ij8h1vzf.IssueReply>,
           _is.getType<_ikcpceif.IssueReplyDraft>,
+          _is.getType<_i00ixar5.IssueRow>,
+          _is.getType<_iqzkmego.IssueTab>,
+          _is.getType<_i3y88x1a.IssueWord>,
+          _is.getType<_iai7w7ge.IssuesEvent>,
+          _is.getType<_ig0eamvc.IssuesEventKind>,
           _is.getType<_i3lfmblc.PullRequestEvent>,
           _is.getType<_iahhz987.PullRequestEventKind>,
           _is.getType<_inr2scs9.PullRequestIssue>,
@@ -1456,11 +1497,24 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ibp8tggc.CollaboratorStanding?>,
           _is.getType<_iniuhj0q.CollaboratorsEvent?>,
           _is.getType<_i3fcdrj6.CollaboratorsEventKind?>,
+          _is.getType<_iy44j1kq.IssueChat?>,
           _is.getType<_i4hil7kp.IssueComment?>,
+          _is.getType<_ibyu4oo4.IssueCopy?>,
+          _is.getType<_iln68t9t.IssueCopyComment?>,
+          _is.getType<_ir3plvk2.IssueCopyRead?>,
+          _is.getType<_i8w51v2d.IssueFound?>,
+          _is.getType<_idumqfu9.IssueFoundIn?>,
           _is.getType<_idvieb44.IssueGlance?>,
+          _is.getType<_iftmie1b.IssueGroup?>,
+          _is.getType<_impy0val.IssueLooks?>,
           _is.getType<_iz0dxfog.IssuePostSheet?>,
           _is.getType<_ij8h1vzf.IssueReply?>,
           _is.getType<_ikcpceif.IssueReplyDraft?>,
+          _is.getType<_i00ixar5.IssueRow?>,
+          _is.getType<_iqzkmego.IssueTab?>,
+          _is.getType<_i3y88x1a.IssueWord?>,
+          _is.getType<_iai7w7ge.IssuesEvent?>,
+          _is.getType<_ig0eamvc.IssuesEventKind?>,
           _is.getType<_i3lfmblc.PullRequestEvent?>,
           _is.getType<_iahhz987.PullRequestEventKind?>,
           _is.getType<_inr2scs9.PullRequestIssue?>,
@@ -1783,6 +1837,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i7qm067u.Collaborator>>,
           _is.getType<List<_i7qm067u.Collaborator>?>,
           _is.getType<List<_i4hil7kp.IssueComment>>,
+          _is.getType<List<_i00ixar5.IssueRow>>,
+          _is.getType<List<_i00ixar5.IssueRow>?>,
           _is.getType<List<_igofs35x.PullRequestRow>>,
           _is.getType<List<_igofs35x.PullRequestRow>?>,
           _is.getType<List<_inr2scs9.PullRequestIssue>>,
@@ -1910,6 +1966,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i10q24wr.ReviewFoundSymbol>>,
           _is.getType<List<_ii08vbso.ReviewPlace>>,
           _is.getType<List<_i5yo7ogr.MarkdownChange>>,
+          _is.getType<List<_it08che0.IssueFound>>,
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_im1p91kr.ArtifactLink>>,
@@ -2090,11 +2147,24 @@ class Protocol extends _is.DatabaseSerializationManager
           'CollaboratorStanding',
           'CollaboratorsEvent',
           'CollaboratorsEventKind',
+          'IssueChat',
           'IssueComment',
+          'IssueCopy',
+          'IssueCopyComment',
+          'IssueCopyRead',
+          'IssueFound',
+          'IssueFoundIn',
           'IssueGlance',
+          'IssueGroup',
+          'IssueLooks',
           'IssuePostSheet',
           'IssueReply',
           'IssueReplyDraft',
+          'IssueRow',
+          'IssueTab',
+          'IssueWord',
+          'IssuesEvent',
+          'IssuesEventKind',
           'PullRequestEvent',
           'PullRequestEventKind',
           'PullRequestIssue',
@@ -4670,6 +4740,383 @@ class Protocol extends _is.DatabaseSerializationManager
           ],
           type: 'btree',
           isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'issue_chat',
+      dartName: 'IssueChat',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'projectId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'started',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'issue_chat_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'issue_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'projectId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'issue_copy',
+      dartName: 'IssueCopy',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'author',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'avatarUrl',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'association',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'labels',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<String>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'assignees',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<String>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'body',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'openedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'comments',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'issue_copy_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'issue_copy_comment',
+      dartName: 'IssueCopyComment',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'commentId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'author',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'avatarUrl',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'association',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'body',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'issue_copy_comment_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'commentId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'issue_copy_comment_issue_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'issue_copy_read',
+      dartName: 'IssueCopyRead',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'readAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'since',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'login',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'yours',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'collaborators',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'community',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'issue_copy_read_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
           isPrimary: false,
         ),
       ],
@@ -9257,11 +9704,35 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i3fcdrj6.CollaboratorsEventKind) {
       return _i3fcdrj6.CollaboratorsEventKind.fromJson(data) as T;
     }
+    if (t == _iy44j1kq.IssueChat) {
+      return _iy44j1kq.IssueChat.fromJson(data) as T;
+    }
     if (t == _i4hil7kp.IssueComment) {
       return _i4hil7kp.IssueComment.fromJson(data) as T;
     }
+    if (t == _ibyu4oo4.IssueCopy) {
+      return _ibyu4oo4.IssueCopy.fromJson(data) as T;
+    }
+    if (t == _iln68t9t.IssueCopyComment) {
+      return _iln68t9t.IssueCopyComment.fromJson(data) as T;
+    }
+    if (t == _ir3plvk2.IssueCopyRead) {
+      return _ir3plvk2.IssueCopyRead.fromJson(data) as T;
+    }
+    if (t == _i8w51v2d.IssueFound) {
+      return _i8w51v2d.IssueFound.fromJson(data) as T;
+    }
+    if (t == _idumqfu9.IssueFoundIn) {
+      return _idumqfu9.IssueFoundIn.fromJson(data) as T;
+    }
     if (t == _idvieb44.IssueGlance) {
       return _idvieb44.IssueGlance.fromJson(data) as T;
+    }
+    if (t == _iftmie1b.IssueGroup) {
+      return _iftmie1b.IssueGroup.fromJson(data) as T;
+    }
+    if (t == _impy0val.IssueLooks) {
+      return _impy0val.IssueLooks.fromJson(data) as T;
     }
     if (t == _iz0dxfog.IssuePostSheet) {
       return _iz0dxfog.IssuePostSheet.fromJson(data) as T;
@@ -9271,6 +9742,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ikcpceif.IssueReplyDraft) {
       return _ikcpceif.IssueReplyDraft.fromJson(data) as T;
+    }
+    if (t == _i00ixar5.IssueRow) {
+      return _i00ixar5.IssueRow.fromJson(data) as T;
+    }
+    if (t == _iqzkmego.IssueTab) {
+      return _iqzkmego.IssueTab.fromJson(data) as T;
+    }
+    if (t == _i3y88x1a.IssueWord) {
+      return _i3y88x1a.IssueWord.fromJson(data) as T;
+    }
+    if (t == _iai7w7ge.IssuesEvent) {
+      return _iai7w7ge.IssuesEvent.fromJson(data) as T;
+    }
+    if (t == _ig0eamvc.IssuesEventKind) {
+      return _ig0eamvc.IssuesEventKind.fromJson(data) as T;
     }
     if (t == _i3lfmblc.PullRequestEvent) {
       return _i3lfmblc.PullRequestEvent.fromJson(data) as T;
@@ -10566,11 +11052,37 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<_iy44j1kq.IssueChat?>()) {
+      return (data != null ? _iy44j1kq.IssueChat.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_i4hil7kp.IssueComment?>()) {
       return (data != null ? _i4hil7kp.IssueComment.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ibyu4oo4.IssueCopy?>()) {
+      return (data != null ? _ibyu4oo4.IssueCopy.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iln68t9t.IssueCopyComment?>()) {
+      return (data != null ? _iln68t9t.IssueCopyComment.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ir3plvk2.IssueCopyRead?>()) {
+      return (data != null ? _ir3plvk2.IssueCopyRead.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i8w51v2d.IssueFound?>()) {
+      return (data != null ? _i8w51v2d.IssueFound.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_idumqfu9.IssueFoundIn?>()) {
+      return (data != null ? _idumqfu9.IssueFoundIn.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_idvieb44.IssueGlance?>()) {
       return (data != null ? _idvieb44.IssueGlance.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iftmie1b.IssueGroup?>()) {
+      return (data != null ? _iftmie1b.IssueGroup.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_impy0val.IssueLooks?>()) {
+      return (data != null ? _impy0val.IssueLooks.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iz0dxfog.IssuePostSheet?>()) {
       return (data != null ? _iz0dxfog.IssuePostSheet.fromJson(data) : null)
@@ -10581,6 +11093,22 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ikcpceif.IssueReplyDraft?>()) {
       return (data != null ? _ikcpceif.IssueReplyDraft.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i00ixar5.IssueRow?>()) {
+      return (data != null ? _i00ixar5.IssueRow.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iqzkmego.IssueTab?>()) {
+      return (data != null ? _iqzkmego.IssueTab.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i3y88x1a.IssueWord?>()) {
+      return (data != null ? _i3y88x1a.IssueWord.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iai7w7ge.IssuesEvent?>()) {
+      return (data != null ? _iai7w7ge.IssuesEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ig0eamvc.IssuesEventKind?>()) {
+      return (data != null ? _ig0eamvc.IssuesEventKind.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i3lfmblc.PullRequestEvent?>()) {
@@ -11953,6 +12481,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i00ixar5.IssueRow>) {
+      return (data as List)
+              .map((e) => deserialize<_i00ixar5.IssueRow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i00ixar5.IssueRow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i00ixar5.IssueRow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_igofs35x.PullRequestRow>) {
       return (data as List)
               .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
@@ -12810,6 +13352,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_it08che0.IssueFound>) {
+      return (data as List)
+              .map((e) => deserialize<_it08che0.IssueFound>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i0g739lz.NoteView>) {
       return (data as List)
               .map((e) => deserialize<_i0g739lz.NoteView>(e))
@@ -13070,11 +13618,24 @@ class Protocol extends _is.DatabaseSerializationManager
       _ibp8tggc.CollaboratorStanding => 'CollaboratorStanding',
       _iniuhj0q.CollaboratorsEvent => 'CollaboratorsEvent',
       _i3fcdrj6.CollaboratorsEventKind => 'CollaboratorsEventKind',
+      _iy44j1kq.IssueChat => 'IssueChat',
       _i4hil7kp.IssueComment => 'IssueComment',
+      _ibyu4oo4.IssueCopy => 'IssueCopy',
+      _iln68t9t.IssueCopyComment => 'IssueCopyComment',
+      _ir3plvk2.IssueCopyRead => 'IssueCopyRead',
+      _i8w51v2d.IssueFound => 'IssueFound',
+      _idumqfu9.IssueFoundIn => 'IssueFoundIn',
       _idvieb44.IssueGlance => 'IssueGlance',
+      _iftmie1b.IssueGroup => 'IssueGroup',
+      _impy0val.IssueLooks => 'IssueLooks',
       _iz0dxfog.IssuePostSheet => 'IssuePostSheet',
       _ij8h1vzf.IssueReply => 'IssueReply',
       _ikcpceif.IssueReplyDraft => 'IssueReplyDraft',
+      _i00ixar5.IssueRow => 'IssueRow',
+      _iqzkmego.IssueTab => 'IssueTab',
+      _i3y88x1a.IssueWord => 'IssueWord',
+      _iai7w7ge.IssuesEvent => 'IssuesEvent',
+      _ig0eamvc.IssuesEventKind => 'IssuesEventKind',
       _i3lfmblc.PullRequestEvent => 'PullRequestEvent',
       _iahhz987.PullRequestEventKind => 'PullRequestEventKind',
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
@@ -13657,16 +14218,42 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CollaboratorsEvent';
       case _i3fcdrj6.CollaboratorsEventKind():
         return 'CollaboratorsEventKind';
+      case _iy44j1kq.IssueChat():
+        return 'IssueChat';
       case _i4hil7kp.IssueComment():
         return 'IssueComment';
+      case _ibyu4oo4.IssueCopy():
+        return 'IssueCopy';
+      case _iln68t9t.IssueCopyComment():
+        return 'IssueCopyComment';
+      case _ir3plvk2.IssueCopyRead():
+        return 'IssueCopyRead';
+      case _i8w51v2d.IssueFound():
+        return 'IssueFound';
+      case _idumqfu9.IssueFoundIn():
+        return 'IssueFoundIn';
       case _idvieb44.IssueGlance():
         return 'IssueGlance';
+      case _iftmie1b.IssueGroup():
+        return 'IssueGroup';
+      case _impy0val.IssueLooks():
+        return 'IssueLooks';
       case _iz0dxfog.IssuePostSheet():
         return 'IssuePostSheet';
       case _ij8h1vzf.IssueReply():
         return 'IssueReply';
       case _ikcpceif.IssueReplyDraft():
         return 'IssueReplyDraft';
+      case _i00ixar5.IssueRow():
+        return 'IssueRow';
+      case _iqzkmego.IssueTab():
+        return 'IssueTab';
+      case _i3y88x1a.IssueWord():
+        return 'IssueWord';
+      case _iai7w7ge.IssuesEvent():
+        return 'IssuesEvent';
+      case _ig0eamvc.IssuesEventKind():
+        return 'IssuesEventKind';
       case _i3lfmblc.PullRequestEvent():
         return 'PullRequestEvent';
       case _iahhz987.PullRequestEventKind():
@@ -14658,11 +15245,35 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'CollaboratorsEventKind') {
       return deserialize<_i3fcdrj6.CollaboratorsEventKind>(data['data']);
     }
+    if (dataClassName == 'IssueChat') {
+      return deserialize<_iy44j1kq.IssueChat>(data['data']);
+    }
     if (dataClassName == 'IssueComment') {
       return deserialize<_i4hil7kp.IssueComment>(data['data']);
     }
+    if (dataClassName == 'IssueCopy') {
+      return deserialize<_ibyu4oo4.IssueCopy>(data['data']);
+    }
+    if (dataClassName == 'IssueCopyComment') {
+      return deserialize<_iln68t9t.IssueCopyComment>(data['data']);
+    }
+    if (dataClassName == 'IssueCopyRead') {
+      return deserialize<_ir3plvk2.IssueCopyRead>(data['data']);
+    }
+    if (dataClassName == 'IssueFound') {
+      return deserialize<_i8w51v2d.IssueFound>(data['data']);
+    }
+    if (dataClassName == 'IssueFoundIn') {
+      return deserialize<_idumqfu9.IssueFoundIn>(data['data']);
+    }
     if (dataClassName == 'IssueGlance') {
       return deserialize<_idvieb44.IssueGlance>(data['data']);
+    }
+    if (dataClassName == 'IssueGroup') {
+      return deserialize<_iftmie1b.IssueGroup>(data['data']);
+    }
+    if (dataClassName == 'IssueLooks') {
+      return deserialize<_impy0val.IssueLooks>(data['data']);
     }
     if (dataClassName == 'IssuePostSheet') {
       return deserialize<_iz0dxfog.IssuePostSheet>(data['data']);
@@ -14672,6 +15283,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'IssueReplyDraft') {
       return deserialize<_ikcpceif.IssueReplyDraft>(data['data']);
+    }
+    if (dataClassName == 'IssueRow') {
+      return deserialize<_i00ixar5.IssueRow>(data['data']);
+    }
+    if (dataClassName == 'IssueTab') {
+      return deserialize<_iqzkmego.IssueTab>(data['data']);
+    }
+    if (dataClassName == 'IssueWord') {
+      return deserialize<_i3y88x1a.IssueWord>(data['data']);
+    }
+    if (dataClassName == 'IssuesEvent') {
+      return deserialize<_iai7w7ge.IssuesEvent>(data['data']);
+    }
+    if (dataClassName == 'IssuesEventKind') {
+      return deserialize<_ig0eamvc.IssuesEventKind>(data['data']);
     }
     if (dataClassName == 'PullRequestEvent') {
       return deserialize<_i3lfmblc.PullRequestEvent>(data['data']);
@@ -15481,6 +16107,14 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ismbzuvx.Decision.t;
       case _i1cnl8b1.CollaboratorLogin:
         return _i1cnl8b1.CollaboratorLogin.t;
+      case _iy44j1kq.IssueChat:
+        return _iy44j1kq.IssueChat.t;
+      case _ibyu4oo4.IssueCopy:
+        return _ibyu4oo4.IssueCopy.t;
+      case _iln68t9t.IssueCopyComment:
+        return _iln68t9t.IssueCopyComment.t;
+      case _ir3plvk2.IssueCopyRead:
+        return _ir3plvk2.IssueCopyRead.t;
       case _ikcpceif.IssueReplyDraft:
         return _ikcpceif.IssueReplyDraft.t;
       case _ivx8oo22.PullRequestPin:

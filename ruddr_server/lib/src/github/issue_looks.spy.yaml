@@ -1,0 +1,11 @@
+### Your last look at each tab of a project's Issues view, the owner's,
+### shared by all their devices: the latest [IssueRow.othersAt] you were
+### shown there. A row whose `othersAt` is later is new to you in that tab.
+### Kept with the copy, per repository: two projects on one repository show
+### the same New. The first watch of a repository sets each to the latest
+### it holds, so no list starts with every issue new.
+class: IssueLooks
+fields:
+  yours: DateTime?
+  collaborators: DateTime?
+  community: DateTime?

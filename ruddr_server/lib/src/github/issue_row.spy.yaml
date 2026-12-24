@@ -1,0 +1,42 @@
+### An open issue as a project's Issues view lists it (github.md, *Issues*,
+### *The list*; design page 106, The list): what its row draws, read from
+### the server's copy of the repository's issues.
+class: IssueRow
+fields:
+  number: int
+  ### GitHub's title, its Markdown code spans kept, which the row draws.
+  title: String
+  ### Its author's login, and the address of their avatar on GitHub.
+  author: String
+  avatarUrl: String
+  ### Whether you opened it, which its row says as "you".
+  byYou: bool
+  ### Whether it's in Yours: opened by you, or assigned to you. Never for
+  ### one you only answered, or that mentions you (github-issues/p1 A).
+  yours: bool
+  ### Collaborators or Community, by its author against the PRs' own
+  ### Collaborators list, which the people button opens.
+  group: IssueGroup
+  ### Its labels' names, in GitHub's order, which Find reads.
+  labels: List<String>
+  openedAt: DateTime
+  ### Its last comment's author, face and time; null while nobody
+  ### answered, which its row says as No reply yet.
+  lastWord: IssueWord?
+  ### The latest word by somebody other than you, else its opening:
+  ### `othersAt ?? openedAt`. The list's order, the latest first, and its
+  ### row's time; never the last comment's when that's yours, so your own
+  ### words never bring an issue up (server-implementer, 2026-12-23).
+  ### `lastWord` keeps its own `at`, which can be yours and later.
+  at: DateTime
+  ### The latest that somebody other than you wrote in it: its opening, by
+  ### them, or their last comment; null while every word is yours. A
+  ### label or an edit never moves it. What's new is told by this alone
+  ### ([IssueLooks]).
+  othersAt: DateTime?
+  ### The chat it was started in, its link kept here (Start); null for
+  ### none. It ends with the chat.
+  chatId: int?
+  ### The open PRs that close it (Closes #N in their bodies), lowest first,
+  ### each a badge in its Work.
+  pulls: List<int>

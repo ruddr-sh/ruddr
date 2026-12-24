@@ -1,0 +1,287 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../github/issue_group.dart' as _i1e0dqxw;
+import '../github/issue_word.dart' as _iizagf33;
+
+/// An open issue as a project's Issues view lists it (github.md, *Issues*,
+/// *The list*; design page 106, The list): what its row draws, read from
+/// the server's copy of the repository's issues.
+abstract class IssueRow
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  IssueRow._({
+    required this.number,
+    required this.title,
+    required this.author,
+    required this.avatarUrl,
+    required this.byYou,
+    required this.yours,
+    required this.group,
+    required this.labels,
+    required this.openedAt,
+    this.lastWord,
+    required this.at,
+    this.othersAt,
+    this.chatId,
+    required this.pulls,
+  });
+
+  factory IssueRow({
+    required int number,
+    required String title,
+    required String author,
+    required String avatarUrl,
+    required bool byYou,
+    required bool yours,
+    required _i1e0dqxw.IssueGroup group,
+    required List<String> labels,
+    required DateTime openedAt,
+    _iizagf33.IssueWord? lastWord,
+    required DateTime at,
+    DateTime? othersAt,
+    int? chatId,
+    required List<int> pulls,
+  }) = _IssueRowImpl;
+
+  factory IssueRow.fromJson(Map<String, dynamic> jsonSerialization) {
+    return IssueRow(
+      number: jsonSerialization['number'] as int,
+      title: jsonSerialization['title'] as String,
+      author: jsonSerialization['author'] as String,
+      avatarUrl: jsonSerialization['avatarUrl'] as String,
+      byYou: _is.BoolJsonExtension.fromJson(jsonSerialization['byYou']),
+      yours: _is.BoolJsonExtension.fromJson(jsonSerialization['yours']),
+      group: _i1e0dqxw.IssueGroup.fromJson(
+        (jsonSerialization['group'] as String),
+      ),
+      labels: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['labels'],
+      ),
+      openedAt: _is.DateTimeJsonExtension.fromJson(
+        jsonSerialization['openedAt'],
+      ),
+      lastWord: jsonSerialization['lastWord'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iizagf33.IssueWord>(
+              jsonSerialization['lastWord'],
+            ),
+      at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      othersAt: jsonSerialization['othersAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['othersAt']),
+      chatId: jsonSerialization['chatId'] as int?,
+      pulls: _i9eg9cwp.Protocol().deserialize<List<int>>(
+        jsonSerialization['pulls'],
+      ),
+    );
+  }
+
+  int number;
+
+  /// GitHub's title, its Markdown code spans kept, which the row draws.
+  String title;
+
+  /// Its author's login, and the address of their avatar on GitHub.
+  String author;
+
+  String avatarUrl;
+
+  /// Whether you opened it, which its row says as "you".
+  bool byYou;
+
+  /// Whether it's in Yours: opened by you, or assigned to you. Never for
+  /// one you only answered, or that mentions you (github-issues/p1 A).
+  bool yours;
+
+  /// Collaborators or Community, by its author against the PRs' own
+  /// Collaborators list, which the people button opens.
+  _i1e0dqxw.IssueGroup group;
+
+  /// Its labels' names, in GitHub's order, which Find reads.
+  List<String> labels;
+
+  DateTime openedAt;
+
+  /// Its last comment's author, face and time; null while nobody
+  /// answered, which its row says as No reply yet.
+  _iizagf33.IssueWord? lastWord;
+
+  /// The latest word by somebody other than you, else its opening:
+  /// `othersAt ?? openedAt`. The list's order, the latest first, and its
+  /// row's time; never the last comment's when that's yours, so your own
+  /// words never bring an issue up (server-implementer, 2026-12-23).
+  /// `lastWord` keeps its own `at`, which can be yours and later.
+  DateTime at;
+
+  /// The latest that somebody other than you wrote in it: its opening, by
+  /// them, or their last comment; null while every word is yours. A
+  /// label or an edit never moves it. What's new is told by this alone
+  /// ([IssueLooks]).
+  DateTime? othersAt;
+
+  /// The chat it was started in, its link kept here (Start); null for
+  /// none. It ends with the chat.
+  int? chatId;
+
+  /// The open PRs that close it (Closes #N in their bodies), lowest first,
+  /// each a badge in its Work.
+  List<int> pulls;
+
+  /// Returns a shallow copy of this [IssueRow]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  IssueRow copyWith({
+    int? number,
+    String? title,
+    String? author,
+    String? avatarUrl,
+    bool? byYou,
+    bool? yours,
+    _i1e0dqxw.IssueGroup? group,
+    List<String>? labels,
+    DateTime? openedAt,
+    _iizagf33.IssueWord? lastWord = const _UndefinedIssueRow$lastWord(),
+    DateTime? at,
+    DateTime? othersAt = const _is.$UndefinedDateTime(),
+    int? chatId,
+    List<int>? pulls,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'IssueRow',
+      'number': number,
+      'title': title,
+      'author': author,
+      'avatarUrl': avatarUrl,
+      'byYou': byYou,
+      'yours': yours,
+      'group': group.toJson(),
+      'labels': labels.toJson(),
+      'openedAt': openedAt.toJson(),
+      if (lastWord != null) 'lastWord': lastWord?.toJson(),
+      'at': at.toJson(),
+      if (othersAt != null) 'othersAt': othersAt?.toJson(),
+      if (chatId != null) 'chatId': chatId,
+      'pulls': pulls.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'IssueRow',
+      'number': number,
+      'title': title,
+      'author': author,
+      'avatarUrl': avatarUrl,
+      'byYou': byYou,
+      'yours': yours,
+      'group': group.toJson(),
+      'labels': labels.toJson(),
+      'openedAt': openedAt.toJson(),
+      if (lastWord != null) 'lastWord': lastWord?.toJsonForProtocol(),
+      'at': at.toJson(),
+      if (othersAt != null) 'othersAt': othersAt?.toJson(),
+      if (chatId != null) 'chatId': chatId,
+      'pulls': pulls.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _UndefinedIssueRow$lastWord extends _is.UndefinedSentinel
+    implements _iizagf33.IssueWord {
+  const _UndefinedIssueRow$lastWord();
+}
+
+class _IssueRowImpl extends IssueRow {
+  _IssueRowImpl({
+    required int number,
+    required String title,
+    required String author,
+    required String avatarUrl,
+    required bool byYou,
+    required bool yours,
+    required _i1e0dqxw.IssueGroup group,
+    required List<String> labels,
+    required DateTime openedAt,
+    _iizagf33.IssueWord? lastWord,
+    required DateTime at,
+    DateTime? othersAt,
+    int? chatId,
+    required List<int> pulls,
+  }) : super._(
+         number: number,
+         title: title,
+         author: author,
+         avatarUrl: avatarUrl,
+         byYou: byYou,
+         yours: yours,
+         group: group,
+         labels: labels,
+         openedAt: openedAt,
+         lastWord: lastWord,
+         at: at,
+         othersAt: othersAt,
+         chatId: chatId,
+         pulls: pulls,
+       );
+
+  /// Returns a shallow copy of this [IssueRow]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  IssueRow copyWith({
+    int? number,
+    String? title,
+    String? author,
+    String? avatarUrl,
+    bool? byYou,
+    bool? yours,
+    _i1e0dqxw.IssueGroup? group,
+    List<String>? labels,
+    DateTime? openedAt,
+    _iizagf33.IssueWord? lastWord = const _UndefinedIssueRow$lastWord(),
+    DateTime? at,
+    DateTime? othersAt = const _is.$UndefinedDateTime(),
+    Object? chatId = _Undefined,
+    List<int>? pulls,
+  }) {
+    return IssueRow(
+      number: number ?? this.number,
+      title: title ?? this.title,
+      author: author ?? this.author,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      byYou: byYou ?? this.byYou,
+      yours: yours ?? this.yours,
+      group: group ?? this.group,
+      labels: labels ?? this.labels.map((e0) => e0).toList(),
+      openedAt: openedAt ?? this.openedAt,
+      lastWord: lastWord is _is.UndefinedSentinel
+          ? this.lastWord?.copyWith()
+          : lastWord,
+      at: at ?? this.at,
+      othersAt: othersAt is _is.UndefinedSentinel ? this.othersAt : othersAt,
+      chatId: chatId is int? ? chatId : this.chatId,
+      pulls: pulls ?? this.pulls.map((e0) => e0).toList(),
+    );
+  }
+}

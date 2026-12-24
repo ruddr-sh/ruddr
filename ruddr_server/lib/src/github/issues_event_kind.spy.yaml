@@ -1,0 +1,15 @@
+### What an [IssuesEvent] tells.
+enum: IssuesEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - removed
+  ### A device moved a tab's look ([lookedAt]).
+  - looked
+  ### Each read of GitHub that ends, reached or not, the one a watch's
+  ### opening starts first after its snapshot: that first says an empty
+  ### list is known to be one.
+  - reach
+  - unknown

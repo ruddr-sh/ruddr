@@ -1,0 +1,9 @@
+### A tab of a project's Issues view (github-issues/p1 A): Yours first.
+enum: IssueTab
+serialized: byName
+default: unknown
+values:
+  - yours
+  - collaborators
+  - community
+  - unknown

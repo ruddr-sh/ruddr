@@ -72,6 +72,17 @@ typedef PostedToGitHub = ({
 ///   pushes' events by their node ids, `nodes(ids:)`, with their old heads
 ///   and new ones, from [forcePushes], an id it doesn't hold a null node
 ///   and an error, as GitHub answers one (S374).
+/// - A repository's issues put with [putRepoIssue] (S579) answer as
+///   GitHub's issues endpoints do: `GET …/issues?state=all&since=…` lists
+///   those updated at or after `since`, PRs never among them here, the
+///   least recently updated first with `direction=asc`;
+///   `GET …/issues/comments?since=…` their comments written or edited
+///   since, each with its `issue_url`; `GET …/issues/{n}/comments` one's
+///   own; and GraphQL's `issues(states: OPEN …)`, 100 a page, the most
+///   recently updated first, each with its first 100 comments. GraphQL
+///   finds no repository that holds none, nor [putRepository]'s, as
+///   GitHub answers one you can't read: a null `repository` and its
+///   NOT_FOUND.
 ///
 /// Gone after the test or group that started it.
 final class FakeGitHub {
@@ -135,6 +146,179 @@ final class FakeGitHub {
   /// head for one GitHub no longer holds.
   final forcePushes = <String, ({String? before, String after})>{};
 
+  /// Each repository's issues as [putRepoIssue] put them, by `owner/name`
+  /// and number: the issue, as REST gives one, and its comments, oldest
+  /// first.
+  final _repoIssues =
+      <
+        String,
+        Map<
+          int,
+          ({Map<String, Object?> issue, List<Map<String, Object?>> comments})
+        >
+      >{};
+
+  /// Puts [issue] in [repository], as REST gives one, with [comments], as
+  /// REST gives them, oldest first, in place of what it held of it: the
+  /// issues endpoints and GraphQL's open issues answer from them (S579).
+  void putRepoIssue(
+    String repository,
+    Map<String, Object?> issue, {
+    List<Map<String, Object?>> comments = const [],
+  }) {
+    final number = issue['number']! as int;
+    (_repoIssues[repository] ??= {})[number] = (
+      issue: issue,
+      comments: [
+        for (final comment in comments)
+          {
+            ...comment,
+            'issue_url':
+                'https://api.github.com/repos/$repository/issues/$number',
+          },
+      ],
+    );
+  }
+
+  /// Puts [repository] with no issue, so that its issues' reads answer an
+  /// empty list (S579).
+  void putRepository(String repository) => _repoIssues[repository] ??= {};
+
+  /// How many requests it got for [path], with any query, by [method].
+  int callsTo(String path, {String method = 'GET'}) => [
+    for (final request in requests)
+      if (request.method == method &&
+          (request.path == path || request.path.startsWith('$path?')))
+        request,
+  ].length;
+
+  /// The answer to a read of a repository's issues put with [putRepoIssue]
+  /// at [uri]: its list since, its comments since, or one's comments; null
+  /// for none of them.
+  ({String body, DateTime modified, String? link, bool notifications})?
+  _repoIssuesRead(Uri uri) {
+    final match = RegExp(
+      r'^/repos/([^/]+/[^/]+)/issues(?:/(comments)|/(\d+)/comments)?$',
+    ).firstMatch(uri.path);
+    final held = match == null ? null : _repoIssues[match[1]];
+    if (match == null || held == null) return null;
+    final query = uri.queryParameters;
+    final since = switch (query['since']) {
+      final String at => DateTime.parse(at),
+      null => DateTime.utc(1970),
+    };
+    DateTime updated(Map<String, Object?> item) =>
+        DateTime.parse(item['updated_at']! as String);
+    final List<Map<String, Object?>> items;
+    if (match[3] case final String number) {
+      final issue = held[int.parse(number)];
+      if (issue == null) return null;
+      items = issue.comments;
+    } else if (match[2] != null) {
+      items = [
+        for (final issue in held.values)
+          for (final comment in issue.comments)
+            if (!updated(comment).isBefore(since)) comment,
+      ]..sort((a, b) => updated(a).compareTo(updated(b)));
+    } else {
+      items = [
+        for (final issue in held.values)
+          if ((query['state'] == 'all' || issue.issue['state'] == 'open') &&
+              !updated(issue.issue).isBefore(since))
+            issue.issue,
+      ]..sort((a, b) => updated(a).compareTo(updated(b)));
+      if (query['direction'] != 'asc') {
+        items.setAll(0, items.reversed.toList());
+      }
+    }
+    final page = _page(uri, items, perPage: 30, most: 100);
+    return (
+      body: page.body,
+      modified: [
+        DateTime.utc(1970),
+        for (final issue in held.values) ...[
+          updated(issue.issue),
+          for (final comment in issue.comments) updated(comment),
+        ],
+      ].reduce((a, b) => a.isAfter(b) ? a : b),
+      link: page.link,
+      notifications: false,
+    );
+  }
+
+  /// GraphQL's open issues of `owner/name`, the most recently updated
+  /// first, 100 a page from [after], each with its first 100 comments.
+  Map<String, Object?> _openIssuesOf(String repository, String? after) {
+    final open =
+        [
+          for (final issue in (_repoIssues[repository] ?? const {}).values)
+            if (issue.issue['state'] == 'open') issue,
+        ]..sort(
+          (a, b) => (b.issue['updated_at']! as String).compareTo(
+            a.issue['updated_at']! as String,
+          ),
+        );
+    final from = after == null ? 0 : int.parse(after);
+    final page = open.skip(from).take(100).toList();
+    Map<String, Object?>? author(Object? user) => switch (user) {
+      {'login': final String login, 'avatar_url': final String url} => {
+        'login': login,
+        'avatarUrl': url,
+      },
+      _ => null,
+    };
+    return {
+      'repository': {
+        'issues': {
+          'pageInfo': {
+            'hasNextPage': from + page.length < open.length,
+            'endCursor': '${from + page.length}',
+          },
+          'nodes': [
+            for (final (:issue, :comments) in page)
+              {
+                'number': issue['number'],
+                'title': issue['title'],
+                'body': issue['body'],
+                'createdAt': issue['created_at'],
+                'updatedAt': issue['updated_at'],
+                'authorAssociation': issue['author_association'],
+                'url': issue['html_url'],
+                'author': author(issue['user']),
+                'labels': {
+                  'nodes': [
+                    for (final label in issue['labels'] as List? ?? const [])
+                      {'name': (label as Map)['name']},
+                  ],
+                },
+                'assignees': {
+                  'nodes': [
+                    for (final user in issue['assignees'] as List? ?? const [])
+                      {'login': (user as Map)['login']},
+                  ],
+                },
+                'comments': {
+                  'totalCount': comments.length,
+                  'nodes': [
+                    for (final comment in comments.take(100))
+                      {
+                        'databaseId': comment['id'],
+                        'body': comment['body'],
+                        'createdAt': comment['created_at'],
+                        'updatedAt': comment['updated_at'],
+                        'authorAssociation': comment['author_association'],
+                        'url': comment['html_url'],
+                        'author': author(comment['user']),
+                      },
+                  ],
+                },
+              },
+          ],
+        },
+      },
+    };
+  }
+
   /// The writes it took but issues' and GraphQL's reads (S258), in order:
   /// each POST's path and its JSON body.
   List<({String path, Map<String, Object?> body})> get writes => [
@@ -155,6 +339,14 @@ final class FakeGitHub {
 
   /// The notifications' X-Poll-Interval.
   Duration pollInterval = const Duration(seconds: 60);
+
+  /// While given, each answer waits for it, as a slow GitHub's does: a
+  /// read under way held, its requests taken (S579).
+  Future<void>? holdsAnswers;
+
+  /// Which requests [holdsAnswers] holds, by their paths, as one slow part
+  /// of a read does; each one unless given.
+  bool Function(String path)? holdsOnly;
 
   /// The rate limit: calls an hour, how many are left, and when it resets.
   int limit = 5000;
@@ -306,6 +498,9 @@ final class FakeGitHub {
       headers: headers,
       body: body,
     ));
+    if (holdsAnswers case final held? when holdsOnly?.call(path) ?? true) {
+      await held;
+    }
     final response = request.response;
     final lost = _lost.indexWhere((lost) => lost.path == path);
     if (lost >= 0) {
@@ -401,46 +596,47 @@ final class FakeGitHub {
           )
         : request.uri.path == '/notifications'
         ? _notifications(request.uri)
-        : switch ((_resources[path], _lists[request.uri.path])) {
-            (final resource?, _) => (
-              body: resource.body,
-              modified: resource.modified,
-              link: null,
-              notifications: false,
-            ),
-            (null, final list?) => switch (_page(
-              request.uri,
-              list.items,
-              perPage: 30,
-              most: 100,
-            )) {
-              final page => (
-                body: page.body,
-                modified: list.modified,
-                link: page.link,
-                notifications: false,
-              ),
-            },
-            (null, null) => switch (_compares[request.uri.path]) {
-              final compare? => switch (_page(
-                request.uri,
-                compare.compare['commits'] as List<Object?>? ?? const [],
-                perPage: 250,
-                most: 250,
-              )) {
-                final page => (
-                  body: jsonEncode({
-                    ...compare.compare,
-                    'commits': jsonDecode(page.body),
-                  }),
-                  modified: compare.modified,
-                  link: page.link,
+        : _repoIssuesRead(request.uri) ??
+              switch ((_resources[path], _lists[request.uri.path])) {
+                (final resource?, _) => (
+                  body: resource.body,
+                  modified: resource.modified,
+                  link: null,
                   notifications: false,
                 ),
-              },
-              null => null,
-            },
-          };
+                (null, final list?) => switch (_page(
+                  request.uri,
+                  list.items,
+                  perPage: 30,
+                  most: 100,
+                )) {
+                  final page => (
+                    body: page.body,
+                    modified: list.modified,
+                    link: page.link,
+                    notifications: false,
+                  ),
+                },
+                (null, null) => switch (_compares[request.uri.path]) {
+                  final compare? => switch (_page(
+                    request.uri,
+                    compare.compare['commits'] as List<Object?>? ?? const [],
+                    perPage: 250,
+                    most: 250,
+                  )) {
+                    final page => (
+                      body: jsonEncode({
+                        ...compare.compare,
+                        'commits': jsonDecode(page.body),
+                      }),
+                      modified: compare.modified,
+                      link: page.link,
+                      notifications: false,
+                    ),
+                  },
+                  null => null,
+                },
+              };
     if (answer == null) {
       remaining--;
       _rateLimit(response);
@@ -696,9 +892,36 @@ final class FakeGitHub {
   /// [resolvedThreads], every thread on one page. Its caller closes the
   /// answer.
   void _graphql(HttpResponse response, String body) {
-    final variables =
-        (jsonDecode(body) as Map<String, Object?>)['variables']
-            as Map<String, Object?>;
+    final request = jsonDecode(body) as Map<String, Object?>;
+    final variables = request['variables'] as Map<String, Object?>;
+    if ((request['query'] as String? ?? '').contains('issues(states: OPEN')) {
+      final repository = '${variables['owner']}/${variables['name']}';
+      response.headers.contentType = ContentType.json;
+      response.write(
+        jsonEncode(
+          _repoIssues.containsKey(repository)
+              ? {
+                  'data': _openIssuesOf(
+                    repository,
+                    variables['after'] as String?,
+                  ),
+                }
+              : {
+                  'data': {'repository': null},
+                  'errors': [
+                    {
+                      'type': 'NOT_FOUND',
+                      'path': ['repository'],
+                      'message':
+                          'Could not resolve to a Repository with the name '
+                          "'$repository'.",
+                    },
+                  ],
+                },
+        ),
+      );
+      return;
+    }
     if (variables['ids'] case final List<Object?> ids) {
       final missing = [
         for (final (at, id) in ids.indexed)

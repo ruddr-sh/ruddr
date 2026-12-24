@@ -1,0 +1,20 @@
+### What `issues.watchOpen` streams of a project's open issues, as
+### `pullRequests.watch` streams its PRs (SPEC §12.1).
+class: IssuesEvent
+fields:
+  kind: IssuesEventKind
+  ### A snapshot's: every open issue in the copy, in no order the app keeps.
+  rows: List<IssueRow>?
+  ### A change's: the row as it is now, a new one included.
+  row: IssueRow?
+  ### A removal's: the number of the issue that closed, or left.
+  number: int?
+  ### A snapshot's, and a look's: each tab's look as it stands.
+  looks: IssueLooks?
+  ### A snapshot's, and a reach's: when the copy last matched GitHub, null
+  ### before its first read ended.
+  readAt: DateTime?
+  ### A reach's: whether GitHub was reached the last time it was read.
+  ### While it isn't, the copy stands as it was at `readAt`, and the list
+  ### says since when.
+  reached: bool?

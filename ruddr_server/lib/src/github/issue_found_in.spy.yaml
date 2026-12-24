@@ -1,0 +1,13 @@
+### Where Find matched an issue: its number, its title, its author, a
+### label, its opening post or one of its comments.
+enum: IssueFoundIn
+serialized: byName
+default: unknown
+values:
+  - number
+  - title
+  - author
+  - label
+  - post
+  - comment
+  - unknown

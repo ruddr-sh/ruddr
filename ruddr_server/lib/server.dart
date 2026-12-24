@@ -1181,6 +1181,9 @@ Future<Serverpod> run(
   // Each row names the threads where its agent answered you (S356), as
   // the decisions' start tells them, then as they move.
   chatList.followAnswers(decisions);
+  // Each chat's row names the issues started in it (S579).
+  chatList.issuesOf = decisions.reviews.issuesOfChat;
+  decisions.chatIssuesMoved = chatList.issuesMoved;
   // Every chat but an archived one keeps its current turn (S151): as the
   // server starts, each one's and its map are built in the background, for
   // its model (S154).
