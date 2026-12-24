@@ -305,8 +305,7 @@ it from a server of the app's on 127.0.0.1.
 Every key that takes Ctrl on Windows takes ⌘ on a Mac, and every label names
 it as macOS writes it: ⌘N, ⇧⌘N, ⌥←
 (`lib/src/widgets/primary_key.dart`). Ctrl+C sent to an agent and the
-terminal's keys stay Ctrl. Still to come: the system's notifications, its
-idle and lock state, and Reopen's install.
+terminal's keys stay Ctrl. Still to come: Reopen's install.
 
 Its window has macOS's own lights, which the runner places with an empty
 toolbar (`macos/Runner/WindowHead.swift`) and the heads begin after
@@ -315,6 +314,28 @@ awake, for its calls to come. What only a real window shows, as a drag, a
 double click, full screen and the Dock, is seen by
 `macos/check_window.sh <folder>`, which takes the pointer, so it runs by
 hand on a Mac nobody sits at, as GitHub's runner, and nowhere else.
+
+Its calls come as macOS's own notifications
+(`lib/src/shell/mac_notifications.dart`), which macOS asks you to allow as
+the first one comes, and Core Graphics tells how long since its last input
+and whether it's locked (`lib/src/shell/mac_presence.dart`), with no
+permission. macOS's question and a click on a banner are seen by
+`macos/check_calls.sh <folder>`, by hand on such a Mac too.
+
+## Linux
+
+Its calls go to the desktop's own notifications over D-Bus
+(`lib/src/shell/linux_notifications.dart`), a click giving the runner the
+token that brings the window forward on Wayland. GNOME gives one only to an
+app installed with its `.desktop` file, named after the runner's
+`APPLICATION_ID`; without it, a click opens the item in a window that stays
+behind. GNOME, Cinnamon and KDE on X11 tell how long since the last input,
+and logind whether the screen is locked
+(`lib/src/shell/linux_presence.dart`). What a desktop doesn't tell, the
+app's log says once: KDE on Wayland tells its lock alone.
+`linux/check_calls.sh <folder>` sends a call to a GNOME with no screen,
+clicks it and has it leave, by hand on GitHub's `ubuntu-latest` and nowhere
+else.
 
 ## iOS
 

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -7,7 +8,6 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
-import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 
 import '../support/app.dart';
 import '../support/calls.dart';
@@ -15,6 +15,7 @@ import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/system.dart' show moveAppTo;
 
 /// Observações's screen, a check for you, called behind the window.
 final screenCheck = shownAs(CallsPage.screenCheck, CallShow.notification);
@@ -29,23 +30,12 @@ Future<void> readSearchBehind(
   FakeBackend backend, {
   required FakeFrame frame,
   required FakeNotifications notifications,
-}) async {
-  await pumpApp(
-    tester,
-    backend: backend,
-    frame: frame,
-    clock: drawingClock(CallsPage.at),
-    overrides: [systemNotificationsProvider.overrideWithValue(notifications)],
-  );
-  await readDecisions(tester);
-  await showChat(tester, ChatState.search.id);
-}
+}) =>
+    startOnSearch(tester, backend, frame: frame, notifications: notifications);
 
 /// Makes [call] to the app, and lets it reach Windows.
-Future<void> callIn(WidgetTester tester, FakeBackend backend, Call call) async {
-  backend.call(call);
-  await deliver(tester);
-}
+Future<void> callIn(WidgetTester tester, FakeBackend backend, Call call) =>
+    deliverCall(tester, backend, call);
 
 /// Brings [frame]'s window to the front on [chat].
 Future<void> comeToFrontOn(
@@ -56,6 +46,12 @@ Future<void> comeToFrontOn(
   frame.focused.value = true;
   await showChat(tester, chat);
 }
+
+/// [chats] with [chat]'s last seen at [at], as the server tells it once you
+/// saw it on any device.
+List<Chat> seenAt(List<Chat> chats, ChatId chat, DateTime at) => [
+  for (final each in chats) each.id == chat ? each.copyWith(seenAt: at) : each,
+];
 
 void main() {
   testWidgets("Given the desktop app behind another app, on Search's chat, "
@@ -166,6 +162,210 @@ void main() {
   );
 
   testWidgets(
+    "Given Observações's check in a Windows notification, listed in Not blocking, with the window minimized, "
+    'when the check is settled elsewhere and leaves Not blocking, '
+    'then its notification is taken down.',
+    (tester) async {
+      final backend = callsBackend();
+      final notifications = FakeNotifications();
+      await readSearchBehind(
+        tester,
+        backend,
+        frame: FakeFrame(focused: false),
+        notifications: notifications,
+      );
+      await callIn(tester, backend, screenCheck);
+      addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
+      await moveAppTo(tester, AppLifecycleState.hidden);
+
+      backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
+      );
+      await tester.idle();
+
+      expect(notifications.removed, [screenCheck]);
+    },
+  );
+
+  testWidgets(
+    "Given Search's decision in a Windows notification, listed in Needs you, with the window minimized, "
+    'when your note on the phone hands it back to its agent, '
+    'then its notification is taken down.',
+    (tester) async {
+      final backend = callsBackend();
+      final notifications = FakeNotifications();
+      await readSearchBehind(
+        tester,
+        backend,
+        frame: FakeFrame(focused: false),
+        notifications: notifications,
+      );
+      await callIn(tester, backend, CallsPage.searchDecision);
+      addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
+      await moveAppTo(tester, AppLifecycleState.hidden);
+
+      backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.search.copyWith(waitsOn: () => WaitsOn.agent),
+      );
+      await tester.idle();
+
+      expect(notifications.removed, [CallsPage.searchDecision]);
+    },
+  );
+
+  testWidgets(
+    "Given a reply on Search's decision, unread, in a Windows notification, with the window minimized, "
+    'when you read it on the phone, '
+    'then its notification is taken down.',
+    (tester) async {
+      final backend = callsBackend(
+        decisions: DecisionsPage.decisionsWith(
+          DecisionsPage.search.copyWith(replyUnseen: true),
+        ),
+      );
+      final notifications = FakeNotifications();
+      await readSearchBehind(
+        tester,
+        backend,
+        frame: FakeFrame(focused: false),
+        notifications: notifications,
+      );
+      await callIn(tester, backend, CallsPage.searchReply);
+      addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
+      await moveAppTo(tester, AppLifecycleState.hidden);
+
+      backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.search.copyWith(replyUnseen: false),
+      );
+      await tester.idle();
+
+      expect(notifications.removed, [CallsPage.searchReply]);
+    },
+  );
+
+  testWidgets(
+    "Given Search's decision open in the side panel of a window behind another app, "
+    'when a reply on it comes and calls in a notification, '
+    'then its notification stays, as nobody read the reply there.',
+    (tester) async {
+      final backend = callsBackend();
+      final notifications = FakeNotifications();
+      await readSearchBehind(
+        tester,
+        backend,
+        frame: FakeFrame(focused: false),
+        notifications: notifications,
+      );
+      openDecision(tester, DecisionsPage.search.id);
+      await settle(tester);
+
+      backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.search.copyWith(replyUnseen: true),
+      );
+      await callIn(tester, backend, CallsPage.searchReply);
+      await settle(tester);
+
+      expect(notifications.shown, [CallsPage.searchReply]);
+      expect(notifications.removed, isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given a reply on Search's decision in a Windows notification, the decision open in the side panel of the window behind another app, "
+    'when the window comes to the front, '
+    'then its notification is taken down, the reply read there.',
+    (tester) async {
+      final backend = callsBackend();
+      final frame = FakeFrame(focused: false);
+      final notifications = FakeNotifications();
+      await readSearchBehind(
+        tester,
+        backend,
+        frame: frame,
+        notifications: notifications,
+      );
+      openDecision(tester, DecisionsPage.search.id);
+      await settle(tester);
+      backend.decisions = DecisionsPage.decisionsWith(
+        DecisionsPage.search.copyWith(replyUnseen: true),
+      );
+      await callIn(tester, backend, CallsPage.searchReply);
+      await settle(tester);
+
+      frame.focused.value = true;
+      await settle(tester);
+
+      expect(notifications.removed, [CallsPage.searchReply]);
+    },
+  );
+
+  testWidgets(
+    "Given Cadernos's finished turn in a Windows notification, its chat last seen before it, with the window minimized, "
+    'when you see its chat on the phone, '
+    'then its notification is taken down.',
+    (tester) async {
+      final turn = CallsPage.cadernosFinished;
+      final backend = callsBackend();
+      backend.chats = seenAt(
+        backend.chats,
+        turn.chat,
+        turn.at.subtract(const Duration(hours: 1)),
+      );
+      final notifications = FakeNotifications();
+      await readSearchBehind(
+        tester,
+        backend,
+        frame: FakeFrame(focused: false),
+        notifications: notifications,
+      );
+      await callIn(tester, backend, turn);
+      addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
+      await moveAppTo(tester, AppLifecycleState.hidden);
+
+      backend.chats = seenAt(
+        backend.chats,
+        turn.chat,
+        turn.at.add(const Duration(minutes: 1)),
+      );
+      await tester.idle();
+
+      expect(notifications.removed, [turn]);
+    },
+  );
+
+  testWidgets(
+    "Given Cadernos's finished turn in a Windows notification, its chat last seen before it, "
+    'when you see Retry fix on the phone, '
+    'then its notification stays.',
+    (tester) async {
+      final turn = CallsPage.cadernosFinished;
+      final backend = callsBackend();
+      backend.chats = seenAt(
+        backend.chats,
+        turn.chat,
+        turn.at.subtract(const Duration(hours: 1)),
+      );
+      final notifications = FakeNotifications();
+      await readSearchBehind(
+        tester,
+        backend,
+        frame: FakeFrame(focused: false),
+        notifications: notifications,
+      );
+      await callIn(tester, backend, turn);
+
+      backend.chats = seenAt(
+        backend.chats,
+        ChatState.retryFix.id,
+        turn.at.add(const Duration(minutes: 1)),
+      );
+      await deliver(tester);
+
+      expect(notifications.removed, isEmpty);
+    },
+  );
+
+  testWidgets(
     "Given Observações's check in a Windows notification, listed in Not blocking, "
     'when Search, another decision, is settled elsewhere, '
     "then Observações's notification stays.",
@@ -217,11 +417,15 @@ void main() {
   );
 
   testWidgets(
-    "Given two replies on Search's decision in Windows notifications, listed in Needs you, "
+    "Given two replies on Search's decision, unread, in Windows notifications, listed in Needs you, "
     'when the decision is settled elsewhere and leaves Needs you, '
     'then both notifications are taken down.',
     (tester) async {
-      final backend = callsBackend();
+      final backend = callsBackend(
+        decisions: DecisionsPage.decisionsWith(
+          DecisionsPage.search.copyWith(replyUnseen: true),
+        ),
+      );
       final notifications = FakeNotifications();
       await readSearchBehind(
         tester,

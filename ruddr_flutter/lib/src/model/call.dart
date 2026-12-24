@@ -147,15 +147,13 @@ class AppPlace {
   /// on a phone (platform.md, *macOS*).
   final TargetPlatform platform;
 
-  /// On a desktop, its window has focus, and on Windows the PC had input
-  /// in the last 5 minutes, unlocked; on a phone, the app shows.
+  /// On a desktop, its window has focus, and the PC had input in the last
+  /// 5 minutes, unlocked, as far as its system tells; on a phone, the app
+  /// shows.
   final bool front;
 
   /// The chat it shows, in front or behind.
   final ChatId? chat;
-
-  /// This place with the app behind.
-  AppPlace get behind => AppPlace(platform: platform, front: false, chat: chat);
 
   @override
   bool operator ==(Object other) =>

@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart'
+    show chatsProvider, decisionsProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/shell/calls.dart';
@@ -107,17 +109,22 @@ void main() {
       expect(tester.widget<ProjectRow>(footRow('Larch')).needsYou, isFalse);
     });
 
-    testWidgets('when the chats arrive, '
-        "then the calls' waiting items hold none of the prototyper's.", (
-      tester,
-    ) async {
-      await pumpApp(tester, backend: backend);
+    testWidgets(
+      'when the chats arrive, '
+      "then the calls read the prototyper's as waiting on nothing of yours.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
 
-      expect(
-        containerOf(tester).read(waitingItemsProvider),
-        isNot(contains(captureCall.item)),
-      );
-    });
+        expect(
+          stillWaits(
+            captureCall,
+            containerOf(tester).read(chatsProvider).value,
+            containerOf(tester).read(decisionsProvider).value,
+          ),
+          isFalse,
+        );
+      },
+    );
 
     testWidgets("when Search's strip opens, "
         "then the prototyper's avatar carries the dot of one that needs you.", (

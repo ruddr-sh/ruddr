@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/pc_presence.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app.dart';
 import 'decision_fixtures.dart';
 import 'fixtures.dart';
 
@@ -171,6 +172,43 @@ class FakePresence implements PcPresence {
 
   @override
   bool locked = false;
+
+  @override
+  Future<void> refresh() async {}
+}
+
+/// Starts the app on [backend] in [frame], a desktop's window, with the
+/// desktop's [notifications] and [presence] when given, and opens Search's
+/// chat.
+Future<void> startOnSearch(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required FakeFrame frame,
+  SystemNotifications? notifications,
+  PcPresence? presence,
+}) async {
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: frame,
+    clock: drawingClock(CallsPage.at),
+    overrides: [
+      systemNotificationsProvider.overrideWithValue(notifications),
+      pcPresenceProvider.overrideWithValue(presence),
+    ],
+  );
+  await readDecisions(tester);
+  await showChat(tester, ChatState.search.id);
+}
+
+/// Makes [call] to the app, and lets it reach the desktop.
+Future<void> deliverCall(
+  WidgetTester tester,
+  FakeBackend backend,
+  Call call,
+) async {
+  backend.call(call);
+  await deliver(tester);
 }
 
 /// The phone's push as a test stands it in: FCM's token, its refreshes,

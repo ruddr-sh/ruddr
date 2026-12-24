@@ -25,9 +25,14 @@ import 'src/shell/kept_at_start.dart';
 import 'src/shell/live_pages.dart';
 import 'src/shell/next_versions.dart';
 import 'src/shell/page_web.dart' show localhostHostOf, localhostHostProvider;
+import 'src/shell/calls.dart' show inFront;
 import 'src/shell/code_wrap.dart';
 import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
+import 'src/shell/linux_notifications.dart';
+import 'src/shell/linux_presence.dart';
+import 'src/shell/mac_notifications.dart';
+import 'src/shell/mac_presence.dart';
 import 'src/shell/out_of_reach.dart';
 import 'src/shell/network_marks.dart';
 import 'src/shell/pc_network.dart';
@@ -106,23 +111,34 @@ Future<void> main(List<String> args) async {
   // Android's or an iPhone's: the phone, with its layout and behaviour
   // (S548).
   final phone = isPhone(defaultTargetPlatform);
-  // The calls (calls.md, *A42's answers*): Windows reads the PC's presence
-  // and shows its notifications, with the icon its build put beside the
-  // executable; the phone takes its push, when its build had Firebase's
-  // settings.
+  // The calls (calls.md, *A42's answers*): each desktop tells whether you're
+  // at it and shows its own notifications, Windows with the icon its build
+  // put beside the executable; the phone takes its push, when its build had
+  // Firebase's settings.
   final windows = defaultTargetPlatform == TargetPlatform.windows;
   // The package of Windows' own it runs from, as the Microsoft Store
   // installs it (platform.md, *How people get it*); none for any other.
   final package = WindowsPackage.here;
-  final notifications = windows
-      ? await WindowsNotifications.start(
-          icon: [
-            File(Platform.resolvedExecutable).parent.path,
-            'app_icon.ico',
-          ].join(Platform.pathSeparator),
-          package: package,
-        )
-      : null;
+  final presence = switch (defaultTargetPlatform) {
+    TargetPlatform.windows => WindowsPresence(),
+    TargetPlatform.macOS => MacPresence(),
+    TargetPlatform.linux => LinuxPresence(),
+    _ => null,
+  };
+  final notifications = switch (defaultTargetPlatform) {
+    TargetPlatform.windows => await WindowsNotifications.start(
+      icon: [
+        File(Platform.resolvedExecutable).parent.path,
+        'app_icon.ico',
+      ].join(Platform.pathSeparator),
+      package: package,
+    ),
+    TargetPlatform.macOS => await MacNotifications.start(
+      front: () => frame != null && inFront(frame, presence),
+    ),
+    TargetPlatform.linux => LinuxNotifications(),
+    _ => null,
+  };
   // The distro its server last named, which Start the WSL starts, on
   // Windows, where this machine's server runs in WSL (startup.md); none for
   // a build that names its server.
@@ -321,7 +337,7 @@ Future<void> main(List<String> args) async {
   // of it, as it reaches nothing outside the window, and both its roots
   // their window ([DesktopRoots]).
   final shared = [
-    pcPresenceProvider.overrideWithValue(windows ? WindowsPresence() : null),
+    pcPresenceProvider.overrideWithValue(presence),
     // This PC's addresses, which Pair a phone's QR carries: Windows',
     // where the app forwards the phone's Wi-Fi (A308, A310), a Mac's
     // and a Linux PC's (S573).

@@ -163,6 +163,27 @@ void main() {
     expect(backend.places.last, onWindows(front: false));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+  testWidgets('Given a focused desktop window that draws no more frames, '
+      "when its PC's screen locks and 5 seconds pass, "
+      'then the app tells the server it is behind.', (tester) async {
+    final backend = callsBackend();
+    final presence = FakePresence();
+    await startOnDesktop(
+      tester,
+      backend,
+      frame: FakeFrame(),
+      presence: presence,
+    );
+    addTearDown(() => moveAppTo(tester, AppLifecycleState.resumed));
+    await moveAppTo(tester, AppLifecycleState.hidden);
+
+    presence.locked = true;
+    await tester.binding.delayed(presenceRead);
+    await tester.idle();
+
+    expect(backend.places.last, onWindows(front: false));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('Given a focused desktop window on a PC left for over 5 minutes, '
       'when its input comes back and 5 seconds pass, '
       'then the app tells the server it is in front again.', (tester) async {

@@ -6,16 +6,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Whether you're at the PC, as the calls' place reads it (calls.md, *A42's
 /// answers*): how long since its last input, and whether its screen is
-/// locked. Windows reads them itself; a test sets them.
+/// locked, as each desktop tells them.
 abstract interface class PcPresence {
   /// How long since the PC's last input, keyboard or mouse.
   Duration get idle;
 
   /// Whether this session's screen is locked.
   bool get locked;
+
+  /// Asks the desktop for both again, where it answers only in its own
+  /// time, as Linux's do over D-Bus. Windows and a Mac tell them as they're
+  /// read.
+  Future<void> refresh();
 }
 
-/// The PC's presence, which `main` sets on Windows; with none, the app
+/// The PC's presence, which `main` sets on a desktop; with none, the app
 /// counts you there whenever its window has the focus.
 final pcPresenceProvider = Provider<PcPresence?>((ref) => null);
 
@@ -65,6 +70,9 @@ final class WindowsPresence implements PcPresence {
   /// level, its union starts 8-aligned, at SessionId, SessionState, then
   /// the flags.
   static const _flagsAt = 16;
+
+  @override
+  Future<void> refresh() async {}
 
   @override
   Duration get idle {

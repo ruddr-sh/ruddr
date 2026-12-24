@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/decision.dart';
 import 'decisions_state.dart';
+import 'news.dart' show appInSightProvider;
 import 'on_show.dart';
 
 /// Marks decision [id]'s replies seen while what calls it shows them, a reply
@@ -14,7 +15,10 @@ import 'on_show.dart';
 /// (decisions-app.md, A37's answers). Each version it shows newer than the
 /// newest you had seen is marked seen too, in the panel and on the phone
 /// alike, which both draw what a patch changed (A434). Nothing is seen while
-/// it isn't [showing] the decision, as on its way out.
+/// it isn't [showing] the decision, as on its way out, nor while the app is
+/// out of sight, its window behind another app's or the phone's app left
+/// ([appInSightProvider]), as a chat's isn't: a reply that comes then calls
+/// you, and is seen as you come back to it.
 void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
   final (unseen, seenVersion) = ref.watch(
     decisionsProvider.select((decisions) {
@@ -30,12 +34,13 @@ void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
     (final shown?, final seen?) when shown > seen => shown,
     _ => null,
   };
+  final seeing = ref.watch(appInSightProvider) && showing;
   useEffect(() {
-    if (showing && (unseen || newer != null)) {
+    if (seeing && (unseen || newer != null)) {
       unawaited(seeDecisionIn(ref, id, version: newer));
     }
     return null;
-  }, [id, showing, unseen, newer]);
+  }, [id, seeing, unseen, newer]);
 }
 
 /// Tells the server you saw decision [id]'s replies, and its [version] when

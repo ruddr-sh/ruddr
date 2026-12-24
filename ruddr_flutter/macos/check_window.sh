@@ -47,6 +47,9 @@ if ! FLUTTER_XCODE_ARCHS=$(uname -m) flutter build macos --debug \
   tail -40 "$folder/build.log" >&2
   exit 1
 fi
-swiftc -swift-version 5 -O "$macos/check_window.swift" -o build/check_window
+# Swift takes a program's steps from main.swift alone, once it has two files.
+mkdir -p build/check_window.src
+cp "$macos/check_window.swift" build/check_window.src/main.swift
+swiftc -swift-version 5 -O "$macos/drive.swift" build/check_window.src/main.swift -o build/check_window
 
 exec build/check_window build/macos/Build/Products/Debug/Ruddr.app "$folder"
