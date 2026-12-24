@@ -1,0 +1,12 @@
+### What an [UnpostedRow] holds of yours to post on GitHub (S709;
+### github.md, *What you haven't posted*).
+enum: UnpostedKind
+serialized: byName
+default: unknown
+values:
+  ### Your review of a PR: comments, replies in GitHub's threads, its
+  ### summary, or one begun on GitHub.
+  - review
+  ### Your reply to an issue.
+  - reply
+  - unknown

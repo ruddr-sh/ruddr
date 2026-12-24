@@ -50,6 +50,9 @@ fields:
   failingCheck: String?
   ### Whether your review begun on GitHub waits there unsubmitted.
   reviewPending: bool
+  ### How many comments that review holds, as a read of its own told (S709);
+  ### null where none did.
+  pendingComments: int?
   ### Whether each part read well: false as one stands as last read, as
   ### GitHub failed to give it, so the next read reads it again.
   whole: bool

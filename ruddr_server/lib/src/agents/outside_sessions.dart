@@ -306,7 +306,7 @@ final class OutsideSessions {
       id: id,
       path: file.path,
       firstMessage: head.firstMessage,
-      title: _besideTitle(index, id) ?? record?.title ?? _toldTitle(told),
+      title: _besideTitle(index, id, record) ?? _toldTitle(told),
       lastActivityAt: await _modified(file),
     );
   }
@@ -331,16 +331,21 @@ final class OutsideSessions {
       paths.same(ran, folder) ||
       paths.same(FolderPaths.real(ran), FolderPaths.real(folder));
 
-  /// [id]'s newest title in [index], on one line; null for none.
-  static String? _besideTitle(TitleIndex? index, String id) =>
-      switch (index?.of(id)) {
-        final title? => oneLine(title),
-        null => null,
-      };
+  /// [id]'s newest title in [index], else [record]'s, as it names its
+  /// session ([_named]); null for none.
+  static String? _besideTitle(
+    TitleIndex? index,
+    String id,
+    NamedSession? record,
+  ) => switch (index?.of(id) ?? record?.title) {
+    final title? => _named(title),
+    null => null,
+  };
 
-  /// The title a transcript [told], on one line; null for none.
+  /// The title a transcript [told], as it names its session ([_named]); null
+  /// for none.
   static String? _toldTitle(TitleRead? told) => switch (told?.title) {
-    final title? => oneLine(title),
+    final title? => _named(title),
     null => null,
   };
 
@@ -386,7 +391,7 @@ final class OutsideSessions {
               when (item.kind == ChatItemKind.userText ||
                       item.kind == ChatItemKind.fromAgent) &&
                   !item.queued) {
-            firstMessage = oneLine(item.text ?? '');
+            firstMessage = _named(item.text ?? '');
           }
         }
         if (firstMessage != null && (named || cwd != null)) break;
@@ -482,7 +487,7 @@ final class OutsideSessions {
       return null;
     }
     if (stat.type != FileSystemEntityType.file) return null;
-    final title = _besideTitle(index, id) ?? record?.title;
+    final title = _besideTitle(index, id, record);
     // One titled beside its transcript is named by that, its words unread.
     bool wantsWords(String folder) => title == null && wants(folder);
     final kept = record != null && !wantsWords(record.folder)
@@ -587,6 +592,13 @@ final class OutsideSessions {
   ///
   /// Throws [FormatException] for one that isn't UTF-8.
   List<String>? commandOf(int pid) => processes.commandOf(pid);
+
+  /// [text], a title or a first message, as it names its session: on one
+  /// line ([oneLine]), with no closing full stop ([withoutStop]; L605).
+  static String? _named(String text) => switch (oneLine(text)) {
+    final line? => withoutStop(line),
+    null => null,
+  };
 
   /// [text] on one line, its spaces collapsed, at most 200 characters.
   static String? oneLine(String text) {

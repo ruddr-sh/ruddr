@@ -245,6 +245,11 @@ import 'github/pull_request_issue.dart' as _inr2scs9;
 import 'github/pull_request_lane.dart' as _i8gj18a2;
 import 'github/pull_request_pin.dart' as _ivx8oo22;
 import 'github/pull_request_row.dart' as _igofs35x;
+import 'github/unposted_event.dart' as _ia1uixvt;
+import 'github/unposted_event_kind.dart' as _io94r724;
+import 'github/unposted_kind.dart' as _ibsrmlfs;
+import 'github/unposted_row.dart' as _i0buhxpv;
+import 'github/unposted_state.dart' as _ixfww8wf;
 import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/agent_sign_in_way.dart' as _i1urz4px;
 import 'machine/agent_subscription.dart' as _ig2gi11t;
@@ -677,6 +682,11 @@ export 'github/pull_request_issue.dart';
 export 'github/pull_request_lane.dart';
 export 'github/pull_request_pin.dart';
 export 'github/pull_request_row.dart';
+export 'github/unposted_event.dart';
+export 'github/unposted_event_kind.dart';
+export 'github/unposted_kind.dart';
+export 'github/unposted_row.dart';
+export 'github/unposted_state.dart';
 export 'machine/agent_sessions.dart';
 export 'machine/agent_sign_in_way.dart';
 export 'machine/agent_subscription.dart';
@@ -1124,6 +1134,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i8gj18a2.PullRequestLane>,
           _is.getType<_ivx8oo22.PullRequestPin>,
           _is.getType<_igofs35x.PullRequestRow>,
+          _is.getType<_ia1uixvt.UnpostedEvent>,
+          _is.getType<_io94r724.UnpostedEventKind>,
+          _is.getType<_ibsrmlfs.UnpostedKind>,
+          _is.getType<_i0buhxpv.UnpostedRow>,
+          _is.getType<_ixfww8wf.UnpostedState>,
           _is.getType<_i1pfxwxd.AgentSessions>,
           _is.getType<_i1urz4px.AgentSignInWay>,
           _is.getType<_ig2gi11t.AgentSubscription>,
@@ -1557,6 +1572,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i8gj18a2.PullRequestLane?>,
           _is.getType<_ivx8oo22.PullRequestPin?>,
           _is.getType<_igofs35x.PullRequestRow?>,
+          _is.getType<_ia1uixvt.UnpostedEvent?>,
+          _is.getType<_io94r724.UnpostedEventKind?>,
+          _is.getType<_ibsrmlfs.UnpostedKind?>,
+          _is.getType<_i0buhxpv.UnpostedRow?>,
+          _is.getType<_ixfww8wf.UnpostedState?>,
           _is.getType<_i1pfxwxd.AgentSessions?>,
           _is.getType<_i1urz4px.AgentSignInWay?>,
           _is.getType<_ig2gi11t.AgentSubscription?>,
@@ -1884,6 +1904,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_inr2scs9.PullRequestIssue>>,
           _is.getType<List<_igofs35x.PullRequestRow>>,
           _is.getType<List<_igofs35x.PullRequestRow>?>,
+          _is.getType<List<_i0buhxpv.UnpostedRow>>,
+          _is.getType<List<_i0buhxpv.UnpostedRow>?>,
           _is.getType<List<_i8oxjd3o.UsageWindow>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>?>,
           _is.getType<List<_i6czu3bj.ProjectDisk>>,
@@ -2219,6 +2241,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'PullRequestLane',
           'PullRequestPin',
           'PullRequestRow',
+          'UnpostedEvent',
+          'UnpostedEventKind',
+          'UnpostedKind',
+          'UnpostedRow',
+          'UnpostedState',
           'AgentSessions',
           'AgentSignInWay',
           'AgentSubscription',
@@ -5470,6 +5497,30 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'bool',
           columnDefault: 'false',
         ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'author',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'avatarUrl',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'closed',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -6594,6 +6645,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'bool',
         ),
         _isp.ColumnDefinition(
+          name: 'pendingComments',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
           name: 'whole',
           columnType: _isp.ColumnType.boolean,
           isNullable: false,
@@ -6858,6 +6915,18 @@ class Protocol extends _is.DatabaseSerializationManager
         ),
         _isp.ColumnDefinition(
           name: 'cardEnds',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'author',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'avatarUrl',
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
@@ -10349,6 +10418,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _igofs35x.PullRequestRow) {
       return _igofs35x.PullRequestRow.fromJson(data) as T;
     }
+    if (t == _ia1uixvt.UnpostedEvent) {
+      return _ia1uixvt.UnpostedEvent.fromJson(data) as T;
+    }
+    if (t == _io94r724.UnpostedEventKind) {
+      return _io94r724.UnpostedEventKind.fromJson(data) as T;
+    }
+    if (t == _ibsrmlfs.UnpostedKind) {
+      return _ibsrmlfs.UnpostedKind.fromJson(data) as T;
+    }
+    if (t == _i0buhxpv.UnpostedRow) {
+      return _i0buhxpv.UnpostedRow.fromJson(data) as T;
+    }
+    if (t == _ixfww8wf.UnpostedState) {
+      return _ixfww8wf.UnpostedState.fromJson(data) as T;
+    }
     if (t == _i1pfxwxd.AgentSessions) {
       return _i1pfxwxd.AgentSessions.fromJson(data) as T;
     }
@@ -11739,6 +11823,24 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_igofs35x.PullRequestRow?>()) {
       return (data != null ? _igofs35x.PullRequestRow.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ia1uixvt.UnpostedEvent?>()) {
+      return (data != null ? _ia1uixvt.UnpostedEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_io94r724.UnpostedEventKind?>()) {
+      return (data != null ? _io94r724.UnpostedEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ibsrmlfs.UnpostedKind?>()) {
+      return (data != null ? _ibsrmlfs.UnpostedKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i0buhxpv.UnpostedRow?>()) {
+      return (data != null ? _i0buhxpv.UnpostedRow.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixfww8wf.UnpostedState?>()) {
+      return (data != null ? _ixfww8wf.UnpostedState.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i1pfxwxd.AgentSessions?>()) {
@@ -13141,6 +13243,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i0buhxpv.UnpostedRow>) {
+      return (data as List)
+              .map((e) => deserialize<_i0buhxpv.UnpostedRow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i0buhxpv.UnpostedRow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i0buhxpv.UnpostedRow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i8oxjd3o.UsageWindow>) {
       return (data as List)
               .map((e) => deserialize<_i8oxjd3o.UsageWindow>(e))
@@ -14284,6 +14400,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _i8gj18a2.PullRequestLane => 'PullRequestLane',
       _ivx8oo22.PullRequestPin => 'PullRequestPin',
       _igofs35x.PullRequestRow => 'PullRequestRow',
+      _ia1uixvt.UnpostedEvent => 'UnpostedEvent',
+      _io94r724.UnpostedEventKind => 'UnpostedEventKind',
+      _ibsrmlfs.UnpostedKind => 'UnpostedKind',
+      _i0buhxpv.UnpostedRow => 'UnpostedRow',
+      _ixfww8wf.UnpostedState => 'UnpostedState',
       _i1pfxwxd.AgentSessions => 'AgentSessions',
       _i1urz4px.AgentSignInWay => 'AgentSignInWay',
       _ig2gi11t.AgentSubscription => 'AgentSubscription',
@@ -14922,6 +15043,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PullRequestPin';
       case _igofs35x.PullRequestRow():
         return 'PullRequestRow';
+      case _ia1uixvt.UnpostedEvent():
+        return 'UnpostedEvent';
+      case _io94r724.UnpostedEventKind():
+        return 'UnpostedEventKind';
+      case _ibsrmlfs.UnpostedKind():
+        return 'UnpostedKind';
+      case _i0buhxpv.UnpostedRow():
+        return 'UnpostedRow';
+      case _ixfww8wf.UnpostedState():
+        return 'UnpostedState';
       case _i1pfxwxd.AgentSessions():
         return 'AgentSessions';
       case _i1urz4px.AgentSignInWay():
@@ -15996,6 +16127,21 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PullRequestRow') {
       return deserialize<_igofs35x.PullRequestRow>(data['data']);
+    }
+    if (dataClassName == 'UnpostedEvent') {
+      return deserialize<_ia1uixvt.UnpostedEvent>(data['data']);
+    }
+    if (dataClassName == 'UnpostedEventKind') {
+      return deserialize<_io94r724.UnpostedEventKind>(data['data']);
+    }
+    if (dataClassName == 'UnpostedKind') {
+      return deserialize<_ibsrmlfs.UnpostedKind>(data['data']);
+    }
+    if (dataClassName == 'UnpostedRow') {
+      return deserialize<_i0buhxpv.UnpostedRow>(data['data']);
+    }
+    if (dataClassName == 'UnpostedState') {
+      return deserialize<_ixfww8wf.UnpostedState>(data['data']);
     }
     if (dataClassName == 'AgentSessions') {
       return deserialize<_i1pfxwxd.AgentSessions>(data['data']);

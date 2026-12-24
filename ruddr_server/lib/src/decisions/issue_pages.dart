@@ -112,15 +112,25 @@ final class _IssuePages {
   /// a new one, held by the chat Start gave the issue to, or by none.
   /// Returns it.
   ///
+  /// With its [repository], it's that one's issue, whichever the project
+  /// reads now (S709).
+  ///
   /// Throws [AgentException]: `invalid` for a project with no repository on
   /// GitHub, or a topic another page holds; `notFound` for no such issue;
   /// `failed` for one GitHub can't read now.
-  Future<Page> open(int projectId, int number) =>
-      _lists._starts.run(projectId, () => _opened(projectId, number));
+  Future<Page> open(int projectId, int number, {String? repository}) =>
+      _lists._starts.run(
+        projectId,
+        () => _opened(projectId, number, repository: repository),
+      );
 
   /// [open], in project [projectId]'s Start and Undo turn.
-  Future<Page> _opened(int projectId, int number) async {
-    final key = await _glances.keyOf(projectId, number);
+  Future<Page> _opened(int projectId, int number, {String? repository}) async {
+    final key = await _glances.keyOf(
+      projectId,
+      number,
+      repository: repository,
+    );
     if (_pageOf(key) case final held?) return held;
     await _glances.held(key);
     await _lists._linksOf(projectId);
@@ -233,9 +243,10 @@ final class _IssuePages {
     int number,
     String? note,
     String text, {
+    String? repository,
     String? sendId,
   }) async {
-    final page = await open(projectId, number);
+    final page = await open(projectId, number, repository: repository);
     if (note == null) {
       return _pages.note(
         page.id!,
@@ -602,6 +613,10 @@ final class _IssueBoxes {
   /// Each issue's row, once read: null for none.
   final _rows = <_IssueKey, IssueYours?>{};
 
+  /// What each repository's reads gave of its issues, kept one after
+  /// another ([issuesRead]).
+  final _reads = KeyedSerial<String>('issue titles');
+
   /// Each issue's writes of how far you've read it, one after another.
   final _seen = KeyedSerial<_IssueKey>('issue places');
 
@@ -653,14 +668,19 @@ final class _IssueBoxes {
     int number,
     String text, {
     required bool note,
-  }) async =>
-      _setDraft(await _glances.keyOf(projectId, number), text, note: note);
+    String? repository,
+  }) async => _setDraft(
+    await _glances.keyOf(projectId, number, repository: repository),
+    text,
+    note: note,
+  );
 
-  /// [setDraft] of issue [key]'s box.
+  /// [setDraft] of issue [key]'s box, its words written now, or [at].
   Future<ChatDraft> _setDraft(
     _IssueKey key,
     String text, {
     required bool note,
+    DateTime? at,
   }) async {
     await of(key);
     return _drafts.write(
@@ -672,13 +692,14 @@ final class _IssueBoxes {
           key,
           (row) => row.copyWith(
             draft: draft.text.isEmpty ? null : draft.text,
-            draftAt: draft.at,
+            draftAt: at ?? draft.at,
             draftVersion: draft.version,
             draftNote: note && draft.text.isNotEmpty,
           ),
           (t) => [t.draft, t.draftAt, t.draftVersion, t.draftNote],
         );
         _glances._tell(key);
+        await waits(key);
       },
     );
   }
@@ -691,15 +712,184 @@ final class _IssueBoxes {
     await _setDraft(key, '', note: false);
   }
 
-  /// [reply], yours to issue [key], went to GitHub: the same words left in
-  /// its box go with it. Any others stay, as you didn't post them, and so do
-  /// words for your agent.
-  Future<void> posted(_IssueKey key, IssueReplyDraft reply) async {
+  /// [words], your reply to issue [key], went to GitHub, or out of its box
+  /// ([_IssueGlances.replyFromBox]): the same words left in the box go with
+  /// it. Any others stay, as you didn't post them, and so do words for your
+  /// agent.
+  Future<void> posted(_IssueKey key, String words) async {
     final row = await of(key);
-    if (row == null || row.draftNote || row.draft?.trim() != reply.words) {
-      return;
-    }
+    if (row == null || row.draftNote || row.draft?.trim() != words) return;
     await cleared(key);
+  }
+
+  // ---- What you haven't posted (S709; [_Unposted]).
+
+  /// The issues with words on their box's Reply side.
+  Future<List<_IssueKey>> repliesTyped() async => [
+    for (final row in await _decisions.withSession(
+      (session) => IssueYours.db.find(
+        session,
+        where: (t) => t.draft.notEquals(null) & t.draftNote.equals(false),
+      ),
+    ))
+      (
+        projectId: row.projectId,
+        repository: row.repository,
+        number: row.number,
+      ),
+  ];
+
+  /// The words on issue [key]'s box's Reply side, as a reply takes them, and
+  /// when they were written; null for none, or words for your agent.
+  Future<({String words, DateTime at})?> replyTyped(_IssueKey key) async {
+    final row = await of(key);
+    final words = row?.draft?.trim() ?? '';
+    return row == null || row.draftNote || words.isEmpty
+        ? null
+        : (words: words, at: row.draftAt!);
+  }
+
+  /// Puts [typed] back on issue [key]'s box's Reply side, written when it
+  /// was, unless the box holds words again.
+  Future<void> putBack(
+    _IssueKey key,
+    ({String words, DateTime at}) typed,
+  ) async {
+    if ((await of(key))?.draft != null) return;
+    await _setDraft(key, typed.words, note: false, at: typed.at);
+  }
+
+  /// Issue [key]'s row with its title and state, for what waits there, as
+  /// what read it from GitHub last gave them. Each read since a row has a
+  /// title keeps them there itself ([known], [issuesRead]), so nothing else
+  /// says them again. A row with none, made since the issue was read, takes
+  /// them here: from its glance, or from the server's copy of its
+  /// repository's issues when that was read since. One that copy lacks
+  /// closed.
+  Future<IssueYours?> subjectOf(_IssueKey key) async {
+    final row = await of(key);
+    if (row?.title != null) return row;
+    final copy = await _reviews._issueLists._copyOf(key.repository);
+    final copied = _reviews._issueLists.copiedOf(key.repository, key.number);
+    final glance = _glances._read[key];
+    final last = switch ((glance, copy.read.readAt)) {
+      (final glance?, null) => glance.issue,
+      (final glance?, final copyAt?) when glance.at.isAfter(copyAt) =>
+        glance.issue,
+      (final glance?, _) =>
+        copied?.issue ?? {...glance.issue, 'state': 'closed'},
+      (null, _) => copied?.issue,
+    };
+    if (last != null) {
+      await _know(key, last);
+    } else if (copy.read.readAt != null && row?.closed != true) {
+      await _write(
+        key,
+        (row) => row.copyWith(closed: true),
+        (t) => [t.closed],
+      );
+    }
+    return _rows[key];
+  }
+
+  /// Something of yours waits on issue [key], or waited until now: what's
+  /// known of the issue is kept with it, and its row is read again.
+  Future<void> waits(_IssueKey key) async {
+    await subjectOf(key);
+    _reviews._unposted.issueMoved(key);
+  }
+
+  /// Issue [key] was read from GitHub as [issue]: its title, its author and
+  /// its state are kept with what's yours in it, when anything is, or a
+  /// reply [waits] there.
+  Future<void> known(
+    _IssueKey key,
+    Map<String, Object?> issue, {
+    bool waits = false,
+  }) async {
+    if (await of(key) == null && !waits) return;
+    if (await _know(key, issue)) _reviews._unposted.issueMoved(key);
+  }
+
+  /// Keeps issue [key]'s title, author and state as [issue] has them.
+  /// Whether any moved.
+  Future<bool> _know(_IssueKey key, Map<String, Object?> issue) async {
+    final title = issue['title'] as String? ?? '';
+    final author = _IssueGlances._loginOf(issue) ?? 'ghost';
+    final avatarUrl = switch (issue['user']) {
+      {'avatar_url': final String url} => url,
+      _ => '',
+    };
+    final closed = issue['state'] == 'closed';
+    final held = await of(key);
+    if (held != null &&
+        held.title == title &&
+        held.author == author &&
+        held.avatarUrl == avatarUrl &&
+        held.closed == closed) {
+      return false;
+    }
+    await _write(
+      key,
+      (row) => row.copyWith(
+        title: title,
+        author: author,
+        avatarUrl: avatarUrl,
+        closed: closed,
+      ),
+      (t) => [t.title, t.author, t.avatarUrl, t.closed],
+    );
+    return true;
+  }
+
+  /// GitHub gave [read] of [repository]'s issues, by their numbers, and
+  /// [closed] of them as closed; with [whole], [read] holds every open one,
+  /// so any it lacks closed. What's kept of each with something of yours
+  /// moves with it.
+  void issuesRead(
+    String repository, {
+    required Map<int, Map<String, Object?>> read,
+    Set<int> closed = const {},
+    bool whole = false,
+  }) {
+    if (read.isEmpty && closed.isEmpty && !whole) return;
+    final name = repository.toLowerCase();
+    unawaited(
+      _reads
+          .run(name, () async {
+            final rows = await _decisions.withSession(
+              (session) => IssueYours.db.find(
+                session,
+                where: (t) => whole
+                    ? t.repository.equals(name)
+                    : t.repository.equals(name) &
+                          t.number.inSet({...read.keys, ...closed}),
+              ),
+            );
+            for (final row in rows) {
+              final key = (
+                projectId: row.projectId,
+                repository: name,
+                number: row.number,
+              );
+              if (read[row.number] case final issue?) {
+                await known(key, issue);
+              } else if ((await of(key))?.closed != true) {
+                await _write(
+                  key,
+                  (row) => row.copyWith(closed: true),
+                  (t) => [t.closed],
+                );
+                _reviews._unposted.issueMoved(key);
+              }
+            }
+          })
+          .catchError((Object error) {
+            _decisions._log(
+              '$repository: its issues\' titles and states not kept: $error',
+            );
+          }),
+    );
   }
 
   /// You've read project [projectId]'s issue [number] up to [upTo], its
@@ -710,8 +900,17 @@ final class _IssueBoxes {
   /// later stands before it.
   ///
   /// Throws [AgentException] as [_IssueGlances.held] does.
-  Future<void> seen(int projectId, int number, int upTo) async {
-    final key = await _glances.keyOf(projectId, number);
+  Future<void> seen(
+    int projectId,
+    int number,
+    int upTo, {
+    String? repository,
+  }) async {
+    final key = await _glances.keyOf(
+      projectId,
+      number,
+      repository: repository,
+    );
     final read = await _glances.held(key);
     final said = [read.issue, ...read.comments];
     final to = said.indexWhere((each) => each['id'] == upTo);
@@ -773,6 +972,7 @@ final class _IssueBoxes {
 
   /// Done once each write under way ended.
   Future<void> close() async {
+    await _reads.idle;
     await _seen.idle;
     await _drafts.idle;
   }

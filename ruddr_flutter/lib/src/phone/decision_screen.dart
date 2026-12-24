@@ -233,7 +233,7 @@ bool _passOn(
 /// state). One waiting on you says where it comes of those waiting on you in
 /// its chat, newest first (L280), a page's questions counted once; one you
 /// answered, whom it waits on (design page 2's round 2, the phone's You
-/// answer).
+/// answer), alone where that names the chat (L605).
 class _Title extends ConsumerWidget {
   const _Title({required this.decision, required this.chat});
 
@@ -269,14 +269,18 @@ class _Title extends ConsumerWidget {
         decisionViewProvider(decision.id).select((view) => view.value),
       ),
     );
-    // As the panel's pill says it, in the line it stands in.
-    final stands = at > 0
-        ? '$at of $of waiting on you'
-        : switch (head.stands?.$1.replaceAll(' · ', ', ')) {
-            final words? => words[0].toLowerCase() + words.substring(1),
-            null => null,
-          };
-    final under = [?chat, ?stands].join(' · ');
+    // As the panel's pill says it, in the line it stands in: after its
+    // chat, or whole where it waits on that chat's own agent, so the line
+    // says its name once (L605); a member's names its coordinator's chat too.
+    final under = switch (head.stands?.$1) {
+      _ when at > 0 => [?chat, '$at of $of waiting on you'].join(' · '),
+      final words? when words.endsWith(' on $chat') => words,
+      final words? => [
+        ?chat,
+        words[0].toLowerCase() + words.substring(1).replaceAll(' · ', ', '),
+      ].join(' · '),
+      null => chat ?? '',
+    };
     final named = Text(
       '${head.code} · ${head.topic}',
       maxLines: 1,

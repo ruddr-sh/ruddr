@@ -53,6 +53,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.reviewerChatId,
     this.givenBefore,
     this.cardEnds,
+    this.author,
+    this.avatarUrl,
   }) : box = box ?? _iag1cq9h.ReviewBox.note;
 
   factory Review({
@@ -82,6 +84,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? reviewerChatId,
     int? givenBefore,
     String? cardEnds,
+    String? author,
+    String? avatarUrl,
   }) = _ReviewImpl;
 
   factory Review.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -134,6 +138,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       reviewerChatId: jsonSerialization['reviewerChatId'] as int?,
       givenBefore: jsonSerialization['givenBefore'] as int?,
       cardEnds: jsonSerialization['cardEnds'] as String?,
+      author: jsonSerialization['author'] as String?,
+      avatarUrl: jsonSerialization['avatarUrl'] as String?,
     );
   }
 
@@ -266,6 +272,13 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// Null with no card.
   String? cardEnds;
 
+  /// A PR's author's login and the address of their avatar, as GitHub last
+  /// gave them (S709): what you haven't posted on it names them after a
+  /// restart, its PR closed or not. Null for one read last before S709.
+  String? author;
+
+  String? avatarUrl;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -299,6 +312,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? reviewerChatId,
     int? givenBefore,
     String? cardEnds,
+    String? author,
+    String? avatarUrl,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -330,6 +345,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (reviewerChatId != null) 'reviewerChatId': reviewerChatId,
       if (givenBefore != null) 'givenBefore': givenBefore,
       if (cardEnds != null) 'cardEnds': cardEnds,
+      if (author != null) 'author': author,
+      if (avatarUrl != null) 'avatarUrl': avatarUrl,
     };
   }
 
@@ -401,6 +418,8 @@ class _ReviewImpl extends Review {
     int? reviewerChatId,
     int? givenBefore,
     String? cardEnds,
+    String? author,
+    String? avatarUrl,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -428,6 +447,8 @@ class _ReviewImpl extends Review {
          reviewerChatId: reviewerChatId,
          givenBefore: givenBefore,
          cardEnds: cardEnds,
+         author: author,
+         avatarUrl: avatarUrl,
        );
 
   /// Returns a shallow copy of this [Review]
@@ -461,6 +482,8 @@ class _ReviewImpl extends Review {
     Object? reviewerChatId = _Undefined,
     Object? givenBefore = _Undefined,
     Object? cardEnds = _Undefined,
+    Object? author = _Undefined,
+    Object? avatarUrl = _Undefined,
   }) {
     return Review(
       id: id is int? ? id : this.id,
@@ -493,6 +516,8 @@ class _ReviewImpl extends Review {
           : this.reviewerChatId,
       givenBefore: givenBefore is int? ? givenBefore : this.givenBefore,
       cardEnds: cardEnds is String? ? cardEnds : this.cardEnds,
+      author: author is String? ? author : this.author,
+      avatarUrl: avatarUrl is String? ? avatarUrl : this.avatarUrl,
     );
   }
 }
@@ -636,6 +661,16 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
     table.cardEnds,
     value,
   );
+
+  _is.ColumnValue<String, String> author(String? value) => _is.ColumnValue(
+    table.author,
+    value,
+  );
+
+  _is.ColumnValue<String, String> avatarUrl(String? value) => _is.ColumnValue(
+    table.avatarUrl,
+    value,
+  );
 }
 
 class ReviewTable extends _is.Table<int?> {
@@ -743,6 +778,14 @@ class ReviewTable extends _is.Table<int?> {
     );
     cardEnds = _is.ColumnString(
       'cardEnds',
+      this,
+    );
+    author = _is.ColumnString(
+      'author',
+      this,
+    );
+    avatarUrl = _is.ColumnString(
+      'avatarUrl',
       this,
     );
   }
@@ -871,6 +914,13 @@ class ReviewTable extends _is.Table<int?> {
   /// Null with no card.
   late final _is.ColumnString cardEnds;
 
+  /// A PR's author's login and the address of their avatar, as GitHub last
+  /// gave them (S709): what you haven't posted on it names them after a
+  /// restart, its PR closed or not. Null for one read last before S709.
+  late final _is.ColumnString author;
+
+  late final _is.ColumnString avatarUrl;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -899,6 +949,8 @@ class ReviewTable extends _is.Table<int?> {
     reviewerChatId,
     givenBefore,
     cardEnds,
+    author,
+    avatarUrl,
   ];
 }
 

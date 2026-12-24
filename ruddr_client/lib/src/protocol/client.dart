@@ -105,6 +105,8 @@ import 'package:ruddr_client/src/protocol/github/issues_event.dart'
     as _ige1axim;
 import 'package:ruddr_client/src/protocol/github/pull_request_event.dart'
     as _ihf7niqy;
+import 'package:ruddr_client/src/protocol/github/unposted_event.dart'
+    as _it8cem5w;
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
@@ -2550,6 +2552,13 @@ class EndpointFiles extends _isc.EndpointRef {
 /// issues, as its Issues view lists them, from the server's copy of them
 /// (S579; github.md, *Issues*), Find over it, and Start, which gives one
 /// to a chat. Errors are [AgentException]s.
+///
+/// **An issue's repository** (S709): [watch], [reply], [discardReply],
+/// [replyFromBox], [postSheet], [post], [open], [seen], [setDraft] and
+/// [askDraft] take its `owner/name`, as the row of what you haven't posted
+/// names it (`unposted.watch`), so one of a repository the project left, by
+/// your pick of the other, still opens, posts and goes. With none, it's the
+/// repository the project reads now.
 /// {@category Endpoint}
 class EndpointIssues extends _isc.EndpointRef {
   EndpointIssues(_isc.EndpointCaller caller) : super(caller);
@@ -2564,10 +2573,13 @@ class EndpointIssues extends _isc.EndpointRef {
   /// project reads another repository on GitHub (S673), whose issue
   /// [number] it is when opened again. A project with no repository on
   /// GitHub, or a first read GitHub refused, is an error on the stream.
+  /// Given its [repository], it stays on that one's, and doesn't end as the
+  /// project moves.
   _ida.Stream<_i23mpq5z.IssueGlance> watch(
     int projectId,
-    int number,
-  ) =>
+    int number, {
+    String? repository,
+  }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_i23mpq5z.IssueGlance>,
         _i23mpq5z.IssueGlance
@@ -2577,6 +2589,7 @@ class EndpointIssues extends _isc.EndpointRef {
         {
           'projectId': projectId,
           'number': number,
+          'repository': repository,
         },
         {},
       );
@@ -2588,14 +2601,36 @@ class EndpointIssues extends _isc.EndpointRef {
   _ida.Future<void> reply(
     int projectId,
     int number,
-    String words,
-  ) => caller.callServerEndpoint<void>(
+    String words, {
+    String? repository,
+  }) => caller.callServerEndpoint<void>(
     'issues',
     'reply',
     {
       'projectId': projectId,
       'number': number,
       'words': words,
+      'repository': repository,
+    },
+  );
+
+  /// The words left on the Reply side of project [projectId]'s issue
+  /// [number]'s box become your reply to it, its one draft, and leave the
+  /// box (S709): what Post's sheet then reads, for an unposted row whose
+  /// words are still in the box ([UnpostedRow.inBox]). With none there and a
+  /// reply waiting, that one stays; with neither, it's refused. An agent's
+  /// process is refused.
+  _ida.Future<void> replyFromBox(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => caller.callServerEndpoint<void>(
+    'issues',
+    'replyFromBox',
+    {
+      'projectId': projectId,
+      'number': number,
+      'repository': repository,
     },
   );
 
@@ -2603,13 +2638,15 @@ class EndpointIssues extends _isc.EndpointRef {
   /// reaches GitHub. An agent's process is refused.
   _ida.Future<void> discardReply(
     int projectId,
-    int number,
-  ) => caller.callServerEndpoint<void>(
+    int number, {
+    String? repository,
+  }) => caller.callServerEndpoint<void>(
     'issues',
     'discardReply',
     {
       'projectId': projectId,
       'number': number,
+      'repository': repository,
     },
   );
 
@@ -2619,13 +2656,15 @@ class EndpointIssues extends _isc.EndpointRef {
   /// you, and its words. With no reply waiting, it's refused.
   _ida.Future<_i4rzoxbm.IssuePostSheet> postSheet(
     int projectId,
-    int number,
-  ) => caller.callServerEndpoint<_i4rzoxbm.IssuePostSheet>(
+    int number, {
+    String? repository,
+  }) => caller.callServerEndpoint<_i4rzoxbm.IssuePostSheet>(
     'issues',
     'postSheet',
     {
       'projectId': projectId,
       'number': number,
+      'repository': repository,
     },
   );
 
@@ -2638,14 +2677,16 @@ class EndpointIssues extends _isc.EndpointRef {
   _ida.Future<void> post(
     int projectId,
     int number,
-    String words,
-  ) => caller.callServerEndpoint<void>(
+    String words, {
+    String? repository,
+  }) => caller.callServerEndpoint<void>(
     'issues',
     'post',
     {
       'projectId': projectId,
       'number': number,
       'words': words,
+      'repository': repository,
     },
   );
 
@@ -2796,13 +2837,15 @@ class EndpointIssues extends _isc.EndpointRef {
   /// An agent's process is refused.
   _ida.Future<_i2vynv2w.Page> open(
     int projectId,
-    int number,
-  ) => caller.callServerEndpoint<_i2vynv2w.Page>(
+    int number, {
+    String? repository,
+  }) => caller.callServerEndpoint<_i2vynv2w.Page>(
     'issues',
     'open',
     {
       'projectId': projectId,
       'number': number,
+      'repository': repository,
     },
   );
 
@@ -2854,6 +2897,7 @@ class EndpointIssues extends _isc.EndpointRef {
     int number,
     String? note,
     String text, {
+    String? repository,
     String? sendId,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'issues',
@@ -2863,6 +2907,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'number': number,
       'note': note,
       'text': text,
+      'repository': repository,
       'sendId': sendId,
     },
   );
@@ -2873,14 +2918,16 @@ class EndpointIssues extends _isc.EndpointRef {
   _ida.Future<void> seen(
     int projectId,
     int number,
-    int upTo,
-  ) => caller.callServerEndpoint<void>(
+    int upTo, {
+    String? repository,
+  }) => caller.callServerEndpoint<void>(
     'issues',
     'seen',
     {
       'projectId': projectId,
       'number': number,
       'upTo': upTo,
+      'repository': repository,
     },
   );
 
@@ -2895,6 +2942,7 @@ class EndpointIssues extends _isc.EndpointRef {
     int number,
     String text, {
     bool? note,
+    String? repository,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'issues',
     'setDraft',
@@ -2903,6 +2951,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'number': number,
       'text': text,
       'note': note,
+      'repository': repository,
     },
   );
 }
@@ -2994,6 +3043,55 @@ class EndpointPullRequests extends _isc.EndpointRef {
       'projectId': projectId,
       'login': login,
     },
+  );
+}
+
+/// What you haven't posted on GitHub (S709; github.md, *What you haven't
+/// posted*): your reviews and your replies to issues that wait here for
+/// Post, as a project's Unposted tab lists them. Nothing here writes to
+/// GitHub. Errors are [AgentException]s.
+/// {@category Endpoint}
+class EndpointUnposted extends _isc.EndpointRef {
+  EndpointUnposted(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'unposted';
+
+  /// What waits in project [projectId], of every repository it holds words
+  /// for: a snapshot with a row for each PR and each issue that holds
+  /// something of yours to post, then each row as it changes, comes or
+  /// goes. With no project, every project's. It reads what's kept here, with
+  /// no call to GitHub. An unknown project is an error on the stream.
+  _ida.Stream<_it8cem5w.UnpostedEvent> watch(int? projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_it8cem5w.UnpostedEvent>,
+        _it8cem5w.UnpostedEvent
+      >(
+        'unposted',
+        'watch',
+        {'projectId': projectId},
+        {},
+      );
+
+  /// Delete: takes away all that's kept here of row [key], for every device:
+  /// a review's comments, replies and summary, or a reply, on its card and
+  /// in its box. A review begun on GitHub is left as it is, and its row
+  /// stays; one with nothing kept here is refused. Returns what [restore]
+  /// takes. An agent's process is refused.
+  _ida.Future<String> drop(String key) => caller.callServerEndpoint<String>(
+    'unposted',
+    'drop',
+    {'key': key},
+  );
+
+  /// Undo of the [drop] that returned [dropped]: each draft back as it
+  /// stood, its words, its author and its time. Where something newer was
+  /// written meanwhile, that stays. Refused once the server forgot it, as
+  /// after its restart. An agent's process is refused.
+  _ida.Future<void> restore(String dropped) => caller.callServerEndpoint<void>(
+    'unposted',
+    'restore',
+    {'dropped': dropped},
   );
 }
 
@@ -7132,6 +7230,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointPullRequests pullRequests = EndpointPullRequests(this);
 
+  late final EndpointUnposted unposted = EndpointUnposted(this);
+
   late final EndpointMachine machine = EndpointMachine(this);
 
   late final EndpointRuddr ruddr = EndpointRuddr(this);
@@ -7183,6 +7283,7 @@ class Client extends _isc.ServerpodClientShared {
     'files': files,
     'issues': issues,
     'pullRequests': pullRequests,
+    'unposted': unposted,
     'machine': machine,
     'ruddr': ruddr,
     'pages': pages,

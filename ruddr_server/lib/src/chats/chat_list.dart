@@ -112,7 +112,7 @@ final class ChatList {
       ..readSince = transcripts.readSince
       ..comesAfter = transcripts.comesAfter
       ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
-      ..titleOf = ((chatId) => _title[chatId])
+      ..titleOf = _titledOf
       ..titleBack = _titleBack
       ..turnsRead = transcriptsRead
       ..leftRunning = transcripts.leftRunning
@@ -1266,7 +1266,15 @@ final class ChatList {
 
   /// What [chatId]'s row is named: your name, else its agent's latest
   /// title, else none, which the app shows as New chat (§19).
-  String? _nameOf(int chatId) => agents.chat(chatId)?.name ?? _title[chatId];
+  String? _nameOf(int chatId) => agents.chat(chatId)?.name ?? _titledOf(chatId);
+
+  /// [chatId]'s agent's latest title, as it names its chat: with no closing
+  /// full stop ([withoutStop]), as one that is your first message has; null
+  /// for none.
+  String? _titledOf(int chatId) => switch (_title[chatId]) {
+    final title? => withoutStop(title),
+    null => null,
+  };
 
   /// Why [chatId]'s agent stopped, as its row says (S213): its record's
   /// stop ([AgentService.stopIdentityOf]), never hc's word, so a pause's

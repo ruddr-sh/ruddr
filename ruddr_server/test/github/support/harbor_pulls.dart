@@ -248,6 +248,20 @@ final class HarborPulls {
     _putList(repository, updated);
   }
 
+  /// Harbor's PR [number] closed on GitHub at [at], [merged] or not, for
+  /// its list and for its review's reads (S709).
+  void closeWhole(int number, {required DateTime at, required bool merged}) {
+    final shape = _listed[repository]![number]!;
+    close(number, updated: at);
+    github.put('$api/pulls/$number', {
+      ...shape,
+      'state': 'closed',
+      'closed_at': gitHubTime(at),
+      'merged_at': merged ? gitHubTime(at) : null,
+      'merged': merged,
+    }, modified: at);
+  }
+
   void _putList(String repository, DateTime updated) {
     final listed = _listed[repository]!;
     github.putList('/repos/$repository/pulls', [
@@ -401,6 +415,19 @@ final class HarborPulls {
       () => events.any((event) => event.kind == IssuesEventKind.reach),
       what: 'harbor\'s issues read',
     );
+    return events;
+  }
+
+  /// What a device watching what you haven't posted in the project is told
+  /// (S709), or in [every] project, followed until the test or group ends,
+  /// once its snapshot came.
+  Future<List<UnpostedEvent>> watchUnposted({bool every = false}) async {
+    final events = <UnpostedEvent>[];
+    final watching = world.reviews
+        .unposted(every ? null : projectId)
+        .listen(events.add);
+    addTearDown(watching.cancel);
+    await until(() => events.isNotEmpty, what: 'what you haven\'t posted');
     return events;
   }
 
@@ -563,6 +590,29 @@ Map<int, IssueRow> issueRowsHeld(Iterable<IssuesEvent> events) {
     }
   }
   return rows;
+}
+
+/// The rows of what you haven't posted that [events] hold: the snapshot's,
+/// then each that changed, came or went (S709).
+List<UnpostedRow> unpostedHeld(Iterable<UnpostedEvent> events) {
+  final rows = <String, UnpostedRow>{};
+  for (final event in events) {
+    switch (event) {
+      case UnpostedEvent(
+        kind: UnpostedEventKind.snapshot,
+        rows: final snapshot?,
+      ):
+        rows
+          ..clear()
+          ..addAll({for (final row in snapshot) row.key: row});
+      case UnpostedEvent(kind: UnpostedEventKind.changed, row: final row?):
+        rows[row.key] = row;
+      case UnpostedEvent(kind: UnpostedEventKind.removed, key: final key?):
+        rows.remove(key);
+      default:
+    }
+  }
+  return [...rows.values];
 }
 
 /// The looks [events] last told, the snapshot's or a look's (S579).

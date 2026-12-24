@@ -1,0 +1,12 @@
+### How the PR or the issue of an [UnpostedRow] stands on GitHub, as last
+### read (S709).
+enum: UnpostedState
+serialized: byName
+default: unknown
+values:
+  - open
+  ### A PR's alone.
+  - merged
+  - closed
+  ### Nothing read it since your words were kept.
+  - unknown
