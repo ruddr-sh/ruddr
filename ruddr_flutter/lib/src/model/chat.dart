@@ -102,6 +102,31 @@ enum ComingIn {
   afterCoordinator,
 }
 
+/// The unit a member's agent is on, as its row in a project's Overview says
+/// it (shell.md, *A project's Overview*): its [name], as `S79`, its [title],
+/// and whether the agent [reviews] it, where it doesn't build it.
+@immutable
+class ChatUnit {
+  const ChatUnit(this.name, this.title, {this.reviews = false});
+
+  final String name;
+  final String title;
+  final bool reviews;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatUnit &&
+      other.name == name &&
+      other.title == title &&
+      other.reviews == reviews;
+
+  @override
+  int get hashCode => Object.hash(name, title, reviews);
+
+  @override
+  String toString() => 'ChatUnit($name, $title${reviews ? ', reviews' : ''})';
+}
+
 /// What an agent runs on (picker.md): one of its agent's models, by its
 /// name, and an effort, none (`''`) for a model that takes none, as
 /// Claude's Haiku 4.5 (S324); and the model's [id].
@@ -860,6 +885,9 @@ class Chat {
     this.machineAtWork,
     this.machineTurnOpen,
     this.turnSince,
+    this.turnOverAt,
+    this.unit,
+    this.headline,
     this.role,
     this.runsOn,
     this.pick,
@@ -1191,6 +1219,19 @@ class Chat {
   /// stands for it.
   final DateTime? turnSince;
 
+  /// When its agent's newest turn was over, however it ended: its own end,
+  /// an interrupt of yours or a failure, where [turnEndedAt] is its own end
+  /// alone, which its cache reads. Null before its first turn's end.
+  final DateTime? turnOverAt;
+
+  /// The unit it has in hand, a member's; null for none, and from a server
+  /// before A480.
+  final ChatUnit? unit;
+
+  /// Its headline, whatever came since ([latest] is it only while it's the
+  /// newer): the latest line of its state's Now; null for none.
+  final String? headline;
+
   /// The role its agent started in, as `coordinator`; null for none, and
   /// where the server doesn't say.
   final String? role;
@@ -1505,6 +1546,9 @@ class Chat {
     bool? machineAtWork,
     bool? machineTurnOpen,
     Object? turnSince = _same,
+    DateTime? turnOverAt,
+    Object? unit = _same,
+    Object? headline = _same,
     RunsOn? runsOn,
     Object? role = _same,
     Object? pick = _same,
@@ -1589,6 +1633,9 @@ class Chat {
     turnSince: identical(turnSince, _same)
         ? this.turnSince
         : turnSince as DateTime?,
+    turnOverAt: turnOverAt ?? this.turnOverAt,
+    unit: identical(unit, _same) ? this.unit : unit as ChatUnit?,
+    headline: identical(headline, _same) ? this.headline : headline as String?,
     role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
     pick: identical(pick, _same) ? this.pick : pick as RunsOn?,
@@ -1675,6 +1722,9 @@ class Chat {
     newsAt: newsAt,
     forYouAt: forYouAt,
     wroteAt: wroteAt,
+    turnOverAt: turnOverAt,
+    unit: unit,
+    headline: headline,
     role: role,
     runsOn: runsOn,
     pick: pick,

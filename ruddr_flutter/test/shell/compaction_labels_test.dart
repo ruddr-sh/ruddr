@@ -1,6 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/context_donut.dart';
@@ -349,83 +347,4 @@ void main() {
       expect(tip, 'Idle rule: over 150k and idle 50 min.');
     },
   );
-
-  test("Given Claude's row warm until 14:43, and the clock at 14:31, "
-      "when the Overview's row says its cache, "
-      'then it reads warm 12 min, with no compaction.', () {
-    final row = retryFixRow().copyWith(
-      cacheWarmUntil: DateTime.utc(2026, 11, 6, 14, 43),
-    );
-
-    final cache = overviewCacheLabel(
-      chatOf(row),
-      FakeAgents.claude,
-      DateTime.utc(2026, 11, 6, 14, 31),
-    );
-
-    expect(cache, (cache: 'warm 12 min', compacts: null));
-  });
-
-  test(
-    "Given Claude's row warm until 14:43, which the server timed to compact at 14:33, and the clock at 14:31, "
-    "when the Overview's row says its cache, "
-    'then it reads warm 12 min, compacts in 2.',
-    () {
-      final row = retryFixRow().copyWith(
-        cacheWarmUntil: DateTime.utc(2026, 11, 6, 14, 43),
-        autoCompact: true,
-        compactsAt: DateTime.utc(2026, 11, 6, 14, 33),
-      );
-
-      final cache = overviewCacheLabel(
-        chatOf(row),
-        FakeAgents.claude,
-        DateTime.utc(2026, 11, 6, 14, 31),
-      );
-
-      expect(cache, (cache: 'warm 12 min', compacts: 'compacts in 2'));
-    },
-  );
-
-  test("Given Claude's row warm until 13:10, and the clock at 14:31 that day, "
-      "when the Overview's row says its cache, "
-      'then it reads cold since 13:10.', () {
-    final row = retryFixRow().copyWith(
-      cacheWarmUntil: DateTime(2026, 11, 6, 13, 10),
-    );
-
-    final cache = overviewCacheLabel(
-      chatOf(row),
-      FakeAgents.claude,
-      DateTime(2026, 11, 6, 14, 31),
-    );
-
-    expect(cache, (cache: 'cold since 13:10', compacts: null));
-  });
-
-  test("Given Claude's row before its first turn ended, with no cache yet, "
-      "when the Overview's row says its cache, "
-      'then it reads cold.', () {
-    final cache = overviewCacheLabel(
-      chatOf(retryFixRow()),
-      FakeAgents.claude,
-      DateTime.utc(2026, 11, 6, 14, 31),
-    );
-
-    expect(cache, (cache: 'cold', compacts: null));
-  });
-
-  test("Given Codex's row, whose cache Codex doesn't tell, "
-      "when the Overview's row says its cache, "
-      'then it reads unknown.', () {
-    final row = retryFixRow(kind: wire.AgentKind.codex);
-
-    final cache = overviewCacheLabel(
-      chatOf(row),
-      FakeAgents.codex,
-      DateTime.utc(2026, 11, 6, 14, 31),
-    );
-
-    expect(cache, (cache: 'unknown', compacts: null));
-  });
 }

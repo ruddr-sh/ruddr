@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/routine.dart';
@@ -47,6 +48,28 @@ void main() {
         'Search',
       ]);
       expect(linesOver(tester, find.byType(TreeRow).first), 1);
+    },
+  );
+
+  testWidgets(
+    "Given Larch with one routine, Search's The slow tests, "
+    'when its Overview shows, '
+    "then when it runs starts where each chat's model does, their names in one column.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [ProjectRoutinesPage.slowTests],
+      );
+
+      await startOnOverview(tester, backend, project: Projects.larch.id);
+
+      double afterName(Finder row) => tester
+          .getRect(find.descendant(of: row, matching: find.byType(Text)).at(1))
+          .left;
+      expect(
+        afterName(overviewRoutine('The slow tests')),
+        afterName(find.byType(TreeRow).first),
+      );
     },
   );
 

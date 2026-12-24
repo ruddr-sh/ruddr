@@ -174,6 +174,40 @@ void main() {
   );
 
   test(
+    'Given a row on S80, which its agent reviews, with the headline "Two units left" from before its last words, '
+    'when the app maps it, '
+    'then its chat names the unit it reviews, and its headline beside its last words.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          unit: wire.ChatUnit(
+            name: 'S80',
+            title: 'The picker follows the pointer',
+            reviews: true,
+          ),
+          headline: 'Two units left',
+          headlineAt: DateTime.utc(2026, 11, 6, 9),
+          latestMessage: 'S79 is in.',
+          latestMessageAt: DateTime.utc(2026, 11, 6, 10),
+        ),
+      );
+
+      expect(
+        (chat.unit, chat.headline, chat.latest),
+        (
+          const ChatUnit(
+            'S80',
+            'The picker follows the pointer',
+            reviews: true,
+          ),
+          'Two units left',
+          'S79 is in.',
+        ),
+      );
+    },
+  );
+
+  test(
     "Given Retry fix's row blocked on a permission with no Allow?, and its screen, its agent Claude described with no Allow? hook, "
     'when the app maps it, '
     'then its agent stopped at its own dialog, which its screen shows.',

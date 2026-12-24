@@ -496,6 +496,8 @@ final class UnitWorld {
       log: logLines.add,
     );
     await units.start();
+    // Each member's row names the unit it's on (A480).
+    chats.list.followUnits(units);
     await wakes.start();
     await tries.start();
     await decisions.start();

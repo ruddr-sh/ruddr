@@ -4855,6 +4855,11 @@ final class AgentService {
   /// record.
   DateTime? turnSinceOf(int chatId) => _moves.recordOf(chatId)?.turnSince;
 
+  /// When chat [chatId]'s agent's newest turn was over, however it ended,
+  /// as its machine knows it ([m.AgentRecord.turnOverAt]; A480); null for
+  /// none read, or with no record.
+  DateTime? turnOverOf(int chatId) => _moves.recordOf(chatId)?.turnOverAt;
+
   /// Moves chat [chatId]'s own newsAt to [at] (S89; ChatListRow.newsAt),
   /// with no event for you, and its wroteAt (S292; ChatListRow.wroteAt):
   /// you sent it a message, typed, queued or held, which the server took

@@ -20,6 +20,7 @@ import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/next_agent.dart' as _isjar5um;
 import '../agents/runs_on.dart' as _iqoq7scq;
 import '../chats/chat_step.dart' as _ig7xoirr;
+import '../chats/chat_unit.dart' as _i6c9t18e;
 import '../chats/interruption.dart' as _ihnyul6m;
 import '../chats/pick_phase.dart' as _iv0m2jqd;
 import '../chats/taken_role.dart' as _ip9uheh9;
@@ -100,6 +101,8 @@ abstract class ChatListRow
     this.subscriptionPick,
     this.pinnedAt,
     this.pickStep,
+    this.turnOverAt,
+    this.unit,
     this.sendId,
     this.issues,
   });
@@ -172,6 +175,8 @@ abstract class ChatListRow
     String? subscriptionPick,
     DateTime? pinnedAt,
     _iv0m2jqd.PickPhase? pickStep,
+    DateTime? turnOverAt,
+    _i6c9t18e.ChatUnit? unit,
     String? sendId,
     List<int>? issues,
   }) = _ChatListRowImpl;
@@ -389,6 +394,16 @@ abstract class ChatListRow
           ? null
           : _iv0m2jqd.PickPhase.fromJson(
               (jsonSerialization['pickStep'] as String),
+            ),
+      turnOverAt: jsonSerialization['turnOverAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['turnOverAt'],
+            ),
+      unit: jsonSerialization['unit'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i6c9t18e.ChatUnit>(
+              jsonSerialization['unit'],
             ),
       sendId: jsonSerialization['sendId'] as String?,
       issues: jsonSerialization['issues'] == null
@@ -764,6 +779,20 @@ abstract class ChatListRow
   /// never names is refused, and its move ends with it.
   _iv0m2jqd.PickPhase? pickStep;
 
+  /// When its newest turn was over, however it ended (A480; shell.md, *A
+  /// project's Overview*): at its own end, or, which [lastTurnEndedAt]
+  /// leaves out, at an interrupt of yours or a failure, as its machine
+  /// knows them. How long it has been at rest counts from it. Null before
+  /// its first turn's end, and from a server before it.
+  DateTime? turnOverAt;
+
+  /// The unit it has in hand (A480; shell.md, *A project's Overview*), as
+  /// `ruddr agent ls` names it: one it fixes, else one it works on or
+  /// reviews. Told again as a step of its unit's changes it, and by no
+  /// other. Null for none, for a chat that's no member, and from a server
+  /// before it.
+  _i6c9t18e.ChatUnit? unit;
+
   /// The id the app sent its launch with (S629; agents.launch): by it the
   /// app knows, before the launch answers, the chat it already shows.
   /// Null for one launched with none, and from a server before it.
@@ -848,6 +877,8 @@ abstract class ChatListRow
     String? subscriptionPick,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
     _iv0m2jqd.PickPhase? pickStep,
+    DateTime? turnOverAt = const _isc.$UndefinedDateTime(),
+    _i6c9t18e.ChatUnit? unit = const _UndefinedChatListRow$unit(),
     String? sendId,
     List<int>? issues = const _isc.$UndefinedList<int>(),
   });
@@ -928,6 +959,8 @@ abstract class ChatListRow
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
       if (pickStep != null) 'pickStep': pickStep?.toJson(),
+      if (turnOverAt != null) 'turnOverAt': turnOverAt?.toJson(),
+      if (unit != null) 'unit': unit?.toJson(),
       if (sendId != null) 'sendId': sendId,
       if (issues != null) 'issues': issues?.toJson(),
     };
@@ -1011,6 +1044,8 @@ abstract class ChatListRow
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
       if (pickStep != null) 'pickStep': pickStep?.toJson(),
+      if (turnOverAt != null) 'turnOverAt': turnOverAt?.toJson(),
+      if (unit != null) 'unit': unit?.toJsonForProtocol(),
       if (sendId != null) 'sendId': sendId,
       if (issues != null) 'issues': issues?.toJson(),
     };
@@ -1062,6 +1097,11 @@ class _UndefinedChatListRow$newsThread extends _isc.UndefinedSentinel
 class _UndefinedChatListRow$interruption extends _isc.UndefinedSentinel
     implements _ihnyul6m.Interruption {
   const _UndefinedChatListRow$interruption();
+}
+
+class _UndefinedChatListRow$unit extends _isc.UndefinedSentinel
+    implements _i6c9t18e.ChatUnit {
+  const _UndefinedChatListRow$unit();
 }
 
 class _ChatListRowImpl extends ChatListRow {
@@ -1133,6 +1173,8 @@ class _ChatListRowImpl extends ChatListRow {
     String? subscriptionPick,
     DateTime? pinnedAt,
     _iv0m2jqd.PickPhase? pickStep,
+    DateTime? turnOverAt,
+    _i6c9t18e.ChatUnit? unit,
     String? sendId,
     List<int>? issues,
   }) : super._(
@@ -1203,6 +1245,8 @@ class _ChatListRowImpl extends ChatListRow {
          subscriptionPick: subscriptionPick,
          pinnedAt: pinnedAt,
          pickStep: pickStep,
+         turnOverAt: turnOverAt,
+         unit: unit,
          sendId: sendId,
          issues: issues,
        );
@@ -1282,6 +1326,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? subscriptionPick = _Undefined,
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
     Object? pickStep = _Undefined,
+    DateTime? turnOverAt = const _isc.$UndefinedDateTime(),
+    _i6c9t18e.ChatUnit? unit = const _UndefinedChatListRow$unit(),
     Object? sendId = _Undefined,
     List<int>? issues = const _isc.$UndefinedList<int>(),
   }) {
@@ -1407,6 +1453,10 @@ class _ChatListRowImpl extends ChatListRow {
           : this.subscriptionPick,
       pinnedAt: pinnedAt is _isc.UndefinedSentinel ? this.pinnedAt : pinnedAt,
       pickStep: pickStep is _iv0m2jqd.PickPhase? ? pickStep : this.pickStep,
+      turnOverAt: turnOverAt is _isc.UndefinedSentinel
+          ? this.turnOverAt
+          : turnOverAt,
+      unit: unit is _isc.UndefinedSentinel ? this.unit?.copyWith() : unit,
       sendId: sendId is String? ? sendId : this.sendId,
       issues: issues is _isc.UndefinedSentinel
           ? this.issues?.map((e0) => e0).toList()

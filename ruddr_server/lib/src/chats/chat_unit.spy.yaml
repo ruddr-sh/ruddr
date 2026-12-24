@@ -1,0 +1,11 @@
+### The unit a member's agent is on, as its row tells it (A480; shell.md,
+### *A project's Overview*).
+class: ChatUnit
+fields:
+  ### Its name, as `S79`.
+  name: String
+  ### Its title, as its brief's first line gives it.
+  title: String
+  ### Whether it reads it as its reviewer; else it builds it, or fixes its
+  ### findings.
+  reviews: bool

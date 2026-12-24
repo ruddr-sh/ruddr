@@ -1,8 +1,11 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/machine.dart' show UsageWindowKind;
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
@@ -13,18 +16,9 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/overview.dart';
 import '../support/phone.dart' show setWindowSize;
-
-/// The Overview's row of the agent named [name] in its tree: a chat's name,
-/// or a member's in its team.
-Finder treeRow(String name) => find.byWidgetPredicate(
-  (widget) =>
-      widget is TreeRow &&
-      (widget.coordinator == null
-              ? widget.chat.name
-              : teamNameOf(widget.chat, widget.coordinator)) ==
-          name,
-);
+import '../support/wire_fixtures.dart';
 
 /// The names in the Overview's tree, top to bottom: each chat's, and each
 /// member's in its team.
@@ -54,74 +48,183 @@ double treeRowShown(WidgetTester tester, String name) => tester
     .height;
 
 void main() {
-  group("Given field_notebook's three chats and their teams at 14:31,", () {
-    testWidgets(
-      'when its Overview shows, '
-      "then Contagens's row reads Claude, done, its status, 168k, and warm 12 min, compacts in 2.",
-      (tester) async {
+  group(
+    'Given Contagens at 14:31, at rest since 14:05 on Opus 5.6 at max, its headline "Two units left" from before its last words, "Ready for you to look at.", '
+    'and its team: implementer at work since 14:19 on GPT-6.2 Sol at xhigh, on S80 "The picker follows the pointer", '
+    'and reviewer at rest since 11:31, on S79 "A unit has a name", which it reviews,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: [
+            ProjectState.contagens.copyWith(
+              runsOn: const RunsOn('Opus 5.6', 'max'),
+              headline: 'Two units left',
+              turnOverAt: DateTime(2026, 11, 6, 14, 5),
+            ),
+            ProjectState.implementer.copyWith(
+              runsOn: const RunsOn('GPT-6.2 Sol', 'xhigh'),
+              unit: const ChatUnit('S80', 'The picker follows the pointer'),
+              turnSince: DateTime(2026, 11, 6, 14, 19),
+            ),
+            ProjectState.reviewer.copyWith(
+              state: AgentState.idle,
+              word: 'done',
+              runsOn: const RunsOn('Opus 5.6', 'high'),
+              unit: const ChatUnit('S79', 'A unit has a name', reviews: true),
+              turnOverAt: DateTime(2026, 11, 6, 11, 31),
+            ),
+          ],
+        );
+      });
+
+      testWidgets(
+        'when its Overview shows, '
+        'then each row says its name, what it runs on, its state, what it is on and for how long, and no context nor cache.',
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(ProjectState.drawnAt),
+          );
+
+          await showProject(tester, Projects.fieldNotebook.id);
+
+          expect(
+            [
+              for (final name in ['Contagens', 'implementer', 'reviewer'])
+                rowTexts(tester, name),
+            ],
+            [
+              [
+                'Contagens',
+                'Opus 5.6 · max',
+                'done',
+                'Two units left',
+                '26 min',
+              ],
+              [
+                'implementer',
+                'GPT-6.2 Sol · xhigh',
+                'working',
+                'S80  The picker follows the pointer',
+                '12 min',
+              ],
+              [
+                'reviewer',
+                'Opus 5.6 · high',
+                'done',
+                'S79  Reviews: A unit has a name',
+                '3 h',
+              ],
+            ],
+          );
+        },
+      );
+
+      testWidgets('when three minutes pass as its Overview shows, '
+          'then the implementer, at work, reads 15 min.', (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(
           tester,
-          backend: FakeBackend(chats: ProjectState.chats),
+          backend: backend,
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+        await showProject(tester, Projects.fieldNotebook.id);
+
+        await tester.pump(const Duration(minutes: 3));
+
+        expect(rowTexts(tester, 'implementer').last, '15 min');
+      });
+
+      testWidgets('when S80 lands as its Overview shows, '
+          'then the implementer, with no unit in hand, reads its last words.', (
+        tester,
+      ) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: backend,
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+        await showProject(tester, Projects.fieldNotebook.id);
+
+        backend.chats = [
+          for (final chat in backend.chats)
+            chat.id == ProjectState.implementer.id
+                ? chat.copyWith(unit: null, latest: 'S80 is in.')
+                : chat,
+        ];
+        await deliver(tester);
+
+        expect(rowTexts(tester, 'implementer')[3], 'S80 is in.');
+      });
+
+      testWidgets('when its Overview shows in a window 900 wide, '
+          'then what each runs on goes first, for how long staying.', (
+        tester,
+      ) async {
+        setWindowSize(tester, const Size(900, 800));
+        await pumpApp(
+          tester,
+          backend: backend,
           clock: drawingClock(ProjectState.drawnAt),
         );
 
         await showProject(tester, Projects.fieldNotebook.id);
 
-        final row = treeRow('Contagens');
-        expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
-        expect(inRow(row, 'done'), findsOneWidget);
-        expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
-        expect(inRow(row, '168k'), findsOneWidget);
-        expect(inRow(row, 'warm 12 min, compacts in 2'), findsOneWidget);
-      },
-    );
+        expect(rowTexts(tester, 'implementer'), [
+          'implementer',
+          'working',
+          'S80  The picker follows the pointer',
+          '12 min',
+        ]);
+      });
 
-    testWidgets(
-      'when its Overview shows, '
-      "then Contagens's implementer reads Codex, working, its status, 96k, and an unknown cache.",
-      (tester) async {
-        setDesktopDrawingSize(tester);
+      testWidgets('when its Overview shows in a window 780 wide, '
+          'then for how long goes next, its state staying.', (tester) async {
+        setWindowSize(tester, const Size(780, 800));
         await pumpApp(
           tester,
-          backend: FakeBackend(chats: ProjectState.chats),
+          backend: backend,
           clock: drawingClock(ProjectState.drawnAt),
         );
 
         await showProject(tester, Projects.fieldNotebook.id);
 
-        final row = find.byWidgetPredicate(
-          (widget) =>
-              widget is TreeRow &&
-              widget.chat.id == ProjectState.implementer.id,
-        );
-        expect(inRow(row, 'implementer · Codex'), findsOneWidget);
-        expect(inRow(row, 'working'), findsOneWidget);
-        expect(inRow(row, 'Working on its task'), findsOneWidget);
-        expect(inRow(row, '96k'), findsOneWidget);
-        expect(inRow(row, 'unknown'), findsOneWidget);
-      },
-    );
+        expect(rowTexts(tester, 'implementer'), [
+          'implementer',
+          'working',
+          'S80  The picker follows the pointer',
+        ]);
+      });
 
-    testWidgets(
-      'when its Overview shows, '
-      'then the reviewer, at work an hour within its last turn, reads warm 60 min.',
-      (tester) async {
-        setDesktopDrawingSize(tester);
+      testWidgets('when its Overview shows in the narrowest window, '
+          'then each row is its name and what it is on.', (tester) async {
+        setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
         await pumpApp(
           tester,
-          backend: FakeBackend(chats: ProjectState.chats),
+          backend: backend,
           clock: drawingClock(ProjectState.drawnAt),
         );
 
         await showProject(tester, Projects.fieldNotebook.id);
 
-        expect(inRow(treeRow('reviewer'), 'warm 60 min'), findsOneWidget);
-      },
-    );
+        expect(rowTexts(tester, 'implementer'), [
+          'implementer',
+          'S80  The picker follows the pointer',
+        ]);
+      });
+    },
+  );
 
-    testWidgets('when its Overview shows, '
-        'then Cadernos reads cold since 13:10.', (tester) async {
+  testWidgets(
+    'Given Contagens with no headline and no unit, its last words "Ready for you to look at.", '
+    'when its Overview shows, '
+    'then its row reads its last words.',
+    (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
         tester,
@@ -131,25 +234,42 @@ void main() {
 
       await showProject(tester, Projects.fieldNotebook.id);
 
-      expect(inRow(treeRow('Cadernos'), 'cold since 13:10'), findsOneWidget);
-    });
-  });
+      expect(
+        rowTexts(tester, 'Contagens'),
+        contains('Ready for you to look at.'),
+      );
+    },
+  );
 
   testWidgets(
-    "Given field_notebook's three chats and their teams at 14:31, Contagens at 168k on a model Claude's settings give no window, "
-    'when its Overview shows, '
-    "then Contagens's row reads 168k.",
+    "Given Contagens's reviewer on S79, out of Main's week since 09:31, which resets on Saturday at 20:55, "
+    'when its Overview shows on Friday at 14:31, '
+    'then its row says what it waits for and when it goes on, in place of S79, and that it has for 5 hours.',
     (tester) async {
       setDesktopDrawingSize(tester);
-      final noWindow = ProjectState.contagens.copyWith(
-        context: const AgentContext(tokens: 168000),
-      );
       await pumpApp(
         tester,
         backend: FakeBackend(
           chats: [
-            for (final chat in ProjectState.chats)
-              chat.id == noWindow.id ? noWindow : chat,
+            ProjectState.contagens,
+            ProjectState.implementer,
+            ProjectState.reviewer.copyWith(
+              state: AgentState.idle,
+              word: 'error',
+              runsOn: const RunsOn('Opus 5.6', 'high'),
+              unit: const ChatUnit('S79', 'A unit has a name', reviews: true),
+              turnSince: null,
+              turnOverAt: DateTime(2026, 11, 6, 13, 31),
+              interruption: Interruption(
+                cause: InterruptionCause.usageLimit,
+                since: DateTime(2026, 11, 6, 9, 31),
+                window: UsageWindowKind.week,
+                waitsFor: LimitWait.itsReset,
+                waitsOn: 'Main',
+                waitsWindow: UsageWindowKind.week,
+                waitsUntil: DateTime(2026, 11, 7, 20, 55),
+              ),
+            ),
           ],
         ),
         clock: drawingClock(ProjectState.drawnAt),
@@ -157,133 +277,167 @@ void main() {
 
       await showProject(tester, Projects.fieldNotebook.id);
 
-      expect(inRow(treeRow('Contagens'), '168k'), findsOneWidget);
-    },
-  );
-
-  group(
-    "Given field_notebook's three chats and their teams at 14:31, in the narrowest window the desktop takes,",
-    () {
-      testWidgets('when its Overview shows, '
-          'then every row fits its width.', (tester) async {
-        setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
-        await pumpApp(
-          tester,
-          backend: FakeBackend(chats: ProjectState.chats),
-          clock: drawingClock(ProjectState.drawnAt),
-        );
-
-        await showProject(tester, Projects.fieldNotebook.id);
-
-        expect(tester.takeException(), isNull);
-      });
-
-      testWidgets('when its Overview shows, '
-          "then Contagens's row reads its name and its status only.", (
-        tester,
-      ) async {
-        setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
-        await pumpApp(
-          tester,
-          backend: FakeBackend(chats: ProjectState.chats),
-          clock: drawingClock(ProjectState.drawnAt),
-        );
-
-        await showProject(tester, Projects.fieldNotebook.id);
-
-        final row = treeRow('Contagens');
-        expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
-        expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
-        expect(inRow(row, 'done'), findsNothing);
-        expect(inRow(row, '168k'), findsNothing);
-        expect(inRow(row, 'warm 12 min, compacts in 2'), findsNothing);
-      });
-
-      testWidgets('when its Overview shows, '
-          "then Contagens's name gives way to its status, cut short.", (
-        tester,
-      ) async {
-        setWindowSize(tester, const Size(FormFactor.desktopFrom, 800));
-        await pumpApp(
-          tester,
-          backend: FakeBackend(chats: ProjectState.chats),
-          clock: drawingClock(ProjectState.drawnAt),
-        );
-
-        await showProject(tester, Projects.fieldNotebook.id);
-
-        expect(
-          tester
-              .renderObject<RenderParagraph>(
-                inRow(treeRow('Contagens'), 'Contagens · Claude'),
-              )
-              .didExceedMaxLines,
-          isTrue,
-        );
-      });
+      expect(rowTexts(tester, 'reviewer'), [
+        'reviewer',
+        'Opus 5.6 · high',
+        'waits',
+        "Waits for Main's week · goes on Sat 20:55",
+        '5 h',
+      ]);
     },
   );
 
   testWidgets(
-    "Given field_notebook's three chats and their teams at 14:31, in a window 900 wide, "
-    'when its Overview shows, '
-    "then the cache goes first: Contagens's row reads done and 168k, and no cache.",
+    "Given a Codex chat whose account's windows the machine can't read, hc's word for it error, as the server's row tells it: its usage limit ran out at 13:31, resets on Saturday at 20:55, and names nothing it waits for, "
+    'when its Overview shows on Friday at 14:31, '
+    'then its row says why it stopped and when it goes on, beside error, and for how long.',
     (tester) async {
-      setWindowSize(tester, const Size(900, 800));
+      setDesktopDrawingSize(tester);
+      final row =
+          retryFixRow(
+            kind: wire.AgentKind.codex,
+            status: wire.AgentStatusView(
+              state: wire.AgentState.error,
+              word: 'error',
+              since: DateTime(2026, 11, 6, 13, 31).toUtc(),
+            ),
+          ).copyWith(
+            projectId: Projects.fieldNotebook.id.value,
+            runsOn: wire.RunsOn(model: 'GPT-6.2 Sol', effort: 'xhigh'),
+            lastTurnEndedAt: DateTime(2026, 11, 6, 9).toUtc(),
+            turnOverAt: DateTime(2026, 11, 6, 13, 31).toUtc(),
+            interruption: wire.Interruption(
+              cause: wire.InterruptionCause.usageLimit,
+              since: DateTime(2026, 11, 6, 13, 31).toUtc(),
+              lastAt: DateTime(2026, 11, 6, 13, 31).toUtc(),
+              attempt: 0,
+              resetsAt: DateTime(2026, 11, 7, 20, 55).toUtc(),
+              nextTryAt: DateTime(2026, 11, 7, 20, 56).toUtc(),
+            ),
+          );
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ProjectState.chats),
+        backend: FakeBackend(
+          chats: [chatOf(row, project: Projects.fieldNotebook)],
+        ),
         clock: drawingClock(ProjectState.drawnAt),
       );
 
       await showProject(tester, Projects.fieldNotebook.id);
 
-      final row = treeRow('Contagens');
-      expect(inRow(row, 'done'), findsOneWidget);
-      expect(inRow(row, '168k'), findsOneWidget);
-      expect(inRow(row, 'warm 12 min, compacts in 2'), findsNothing);
+      expect(rowTexts(tester, 'Retry fix'), [
+        'Retry fix',
+        'GPT-6.2 Sol · xhigh',
+        'error',
+        "Codex's usage limit ran out · resumes Sat 20:56",
+        '1 h',
+      ]);
     },
   );
 
   testWidgets(
-    "Given field_notebook's three chats and their teams at 14:31, in a window 780 wide, "
+    'Given Contagens paused at 14:01, its last turn over at 11:31, '
+    'and its team at 14:31: implementer waiting since 14:28 on an Allow? in the turn after one over at 09:31, '
+    'and reviewer stopped on an error at 14:11, '
     'when its Overview shows, '
-    "then the context goes next: Contagens's row reads done, and no context.",
+    'then each row says for how long it has been so: 30 min, 3 min and 20 min.',
     (tester) async {
-      setWindowSize(tester, const Size(780, 800));
+      setDesktopDrawingSize(tester);
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ProjectState.chats),
+        backend: FakeBackend(
+          chats: [
+            ProjectState.contagens.copyWith(
+              agentId: null,
+              pausedAt: DateTime(2026, 11, 6, 14, 1),
+              turnOverAt: DateTime(2026, 11, 6, 11, 31),
+            ),
+            ProjectState.implementer.copyWith(
+              state: AgentState.idle,
+              word: 'blocked',
+              turnOverAt: DateTime(2026, 11, 6, 9, 31),
+              approvals: [
+                Approval(
+                  id: 'picker-tests',
+                  summary: 'flutter test test/picker_test.dart',
+                  requestedAt: DateTime(2026, 11, 6, 14, 28),
+                  tool: 'Bash',
+                ),
+              ],
+            ),
+            ProjectState.reviewer.copyWith(
+              state: AgentState.stopped,
+              stop: AgentStop.error,
+              word: 'error',
+              since: DateTime(2026, 11, 6, 14, 11),
+              turnOverAt: DateTime(2026, 11, 6, 9, 31),
+            ),
+          ],
+        ),
         clock: drawingClock(ProjectState.drawnAt),
       );
 
       await showProject(tester, Projects.fieldNotebook.id);
 
-      final row = treeRow('Contagens');
-      expect(inRow(row, 'done'), findsOneWidget);
-      expect(inRow(row, '168k'), findsNothing);
+      expect(
+        [
+          for (final name in ['Contagens', 'implementer', 'reviewer'])
+            (rowTexts(tester, name)[2], rowTexts(tester, name).last),
+        ],
+        [('paused', '30 min'), ('blocked', '3 min'), ('error', '20 min')],
+      );
     },
   );
 
   testWidgets(
-    "Given field_notebook's three chats and their teams at 14:31, in a window 748 wide, "
+    'Given Contagens with no headline and no unit, its last words "Waiting on chat 7.", and chat 7, Cadernos, '
     'when its Overview shows, '
-    "then hc's word goes next, the context staying gone: Contagens's row reads neither done nor 168k.",
+    'then its row names Cadernos, as its row in Chats does.',
     (tester) async {
-      setWindowSize(tester, const Size(748, 800));
+      setDesktopDrawingSize(tester);
       await pumpApp(
         tester,
-        backend: FakeBackend(chats: ProjectState.chats),
+        backend: FakeBackend(
+          chats: [
+            ProjectState.contagens.copyWith(latest: 'Waiting on chat 7.'),
+            ProjectState.implementer,
+            ProjectState.reviewer,
+            ProjectState.cadernos,
+          ],
+        ),
         clock: drawingClock(ProjectState.drawnAt),
       );
 
       await showProject(tester, Projects.fieldNotebook.id);
 
-      final row = treeRow('Contagens');
-      expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
-      expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
-      expect(inRow(row, 'done'), findsNothing);
-      expect(inRow(row, '168k'), findsNothing);
+      expect(rowTexts(tester, 'Contagens'), contains('Waiting on @Cadernos.'));
+    },
+  );
+
+  testWidgets(
+    'Given a chat with no team named "The picker, its keys and its tip, once more from the start", '
+    'when its Overview shows, '
+    'then its one row says its name whole.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      final chat = ChatState.contagens.copyWith(
+        name: 'The picker, its keys and its tip, once more from the start',
+      );
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: [chat]),
+        clock: drawingClock(ProjectState.drawnAt),
+      );
+
+      await showProject(tester, Projects.fieldNotebook.id);
+
+      expect(treeNames(tester), [chat.name]);
+      expect(
+        tester
+            .renderObject<RenderParagraph>(inRow(treeRow(chat.name), chat.name))
+            .didExceedMaxLines,
+        isFalse,
+      );
     },
   );
 
@@ -349,24 +503,6 @@ void main() {
   group(
     "Given field_notebook's three chats and their teams at 14:31, its Overview open in Projects,",
     () {
-      testWidgets(
-        'when three minutes pass, past the compaction the server timed for 14:33, '
-        'then Contagens reads warm 9 min, with no compaction due.',
-        (tester) async {
-          setDesktopDrawingSize(tester);
-          await pumpApp(
-            tester,
-            backend: FakeBackend(chats: ProjectState.chats),
-            clock: drawingClock(ProjectState.drawnAt),
-          );
-          await showProject(tester, Projects.fieldNotebook.id);
-
-          await tester.pump(const Duration(minutes: 3));
-
-          expect(inRow(treeRow('Contagens'), 'warm 9 min'), findsOneWidget);
-        },
-      );
-
       testWidgets("when you click Contagens's implementer, "
           "then the implementer's chat opens.", (tester) async {
         setDesktopDrawingSize(tester);

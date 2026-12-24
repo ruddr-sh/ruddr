@@ -1435,6 +1435,12 @@ final class AgentRecord {
     };
   }
 
+  /// When the newest turn on its latest terminal was over, as its
+  /// transcript reads it (A480; [TerminalRec.endedAt]): at its end, at an
+  /// interrupt of yours, or at a failure. Null while none was read there,
+  /// as on a terminal it just came back on.
+  DateTime? get turnOverAt => latestTerminal?.endedAt;
+
   AgentRecord copyWith({
     DateTime? since,
     Cause? cause,

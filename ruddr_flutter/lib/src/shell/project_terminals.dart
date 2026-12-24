@@ -16,7 +16,7 @@ import 'chat_menu.dart' show ChatMenu;
 import 'chat_terminals.dart' show PrintedDot, showChatTerminals;
 import 'on_its_way.dart' show ViewNone, WaitsFor, readingOf, waitOf;
 import 'project_view.dart'
-    show ProjectTree, TreeColumns, TreeGroup, TreeRowFrame, archivedLatestFirst;
+    show ProjectTree, TreeGroup, TreeRowFrame, archivedLatestFirst, columnsIn;
 import 'team.dart' show listedChats, sinceWhen;
 import 'time.dart';
 
@@ -271,12 +271,58 @@ class _ChatRow extends ConsumerWidget {
   }
 }
 
+/// What a terminal's row shows at its width: the drawing's columns while
+/// they leave what it printed room for a few words. Narrower, since when it
+/// runs goes first, then the room before it, then whether it runs, and the
+/// name narrows last, so that every row keeps the same columns at the same
+/// places.
+class _TerminalColumns {
+  const _TerminalColumns._({
+    required this.word,
+    required this.apart,
+    required this.since,
+    required this.narrower,
+  });
+
+  /// The columns of rows [width] wide.
+  factory _TerminalColumns.at(double width) {
+    final room = width - _least - _printedLeast;
+    final held = columnsIn(room, const [_word, _apart, _since]);
+    return _TerminalColumns._(
+      word: held > 0,
+      apart: held > 1,
+      since: held > 2,
+      narrower: room < 0 ? -room : 0,
+    );
+  }
+
+  /// A row's room for its icon, name and gaps, with its margins.
+  static const _least = 248.0;
+
+  /// The room what it printed keeps before a column goes: a few words.
+  static const _printedLeast = 120.0;
+
+  /// The room each column takes, with its gap.
+  static const _word = 66.0;
+  static const _apart = 54.0;
+  static const _since = 186.0;
+
+  final bool word;
+
+  /// The room between what it printed and since when it runs.
+  final bool apart;
+  final bool since;
+
+  /// How much narrower than the drawing's the name is.
+  final double narrower;
+}
+
 /// A terminal's row in its project's Terminals (design page 38's
 /// `.pt-r.m.t`), hanging under its chat's as a member's does: its icon,
 /// what runs in it, in mono; whether it runs; what it printed and when
 /// ([terminalStep]), dotted while you haven't seen it; and since when
-/// ([terminalSince]), in the Overview's columns, each there while the
-/// row's width has room for it ([TreeColumns]); narrower, as on the
+/// ([terminalSince]), each column there while the row's width has room for
+/// it ([_TerminalColumns]); narrower, as on the
 /// phone, those that go stand under its name, muted, as an archived
 /// chat's when it was archived, so that it keeps all four. A click opens
 /// its chat with the door's panel on it.
@@ -295,11 +341,11 @@ class TerminalTreeRow extends HookConsumerWidget {
     final muted = TextStyle(color: palette.ink3);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = TreeColumns.at(constraints.maxWidth);
+        final columns = _TerminalColumns.at(constraints.maxWidth);
         final running = terminal.running ? 'running' : 'ended';
         final since = terminalSince(terminal, now);
         // What its columns have no room for, under its name.
-        final under = [if (!columns.word) running, if (!columns.cache) since];
+        final under = [if (!columns.word) running, if (!columns.since) since];
         final name = Text(
           terminal.name,
           style: TextStyle(
@@ -326,11 +372,8 @@ class TerminalTreeRow extends HookConsumerWidget {
               ],
             ),
           ),
-          if (columns.context) ...[
-            const SizedBox(width: 10),
-            const SizedBox(width: 44),
-          ],
-          if (columns.cache) ...[
+          if (columns.apart) const SizedBox(width: _TerminalColumns._apart),
+          if (columns.since) ...[
             const SizedBox(width: 10),
             SizedBox(width: 176, child: Text(since, style: muted)),
           ],

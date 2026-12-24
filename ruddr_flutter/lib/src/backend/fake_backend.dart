@@ -13241,6 +13241,7 @@ class FakeSession {
       stopForward: session.stopForward,
       context: session.context,
       turnEndedAt: session.turnEndedAt,
+      turnOverAt: session.turnOverAt,
       cacheWarmUntil: session.cacheWarmUntil,
       compactsAt: session.compactsAt,
       pausedAt: session.pausedAt,

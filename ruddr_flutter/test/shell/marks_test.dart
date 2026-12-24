@@ -543,7 +543,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Contagens's implementer saying it does what it wrote with bold, code, a link, a list and a code block, "
+    "Given Contagens's implementer, on no unit, its last words written with bold, code, a link, a list and a code block, "
     "when field_notebook's Overview shows, "
     "then the implementer's row reads the first line with its marks.",
     (tester) async {
@@ -554,7 +554,7 @@ void main() {
           chats: [
             for (final chat in ProjectState.chats)
               chat.id == ProjectState.implementer.id
-                  ? chat.copyWith(status: markedWords)
+                  ? chat.copyWith(latest: markedWords)
                   : chat,
           ],
         ),

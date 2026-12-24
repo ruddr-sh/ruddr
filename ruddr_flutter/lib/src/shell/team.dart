@@ -747,8 +747,8 @@ class _RenderWidest extends RenderProxyBox {
 /// pick waits (design page 12, `.mdlv`), hc's word for it, and the
 /// command it runs and for how long, or else what it says it is doing, or
 /// why it stopped, or what a usage limit holds it for, its word then
-/// "waits · 11:00" (A165), and its context at the row's end, as the Overview's
-/// rows say it (design page 1's `.ctxv`). One whose chat ended is faded,
+/// "waits · 11:00" (A165), and its context at the row's end (design page 1's
+/// `.ctxv`). One whose chat ended is faded,
 /// and one just started has no word yet. While one of its units waits on you
 /// ([waits]), its word says so, in an Allow?'s look, and its step says what,
 /// unless it stopped, waits on an Allow?, ended or is paused. Its units'

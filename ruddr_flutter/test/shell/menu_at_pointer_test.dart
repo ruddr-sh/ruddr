@@ -17,6 +17,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/project_terminals.dart';
+import '../support/overview.dart' show treeRow;
 import '../support/selection.dart'
     show
         dragOver,
@@ -29,7 +30,6 @@ import 'new_chat_draft_test.dart'
     show draftRow, leaveNewChatWith, startOnSearch;
 import 'new_page_test.dart' show drift;
 import 'overview_menu_test.dart' show showOverview;
-import 'project_overview_test.dart' show treeRow;
 import 'project_rename_test.dart' show pebbleSyncRow;
 import 'window_keys_test.dart' show withAllDoors;
 
