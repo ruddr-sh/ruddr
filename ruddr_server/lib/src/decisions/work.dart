@@ -269,12 +269,14 @@ final class _WorkRows {
       _queue(projectId, 'branch:$pageId');
       return;
     }
-    final chat = _decisions.agents?.chat(page.chatId);
+    // A chat's work's and a team's are their chat's, which always holds
+    // them: only a PR's is ever held by none (S567).
+    final chatId = page.holder;
+    if (chatId == null) return;
+    final chat = _decisions.agents?.chat(chatId);
     _queue(
       projectId,
-      chat == null
-          ? 'chat:${page.chatId}'
-          : _keyOfChat(chat) ?? 'chat:${page.chatId}',
+      chat == null ? 'chat:$chatId' : _keyOfChat(chat) ?? 'chat:$chatId',
     );
   }
 
@@ -288,20 +290,22 @@ final class _WorkRows {
     final page = _reviews._pages._rows[pageId];
     final review = _reviews._rows[pageId];
     if (page == null || review == null || page.droppedAt != null) return null;
+    final chatId = page.holder;
+    if (chatId == null) return null;
     if (review.source == ReviewSource.pr) return 'pr:$pageId';
     final agents = _decisions.agents;
-    final chat = agents?.chat(page.chatId);
+    final chat = agents?.chat(chatId);
     if (agents == null ||
         chat == null ||
         chat.projectId != page.projectId ||
         chat.deletedAt != null ||
-        agents.rowOf(page.chatId)?.archivedAt != null) {
+        agents.rowOf(chatId)?.archivedAt != null) {
       return null;
     }
     final key = _keyOfChat(chat);
-    final read = key == 'team:${page.chatId}'
-        ? _reviews._teamOf(page.chatId)
-        : _reviews._workOf(page.chatId);
+    final read = key == 'team:$chatId'
+        ? _reviews._teamOf(chatId)
+        : _reviews._workOf(chatId);
     return key != null && read == pageId ? key : null;
   }
 
@@ -495,7 +499,8 @@ final class _WorkRows {
 
   /// The keys of project [projectId]'s rows as its chats and reviews are
   /// now: a chat's or its team's, a PR's review's, and a local branch's
-  /// (S283).
+  /// (S283); none of a review no chat holds (S567), which its PR's row
+  /// opens, and which an app before it reads as no chat's.
   Set<String> _keysOf(int projectId) => {
     for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
       if (chat.projectId == projectId &&
@@ -503,8 +508,10 @@ final class _WorkRows {
           chat.deletedAt == null)
         ?_keyOfChat(chat),
     for (final MapEntry(key: pageId, value: review) in _reviews._rows.entries)
-      if (_reviews._pages._rows[pageId]?.projectId == projectId &&
-          _reviews._pages._rows[pageId]?.droppedAt == null)
+      if (_reviews._pages._rows[pageId] case final page?
+          when page.projectId == projectId &&
+              page.droppedAt == null &&
+              page.holder != null)
         ?switch (review.source) {
           ReviewSource.pr => 'pr:$pageId',
           ReviewSource.local => 'branch:$pageId',
@@ -570,13 +577,15 @@ final class _WorkRows {
     return (row: row, held: own);
   }
 
-  /// The row of a PR's review [pageId]; null for one dropped, or not
-  /// project [projectId]'s.
+  /// The row of a PR's review [pageId]; null for one dropped, held by no
+  /// chat (S567), or not project [projectId]'s.
   Future<WorkRow?> _pullRow(int projectId, int pageId) async {
     final page = _reviews._pages._rows[pageId];
     final review = _reviews._rows[pageId];
+    final chatId = page?.holder;
     if (page == null ||
         review == null ||
+        chatId == null ||
         page.projectId != projectId ||
         page.droppedAt != null) {
       return null;
@@ -584,9 +593,9 @@ final class _WorkRows {
     return _rowOf(
       key: 'pr:$pageId',
       kind: WorkRowKind.pr,
-      chatId: page.chatId,
+      chatId: chatId,
       pageId: pageId,
-      faces: [page.chatId],
+      faces: [chatId],
       folders: [
         WorkFolder(
           name: review.url?.split('/').skip(3).take(2).join('/') ?? '',
@@ -603,12 +612,14 @@ final class _WorkRows {
   /// The row of a local branch's review [pageId] (S283), as a chat's work's
   /// is drawn: its chat's face, its repository's folder by its name and
   /// the branch, or that what it holds isn't committed yet; null for one
-  /// dropped, or not project [projectId]'s.
+  /// dropped, held by no chat, or not project [projectId]'s.
   Future<WorkRow?> _localRow(int projectId, int pageId) async {
     final page = _reviews._pages._rows[pageId];
     final review = _reviews._rows[pageId];
+    final chatId = page?.holder;
     if (page == null ||
         review == null ||
+        chatId == null ||
         page.projectId != projectId ||
         page.droppedAt != null) {
       return null;
@@ -616,9 +627,9 @@ final class _WorkRows {
     return _rowOf(
       key: 'branch:$pageId',
       kind: WorkRowKind.branch,
-      chatId: page.chatId,
+      chatId: chatId,
       pageId: pageId,
-      faces: [page.chatId],
+      faces: [chatId],
       folders: [
         WorkFolder(
           name: ReviewService._repositoryNameOf(review.repository!),

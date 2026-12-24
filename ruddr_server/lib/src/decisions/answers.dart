@@ -74,10 +74,12 @@ final class _Answers {
     final now = <int, List<AnsweredThread>>{};
     for (final MapEntry(key: pageId, value: answers) in _pages.entries) {
       final row = _decisions.pages._rows[pageId];
-      if (row == null || row.droppedAt != null) continue;
+      final chatId = row?.holder;
+      // A review no chat holds (S567) answers in no chat's threads.
+      if (row == null || chatId == null || row.droppedAt != null) continue;
       final review = row.kind == PageKind.review;
       for (final answer in answers) {
-        (now[row.chatId] ??= []).add(
+        (now[chatId] ??= []).add(
           AnsweredThread(
             kind: review ? AnsweredThreadKind.review : AnsweredThreadKind.page,
             title: review

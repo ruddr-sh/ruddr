@@ -23,9 +23,20 @@ class ChatEndpoint extends Endpoint {
   /// or hasn't brought yet (A455), as it opens. Nothing of it follows. With
   /// [cards], the app takes each decision and page as its card reads it,
   /// as `chats.watchModels` has it (S527); an app from before names none,
-  /// and takes each whole. `notFound` for a chat the server doesn't have.
-  Future<ChatModel> model(Session session, int chatId, {bool? cards}) =>
-      RuddrServices.chatModels.model(chatId, cards: cards ?? false);
+  /// and takes each whole. With [holdsNone], as an app since S567 asks, a
+  /// review no chat holds is among its pages, its [Page.chatId] 0; an app
+  /// before it is sent none. `notFound` for a chat the server doesn't
+  /// have.
+  Future<ChatModel> model(
+    Session session,
+    int chatId, {
+    bool? cards,
+    bool? holdsNone,
+  }) => RuddrServices.chatModels.model(
+    chatId,
+    cards: cards ?? false,
+    holdsNone: holdsNone ?? false,
+  );
 
   /// The page of chat [chatId]'s history ending at the cursor [before],
   /// above its current turn (S154): its items cut as its model's are, with
@@ -39,17 +50,19 @@ class ChatEndpoint extends Endpoint {
   /// message, line alone and run whole, a run as its last four lines and
   /// a rest, where the chat's map is cut (S598); without it, and past
   /// there, a page holds the transcripts' items as far as a page reads,
-  /// as an older app reads them.
+  /// as an older app reads them. With [holdsNone], as [model]'s.
   Future<ChatHistory> history(
     Session session,
     int chatId,
     String before, {
     bool? pieces,
+    bool? holdsNone,
   }) => RuddrServices.chatModels.historyBefore(
     chatId,
     before,
     app: Pairing.appOf(session),
     pieces: pieces ?? false,
+    holdsNone: holdsNone ?? false,
   );
 
   /// The history above chat [chatId]'s turn that fills the first view of
@@ -60,10 +73,19 @@ class ChatEndpoint extends Endpoint {
   /// lines hold; its `before` the cursor a scroll up reads on from; its
   /// `fillKey` the key it filled for, the server's now, which a key that
   /// isn't it gets at once with no items. Its records come as [history]'s
-  /// do, its `follows` keyed by [key] (chat-open/p1 A). `notFound` for a
-  /// chat the server doesn't have.
-  Future<ChatHistory> fill(Session session, int chatId, String key) =>
-      RuddrServices.chatModels.fill(chatId, key, app: Pairing.appOf(session));
+  /// do, its `follows` keyed by [key] (chat-open/p1 A). With [holdsNone],
+  /// as [model]'s. `notFound` for a chat the server doesn't have.
+  Future<ChatHistory> fill(
+    Session session,
+    int chatId,
+    String key, {
+    bool? holdsNone,
+  }) => RuddrServices.chatModels.fill(
+    chatId,
+    key,
+    app: Pairing.appOf(session),
+    holdsNone: holdsNone ?? false,
+  );
 
   /// The item of chat [chatId] whole that [wholeAt] names (S154): one its
   /// model or its history sent cut, read from its transcript's line as

@@ -1054,16 +1054,21 @@ class EndpointChat extends _isc.EndpointRef {
   /// or hasn't brought yet (A455), as it opens. Nothing of it follows. With
   /// [cards], the app takes each decision and page as its card reads it,
   /// as `chats.watchModels` has it (S527); an app from before names none,
-  /// and takes each whole. `notFound` for a chat the server doesn't have.
+  /// and takes each whole. With [holdsNone], as an app since S567 asks, a
+  /// review no chat holds is among its pages, its [Page.chatId] 0; an app
+  /// before it is sent none. `notFound` for a chat the server doesn't
+  /// have.
   _ida.Future<_iiityp90.ChatModel> model(
     int chatId, {
     bool? cards,
+    bool? holdsNone,
   }) => caller.callServerEndpoint<_iiityp90.ChatModel>(
     'chat',
     'model',
     {
       'chatId': chatId,
       'cards': cards,
+      'holdsNone': holdsNone,
     },
   );
 
@@ -1079,11 +1084,12 @@ class EndpointChat extends _isc.EndpointRef {
   /// message, line alone and run whole, a run as its last four lines and
   /// a rest, where the chat's map is cut (S598); without it, and past
   /// there, a page holds the transcripts' items as far as a page reads,
-  /// as an older app reads them.
+  /// as an older app reads them. With [holdsNone], as [model]'s.
   _ida.Future<_ie7vgn7o.ChatHistory> history(
     int chatId,
     String before, {
     bool? pieces,
+    bool? holdsNone,
   }) => caller.callServerEndpoint<_ie7vgn7o.ChatHistory>(
     'chat',
     'history',
@@ -1091,6 +1097,7 @@ class EndpointChat extends _isc.EndpointRef {
       'chatId': chatId,
       'before': before,
       'pieces': pieces,
+      'holdsNone': holdsNone,
     },
   );
 
@@ -1102,17 +1109,19 @@ class EndpointChat extends _isc.EndpointRef {
   /// lines hold; its `before` the cursor a scroll up reads on from; its
   /// `fillKey` the key it filled for, the server's now, which a key that
   /// isn't it gets at once with no items. Its records come as [history]'s
-  /// do, its `follows` keyed by [key] (chat-open/p1 A). `notFound` for a
-  /// chat the server doesn't have.
+  /// do, its `follows` keyed by [key] (chat-open/p1 A). With [holdsNone],
+  /// as [model]'s. `notFound` for a chat the server doesn't have.
   _ida.Future<_ie7vgn7o.ChatHistory> fill(
     int chatId,
-    String key,
-  ) => caller.callServerEndpoint<_ie7vgn7o.ChatHistory>(
+    String key, {
+    bool? holdsNone,
+  }) => caller.callServerEndpoint<_ie7vgn7o.ChatHistory>(
     'chat',
     'fill',
     {
       'chatId': chatId,
       'key': key,
+      'holdsNone': holdsNone,
     },
   );
 
@@ -1319,10 +1328,13 @@ class EndpointChats extends _isc.EndpointRef {
   /// pages of history the app reads (`chat.history`, `chat.fill`) come on
   /// its streams. With [cards], the app takes each decision and page as its
   /// card reads it, then what moved of it (S527; chat-open/p2 A); an app
-  /// from before names none, and takes each whole, as it moves too.
+  /// from before names none, and takes each whole, as it moves too. With
+  /// [holdsNone], as an app since S567 asks, a review no chat holds is on
+  /// it, its [Page.chatId] 0; an app before it is sent none.
   _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(
     _isamarns.ChatView? view, {
     bool? cards,
+    bool? holdsNone,
   }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_icvr3ep7.ChatModelEvent>,
@@ -1333,6 +1345,7 @@ class EndpointChats extends _isc.EndpointRef {
         {
           'view': view,
           'cards': cards,
+          'holdsNone': holdsNone,
         },
         {},
       );
@@ -2996,17 +3009,34 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
-  /// Every page's pointer row, then each change.
-  _ida.Stream<_i74ft74r.PageEvent> watch() =>
+  /// Every page's pointer row, then each change. With [holdsNone], as an
+  /// app since S567 sends it, a review no chat holds is among them, its
+  /// `chatId` 0; an app before it is sent none.
+  _ida.Stream<_i74ft74r.PageEvent> watch({bool? holdsNone}) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_i74ft74r.PageEvent>,
         _i74ft74r.PageEvent
       >(
         'pages',
         'watch',
-        {},
+        {'holdsNone': holdsNone},
         {},
       );
+
+  /// The bytes of image [imageId] of a note on page [pageId] (S567),
+  /// wherever they're kept: with the chat that holds it, or the review's
+  /// own while no chat does; `notFound` for none.
+  _ida.Future<_idt.ByteData> image(
+    int pageId,
+    String imageId,
+  ) => caller.callServerEndpoint<_idt.ByteData>(
+    'pages',
+    'image',
+    {
+      'pageId': pageId,
+      'imageId': imageId,
+    },
+  );
 
   /// Page [pageId], its row's id: a snapshot of version [version], else its
   /// latest, with its files and its thread; then each new entry of the
@@ -3828,12 +3858,98 @@ class EndpointReviews extends _isc.EndpointRef {
   /// Reopen, on a closed review (S334; A218): review [pageId] open again,
   /// a PR's, a branch's or a local one's, as its agent's `ruddr review
   /// open` brings it back, on the chat that holds it; an open one stays as
-  /// it is. Returns its page. A page that's no review is `notFound`. An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// it is. Returns its page. A page that's no review is `notFound`; one
+  /// no chat holds (S567) is `invalid`, as its PR's row opens it
+  /// ([openPull]). An agent's process is refused (§20, Only the app speaks
+  /// for you).
   _ida.Future<_i2vynv2w.Page> reopen(int pageId) =>
       caller.callServerEndpoint<_i2vynv2w.Page>(
         'reviews',
         'reopen',
+        {'pageId': pageId},
+      );
+
+  /// A click on a PR's row (S567; github-prs/p3 A): opens project
+  /// [projectId]'s review of its repository's PR #[number], the one it
+  /// has, as it stands, else a new one held by no chat, yours alone,
+  /// which starts nothing. Returns its page: its `chatId` 0 while no chat
+  /// holds it, else that chat's, which Ask an agent offers. An agent's
+  /// process is refused (§20, Only the app speaks for you).
+  _ida.Future<_i2vynv2w.Page> openPull(
+    int projectId,
+    int number,
+  ) => caller.callServerEndpoint<_i2vynv2w.Page>(
+    'reviews',
+    'openPull',
+    {
+      'projectId': projectId,
+      'number': number,
+    },
+  );
+
+  /// The words in PR review [pageId]'s box, [ask], kept with it as its ask
+  /// (S567), and every device following it told in its state. An agent's
+  /// process is refused.
+  _ida.Future<void> setAsk(
+    int pageId,
+    String ask,
+  ) => caller.callServerEndpoint<void>(
+    'reviews',
+    'setAsk',
+    {
+      'pageId': pageId,
+      'ask': ask,
+    },
+  );
+
+  /// Ask an agent, to one of the project's chats (S567): gives PR review
+  /// [pageId] to chat [chatId], which gets one message of yours: [ask],
+  /// kept as [setAsk] keeps it, the PR's URL, your notes no agent was given
+  /// with their images, then the line on changes when notes go. The review
+  /// becomes that chat's page, and its later notes go there. Returns its
+  /// page. One another chat holds is refused, as one review a PR. An
+  /// agent's process is refused.
+  _ida.Future<_i2vynv2w.Page> giveTo(
+    int pageId,
+    int chatId,
+    String ask,
+  ) => caller.callServerEndpoint<_i2vynv2w.Page>(
+    'reviews',
+    'giveTo',
+    {
+      'pageId': pageId,
+      'chatId': chatId,
+      'ask': ask,
+    },
+  );
+
+  /// New reviewer's Start reviewer (S567): launches [request] as
+  /// `agents.launch` takes it, the card's role, agent, model and effort,
+  /// in PR review [pageId]'s project's folder, named after its PR, and
+  /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
+  /// ask, its first message. Returns the new chat's agent. An agent's
+  /// process is refused.
+  _ida.Future<_igaqg2b9.AgentView> startReviewer(
+    int pageId,
+    _i0ppx3sh.LaunchRequest request,
+  ) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
+    'reviews',
+    'startReviewer',
+    {
+      'pageId': pageId,
+      'request': request,
+    },
+  );
+
+  /// Undo of [giveTo] or [startReviewer] (S567): PR review [pageId] is
+  /// yours again, held by no chat, as it was before the give, its notes
+  /// and marks kept, the message sent; a reviewer [startReviewer] started
+  /// for it is stopped and deleted. Returns its page. An agent's process
+  /// is refused.
+  _ida.Future<_i2vynv2w.Page> takeBack(int pageId) =>
+      caller.callServerEndpoint<_i2vynv2w.Page>(
+        'reviews',
+        'takeBack',
         {'pageId': pageId},
       );
 

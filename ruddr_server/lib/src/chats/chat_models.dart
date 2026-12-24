@@ -321,11 +321,13 @@ final class ChatModels {
   /// With [cards], it takes each decision and page as its card reads it,
   /// then what moved of it (S527; chat-open/p2 A; RecordCards), else each
   /// whole, as an app from before does, each decision read so apart
-  /// ([_wholeReads]; S545).
+  /// ([_wholeReads]; S545). A page no chat holds is on it only with
+  /// [holdsNone] ([shows]).
   Stream<ChatModelEvent> watch({
     ChatView? view,
     int? app,
     bool cards = false,
+    bool holdsNone = false,
   }) {
     late final StreamController<ChatModelEvent> controller;
     _Client? client;
@@ -363,6 +365,7 @@ final class ChatModels {
           stream: ++_opened,
           app: app,
           cards: cards,
+          holdsNone: holdsNone,
         )..begin(ready: opening.elapsed);
       },
       onCancel: () async {
@@ -415,9 +418,15 @@ final class ChatModels {
   /// With [cards], each decision and page comes as its card reads it, as
   /// on a stream that names cards ([watch]), else whole.
   ///
+  /// A page no chat holds is in it only with [holdsNone] ([shows]).
+  ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't
   /// have.
-  Future<ChatModel> model(int chatId, {bool cards = false}) async {
+  Future<ChatModel> model(
+    int chatId, {
+    bool cards = false,
+    bool holdsNone = false,
+  }) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) == null) {
       throw AgentException(
@@ -430,7 +439,7 @@ final class ChatModels {
       chatId,
       _Told(),
       forStream: false,
-    ).whole(cards: cards);
+    ).whole(cards: cards, holdsNone: holdsNone);
   }
 
   /// The page of chat [chatId]'s history ending at the cursor [before],
@@ -438,7 +447,8 @@ final class ChatModels {
   /// cut as a model's are, sent as soon as they're read, and the decisions
   /// and pages its cards and lines hold, each as it stands, a page's
   /// questions among the decisions, as [_historyOf] brings them for [app],
-  /// the paired app that read it. With [pieces], as long as what the
+  /// the paired app that read it, a page no chat holds among them only
+  /// with [holdsNone] ([shows]). With [pieces], as long as what the
   /// thread draws of it fills the devices' view (S598;
   /// TranscriptService.page).
   ///
@@ -449,6 +459,7 @@ final class ChatModels {
     String before, {
     int? app,
     bool pieces = false,
+    bool holdsNone = false,
   }) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) == null) {
@@ -466,7 +477,13 @@ final class ChatModels {
         message: 'not a page cursor of chat $chatId: ${error.message}',
       );
     }
-    return _historyOf(chatId, page, app: app, before: before);
+    return _historyOf(
+      chatId,
+      page,
+      app: app,
+      before: before,
+      holdsNone: holdsNone,
+    );
   }
 
   /// The history above chat [chatId]'s turn that fills the devices' view
@@ -476,11 +493,17 @@ final class ChatModels {
   /// key it filled for ([ChatHistory.fillKey]). A key that isn't the one
   /// the server issues now is answered at once with none, and that key.
   /// Its records come as a history page's do, for [app], keyed by [key]
-  /// (chat-open/p1 A).
+  /// (chat-open/p1 A), a page no chat holds among them only with
+  /// [holdsNone] ([shows]).
   ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't
   /// have.
-  Future<ChatHistory> fill(int chatId, String key, {int? app}) async {
+  Future<ChatHistory> fill(
+    int chatId,
+    String key, {
+    int? app,
+    bool holdsNone = false,
+  }) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) == null) {
       throw AgentException(
@@ -494,6 +517,7 @@ final class ChatModels {
       filled.page,
       app: app,
       fillKey: key,
+      holdsNone: holdsNone,
     )).copyWith(fillKey: filled.key);
   }
 
@@ -504,13 +528,15 @@ final class ChatModels {
   /// it on each such stream, as it's read, then a `follows` keyed by
   /// [before] or [fillKey], the cursor or the key its call took
   /// ([_Client.bringPage]). With none, as for a chat no stream lists, it
-  /// holds them ([_recordsRead]).
+  /// holds them ([_recordsRead]), a page no chat holds only with
+  /// [holdsNone] ([shows]).
   Future<ChatHistory> _historyOf(
     int chatId,
     ChatPage page, {
     required int? app,
     String? before,
     String? fillKey,
+    bool holdsNone = false,
   }) async {
     final refs = _refsIn(page.items);
     final history = ChatHistory(
@@ -533,7 +559,12 @@ final class ChatModels {
         decisions: [
           for (final (_, decision) in records.decisions) ?decision.value,
         ],
-        pages: [for (final (_, page) in records.pages) ?page.value],
+        pages: [
+          for (final (_, page) in records.pages)
+            if (page.value case final page?
+                when shows(page, holdsNone: holdsNone))
+              page,
+        ],
       );
     }
     for (final client in streams) {
@@ -858,11 +889,20 @@ final class ChatModels {
     return asks != null && chat.holdsPage(asks);
   }
 
+  /// Whether [page] goes to an app, as a stream, a model or a history
+  /// sends it: a review no chat holds (S567; [PageHolder]) goes only to an
+  /// app since S567, which asks for one with [holdsNone]. An app before it
+  /// reads [Page.chatId] as a chat's, and is sent none: what it holds of
+  /// one stands as it was last told, and a model or a history it reads
+  /// after holds none, as of a page deleted.
+  static bool shows(ChatPageState page, {required bool holdsNone}) =>
+      holdsNone || page.page.holder != null;
+
   /// Whether [standing] is a page chat [chatId] holds, which its agent
   /// hasn't dropped (S166).
   static bool _isOwn(int chatId, ChatPageState? standing) =>
       standing != null &&
-      standing.page.chatId == chatId &&
+      standing.page.holder == chatId &&
       standing.page.droppedAt == null;
 
   /// The decisions and pages whose cards and lines [items] hold.
@@ -1101,7 +1141,10 @@ final class ChatModels {
     // One a turn holds, or one a listed chat holds now, its card in the
     // turn or not (S166).
     final row = decisions?.pages.rowOf(pageId);
-    final owned = row != null && row.droppedAt == null && _wanted(row.chatId);
+    final owned = switch (row?.holder) {
+      final chatId? => row!.droppedAt == null && _wanted(chatId),
+      null => false,
+    };
     if (!owned && !_clients.any((client) => client.holdsPage(pageId))) return;
     final moved = _pageMoved[pageId] = ++_seq;
     unawaited(
@@ -1204,6 +1247,7 @@ final class _Client {
     required this.stream,
     required this.app,
     required this.cards,
+    required this.holdsNone,
   });
 
   final ChatModels models;
@@ -1222,6 +1266,9 @@ final class _Client {
   /// then what moved of it (S527; chat-open/p2 A): else each whole, as it
   /// moves too, as an app from before takes them.
   final bool cards;
+
+  /// Whether its app takes a page no chat holds (S567; [ChatModels.shows]).
+  final bool holdsNone;
 
   /// How many models it told.
   var _modeled = 0;
@@ -1752,7 +1799,9 @@ final class _Client {
   }) {
     chat.pageSeqs[record.pageId] = record.seq;
     final standing = record.standing;
-    if (standing == null) return;
+    if (standing == null || !ChatModels.shows(standing, holdsNone: holdsNone)) {
+      return;
+    }
     if (!cards) {
       _add(
         ChatModelEvent(
@@ -2816,7 +2865,10 @@ final class _ModelReads {
   /// its turn is, whole or, with [cards], as their cards read them. Each
   /// part is awaited in turn: one that fails before another is awaited
   /// fails it there, none left unheard.
-  Future<ChatModel> whole({required bool cards}) async {
+  Future<ChatModel> whole({
+    required bool cards,
+    bool holdsNone = false,
+  }) async {
     final turn = await this.turn;
     var model = _turned(turn);
     final reading = models._recordsOf(
@@ -2837,7 +2889,9 @@ final class _ModelReads {
       ],
       pages: [
         for (final (pageId, page) in records.pages)
-          if (page.value case final held? when told.holdsPage(pageId))
+          if (page.value case final held?
+              when told.holdsPage(pageId) &&
+                  ChatModels.shows(held, holdsNone: holdsNone))
             cards ? RecordCards.page(held) : held,
       ],
       follows: const [],

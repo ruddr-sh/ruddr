@@ -19,6 +19,11 @@ fields:
   ### chose (S492; gh-reply/p1 A), told again as you choose. Null from a
   ### server before S492, as Note.
   box: ReviewBox?
+  ### The ask its box holds for the agent it's given to (S567;
+  ### github-prs/p3 A), as you last wrote it, told again as you write it.
+  ### Null for none written, as the app's box starts from its own words,
+  ### and from a server before S567.
+  ask: String?
   ### The ids of the changes you marked reviewed, of those at the head.
   marked: List<String>
   ### The parts you marked reviewed of changes at the head not marked

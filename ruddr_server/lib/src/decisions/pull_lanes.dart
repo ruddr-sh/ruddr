@@ -82,6 +82,13 @@ final class _PullLanes {
   /// Each project's pins and list moves, one after another.
   final _moves = KeyedSerial<int>();
 
+  /// The PRs whose project's review holds a draft waiting for Post (S567;
+  /// github.md: "Left unposted, the row reads 'your review, pending'"),
+  /// whether a chat holds the review or not: by project, their numbers,
+  /// read from their reviews' threads at the project's first watch, then
+  /// kept as each thread moves ([draftsMoved]).
+  final _drafted = <int, Set<int>>{};
+
   /// The projects whose read waits to start: a poll while one waits asks
   /// for none more.
   final _queued = <int>{};
@@ -120,6 +127,9 @@ final class _PullLanes {
         }
         final repository = await _repositoryOf(projectId);
         await _loaded(projectId, repository);
+        if (!_drafted.containsKey(projectId)) {
+          await _moves.run(projectId, () => _readDrafted(projectId));
+        }
         if (gone) return;
         watching = true;
         if ((_watchers[projectId] = (_watchers[projectId] ?? 0) + 1) == 1) {
@@ -137,7 +147,7 @@ final class _PullLanes {
         kind: PullRequestEventKind.snapshot,
         rows: [
           for (final pull in _projects[projectId]!.pulls.values)
-            _rowOf(_projects[projectId]!, pull),
+            _rowOf(projectId, _projects[projectId]!, pull),
         ],
       ),
       after: () async {
@@ -1019,8 +1029,13 @@ final class _PullLanes {
     },
   );
 
-  /// [pull]'s row, in [project]'s lanes, with its pin.
-  PullRequestRow _rowOf(_ProjectPulls project, _PullParts pull) {
+  /// [pull]'s row, in project [projectId]'s lanes, [project], with its pin,
+  /// and your review pending, begun on GitHub or here ([_drafted]).
+  PullRequestRow _rowOf(
+    int projectId,
+    _ProjectPulls project,
+    _PullParts pull,
+  ) {
     final item = pull.item;
     return PullRequestRow(
       number: pull.number,
@@ -1051,16 +1066,102 @@ final class _PullLanes {
         _ => DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       },
       pin: project.pins[pull.number],
-      reviewPending: pull.reviewPending,
+      reviewPending:
+          pull.reviewPending ||
+          (_drafted[projectId]?.contains(pull.number) ?? false),
     );
   }
+
+  /// Reads which of project [projectId]'s PRs its reviews hold a draft
+  /// for ([_drafted]), once its first watch has it held. One of its moves
+  /// ([_moves]), so a thread's move told meanwhile comes after it.
+  Future<void> _readDrafted(int projectId) async {
+    if (_drafted.containsKey(projectId)) return;
+    final project = _projects[projectId];
+    if (project == null) return;
+    final drafted = <int>{};
+    for (final page in [..._decisions.pages._rows.values]) {
+      if (page.projectId != projectId) continue;
+      final number = _numberIn(page.id!, project.repository);
+      if (number != null && await _holdsDraft(page)) drafted.add(number);
+    }
+    _drafted[projectId] = drafted;
+  }
+
+  /// Review [pageId]'s thread moved (S567): once its project is watched,
+  /// whether it holds a draft waiting for Post is read again, and its PR's
+  /// row told again on every device when that moved, with no wait for the
+  /// next read of GitHub.
+  void draftsMoved(int pageId) {
+    final page = _decisions.pages._rows[pageId];
+    if (page == null || !_drafted.containsKey(page.projectId)) return;
+    final projectId = page.projectId;
+    unawaited(
+      _moves
+          .run(projectId, () async {
+            final project = _projects[projectId];
+            final drafted = _drafted[projectId];
+            final now = _decisions.pages._rows[pageId];
+            if (project == null || drafted == null || now == null) return;
+            final number = _numberIn(pageId, project.repository);
+            if (number == null) return;
+            final moved = await _holdsDraft(now)
+                ? drafted.add(number)
+                : drafted.remove(number);
+            if (!moved) return;
+            if (project.pulls[number] case final pull?) {
+              _tellRow(projectId, project, pull);
+            }
+          })
+          .catchError((Object error) {
+            _decisions._log(
+              'review $pageId\'s drafts: its PR\'s row not told: $error',
+            );
+          }),
+    );
+  }
+
+  /// GitHub was read for your review begun on the PR at [address], as its
+  /// review reads it (S567; [_PullGitHub._pendingOf]), [pending] whether
+  /// one waits there unsubmitted: the PR's row, in each project of its
+  /// repository, takes it as its own read of the PR would, and is told
+  /// again on every device when it moved, with no wait for the next read
+  /// of the list. So Post review clears "your review, pending" as it goes.
+  void pendingRead(_PullAddress address, {required bool pending}) {
+    final repository = '${address.owner}/${address.repository}'.toLowerCase();
+    for (final MapEntry(key: projectId, value: project) in _projects.entries) {
+      if (project.repository.toLowerCase() != repository) continue;
+      final pull = project.pulls[address.number];
+      if (pull == null || pull.reviewPending == pending) continue;
+      pull.reviewPending = pending;
+      _tellRow(projectId, project, pull);
+    }
+  }
+
+  /// The number of the PR of [repository] that review [pageId] is of;
+  /// null for a review of none, or of another repository's.
+  int? _numberIn(int pageId, String repository) {
+    final review = _reviews._rows[pageId];
+    if (review == null || review.source != ReviewSource.pr) return null;
+    final address = ReviewService._addressOf(review.url ?? '');
+    if (address == null ||
+        '${address.owner}/${address.repository}'.toLowerCase() !=
+            repository.toLowerCase()) {
+      return null;
+    }
+    return address.number;
+  }
+
+  /// Whether review [page]'s thread holds a draft waiting for Post.
+  Future<bool> _holdsDraft(Page page) async =>
+      _PullGitHub.draftsIn(await _decisions.pages._threadOf(page)).isNotEmpty;
 
   void _tellRow(int projectId, _ProjectPulls project, _PullParts pull) =>
       _feed.tell(
         projectId,
         PullRequestEvent(
           kind: PullRequestEventKind.changed,
-          row: _rowOf(project, pull),
+          row: _rowOf(projectId, project, pull),
         ),
       );
 
@@ -1151,7 +1252,11 @@ final class _PullParts {
 
   /// Read again at each read of the list.
   List<PullRequestIssue> closes;
-  final bool reviewPending;
+
+  /// Whether your review begun on GitHub waits there unsubmitted: read
+  /// again as the PR moves, and as its review reads it (S567;
+  /// [_PullLanes.pendingRead]), Post's sheet and Post among them.
+  bool reviewPending;
 
   /// Whether each of its parts read well: false as one stands as last
   /// read, as GitHub failed to give it, so the next read reads it again.

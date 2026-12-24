@@ -168,6 +168,7 @@ pages:
   - resolve:
   - resolveNote:
   - watch:
+  - image:
   - get:
   - file:
   - picture:
@@ -219,6 +220,11 @@ projects:
 reviews:
   - open:
   - reopen:
+  - openPull:
+  - setAsk:
+  - giveTo:
+  - startReviewer:
+  - takeBack:
   - openFor:
   - closeFor:
   - work:

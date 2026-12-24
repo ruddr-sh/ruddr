@@ -87,6 +87,20 @@ fields:
   ### read and kept here, so a chat that points at it reads it with no git,
   ### even the first after a restart. Null until its first read.
   card: ChatReview?
+  ### The ask its box holds (S567; github.md, *Pull requests,
+  ### Collaborators*: "The box holds the ask"), as you last wrote it, set
+  ### or given with it: its next box starts there, on every device. Null
+  ### for none written, and the app's box starts from its own words.
+  ask: String?
+  ### The chat New reviewer started for it (S567), while that chat holds
+  ### it: Undo stops it and deletes it, as it gives the review back to
+  ### you. Null for one given to a chat of the project's, or held by none.
+  reviewerChatId: int?
+  ### Where your notes on it given to an agent stood before its last give
+  ### (S567; [Page.watchedUpTo]), as 3 for n3: Undo puts them back there,
+  ### so the next give takes those after it again. Null while no give
+  ### waits for an Undo.
+  givenBefore: int?
   ### What [card] was read of, each of its sources' names and ends on a
   ### line: one that isn't what they are now, as its push's read failed or
   ### was cut by the server's stop, is read again at its head's next check.

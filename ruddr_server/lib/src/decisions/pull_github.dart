@@ -234,7 +234,7 @@ final class _PullGitHub {
   /// Your review of the PR at [address] begun on GitHub and not
   /// submitted, with its comments, null for none; and the ids of all your
   /// reviews of it, which a review Post sends is found apart from
-  /// ([_found]).
+  /// ([_found]). Its PR's row takes what it read ([_PullLanes.pendingRead]).
   Future<({ReviewPending? pending, Set<int> yours})> _pendingOf(
     GitHubClient github,
     _PullAddress address,
@@ -285,9 +285,11 @@ final class _PullGitHub {
                 ),
           ],
         );
+        _reviews._lanes.pendingRead(address, pending: true);
         return (pending: pending, yours: yours);
       }
     }
+    _reviews._lanes.pendingRead(address, pending: false);
     return (pending: null, yours: yours);
   }
 

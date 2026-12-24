@@ -29,6 +29,7 @@ abstract class ReviewState
     this.seenAt,
     this.seen,
     this.box,
+    this.ask,
     required this.marked,
     this.parts,
     required this.since,
@@ -46,6 +47,7 @@ abstract class ReviewState
     DateTime? seenAt,
     List<_ihazdymi.ReviewSeen>? seen,
     _iag1cq9h.ReviewBox? box,
+    String? ask,
     required List<String> marked,
     List<String>? parts,
     required List<String> since,
@@ -72,6 +74,7 @@ abstract class ReviewState
       box: jsonSerialization['box'] == null
           ? null
           : _iag1cq9h.ReviewBox.fromJson((jsonSerialization['box'] as String)),
+      ask: jsonSerialization['ask'] as String?,
       marked: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['marked'],
       ),
@@ -127,6 +130,12 @@ abstract class ReviewState
   /// server before S492, as Note.
   _iag1cq9h.ReviewBox? box;
 
+  /// The ask its box holds for the agent it's given to (S567;
+  /// github-prs/p3 A), as you last wrote it, told again as you write it.
+  /// Null for none written, as the app's box starts from its own words,
+  /// and from a server before S567.
+  String? ask;
+
   /// The ids of the changes you marked reviewed, of those at the head.
   List<String> marked;
 
@@ -175,6 +184,7 @@ abstract class ReviewState
     List<_ihazdymi.ReviewSeen>? seen =
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
     _iag1cq9h.ReviewBox? box,
+    String? ask,
     List<String>? marked,
     List<String>? parts = const _isc.$UndefinedList<String>(),
     List<String>? since,
@@ -195,6 +205,7 @@ abstract class ReviewState
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (seen != null) 'seen': seen?.toJson(valueToJson: (v) => v.toJson()),
       if (box != null) 'box': box?.toJson(),
+      if (ask != null) 'ask': ask,
       'marked': marked.toJson(),
       if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
@@ -217,6 +228,7 @@ abstract class ReviewState
       if (seen != null)
         'seen': seen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (box != null) 'box': box?.toJson(),
+      if (ask != null) 'ask': ask,
       'marked': marked.toJson(),
       if (parts != null) 'parts': parts?.toJson(),
       'since': since.toJson(),
@@ -245,6 +257,7 @@ class _ReviewStateImpl extends ReviewState {
     DateTime? seenAt,
     List<_ihazdymi.ReviewSeen>? seen,
     _iag1cq9h.ReviewBox? box,
+    String? ask,
     required List<String> marked,
     List<String>? parts,
     required List<String> since,
@@ -260,6 +273,7 @@ class _ReviewStateImpl extends ReviewState {
          seenAt: seenAt,
          seen: seen,
          box: box,
+         ask: ask,
          marked: marked,
          parts: parts,
          since: since,
@@ -282,6 +296,7 @@ class _ReviewStateImpl extends ReviewState {
     List<_ihazdymi.ReviewSeen>? seen =
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
     Object? box = _Undefined,
+    Object? ask = _Undefined,
     List<String>? marked,
     List<String>? parts = const _isc.$UndefinedList<String>(),
     List<String>? since,
@@ -301,6 +316,7 @@ class _ReviewStateImpl extends ReviewState {
           ? this.seen?.map((e0) => e0.copyWith()).toList()
           : seen,
       box: box is _iag1cq9h.ReviewBox? ? box : this.box,
+      ask: ask is String? ? ask : this.ask,
       marked: marked ?? this.marked.map((e0) => e0).toList(),
       parts: parts is _isc.UndefinedSentinel
           ? this.parts?.map((e0) => e0).toList()

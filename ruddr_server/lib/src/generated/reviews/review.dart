@@ -49,6 +49,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.pullClosedAt,
     _iag1cq9h.ReviewBox? box,
     this.card,
+    this.ask,
+    this.reviewerChatId,
+    this.givenBefore,
     this.cardEnds,
   }) : box = box ?? _iag1cq9h.ReviewBox.note;
 
@@ -75,6 +78,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? pullClosedAt,
     _iag1cq9h.ReviewBox? box,
     _iuqrv5tz.ChatReview? card,
+    String? ask,
+    int? reviewerChatId,
+    int? givenBefore,
     String? cardEnds,
   }) = _ReviewImpl;
 
@@ -124,6 +130,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _i9eg9cwp.Protocol().deserialize<_iuqrv5tz.ChatReview>(
               jsonSerialization['card'],
             ),
+      ask: jsonSerialization['ask'] as String?,
+      reviewerChatId: jsonSerialization['reviewerChatId'] as int?,
+      givenBefore: jsonSerialization['givenBefore'] as int?,
       cardEnds: jsonSerialization['cardEnds'] as String?,
     );
   }
@@ -234,6 +243,23 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// even the first after a restart. Null until its first read.
   _iuqrv5tz.ChatReview? card;
 
+  /// The ask its box holds (S567; github.md, *Pull requests,
+  /// Collaborators*: "The box holds the ask"), as you last wrote it, set
+  /// or given with it: its next box starts there, on every device. Null
+  /// for none written, and the app's box starts from its own words.
+  String? ask;
+
+  /// The chat New reviewer started for it (S567), while that chat holds
+  /// it: Undo stops it and deletes it, as it gives the review back to
+  /// you. Null for one given to a chat of the project's, or held by none.
+  int? reviewerChatId;
+
+  /// Where your notes on it given to an agent stood before its last give
+  /// (S567; [Page.watchedUpTo]), as 3 for n3: Undo puts them back there,
+  /// so the next give takes those after it again. Null while no give
+  /// waits for an Undo.
+  int? givenBefore;
+
   /// What [card] was read of, each of its sources' names and ends on a
   /// line: one that isn't what they are now, as its push's read failed or
   /// was cut by the server's stop, is read again at its head's next check.
@@ -269,6 +295,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
     _iag1cq9h.ReviewBox? box,
     _iuqrv5tz.ChatReview? card = const _UndefinedReview$card(),
+    String? ask,
+    int? reviewerChatId,
+    int? givenBefore,
     String? cardEnds,
   });
   @override
@@ -297,6 +326,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (pullClosedAt != null) 'pullClosedAt': pullClosedAt?.toJson(),
       'box': box.toJson(),
       if (card != null) 'card': card?.toJson(),
+      if (ask != null) 'ask': ask,
+      if (reviewerChatId != null) 'reviewerChatId': reviewerChatId,
+      if (givenBefore != null) 'givenBefore': givenBefore,
       if (cardEnds != null) 'cardEnds': cardEnds,
     };
   }
@@ -365,6 +397,9 @@ class _ReviewImpl extends Review {
     DateTime? pullClosedAt,
     _iag1cq9h.ReviewBox? box,
     _iuqrv5tz.ChatReview? card,
+    String? ask,
+    int? reviewerChatId,
+    int? givenBefore,
     String? cardEnds,
   }) : super._(
          id: id,
@@ -389,6 +424,9 @@ class _ReviewImpl extends Review {
          pullClosedAt: pullClosedAt,
          box: box,
          card: card,
+         ask: ask,
+         reviewerChatId: reviewerChatId,
+         givenBefore: givenBefore,
          cardEnds: cardEnds,
        );
 
@@ -419,6 +457,9 @@ class _ReviewImpl extends Review {
     DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
     _iag1cq9h.ReviewBox? box,
     _iuqrv5tz.ChatReview? card = const _UndefinedReview$card(),
+    Object? ask = _Undefined,
+    Object? reviewerChatId = _Undefined,
+    Object? givenBefore = _Undefined,
     Object? cardEnds = _Undefined,
   }) {
     return Review(
@@ -446,6 +487,11 @@ class _ReviewImpl extends Review {
           : pullClosedAt,
       box: box ?? this.box,
       card: card is _is.UndefinedSentinel ? this.card?.copyWith() : card,
+      ask: ask is String? ? ask : this.ask,
+      reviewerChatId: reviewerChatId is int?
+          ? reviewerChatId
+          : this.reviewerChatId,
+      givenBefore: givenBefore is int? ? givenBefore : this.givenBefore,
       cardEnds: cardEnds is String? ? cardEnds : this.cardEnds,
     );
   }
@@ -571,6 +617,21 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
     value,
   );
 
+  _is.ColumnValue<String, String> ask(String? value) => _is.ColumnValue(
+    table.ask,
+    value,
+  );
+
+  _is.ColumnValue<int, int> reviewerChatId(int? value) => _is.ColumnValue(
+    table.reviewerChatId,
+    value,
+  );
+
+  _is.ColumnValue<int, int> givenBefore(int? value) => _is.ColumnValue(
+    table.givenBefore,
+    value,
+  );
+
   _is.ColumnValue<String, String> cardEnds(String? value) => _is.ColumnValue(
     table.cardEnds,
     value,
@@ -666,6 +727,18 @@ class ReviewTable extends _is.Table<int?> {
     );
     card = _is.ColumnSerializable<_iuqrv5tz.ChatReview>(
       'card',
+      this,
+    );
+    ask = _is.ColumnString(
+      'ask',
+      this,
+    );
+    reviewerChatId = _is.ColumnInt(
+      'reviewerChatId',
+      this,
+    );
+    givenBefore = _is.ColumnInt(
+      'givenBefore',
       this,
     );
     cardEnds = _is.ColumnString(
@@ -775,6 +848,23 @@ class ReviewTable extends _is.Table<int?> {
   /// even the first after a restart. Null until its first read.
   late final _is.ColumnSerializable<_iuqrv5tz.ChatReview> card;
 
+  /// The ask its box holds (S567; github.md, *Pull requests,
+  /// Collaborators*: "The box holds the ask"), as you last wrote it, set
+  /// or given with it: its next box starts there, on every device. Null
+  /// for none written, and the app's box starts from its own words.
+  late final _is.ColumnString ask;
+
+  /// The chat New reviewer started for it (S567), while that chat holds
+  /// it: Undo stops it and deletes it, as it gives the review back to
+  /// you. Null for one given to a chat of the project's, or held by none.
+  late final _is.ColumnInt reviewerChatId;
+
+  /// Where your notes on it given to an agent stood before its last give
+  /// (S567; [Page.watchedUpTo]), as 3 for n3: Undo puts them back there,
+  /// so the next give takes those after it again. Null while no give
+  /// waits for an Undo.
+  late final _is.ColumnInt givenBefore;
+
   /// What [card] was read of, each of its sources' names and ends on a
   /// line: one that isn't what they are now, as its push's read failed or
   /// was cut by the server's stop, is read again at its head's next check.
@@ -805,6 +895,9 @@ class ReviewTable extends _is.Table<int?> {
     pullClosedAt,
     box,
     card,
+    ask,
+    reviewerChatId,
+    givenBefore,
     cardEnds,
   ];
 }

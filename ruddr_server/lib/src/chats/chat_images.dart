@@ -225,11 +225,18 @@ final class ChatImages {
   /// questions, to the chat whose agent opened it last. One gone, or one
   /// [to] holds by that id already, stays as it is; [from]'s folder goes
   /// once it is empty.
-  void move(int from, int to, List<String> ids) {
+  void move(int from, int to, List<String> ids) =>
+      moveIn(ImageFolder.chat(from), ImageFolder.chat(to), ids);
+
+  /// Moves [from]'s images [ids] into [to]'s folder, by the same ids, as
+  /// [move] moves a chat's: a review's own into the chat it's given to
+  /// (S567). One gone, or one [to] holds by that id already, stays as it
+  /// is; [from]'s folder goes once it is empty.
+  void moveIn(ImageFolder from, ImageFolder to, List<String> ids) {
     if (from == to || ids.isEmpty) return;
     for (final id in ids) {
-      final source = File('${_folderOf(from)}/$id');
-      final target = File('${_folderOf(to)}/$id');
+      final source = File('${_folderAt(from)}/$id');
+      final target = File('${_folderAt(to)}/$id');
       if (!_id.hasMatch(id) || !source.existsSync() || target.existsSync()) {
         continue;
       }
@@ -240,11 +247,33 @@ final class ChatImages {
         // Gone already.
       }
     }
-    final folder = Directory(_folderOf(from));
+    final folder = Directory(_folderAt(from));
     try {
       if (folder.listSync().isEmpty) folder.deleteSync();
     } on FileSystemException {
       // Gone, or not empty.
+    }
+  }
+
+  /// Copies [from]'s images [ids] into [to]'s folder, by the same ids,
+  /// [from]'s staying: a review's, back into its own as Undo gives it back
+  /// to you (S567), while the message that named them in the chat it
+  /// leaves still reads them there. One gone, or one [to] holds by that id
+  /// already, stays as it is.
+  void copyIn(ImageFolder from, ImageFolder to, List<String> ids) {
+    if (from == to) return;
+    for (final id in ids) {
+      final source = File('${_folderAt(from)}/$id');
+      final target = File('${_folderAt(to)}/$id');
+      if (!_id.hasMatch(id) || !source.existsSync() || target.existsSync()) {
+        continue;
+      }
+      try {
+        target.parent.createSync(recursive: true);
+        source.copySync(target.path);
+      } on FileSystemException {
+        // Gone already.
+      }
     }
   }
 
@@ -556,8 +585,9 @@ final class ChatImages {
 }
 
 /// Whose images a folder of the store keeps, by its path under its
-/// [ChatImages.directory]: a chat's, in `17/`, or a note's on a project, in
-/// `notes/<note>/`, since a note has no chat (L114).
+/// [ChatImages.directory]: a chat's, in `17/`, a note's on a project, in
+/// `notes/<note>/`, since a note has no chat (L114), or a review's that no
+/// chat holds, in `pages/<page>/` (S567).
 extension type const ImageFolder._(String path) {
   /// Chat [chatId]'s.
   ImageFolder.chat(int chatId) : path = '$chatId';
@@ -565,10 +595,20 @@ extension type const ImageFolder._(String path) {
   /// Note [noteId]'s, its UUID in lower case, as the server keeps it.
   ImageFolder.note(String noteId) : path = 'notes/$noteId';
 
-  /// Whose they are, as a refusal names them: `chat 17`, `note <id>`.
-  String get whose => path.startsWith('notes/')
-      ? 'note ${path.substring('notes/'.length)}'
-      : 'chat $path';
+  /// Page [pageId]'s own, a PR's review that no chat holds (S567): its
+  /// notes' images, until it's given to a chat, whose folder they move
+  /// into.
+  ImageFolder.page(int pageId) : path = 'pages/$pageId';
+
+  /// Whose they are, as a refusal names them: `chat 17`, `note <id>`,
+  /// `page 4`.
+  String get whose => switch (path) {
+    final path when path.startsWith('notes/') =>
+      'note ${path.substring('notes/'.length)}',
+    final path when path.startsWith('pages/') =>
+      'page ${path.substring('pages/'.length)}',
+    final path => 'chat $path',
+  };
 }
 
 /// A chat's notes of its image messages (S72), beside its folder, which

@@ -5386,6 +5386,24 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'protocol:ChatReview?',
         ),
         _isp.ColumnDefinition(
+          name: 'ask',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'reviewerChatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'givenBefore',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
           name: 'cardEnds',
           columnType: _isp.ColumnType.text,
           isNullable: true,

@@ -1354,6 +1354,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'holdsNone': _is.ParameterDescription(
+              name: 'holdsNone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1363,6 +1368,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 cards: params['cards'],
+                holdsNone: params['holdsNone'],
               ),
         ),
         'history': _is.MethodConnector(
@@ -1383,6 +1389,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'holdsNone': _is.ParameterDescription(
+              name: 'holdsNone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1393,6 +1404,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
                 params['before'],
                 pieces: params['pieces'],
+                holdsNone: params['holdsNone'],
               ),
         ),
         'fill': _is.MethodConnector(
@@ -1408,6 +1420,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'holdsNone': _is.ParameterDescription(
+              name: 'holdsNone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1417,6 +1434,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 params['key'],
+                holdsNone: params['holdsNone'],
               ),
         ),
         'item': _is.MethodConnector(
@@ -1946,6 +1964,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'holdsNone': _is.ParameterDescription(
+              name: 'holdsNone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -1958,6 +1981,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['view'],
                 cards: params['cards'],
+                holdsNone: params['holdsNone'],
               ),
         ),
       },
@@ -4348,6 +4372,30 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                   ),
         ),
+        'image': _is.MethodConnector(
+          name: 'image',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'imageId': _is.ParameterDescription(
+              name: 'imageId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).image(
+                session,
+                params['pageId'],
+                params['imageId'],
+              ),
+        ),
         'file': _is.MethodConnector(
           name: 'file',
           params: {
@@ -4804,7 +4852,13 @@ class Endpoints extends _is.EndpointDispatch {
         ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
-          params: {},
+          params: {
+            'holdsNone': _is.ParameterDescription(
+              name: 'holdsNone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
           call:
@@ -4814,6 +4868,7 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, Stream> streamParams,
               ) => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).watch(
                 session,
+                holdsNone: params['holdsNone'],
               ),
         ),
         'get': _is.MethodStreamConnector(
@@ -5557,6 +5612,131 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async =>
                   (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).reopen(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
+        'openPull': _is.MethodConnector(
+          name: 'openPull',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).openPull(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                  ),
+        ),
+        'setAsk': _is.MethodConnector(
+          name: 'setAsk',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'ask': _is.ParameterDescription(
+              name: 'ask',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).setAsk(
+                    session,
+                    params['pageId'],
+                    params['ask'],
+                  ),
+        ),
+        'giveTo': _is.MethodConnector(
+          name: 'giveTo',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'ask': _is.ParameterDescription(
+              name: 'ask',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).giveTo(
+                    session,
+                    params['pageId'],
+                    params['chatId'],
+                    params['ask'],
+                  ),
+        ),
+        'startReviewer': _is.MethodConnector(
+          name: 'startReviewer',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_iu2qilf2.LaunchRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .startReviewer(
+                    session,
+                    params['pageId'],
+                    params['request'],
+                  ),
+        ),
+        'takeBack': _is.MethodConnector(
+          name: 'takeBack',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).takeBack(
                     session,
                     params['pageId'],
                   ),
