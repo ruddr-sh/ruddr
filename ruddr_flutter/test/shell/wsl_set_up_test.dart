@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show tryDemoProvider;
 import 'package:ruddr_flutter/src/shell/windows_processor.dart';
+import 'package:ruddr_flutter/src/shell/windows_version.dart';
 import 'package:ruddr_flutter/src/shell/wsl_set_up.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -66,6 +67,12 @@ const onArm = [
       'shows what an agent asks and how you answer.',
 ];
 
+const updateFirst = [
+  'Update Windows first',
+  'WSL needs a newer Windows than this one. Windows Update has it, and Ruddr '
+      "goes on from here once it's in.",
+];
+
 void main() {
   test(
     "Given startup.md's table of the first minutes, "
@@ -85,6 +92,7 @@ void main() {
           'restarting': (restartIt[0], restartIt[1], null),
           'virtualizationOff': (cannotRun[0], cannotRun[1], 'Try again'),
           'notAllowed': (notAllowed[0], notAllowed[1], null),
+          'oldWindows': (updateFirst[0], updateFirst[1], null),
           'armProcessor': (onArm[0], onArm[1], null),
           'failed': (
             'Installing WSL',
@@ -94,6 +102,83 @@ void main() {
         },
       );
     },
+  );
+
+  group(
+    'Given a PC with no WSL, whose Windows 10 has had no update since November 2022,',
+    () {
+      late WslPc pc;
+
+      setUp(
+        () => pc = WslPc(
+          withWsl: false,
+          defaultName: null,
+          version: const WindowsVersion(19045, 2006),
+        ),
+      );
+
+      testWidgets('when Ruddr opens there for the first time, '
+          'then it says to update Windows first, with no Install WSL (A508).', (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+
+        expect(firstSays(tester), updateFirst);
+      }, variant: windows);
+
+      testWidgets('when Windows Update is clicked, '
+          "then Windows' own page of it opens (A508).", (tester) async {
+        final links = OpenedLinks();
+        await openOn(tester, pc, overrides: [links.override]);
+
+        await tester.tapOnText(find.textRange.ofSubstring('Windows Update'));
+        await letItMove(tester);
+
+        expect(links.opened, [
+          (
+            Uri.parse('ms-settings:windowsupdate'),
+            LaunchMode.externalApplication,
+          ),
+        ]);
+      }, variant: windows);
+
+      testWidgets('when Windows is updated, and Ruddr opens again, '
+          'then it says that it needs WSL, with Install WSL (A508).', (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+        await closeOn(tester, pc);
+        pc.version = const WindowsVersion(19045, 6456);
+
+        await openOn(tester, pc, later: true);
+
+        expect(firstSays(tester), needsWsl);
+      }, variant: windows);
+    },
+  );
+
+  testWidgets(
+    'Given a PC with WSL and a Debian of yours, whose Windows 10 has had no update since November 2022, '
+    'when Ruddr opens there for the first time, '
+    "then its server is set up there, in WSL's default, with no word of Windows Update (A508).",
+    (tester) async {
+      final pc = WslPc(
+        defaultName: 'Debian',
+        running: {'Debian'},
+        version: const WindowsVersion(19045, 2006),
+      );
+
+      final setup = await openOn(tester, pc);
+
+      expect(
+        [firstSays(tester), setup.installs],
+        [
+          ruddrOnWindows,
+          [null],
+        ],
+      );
+    },
+    variant: windows,
   );
 
   group('Given a PC with an ARM processor and no WSL,', () {
@@ -722,6 +807,571 @@ void main() {
         variant: windows,
       );
     },
+  );
+
+  group(
+    "Given a Windows 10 PC with no WSL, whose own part of Windows it needs there,",
+    () {
+      late WslPc pc;
+
+      setUp(
+        () => pc = WslPc(
+          withWsl: false,
+          defaultName: null,
+          hasPart: false,
+          before11: true,
+        ),
+      );
+
+      testWidgets(
+        "when you say Yes to Windows, and its installer ends, WSL answering nothing until Windows starts again, "
+        'then it says Restart your PC, with Restart (A508).',
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+
+          pc.installerEnds();
+          await letItMove(tester);
+
+          expect(
+            [firstSays(tester), pc.asked],
+            [
+              restartIt,
+              ['ask Windows for WSL'],
+            ],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when a restart is due, and Ruddr is closed and opened again before it, '
+        'then it says Restart your PC, with Restart (A508).',
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+          await closeOn(tester, pc);
+
+          await openOn(tester, pc, later: true);
+
+          expect(firstSays(tester), restartIt);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Windows has started again, and Ruddr opens, '
+        "then it goes on by itself to Ubuntu's download, and asks Windows for nothing (A508).",
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+          await press(tester, 'Restart');
+          await closeOn(tester, pc);
+          pc
+            ..startsAgain()
+            ..asked.clear();
+
+          await openOn(tester, pc, later: true);
+
+          expect(
+            [firstSays(tester), pc.asked],
+            [
+              installing,
+              ['try its machine', 'download Ubuntu'],
+            ],
+          );
+        },
+        variant: windows,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a Windows 10 PC with no WSL, whose Windows has the part WSL's machine runs on, and another administrator's Yes, whose registry keeps the restart's mark, "
+    "when Windows' installer ends, "
+    'then it says Restart your PC, with Restart (A508).',
+    (tester) async {
+      final pc = WslPc(withWsl: false, defaultName: null, before11: true)
+        ..anotherGives = true;
+      await openOn(tester, pc);
+      await press(tester, 'Install WSL');
+      pc.youSayYes();
+      await letItMove(tester);
+
+      pc.installerEnds();
+      await letItMove(tester);
+
+      expect(firstSays(tester), restartIt);
+    },
+    variant: windows,
+  );
+
+  group(
+    "Given a Windows 10 PC whose WSL someone put in without its own part of Windows,",
+    () {
+      late WslPc pc;
+
+      setUp(() => pc = WslPc(defaultName: null, before11: true));
+
+      testWidgets('when Ruddr opens, '
+          'then it says that it needs WSL, with Install WSL (A508).', (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+
+        expect(firstSays(tester), needsWsl);
+      }, variant: windows);
+
+      testWidgets(
+        'when Install WSL is clicked, '
+        "then Windows is asked for it, whose install turns that part on (A508).",
+        (tester) async {
+          await openOn(tester, pc);
+
+          await press(tester, 'Install WSL');
+
+          expect(
+            [firstSays(tester), pc.asked],
+            [
+              asksYou,
+              ['ask Windows for WSL'],
+            ],
+          );
+        },
+        variant: windows,
+      );
+    },
+  );
+
+  group(
+    "Given a Windows 10 PC with Windows' old WSL on, and no distro in it,",
+    () {
+      late WslPc pc;
+
+      setUp(
+        () => pc = WslPc(
+          withWsl: false,
+          defaultName: null,
+          before11: true,
+          oldWsl: true,
+        ),
+      );
+
+      testWidgets('when Install WSL is clicked, '
+          'then Windows is asked to update its WSL (A508).', (tester) async {
+        await openOn(tester, pc);
+
+        await press(tester, 'Install WSL');
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            asksYou,
+            ['ask Windows to update its WSL'],
+          ],
+        );
+      }, variant: windows);
+
+      testWidgets("when the update ends, and WSL's own files aren't in yet, "
+          'then it says Installing WSL still (A508).', (tester) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+
+        pc.installerEnds();
+        await letItMove(tester);
+
+        expect(firstSays(tester), installing);
+      }, variant: windows);
+
+      testWidgets(
+        "when WSL's own files aren't in 3 minutes after the update ended, "
+        "then it says WSL couldn't be installed, with Try again (A508).",
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+
+          await minutesPass(tester, pc, 3);
+
+          expect(firstSays(tester), [
+            'Installing WSL',
+            "WSL couldn't be installed: Windows' installer ended with 0",
+            'Try again',
+          ]);
+        },
+        variant: windows,
+      );
+
+      testWidgets("when WSL's own files come in after the update, "
+          "then it goes on by itself to Ubuntu's download (A508).", (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+        pc.installerEnds();
+        await letItMove(tester);
+
+        pc
+          ..itsFilesComeIn()
+          ..aMomentPasses();
+        await letItMove(tester);
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            installing,
+            [
+              'ask Windows to update its WSL',
+              'try its machine',
+              'download Ubuntu',
+            ],
+          ],
+        );
+      }, variant: windows);
+    },
+  );
+
+  group(
+    "Given a Windows 10 PC whose old WSL was turned on, with the restart it needs still due,",
+    () {
+      late WslPc pc;
+
+      setUp(
+        () => pc = WslPc(
+          withWsl: false,
+          defaultName: null,
+          before11: true,
+          oldWsl: true,
+          partsWait: true,
+        ),
+      );
+
+      testWidgets('when Windows says Yes, and the update ends with -1, '
+          'then it says Restart your PC, with Restart (A508).', (tester) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+
+        pc.installerEnds(code: -1);
+        await letItMove(tester);
+
+        expect(firstSays(tester), restartIt);
+      }, variant: windows);
+
+      testWidgets(
+        'when the update ended with -1, and Ruddr is closed and opened again, '
+        'then it says Restart your PC still (A508).',
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds(code: -1);
+          await letItMove(tester);
+          await closeOn(tester, pc);
+
+          await openOn(tester, pc, later: true);
+
+          expect(firstSays(tester), restartIt);
+        },
+        variant: windows,
+      );
+
+      testWidgets('when the update ended with -1, and Windows starts again, '
+          'then it says that it needs WSL, with Install WSL (A508).', (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+        pc.installerEnds(code: -1);
+        await letItMove(tester);
+        await closeOn(tester, pc);
+        pc.startsAgain();
+
+        await openOn(tester, pc, later: true);
+
+        expect(firstSays(tester), needsWsl);
+      }, variant: windows);
+
+      testWidgets(
+        "when the update ended with -1, Windows starts again, and an update of Windows' own waits before Ruddr opens, "
+        'then it says that it needs WSL, with Install WSL (A508).',
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds(code: -1);
+          await letItMove(tester);
+          await closeOn(tester, pc);
+          pc
+            ..startsAgain()
+            ..anotherUpdateWaits();
+
+          await openOn(tester, pc, later: true);
+
+          expect(firstSays(tester), needsWsl);
+        },
+        variant: windows,
+      );
+    },
+  );
+
+  group(
+    "Given a Windows 10 PC with Windows' old WSL on, no distro in it, and an update of Windows' own that waits for a restart,",
+    () {
+      late WslPc pc;
+
+      setUp(
+        () => pc = WslPc(
+          withWsl: false,
+          defaultName: null,
+          before11: true,
+          oldWsl: true,
+        )..anotherUpdateWaits(),
+      );
+
+      testWidgets("when WSL's update ends well, and its own files come in, "
+          "then it goes on by itself to Ubuntu's download (A508).", (
+        tester,
+      ) async {
+        await openOn(tester, pc);
+        await press(tester, 'Install WSL');
+        pc.youSayYes();
+        await letItMove(tester);
+
+        pc
+          ..installerEnds()
+          ..itsFilesComeIn();
+        await letItMove(tester);
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            installing,
+            [
+              'ask Windows to update its WSL',
+              'try its machine',
+              'download Ubuntu',
+            ],
+          ],
+        );
+      }, variant: windows);
+
+      testWidgets(
+        "when WSL's update ended well, Ruddr is closed and opened again before WSL's own files are in, and they come in, "
+        "then it goes on by itself to Ubuntu's download (A508).",
+        (tester) async {
+          await openOn(tester, pc);
+          await press(tester, 'Install WSL');
+          pc.youSayYes();
+          await letItMove(tester);
+          pc.installerEnds();
+          await letItMove(tester);
+          await closeOn(tester, pc);
+          await openOn(tester, pc, later: true);
+          pc.asked.clear();
+
+          pc
+            ..itsFilesComeIn()
+            ..aMomentPasses();
+          await letItMove(tester);
+
+          expect(
+            [firstSays(tester), pc.asked],
+            [
+              installing,
+              ['try its machine', 'download Ubuntu'],
+            ],
+          );
+        },
+        variant: windows,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a Windows 10 PC with Windows' old WSL on, and not the part WSL's machine runs on, as where it ran version 1 alone, "
+    "when WSL's own files come in after the update, "
+    'then Windows is asked for WSL too, whose install turns that part on (A508).',
+    (tester) async {
+      final pc = WslPc(
+        withWsl: false,
+        defaultName: null,
+        hasPart: false,
+        before11: true,
+        oldWsl: true,
+      );
+      await openOn(tester, pc);
+      await press(tester, 'Install WSL');
+      pc.youSayYes();
+      await letItMove(tester);
+      pc.installerEnds();
+      await letItMove(tester);
+
+      pc
+        ..itsFilesComeIn()
+        ..aMomentPasses();
+      await letItMove(tester);
+
+      expect(
+        [firstSays(tester), pc.asked],
+        [
+          asksYou,
+          ['ask Windows to update its WSL', 'ask Windows for WSL'],
+        ],
+      );
+    },
+    variant: windows,
+  );
+
+  group(
+    "Given a PC with WSL and no distro in it, whose Windows has Hyper-V, and not the part WSL needs beside it,",
+    () {
+      late WslPc pc;
+
+      setUp(() => pc = WslPc(defaultName: null));
+
+      testWidgets(
+        'when Install WSL is clicked, and WSL turns that part on and puts no Ubuntu in, '
+        'then it says Restart your PC, with Restart (A508).',
+        (tester) async {
+          await openAndInstall(tester, pc);
+
+          pc.ubuntuWaitsForRestart();
+          await letItMove(tester);
+
+          expect(firstSays(tester), restartIt);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Install WSL is clicked, and WSL turns that part on and ends with an error, '
+        'then it says Restart your PC, with Restart (A508).',
+        (tester) async {
+          await openAndInstall(tester, pc);
+
+          pc.ubuntuWaitsForRestart(code: -1);
+          await letItMove(tester);
+
+          expect(firstSays(tester), restartIt);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when WSL has turned that part on, and Ruddr is closed and opened again, '
+        'then it says Restart your PC still (A508).',
+        (tester) async {
+          await openAndInstall(tester, pc);
+          pc.ubuntuWaitsForRestart();
+          await letItMove(tester);
+          await closeOn(tester, pc);
+
+          await openOn(tester, pc, later: true);
+
+          expect(firstSays(tester), restartIt);
+        },
+        variant: windows,
+      );
+
+      testWidgets('when WSL has turned that part on, and Windows starts again, '
+          "then it goes on by itself to Ubuntu's download (A508).", (
+        tester,
+      ) async {
+        await openAndInstall(tester, pc);
+        pc.ubuntuWaitsForRestart();
+        await letItMove(tester);
+        await closeOn(tester, pc);
+        pc
+          ..startsAgain()
+          ..asked.clear();
+
+        await openOn(tester, pc, later: true);
+
+        expect(
+          [firstSays(tester), pc.asked],
+          [
+            installing,
+            ['try its machine', 'download Ubuntu'],
+          ],
+        );
+      }, variant: windows);
+    },
+  );
+
+  testWidgets(
+    "Given a PC with WSL and no distro in it, where WSL can't start a distro, "
+    "when Ubuntu is in, and WSL says why, its error's name and where to report it, "
+    'then it says why, in the first of those words (A508).',
+    (tester) async {
+      final pc = WslPc(defaultName: null)
+        ..cannotRun =
+            'The file system is in use by another program.\r\n'
+            'Error code: Wsl/Service/CreateInstance/ERROR_SHARING_VIOLATION\r\n'
+            'If this error was unexpected, please consider searching for '
+            'existing issues.\r\n';
+      await openAndInstall(tester, pc);
+
+      pc.ubuntuIsIn();
+      await letItMove(tester);
+
+      expect(firstSays(tester), [
+        'Installing WSL',
+        "WSL couldn't be installed: The file system is in use by another "
+            'program.',
+        'Try again',
+      ]);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    "Given a PC with WSL and no distro in it, whose new Ubuntu goes in as WSL's version 1, "
+    'when Install WSL is clicked and Ubuntu is in, '
+    'then it says so at once, with the command that changes it, and no wait for its systemd (A508).',
+    (tester) async {
+      final pc = WslPc(defaultName: null)..ofVersion1.add('Ubuntu');
+      await openAndInstall(tester, pc);
+
+      pc.ubuntuIsIn();
+      await letItMove(tester);
+
+      expect(
+        [firstSays(tester), pc.asked],
+        [
+          [
+            'Installing WSL',
+            "WSL couldn't be installed: Ubuntu came as WSL's version 1, which "
+                'has no systemd; wsl --set-version Ubuntu 2 changes that',
+            'Try again',
+          ],
+          ['try its machine', 'download Ubuntu', 'ask whose Ubuntu is'],
+        ],
+      );
+    },
+    variant: windows,
   );
 
   group('Given a PC with WSL and no distro in it, where you clicked Install WSL,', () {

@@ -16,6 +16,10 @@
 #   first_look_by_hand.sh     by-hand: `wsl --install` is run beside it
 #   first_look_not_opened.sh  not-opened: an Ubuntu nobody has opened
 #   first_look_refused.sh     refused, restart: what Windows says no to
+#   first_look_named.sh       named: a person whose name has a space and an
+#                             accent, on to the agent they pick
+#   first_look_own_wsl.sh     own-wsl: what Windows' own wsl.exe does there,
+#                             with no Ruddr
 #
 # What each draws into <folder>:
 #
@@ -39,6 +43,9 @@
 # downloads, and opened again; `wsl --install` run by hand beside it; an
 # Ubuntu nobody has opened; a PC whose rules refuse it; and one that waits for
 # a restart, which no runner can do.
+#
+# windows-latest is GitHub's newest Windows. windows-2022 is the oldest it has,
+# with Windows 10's desktop and its old WSL on: each part goes there too (A508).
 #
 # On windows-11-arm, whose processor Ruddr's server isn't made for, it goes as
 # far as Ruddr saying so (A495), by this script, with that package in `from`

@@ -33,11 +33,13 @@ Future<WslExe> wslExeIn(Directory folder, String script) async {
 }
 
 /// WSL's entries in the registry, as `reg.exe` writes them: Debian, opened
-/// long ago, and Ubuntu as [state] and [runOobe] have it, starting as [uid].
+/// long ago, and Ubuntu as [state] and [runOobe] have it, starting as [uid],
+/// with [flags].
 String _entries({
   required int state,
   required int runOobe,
   String uid = '0x0',
+  String flags = '0xf',
 }) =>
     r'''
 
@@ -58,11 +60,13 @@ HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Lxss\{c2f7a9d4-88b3-
     '    DistributionName    REG_SZ    Ubuntu\n'
     '    Version    REG_DWORD    0x2\n'
     '    DefaultUid    REG_DWORD    $uid\n'
-    '    RunOOBE    REG_DWORD    0x$runOobe\n';
+    '    RunOOBE    REG_DWORD    0x$runOobe\n'
+    '    Flags    REG_DWORD    $flags\n';
 
 final _ubuntuGoingIn = _entries(state: 3, runOobe: 1);
 final _ubuntuUnopened = _entries(state: 1, runOobe: 1);
 final _ubuntuWithItsPerson = _entries(state: 1, runOobe: 1, uid: '0x3e8');
+final _ubuntuOfVersion1 = _entries(state: 1, runOobe: 1, flags: '0x7');
 
 void main() {
   test(
@@ -433,7 +437,6 @@ void main() {
         registry: registryWithWsl(),
         executable: pc.pathOf('wsl.exe'),
         program: pc.pathOf('wsl.exe'),
-        tar: 'tar',
         reg: pc.pathOf('reg.exe'),
         cmd: pc.pathOf('cmd.exe'),
         folder: Directory(pc.pathOf('check')),
@@ -504,6 +507,61 @@ void main() {
       final stands = await wsl.standOf('Ubuntu');
 
       expect(stands, DistroStand.opened);
+    });
+
+    test(
+      "when it's asked whether Ubuntu is of version 1, and its flags lack WSL's machine, "
+      'then it is (A508).',
+      () async {
+        await pc.put('reg.exe', "cat <<'E'\n$_ubuntuOfVersion1\nE");
+
+        final version1 = await wsl.isVersion1('Ubuntu');
+
+        expect(version1, isTrue);
+      },
+    );
+
+    test(
+      "when it's asked whether Ubuntu is of version 1, and its flags have WSL's machine, "
+      "then it isn't (A508).",
+      () async {
+        await pc.put('reg.exe', "cat <<'E'\n$_ubuntuUnopened\nE");
+
+        final version1 = await wsl.isVersion1('Ubuntu');
+
+        expect(version1, isFalse);
+      },
+    );
+
+    test(
+      'when Ubuntu is put in, and your default version is 1, as an older Windows leaves it, '
+      'then WSL is given 2 first, which has a systemd (A508).',
+      () async {
+        await pc.put(
+          'reg.exe',
+          "echo '    DefaultVersion    REG_DWORD    0x1'",
+        );
+        await pc.put('wsl.exe', ':');
+
+        await wsl.install('Ubuntu', started: (_) {});
+
+        expect(pc.calls.where((call) => call.startsWith('wsl.exe')), [
+          'wsl.exe --set-default-version 2',
+          'wsl.exe --install Ubuntu --no-launch',
+        ]);
+      },
+    );
+
+    test('when Ubuntu is put in, and WSL names no default version, '
+        'then your default is left as it is (A508).', () async {
+      await pc.put('reg.exe', 'exit 1');
+      await pc.put('wsl.exe', ':');
+
+      await wsl.install('Ubuntu', started: (_) {});
+
+      expect(pc.calls.where((call) => call.startsWith('wsl.exe')), [
+        'wsl.exe --install Ubuntu --no-launch',
+      ]);
     });
 
     test("when WSL's welcome is to be skipped, and WSL keeps no mark that it was seen, "
@@ -606,6 +664,33 @@ void main() {
     });
 
     test(
+      "when it's asked whether WSL lacks a part of Windows, and WSL ends each call by naming it, as on a Windows 10 yet to start again, "
+      'then it does (A508).',
+      () async {
+        await pc.put('wsl.exe', r'''
+echo 'This application requires the Windows Subsystem for Linux Optional Component.'
+echo 'Error code: Wsl/WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED'
+exit 255''');
+
+        final lacks = await wsl.lacksPart();
+
+        expect(lacks, isTrue);
+      },
+    );
+
+    test(
+      "when it's asked whether WSL lacks a part of Windows, and WSL's service doesn't answer, "
+      "then it doesn't say so (A508).",
+      () async {
+        await pc.put('wsl.exe', 'echo "Error code: Wsl/0x80040154"; exit 255');
+
+        final lacks = await wsl.lacksPart();
+
+        expect(lacks, isFalse);
+      },
+    );
+
+    test(
       "when it tries WSL's machine, "
       'then a distro of an empty etc goes in and out again, and its folder with it.',
       () async {
@@ -693,6 +778,35 @@ void main() {
       expect(pc.calls, ['wsl.exe -d Ubuntu -u root --cd ~ --exec id -u']);
     });
   });
+
+  test(
+    "Given a PC with WSL, whose person's folder is Łukasz, a name a program of Windows may not reach, "
+    "when it tries WSL's machine, "
+    'then a distro of an empty etc goes in from there, with no program run but wsl.exe (A508).',
+    () async {
+      final pc = await WindowsPrograms.scratch();
+      await pc.put(
+        'wsl.exe',
+        '[ "\$1" != --import ] || tar -tf "\$4" > "${pc.pathOf('packed')}"',
+      );
+      final wsl = WslExe(
+        registry: registryWithWsl(),
+        executable: pc.pathOf('wsl.exe'),
+        program: pc.pathOf('wsl.exe'),
+        folder: Directory(pc.pathOf('Łukasz/check')),
+      );
+
+      final tried = await wsl.tryMachine();
+
+      expect(
+        [tried?.code, File(pc.pathOf('packed')).readAsLinesSync()],
+        [
+          0,
+          ['etc/'],
+        ],
+      );
+    },
+  );
 
   group('Given a folder for the app to keep its files in,', () {
     late Directory folder;

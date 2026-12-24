@@ -69,7 +69,7 @@ void main() {
   setUp(
     () =>
         begun = KeptWslSetUp()
-          ..left = (process: null, ubuntu: UbuntuLeft.begun),
+          ..left = (process: null, ubuntu: UbuntuLeft.begun, restart: null),
   );
 
   group('Given a new Ubuntu that Ruddr put in,', () {
@@ -133,7 +133,7 @@ void main() {
       "then it's Ruddr's still, with zoe alone, and is ready.", () async {
     final ubuntu = await ScratchUbuntu.scratch();
     await goOnIn(ubuntu, person: 'Zoë', kept: begun);
-    begun.left = (process: null, ubuntu: UbuntuLeft.begun);
+    begun.left = (process: null, ubuntu: UbuntuLeft.begun, restart: null);
 
     final stand = await goOnIn(ubuntu, person: 'Zoë', kept: begun);
 
