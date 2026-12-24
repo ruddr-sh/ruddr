@@ -42,9 +42,28 @@ class ProjectRoutines extends KeptFollow<ProjectId?, List<Routine>> {
   }
 }
 
-/// Chat [ChatId]'s routines, on and off, in the order the server tells them,
-/// each as your switch last left it, and one you deleted gone from the
-/// click; on its way until the server says.
+/// Project [ProjectId]'s routines, or with none those of the chats in no
+/// project, in the order the server tells them, each as your switch last
+/// left it, and one you deleted gone from the click.
+final shownRoutinesProvider = Provider.autoDispose
+    .family<AsyncValue<List<Routine>>, ProjectId?>((ref, project) {
+      final asks = ref.watch(routineAsksProvider);
+      return ref
+          .watch(projectRoutinesProvider(project))
+          .whenData(
+            (listed) => List.unmodifiable([
+              for (final routine in listed)
+                ...switch (asks[routine.id]) {
+                  null => [routine],
+                  RoutineAsk(gone: true) => const <Routine>[],
+                  RoutineAsk(:final active) => [routine.turned(active: active)],
+                },
+            ]),
+          );
+    });
+
+/// Chat [ChatId]'s routines of [shownRoutinesProvider]'s, on and off; on
+/// their way until the server says.
 final chatRoutinesProvider = Provider.autoDispose
     .family<AsyncValue<List<Routine>>, ChatId>((ref, chat) {
       final row = ref.watch(
@@ -58,20 +77,12 @@ final chatRoutinesProvider = Provider.autoDispose
         ),
       );
       if (row == null) return const AsyncLoading();
-      final asks = ref.watch(routineAsksProvider);
       return ref
-          .watch(projectRoutinesProvider(row.project))
+          .watch(shownRoutinesProvider(row.project))
           .whenData(
             (listed) => List.unmodifiable([
               for (final routine in listed)
-                if (routine.chat == chat)
-                  ...switch (asks[routine.id]) {
-                    null => [routine],
-                    RoutineAsk(gone: true) => const <Routine>[],
-                    RoutineAsk(:final active) => [
-                      routine.turned(active: active),
-                    ],
-                  },
+                if (routine.chat == chat) routine,
             ]),
           );
     });

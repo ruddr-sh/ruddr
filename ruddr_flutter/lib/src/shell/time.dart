@@ -188,6 +188,16 @@ String nextRunTimeLabel(DateTime at, DateTime now) {
   return '$day, ${hourLabel(at)}';
 }
 
+/// A routine's next run, [at], at [now], in the phone's Overview's short
+/// words (design page 117's `#phone-project`): its day of the week within a
+/// week, "Mon, 02:00", and its date after that, "10 January, 09:00".
+String nextRunShortLabel(DateTime at, DateTime now) {
+  final day = daysUntil(at, now) < 7
+      ? _weekdays[at.toLocal().weekday - 1]
+      : wholeDateLabel(at, now);
+  return '$day, ${hourLabel(at)}';
+}
+
 /// When a routine ran, [at], as its line in the thread opens with it at
 /// [now] (design page 117): its day of the week within a week, "Sunday
 /// 10:00", and its date before that, "3 January 10:00".
