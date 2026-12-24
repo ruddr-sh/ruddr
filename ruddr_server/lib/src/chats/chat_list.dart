@@ -1279,6 +1279,8 @@ final class ChatList {
     // (S221).
     final subscription = agents.subscriptionNameOf(chatId);
     final subscriptionPick = agents.subscriptionPickOf(chatId);
+    // The window its session runs with, as its record keeps it (S596).
+    final window = _windowOf(chatId, row.agentKind);
     if (row.atWork == atWork &&
         row.turnOpen == turnOpen &&
         row.turnSince == turnSince &&
@@ -1286,7 +1288,8 @@ final class ChatList {
         row.newsAt == newsAt &&
         row.stopped == stopped &&
         row.subscription == subscription &&
-        row.subscriptionPick == subscriptionPick) {
+        row.subscriptionPick == subscriptionPick &&
+        row.contextWindow == window) {
       return;
     }
     _update(
@@ -1300,6 +1303,7 @@ final class ChatList {
         stopped: stopped,
         subscription: subscription,
         subscriptionPick: subscriptionPick,
+        contextWindow: window,
       ),
     );
   }
@@ -1867,9 +1871,25 @@ final class ChatList {
         agents.runsOnRead(chatId, model: model, effort: effort);
       // The window it runs with from here (S348), none included: a pick
       // onto a model of none leaves its count alone.
-      case TailWindow(:final window):
+      case TailWindow(:final window, :final at, :final auto):
         _windows[chatId] = (_windows[chatId] ?? 0) + 1;
         (_context[chatId] ??= _Context()).window = window;
+        // Claude's auto-compact window, its `/autocompact` set or named,
+        // is its live session's (S596): its record keeps it, its `auto` as
+        // the tokens it stands for on the model it runs on.
+        if (programOf(row.agentKind)?.windowInSettings ?? false) {
+          final tokens =
+              window ??
+              (auto
+                  ? switch (settings[row.agentKind]) {
+                      final WindowSettings windows => windows.autoOf(
+                        _context[chatId]?.model ?? agents.windowModelOf(chatId),
+                      ),
+                      _ => null,
+                    }
+                  : null);
+          if (tokens != null) agents.windowRead(chatId, tokens, at: at);
+        }
         _update(chatId, _withContext(chatId, row));
       // The queue's moves come as items; the threads keep their lines
       // (S94; ThreadService); a turn that ended short is AutoResume's
@@ -1957,8 +1977,7 @@ final class ChatList {
   }
 
   /// [row] with [chatId]'s context as its transcripts told it (§22): the
-  /// window its agent's settings give its model, as Claude's do, or the
-  /// one its transcript tells, as Codex's; a cache warm for its life after
+  /// window it runs with ([_windowOf]); a cache warm for its life after
   /// its latest request, for an agent that tells one (AgentProgram.cacheLife),
   /// as its newest reading tells it, a working agent's too (S152), or
   /// after its turn's end when none was read; and whether the idle rule
@@ -1972,15 +1991,40 @@ final class ChatList {
     final request = context?.at ?? ended;
     return row.copyWith(
       contextTokens: context?.tokens,
-      contextWindow: program?.windowInSettings ?? false
-          ? settings[row.agentKind]?.windowOf(context?.model)
-          : context?.window,
+      contextWindow: _windowOf(chatId, row.agentKind),
       lastTurnEndedAt: ended,
       cacheWarmUntil: life != null && request != null
           ? request.add(life)
           : null,
       autoCompact: chat?.autoCompact ?? (program?.compactsWhenIdle ?? false),
     );
+  }
+
+  /// The window [chatId]'s context is measured against (§22): for an agent
+  /// whose settings give it, as Claude's, the auto-compact window its live
+  /// session runs with for the model its newest reading names, else the
+  /// one it runs on, as its record keeps it (S596), until its own command
+  /// sets another; else the one its settings save for that model, its own
+  /// `auto` as the tokens it stands for. For any other agent, the one its
+  /// transcript tells, as Codex's and Grok's.
+  int? _windowOf(int chatId, AgentKind kind) {
+    final context = _context[chatId];
+    if (!(programOf(kind)?.windowInSettings ?? false)) return context?.window;
+    final model = context?.model ?? agents.windowModelOf(chatId);
+    return agents.sessionWindowOf(chatId, model) ??
+        settings[kind]?.windowOf(model);
+  }
+
+  /// Tells each row the window its context is measured against now
+  /// (S596; [_windowOf]), as its agent's settings were written: one whose
+  /// live session runs with its own says that one still.
+  void windowsChanged() {
+    for (final MapEntry(key: chatId, value: row) in _rows.entries.toList()) {
+      final window = _windowOf(chatId, row.agentKind);
+      if (window != row.contextWindow) {
+        _update(chatId, row.copyWith(contextWindow: window));
+      }
+    }
   }
 
   /// Whether [chatId]'s transcripts told a line written after [at], an

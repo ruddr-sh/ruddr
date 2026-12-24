@@ -294,6 +294,12 @@ abstract final class _Reports {
           (_) => [t.copyWith(version: version)],
         ),
       VersionRead() => _Own.none,
+      // The window its session runs with now, for the model it runs on
+      // (S596): its own command's, which sets it there, or names it.
+      WindowRead(:final tokens) => _Own(
+        [t],
+        (o) => [_Handle.windowRead(t, tokens, model: o.model)],
+      ),
       ProcessEnded(:final exitCode, :final killed) => _Own(
         [t],
         (o) => [
@@ -1125,6 +1131,12 @@ final class _Opens {
   /// How long the waits it arms are.
   AgentWaits get waits => _step.world.waits;
 
+  /// The auto-compact windows its agent's settings save now (S596).
+  CompactWindows? get windows => _step.world.windows;
+
+  /// The model its session runs on now, by its id (S596).
+  String? get model => _step.world.model;
+
   /// The step's time.
   DateTime get now => _step.now;
 
@@ -1436,6 +1448,8 @@ abstract final class _Handle {
         resumedAt: resumedAt,
         owesLoop: owesLoop,
         owesGoal: owesGoal,
+        // Its session takes them from its settings as it starts (S596).
+        windows: opens.windows,
       ),
     );
     return launch.copyWith(
@@ -1448,6 +1462,16 @@ abstract final class _Handle {
 
   static LaunchRec refused(LaunchRec it) =>
       it.copyWith(phase: LaunchPhase.refused, deadline: null);
+
+  /// [t]'s session runs with [tokens] for [model] now, as its command's
+  /// output told it (S596): its other models' stay as its start took them.
+  static TerminalRec windowRead(TerminalRec t, int tokens, {String? model}) =>
+      t.copyWith(
+        windows: (t.windows ?? const CompactWindows({})).withWindow(
+          model,
+          tokens,
+        ),
+      );
 
   /// Ruddr couldn't run it itself (S385).
   static LaunchRec notRun(LaunchRec it) =>

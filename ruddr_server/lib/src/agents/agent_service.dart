@@ -47,6 +47,7 @@ import 'agent_programs.dart';
 import 'rules_folder.dart';
 import 'agent_machine.dart' as m;
 import 'agent_machine.dart' show Asker;
+import 'settings_file.dart' show AgentSettings, WindowSettings;
 import 'agent_moves.dart';
 import 'agent_rows.dart';
 import 'agent_views.dart';
@@ -1564,8 +1565,89 @@ final class AgentService {
       turnsRead: turnsRead?.call(chatId) ?? true,
       compacts: chat == null || compactsOn(chat),
       subscriptionOut: _subscriptionOut(chatId),
+      windows: chat == null ? null : _windowSettingsOf(chat)?.windows,
+      model: chat == null ? null : _windowModelOf(chat),
       waits: _waits,
     );
+  }
+
+  /// Each agent's own settings, by its kind, read only (S98, §22): the
+  /// auto-compact windows Claude's save for its models among them (S596;
+  /// WindowSettings), which each running chat's record types into its
+  /// session at its rest once they're another than its session's
+  /// ([windowsChanged]). Set where the server reads them; with none, no
+  /// window is typed.
+  Map<AgentKind, AgentSettings> settings = const {};
+
+  /// [chat]'s agent's settings, where they save auto-compact windows that
+  /// its running session takes only by its own command (S596;
+  /// AgentProgram.windowCommand): Claude's; null for any other.
+  WindowSettings? _windowSettingsOf(Chat chat) =>
+      switch (settings[chat.agentKind]) {
+        final WindowSettings saved
+            when programOf(chat.agentKind)?.windowCommand('auto') != null =>
+          saved,
+        _ => null,
+      };
+
+  /// The model [chat]'s session runs on, by its id, as its row keeps it
+  /// (S85), else its agent's default as its settings name it (S98): the
+  /// one its saved window is for (S596).
+  String? _windowModelOf(Chat chat) => switch (chat.model) {
+    final model? => _modelId(chat.agentKind, model),
+    null => settings[chat.agentKind]?.named.model,
+  };
+
+  /// Tells each live chat of [kind] that the auto-compact windows its
+  /// settings save may be others now (S596; m.WindowChanged), as they were
+  /// written: each one's record types the window for the model it runs on
+  /// at its rest, where it's another than its session's.
+  void windowsChanged(AgentKind kind) {
+    for (final chat in _chats.values) {
+      final chatId = chat.id!;
+      if (chat.agentKind != kind ||
+          _moves.recordOf(chatId)?.liveTerminal == null) {
+        continue;
+      }
+      _report(chatId, const m.WindowChanged());
+    }
+  }
+
+  /// Tells chat [chatId]'s record the auto-compact window, in [tokens],
+  /// its live session runs with now for the model it runs on, as its own
+  /// command's output in its transcript tells it, written at [at] (S596;
+  /// m.WindowRead): one written before its live terminal started is an
+  /// earlier process's, and tells nothing.
+  void windowRead(int chatId, int tokens, {DateTime? at}) {
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    if (live == null) return;
+    final started = gateway.terminals[live.address]?.createdMs ?? 0;
+    if (at != null && started > 0 && at.millisecondsSinceEpoch < started) {
+      return;
+    }
+    _report(chatId, m.WindowRead(live.address, tokens));
+  }
+
+  /// The model chat [chatId]'s session runs on, by its id, as its row
+  /// keeps it (S85), else its agent's default as its settings name it: the
+  /// one its auto-compact window is for (S596); null for neither, or no
+  /// such chat.
+  String? windowModelOf(int chatId) => switch (_chats[chatId]) {
+    final chat? => _windowModelOf(chat),
+    null => null,
+  };
+
+  /// The auto-compact window, in tokens, chat [chatId]'s live session
+  /// runs with for [model], by its id, as its record keeps it (S596;
+  /// TerminalRec.windows): the one its settings saved as it started, or
+  /// its command set since, its agent's own default as the tokens it stands
+  /// for on [model]; null with no live session, or none known.
+  int? sessionWindowOf(int chatId, String? model) {
+    final windows = _moves.recordOf(chatId)?.liveTerminal?.windows;
+    if (windows == null) return null;
+    final chat = _chats[chatId];
+    return windows.of(model) ??
+        (chat == null ? null : _windowSettingsOf(chat)?.autoOf(model));
   }
 
   /// Whether [chat]'s compaction switch is on (SPEC §22,
@@ -2281,6 +2363,8 @@ final class AgentService {
             await _typeLoop(chatId, terminal, ask: ask);
           case m.Typing.goal:
             await _typeGoal(chatId, terminal, ask: ask);
+          case m.Typing.window:
+            await _typeWindow(chatId, terminal, ask: ask);
         }
       case m.Hold():
         // Its caller keeps it, as it asked it ([_give]).
@@ -2434,6 +2518,94 @@ final class AgentService {
       return;
     }
     await _typeAsked(chatId, terminal, goalResumeCommand, ask: ask, send: send);
+  }
+
+  /// Types into [terminal], for chat [chatId]'s record's [ask], its
+  /// agent's own command for the auto-compact window its settings save for
+  /// the model it runs on (S596; m.Typing.window): Claude's `/autocompact
+  /// 600000` or `/autocompact auto`, as the settings save it as it goes in,
+  /// starting no turn, as a pick's commands go. Its second look comes in
+  /// its agent's lane, right before it goes in: its record still asks it,
+  /// at rest, so a message that came in meanwhile keeps it out of the turn
+  /// that message starts, and its box holds none of your words, which it
+  /// would join ([_wordsInBox]); else it goes at the next rest. hc's
+  /// answer lost, it may have gone in: its output tells, and it isn't
+  /// typed again for the same window.
+  Future<void> _typeWindow(
+    int chatId,
+    String terminal, {
+    required int? ask,
+  }) async {
+    if (ask == null) return;
+    final chat = _chats[chatId];
+    final saved = chat == null ? null : _windowSettingsOf(chat);
+    final program = chat == null ? null : programOf(chat.agentKind);
+    if (chat == null || saved == null || program == null) {
+      _report(chatId, m.LaneAnswered(terminal, ask: ask));
+      return;
+    }
+    try {
+      await _inLane(
+        terminal,
+        () async {
+          // Never into a box with your words in it: they'd join (S596).
+          final words = await _wordsInBox(terminal, program);
+          final record = _moves.recordOf(chatId);
+          final asked = record?.asks
+              .where((it) => it.id == ask && it.open)
+              .firstOrNull;
+          final model = _windowModelOf(chat);
+          // The window its settings save now for its model itself, the one
+          // it asked: else, as a file half written reads none, or one
+          // written since, it goes in at its next rest, as they save it
+          // then (S596, round 1, 1 A).
+          final own = model == null ? null : saved.windows?.models[model];
+          final setting = saved.ownSettingOf(model);
+          final command =
+              own != null && asked?.window?.tokens == own && setting != null
+              ? program.windowCommand(setting)
+              : null;
+          if (asked == null ||
+              command == null ||
+              words ||
+              record!.stand is! m.Running ||
+              !record.settled) {
+            _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+            throw const _NotNow();
+          }
+          return _send(terminal, command);
+        },
+        ask: ask,
+        startsTurn: false,
+      );
+    } on _NotNow {
+      // Its record types it at its next rest.
+      return;
+    } on Object catch (error) {
+      if (!_refused(error)) _report(chatId, m.LaneAnswered(terminal, ask: ask));
+      _log('could not set chat $chatId\'s window: $error');
+    }
+  }
+
+  /// Whether [terminal]'s agent's box may hold words, yours, typed in its
+  /// terminal and not sent, as its screen shows them now ([QueuePull.boxOn];
+  /// S596): what Ruddr types would join them. Only a box that is there and
+  /// empty holds none, as Up's pull reads it (QueuePulls): a screen with no
+  /// box shows something else open, as a `/model` panel left in its
+  /// terminal, where its Enter would take the option under the cursor, and
+  /// one that can't be read may hold them. A program whose box Ruddr can't
+  /// read holds none it knows of. Claude's grey suggestion reads as words
+  /// too, so the window waits behind it (S680).
+  Future<bool> _wordsInBox(String terminal, AgentProgram program) async {
+    final pull = program.queuePull;
+    if (pull == null) return false;
+    try {
+      final shown = await _hc(() => gateway.read(terminal));
+      return pull.boxOn(shown.text)?.isNotEmpty ?? true;
+    } on Object catch (error) {
+      _log('could not read $terminal\'s box: $error');
+      return true;
+    }
   }
 
   /// Settles chat [chatId]'s ask [ask] into [terminal], whose answer hc
@@ -9387,6 +9559,10 @@ final class AgentService {
       followsTab: typed ? null : chat.followsTab,
       followsKept: typed ? true : chat.followsKept,
     );
+    // On another model, its session's window is that model's (S596).
+    if (chat.model != model && _moves.recordOf(chatId)?.liveTerminal != null) {
+      _report(chatId, const m.WindowChanged());
+    }
     unawaited(
       _writeRunsOn(
         chatId,

@@ -9,6 +9,7 @@ import '../transcripts/team_calls.dart';
 import 'claude_failures.dart';
 import 'claude_goals.dart';
 import 'claude_reads.dart' show claudeWrites;
+import 'claude_settings.dart' show claudeWindowSet;
 
 /// Claude Code's transcript lines (SPEC §9.4), as Claude Code 2.1.319 writes
 /// them: one line per message block, ids from the entries' `uuid`.
@@ -137,7 +138,18 @@ final class ClaudeAdapter implements TranscriptAdapter {
       if (claudeLoopArgsOf(content) case final args?) {
         return claudeLoopEntry(args, id: id, at: at);
       }
-      if (_isLocalCommand(content)) return const Skipped();
+      if (_isLocalCommand(content)) {
+        // Its `/autocompact`'s output: the window its session runs with
+        // now (S596).
+        return switch (claudeWindowSet(content)) {
+          (:final tokens, :final auto) => WindowEntry(
+            tokens,
+            at: at,
+            auto: auto,
+          ),
+          null => const Skipped(),
+        };
+      }
       return _sent(
         messageEntry(id: id, at: at, text: sentText(content), joins: true),
         sentText(content),

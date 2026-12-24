@@ -175,9 +175,9 @@ void main() {
             });
 
             test(
-              'then its row tells the new reading, with no window, since the settings set none for that model.',
+              'then its row tells the new reading against Claude\'s auto, 400000 tokens, since the settings save no window for that model.',
               () {
-                expect((row.contextTokens, row.contextWindow), (52000, null));
+                expect((row.contextTokens, row.contextWindow), (52000, 400000));
               },
             );
 

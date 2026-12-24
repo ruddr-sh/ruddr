@@ -33,6 +33,7 @@ import 'src/agents/queue_pulls.dart';
 import 'src/agents/server_hc.dart';
 import 'src/agents/shortcut_lists.dart';
 import 'src/agents/version_moves.dart';
+import 'src/agents/window_follow.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/backups/backups.dart';
@@ -586,6 +587,9 @@ Future<Serverpod> run(
     system: system,
     log: (message) => stderr.writeln('agents: $message'),
   )..features = features;
+  // The windows each agent's settings save for its models (S596), which
+  // each running chat's record types into its session at its rest.
+  agents.settings = settings;
   // The server's stop stops its agents' service (S216): nothing from hc
   // squares the records any more, each move under way is stored, and what
   // it began reading and writing lands before the database closes.
@@ -1767,6 +1771,17 @@ Future<Serverpod> run(
   // Its tails tell each turn that ended short.
   unawaited(autoResume.start());
   chatList.start();
+  // Claude's windows followed as its settings are written (S596): each
+  // running Claude chat takes the one for the model it runs on at its rest,
+  // and its row says the window its session runs with.
+  final windows = WindowFollow(
+    agents: agents,
+    list: chatList,
+    settings: settings,
+    log: (message) => stderr.writeln('agents: $message'),
+  );
+  await windows.start();
+  pod.experimental.shutdownTasks.addTask('Windows', windows.stop);
   // After the rows, the decisions, the state and the threads it follows.
   chatModels.start();
   // Each chat's record, read for its artifacts in the background (S113),

@@ -383,6 +383,12 @@ final class ClaudeProgram extends AgentProgram {
   @override
   bool get windowInSettings => true;
 
+  /// `/autocompact <tokens>`, or `/autocompact auto`, which saves it for the
+  /// model its session runs on and applies it there at once (S596;
+  /// docs/probes/s596-probe.md).
+  @override
+  String? windowCommand(String setting) => '/autocompact $setting';
+
   // 8. Its usage windows.
 
   @override

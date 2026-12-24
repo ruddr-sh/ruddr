@@ -449,7 +449,9 @@ class ContextPanel extends HookConsumerWidget {
   const ContextPanel({super.key, required this.chat, required this.onCompact});
 
   /// What the popover says in the meter's place when [agent]'s context
-  /// has no window to be measured by, as Claude's settings may set none.
+  /// has no window to be measured by, as a Grok model that takes no window
+  /// setting. Claude's always has one: its `auto` where its settings set
+  /// none (S596).
   static String noWindowWords(String agent) =>
       "$agent's settings set no window for this model.";
 
