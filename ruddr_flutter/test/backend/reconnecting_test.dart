@@ -362,26 +362,29 @@ void main() {
     await tester.pump();
   });
 
-  test('Given a stream that waits to open again, '
-      'when its listener cancels, '
-      'then it opens no more.', () async {
+  testWidgets('Given a stream that waits an hour to open again, '
+      'when its listener cancels and two hours pass, '
+      'then it opens no more.', (tester) async {
     final openings = Openings();
-    final waiting = Completer<void>();
     final listening = reconnecting(
       openings.open,
       wait: (attempt) {
-        waiting.complete();
-        return const Duration(milliseconds: 50);
+        openings.wait(attempt);
+        return const Duration(hours: 1);
       },
     ).listen((_) {});
-    await pumpEventQueue();
-    await openings.drop();
-    await waiting.future;
+    openings.opened.single.addError(const wire.WebSocketClosedException());
+    unawaited(openings.opened.single.close());
+    await tester.pump();
 
-    await listening.cancel();
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    // A subscription's cancel completes outside the test's fake time.
+    unawaited(listening.cancel());
+    await tester.pump(const Duration(hours: 2));
 
-    expect(openings.opened, hasLength(1));
+    expect(
+      (waits: openings.waits.length, opened: openings.opened.length),
+      (waits: 1, opened: 1),
+    );
   });
 
   group(
