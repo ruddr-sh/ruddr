@@ -8,10 +8,12 @@
 #
 #   ruddr_flutter/windows/package_look.sh <folder>
 #
-#   report.md     a line for each thing checked: held, failed, or not shown
+#   report.md     a line for each thing checked: held, failed, or not shown,
+#                 as where a line it rests on wasn't held
 #   firewall.txt  every rule Windows' firewall holds for the package, once
-#                 it's installed, listens, is updated and removed, and what
-#                 a network marked Public brings (A410)
+#                 it's installed, listens, is updated and removed, and as
+#                 its network turns Public (A410, A444)
+#   shown.txt     what the windows say, as their accessibility reads it out
 #   *.png         the screen at each step
 #   *.log         what the builds and WSL said
 #

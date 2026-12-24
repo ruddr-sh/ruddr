@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "call_notifications.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "network_marks.cpp"
   "sign_in_start.cpp"
   "stale_win.cpp"
   "store_updates.cpp"
@@ -31,12 +32,20 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MINOR=${FLUTT
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_PATCH=${FLUTTER_VERSION_PATCH}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTTER_VERSION_BUILD}")
 
+# The package of Windows' own, which windows/package.sh builds, says whose it
+# is (Runner.rc).
+if(DEFINED ENV{RUDDR_PACKAGE})
+  target_compile_definitions(${BINARY_NAME} PRIVATE "RUDDR_PACKAGE")
+endif()
+
 # Disable Windows macros that collide with C++ standard library functions.
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
+# The interfaces of the networks Windows marks Private (network_marks.cpp).
+target_link_libraries(${BINARY_NAME} PRIVATE "iphlpapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # The calls' Windows notifications and the Microsoft Store, through C++/WinRT
 # (call_notifications.cpp, store_updates.cpp).

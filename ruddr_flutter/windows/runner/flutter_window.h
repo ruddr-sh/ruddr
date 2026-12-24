@@ -32,6 +32,10 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
 
+  // How Windows marks the networks this PC is on (network_marks.h).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      network_marks_;
+
   // The calls' Windows notifications (call_notifications.h).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       call_notifications_;

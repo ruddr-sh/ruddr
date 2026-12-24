@@ -4,6 +4,7 @@
 
 #include "call_notifications.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "network_marks.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -26,6 +27,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  network_marks_ =
+      NetworkMarksChannel(flutter_controller_->engine()->messenger());
   call_notifications_ =
       CallNotificationsChannel(flutter_controller_->engine()->messenger());
   store_updates_ = std::make_unique<StoreUpdates>(
@@ -42,6 +45,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   store_updates_ = nullptr;
   call_notifications_ = nullptr;
+  network_marks_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

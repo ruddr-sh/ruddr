@@ -131,7 +131,7 @@ target=()
 if [ -n "${RUDDR_PACKAGE_TARGET:-}" ]; then
   target=(--target "$RUDDR_PACKAGE_TARGET")
 fi
-(cd "$app" && flutter build windows --release "${target[@]}" \
+(cd "$app" && RUDDR_PACKAGE=1 flutter build windows --release "${target[@]}" \
   "--build-name=$version" "--build-number=$number" \
   "--dart-define=RUDDR_BUILD=$commit" "--dart-define=RUDDR_VERSION=$version" \
   "--dart-define=RUDDR_BUILD_NUMBER=$number") ||

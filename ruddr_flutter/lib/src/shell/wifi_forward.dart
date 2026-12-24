@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'network_marks.dart';
 import 'pc_network.dart';
 import 'wifi_firewall.dart';
 import 'wifi_relay.dart';
@@ -32,11 +33,15 @@ typedef WifiForwardState = ({
 ///   [askEvery] until they answer.
 /// - **In a package,** [packaged], Windows has the app's rule from it, so
 ///   nothing asks: Pair a phone opening is the Allow ([refresh]; A410).
+///   That rule leaves out a network marked Public, where Windows would ask
+///   of itself, so it listens on the others' addresses alone ([marks]):
+///   nowhere while every network is Public (A444).
 /// - **From then on,** it listens as the app starts ([start]) and reads
 ///   Windows' rules there, and again each time Pair a phone opens
 ///   ([refresh]).
-/// - **The addresses:** read again every [followEvery], it listens again
-///   only when they changed (the coordinator on A310, 1).
+/// - **The addresses:** read again every [followEvery], and the marks with
+///   them, it listens again only when they changed (the coordinator on A310,
+///   1).
 /// - **Kept** in [kept], whether Allow was clicked and the last read, so
 ///   the next start opens on them.
 final class WifiForward {
@@ -45,7 +50,7 @@ final class WifiForward {
     required this.firewall,
     required this.relay,
     this.kept,
-    this.packaged = false,
+    this.marks,
     this.followEvery = const Duration(seconds: 30),
     this.askEvery = const Duration(seconds: 2),
   });
@@ -57,10 +62,14 @@ final class WifiForward {
   /// Where it keeps how it stands; nowhere without one.
   final WifiKept? kept;
 
+  /// How Windows marks this PC's networks, for an app that runs from a
+  /// package of Windows' own; null for one that doesn't.
+  final NetworkMarks? marks;
+
   /// Whether the app runs from a package of Windows' own, which holds the
   /// firewall's rule for it (`windows/package/AppxManifest.xml`): neither
   /// Ruddr nor Windows asks then.
-  final bool packaged;
+  bool get packaged => marks != null;
 
   final Duration followEvery;
   final Duration askEvery;
@@ -123,10 +132,12 @@ final class WifiForward {
 
   /// Try again, once Windows said no: Windows' rules read afresh, then,
   /// where they went, Windows asked again ([allow]), but in a package,
-  /// where nothing asks. A read going on as it's clicked may have read the
-  /// rules before the owner changed them, so it ends first, and one begins
-  /// after the click.
+  /// where nothing asks: there it listens first on a network marked Private
+  /// since, for the code to be one a phone can scan. A read going on as it's
+  /// clicked may have read the rules before the owner changed them, so it
+  /// ends first, and one begins after the click.
   Future<void> tryAgain() async {
+    if (packaged) await _listen();
     await _reading;
     await _read();
     if (!packaged && _state.value.last?.let == WifiLet.unasked) await allow();
@@ -143,16 +154,33 @@ final class WifiForward {
   /// Listens on the addresses the QR carries now, unless it listens on
   /// each of them already: again on one it couldn't listen on last time,
   /// as when another program held its port there, as the app before a
-  /// Reopen does until it ends.
-  Future<void> _listen() async {
-    final now = {
-      for (final way in waysIn(network.read())) InternetAddress(way),
-    };
+  /// Reopen does until it ends. In a package, on those whose network is
+  /// marked Private alone; while Windows can't say which are, it goes on as
+  /// it listens. One at a time, so that marks read late never undo what
+  /// newer ones said.
+  Future<void> _listen() => _turn = _turn.then((_) => _listenOnce());
+
+  /// Its listens, one after another.
+  Future<void> _turn = Future.value();
+
+  Future<void> _listenOnce() async {
+    final private = await marks?.private();
+    if (_closed || (packaged && private == null)) return;
+    final read = network.read();
+    final ways = waysIn((
+      routed: read.routed,
+      addresses: [
+        for (final each in read.addresses)
+          if (private?.contains(each.interface) ?? true) each,
+      ],
+    ));
+    final now = {for (final way in ways) InternetAddress(way)};
     if (setEquals(now, relay.listening)) return;
     await relay.listenOn(now);
   }
 
   void _follow() {
+    if (_closed) return;
     _following ??= Timer.periodic(followEvery, (_) => unawaited(_listen()));
   }
 
