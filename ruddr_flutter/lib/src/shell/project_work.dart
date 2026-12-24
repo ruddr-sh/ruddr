@@ -12,6 +12,7 @@ import '../model/review.dart';
 import '../model/work.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
@@ -19,6 +20,7 @@ import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/whole_line.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'find_field.dart';
@@ -673,6 +675,37 @@ class WorkRowTile extends ConsumerWidget {
                             palette: palette,
                             fontSize: FontSizes.s,
                           );
+                          final name = Text(
+                            chat.name,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: phone ? 15 : 14,
+                              fontWeight: FontWeight.w600,
+                              color: palette.ink,
+                            ),
+                          );
+                          // What it is, and where it stands, take a line
+                          // each under its name where the phone's text is
+                          // larger, which leaves them none beside it (A496).
+                          if (kept.isNotEmpty && TextSize.larger(context)) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                name,
+                                if (words.what.isNotEmpty)
+                                  Text.rich(
+                                    TextSpan(children: what),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: detail,
+                                  ),
+                                Text(words.stands, style: detail),
+                              ],
+                            );
+                          }
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.baseline,
                             textBaseline: TextBaseline.alphabetic,
@@ -681,28 +714,20 @@ class WorkRowTile extends ConsumerWidget {
                                 constraints: BoxConstraints(
                                   maxWidth: math.max(0, room.maxWidth - keeps),
                                 ),
-                                child: Text(
-                                  chat.name,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: phone ? 15 : 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.ink,
-                                  ),
-                                ),
+                                child: name,
                               ),
                               Flexible(
                                 child: Padding(
                                   padding: const EdgeInsets.only(left: 8),
                                   child: kept.isEmpty
-                                      ? Text.rich(
-                                          TextSpan(children: what),
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: detail,
+                                      ? WholeLine(
+                                          child: Text.rich(
+                                            TextSpan(children: what),
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: detail,
+                                          ),
                                         )
                                       : EndCut.spans(
                                           what,
@@ -834,7 +859,7 @@ class WorkChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final glyph = this.glyph;
-    final height = inLine ? 17.0 : 21.0;
+    final height = TextSize.box(context, inLine ? 17 : 21);
     return Container(
       height: height,
       padding: inLine

@@ -7,9 +7,11 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/goals.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_line.dart';
 import 'context_donut.dart' show tokensLabel;
 import 'draft_sync.dart' show newSendId;
 import 'time.dart';
@@ -182,8 +184,35 @@ class GoalStrip extends ConsumerWidget {
       ),
       _ => throw StateError('A strip stands for a goal or a loop.'),
     };
+    final stands = says == null
+        ? null
+        : Text.rich(
+            TextSpan(
+              children: [
+                if (says.lead.isNotEmpty)
+                  TextSpan(
+                    text: says.lead,
+                    style: TextStyle(color: palette.ink3),
+                  ),
+                if (says.strong.isNotEmpty)
+                  TextSpan(
+                    text: says.strong,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w500,
+                      color: says.bad ? palette.negative : palette.ink2,
+                    ),
+                  ),
+              ],
+            ),
+          );
+    // Where it stands takes a line of its own under its words where the
+    // phone's text is larger, which leaves them too little beside it (A496).
+    final under = stands != null && TextSize.larger(context);
+    final tall =
+        TextSize.box(context, height) +
+        (under ? TextSize.line(context, FontSizes.s) : 0);
     final row = Container(
-      height: height,
+      height: tall,
       padding: const EdgeInsetsDirectional.only(start: _start, end: _end),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.line)),
@@ -197,53 +226,47 @@ class GoalStrip extends ConsumerWidget {
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
-        child: Row(
-          spacing: 8,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Row(
-                spacing: 8,
-                children: [
-                  Glyph(glyph, size: 14, color: palette.ink),
-                  // Its words give way first; where it stands keeps its
-                  // room.
-                  Flexible(
-                    child: Text(words, style: TextStyle(color: palette.ink)),
-                  ),
-                  if (says != null) ...[
-                    Text('·', style: TextStyle(color: palette.ink4)),
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          if (says.lead.isNotEmpty)
-                            TextSpan(
-                              text: says.lead,
-                              style: TextStyle(color: palette.ink3),
-                            ),
-                          if (says.strong.isNotEmpty)
-                            TextSpan(
-                              text: says.strong,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w500,
-                                color: says.bad
-                                    ? palette.negative
-                                    : palette.ink2,
-                              ),
-                            ),
-                        ],
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Glyph(glyph, size: 14, color: palette.ink),
+                      // Its words give way first; where it stands keeps its
+                      // room.
+                      Flexible(
+                        child: Text(
+                          words,
+                          style: TextStyle(color: palette.ink),
+                        ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
+                      if (stands != null && !under) ...[
+                        Text('·', style: TextStyle(color: palette.ink4)),
+                        stands,
+                      ],
+                    ],
+                  ),
+                ),
+                // Its actions keep their place at its end, whatever it says.
+                for (final action in actions)
+                  Button(
+                    label: action.label,
+                    look: ButtonLook.ghost,
+                    small: true,
+                    onPressed: () => action.go(),
+                  ),
+              ],
             ),
-            // Its actions keep their place at its end, whatever it says.
-            for (final action in actions)
-              Button(
-                label: action.label,
-                look: ButtonLook.ghost,
-                small: true,
-                onPressed: () => action.go(),
+            if (stands != null && under)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 14 + 8),
+                child: WholeLine(child: stands),
               ),
           ],
         ),
@@ -252,7 +275,7 @@ class GoalStrip extends ConsumerWidget {
     // Its line reaches past the words to the box's sides, and up into its
     // edge's room, taking only its own height less that in the flow.
     return SizedBox(
-      height: height - _up + _under,
+      height: tall - _up + _under,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -260,7 +283,7 @@ class GoalStrip extends ConsumerWidget {
             start: -_start,
             end: -_end,
             top: -_up,
-            height: height,
+            height: tall,
             child: row,
           ),
         ],

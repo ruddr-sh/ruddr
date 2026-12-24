@@ -275,9 +275,7 @@ class SaveTemplateSheet extends HookConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: 8,
+            child: FootButtons(
               children: [
                 Button(
                   label: 'Cancel',

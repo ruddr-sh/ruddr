@@ -594,9 +594,7 @@ class PostSheet<T extends Object> extends HookWidget {
                 ),
               ),
             ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            spacing: 8,
+          FootButtons(
             children: [
               Button(
                 label: 'Cancel',

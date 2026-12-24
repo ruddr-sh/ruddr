@@ -12,6 +12,7 @@ import '../backend/keyed_reads.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
@@ -503,6 +504,30 @@ class NewProjectSheet extends ConsumerWidget {
     }
 
     final refusal = shown.refusal;
+    final says = Text(
+      refusal ??
+          (shown.noFolder
+              ? 'No folder at ${shown.chosen} yet'
+              : 'The colour of the project is used by its avatars and can be '
+                    'changed later.'),
+      style: TextStyle(
+        fontSize: FontSizes.xs,
+        height: 1.4,
+        color: refusal == null ? palette.ink3 : palette.negative,
+      ),
+    );
+    final cancel = Button(
+      label: 'Cancel',
+      look: ButtonLook.ghost,
+      onPressed: close,
+    );
+    final start = Button(
+      label: shown.noFolder
+          ? 'Create the folder and project'
+          : 'Create the project',
+      look: ButtonLook.ink,
+      onPressed: shown.chosen == null || shown.creating ? null : create,
+    );
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -586,47 +611,33 @@ class NewProjectSheet extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              spacing: 8,
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 260),
-                      child: Text(
-                        refusal ??
-                            (shown.noFolder
-                                ? 'No folder at ${shown.chosen} yet'
-                                : 'The colour of the project is used by its '
-                                      'avatars and can be changed later.'),
-                        style: TextStyle(
-                          fontSize: FontSizes.xs,
-                          height: 1.4,
-                          color: refusal == null
-                              ? palette.ink3
-                              : palette.negative,
+            // With the phone's text larger, its words over its buttons,
+            // which leave them too little beside them (A496).
+            child: TextSize.larger(context)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      says,
+                      FootButtons(children: [cancel, start]),
+                    ],
+                  )
+                : Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 260),
+                            child: says,
+                          ),
                         ),
                       ),
-                    ),
+                      cancel,
+                      start,
+                    ],
                   ),
-                ),
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  onPressed: close,
-                ),
-                Button(
-                  label: shown.noFolder
-                      ? 'Create the folder and project'
-                      : 'Create the project',
-                  look: ButtonLook.ink,
-                  onPressed: shown.chosen == null || shown.creating
-                      ? null
-                      : create,
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -642,6 +653,11 @@ class _Field extends StatelessWidget {
   final String label;
   final Widget child;
 
+  /// How wide the labels' column is, and how much of it the longest takes
+  /// at 100 %, which grows with the phone's text (A496).
+  static const _column = 70.0;
+  static const _longest = 46.0;
+
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -649,7 +665,10 @@ class _Field extends StatelessWidget {
       spacing: 12,
       children: [
         SizedBox(
-          width: 70,
+          width: math.max(
+            _column,
+            _longest * TextSize.times(context, FontSizes.s),
+          ),
           child: Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
@@ -970,6 +989,7 @@ class _PathField extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 40, height: 1.2);
     final notifier = ref.read(newProjectProvider.notifier);
     final field = useTextEditingController(text: shown.typed);
     final focus = useFocusNode();
@@ -1001,10 +1021,10 @@ class _PathField extends HookConsumerWidget {
               const SingleActivator(LogicalKeyboardKey.escape): notifier.back,
           },
           child: Container(
-            height: 40,
+            height: tall,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.control(40)),
+              borderRadius: BorderRadius.circular(Radii.control(tall)),
               border: Border.all(color: palette.accent, width: 1.5),
             ),
             child: Row(
@@ -1179,12 +1199,13 @@ class _NameField extends HookConsumerWidget {
       if (!named && field.text != folderName) field.text = folderName;
       return null;
     }, [named, folderName]);
+    final tall = TextSize.box(context, 32, height: 1.2);
     return Container(
-      height: 32,
+      height: tall,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.control(32)),
+        borderRadius: BorderRadius.circular(Radii.control(tall)),
         border: Border.all(color: palette.line2),
       ),
       child: Material(

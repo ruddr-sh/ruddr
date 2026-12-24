@@ -14,6 +14,7 @@ import 'fold.dart';
 import 'pointer_gate.dart';
 import 'popover.dart';
 import 'tip.dart';
+import 'wheel_glide.dart';
 import 'whole_pixels.dart';
 
 /// What can't be undone, asked once (unpair/p1 B; S574), as a
@@ -432,43 +433,55 @@ class _AskedOnceState extends State<AskedOnce> {
       tall: centred,
       onPressed: _doing || ask.off != null ? null : _yes,
     );
+    final said = [
+      Text(
+        ask.title,
+        style: TextStyle(
+          fontSize: centred ? SheetSizes.title : null,
+          height: centred ? 1.3 : null,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: PopPanel.gap),
+      Text(ask.words, style: words),
+      if (ask.more case final more?) ...[
+        const SizedBox(height: PopPanel.gap),
+        Text(more, style: words),
+      ],
+      Fold(
+        child: switch (_why) {
+          final why? => Padding(
+            padding: const EdgeInsets.only(top: PopPanel.gap),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(why, style: words.copyWith(color: palette.negative)),
+            ),
+          ),
+          null => null,
+        },
+      ),
+    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          ask.title,
-          style: TextStyle(
-            fontSize: centred ? SheetSizes.title : null,
-            height: centred ? 1.3 : null,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: PopPanel.gap),
-        Text(ask.words, style: words),
-        if (ask.more case final more?) ...[
-          const SizedBox(height: PopPanel.gap),
-          Text(more, style: words),
-        ],
-        Fold(
-          child: switch (_why) {
-            final why? => Padding(
-              padding: const EdgeInsets.only(top: PopPanel.gap),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  why,
-                  style: words.copyWith(color: palette.negative),
-                ),
+        // What it says scrolls over its buttons, where the screen is too
+        // short for the phone's larger text.
+        if (centred)
+          Flexible(
+            child: GlideScrollView(
+              bars: BarsAt.none,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: said,
               ),
             ),
-            null => null,
-          },
-        ),
+          )
+        else
+          ...said,
         SizedBox(height: centred ? 18 : PopPanel.gap),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          spacing: 8,
+        FootButtons(
           children: [
             Button(
               label: 'Cancel',

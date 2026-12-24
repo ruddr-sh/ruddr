@@ -75,9 +75,15 @@ const largestText = 2.0;
 const largestBefore14 = 1.3;
 
 /// Sets the phone's text to [scale] of its size until the test ends.
-void setTextScale(WidgetTester tester, double scale) {
-  tester.platformDispatcher.textScaleFactorTestValue = scale;
-  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+void setTextScale(WidgetTester tester, double scale) =>
+    setTextScaleOfPhone(scale);
+
+/// Sets the phone's text to [scale] of its size until the test ends, before
+/// its tester comes, as a group's own set-up does.
+void setTextScaleOfPhone(double scale) {
+  final phone = TestWidgetsFlutterBinding.instance.platformDispatcher;
+  phone.textScaleFactorTestValue = scale;
+  addTearDown(phone.clearTextScaleFactorTestValue);
 }
 
 /// The phone's gesture bar at the screen's foot [height] logical px tall,

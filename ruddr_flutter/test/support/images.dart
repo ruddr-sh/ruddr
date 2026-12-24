@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/composer_text.dart' show isChipMark;
 import 'package:ruddr_flutter/src/shell/image_marks.dart';
 import 'package:ruddr_flutter/src/shell/message_images.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/widgets/among_words.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -160,7 +161,7 @@ String _drawn(InlineSpan span) {
       case TextSpan(:final text, :final children):
         drawn.write(text ?? '');
         children?.forEach(visit);
-      case WidgetSpan(child: ImageMarker(:final number)):
+      case AmongWords(among: ImageMarker(:final number)):
         drawn.write('<$number>');
       default:
         break;

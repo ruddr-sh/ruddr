@@ -25,6 +25,7 @@ import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_line.dart';
 import 'app_bar.dart';
 import '../widgets/unselected.dart';
 import '../shell/read_selection.dart';
@@ -336,16 +337,18 @@ class _Title extends ConsumerWidget {
             alignment: AlignmentDirectional.centerStart,
             children: [...previous, ?current],
           ),
-          child: Text(
-            under,
+          child: WholeLine(
             key: ValueKey(under),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              height: 1.25,
-              color: palette.ink3,
+            child: Text(
+              under,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                height: 1.25,
+                color: palette.ink3,
+              ),
             ),
           ),
         ),

@@ -11,6 +11,7 @@ import '../model/pause_all.dart';
 import '../model/project.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -180,6 +181,35 @@ class PauseSteps extends HookConsumerWidget {
         for (final chat in all.held) chat.id,
       ]),
     );
+    final heading = CrossFade(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        title,
+        key: ValueKey(title),
+        style: TextStyle(
+          fontSize: phone ? SheetSizes.title : FontSizes.l,
+          fontWeight: FontWeight.w600,
+          height: Fonts.height,
+          color: palette.ink,
+        ),
+      ),
+    );
+    final count = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '${all.done.length}',
+            style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
+          ),
+          TextSpan(
+            text:
+                ' of ${all.counted.length} '
+                '${back ? 'back' : 'stopped'}',
+          ),
+        ],
+      ),
+      style: muted.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -189,49 +219,25 @@ class PauseSteps extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Expanded(
-                    child: CrossFade(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        title,
-                        key: ValueKey(title),
-                        style: TextStyle(
-                          fontSize: phone ? SheetSizes.title : FontSizes.l,
-                          fontWeight: FontWeight.w600,
-                          height: Fonts.height,
-                          color: palette.ink,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '${all.done.length}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          ),
-                        ),
-                        TextSpan(
-                          text:
-                              ' of ${all.counted.length} '
-                              '${back ? 'back' : 'stopped'}',
-                        ),
-                      ],
-                    ),
-                    style: muted.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
+              // The count under its title where the phone's larger text
+              // leaves both no room on one line (A496).
+              if (TextSize.larger(context))
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: 12,
+                  children: [heading, count],
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(child: heading),
+                    const SizedBox(width: 12),
+                    count,
+                  ],
+                ),
               const SizedBox(height: 10),
               // Your pull fills it, or your Resume all.
               ShareBar(
@@ -474,10 +480,33 @@ class AtWorkRow extends HookConsumerWidget {
       (now) => since == null ? null : elapsedLabelChanges(since, now),
     );
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final larger = TextSize.larger(context);
+    final named = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: name.name,
+            style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink),
+          ),
+          if (name.of case final of?) TextSpan(text: ' · $of'),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: muted,
+    );
+    final step = chat.compactingSince == null
+        ? LiveWords.of(chat.step, chat: chat, style: muted)
+        : LiveWords.said('Compacting', style: muted);
     return Padding(
       padding: PauseSteps.inset,
       child: SizedBox(
-        height: phone ? 33 : 28,
+        height: larger
+            ? 2 * TextSize.line(context, FontSizes.s) + 8
+            : phone
+            ? 33
+            : 28,
         child: Row(
           children: [
             Avatar(
@@ -489,45 +518,36 @@ class AtWorkRow extends HookConsumerWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, room) => Row(
-                  children: [
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: math.max(0, room.maxWidth - 10 - _stepLeast),
-                      ),
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: name.name,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w500,
-                                color: palette.ink,
+              // Its step under its name where the phone's text is larger,
+              // which leaves them no room side by side (A496).
+              child: larger
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [named, step],
+                    )
+                  : LayoutBuilder(
+                      builder: (context, room) => Row(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: math.max(
+                                0,
+                                room.maxWidth - 10 - _stepLeast,
                               ),
                             ),
-                            if (name.of case final of?)
-                              TextSpan(text: ' · $of'),
-                          ],
-                        ),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: muted,
+                            child: named,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: DefaultTextStyle.merge(
+                              textAlign: TextAlign.end,
+                              child: step,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DefaultTextStyle.merge(
-                        textAlign: TextAlign.end,
-                        child: chat.compactingSince == null
-                            ? LiveWords.of(chat.step, chat: chat, style: muted)
-                            : LiveWords.said('Compacting', style: muted),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
             const SizedBox(width: 10),
             ConstrainedBox(

@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_line.dart';
 
 /// The title of the phone's app bar over a list or a page (app.css's
 /// `.ab-t`): [title], and under it [detail], what it is of, muted, each on
@@ -34,7 +36,7 @@ class PhoneBarTitle extends StatelessWidget {
   final Widget? leading;
 
   /// The type size of its first line (`.ab-t b`).
-  static const _titleSize = 16.0;
+  static const titleSize = 16.0;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +44,7 @@ class PhoneBarTitle extends StatelessWidget {
     final detail = this.detail;
     final detailed = this.detailed;
     final style = TextStyle(
-      fontSize: _titleSize,
+      fontSize: titleSize,
       fontWeight: FontWeight.w600,
       height: 1.25,
       color: palette.ink,
@@ -60,11 +62,11 @@ class PhoneBarTitle extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          named?.call(style) ?? Text(title, style: style),
+          named?.call(style) ?? WholeLine(child: Text(title, style: style)),
           if (detailed != null)
             detailed(under)
           else if (detail != null)
-            Text(detail, style: under),
+            WholeLine(child: Text(detail, style: under)),
         ],
       ),
     );
@@ -82,10 +84,10 @@ class PhoneBarTitle extends StatelessWidget {
 }
 
 /// The phone's app bar (app.css's `.appbar`): ← when it goes back, its title,
-/// then its actions at its end, 8 px apart, in a bar 56 px tall with 16 px
-/// before the title, or 8 before ←, and 8 after the last action. Its ← is
-/// in the second ink, or in [ink] over a ground of its own, as Scan's over
-/// the camera (design page 84's `.nw-top`; A315).
+/// then its actions at its end, 8 px apart, in a bar 56 px tall at 100 %
+/// ([heightOf]) with 16 px before the title, or 8 before ←, and 8 after the
+/// last action. Its ← is in the second ink, or in [ink] over a ground of its
+/// own, as Scan's over the camera (design page 84's `.nw-top`; A315).
 class PhoneAppBar extends StatelessWidget {
   const PhoneAppBar({
     super.key,
@@ -95,8 +97,21 @@ class PhoneAppBar extends StatelessWidget {
     this.ink,
   });
 
-  /// How tall the bar is.
-  static const height = 56.0;
+  /// How tall the bar is drawn at 100 %, and how tall its two lines are of
+  /// their type's size.
+  static const _height = 56.0;
+  static const _lines = 1.25;
+
+  /// How tall the bar stands under [context]: as tall as a title and what's
+  /// under it need where the phone's text is larger ([TextSize]), whether
+  /// or not it has a second line, so that every screen's stands alike.
+  static double heightOf(BuildContext context) => TextSize.box(
+    context,
+    _height,
+    fontSize: PhoneBarTitle.titleSize,
+    height: _lines,
+    under: FontSizes.s,
+  );
 
   /// How far apart its actions stand.
   static const gap = 8.0;
@@ -115,7 +130,7 @@ class PhoneAppBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final onBack = this.onBack;
     return Container(
-      height: height,
+      height: heightOf(context),
       padding: EdgeInsets.fromLTRB(onBack == null ? 16 : 8, 0, 8, 0),
       child: Row(
         children: [

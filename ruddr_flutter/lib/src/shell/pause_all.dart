@@ -12,6 +12,7 @@ import '../model/chat.dart';
 import '../model/pause_all.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/buttons.dart';
@@ -20,6 +21,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/turning.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import 'interrupted.dart';
 import 'live_line.dart';
@@ -863,7 +865,7 @@ class PausingSheet extends HookConsumerWidget {
         title: 'Pausing all',
         intro: words,
         body: tree(rows, PausingRowSays.pause),
-        foot: Row(children: [cancel, const Spacer(), now]),
+        foot: FootButtons(apart: true, children: [cancel, now]),
       );
     }
 
@@ -881,7 +883,7 @@ class PausingSheet extends HookConsumerWidget {
             '${agentsInChats(rows.length, listedChats(rows).length)}, '
             'each coming back on its session.',
         body: tree(rows, PausingRowSays.back),
-        foot: Row(children: [close, const Spacer()]),
+        foot: Align(alignment: Alignment.centerLeft, child: close),
       );
     }
 
@@ -931,7 +933,7 @@ class PausingSheet extends HookConsumerWidget {
         // page's `#wait`, pin 4), or a model its plan leaves out (A348).
         foot: interrupted.every((chat) => chat.resumeAllPasses)
             ? null
-            : Row(children: [const Spacer(), resume]),
+            : FootButtons(children: [resume]),
       );
     }
 
@@ -968,7 +970,7 @@ class PausingSheet extends HookConsumerWidget {
               ),
           ],
         ],
-        foot: Row(children: [const Spacer(), update]),
+        foot: FootButtons(children: [update]),
       );
     }
 
@@ -1266,19 +1268,21 @@ class PausingRow extends HookConsumerWidget {
     final own =
         says == PausingRowSays.nextTry || says == PausingRowSays.version;
     // Words after a check, as a step that's done: Stopped, or Back.
-    Widget checked(String words) => Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '✓',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: palette.positive,
+    Widget checked(String words) => WholeLine(
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: '✓',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: palette.positive,
+              ),
             ),
-          ),
-          const WidgetSpan(child: SizedBox(width: 6)),
-          TextSpan(text: words),
-        ],
+            const WidgetSpan(child: SizedBox(width: 6)),
+            TextSpan(text: words),
+          ],
+        ),
       ),
     );
     final Widget step = switch (chat) {
@@ -1291,19 +1295,23 @@ class PausingRow extends HookConsumerWidget {
       ),
       Chat(interrupted: final interruption?)
           when says == PausingRowSays.nextTry =>
-        Text(
-          nextTryWords(interruption, now) ?? '',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: muted,
+        WholeLine(
+          child: Text(
+            nextTryWords(interruption, now) ?? '',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: muted,
+          ),
         ),
       Chat(agentVersion: AgentVersion(:final runs?))
           when says == PausingRowSays.version =>
-        Text(
-          '$runs · updates when it rests',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: muted,
+        WholeLine(
+          child: Text(
+            '$runs · updates when it rests',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: muted,
+          ),
         ),
       // Its step cross-fades as its agent comes back (return/p1 A).
       _ when says == PausingRowSays.back => CrossFade(
@@ -1416,7 +1424,8 @@ class PausingRow extends HookConsumerWidget {
         if (!own) ...[
           const SizedBox(width: 10),
           SizedBox(
-            width: 56,
+            // As wide as its time grows with the phone's text.
+            width: 56 * TextSize.times(context, 11.5),
             child: Text(
               since == null ? '' : ranLabel(since, now),
               textAlign: TextAlign.right,

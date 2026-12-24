@@ -12,6 +12,7 @@ import '../model/machine.dart' show Subscription;
 import '../model/role.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -823,26 +824,45 @@ class RunsOnCard extends ConsumerWidget {
     // A row: its label at its start, on its line, then its value; a value
     // that's words starts its ground 8 px out, its words in line with the
     // others' (`.val`'s margin).
-    Widget row(String label, Widget value, {bool words = false}) => Padding(
-      padding: const EdgeInsets.only(top: _between),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: labelWidth,
-            height: line,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(label, maxLines: 1, style: labelStyle),
-            ),
+    Widget row(String label, Widget value, {bool words = false}) {
+      final named = SizedBox(
+        width: labelWidth,
+        height: line,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(label, maxLines: 1, style: labelStyle),
+        ),
+      );
+      // Tabs and a slider, which take the row's width, stand under their
+      // label where the phone's text is larger, which leaves them too little
+      // beside it (A496).
+      if (!words && TextSize.larger(context)) {
+        return Padding(
+          padding: const EdgeInsets.only(top: _between),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(alignment: Alignment.centerLeft, child: named),
+              value,
+            ],
           ),
-          SizedBox(width: words ? _beside - _CardValue.inset : _beside),
-          // A value that's words is as wide as they are, so that it takes
-          // the pointer where it's drawn alone.
-          if (words) Flexible(child: value) else Expanded(child: value),
-        ],
-      ),
-    );
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: _between),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            named,
+            SizedBox(width: words ? _beside - _CardValue.inset : _beside),
+            // A value that's words is as wide as they are, so that it takes
+            // the pointer where it's drawn alone.
+            if (words) Flexible(child: value) else Expanded(child: value),
+          ],
+        ),
+      );
+    }
+
     return MenuPanel(
       // Standing in the phone's chat area, as wide as that area gives it.
       width: standing && FormFactor.of(context) == FormFactor.phone
@@ -1140,6 +1160,7 @@ class _ModelRowState extends State<_ModelRow> {
             if (picked != null) widget.onChosen(picked);
           },
           fill: true,
+          wraps: TextSize.larger(context),
           height: widget.tabs,
           // ⋯, More models, as the card's other icons are (`.tabs .mo`).
           end: listed.isEmpty
@@ -1154,8 +1175,13 @@ class _ModelRowState extends State<_ModelRow> {
         ),
       );
     }
-    return SizedBox(
-      height: widget.line,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: widget.line,
+        // Its tabs take a second line where the phone's text leaves them no
+        // room on one.
+        maxHeight: TextSize.larger(context) ? double.infinity : widget.line,
+      ),
       // The tab row turns into its search in place, and back (picker.md,
       // *Motion*).
       child: CrossFade(alignment: Alignment.centerLeft, child: shown),
@@ -1673,6 +1699,7 @@ class SubscriptionRow extends StatelessWidget {
                 }
               },
               fill: true,
+              wraps: TextSize.larger(context),
               height: sheet ? SheetSizes.tabs : 24,
             ),
           ),

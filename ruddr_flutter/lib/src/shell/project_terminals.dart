@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show RightClickMenu;
+import '../widgets/whole_line.dart';
 import 'chat_menu.dart' show ChatMenu;
 import 'chat_terminals.dart' show PrintedDot, showChatTerminals;
 import 'on_its_way.dart' show ViewNone, WaitsFor, readingOf, waitOf;
@@ -365,7 +366,9 @@ class TerminalTreeRow extends HookConsumerWidget {
             child: Row(
               children: [
                 Flexible(
-                  child: Text(terminalStep(terminal, now), style: muted),
+                  child: WholeLine(
+                    child: Text(terminalStep(terminal, now), style: muted),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 PrintedDot(shown: terminal.unseen),
@@ -383,6 +386,7 @@ class TerminalTreeRow extends HookConsumerWidget {
           member: true,
           // Two lines with what goes under its name.
           height: under.isEmpty ? 26 : 44,
+          lines: under.isEmpty ? 1 : 2,
           hangFrom: 8,
           ring: palette.page,
           onTap: () =>

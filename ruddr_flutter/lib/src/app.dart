@@ -18,6 +18,7 @@ import 'shell/wsl.dart';
 import 'theme/form_factor.dart';
 import 'theme/motion.dart';
 import 'theme/sizes.dart';
+import 'theme/text_size.dart';
 import 'theme/theme.dart';
 import 'widgets/escape_order.dart';
 import 'widgets/over_keyboard.dart';
@@ -163,34 +164,37 @@ class AppRoot extends HookConsumerWidget {
           touched: touched,
           child: FormFactorScope(
             formFactor: formFactor,
-            child: TouchTargets(
-              enabled: formFactor == FormFactor.phone,
-              child: AnimatedTheme(
-                data: switch (formFactor) {
-                  FormFactor.desktop => theme,
-                  // What sets no size of its own takes the phone's.
-                  FormFactor.phone => theme.copyWith(
-                    textTheme: theme.textTheme.copyWith(
-                      bodyMedium: theme.textTheme.bodyMedium!.copyWith(
-                        fontSize: Sizes.phone.base,
+            // An iPhone's largest text is drawn at the phone's (A496).
+            child: TextSizeCap(
+              child: TouchTargets(
+                enabled: formFactor == FormFactor.phone,
+                child: AnimatedTheme(
+                  data: switch (formFactor) {
+                    FormFactor.desktop => theme,
+                    // What sets no size of its own takes the phone's.
+                    FormFactor.phone => theme.copyWith(
+                      textTheme: theme.textTheme.copyWith(
+                        bodyMedium: theme.textTheme.bodyMedium!.copyWith(
+                          fontSize: Sizes.phone.base,
+                        ),
                       ),
                     ),
-                  ),
-                },
-                duration: Motion.of(context).short,
-                curve: Motion.curve,
-                child: _WindowType(
-                  // A kept page's view, back in its chat, shows what the window
-                  // drew of it as it went until it paints (L195).
-                  child: WindowShots(
-                    // The phone zooms its screens itself, under its title bar.
-                    child: Zoom(
-                      factor: formFactor == FormFactor.desktop && window
-                          ? Shell.zoom
-                          : 1,
-                      // The window's one tip, over every screen (A336); Escape,
-                      // one step at a time, over every screen (A79).
-                      child: TipLayer(child: EscapeKeys(child: child)),
+                  },
+                  duration: Motion.of(context).short,
+                  curve: Motion.curve,
+                  child: _WindowType(
+                    // A kept page's view, back in its chat, shows what the window
+                    // drew of it as it went until it paints (L195).
+                    child: WindowShots(
+                      // The phone zooms its screens itself, under its title bar.
+                      child: Zoom(
+                        factor: formFactor == FormFactor.desktop && window
+                            ? Shell.zoom
+                            : 1,
+                        // The window's one tip, over every screen (A336); Escape,
+                        // one step at a time, over every screen (A79).
+                        child: TipLayer(child: EscapeKeys(child: child)),
+                      ),
                     ),
                   ),
                 ),

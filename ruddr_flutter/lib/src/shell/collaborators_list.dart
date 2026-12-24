@@ -7,6 +7,7 @@ import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/github_face.dart';
@@ -367,13 +368,14 @@ class CollaboratorRow extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, height);
     final hovered = useState(false);
     final mono = TextStyle(fontFamily: Fonts.mono, color: palette.ink);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
       child: SizedBox(
-        height: height,
+        height: tall,
         child: Stack(
           children: [
             // The hover's ground.

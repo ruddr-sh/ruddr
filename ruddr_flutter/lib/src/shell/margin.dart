@@ -13,6 +13,7 @@ import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart' show Tabs;
 import '../widgets/fold.dart';
@@ -2167,8 +2168,10 @@ class CardHead extends StatelessWidget {
   final HeadChoice? choice;
   final Widget? last;
 
-  /// How tall its line is (page 11's `.tc-h`).
+  /// How tall its line is (page 11's `.tc-h`), and as it stands with its
+  /// words, taller with the phone's text.
   static const height = 20.0;
+  static double heightIn(BuildContext context) => TextSize.box(context, height);
 
   @override
   Widget build(BuildContext context) => Unselected(
@@ -2177,7 +2180,7 @@ class CardHead extends StatelessWidget {
       explicitChildNodes: true,
       child: switch (choice) {
         final choice? => ChoiceHead(
-          height: height,
+          height: heightIn(context),
           title: title,
           titleWhole: titleWhole,
           actions: [for (final action in actions) OwnClick(child: action)],
@@ -2188,7 +2191,7 @@ class CardHead extends StatelessWidget {
           },
         ),
         null => SizedBox(
-          height: height,
+          height: heightIn(context),
           child: Row(
             spacing: 8,
             children: [

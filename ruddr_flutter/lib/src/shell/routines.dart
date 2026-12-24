@@ -7,12 +7,14 @@ import '../model/routine.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/as_it_stood.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/toggle_switch.dart';
+import '../widgets/whole_line.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart';
 import 'info_run.dart' show InfoLineOpens, InfoLineRow;
@@ -388,13 +390,15 @@ class _RoutineRow extends ConsumerWidget {
                   color: routine.active ? palette.ink : palette.ink2,
                 ),
               ),
-              Text(
-                routineWhen(routine, now),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: sheet ? 13 : 12,
-                  color: palette.ink3,
+              WholeLine(
+                child: Text(
+                  routineWhen(routine, now),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: sheet ? 13 : 12,
+                    color: palette.ink3,
+                  ),
                 ),
               ),
             ],
@@ -487,35 +491,57 @@ class RoutineOpened extends HookConsumerWidget {
     final words = phone ? SheetSizes.words : FontSizes.s;
     final side = phone ? 14.0 : 13.0;
     // As tall as what it says, where that takes more than a line.
-    Widget row(String label, Widget says, {bool first = false}) => Container(
-      constraints: BoxConstraints(minHeight: phone ? SheetSizes.row : 39),
+    Widget line(Widget child, {bool first = false}) => Container(
+      constraints: BoxConstraints(
+        minHeight: phone ? SheetSizes.rowIn(context) : 39,
+      ),
       margin: EdgeInsets.symmetric(horizontal: side),
       decoration: first
           ? null
           : BoxDecoration(
               border: Border(top: BorderSide(color: palette.line)),
             ),
-      child: Row(
+      child: child,
+    );
+    Widget named(String label) => Text(
+      label,
+      style: TextStyle(fontSize: words, color: palette.ink),
+    );
+    Widget row(String label, Widget says, {bool first = false}) => line(
+      Row(
         spacing: 12,
         children: [
-          Text(
-            label,
-            style: TextStyle(fontSize: words, color: palette.ink),
-          ),
+          named(label),
           Expanded(
             child: Align(alignment: Alignment.centerRight, child: says),
           ),
         ],
       ),
+      first: first,
     );
-    Widget value(String says) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Text(
+    // What it says stands under its label where the phone's text is larger,
+    // which leaves it too little beside it (A496).
+    final under = phone && TextSize.larger(context);
+    Widget said(String label, String says) {
+      final value = Text(
         says,
-        textAlign: TextAlign.end,
+        textAlign: under ? TextAlign.start : TextAlign.end,
         style: TextStyle(fontSize: words, color: palette.ink3),
-      ),
-    );
+      );
+      const room = EdgeInsets.symmetric(vertical: 8);
+      return under
+          ? line(
+              Padding(
+                padding: room,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [named(label), value],
+                ),
+              ),
+            )
+          : row(label, Padding(padding: room, child: value));
+    }
+
     final runs = routineRuns(routine);
     final actions = ref.read(chatActionsProvider);
     return Column(
@@ -527,15 +553,12 @@ class RoutineOpened extends HookConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               row('Active', _RoutineSwitch(routine: routine), first: true),
-              if (runs.isNotEmpty) row('Runs', value(runs)),
-              row(
-                'Next run',
-                value(switch (routine) {
-                  Routine(active: false) => 'off',
-                  Routine(:final nextAt?) => nextRunTimeLabel(nextAt, now),
-                  _ => '',
-                }),
-              ),
+              if (runs.isNotEmpty) said('Runs', runs),
+              said('Next run', switch (routine) {
+                Routine(active: false) => 'off',
+                Routine(:final nextAt?) => nextRunTimeLabel(nextAt, now),
+                _ => '',
+              }),
             ],
           ),
         ),

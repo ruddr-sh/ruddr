@@ -16,6 +16,7 @@ import '../model/state.dart' show Stand, StateKind;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -29,6 +30,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/whole_line.dart';
 import 'chat_avatar.dart';
 import 'code_path.dart' show FileMark;
 import 'info_run.dart' show FileName;
@@ -2127,8 +2129,9 @@ class ReviewInReview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 28);
     return Container(
-      height: 28,
+      height: tall,
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
       child: Row(
@@ -2214,10 +2217,11 @@ class ReviewFolderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, height);
     final phone = FormFactor.of(context) == FormFactor.phone;
     return PathTreeRow(
       lines: lines,
-      height: height,
+      height: tall,
       label: label,
       expanded: open,
       onTap: onTap,
@@ -2765,6 +2769,24 @@ class ReviewFolderHead extends StatelessWidget {
         if (uncommitted) notCommitted,
       ].join(' · '),
     };
+    final named = Text(
+      unit?.name ?? '${folder.name} · ${folder.branch}',
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: Fonts.mono,
+        fontSize: 11.5,
+        color: palette.ink2,
+      ),
+    );
+    Text said(String words) => Text(
+      words,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 3),
       child: Row(
@@ -2780,43 +2802,34 @@ class ReviewFolderHead extends StatelessWidget {
             color: palette.ink3,
           ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, room) => Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: room.maxWidth),
-                    child: Text(
-                      unit?.name ?? '${folder.name} · ${folder.branch}',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: Fonts.mono,
-                        fontSize: 11.5,
-                        color: palette.ink2,
-                      ),
-                    ),
-                  ),
-                  Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Text(
-                        '· $detail',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: FontSizes.xs,
-                          color: palette.ink3,
+            // Its detail under its name where the phone's text is larger.
+            child: TextSize.larger(context)
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      named,
+                      WholeLine(child: said(detail)),
+                    ],
+                  )
+                : LayoutBuilder(
+                    builder: (context, room) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: room.maxWidth),
+                          child: named,
                         ),
-                      ),
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: WholeLine(child: said('· $detail')),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
           ),
         ],
       ),
@@ -2874,7 +2887,13 @@ class _Row extends HookWidget {
       child: StateFade(
         on: hovered.value || selected,
         builder: (context, t, _) => Container(
-          height: sub == null ? (phone ? 40 : 30) : null,
+          height: sub == null
+              ? TextSize.box(
+                  context,
+                  phone ? 40 : 30,
+                  fontSize: phone ? _phoneRow : FontSizes.s,
+                )
+              : null,
           constraints: sub == null
               ? null
               : BoxConstraints(minHeight: phone ? 52 : 44),

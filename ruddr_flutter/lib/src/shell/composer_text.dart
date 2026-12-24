@@ -7,6 +7,7 @@ import 'package:textf/textf.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import 'image_marks.dart';
 import 'mentions.dart';
 
@@ -122,7 +123,7 @@ class ComposerText extends TextEditingController {
       if (isImageMark(text.codeUnitAt(i))) {
         runTo(i);
         spans.add(
-          WidgetSpan(
+          AmongWords(
             alignment: PlaceholderAlignment.middle,
             child: ImageMarker(number: ++images),
           ),
@@ -131,7 +132,7 @@ class ComposerText extends TextEditingController {
       } else if (mentions?.chipOf(text.codeUnitAt(i)) case final chip?) {
         runTo(i);
         spans.add(
-          WidgetSpan(
+          AmongWords(
             alignment: PlaceholderAlignment.middle,
             child: switch (chip) {
               final Mention mention => MentionChip(

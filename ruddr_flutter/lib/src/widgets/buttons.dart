@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import 'control.dart';
 import 'count_pill.dart';
@@ -517,15 +518,26 @@ class Button extends StatelessWidget {
       );
     }
 
-    final height = large
-        ? Button.largeHeight
-        : wide
-        ? 42.0
+    final fontSize = wide || large
+        ? FontSizes.l
         : tall
-        ? 40.0
-        : small
-        ? Button.smallHeight
-        : Button.height;
+        ? 14.0
+        : Button._labelStyle(small).fontSize!;
+    // As tall as its words need, where the phone's text is larger (A496).
+    final height = TextSize.box(
+      context,
+      large
+          ? Button.largeHeight
+          : wide
+          ? 42
+          : tall
+          ? 40
+          : small
+          ? Button.smallHeight
+          : Button.height,
+      fontSize: fontSize,
+      height: 1,
+    );
     final after = this.after;
     // One as wide as its place, and one with an icon after its words, end
     // them in … where they don't fit.
@@ -534,16 +546,12 @@ class Button extends StatelessWidget {
       label,
       maxLines: cuts ? 1 : null,
       overflow: cuts ? TextOverflow.ellipsis : null,
-      style: Button._labelStyle(small).copyWith(
-        color: ink,
-        fontSize: wide || large
-            ? FontSizes.l
-            : tall
-            ? 14
-            : null,
-      ),
+      style: Button._labelStyle(small).copyWith(color: ink, fontSize: fontSize),
     );
     final count = this.count;
+    // With the phone's text larger, all it says shrinks to fit where its
+    // place is too narrow for it, as a wide one's words do.
+    final shrinks = !wide && (large || !cuts) && TextSize.larger(context);
     return Control(
       onTap: onPressed,
       onPress: onPress,
@@ -551,34 +559,39 @@ class Button extends StatelessWidget {
       // Its words are no part of a selection around it, such as the
       // thread's.
       words: ControlWords.apart,
-      builder: (context, fade, row) => Opacity(
-        opacity: enabled ? 1 : .45,
-        child: ConstrainedBox(
-          constraints: BoxConstraints.tightFor(
-            width: wide || large || across ? double.infinity : null,
-            height: height,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: fill > 0 ? null : Color.lerp(ground, hover, fade.hover),
-              gradient: fill > 0 ? filled(fade.hover) : null,
-              border: look == ButtonLook.edged
-                  ? PixelBorder.allOf(context, color: palette.line2)
-                  : null,
-              // Every look's corners its height's (look.md, *Corners*).
-              borderRadius: BorderRadius.circular(Radii.control(height)),
+      builder: (context, fade, said) {
+        final row = shrinks
+            ? FittedBox(fit: BoxFit.scaleDown, child: said)
+            : said;
+        return Opacity(
+          opacity: enabled ? 1 : .45,
+          child: ConstrainedBox(
+            constraints: BoxConstraints.tightFor(
+              width: wide || large || across ? double.infinity : null,
+              height: height,
             ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tall || large
-                    ? 18
-                    : Button._padding(small, look: look),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: fill > 0 ? null : Color.lerp(ground, hover, fade.hover),
+                gradient: fill > 0 ? filled(fade.hover) : null,
+                border: look == ButtonLook.edged
+                    ? PixelBorder.allOf(context, color: palette.line2)
+                    : null,
+                // Every look's corners its height's (look.md, *Corners*).
+                borderRadius: BorderRadius.circular(Radii.control(height)),
               ),
-              child: wide || large || across ? Center(child: row) : row,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tall || large
+                      ? 18
+                      : Button._padding(small, look: look),
+                ),
+                child: wide || large || across ? Center(child: row) : row,
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -653,4 +666,29 @@ class Button extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The buttons at a sheet's or a panel's foot, side by side at its end, or
+/// at its two ends when [apart], 8 px between them. Where they don't fit on
+/// one line, as on a narrow phone with large text, they stand one under
+/// another at its end, in their order, each whole (A496).
+class FootButtons extends StatelessWidget {
+  const FootButtons({super.key, this.apart = false, required this.children});
+
+  /// Whether the first stands at the foot's start and the last at its end.
+  final bool apart;
+
+  final List<Widget> children;
+
+  /// The room between them, either way.
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) => OverflowBar(
+    alignment: apart ? MainAxisAlignment.spaceBetween : MainAxisAlignment.end,
+    spacing: _gap,
+    overflowSpacing: _gap,
+    overflowAlignment: OverflowBarAlignment.end,
+    children: children,
+  );
 }

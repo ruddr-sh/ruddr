@@ -13,6 +13,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
@@ -384,7 +385,9 @@ class BoxSliver extends StatelessWidget {
 /// standing at once as the terminal's first size tells it and fading as
 /// that changes later, then, while your keys go to it, the keys note
 /// ([KeysNote]), whose second line says how they come back, [giveBack],
-/// where something gives them back.
+/// where something gives them back. Where its place is narrower than its
+/// line, as on the phone with its text larger, each is drawn as large as
+/// that holds it, over no more of the terminal's lines (A496).
 class TerminalNotes extends StatelessWidget {
   const TerminalNotes({
     super.key,
@@ -440,10 +443,13 @@ class NarrowNote extends StatelessWidget {
             ),
       child: Padding(
         padding: const EdgeInsets.only(bottom: _gap),
-        child: Text(
-          'A narrow terminal might lead Ruddr to miss a question',
-          softWrap: false,
-          style: TextStyle(fontSize: 11, color: Palette.of(context).ink3),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'A narrow terminal might lead Ruddr to miss a question',
+            softWrap: false,
+            style: TextStyle(fontSize: 11, color: Palette.of(context).ink3),
+          ),
         ),
       ),
     );
@@ -470,11 +476,14 @@ class KeysNote extends StatelessWidget {
         on: shown,
         builder: (context, t, note) =>
             t == 0 ? const SizedBox.shrink() : Opacity(opacity: t, child: note),
-        child: Text(
-          ['Your keys go to the terminal as you type.', ?giveBack].join('\n'),
-          textAlign: TextAlign.right,
-          softWrap: false,
-          style: TextStyle(fontSize: 11.5, height: 1.5, color: palette.ink3),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            ['Your keys go to the terminal as you type.', ?giveBack].join('\n'),
+            textAlign: TextAlign.right,
+            softWrap: false,
+            style: TextStyle(fontSize: 11.5, height: 1.5, color: palette.ink3),
+          ),
         ),
       ),
     );
@@ -948,14 +957,20 @@ class AskCtrlC extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
+    // Its question on a second line where the phone's text is larger, its
+    // row as tall as it needs.
+    final larger = TextSize.larger(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: height,
+        maxHeight: larger ? double.infinity : height,
+      ),
       child: Row(
         children: [
           Flexible(
             child: Text(
               'Send Ctrl+C to the agent?',
-              maxLines: 1,
+              maxLines: larger ? 3 : 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: FontSizes.m,

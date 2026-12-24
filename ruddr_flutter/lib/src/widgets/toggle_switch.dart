@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import 'touch_target.dart';
 
@@ -72,11 +73,13 @@ class ToggleSwitch extends StatelessWidget {
       ),
     );
     final note = this.note;
+    // Whole on as many lines as they take, where the phone's text is larger.
+    final larger = TextSize.larger(context);
     final said = Text(
       label,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
+      maxLines: larger ? null : 1,
+      softWrap: larger,
+      overflow: larger ? TextOverflow.clip : TextOverflow.ellipsis,
     );
     final words = note == null
         ? said

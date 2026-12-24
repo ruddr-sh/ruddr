@@ -49,6 +49,7 @@ import 'on_its_way.dart';
 import '../widgets/unselected.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/tip.dart';
+import '../widgets/whole_line.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
 /// several, embeds, thread, goes, settled and built states): its header,
@@ -1765,16 +1766,18 @@ class _DecisionPillState extends State<DecisionPill> {
     };
     final words = Padding(
       padding: const EdgeInsetsDirectional.only(start: 6),
-      child: Text(
-        widget.words,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w500,
-          height: 1,
-          color: ground == null ? palette.ink2 : palette.ink,
+      child: WholeLine(
+        child: Text(
+          widget.words,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            height: 1,
+            color: ground == null ? palette.ink2 : palette.ink,
+          ),
         ),
       ),
     );

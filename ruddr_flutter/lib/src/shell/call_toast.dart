@@ -97,7 +97,8 @@ double phoneToastTop(BuildContext context, WidgetRef ref) {
     null => MediaQuery.paddingOf(context).top,
   };
   return bars +
-      (PhoneAppBar.height + CallToastLayer.phoneMargin) * PhoneShell.zoom;
+      (PhoneAppBar.heightOf(context) + CallToastLayer.phoneMargin) *
+          PhoneShell.zoom;
 }
 
 /// One call's toast (app.css's `.toast`): its chat's avatar, its name and

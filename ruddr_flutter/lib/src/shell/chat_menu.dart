@@ -20,6 +20,7 @@ import '../phone/phone_shell.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
@@ -1306,9 +1307,7 @@ class DeleteSheet extends ConsumerWidget {
           Text(stays, style: lead),
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: 8,
+            child: FootButtons(
               children: [
                 Button(
                   label: 'Cancel',
@@ -1381,7 +1380,7 @@ class FreshToastLayer extends ConsumerWidget {
               line: Text(
                 "Its earlier session stays "
                 "${ref.watch(agentProvider(chat.kind)).name}'s.",
-                maxLines: 1,
+                maxLines: TextSize.larger(context) ? 3 : 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: sizes.rowText, color: palette.ink3),
               ),

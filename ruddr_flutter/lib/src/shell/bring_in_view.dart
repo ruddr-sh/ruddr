@@ -18,6 +18,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'bring_in.dart';
@@ -1081,18 +1082,20 @@ class _Said extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final text = Text(
-      words,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: FontSizes.xs,
-        color: switch (look) {
-          _SaidLook.ok => palette.positive,
-          _SaidLook.waits => palette.ink2,
-          _SaidLook.yours => palette.ink,
-        },
+    final text = WholeLine(
+      child: Text(
+        words,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: FontSizes.xs,
+          color: switch (look) {
+            _SaidLook.ok => palette.positive,
+            _SaidLook.waits => palette.ink2,
+            _SaidLook.yours => palette.ink,
+          },
+        ),
       ),
     );
     if (look != _SaidLook.yours) return text;

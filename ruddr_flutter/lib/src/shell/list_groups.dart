@@ -7,12 +7,14 @@ import '../model/review.dart' show linesLabel;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
+import '../widgets/whole_line.dart';
 
 // The three groups, which the server counts a project's pages by too
 // (S621).
@@ -64,28 +66,39 @@ class ListSection extends StatelessWidget {
       child: Row(
         spacing: 6,
         children: [
-          Text(
-            name.toUpperCase(),
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-              letterSpacing: .08 * FontSizes.xs,
-              color: palette.ink3,
+          // Its name and its count, cut short before what stands at its end.
+          Expanded(
+            child: Row(
+              spacing: 6,
+              children: [
+                Flexible(
+                  child: Text(
+                    name.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                      letterSpacing: .08 * FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+                if (count case final count?)
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      fontWeight: FontWeight.w400,
+                      height: 1.3,
+                      color: palette.ink3,
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (count case final count?)
-            Text(
-              '$count',
-              style: TextStyle(
-                fontSize: FontSizes.xs,
-                fontWeight: FontWeight.w400,
-                height: 1.3,
-                color: palette.ink3,
-              ),
-            ),
-          if (note case final note?) ...[
-            const Spacer(),
+          if (note case final note?)
             Text(
               note,
               style: TextStyle(
@@ -95,7 +108,6 @@ class ListSection extends StatelessWidget {
                 color: palette.ink3,
               ),
             ),
-          ],
         ],
       ),
     );
@@ -141,6 +153,7 @@ class GroupRow extends HookWidget {
     final motion = Motion.of(context);
     final hovered = useState(false);
     final glyph = this.glyph;
+    final height = TextSize.box(context, 28);
     return ListButton(
       hovered: hovered,
       label: label,
@@ -149,11 +162,11 @@ class GroupRow extends HookWidget {
       child: StateFade(
         on: hovered.value,
         builder: (context, t, _) => Container(
-          height: 28,
+          height: height,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control(28)),
+            borderRadius: BorderRadius.circular(Radii.control(height)),
           ),
           child: Row(
             children: [
@@ -171,24 +184,41 @@ class GroupRow extends HookWidget {
                   ),
                 ),
               const SizedBox(width: 8),
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontWeight: FontWeight.w500,
-                  color: palette.ink2,
-                ),
-              ),
-              if (!joins) const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  info,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: FontSizes.s,
-                    color: Color.lerp(palette.ink3, palette.ink2, t),
+              // Its name keeps its room; its words are cut short first.
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, room) => Row(
+                    children: [
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: room.maxWidth),
+                        child: WholeLine(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              fontWeight: FontWeight.w500,
+                              color: palette.ink2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: Padding(
+                          padding: EdgeInsets.only(left: joins ? 0 : 8),
+                          child: Text(
+                            info,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: FontSizes.s,
+                              color: Color.lerp(palette.ink3, palette.ink2, t),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

@@ -9,6 +9,7 @@ import '../model/machine.dart';
 import '../model/project.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
@@ -21,6 +22,7 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/whole_line.dart';
 import 'chat_area.dart' show viewRise;
 import 'bar_panel.dart';
 import 'chat_avatar.dart';
@@ -244,6 +246,16 @@ class _Tiles extends StatelessWidget {
           MachineTile.disk => diskParts(machine, disk),
         };
         final fact = tileFact(machine, tile);
+        final name = Text(
+          _nameOf(tile),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: sheet ? 13 : FontSizes.s,
+            fontWeight: FontWeight.w500,
+            color: palette.ink2,
+          ),
+        );
         return Padding(
           padding: sheet
               ? const EdgeInsets.fromLTRB(10, 9, 10, 10)
@@ -256,17 +268,12 @@ class _Tiles extends StatelessWidget {
                 spacing: 6,
                 children: [
                   Glyph(_glyphOf(tile), size: 14, color: palette.ink3),
+                  // Whole in a third of the phone's width, a little smaller
+                  // than its larger text where it must.
                   Flexible(
-                    child: Text(
-                      _nameOf(tile),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: sheet ? 13 : FontSizes.s,
-                        fontWeight: FontWeight.w500,
-                        color: palette.ink2,
-                      ),
-                    ),
+                    child: TextSize.larger(context)
+                        ? FittedBox(fit: BoxFit.scaleDown, child: name)
+                        : name,
                   ),
                 ],
               ),
@@ -1228,9 +1235,22 @@ class _DetailHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 24, fontSize: FontSizes.l);
     final sheet = Popover.inSheet(context);
-    return SizedBox(
-      height: 24,
+    final read = when == null
+        ? null
+        : Text(
+            when!,
+            style: TextStyle(
+              fontSize: sheet ? 12.5 : FontSizes.xs,
+              color: palette.ink3,
+            ),
+          );
+    // When it was read stands under its title where the phone's text is
+    // larger, which leaves it no room beside.
+    final under = sheet && TextSize.larger(context);
+    final row = SizedBox(
+      height: tall,
       child: Row(
         spacing: 8,
         children: [
@@ -1276,14 +1296,7 @@ class _DetailHead extends StatelessWidget {
               ],
             ),
           ),
-          if (when case final read?)
-            Text(
-              read,
-              style: TextStyle(
-                fontSize: sheet ? 12.5 : FontSizes.xs,
-                color: palette.ink3,
-              ),
-            ),
+          if (!under) ?read,
           if (onMeasure case (:final measuring, :final onMeasure))
             IconButtonGhost(
               glyph: Glyphs.reload,
@@ -1294,6 +1307,13 @@ class _DetailHead extends StatelessWidget {
         ],
       ),
     );
+    return read != null && under
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [row, read],
+          )
+        : row;
   }
 }
 
@@ -1478,7 +1498,7 @@ class _GroupHead extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: first ? 0 : 4),
       child: SizedBox(
-        height: sheet ? 28 : 26,
+        height: TextSize.box(context, sheet ? 28 : 26),
         child: Row(
           spacing: _LineRow.gap,
           children: [
@@ -1566,23 +1586,25 @@ class _LineRow extends HookWidget {
     // Its rows stand in its place, each with its own figure.
     final gone = open && line.gathers;
     final markWidget = _markOf(context, line.mark, sheet: sheet);
-    final name = Text.rich(
-      TextSpan(
-        text: line.name,
-        children: [
-          if (line.branch case final branch?)
-            TextSpan(
-              text: '  $branch',
-              style: TextStyle(
-                fontSize: sheet ? 12.5 : FontSizes.xs,
-                color: palette.ink3,
+    final name = WholeLine(
+      child: Text.rich(
+        TextSpan(
+          text: line.name,
+          children: [
+            if (line.branch case final branch?)
+              TextSpan(
+                text: '  $branch',
+                style: TextStyle(
+                  fontSize: sheet ? 12.5 : FontSizes.xs,
+                  color: palette.ink3,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: ink),
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: ink),
     );
     final figureText = Text(
       gone ? '' : line.figure,

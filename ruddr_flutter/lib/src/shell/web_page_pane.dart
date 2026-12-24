@@ -23,7 +23,9 @@ import '../model/web_address.dart' show sameAddress;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/own_menu.dart';
@@ -627,7 +629,7 @@ class _SleptBand extends ConsumerWidget {
                       'Asleep since ${stampLabel(since, now)}, so it opened '
                       'again from its address. ',
                   children: [
-                    WidgetSpan(
+                    AmongWords(
                       alignment: PlaceholderAlignment.baseline,
                       baseline: TextBaseline.alphabetic,
                       child: _LineLink(
@@ -2575,6 +2577,7 @@ class NewPageField extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 30);
     final asked = ref.read(liveNewPageProvider.notifier);
     final typed = useTextEditingController(
       text: ref.read(liveNewPageProvider)?.typed ?? '',
@@ -2591,7 +2594,7 @@ class NewPageField extends HookConsumerWidget {
       if (now.typed != typed.text) typed.text = now.typed;
       if (was == null) typing.requestFocus();
     });
-    final ring = BorderRadius.circular(Radii.control(30));
+    final ring = BorderRadius.circular(Radii.control(tall));
     return TapRegion(
       groupId: newPageGroup,
       onTapOutside: (_) => asked.close(),
@@ -2600,7 +2603,7 @@ class NewPageField extends HookConsumerWidget {
           const SingleActivator(LogicalKeyboardKey.escape): asked.close,
         },
         child: Container(
-          height: 30,
+          height: tall,
           margin: EdgeInsets.only(right: inStrip ? 0 : 6),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(color: palette.page, borderRadius: ring),
@@ -2795,9 +2798,9 @@ class NewPageOptions extends ConsumerWidget {
                   TextSpan(
                     text: 'Words search with ',
                     children: [
-                      const WidgetSpan(
+                      AmongWords(
                         alignment: PlaceholderAlignment.middle,
-                        child: _EngineChip(),
+                        child: const _EngineChip(),
                       ),
                       TextSpan(
                         text: ref.watch(searchEngineProvider) == null

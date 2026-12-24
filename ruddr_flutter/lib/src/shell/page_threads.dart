@@ -685,20 +685,22 @@ class _SheetTitleRow extends StatelessWidget {
     final page = this.page;
     // Its words where the rows' stand.
     final title = SheetTitle(
-      title: Text.rich(
-        TextSpan(
-          children: [
-            const TextSpan(text: 'Threads'),
-            if (count != null)
-              TextSpan(
-                text: '  $count',
-                style: TextStyle(
-                  fontSize: SheetSizes.words,
-                  fontWeight: FontWeight.w500,
-                  color: Palette.of(context).ink3,
+      title: WholeLine(
+        child: Text.rich(
+          TextSpan(
+            children: [
+              const TextSpan(text: 'Threads'),
+              if (count != null)
+                TextSpan(
+                  text: '  $count',
+                  style: TextStyle(
+                    fontSize: SheetSizes.words,
+                    fontWeight: FontWeight.w500,
+                    color: Palette.of(context).ink3,
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
       trailing: [

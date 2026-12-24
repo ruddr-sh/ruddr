@@ -25,6 +25,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart' show atFoot;
@@ -2370,7 +2371,7 @@ class _BubbleViewState extends State<BubbleView> {
                   style: TextStyle(color: palette.ink4),
                 ),
               const TextSpan(text: ' · '),
-              WidgetSpan(
+              AmongWords(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
                 child: QueueLink(

@@ -7,6 +7,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/dashed_line.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import 'context_donut.dart';
 
@@ -73,15 +74,17 @@ class AcrossMarker extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
                 Flexible(
-                  child: Text(
-                    words,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      height: Fonts.height,
-                      color: palette.ink3,
+                  child: WholeLine(
+                    child: Text(
+                      words,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        height: Fonts.height,
+                        color: palette.ink3,
+                      ),
                     ),
                   ),
                 ),

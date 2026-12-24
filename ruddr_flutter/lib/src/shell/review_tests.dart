@@ -13,12 +13,14 @@ import '../model/review_tests.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart' show Tabs;
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthIn;
 import '../widgets/state_fade.dart';
+import '../widgets/whole_line.dart';
 import 'code_layout.dart';
 import 'code_peek.dart' show CodePopups;
 import 'code_texts.dart' show CodeText;
@@ -314,23 +316,28 @@ class TestsReadingHead extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 4,
           children: [
-            Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'Reading '),
+            Flexible(
+              child: WholeLine(
+                child: Text.rich(
                   TextSpan(
-                    text: fileNameOf(now.path),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: palette.ink2,
-                    ),
+                    children: [
+                      const TextSpan(text: 'Reading '),
+                      TextSpan(
+                        text: fileNameOf(now.path),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink2,
+                        ),
+                      ),
+                      TextSpan(text: ' · ${now.at + 1} of ${now.of}'),
+                    ],
                   ),
-                  TextSpan(text: ' · ${now.at + 1} of ${now.of}'),
-                ],
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                ),
               ),
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
             ),
             const SizedBox(width: 4),
             IconButtonGhost(
@@ -1694,6 +1701,10 @@ class _RowType {
   final TextScaler scaler;
   final bool phone;
 
+  /// Whether the phone's text is larger than it is drawn at 100 %, as
+  /// [TextSize.larger].
+  bool get larger => phone && scaler.scale(FontSizes.m) > FontSizes.m * 1.01;
+
   /// How tall a row stands with one line of words, and a file's head: a
   /// finger's height on the phone.
   double get row => phone ? 44 : 30;
@@ -1802,6 +1813,11 @@ sealed class _RowWords extends CodeAsideWords {
   late final double _line = type.lineOf(style);
   late final double above = math.max(0, (row - _line) / 2);
 
+  /// How tall what stands at their right takes under them instead, which
+  /// leaves them too little beside it with the phone's text larger (A496);
+  /// 0 while it stands at their right.
+  double get under => 0;
+
   double _roomIn(double across) => math.max(1, across - start - end);
 
   @override
@@ -1832,7 +1848,7 @@ sealed class _RowWords extends CodeAsideWords {
     painter.layout(maxWidth: _roomIn(across));
     final tall = painter.height;
     painter.dispose();
-    return math.max(row, 2 * above + tall);
+    return math.max(row, 2 * above + tall) + under;
   }
 
   /// A character half as wide as its type is tall.
@@ -1840,7 +1856,7 @@ sealed class _RowWords extends CodeAsideWords {
   double estimateIn(double across) {
     final wide = length * type.scaler.scale(style.fontSize!) / 2;
     final lines = math.max(1, (wide / _roomIn(across)).ceil());
-    return math.max(row, 2 * above + lines * _line);
+    return math.max(row, 2 * above + lines * _line) + under;
   }
 }
 
@@ -1872,11 +1888,16 @@ final class _CallWords extends _RowWords {
   @override
   double get start => _textAt + of.depth * _step;
 
+  @override
+  late final double under = type.larger && of.setup != null
+      ? _Setup.apart + _Setup.tallIn(type)
+      : 0;
+
   /// The room kept at its right for its setup, and on the desktop for what
   /// it says under the pointer in its place, so that its words never move.
   @override
   late final double end = switch (math.max(
-    of.setup == null ? 0.0 : _Setup.widthIn(type, of.setup!),
+    of.setup == null || under > 0 ? 0.0 : _Setup.widthIn(type, of.setup!),
     type.phone ? 0.0 : _SaysUnder.widthIn(type, of.says),
   )) {
     0 => _saysIn,
@@ -1929,11 +1950,17 @@ final class _HeadWords extends _RowWords {
   ).join(' · ');
 
   @override
+  late final double under = type.larger
+      ? type.lineOf(type.around.merge(const TextStyle(fontSize: FontSizes.xs)))
+      : 0;
+
+  @override
   double get start => _nameAt;
 
   @override
-  late final double end =
-      _saysIn + _saysApart + type.widthOf(counts, FontSizes.xs);
+  late final double end = under > 0
+      ? _saysIn
+      : _saysIn + _saysApart + type.widthOf(counts, FontSizes.xs);
 
   @override
   int get length => fileNameOf(file.path).length;
@@ -2119,8 +2146,9 @@ class _Filters extends StatelessWidget {
 
 /// A test file's head (page 94's `.tfh`): its chevron, its name, whole on as
 /// many lines as it takes, its folder muted in the code's type, cut where
-/// the row ends, what it adds and changes, and its mark, which reviews it
-/// whole; a click folds its rows into it, or opens them.
+/// the row ends, what it adds and changes, under its name with the phone's
+/// text larger, and its mark, which reviews it whole; a click folds its rows
+/// into it, or opens them.
 class _FileHead extends StatelessWidget {
   const _FileHead({
     super.key,
@@ -2141,6 +2169,13 @@ class _FileHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final path = words.file.path;
+    final counts = Text(
+      words.counts,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+    );
     return Semantics(
       container: true,
       label: path,
@@ -2202,14 +2237,15 @@ class _FileHead extends StatelessWidget {
                   ),
                 ),
               ),
-              _firstLine(
-                words,
-                right: _saysIn,
-                child: Text(
-                  words.counts,
-                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-                ),
-              ),
+              if (words.under > 0)
+                Positioned(
+                  left: words.start,
+                  right: words.end,
+                  bottom: words.above,
+                  child: WholeLine(child: counts),
+                )
+              else
+                _firstLine(words, right: _saysIn, child: counts),
               _firstLine(
                 words,
                 right: _markIn,
@@ -2414,7 +2450,11 @@ class _TestRowState extends State<_TestRow> {
           if (setup case (:final added, :final removed) when t < 1)
             Opacity(
               opacity: 1 - t,
-              child: _Setup(added: added, removed: removed),
+              child: _Setup(
+                added: added,
+                removed: removed,
+                tall: _Setup.tallIn(words.type),
+              ),
             ),
           if (t > 0)
             Opacity(
@@ -2482,8 +2522,16 @@ class _TestRowState extends State<_TestRow> {
                 ),
                 // Its setup, and in its place what it says under the
                 // pointer (page 94's `.pil`, `.hov`), in room kept for
-                // them, so that its words never move.
-                _firstLine(words, right: _saysIn, child: said),
+                // them, so that its words never move; its setup under them
+                // with the phone's text larger.
+                if (words.under > 0)
+                  Positioned(
+                    left: words.start,
+                    bottom: words.above,
+                    child: said,
+                  )
+                else
+                  _firstLine(words, right: _saysIn, child: said),
                 _firstLine(
                   words,
                   right: _markIn,
@@ -2505,14 +2553,33 @@ class _TestRowState extends State<_TestRow> {
 /// A group's setup, as its own lines changed (page 94's `.pil`): "setup",
 /// then what they add and remove.
 class _Setup extends StatelessWidget {
-  const _Setup({required this.added, required this.removed});
+  const _Setup({
+    required this.added,
+    required this.removed,
+    required this.tall,
+  });
 
   final int added;
   final int removed;
 
+  /// How tall it stands ([tallIn]).
+  final double tall;
+
   /// The room at its ends, and its type's size.
   static const _in = 8.0;
   static const _size = 10.5;
+
+  /// The room over it where it stands under its row's words, and over and
+  /// under its own there.
+  static const apart = 4.0;
+  static const _over = 2.0;
+
+  /// How tall it stands in [type]: as tall as its words need with the
+  /// phone's text larger.
+  static double tallIn(_RowType type) => type.larger
+      ? type.lineOf(type.around.merge(const TextStyle(fontSize: _size))) +
+            2 * _over
+      : 18;
 
   /// How wide the one saying [setup] stands in [type].
   static double widthIn(_RowType type, ({int added, int removed}) setup) =>
@@ -2530,7 +2597,7 @@ class _Setup extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Container(
-      height: 18,
+      height: tall,
       padding: const EdgeInsets.symmetric(horizontal: _in),
       decoration: BoxDecoration(
         color: palette.well,

@@ -10,7 +10,8 @@ import '../support/app.dart';
 import '../support/chat_menu.dart' show inMenuToast;
 import '../support/fixtures.dart';
 import '../support/motion.dart' show untilGoingDown;
-import '../support/phone.dart' show narrowPhone, setWindowSize;
+import '../support/phone.dart'
+    show largestText, narrowPhone, setTextScale, setWindowSize;
 import '../support/routines.dart';
 
 // A chat's routines on the phone (A477; routines.md, *In its chat*; design
@@ -105,6 +106,50 @@ void main() {
         ),
         (cut: false, beside: true, inside: true, over: true),
       );
+    },
+  );
+
+  testWidgets(
+    'Given Search on a phone 360 points wide, its text at 200 %, with one routine, on the 1st of each month, '
+    'when you tap its clock, '
+    'then when it runs and its next run stand each under its label, starting where the labels do.',
+    (tester) async {
+      setTextScale(tester, largestText);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [
+          Routine(
+            id: const RoutineId(4),
+            chat: ChatState.search.id,
+            name: 'The stores',
+            instructions: 'Sum up the reviews in the stores.',
+            runs: 'The 1st of each month at 09:00',
+            nextAt: DateTime(2026, 12, 1, 9),
+          ),
+        ],
+      );
+      await startPhoneOnRoutines(tester, backend, chat: ChatState.search.id);
+      setWindowSize(tester, narrowPhone);
+      await letRoutines(tester);
+
+      await openRoutines(tester);
+
+      Rect at(String words) => tester.getRect(
+        find.descendant(of: routineOpened, matching: find.text(words)),
+      );
+      final rows = [
+        at('Runs'),
+        at('The 1st of each month at 09:00'),
+        at('Next run'),
+        at('1 December, 09:00'),
+      ];
+      expect([
+        for (final row in rows) row.left,
+      ], everyElement(moreOrLessEquals(at('Active').left)));
+      expect([
+        for (var row = 1; row < rows.length; row++)
+          rows[row].top - rows[row - 1].bottom,
+      ], everyElement(greaterThanOrEqualTo(0)));
     },
   );
 

@@ -523,7 +523,6 @@ class ScanScreen extends HookConsumerWidget {
               left: 0,
               right: 0,
               top: 0,
-              height: PhoneAppBar.height,
               // The phone's app bar, its ← and its words in the camera's
               // white.
               child: PhoneAppBar(

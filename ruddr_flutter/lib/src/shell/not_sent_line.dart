@@ -9,6 +9,7 @@ import '../model/chat_thread.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/line_box.dart';
 import 'composer.dart';
 import 'new_chat.dart';
@@ -89,7 +90,7 @@ class NotSentLine extends ConsumerWidget {
           TextSpan(
             text: 'Not sent · ',
             children: [
-              WidgetSpan(
+              AmongWords(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
                 child: QueueLink(

@@ -16,6 +16,7 @@ import '../model/unposted.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/buttons.dart';
@@ -1816,8 +1817,9 @@ class MoveTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final tall = TextSize.box(context, phone ? 22 : 20);
     return Container(
-      height: phone ? 22 : 20,
+      height: tall,
       padding: EdgeInsets.symmetric(horizontal: flush && !yours ? 0 : _side),
       decoration: ControlDecoration(color: yours ? palette.accentSoft : null),
       child: Row(

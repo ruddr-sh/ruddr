@@ -12,6 +12,7 @@ import '../model/state.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
@@ -480,6 +481,7 @@ class _NewSince extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 34);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final since = this.since;
     final words = switch (since) {
@@ -493,7 +495,7 @@ class _NewSince extends StatelessWidget {
     };
     final full = this.full;
     return Container(
-      height: 34,
+      height: tall,
       padding: EdgeInsets.symmetric(horizontal: phone ? 8 : 10),
       child: Row(
         children: [
@@ -574,6 +576,7 @@ class _Pills extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 24);
     final phone = FormFactor.of(context) == FormFactor.phone;
     return Padding(
       padding: phone
@@ -586,7 +589,7 @@ class _Pills extends StatelessWidget {
           for (final fact in facts)
             Container(
               key: ValueKey(fact.id),
-              height: 24,
+              height: tall,
               padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(Radii.round),
@@ -1377,7 +1380,8 @@ class _Step extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: time,
+                // As wide as its time grows with the phone's text.
+                width: time * TextSize.times(context, FontSizes.xs),
                 child: Text(
                   lineTimeLabel(line.at, now),
                   maxLines: 1,

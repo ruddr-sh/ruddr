@@ -8,12 +8,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/project.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
+import '../widgets/whole_line.dart';
 import 'side_panel.dart' show PanelWidths;
 import 'warm_chat.dart' show WarmScope;
 import 'window_keys.dart' show Keys;
@@ -227,7 +229,7 @@ class FindField extends HookWidget {
       // *Keys for what's used most*); a sheet's box has none.
       child: sheet
           ? Container(
-              height: 48,
+              height: TextSize.box(context, 48, fontSize: 14),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: palette.line)),
@@ -246,16 +248,19 @@ class FindField extends HookWidget {
               keys: Keys.find,
               excludeFromSemantics: true,
               child: Container(
-                height: 30,
+                height: TextSize.box(context, 30),
                 constraints: BoxConstraints(
                   maxWidth: holder == null ? maxWidth : double.infinity,
                 ),
                 decoration: BoxDecoration(
                   color: palette.well,
-                  borderRadius: BorderRadius.circular(Radii.control(30)),
+                  borderRadius: BorderRadius.circular(
+                    Radii.control(TextSize.box(context, 30)),
+                  ),
                 ),
                 child: LayoutBuilder(
                   builder: (context, room) => _parts(
+                    context,
                     room.maxWidth,
                     palette: palette,
                     controller: controller,
@@ -312,6 +317,7 @@ class FindField extends HookWidget {
 
   /// What it holds, [width] wide: as many of its parts as fit.
   Widget _parts(
+    BuildContext context,
     double width, {
     required Palette palette,
     required TextEditingController controller,
@@ -319,7 +325,8 @@ class FindField extends HookWidget {
     required bool written,
     required Widget clear,
   }) {
-    final counts = found != null && width >= _countFrom;
+    final counts =
+        found != null && width >= _countFrom * TextSize.times(context, 11);
     final clears = written && width >= _clearFrom;
     return Padding(
       // × stands as far from the end as from the top and the foot.
@@ -334,7 +341,17 @@ class FindField extends HookWidget {
             // Keyed, so that the field keeps its state, and with it the
             // keys, as its glass comes or goes before it.
             key: const ValueKey('words'),
-            child: _words(palette, controller, focus),
+            child: _words(
+              palette,
+              controller,
+              focus,
+              hintSize: WholeLine.sizeIn(
+                context,
+                hint,
+                const TextStyle(fontSize: FontSizes.s),
+                width - 20 - (width >= _glassFrom ? 22 : 0),
+              ),
+            ),
           ),
           if (found case final found? when counts) ...[
             const SizedBox(width: 8),
@@ -355,12 +372,14 @@ class FindField extends HookWidget {
 
   /// Where your words are written, on whatever ground it stands on: in the
   /// window's type, or a sheet's box's in the code's, the cursor in the
-  /// accent there and in them as it opens.
+  /// accent there and in them as it opens. Its hint is [hintSize] big where
+  /// the phone's larger text leaves it less room than it needs.
   Widget _words(
     Palette palette,
     TextEditingController controller,
     FocusNode focus, {
     bool autofocus = false,
+    double? hintSize,
   }) {
     // Material's field asks for a Material over it; what it stands on is
     // the field's ground.
@@ -392,7 +411,7 @@ class FindField extends HookWidget {
           border: InputBorder.none,
           floatingLabelBehavior: FloatingLabelBehavior.never,
           hintText: hint,
-          hintStyle: TextStyle(color: palette.ink3),
+          hintStyle: TextStyle(color: palette.ink3, fontSize: hintSize),
           hintFadeDuration: Duration.zero,
         ),
       ),

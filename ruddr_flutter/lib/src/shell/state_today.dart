@@ -16,6 +16,7 @@ import '../model/state.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/apart.dart';
 import '../widgets/chips.dart';
@@ -29,6 +30,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
 import 'bar_panel.dart' show PanelBack;
 import 'chat_area.dart' show viewRise;
@@ -245,11 +247,15 @@ class TodayAndNext extends HookConsumerWidget {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final look = switch (FormFactor.wideOf(context)) {
+    final drawn = switch (FormFactor.wideOf(context)) {
       _ when !phone => _Look.desktop,
       true => _Look.sideways,
       false => _Look.upright,
     };
+    // Its lanes grow with the phone's text, and all that stands on them, so
+    // that each bar holds its title and each line its words (A496).
+    final grown = TextSize.times(context, _type);
+    final look = useMemoized(() => drawn.grownBy(grown), [drawn, grown]);
     // The day's right edge is now, which moves on each minute and as what
     // the day draws changes, the team's units, its facts or when you last
     // read it, and stays where it is in between, while the day glides, a
@@ -667,6 +673,7 @@ class TodayAndNext extends HookConsumerWidget {
                     height: look.axis,
                     child: _OnDay(
                       day: theDay,
+                      grown: look.grown,
                       children: [
                         for (final tick in reachedTicks)
                           _At(
@@ -710,11 +717,12 @@ class TodayAndNext extends HookConsumerWidget {
                       onLanes[lane.name],
                       index == lanes.length - 1,
                       look.allWords,
-                      look.lane,
+                      look,
                     ),
                     builder: (_) => _LaneDay(
                       key: TodayAndNext.dayOf(lane.name),
                       height: look.lane,
+                      grown: look.grown,
                       last: index == lanes.length - 1,
                       day: theDay,
                       allWords: look.allWords,
@@ -813,13 +821,14 @@ class TodayAndNext extends HookConsumerWidget {
                         lane.chat,
                         look.named,
                         index == lanes.length - 1,
-                        look.lane,
+                        look,
                       ),
                       builder: (_) => _LaneHead(
                         name: lane.name,
                         chat: lane.chat,
                         named: look.named,
                         height: look.lane,
+                        band: TodayAndNext.lane * look.grown,
                         last: index == lanes.length - 1,
                       ),
                     ),
@@ -1013,6 +1022,7 @@ class _Look {
     required this.beside,
     this.lane = TodayAndNext.lane,
     this.opensAlone = true,
+    this.grown = 1,
   });
 
   /// The room around it, the lanes' heads' width, and whether they name
@@ -1059,6 +1069,43 @@ class _Look {
   /// alone, Next on the selector showing them (state.md, *Today and Next on
   /// the phone*).
   final bool opensAlone;
+
+  /// How many times as tall as it's drawn at 100 % it stands, as the
+  /// phone's text grows.
+  final double grown;
+
+  /// The most Next beside the day widens with its text, for the day to
+  /// keep its room.
+  static const _widens = 1.4;
+
+  /// This, its axis, its lanes and its blocks [times] as tall, as the words
+  /// in them are, and Next of its own width as much wider, up to [_widens].
+  _Look grownBy(double times) {
+    if (times == 1) return this;
+    final wider = math.min(times, _widens);
+    return _Look(
+      padding: padding,
+      heads: heads,
+      named: named,
+      axis: axis * times,
+      type: type,
+      axisTop: axisTop,
+      next: switch (next) {
+        final next? => next * wider,
+        null => null,
+      },
+      nextLeast: nextLeast,
+      dayLeast: dayLeast,
+      dayMost: dayMost,
+      nextInset: nextInset,
+      nextGap: nextGap,
+      allWords: allWords,
+      beside: beside.grownBy(times, wider: beside.one ? wider : 1),
+      lane: lane * times,
+      opensAlone: opensAlone,
+      grown: times,
+    );
+  }
 
   static const desktop = _Look(
     padding: EdgeInsets.fromLTRB(26, 2, 10, 0),
@@ -1122,6 +1169,7 @@ class _NextLook {
     required this.inset,
     double? land,
     this.one = false,
+    this.grown = 1,
   }) : land = land ?? block;
 
   /// Its blocks' width, height and type.
@@ -1138,6 +1186,21 @@ class _NextLook {
 
   /// Whether it holds one block, how many more under it.
   final bool one;
+
+  /// How many times as tall as it's drawn at 100 % it stands, as
+  /// [_Look.grown].
+  final double grown;
+
+  /// This, its blocks [times] as tall and [wider] times as wide.
+  _NextLook grownBy(double times, {required double wider}) => _NextLook(
+    block: block * wider,
+    land: land * wider,
+    blockHeight: blockHeight * times,
+    blockType: blockType,
+    inset: inset,
+    one: one,
+    grown: times,
+  );
 
   static const beside = _NextLook(
     block: NextBlock.desktopWidth,
@@ -2746,13 +2809,14 @@ class _Dashes extends CustomPainter {
 }
 
 /// A lane's head (the page's `.lh`): its [_LaneFace], between its lines,
-/// in the lane's band, [height] tall.
+/// in the lane's [band], [height] tall.
 class _LaneHead extends StatelessWidget {
   const _LaneHead({
     required this.name,
     required this.chat,
     required this.named,
     required this.height,
+    required this.band,
     required this.last,
   });
 
@@ -2760,12 +2824,13 @@ class _LaneHead extends StatelessWidget {
   final ChatId chat;
   final bool named;
   final double height;
+  final double band;
   final bool last;
 
   @override
   Widget build(BuildContext context) => Container(
     height: height,
-    padding: EdgeInsets.only(bottom: height - TodayAndNext.lane),
+    padding: EdgeInsets.only(bottom: height - band),
     decoration: _laneEdges(Palette.of(context), last: last),
     child: _LaneFace(name: name, chat: chat, named: named),
   );
@@ -2912,14 +2977,17 @@ class _LaneDay extends StatelessWidget {
   const _LaneDay({
     super.key,
     required this.height,
+    required this.grown,
     required this.last,
     required this.day,
     required this.allWords,
     required this.children,
   });
 
-  /// Its height: its gridlines run all of it, what's on it in its band.
+  /// Its height: its gridlines run all of it, what's on it in its band,
+  /// [grown] times as tall as it's drawn ([_Look.grown]).
   final double height;
+  final double grown;
   final bool last;
   final _Day day;
   final bool allWords;
@@ -2935,8 +3003,15 @@ class _LaneDay extends StatelessWidget {
         child: CustomPaint(
           painter: _Gridlines(day, palette.line),
           child: Padding(
-            padding: EdgeInsets.only(bottom: height - TodayAndNext.lane),
-            child: _OnDay(day: day, allWords: allWords, children: children),
+            padding: EdgeInsets.only(
+              bottom: height - TodayAndNext.lane * grown,
+            ),
+            child: _OnDay(
+              day: day,
+              allWords: allWords,
+              grown: grown,
+              children: children,
+            ),
           ),
         ),
       ),
@@ -3068,6 +3143,13 @@ class _NextHead extends StatelessWidget {
     // Upright on the phone, its word, Next on the selector opening the
     // queues: the button would cut both it and the time.
     if (!look.opensAlone) {
+      final next = Text(
+        'Next',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style.copyWith(color: palette.ink3),
+      );
       return Row(
         spacing: look.nextGap,
         children: [
@@ -3080,14 +3162,10 @@ class _NextHead extends StatelessWidget {
             ),
             child: time,
           ),
+          // Whole or none in the phone's larger text, which would leave but
+          // an … of it.
           Flexible(
-            child: Text(
-              'Next',
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: style.copyWith(color: palette.ink3),
-            ),
+            child: TextSize.larger(context) ? WholeOrNone(child: next) : next,
           ),
         ],
       );
@@ -3230,7 +3308,7 @@ class _NextLane extends HookWidget {
     var fit = switch (look) {
       _NextLook(one: true) => math.min(1, count),
       _ when most == count && count * whole - _gap <= room => count,
-      _ => math.min(most, math.max(0, (room - _more) ~/ whole)),
+      _ => math.min(most, math.max(0, (room - _more * look.grown) ~/ whole)),
     };
     // Not one whole block: the first narrows to the room left, beside how
     // many more where more wait, down to [_narrowest], so that the lane
@@ -3240,7 +3318,7 @@ class _NextLane extends HookWidget {
     // it stood.
     var block = widest;
     if (!look.one && fit == 0) {
-      final narrowed = count > 1 ? room - _gap - _more : room;
+      final narrowed = count > 1 ? room - _gap - _more * look.grown : room;
       if (count > 0 && narrowed >= _narrowest) {
         fit = 1;
         block = narrowed;
@@ -3307,7 +3385,7 @@ class _NextLane extends HookWidget {
     );
     return Container(
       height: height,
-      padding: EdgeInsets.fromLTRB(look.inset, 6, 0, 0),
+      padding: EdgeInsets.fromLTRB(look.inset, 6 * look.grown, 0, 0),
       decoration: _laneEdges(palette, last: last, left: palette.accent),
       alignment: Alignment.topLeft,
       // The blocks and how many more laid out together, the count after
@@ -3347,7 +3425,9 @@ class _NextLane extends HookWidget {
                       child: _MoreUnits(
                         count: more,
                         units: [for (final group in queue.skip(fit)) ...group],
-                        height: look.one ? _moreUnder : look.blockHeight,
+                        height: look.one
+                            ? _moreUnder * look.grown
+                            : look.blockHeight,
                         fontSize: look.one ? _small : _type,
                         card: card,
                         onOpen: onOpen,
@@ -3421,7 +3501,8 @@ class _MoreUnits extends HookWidget {
                   style: TextStyle(
                     fontSize: fontSize,
                     fontWeight: FontWeight.w500,
-                    height: height / fontSize,
+                    height:
+                        height / TextSize.line(context, fontSize, height: 1),
                     color: palette.ink3,
                   ),
                 ),
@@ -3752,7 +3833,7 @@ class _QueueHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 6, bottom: 2),
-    child: SizedBox(height: 28, child: child),
+    child: SizedBox(height: TextSize.box(context, 28), child: child),
   );
 }
 
@@ -3791,6 +3872,19 @@ class NextRow extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final title = TextStyle(fontSize: FontSizes.s, color: palette.ink);
+    final says = Text(
+      words,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: FontSizes.xs,
+        color: ringed ? palette.ink2 : palette.ink3,
+      ),
+    );
+    // Under its title where the phone's text is larger, which leaves its
+    // title too little beside them.
+    final under = words.isNotEmpty && TextSize.larger(context);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
@@ -3830,7 +3924,8 @@ class NextRow extends HookWidget {
               ),
             ),
             SizedBox(
-              width: name,
+              // As wide as its name grows with the phone's text.
+              width: name * TextSize.times(context, FontSizes.xs),
               child: Text(
                 unit.name,
                 maxLines: 1,
@@ -3844,17 +3939,19 @@ class NextRow extends HookWidget {
                 ),
               ),
             ),
-            Expanded(child: Text(unit.title, style: title)),
-            if (words.isNotEmpty)
-              Text(
-                words,
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  color: ringed ? palette.ink2 : palette.ink3,
-                ),
-              ),
+            Expanded(
+              child: under
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(unit.title, style: title),
+                        says,
+                      ],
+                    )
+                  : Text(unit.title, style: title),
+            ),
+            if (words.isNotEmpty && !under) says,
           ],
         ),
       ),
@@ -4303,24 +4400,30 @@ class _OnDay extends MultiChildRenderObjectWidget {
   const _OnDay({
     required this.day,
     this.allWords = true,
+    this.grown = 1,
     required super.children,
   });
 
   final _Day day;
   final bool allWords;
 
+  /// How many times as tall as they're drawn at 100 % its bars stand, as
+  /// far down its pieces, and as far apart its ticks ([_Look.grown]).
+  final double grown;
+
   @override
   MultiChildRenderObjectElement createElement() => _OnDayElement(this);
 
   @override
   _RenderOnDay createRenderObject(BuildContext context) =>
-      _RenderOnDay(day: day, allWords: allWords);
+      _RenderOnDay(day: day, allWords: allWords, grown: grown);
 
   @override
   void updateRenderObject(BuildContext context, _RenderOnDay renderObject) =>
       renderObject
         ..day = day
-        ..allWords = allWords;
+        ..allWords = allWords
+        ..grown = grown;
 }
 
 /// What the day leaves out at its frame is off the screen: a finder passes
@@ -4342,7 +4445,11 @@ class _RenderOnDay extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _OnDayData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _OnDayData> {
-  _RenderOnDay({required this._day, required this._allWords});
+  _RenderOnDay({
+    required this._day,
+    required this._allWords,
+    required this._grown,
+  });
 
   _Day _day;
   set day(_Day value) {
@@ -4359,6 +4466,13 @@ class _RenderOnDay extends RenderBox
   set allWords(bool value) {
     if (value == _allWords) return;
     _allWords = value;
+    markNeedsLayout();
+  }
+
+  double _grown;
+  set grown(double value) {
+    if (value == _grown) return;
+    _grown = value;
     markNeedsLayout();
   }
 
@@ -4438,7 +4552,7 @@ class _RenderOnDay extends RenderBox
                   width: left >= 0 && right <= width
                       ? length
                       : shownRight - shownLeft,
-                  height: TodayBar.height,
+                  height: TodayBar.height * _grown,
                   start: left < 0,
                   end: right > width,
                 ),
@@ -4447,7 +4561,7 @@ class _RenderOnDay extends RenderBox
               child.layout(
                 _Cut(
                   width: math.max(0, right - left),
-                  height: TodayBar.height,
+                  height: TodayBar.height * _grown,
                   start: false,
                   end: false,
                 ),
@@ -4455,14 +4569,14 @@ class _RenderOnDay extends RenderBox
             } else {
               child.layout(child.constraints);
             }
-            data.offset = Offset(shows ? shownLeft : left, data.top);
+            data.offset = Offset(shows ? shownLeft : left, data.top * _grown);
           } else {
             child.layout(free, parentUsesSize: true);
             data.offset = Offset(
               data.atEnd
                   ? math.min(width - 3, shownRight - 3) - child.size.width
                   : shownLeft,
-              data.top,
+              data.top * _grown,
             );
             // Placed with the marks' words, clear of a later one's.
             if (shows) words.add((child, data));
@@ -4473,35 +4587,38 @@ class _RenderOnDay extends RenderBox
           data
             ..offset = Offset(
               xOf(data.from!) - TodayMarkView.size / 2,
-              data.top,
+              data.top * _grown,
             )
             ..shows = inDay(data.from!);
         case _Role.markWords:
           child.layout(free, parentUsesSize: true);
           data.offset = Offset(
             xOf(data.from!) - child.size.width / 2,
-            data.top,
+            data.top * _grown,
           );
           if (inDay(data.from!)) words.add((child, data));
         case _Role.tick:
           child.layout(free, parentUsesSize: true);
           final x = xOf(data.from!);
           data
-            ..offset = Offset(x - child.size.width / 2, data.top)
+            ..offset = Offset(x - child.size.width / 2, data.top * _grown)
             ..shows =
                 ticks.contains(data.from) &&
-                x >= 14 &&
-                x <= width - 14 &&
-                (read == null || (x - read).abs() >= 52);
+                x >= 14 * _grown &&
+                x <= width - 14 * _grown &&
+                (read == null || (x - read).abs() >= 52 * _grown);
         case _Role.readLabel:
           child.layout(free, parentUsesSize: true);
           data
-            ..offset = Offset((read ?? 0) - child.size.width / 2, data.top)
+            ..offset = Offset(
+              (read ?? 0) - child.size.width / 2,
+              data.top * _grown,
+            )
             ..shows = read != null;
         case _Role.readLine:
           child.layout(BoxConstraints.tightFor(height: size.height));
           data
-            ..offset = Offset((read ?? 0) - .5, data.top)
+            ..offset = Offset((read ?? 0) - .5, data.top * _grown)
             ..shows = read != null;
       }
     }
@@ -4545,7 +4662,7 @@ class _RenderOnDay extends RenderBox
           worded.every((other) => right <= other.left || left >= other.right);
       if (!fits) continue;
       data
-        ..offset = Offset(left, data.top)
+        ..offset = Offset(left, data.top * _grown)
         ..shows = true;
       worded.add((left: left, right: right));
     }
