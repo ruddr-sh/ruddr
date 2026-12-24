@@ -33,6 +33,11 @@ fields:
   ### When it was marked going: the transcript's lines from then on can
   ### hold it.
   sentAt: DateTime?
+  ### Where its chat's transcript was read to as it was marked going (S674;
+  ### TranscriptPlace), as `<offset>:<path>`: the lines past it can hold it,
+  ### whatever their dates. Null for one a server before S674 marked, which
+  ### goes by [sentAt].
+  sentAfter: String?, scope=serverOnly
   ### The paused team member an @ in it named (§21), which resumed for it:
   ### it waits until that one is ready, then goes into its own chat.
   forChatId: int?

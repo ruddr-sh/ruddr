@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
+import '../server_clock.dart';
 import 'libc.dart';
 
 /// The server's own log, where there's no journal to keep its output
@@ -21,7 +22,7 @@ final class ServerLog {
     DateTime Function()? now,
     bool Function(String path)? reopen,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _reopen = reopen ?? outputTo,
        _log = log ?? ((_) {});
 

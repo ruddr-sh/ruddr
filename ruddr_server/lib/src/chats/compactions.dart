@@ -5,6 +5,7 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../agents/compaction_log.dart';
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
 
@@ -33,11 +34,9 @@ final class Compactor {
     this.threshold = 150000,
     DateTime Function()? now,
     void Function(String message)? logLine,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _logLine = logLine ?? ((_) {}) {
-    agents
-      ..compactedSince = _compactedSince
-      ..compactionLog = log;
+    agents.compactionLog = log;
   }
 
   final AgentService agents;
@@ -138,27 +137,6 @@ final class Compactor {
         'chat ${event.chatId}\'s compaction wasn\'t seen: no compaction '
         'line, context drop or rest after its work within its limit',
       );
-    }
-  }
-
-  /// When chat [chatId]'s transcript's newest page holds a compaction line
-  /// at or after [since], the latest's time: a `/compact` whose answer was
-  /// lost, or that a stop left handed, settles on it (compaction.md, its
-  /// fourth proof); null for none, or when it can't be read.
-  Future<DateTime?> _compactedSince(int chatId, DateTime since) async {
-    try {
-      final page = await transcripts.page(chatId);
-      DateTime? latest;
-      for (final item in page.items) {
-        if (item.kind != ChatItemKind.compaction || item.at.isBefore(since)) {
-          continue;
-        }
-        if (latest == null || item.at.isAfter(latest)) latest = item.at;
-      }
-      return latest;
-    } on Object catch (error) {
-      _logLine('could not read chat $chatId\'s transcript to settle: $error');
-      return null;
     }
   }
 
@@ -350,17 +328,17 @@ final class Compactor {
     // a turn under way, and its end times it again (S152).
     list.setCompactsAt(
       chatId,
-      _rests(chatId, from) ? from.add(idleAfter) : null,
+      _rests(chatId) ? from.add(idleAfter) : null,
     );
   }
 
-  /// Whether chat [chatId]'s agent rests since its turn's end [from]
+  /// Whether chat [chatId]'s agent rests since its turn's end
   /// (S152): its status is idle or done, and its transcripts told no line
   /// after that end, as a turn that starts again does.
-  bool _rests(int chatId, DateTime from) {
+  bool _rests(int chatId) {
     final state = agents.agentOf(chatId)?.status?.state;
     return (state == AgentState.idle || state == AgentState.done) &&
-        !list.wroteAfter(chatId, from);
+        !list.wroteSinceEnd(chatId);
   }
 
   /// The idle rule's turn for chat [chatId], idle since [from]: each
@@ -374,7 +352,7 @@ final class Compactor {
     _ran[chatId] = from;
     // A turn its transcript began since, whoever began it, ended its
     // stretch; the machine refuses one typed meanwhile too.
-    if (list.wroteAfter(chatId, from)) return;
+    if (list.wroteSinceEnd(chatId)) return;
     unawaited(() async {
       try {
         if (await agents.ask(chatId, const m.IdleCompact()) case m.Refused(

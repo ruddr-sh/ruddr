@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart' show AgentException;
+import '../server_clock.dart';
 import 'agent_machine.dart' as m;
 import 'agent_moves.dart' show AgentMovedEvent;
 import 'agent_service.dart';
@@ -35,7 +36,7 @@ final class VersionMoves {
     DateTime Function()? now,
     VersionTimer? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

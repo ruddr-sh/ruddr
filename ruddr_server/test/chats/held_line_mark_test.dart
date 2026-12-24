@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
@@ -57,9 +58,9 @@ void main() {
           'when its newest page is read again, as a settle reads it, '
           'then the second still waits for its own line.',
           () async {
-            world.agents.transcriptHolds(
+            await world.agents.readHeldBack(
               resumed.chatId,
-              (await world.transcripts.page(resumed.chatId)).items,
+              after: TranscriptPlace.start,
             );
 
             expect(
@@ -95,9 +96,9 @@ void main() {
           'when the new server reads its newest page, '
           'then the second still waits for its own line.',
           () async {
-            after.agents.transcriptHolds(
+            await after.agents.readHeldBack(
               resumed.chatId,
-              (await after.transcripts.page(resumed.chatId)).items,
+              after: TranscriptPlace.start,
             );
 
             expect(

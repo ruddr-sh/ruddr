@@ -34,6 +34,18 @@ void main() {
   withServerpod(
     'A chat row\'s read across a restart',
     (builder, _) {
+      /// Leaves chat [chatId]'s row's read as a server before S674 kept it,
+      /// saying where none of its lines stands.
+      Future<void> withNoPlaces(int chatId) => ChatRowRead.db.updateWhere(
+        builder.build(),
+        where: (t) => t.chatId.equals(chatId),
+        columnValues: (t) => [
+          t.lineIn(null),
+          t.lastTurnEndedIn(null),
+          t.lastTurnFailedIn(null),
+        ],
+      );
+
       group(
         'Given a live Claude chat whose row read its agent\'s "Ready.", then heard it write "Done with the parser." at 09:03, '
         'and the server stopped, its transcript gone since,',
@@ -276,6 +288,115 @@ void main() {
               });
             },
           );
+        },
+      );
+
+      group(
+        'Given a live Claude chat whose row read its agent\'s "Ready.", as a server before S674 kept that read, with no places, and the server stopped, '
+        'and, while it was down, its agent wrote "Fixed it." at 09:03,',
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder, keepsReads: true);
+            agent = await before.launch();
+            final path = await before.recordFor(agent, [
+              claudePrompt('p1', 'Plan the parser.', at(0)),
+              claudeReply('r1', 'Ready.', at(1), tokens: 1000),
+              claudeTurnEnd('e1', at(1)),
+            ], session: 'kept-row-no-places');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Ready.',
+            );
+            await before.close();
+            await withNoPlaces(agent.chatId);
+            await appendLines(path, [
+              claudePrompt('p2', 'Fix it.', at(2)),
+              claudeReply('r2', 'Fixed it.', at(3), tokens: 1000),
+              claudeTurnEnd('e2', at(3)),
+            ]);
+          });
+
+          group(
+            'when the server starts again, and has read what was written while it was down,',
+            () {
+              late ChatListRow row;
+
+              setUpAll(() async {
+                final after = await ChatWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  keepsReads: true,
+                );
+                await untilDone(after.list.summarized, 'the rows read');
+                row = after.list.rowOf(agent.chatId)!;
+              });
+
+              test(
+                'then its row shows "Fixed it." and its turn\'s end, both at 09:03.',
+                () {
+                  expect(
+                    [
+                      row.latestMessage,
+                      row.latestMessageAt,
+                      row.lastTurnEndedAt,
+                    ],
+                    ['Fixed it.', at(3), at(3)],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat whose agent began "Fix it." after its turn\'s end, its row\'s read kept as a server before S674 did, with no places, and the server stopped,',
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder, keepsReads: true);
+            agent = await before.launch();
+            await before.recordFor(agent, [
+              claudePrompt('p1', 'Plan the parser.', at(0)),
+              claudeReply('r1', 'Ready.', at(1), tokens: 1000),
+              claudeTurnEnd('e1', at(1)),
+              claudePrompt('p2', 'Fix it.', at(2)),
+              claudeReply('r2', 'Reading it.', at(3), tokens: 1000),
+            ], session: 'kept-row-under-way');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Reading it.',
+            );
+            await before.close();
+            await withNoPlaces(agent.chatId);
+          });
+
+          group('when the server starts again, and has read its rows,', () {
+            late bool underWay;
+
+            setUpAll(() async {
+              final after = await ChatWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                keepsReads: true,
+              );
+              await untilDone(after.list.summarized, 'the rows read');
+              underWay = after.list.wroteSinceEnd(agent.chatId);
+            });
+
+            test('then its turn is known to be under way.', () {
+              expect(underWay, isTrue);
+            });
+          });
         },
       );
     },

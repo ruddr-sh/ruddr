@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import '../generated/protocol.dart';
 import '../agents/agent_programs.dart';
 import '../timing/call_timing.dart';
+import '../server_clock.dart';
 import 'file_tail.dart';
 import 'line_machine.dart';
 import 'pager.dart';
@@ -212,7 +213,7 @@ abstract base class BackgroundReader {
         readTo: scan.offset,
         mark: scan.place.mark,
         commands: const [],
-        at: DateTime.now().toUtc(),
+        at: serverNow().toUtc(),
       ),
     );
   }

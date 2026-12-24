@@ -33,6 +33,7 @@ abstract class HeldMessage
     required this.seq,
     _il0p7wqe.HeldState? state,
     this.sentAt,
+    this.sentAfter,
     this.forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -52,6 +53,7 @@ abstract class HeldMessage
     required int seq,
     _il0p7wqe.HeldState? state,
     DateTime? sentAt,
+    String? sentAfter,
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -76,6 +78,7 @@ abstract class HeldMessage
       sentAt: jsonSerialization['sentAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['sentAt']),
+      sentAfter: jsonSerialization['sentAfter'] as String?,
       forChatId: jsonSerialization['forChatId'] as int?,
       wakes: jsonSerialization['wakes'] == null
           ? null
@@ -129,6 +132,12 @@ abstract class HeldMessage
   /// hold it.
   DateTime? sentAt;
 
+  /// Where its chat's transcript was read to as it was marked going (S674;
+  /// TranscriptPlace), as `<offset>:<path>`: the lines past it can hold it,
+  /// whatever their dates. Null for one a server before S674 marked, which
+  /// goes by [sentAt].
+  String? sentAfter;
+
   /// The paused team member an @ in it named (§21), which resumed for it:
   /// it waits until that one is ready, then goes into its own chat.
   int? forChatId;
@@ -165,6 +174,7 @@ abstract class HeldMessage
     int? seq,
     _il0p7wqe.HeldState? state,
     DateTime? sentAt = const _is.$UndefinedDateTime(),
+    String? sentAfter,
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -184,6 +194,7 @@ abstract class HeldMessage
       'seq': seq,
       'state': state.toJson(),
       if (sentAt != null) 'sentAt': sentAt?.toJson(),
+      if (sentAfter != null) 'sentAfter': sentAfter,
       if (forChatId != null) 'forChatId': forChatId,
       'wakes': wakes,
       'pulledBack': pulledBack,
@@ -251,6 +262,7 @@ class _HeldMessageImpl extends HeldMessage {
     required int seq,
     _il0p7wqe.HeldState? state,
     DateTime? sentAt,
+    String? sentAfter,
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -266,6 +278,7 @@ class _HeldMessageImpl extends HeldMessage {
          seq: seq,
          state: state,
          sentAt: sentAt,
+         sentAfter: sentAfter,
          forChatId: forChatId,
          wakes: wakes,
          pulledBack: pulledBack,
@@ -287,6 +300,7 @@ class _HeldMessageImpl extends HeldMessage {
     int? seq,
     _il0p7wqe.HeldState? state,
     DateTime? sentAt = const _is.$UndefinedDateTime(),
+    Object? sentAfter = _Undefined,
     Object? forChatId = _Undefined,
     bool? wakes,
     bool? pulledBack,
@@ -303,6 +317,7 @@ class _HeldMessageImpl extends HeldMessage {
       seq: seq ?? this.seq,
       state: state ?? this.state,
       sentAt: sentAt is _is.UndefinedSentinel ? this.sentAt : sentAt,
+      sentAfter: sentAfter is String? ? sentAfter : this.sentAfter,
       forChatId: forChatId is int? ? forChatId : this.forChatId,
       wakes: wakes ?? this.wakes,
       pulledBack: pulledBack ?? this.pulledBack,
@@ -361,6 +376,11 @@ class HeldMessageUpdateTable extends _is.UpdateTable<HeldMessageTable> {
         table.sentAt,
         value,
       );
+
+  _is.ColumnValue<String, String> sentAfter(String? value) => _is.ColumnValue(
+    table.sentAfter,
+    value,
+  );
 
   _is.ColumnValue<int, int> forChatId(int? value) => _is.ColumnValue(
     table.forChatId,
@@ -424,6 +444,10 @@ class HeldMessageTable extends _is.Table<int?> {
       'sentAt',
       this,
     );
+    sentAfter = _is.ColumnString(
+      'sentAfter',
+      this,
+    );
     forChatId = _is.ColumnInt(
       'forChatId',
       this,
@@ -481,6 +505,12 @@ class HeldMessageTable extends _is.Table<int?> {
   /// hold it.
   late final _is.ColumnDateTime sentAt;
 
+  /// Where its chat's transcript was read to as it was marked going (S674;
+  /// TranscriptPlace), as `<offset>:<path>`: the lines past it can hold it,
+  /// whatever their dates. Null for one a server before S674 marked, which
+  /// goes by [sentAt].
+  late final _is.ColumnString sentAfter;
+
   /// The paused team member an @ in it named (§21), which resumed for it:
   /// it waits until that one is ready, then goes into its own chat.
   late final _is.ColumnInt forChatId;
@@ -512,6 +542,7 @@ class HeldMessageTable extends _is.Table<int?> {
     seq,
     state,
     sentAt,
+    sentAfter,
     forChatId,
     wakes,
     pulledBack,

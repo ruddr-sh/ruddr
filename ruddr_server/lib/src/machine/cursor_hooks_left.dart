@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../projects/folder_moves.dart' show replaceFile;
+import '../server_clock.dart';
 
 /// The entries Ruddr added to your Cursor's `hooks.json` while it ran
 /// Cursor's agent (S187, L242), each by its event and its exact command.
@@ -30,7 +31,7 @@ bool _ruddrs(Object? entry, String command) =>
 /// its place whole, a link's target's place for a link ([replaceFile]).
 Future<bool> removeRuddrCursorEntries({
   required String cursorHome,
-  DateTime Function() now = DateTime.now,
+  DateTime Function() now = serverNow,
 }) async {
   final file = File('$cursorHome/hooks.json');
   if (!file.existsSync()) return false;
@@ -84,7 +85,7 @@ Future<void> retireRuddrCursorEntries({
   required bool installed,
   required String? home,
   required void Function(String line) log,
-  DateTime Function() now = DateTime.now,
+  DateTime Function() now = serverNow,
 }) async {
   if (!installed || home == null) return;
   final file = '$home/.cursor/hooks.json';

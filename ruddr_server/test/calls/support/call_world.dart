@@ -327,11 +327,11 @@ final class CallWorld {
   }
 
   /// Reports the end of a Claude turn in both sources: hc's status, then
-  /// its transcript's end marker (SPEC §9.6).
-  Future<void> endTurnOf(AgentView agent) async {
+  /// its transcript's end marker (SPEC §9.6), dated [at], else now.
+  Future<void> endTurnOf(AgentView agent, {DateTime? at}) async {
     final transcript = await transcriptOf(agent);
     await statusOf(agent, 'idle');
-    final end = DateTime.now().toUtc();
+    final end = at ?? DateTime.now().toUtc();
     await write(agent, transcript, [
       claudeTurnEnd('end-${end.microsecondsSinceEpoch}', end),
     ], end: end);

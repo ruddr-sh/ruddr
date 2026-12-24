@@ -3666,6 +3666,24 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
+          name: 'lastTurnEndedIn',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastTurnFailedIn',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lineIn',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'lastTurnFailedAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
@@ -3987,6 +4005,24 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.boolean,
           isNullable: true,
           dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastIn',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'agentIn',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'resolvedIn',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
         _isp.ColumnDefinition(
           name: 'folder',
@@ -4479,6 +4515,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
+          name: 'openedIn',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'seenVersion',
           columnType: _isp.ColumnType.bigint,
           isNullable: false,
@@ -4665,6 +4707,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sentAfter',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
         _isp.ColumnDefinition(
           name: 'forChatId',

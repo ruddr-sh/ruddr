@@ -222,7 +222,7 @@ void main() {
 
       group(
         'Given a Grok chat, hc saying it\'s idle, whose transcript holds your message at 13:00:00 and Grok\'s own at 13:01:00 and 13:01:10, each answered, '
-        'and its rest\'s line after them ending its first turn at 13:00:05, before the messages it follows, so it reads at work,',
+        'and its rest\'s line after them ending its first turn at 13:00:05, before the messages it follows,',
         () {
           late ChatWorld world;
           late AgentView agent;
@@ -247,8 +247,8 @@ void main() {
             await rowRead(
               world.list,
               agent.chatId,
-              (row) => row.atWork == true,
-              what: 'its row to read it at work',
+              (row) => row.latestMessage == 'Lint is clean.',
+              what: 'its row to read its last reply',
             );
           });
 
@@ -320,6 +320,36 @@ void main() {
               });
             },
           );
+        },
+      );
+
+      test(
+        'Given a Grok chat, hc saying it\'s working, whose transcript holds your message at 13:00:00, its reply, and your next message at 13:00:06, '
+        'when its rest\'s line of 13:00:05, ending the first one\'s turn, comes after them, '
+        'then the chat reads at work on the next (S674).',
+        () async {
+          final world = await ChatWorld.start(builder);
+          final written = [
+            grokUser(session, 0, 'Count the files.', at(0, 0)),
+            grokReply(session, 1, 'There are two.', at(0, 4)),
+            grokUser(session, 2, 'And the folders.', at(0, 6)),
+          ];
+          final (agent, path) = await grokChat(world, written);
+          world.terminals.status(agent.id, 'working');
+          final end =
+              jsonDecode(grokTurn(session, 1, at(0, 5), sent: 1))
+                  as Map<String, Object?>;
+          await appendLines(path, [
+            jsonEncode(mirror.placed(end, held: null, written: written)),
+          ]);
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == at(0, 5),
+            what: 'its row to read its first turn\'s end',
+          );
+
+          expect(world.agents.atWorkOf(agent.chatId), isTrue);
         },
       );
     },

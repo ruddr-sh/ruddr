@@ -204,6 +204,52 @@ final class EndedWork {
   };
 }
 
+/// From where a session holds what a compaction would take
+/// ([TerminalRec.holdsFrom]): its place by the record's counter, when, and
+/// where among its terminal's lines, null for none known there.
+typedef HoldsFrom = ({int seq, DateTime at, Place? place});
+
+/// Where something stands among the lines of the transcripts a terminal's
+/// agent was on (S674; [TranscriptPlace]): the [nth] of them, and the offset
+/// there. A line stands where it starts; what Ruddr does, at the last byte
+/// read by then. What comes first is told by it, never by a time: a clock
+/// steps back, and a line may be dated before the one above it.
+final class Place {
+  const Place(this.nth, this.offset);
+
+  /// Before every line.
+  static const start = Place(0, -1);
+
+  /// A line's at [offset] in a transcript from before its terminal, which
+  /// stands before [start].
+  const Place.before(int offset) : this(-1, offset);
+
+  final int nth;
+  final int offset;
+
+  bool isAfter(Place other) =>
+      nth > other.nth || (nth == other.nth && offset > other.offset);
+
+  List<int> toJson() => [nth, offset];
+
+  /// [json]'s; null for none, as in a record kept before S674, which holds
+  /// times alone.
+  static Place? fromJson(Object? json) => switch (json) {
+    [final int nth, final int offset] => Place(nth, offset),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Place && other.nth == nth && other.offset == offset;
+
+  @override
+  int get hashCode => Object.hash(nth, offset);
+
+  @override
+  String toString() => '$nth:$offset';
+}
+
 /// A terminal the agent runs in (A1): what its reports tell of it. hc's word,
 /// [status], [asks] and [shells], isn't stored: hc tells it again after a
 /// restart.
@@ -234,7 +280,9 @@ final class TerminalRec extends AgentRec {
     this.asks = false,
     this.shells = false,
     this.named = false,
+    this.transcripts = const [],
     this.endedAt,
+    this.endedIn,
     this.proven = const {},
     this.version,
     this.exitCode,
@@ -242,12 +290,14 @@ final class TerminalRec extends AgentRec {
     this.endAsked = false,
     this.blockedAt,
     this.begunAt,
+    this.begunIn,
     this.backAt,
     this.errorRead = false,
     this.blockLooked = false,
     this.inTurn = false,
     this.waitedOnYou = false,
     this.readTo,
+    this.readToAt,
     this.resumedAt,
     this.owesLoop = false,
     this.owesGoal = false,
@@ -264,9 +314,10 @@ final class TerminalRec extends AgentRec {
   /// a session Start fresh or a handover began holds nothing before its
   /// launch, and one its transcript shows compacted at rest, by your own
   /// `/compact` in it, nothing before that line. Its place by the record's
-  /// counter, and when. A resume keeps it while no turn came after it; null
-  /// for none known.
-  final ({int seq, DateTime at})? holdsFrom;
+  /// counter, when, and its place among its transcripts' lines (S674), none
+  /// in one kept from a terminal before or before S674. A resume keeps it
+  /// while no turn came after it; null for none known.
+  final HoldsFrom? holdsFrom;
 
   /// Whether its session had a turn between the record's latest compaction
   /// and this terminal, as its launch found it (S695;
@@ -293,6 +344,11 @@ final class TerminalRec extends AgentRec {
   /// owed still. Owed until the line's own line proves it typed, so it's
   /// told once, through a pause or a restart before it too. Null for none.
   final EndedWork? owesLine;
+
+  /// The transcripts its agent was on, by path, in the order it was, one it
+  /// went back to again after the others: what orders a place in one with a
+  /// place in another ([Place.nth]; S674).
+  final List<String> transcripts;
 
   /// Whether it owes its session's loop at its own pace, set again with its
   /// words once its agent first rests here (S532; goals.md, A resume brings
@@ -327,7 +383,10 @@ final class TerminalRec extends AgentRec {
   /// closes unproven once it rests as `/compact` takes it, hc saying idle
   /// or working beside its turn's shells, no Allow? waiting and its queue
   /// empty, by whichever word comes last. Null once it did, or for none.
-  final DateTime? readTo;
+  final Place? readTo;
+
+  /// Its date, which tells an ask kept before S674, with no place.
+  final DateTime? readToAt;
 
   /// Whether its turn was open ([turnOpen]) as hc's word and its transcript
   /// last told it, kept with its record (S233): a restart that finds it
@@ -352,10 +411,11 @@ final class TerminalRec extends AgentRec {
   /// menu is the limit's, never a block.
   final bool blockLooked;
 
-  /// When its transcript read the newest line that starts a turn on it
-  /// (S211; AgentRecord.atWork, rule 1): its turn is open while it's after
-  /// [endedAt], the newest end.
+  /// The newest line of its transcript that starts a turn on it (S211;
+  /// AgentRecord.atWork, rule 1), as it's dated and where it stands: its
+  /// turn is open while that's after [endedIn], the newest end.
   final DateTime? begunAt;
+  final Place? begunIn;
 
   /// When its agent went back to work from its latest wait on you, as hc's
   /// word dated it (S404; chat.md, *Its next step*, 4; [returnsAt]), live
@@ -365,17 +425,20 @@ final class TerminalRec extends AgentRec {
   /// transcript tells a wait.
   final DateTime? backAt;
 
-  /// When its transcript marked the newest end or failure of a turn on it
-  /// (S207): an ask taken before it was taken into a turn that is over; a
-  /// move onto a newer version found before it is due (S147).
+  /// The newest end or failure of a turn on it its transcript marked
+  /// (S207), as it's dated and where it stands: an ask taken before it was
+  /// taken into a turn that is over; a move onto a newer version found
+  /// before it is due (S147).
   final DateTime? endedAt;
+  final Place? endedIn;
 
   /// The lines of its transcript that took, queued or pulled an ask on it,
-  /// by their ids, each with its date, a pull's its enqueue's (S207): a
+  /// by their ids, each with its place, a pull's its enqueue's (S207): a
   /// line proves once, so a start's read back, which reads them again,
   /// takes or pulls nothing with them. Only those a read back can reach
-  /// are kept: none older than its oldest ask not taken yet.
-  final Map<String, DateTime> proven;
+  /// are kept: none from before its oldest ask not taken yet. One a record
+  /// kept before S674 has no place, and stands before every ask since.
+  final Map<String, Place?> proven;
 
   /// Its process's exit code, once it ended, when hc told it (S147): what a
   /// move it ended before it was ready says of it.
@@ -499,12 +562,45 @@ final class TerminalRec extends AgentRec {
 
   /// Whether its turn is open, as its transcript reads it, and not blocked
   /// on you (AgentRecord.atWork, rule 1): one that started after its
-  /// newest end.
+  /// newest end, by their places, or, where a server before S674 kept
+  /// either, with none, by their dates, as that server told it.
   bool get turnOpen {
     if (blockedOnYou) return false;
-    final begun = begunAt;
-    final ended = endedAt;
-    return begun != null && (ended == null || begun.isAfter(ended));
+    final (begun, ended) = (begunAt, endedAt);
+    return switch ((begunIn, endedIn)) {
+      (final begun?, final ended?) => begun.isAfter(ended),
+      _ => begun != null && (ended == null || begun.isAfter(ended)),
+    };
+  }
+
+  /// The place of the newest of its transcript's lines it holds one of
+  /// ([begunIn], [endedIn]); before every line for none.
+  Place get newest => switch ((begunIn, endedIn)) {
+    (final begun?, final ended?) => begun.isAfter(ended) ? begun : ended,
+    (final one, final other) => one ?? other ?? Place.start,
+  };
+
+  /// [place] as a line of its transcripts is placed: for one before every
+  /// line, where the transcript its launch resumed ended ([resumedAt]). Null
+  /// for none, as in what a server before S674 kept.
+  TranscriptPlace? placeAt(Place? place) {
+    if (place == null) return null;
+    if (!place.isAfter(Place.start)) {
+      return switch (resumedAt) {
+        (:final path, :final offset) => TranscriptPlace.readTo(path, offset),
+        null => TranscriptPlace.start,
+      };
+    }
+    return TranscriptPlace(transcripts[place.nth], place.offset);
+  }
+
+  /// Whether [line], one of its transcripts', stands past [place]; so does
+  /// every line of one it moved to since, and every one for no place, as in
+  /// what a server before S674 kept.
+  bool isPast(Place? place, TranscriptPlace? line) {
+    if (place == null || line == null) return true;
+    final nth = transcripts.lastIndexOf(line.path);
+    return nth < 0 || Place(nth, line.offset).isAfter(place);
   }
 
   /// Whether its agent left its own work running past its turn, as its
@@ -571,26 +667,30 @@ final class TerminalRec extends AgentRec {
     bool? asks,
     bool? shells,
     bool? named,
+    List<String>? transcripts,
     DateTime? endedAt,
-    Map<String, DateTime>? proven,
+    Place? endedIn,
+    Map<String, Place?>? proven,
     String? version,
     int? exitCode,
     bool? ownEnd,
     bool? endAsked,
     Object? blockedAt = _keep,
     DateTime? begunAt,
+    Place? begunIn,
     DateTime? backAt,
     bool? errorRead,
     bool? blockLooked,
     bool? inTurn,
     bool? waitedOnYou,
     Object? readTo = _keep,
+    DateTime? readToAt,
     ({String path, int offset})? resumedAt,
     bool? owesLoop,
     bool? owesGoal,
     CompactWindows? windows,
     Object? owesLine = _keep,
-    ({int seq, DateTime at})? holdsFrom,
+    HoldsFrom? holdsFrom,
   }) => TerminalRec(
     id,
     holdsFrom: holdsFrom ?? this.holdsFrom,
@@ -604,14 +704,18 @@ final class TerminalRec extends AgentRec {
         : owesLine as EndedWork?,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
-    readTo: identical(readTo, _keep) ? this.readTo : readTo as DateTime?,
+    readTo: identical(readTo, _keep) ? this.readTo : readTo as Place?,
+    readToAt: identical(readTo, _keep) ? this.readToAt : readToAt,
     errorRead: errorRead ?? this.errorRead,
     blockLooked: blockLooked ?? this.blockLooked,
     address: address,
     label: label,
+    transcripts: transcripts ?? this.transcripts,
     begunAt: begunAt ?? this.begunAt,
+    begunIn: begunIn ?? this.begunIn,
     backAt: backAt ?? this.backAt,
     endedAt: endedAt ?? this.endedAt,
+    endedIn: endedIn ?? this.endedIn,
     proven: proven ?? this.proven,
     version: version ?? this.version,
     exitCode: exitCode ?? this.exitCode,
@@ -671,13 +775,16 @@ final class TerminalRec extends AgentRec {
     if (firstStatus) 'firstStatus': true,
     'closedSeq': ?closedSeq,
     'closedAt': ?closedAt?.toUtc().toIso8601String(),
+    if (transcripts.isNotEmpty) 'transcripts': transcripts,
     'begunAt': ?begunAt?.toUtc().toIso8601String(),
+    'begunIn': ?begunIn?.toJson(),
     'backAt': ?backAt?.toUtc().toIso8601String(),
     'endedAt': ?endedAt?.toUtc().toIso8601String(),
+    'endedIn': ?endedIn?.toJson(),
     if (proven.isNotEmpty)
       'proven': {
         for (final MapEntry(:key, :value) in proven.entries)
-          key: value.toUtc().toIso8601String(),
+          key: value?.toJson(),
       },
     'version': ?version,
     'exitCode': ?exitCode,
@@ -685,15 +792,20 @@ final class TerminalRec extends AgentRec {
     if (endAsked) 'endAsked': true,
     if (inTurn) 'inTurn': true,
     if (waitedOnYou) 'waitedOnYou': true,
-    'readTo': ?readTo?.toUtc().toIso8601String(),
+    'readTo': ?readTo?.toJson(),
+    'readToAt': ?readToAt?.toUtc().toIso8601String(),
     if (resumedAt case (:final path, :final offset))
       'resumedAt': {'path': path, 'offset': offset},
     if (owesLoop) 'owesLoop': true,
     if (owesGoal) 'owesGoal': true,
     'windows': ?windows?.toJson(),
     'owesLine': ?owesLine?.toJson(),
-    if (holdsFrom case (:final seq, :final at))
-      'holdsFrom': {'seq': seq, 'at': at.toUtc().toIso8601String()},
+    if (holdsFrom case (:final seq, :final at, :final place))
+      'holdsFrom': {
+        'seq': seq,
+        'at': at.toUtc().toIso8601String(),
+        'place': ?place?.toJson(),
+      },
     if (turnedBefore) 'turnedBefore': true,
   };
 
@@ -733,19 +845,33 @@ final class TerminalRec extends AgentRec {
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
     closedAt: _time(json['closedAt']),
+    transcripts: [...?(json['transcripts'] as List?)?.cast<String>()],
     begunAt: _time(json['begunAt']),
+    begunIn: Place.fromJson(json['begunIn']),
     backAt: _time(json['backAt']),
     endedAt: _time(json['endedAt']),
+    endedIn: Place.fromJson(json['endedIn']),
     proven: {
       for (final MapEntry(:key, :value)
           in ((json['proven'] as Map?) ?? const {}).entries)
-        key as String: _time(value)!,
+        key as String: Place.fromJson(value),
     },
     version: json['version'] as String?,
     exitCode: json['exitCode'] as int?,
     ownEnd: json['ownEnd'] as bool?,
     endAsked: json['endAsked'] == true,
-    readTo: _time(json['readTo']),
+    // One kept before S674 is a time alone, which tells of the asks kept
+    // with it: those asked since have their place past it.
+    readTo:
+        Place.fromJson(json['readTo']) ??
+        (json['readTo'] == null ? null : Place.start),
+    readToAt: _time(
+      json['readToAt'] ??
+          switch (json['readTo']) {
+            final String at => at,
+            _ => null,
+          },
+    ),
     resumedAt: switch (json['resumedAt']) {
       {'path': final String path, 'offset': final int offset} => (
         path: path,
@@ -761,6 +887,7 @@ final class TerminalRec extends AgentRec {
       {'seq': final int seq, 'at': final String at} => (
         seq: seq,
         at: DateTime.parse(at),
+        place: Place.fromJson((json['holdsFrom'] as Map)['place']),
       ),
       _ => null,
     },
@@ -841,6 +968,8 @@ final class TurnRec extends AgentRec {
     required this.terminal,
     this.phase = TurnPhase.working,
     this.typed = true,
+    this.ask,
+    this.begunIn,
     this.at,
   });
 
@@ -851,10 +980,18 @@ final class TurnRec extends AgentRec {
   /// began doesn't.
   final bool typed;
 
-  /// When the server typed what began it, or its transcript began it, as a
-  /// background task's notice; none for one hc or another typing began. A
-  /// turn's end its transcript marked before it is an earlier turn's
-  /// (S168).
+  /// The turn ask whose typing began it; null for one another typing, hc
+  /// or its transcript began. An end is its own once it's that ask's
+  /// ([_Reports._endsTurnOf]; S674).
+  final int? ask;
+
+  /// Where its transcript's line that began it stands, as a background
+  /// task's notice's: an end before it is an earlier turn's (S168). Null
+  /// for one no line told.
+  final Place? begunIn;
+
+  /// The date a server before S674 gave one its transcript's line began, in
+  /// that line's place, which it didn't keep; null for any other.
   final DateTime? at;
 
   @override
@@ -865,6 +1002,8 @@ final class TurnRec extends AgentRec {
     terminal: terminal,
     phase: phase ?? this.phase,
     typed: typed,
+    ask: ask,
+    begunIn: begunIn,
     at: at,
   );
 
@@ -874,16 +1013,31 @@ final class TurnRec extends AgentRec {
     'terminal': terminal,
     'phase': phase.name,
     if (!typed) 'typed': false,
+    'ask': ?ask,
+    'begunIn': ?begunIn?.toJson(),
     'at': ?at?.toUtc().toIso8601String(),
   };
 
-  static TurnRec fromJson(Map<String, Object?> json) => TurnRec(
-    json['id']! as int,
-    terminal: json['terminal']! as String,
-    phase: TurnPhase.values.byName(json['phase']! as String),
-    typed: json['typed'] != false,
-    at: _time(json['at']),
-  );
+  /// A turn as stored: one kept before S674 names its ask by the time both
+  /// were asked at alone, one of [asks], or keeps its line's date.
+  static TurnRec fromJson(
+    Map<String, Object?> json, {
+    List<AskRec> asks = const [],
+  }) {
+    final at = _time(json['at']);
+    final ask =
+        json['ask'] as int? ??
+        (at == null ? null : asks.where((it) => it.at == at).firstOrNull?.id);
+    return TurnRec(
+      json['id']! as int,
+      terminal: json['terminal']! as String,
+      phase: TurnPhase.values.byName(json['phase']! as String),
+      typed: json['typed'] != false,
+      ask: ask,
+      begunIn: Place.fromJson(json['begunIn']),
+      at: ask == null ? at : null,
+    );
+  }
 }
 
 // Asks.
@@ -920,11 +1074,14 @@ final class AskRec extends AgentRec {
     this.batch,
     this.phase = AskPhase.asked,
     this.at,
+    this.from,
     this.ended = false,
     this.form,
     this.waiting = false,
     this.queuedAt,
+    this.queuedIn,
     this.takenAt,
+    this.takenIn,
     this.send,
     this.line,
     this.window,
@@ -962,15 +1119,23 @@ final class AskRec extends AgentRec {
   final bool waiting;
 
   /// When its enqueue put it in Claude's own queue, as its transcript dates
-  /// it (S220): a turn begun after it began with it gone.
+  /// it (S220), and where that line stands: a turn begun after it began
+  /// with it gone.
   final DateTime? queuedAt;
+  final Place? queuedIn;
 
   /// When its transcript shows the agent took it into a turn (S207), at a
-  /// prompt's start or into the turn under way.
+  /// prompt's start or into the turn under way, and where that line stands.
   final DateTime? takenAt;
+  final Place? takenIn;
 
   /// When it was asked, as the lane takes it.
   final DateTime? at;
+
+  /// Where it was asked: past each line read by then, none of which can be
+  /// its own (S674). Null for one kept before S674, which any line no other
+  /// ask spent may prove.
+  final Place? from;
 
   /// Whether its transcript marked a turn's end after it was asked, before
   /// hc's answer came: the turn it began ended first, and its answer opens
@@ -1009,7 +1174,9 @@ final class AskRec extends AgentRec {
     String? form,
     bool? waiting,
     DateTime? queuedAt,
+    Place? queuedIn,
     DateTime? takenAt,
+    Place? takenIn,
     String? send,
     String? line,
   }) => AskRec(
@@ -1022,11 +1189,14 @@ final class AskRec extends AgentRec {
     batch: batch,
     phase: phase ?? this.phase,
     at: at,
+    from: from,
     ended: ended ?? this.ended,
     form: form ?? this.form,
     waiting: waiting ?? this.waiting,
     queuedAt: queuedAt ?? this.queuedAt,
+    queuedIn: queuedIn ?? this.queuedIn,
     takenAt: takenAt ?? this.takenAt,
+    takenIn: takenIn ?? this.takenIn,
     send: send ?? this.send,
     line: line ?? this.line,
     window: window,
@@ -1044,11 +1214,14 @@ final class AskRec extends AgentRec {
     'batch': ?batch,
     'phase': phase.name,
     'at': ?at?.toUtc().toIso8601String(),
+    'from': ?from?.toJson(),
     if (ended) 'ended': true,
     'form': ?form,
     if (waiting) 'waiting': true,
     'queuedAt': ?queuedAt?.toUtc().toIso8601String(),
+    'queuedIn': ?queuedIn?.toJson(),
     'takenAt': ?takenAt?.toUtc().toIso8601String(),
+    'takenIn': ?takenIn?.toJson(),
     'send': ?send,
     'line': ?line,
     if (window case (:final model, :final tokens))
@@ -1066,11 +1239,14 @@ final class AskRec extends AgentRec {
     batch: json['batch'] as int?,
     phase: AskPhase.values.byName(json['phase']! as String),
     at: _time(json['at']),
+    from: Place.fromJson(json['from']),
     ended: json['ended'] == true,
     form: json['form'] as String?,
     waiting: json['waiting'] == true,
     queuedAt: _time(json['queuedAt']),
+    queuedIn: Place.fromJson(json['queuedIn']),
     takenAt: _time(json['takenAt']),
+    takenIn: Place.fromJson(json['takenIn']),
     send: json['send'] as String?,
     line: json['line'] as String?,
     window: switch (json['window']) {
@@ -1221,6 +1397,7 @@ final class CompactionRec extends AgentRec {
     this.terminal,
     this.ask,
     this.typedAt,
+    this.typedIn,
     this.reportsAt = 0,
     this.deadline,
     this.owedAt,
@@ -1263,8 +1440,10 @@ final class CompactionRec extends AgentRec {
   /// Its `/compact`'s ask.
   final int? ask;
 
-  /// When its `/compact` went in.
+  /// When its `/compact` went in, and where: a compaction's line from before
+  /// it is an earlier one's (S674).
   final DateTime? typedAt;
+  final Place? typedIn;
 
   /// Its terminal's report count when its `/compact` went in: the agent
   /// worked on it once a working report came after.
@@ -1334,6 +1513,7 @@ final class CompactionRec extends AgentRec {
     Object? terminal = _keep,
     int? ask,
     DateTime? typedAt,
+    Place? typedIn,
     int? reportsAt,
     Object? deadline = _keep,
     int? typedFoci,
@@ -1352,6 +1532,7 @@ final class CompactionRec extends AgentRec {
     terminal: identical(terminal, _keep) ? this.terminal : terminal as String?,
     ask: ask ?? this.ask,
     typedAt: typedAt ?? this.typedAt,
+    typedIn: typedIn ?? this.typedIn,
     reportsAt: reportsAt ?? this.reportsAt,
     deadline: identical(deadline, _keep)
         ? this.deadline
@@ -1368,6 +1549,7 @@ final class CompactionRec extends AgentRec {
     'terminal': ?terminal,
     'ask': ?ask,
     'typedAt': ?typedAt?.toIso8601String(),
+    'typedIn': ?typedIn?.toJson(),
     if (reportsAt != 0) 'reportsAt': reportsAt,
     'deadline': ?deadline?.toJson(),
     'owedAt': ?owedAt?.toUtc().toIso8601String(),
@@ -1396,6 +1578,7 @@ final class CompactionRec extends AgentRec {
       terminal: json['terminal'] as String?,
       ask: json['ask'] as int?,
       typedAt: _time(json['typedAt']),
+      typedIn: Place.fromJson(json['typedIn']),
       reportsAt: json['reportsAt'] as int? ?? 0,
       deadline: _deadline(json['deadline']),
       owedAt: _time(json['owedAt']),

@@ -244,7 +244,7 @@ final class CoreStart {
     final which = session == null
         ? 'hc\'s default core'
         : 'hc\'s core for session $session';
-    final started = DateTime.now();
+    final starting = Stopwatch()..start();
     final Process process;
     try {
       process = await Process.start(
@@ -290,7 +290,7 @@ final class CoreStart {
     }
     _log(
       'no core answered on $socket: started $which in '
-      '${DateTime.now().difference(started).inMilliseconds} ms',
+      '${starting.elapsedMilliseconds} ms',
     );
   }
 }

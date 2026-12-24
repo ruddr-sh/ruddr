@@ -9,6 +9,7 @@ import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import '../kept_then_told.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import '../whole_file.dart';
 
 /// Whether Ruddr asks you for a star on GitHub, and the star itself (S642;
@@ -46,7 +47,7 @@ final class StarAsks {
     DateTime Function()? now,
     Timer Function(Duration after, void Function() then)? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

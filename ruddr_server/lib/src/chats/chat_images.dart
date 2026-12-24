@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../generated/protocol.dart';
+import '../server_clock.dart';
+import '../transcripts/transcript_order.dart';
+import '../transcripts/transcript_place.dart';
 
 /// Your messages' images (S72; BRIEF, A pasted image; shell.md, The
 /// composer): each saved in WSL under the server's data directory, in its
@@ -28,7 +31,7 @@ final class ChatImages {
     : directory = directory.endsWith('/')
           ? directory.substring(0, directory.length - 1)
           : directory,
-      _now = now ?? DateTime.now;
+      _now = now ?? serverNow;
 
   /// The images' folder, `<data>/images`, an absolute path: chat 17's are
   /// in `17/` under it, and a note's in `notes/<note>/` ([ImageFolder]).
@@ -277,6 +280,17 @@ final class ChatImages {
     }
   }
 
+  /// Where what's done now in a chat stands among its transcript's lines
+  /// (S674; AgentService.placeNow), which each message noted typed keeps.
+  /// None without it, its lines told by their dates.
+  TranscriptPlace Function(int chatId)? placeNow;
+
+  /// Whether a line of chat `chatId`'s, or what's done among them, comes
+  /// after another (S674; TranscriptService.comesAfter): by their places in
+  /// one transcript, and never in two, whose order it tells once it's set.
+  bool Function(int chatId, PlacedLine line, PlacedLine other) comesAfter =
+      placedAfter;
+
   /// Notes that a message of yours with chat [chatId]'s images [ids] goes
   /// into its agent now; one noted before with them, typed again, as one
   /// refused while its agent started, is noted once, now.
@@ -287,17 +301,25 @@ final class ChatImages {
     if (ids.isEmpty) return;
     final notes = _notesOf(chatId);
     notes.forget((typed) => _same(typed.ids, ids));
-    notes.typed.add(_Typed(at.millisecondsSinceEpoch, ids));
+    notes.typed.add(
+      _Typed(at.millisecondsSinceEpoch, ids, after: placeNow?.call(chatId)),
+    );
     _keep(notes);
   }
 
   /// The ids of the images of your message with [count] images that Claude
-  /// queued in chat [chatId] at [at], naming none: the oldest noted typed
-  /// ([typed]) that no line took, nor another queued message, when it came
-  /// before [at] with as many; else null. The same each time it is asked.
+  /// queued in chat [chatId] at [at], its line at [place], naming none: the
+  /// oldest noted typed ([typed]) that no line took, nor another queued
+  /// message, when it came before that line with as many; else null. The
+  /// same each time it is asked.
   /// A message noted over a minute before [at] that none took never came,
   /// and its note goes.
-  List<String>? queued(int chatId, DateTime at, int count) {
+  List<String>? queued(
+    int chatId,
+    DateTime at,
+    int count, {
+    TranscriptPlace? place,
+  }) {
     final notes = _notesOf(chatId);
     final key = at.millisecondsSinceEpoch;
     if (notes.queued[key] case final typed?) return typed.ids;
@@ -309,10 +331,21 @@ final class ChatImages {
     final next = notes.typed.where((typed) => !claimed.contains(typed));
     if (next.isEmpty) return null;
     final typed = next.first;
-    if (typed.at > key || typed.ids.length != count) return null;
+    final before = switch ((typed.after, place)) {
+      (final after?, final place?) => !comesAfter(
+        chatId,
+        (place: after, at: _dated(typed.at)),
+        (place: place, at: _dated(key)),
+      ),
+      _ => typed.at <= key,
+    };
+    if (!before || typed.ids.length != count) return null;
     notes.queued[key] = typed;
     return typed.ids;
   }
+
+  static DateTime _dated(int at) =>
+      DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
 
   /// The ids of the images of your message Claude queued in chat [chatId]
   /// at [queuedAt] ([queued]) and took mid-turn, drawing it as line
@@ -366,7 +399,7 @@ final class ChatImages {
     File(notes.typedPath).writeAsStringSync(
       [
         for (final typed in notes.typed)
-          '${jsonEncode({'at': typed.at, 'ids': typed.ids})}\n',
+          '${jsonEncode({'at': typed.at, 'ids': typed.ids, 'after': ?typed.after?.toString()})}\n',
       ].join(),
       flush: true,
     );
@@ -626,7 +659,13 @@ final class _Notes {
     final notes = _Notes._(typedPath, itemsPath);
     for (final note in _lines(typedPath)) {
       if (note case {'at': final int at, 'ids': final List<Object?> ids}) {
-        notes.typed.add(_Typed(at, ids.whereType<String>().toList()));
+        notes.typed.add(
+          _Typed(
+            at,
+            ids.whereType<String>().toList(),
+            after: TranscriptPlace.parse((note as Map)['after'] as String?),
+          ),
+        );
       }
     }
     for (final note in _lines(itemsPath)) {
@@ -682,11 +721,13 @@ final class _Notes {
 }
 
 /// A message of yours with images the server typed: when, in
-/// milliseconds, and its images' ids.
+/// milliseconds, where its chat's transcript was read to then, null for one
+/// a server before S674 noted, and its images' ids.
 final class _Typed {
-  _Typed(this.at, this.ids);
+  _Typed(this.at, this.ids, {this.after});
 
   final int at;
+  final TranscriptPlace? after;
   final List<String> ids;
 }
 

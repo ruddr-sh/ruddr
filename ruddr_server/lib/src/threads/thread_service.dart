@@ -11,11 +11,14 @@ import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/thread_file.dart';
 import '../files_at_once.dart' show ReadsUnderWay;
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show oneLine;
 import '../transcripts/answered.dart' show isAgentWords;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/thread_routing.dart';
+import '../transcripts/transcript_order.dart';
+import '../transcripts/transcript_place.dart';
 import '../transcripts/transcript_service.dart';
 import 'words_quoted.dart';
 import '../serial.dart';
@@ -65,7 +68,7 @@ final class ThreadService implements ThreadIndex {
     required this.list,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The server's data directory, where `threads/` is.
@@ -548,6 +551,7 @@ final class ThreadService implements ThreadIndex {
           // Yours is its first reply, after the message it started from.
           replies: from == null ? 0 : 1,
           lastAt: now,
+          lastIn: _placeNow(chatId),
           lastByAgent: false,
           yoursIn: true,
           folder: on?.folder,
@@ -744,9 +748,11 @@ final class ThreadService implements ThreadIndex {
       row.copyWith(
         replies: row.replies + 1,
         lastAt: _now().toUtc(),
+        lastIn: _placeNow(row.chatId),
         lastByAgent: false,
         yoursIn: true,
         resolvedAt: null,
+        resolvedIn: null,
         resolvedByAgent: null,
       ),
       record: record,
@@ -777,8 +783,10 @@ final class ThreadService implements ThreadIndex {
       return row.copyWith(
         yoursIn: before.yoursIn,
         lastAt: last ? before.lastAt : row.lastAt,
+        lastIn: last ? before.lastIn : row.lastIn,
         lastByAgent: last ? before.lastByAgent : row.lastByAgent,
         resolvedAt: opened ? before.resolvedAt : row.resolvedAt,
+        resolvedIn: opened ? before.resolvedIn : row.resolvedIn,
         resolvedByAgent: opened ? before.resolvedByAgent : row.resolvedByAgent,
       );
     }
@@ -902,8 +910,10 @@ final class ThreadService implements ThreadIndex {
           // Its first message is its first reply.
           replies: 1,
           lastAt: now,
+          lastIn: _placeNow(caller.id!),
           lastByAgent: true,
           agentAt: now,
+          agentIn: _placeNow(caller.id!),
         ),
       );
       _tellLine(row);
@@ -935,9 +945,12 @@ final class ThreadService implements ThreadIndex {
         row.copyWith(
           replies: row.replies + 1,
           lastAt: now,
+          lastIn: _placeNow(row.chatId),
           lastByAgent: true,
           agentAt: now,
+          agentIn: _placeNow(row.chatId),
           resolvedAt: null,
+          resolvedIn: null,
           resolvedByAgent: null,
         ),
       );
@@ -988,11 +1001,14 @@ final class ThreadService implements ThreadIndex {
         });
       // Its agent's words alone: a limit's notice, or any line its adapter
       // reads as a failure, is no answer of its (S549).
-      case TailItems(:final items):
+      case TailItems(:final items, :final places):
         final words = [
           for (final item in items)
-            if (item.threadId != null && isAgentWords(item) && !item.queued)
-              item,
+            if ((item.threadId, places[item.id]) case (
+              final threadId?,
+              final place?,
+            ) when isAgentWords(item) && !item.queued)
+              (threadId: threadId, at: item.at, place: place),
         ];
         if (words.isNotEmpty) _inTurn(() => _answered(told.chatId, words));
       // Its last transcript's runs end as it read them.
@@ -1028,15 +1044,14 @@ final class ThreadService implements ThreadIndex {
           .firstOrNull;
 
   /// [words], the agent's in threads of chat [chatId], as the tail told
-  /// them: each thread's latest taken ([_agentWords]) in the turn under way
-  /// in it then.
-  Future<void> _answered(int chatId, List<ChatItem> words) async {
-    final latest = <int, DateTime>{};
-    for (final item in words) {
-      final at = latest[item.threadId!];
-      if (at == null || item.at.isAfter(at)) latest[item.threadId!] = item.at;
-    }
-    for (final MapEntry(key: threadId, value: at) in latest.entries) {
+  /// them, in their order: each thread's latest taken ([_agentWords]) in the
+  /// turn under way in it then.
+  Future<void> _answered(
+    int chatId,
+    List<({int threadId, DateTime at, TranscriptPlace place})> words,
+  ) async {
+    final latest = {for (final each in words) each.threadId: each};
+    for (final (:threadId, :at, :place) in latest.values) {
       final row = _threads[threadId];
       if (row == null || row.chatId != chatId) continue;
       final turn = (_spans[chatId] ?? const <ThreadSpan>[])
@@ -1044,15 +1059,53 @@ final class ThreadService implements ThreadIndex {
             (span) =>
                 span.threadId == threadId &&
                 span.kind == ThreadSpanKind.turn &&
-                !span.at.isAfter(at),
+                span.path == place.path &&
+                span.start <= place.offset,
           )
           .fold<ThreadSpan?>(
             null,
             (newest, span) =>
-                newest == null || span.at.isAfter(newest.at) ? span : newest,
+                newest == null || span.start > newest.start ? span : newest,
           );
-      await _agentWords(row, at, turn);
+      await _agentWords(row, at, place, turn);
     }
+  }
+
+  /// Where what's done now stands in chat [chatId]'s transcript, as a
+  /// thread's row keeps it.
+  String _placeNow(int chatId) => agents.placeNow(chatId).toString();
+
+  /// Whether chat [chatId]'s line dated [at], at [place], comes after what a
+  /// row dates [than] and places [thanIn] (S674): by their places, or by
+  /// their dates for what a server before S674 wrote. So it does where the
+  /// row holds none.
+  Future<bool> _isAfter(
+    int chatId,
+    DateTime at,
+    TranscriptPlace place,
+    DateTime? than,
+    String? thanIn,
+  ) async => switch ((than, TranscriptPlace.parse(thanIn))) {
+    (null, _) => true,
+    (final than?, final thanIn?) =>
+      place.isAfter(thanIn) ??
+          await _comesAfter(
+            chatId,
+            (place: place, at: at),
+            (place: thanIn, at: than),
+          ),
+    (final than?, null) => at.isAfter(than),
+  };
+
+  /// Whether [line] comes after [other] among chat [chatId]'s transcripts
+  /// (S674), each it has recorded read by then.
+  Future<bool> _comesAfter(
+    int chatId,
+    PlacedLine line,
+    PlacedLine other,
+  ) async {
+    await transcripts.transcriptsOf(chatId);
+    return transcripts.comesAfter(chatId, line, other);
   }
 
   /// [row]'s agent's latest words in it, at [at], in the turn of [turn]:
@@ -1064,23 +1117,41 @@ final class ThreadService implements ThreadIndex {
   Future<void> _agentWords(
     ChatThread row,
     DateTime at,
+    TranscriptPlace place,
     ThreadSpan? turn,
   ) async {
     final counts = turn != null && !turn.answered;
     final reopens =
         row.resolvedAt != null &&
         row.resolvedByAgent != true &&
-        at.isAfter(row.resolvedAt!);
-    final newer = row.agentAt == null || at.isAfter(row.agentAt!);
+        await _isAfter(
+          row.chatId,
+          at,
+          place,
+          row.resolvedAt,
+          row.resolvedIn,
+        );
+    final newer = await _isAfter(
+      row.chatId,
+      at,
+      place,
+      row.agentAt,
+      row.agentIn,
+    );
     if (!counts && !reopens && !newer) return;
     if (counts) await _keepSpan(turn.copyWith(answered: true));
+    // Its last, unless yours came after it, or it was its last already.
+    final last = await _isAfter(row.chatId, at, place, row.lastAt, row.lastIn);
     final written = await _update(
       row.copyWith(
         replies: row.replies + (counts ? 1 : 0),
-        lastAt: _later(row.lastAt, at),
-        lastByAgent: row.lastAt == null || !row.lastAt!.isAfter(at),
-        agentAt: _later(row.agentAt, at),
+        lastAt: last ? at : row.lastAt,
+        lastIn: last ? '$place' : row.lastIn,
+        lastByAgent: last || row.lastByAgent,
+        agentAt: newer ? at : row.agentAt,
+        agentIn: newer ? '$place' : row.agentIn,
         resolvedAt: reopens ? null : row.resolvedAt,
+        resolvedIn: reopens ? null : row.resolvedIn,
         resolvedByAgent: reopens ? null : row.resolvedByAgent,
       ),
     );
@@ -1141,7 +1212,7 @@ final class ThreadService implements ThreadIndex {
       threadId: span.threadId,
     );
     if (run == null) return true;
-    final answersNoOne = answered && run.whole && run.wordsAt == null;
+    final answersNoOne = answered && run.whole && run.words == null;
     final heard = answersNoOne ? await _heardBesides(before, span) : null;
     return _write(() async {
       final row = _threads[span.threadId];
@@ -1151,8 +1222,8 @@ final class ThreadService implements ThreadIndex {
         kept = kept.copyWith(end: end);
         await _keepSpan(kept);
       }
-      if (run.wordsAt case final at?) {
-        await _agentWords(row, at, kept);
+      if (run.words case (:final at, :final place)?) {
+        await _agentWords(row, at, place, kept);
       } else if (answersNoOne) {
         if (!identical(row, before)) return false;
         await _unanswered(row, kept, heard);
@@ -1181,7 +1252,7 @@ final class ThreadService implements ThreadIndex {
         other.start,
         threadId: other.threadId,
       );
-      if (run?.wordsAt case final at?) agentAt = _later(agentAt, at);
+      if (run?.words?.at case final at?) agentAt = _later(agentAt, at);
     }
     return agentAt;
   }
@@ -1214,10 +1285,13 @@ final class ThreadService implements ThreadIndex {
     for (final span in _spansIn(row)) {
       if (span.kind != ThreadSpanKind.from) yours = _later(yours, span.at);
     }
+    // Counted by a server before S549, whose rows go by their dates alone.
     final written = await _update(
       row.copyWith(
         replies: row.replies > 0 ? row.replies - 1 : 0,
         agentAt: agentAt,
+        agentIn: null,
+        lastIn: null,
         lastAt: _later(agentAt, yours),
         lastByAgent: agentAt != null && !yours.isAfter(agentAt),
       ),
@@ -1247,6 +1321,7 @@ final class ThreadService implements ThreadIndex {
     return _update(
       row.copyWith(
         resolvedAt: stands ? row.resolvedAt : _now().toUtc(),
+        resolvedIn: stands ? row.resolvedIn : _placeNow(row.chatId),
         resolvedByAgent: stands ? row.resolvedByAgent : byAgent,
         resolveSendId: sendId ?? row.resolveSendId,
       ),
@@ -1317,9 +1392,15 @@ final class ThreadService implements ThreadIndex {
   /// wait again. With the words of its message it started on (S409), from
   /// its file.
   ChatThread _view(ChatThread row) {
-    final unread =
-        row.agentAt != null &&
-        (row.readAt == null || row.agentAt!.isAfter(row.readAt!));
+    // Read, it holds the date of its agent's latest as you read it: any other
+    // latest since is unread, whatever its date (S674). One a server before
+    // S674 wrote goes by their dates.
+    final unread = switch ((row.agentAt, row.readAt)) {
+      (null, _) => false,
+      (_, null) => true,
+      (final latest?, final read?) =>
+        row.agentIn == null ? latest.isAfter(read) : latest != read,
+    };
     return row.copyWith(
       waitsOnYou:
           row.resolvedAt == null && row.yoursIn && row.lastByAgent && unread,

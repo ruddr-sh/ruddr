@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -611,8 +612,10 @@ void main() {
           () {
             setUpAll(() async {
               await appendLines(path, [codexMessage('taken-once', typed)]);
-              final page = await world.transcripts.page(back.chatId);
-              world.agents.transcriptHolds(back.chatId, page.items);
+              await world.agents.readHeldBack(
+                back.chatId,
+                after: TranscriptPlace.start,
+              );
             });
 
             test('then the message waits for the chat no more.', () {
@@ -653,8 +656,10 @@ void main() {
             sessionId: 's72-taken-again',
             path: path,
           );
-          final page = await world.transcripts.page(back.chatId);
-          world.agents.transcriptHolds(back.chatId, page.items);
+          await world.agents.readHeldBack(
+            back.chatId,
+            after: TranscriptPlace.start,
+          );
         });
 
         group('when you pause it, send it "Next", and it comes back,', () {

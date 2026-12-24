@@ -42,6 +42,7 @@ abstract class Decision
     int? sentUpTo,
     bool? replyUnseen,
     this.openedAt,
+    this.openedIn,
     int? seenVersion,
     this.pageAt,
     this.pageOn,
@@ -80,6 +81,7 @@ abstract class Decision
     int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
+    String? openedIn,
     int? seenVersion,
     String? pageAt,
     String? pageOn,
@@ -128,6 +130,7 @@ abstract class Decision
       openedAt: jsonSerialization['openedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
+      openedIn: jsonSerialization['openedIn'] as String?,
       seenVersion: jsonSerialization['seenVersion'] as int?,
       pageAt: jsonSerialization['pageAt'] as String?,
       pageOn: jsonSerialization['pageOn'] as String?,
@@ -241,6 +244,12 @@ abstract class Decision
   /// for one opened before the server kept it, which gets no card.
   DateTime? openedAt;
 
+  /// Where its chat's transcript was read to as its agent opened it (S674;
+  /// TranscriptPlace), as `<offset>:<path>`: a turn's end past it is one it
+  /// waits on you since. Null for one opened before S674, which goes by
+  /// [openedAt].
+  String? openedIn;
+
   /// The newest of its versions the app has shown you (decisions.seen with
   /// a version), on every device: 0 for none. It never moves back; what a
   /// patch after it changed is marked as new (decisions.md, A37).
@@ -342,6 +351,7 @@ abstract class Decision
     int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
+    String? openedIn,
     int? seenVersion,
     String? pageAt,
     String? pageOn,
@@ -382,6 +392,7 @@ abstract class Decision
       'sentUpTo': sentUpTo,
       'replyUnseen': replyUnseen,
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
+      if (openedIn != null) 'openedIn': openedIn,
       'seenVersion': seenVersion,
       if (pageAt != null) 'pageAt': pageAt,
       if (pageOn != null) 'pageOn': pageOn,
@@ -495,6 +506,7 @@ class _DecisionImpl extends Decision {
     int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt,
+    String? openedIn,
     int? seenVersion,
     String? pageAt,
     String? pageOn,
@@ -528,6 +540,7 @@ class _DecisionImpl extends Decision {
          sentUpTo: sentUpTo,
          replyUnseen: replyUnseen,
          openedAt: openedAt,
+         openedIn: openedIn,
          seenVersion: seenVersion,
          pageAt: pageAt,
          pageOn: pageOn,
@@ -567,6 +580,7 @@ class _DecisionImpl extends Decision {
     int? sentUpTo,
     bool? replyUnseen,
     DateTime? openedAt = const _is.$UndefinedDateTime(),
+    Object? openedIn = _Undefined,
     int? seenVersion,
     Object? pageAt = _Undefined,
     Object? pageOn = _Undefined,
@@ -606,6 +620,7 @@ class _DecisionImpl extends Decision {
       sentUpTo: sentUpTo ?? this.sentUpTo,
       replyUnseen: replyUnseen ?? this.replyUnseen,
       openedAt: openedAt is _is.UndefinedSentinel ? this.openedAt : openedAt,
+      openedIn: openedIn is String? ? openedIn : this.openedIn,
       seenVersion: seenVersion ?? this.seenVersion,
       pageAt: pageAt is String? ? pageAt : this.pageAt,
       pageOn: pageOn is String? ? pageOn : this.pageOn,
@@ -721,6 +736,11 @@ class DecisionUpdateTable extends _is.UpdateTable<DecisionTable> {
         value,
       );
 
+  _is.ColumnValue<String, String> openedIn(String? value) => _is.ColumnValue(
+    table.openedIn,
+    value,
+  );
+
   _is.ColumnValue<int, int> seenVersion(int value) => _is.ColumnValue(
     table.seenVersion,
     value,
@@ -812,6 +832,10 @@ class DecisionTable extends _is.Table<int?> {
       'openedAt',
       this,
     );
+    openedIn = _is.ColumnString(
+      'openedIn',
+      this,
+    );
     seenVersion = _is.ColumnInt(
       'seenVersion',
       this,
@@ -895,6 +919,12 @@ class DecisionTable extends _is.Table<int?> {
   /// for one opened before the server kept it, which gets no card.
   late final _is.ColumnDateTime openedAt;
 
+  /// Where its chat's transcript was read to as its agent opened it (S674;
+  /// TranscriptPlace), as `<offset>:<path>`: a turn's end past it is one it
+  /// waits on you since. Null for one opened before S674, which goes by
+  /// [openedAt].
+  late final _is.ColumnString openedIn;
+
   /// The newest of its versions the app has shown you (decisions.seen with
   /// a version), on every device: 0 for none. It never moves back; what a
   /// patch after it changed is marked as new (decisions.md, A37).
@@ -936,6 +966,7 @@ class DecisionTable extends _is.Table<int?> {
     sentUpTo,
     replyUnseen,
     openedAt,
+    openedIn,
     seenVersion,
     pageAt,
     pageOn,

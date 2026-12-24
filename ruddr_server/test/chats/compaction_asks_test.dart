@@ -1022,7 +1022,7 @@ void main() {
     );
 
     group(
-      'Given an idle Claude chat whose last turn ended, at a context of 40,000 tokens, and a compactor on a clock the test moves,',
+      'Given an idle Claude chat whose last turn ended, at a context of 40,000 tokens, and a compactor on a clock that stands still,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -1103,7 +1103,7 @@ void main() {
         );
 
         group(
-          'when its coordinator compacts it, its compaction line comes, to 20,000 tokens, it compacts it again, and a compaction line written at a time before the second /compact reached hc comes, to 8,000 tokens, after it went in,',
+          'when its coordinator compacts it, its compaction line comes, to 20,000 tokens, another comes, to 8,000 tokens, dated a second after it, and it compacts it again,',
           () {
             late List<String> typed;
             late bool compactingAfterTheLine;
@@ -1126,18 +1126,12 @@ void main() {
                 agent.chatId,
                 (record) => !record.compactions.any((it) => it.open),
               );
-              // The line's time is after the first's line, which its row
-              // read, and the second /compact is handed to hc a second after
-              // it: however long the steps before took (S288).
-              final lineAt = DateTime.now().toUtc();
-              clock = lineAt.add(const Duration(seconds: 1));
-              await world.compactor.compactMember(agent.chatId);
-              await until(() => world.typedInto(agent.id).length == 2);
-              await until(() => world.agents.unansweredIn(agent.id) == 0);
+              // It comes before the second /compact does, though its date is
+              // after: the clock stepped back between them (S674).
               await appendLines(path, [
                 claudeCompaction(
                   'c1',
-                  lineAt,
+                  clock.add(const Duration(seconds: 1)),
                   trigger: 'manual',
                   before: 40000,
                   after: 8000,
@@ -1147,6 +1141,15 @@ void main() {
               // record to judge it: a row reading 8,000 may come from a
               // read of the transcript's end before (S422).
               await world.list.readToEnd(agent.chatId);
+              await world.compactor.compactMember(agent.chatId);
+              await until(
+                () => world.typedInto(agent.id).length == 2,
+                what: 'the second /compact, typed',
+              );
+              await until(
+                () => world.agents.unansweredIn(agent.id) == 0,
+                what: 'every message answered',
+              );
               typed = world.typedInto(agent.id);
               compactingAfterTheLine = await world.compactor.going(
                 agent.chatId,
@@ -1159,7 +1162,7 @@ void main() {
             });
 
             test(
-              'then the line, older than the second\'s handoff, leaves the second under way, holding what comes for its agent.',
+              'then the line, before the second in its transcript, leaves the second under way, holding what comes for its agent.',
               () {
                 expect(compactingAfterTheLine, isTrue);
                 expect(heldAfterTheLine, isTrue);

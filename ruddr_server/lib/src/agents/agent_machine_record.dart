@@ -891,11 +891,18 @@ final class AgentRecord {
 
   /// Whether its latest terminal had a turn since [seq], a place by the
   /// record's counter, [at] when (S695): one Ruddr typed, or one its
-  /// transcript began. hc's word alone is none ([atWork], rule 1), as a
-  /// compaction's own work, told once it had ended, would read as one.
-  bool turnedSince(int seq, DateTime? at) =>
-      (at != null && (latestTerminal?.begunAt?.isAfter(at) ?? false)) ||
-      turns.any((it) => it.typed && it.id >= seq);
+  /// transcript began, past [place] among that terminal's lines (S674), or,
+  /// with either in none, dated after [at]. hc's word alone is none
+  /// ([atWork], rule 1), as a compaction's own work, told once it had ended,
+  /// would read as one.
+  bool turnedSince(int seq, DateTime? at, {required Place? place}) {
+    final terminal = latestTerminal;
+    final begun = switch ((terminal?.begunIn, place)) {
+      (final begun?, final place?) => begun.isAfter(place),
+      _ => at != null && (terminal?.begunAt?.isAfter(at) ?? false),
+    };
+    return begun || turns.any((it) => it.typed && it.id >= seq);
+  }
 
   /// Whether its session had a turn since its latest compaction, which one
   /// more would take (S695): on its latest terminal, or before it
@@ -906,7 +913,12 @@ final class AgentRecord {
     final seq = last.ask ?? last.id;
     final terminal = latestTerminal;
     return (terminal != null && seq < terminal.id && terminal.turnedBefore) ||
-        turnedSince(seq, last.typedAt);
+        turnedSince(
+          seq,
+          last.typedAt,
+          // Another terminal's stands nowhere among this one's lines.
+          place: last.terminal == terminal?.address ? last.typedIn : null,
+        );
   }
 
   TerminalRec? terminalAt(String? address) => address == null
@@ -1570,6 +1582,7 @@ final class AgentRecord {
       for (final it in (json[key] as List?) ?? const [])
         read((it! as Map).cast()),
     ];
+    final asks = list('asks', AskRec.fromJson);
     return AgentRecord(
       since: DateTime.parse(json['since']! as String),
       cause: Cause.fromJson((json['cause']! as Map).cast()),
@@ -1588,8 +1601,8 @@ final class AgentRecord {
       },
       launches: list('launches', LaunchRec.fromJson),
       terminals: list('terminals', TerminalRec.fromJson),
-      turns: list('turns', TurnRec.fromJson),
-      asks: list('asks', AskRec.fromJson),
+      turns: list('turns', (it) => TurnRec.fromJson(it, asks: asks)),
+      asks: asks,
       batches: list('batches', HeldBatch.fromJson),
       compactions: list('compactions', CompactionRec.fromJson),
       moves: list('moves', MoveRec.fromJson),

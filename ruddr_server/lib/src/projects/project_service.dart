@@ -8,6 +8,7 @@ import '../agents/agent_service.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
+import '../server_clock.dart';
 import 'repositories.dart';
 import 'ruddr_folder.dart';
 import '../serial.dart';
@@ -75,7 +76,7 @@ final class ProjectService {
     Map<String, String>? environment,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {}),
        repositories = Repositories(
          git: git,

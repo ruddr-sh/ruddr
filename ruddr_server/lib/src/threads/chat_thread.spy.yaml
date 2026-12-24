@@ -55,6 +55,16 @@ fields:
   resolvedAt: DateTime?
   ### Whether its agent resolved it, else you did; null while it is open.
   resolvedByAgent: bool?
+  # Where its chat's transcript was read to, or its own line stands there, as
+  # each came (S674; TranscriptPlace), as `<offset>:<path>`: what tells
+  # which came first, whatever their dates. Null for one a server before S674
+  # wrote, which goes by its date.
+  ### Its latest message's, [lastAt].
+  lastIn: String?, scope=serverOnly
+  ### Its agent's latest message's, [agentAt].
+  agentIn: String?, scope=serverOnly
+  ### Its resolving's, [resolvedAt].
+  resolvedIn: String?, scope=serverOnly
   ### Files' note on lines (S132; review.md, Round 3, Files): the
   ### worktree it's on, by its full path, its file from there, and its
   ### first and last line, from 1, as the file had them as you wrote.

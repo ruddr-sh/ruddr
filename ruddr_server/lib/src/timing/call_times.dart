@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../server_clock.dart';
 import 'call_time.dart';
 import 'model_build.dart';
 
@@ -23,7 +24,7 @@ final class CallTimes {
     this.kept = const Duration(hours: 24),
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// Where the hour files are.

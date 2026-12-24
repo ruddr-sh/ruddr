@@ -1239,11 +1239,11 @@ void main() {
         late String folder;
         late String session;
         late OutsideProcess outside;
-        late DateTime clock;
+        // Its 10 s, which no other timer waits for exactly.
+        final wait = TimerGate(const Duration(seconds: 10, microseconds: 1));
 
         setUpAll(() async {
-          clock = DateTime.utc(2026, 11, 7, 12);
-          world = await start(now: () => clock);
+          world = await start(stopWait: wait.delay);
           folder = await world.homes.folder('stubborn');
           session = newSession();
           await world.homes.claudeSession(session, cwd: folder);
@@ -1266,14 +1266,16 @@ void main() {
             final before = world.agents.chats.keys.toSet();
             final poll = TimerGate(const Duration(milliseconds: 50));
             var settled = false;
-            final launching = poll.run(
-              () => failureOf(
-                () => world.agents.launch(
-                  LaunchRequest(
-                    kind: AgentKind.claude,
-                    cwd: folder,
-                    session: session,
-                    stop: true,
+            final launching = wait.run(
+              () => poll.run(
+                () => failureOf(
+                  () => world.agents.launch(
+                    LaunchRequest(
+                      kind: AgentKind.claude,
+                      cwd: folder,
+                      session: session,
+                      stop: true,
+                    ),
                   ),
                 ),
               ),
@@ -1286,12 +1288,14 @@ void main() {
             events = [];
             final watch = world.streams.watch(chatId).listen(events.add);
             addTearDown(watch.cancel);
-            await until(() => events.isNotEmpty && poll.pending);
-            clock = clock.add(const Duration(seconds: 9));
+            await until(
+              () => events.isNotEmpty && poll.pending && wait.pending,
+              what: 'the stop, waiting on its session',
+            );
             poll.fire();
             await until(() => poll.pending || settled);
             settledBeforeDeadline = settled;
-            clock = clock.add(const Duration(seconds: 1));
+            wait.fire();
             if (poll.pending) poll.fire();
             error = (await launching)! as AgentException;
             await until(

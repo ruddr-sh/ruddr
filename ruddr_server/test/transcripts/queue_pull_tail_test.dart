@@ -160,7 +160,7 @@ void main() {
               adapter: claude,
               key: 'theirs',
               path: path,
-              since: at,
+              after: -1,
               to: await File(path).length(),
             );
             readBack = read.whereType<TailDequeued>().single;

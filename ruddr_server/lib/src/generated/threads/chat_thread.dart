@@ -44,6 +44,9 @@ abstract class ChatThread
     this.readAt,
     this.resolvedAt,
     this.resolvedByAgent,
+    this.lastIn,
+    this.agentIn,
+    this.resolvedIn,
     this.folder,
     this.path,
     this.firstLine,
@@ -74,6 +77,9 @@ abstract class ChatThread
     DateTime? readAt,
     DateTime? resolvedAt,
     bool? resolvedByAgent,
+    String? lastIn,
+    String? agentIn,
+    String? resolvedIn,
     String? folder,
     String? path,
     int? firstLine,
@@ -127,6 +133,9 @@ abstract class ChatThread
           : _is.BoolJsonExtension.fromJson(
               jsonSerialization['resolvedByAgent'],
             ),
+      lastIn: jsonSerialization['lastIn'] as String?,
+      agentIn: jsonSerialization['agentIn'] as String?,
+      resolvedIn: jsonSerialization['resolvedIn'] as String?,
       folder: jsonSerialization['folder'] as String?,
       path: jsonSerialization['path'] as String?,
       firstLine: jsonSerialization['firstLine'] as int?,
@@ -210,6 +219,15 @@ abstract class ChatThread
   /// Whether its agent resolved it, else you did; null while it is open.
   bool? resolvedByAgent;
 
+  /// Its latest message's, [lastAt].
+  String? lastIn;
+
+  /// Its agent's latest message's, [agentAt].
+  String? agentIn;
+
+  /// Its resolving's, [resolvedAt].
+  String? resolvedIn;
+
   /// Files' note on lines (S132; review.md, Round 3, Files): the
   /// worktree it's on, by its full path, its file from there, and its
   /// first and last line, from 1, as the file had them as you wrote.
@@ -269,6 +287,9 @@ abstract class ChatThread
     DateTime? readAt = const _is.$UndefinedDateTime(),
     DateTime? resolvedAt = const _is.$UndefinedDateTime(),
     bool? resolvedByAgent,
+    String? lastIn,
+    String? agentIn,
+    String? resolvedIn,
     String? folder,
     String? path,
     int? firstLine,
@@ -299,6 +320,9 @@ abstract class ChatThread
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (resolvedAt != null) 'resolvedAt': resolvedAt?.toJson(),
       if (resolvedByAgent != null) 'resolvedByAgent': resolvedByAgent,
+      if (lastIn != null) 'lastIn': lastIn,
+      if (agentIn != null) 'agentIn': agentIn,
+      if (resolvedIn != null) 'resolvedIn': resolvedIn,
       if (folder != null) 'folder': folder,
       if (path != null) 'path': path,
       if (firstLine != null) 'firstLine': firstLine,
@@ -396,6 +420,9 @@ class _ChatThreadImpl extends ChatThread {
     DateTime? readAt,
     DateTime? resolvedAt,
     bool? resolvedByAgent,
+    String? lastIn,
+    String? agentIn,
+    String? resolvedIn,
     String? folder,
     String? path,
     int? firstLine,
@@ -422,6 +449,9 @@ class _ChatThreadImpl extends ChatThread {
          readAt: readAt,
          resolvedAt: resolvedAt,
          resolvedByAgent: resolvedByAgent,
+         lastIn: lastIn,
+         agentIn: agentIn,
+         resolvedIn: resolvedIn,
          folder: folder,
          path: path,
          firstLine: firstLine,
@@ -454,6 +484,9 @@ class _ChatThreadImpl extends ChatThread {
     DateTime? readAt = const _is.$UndefinedDateTime(),
     DateTime? resolvedAt = const _is.$UndefinedDateTime(),
     Object? resolvedByAgent = _Undefined,
+    Object? lastIn = _Undefined,
+    Object? agentIn = _Undefined,
+    Object? resolvedIn = _Undefined,
     Object? folder = _Undefined,
     Object? path = _Undefined,
     Object? firstLine = _Undefined,
@@ -485,6 +518,9 @@ class _ChatThreadImpl extends ChatThread {
       resolvedByAgent: resolvedByAgent is bool?
           ? resolvedByAgent
           : this.resolvedByAgent,
+      lastIn: lastIn is String? ? lastIn : this.lastIn,
+      agentIn: agentIn is String? ? agentIn : this.agentIn,
+      resolvedIn: resolvedIn is String? ? resolvedIn : this.resolvedIn,
       folder: folder is String? ? folder : this.folder,
       path: path is String? ? path : this.path,
       firstLine: firstLine is int? ? firstLine : this.firstLine,
@@ -580,6 +616,21 @@ class ChatThreadUpdateTable extends _is.UpdateTable<ChatThreadTable> {
 
   _is.ColumnValue<bool, bool> resolvedByAgent(bool? value) => _is.ColumnValue(
     table.resolvedByAgent,
+    value,
+  );
+
+  _is.ColumnValue<String, String> lastIn(String? value) => _is.ColumnValue(
+    table.lastIn,
+    value,
+  );
+
+  _is.ColumnValue<String, String> agentIn(String? value) => _is.ColumnValue(
+    table.agentIn,
+    value,
+  );
+
+  _is.ColumnValue<String, String> resolvedIn(String? value) => _is.ColumnValue(
+    table.resolvedIn,
     value,
   );
 
@@ -681,6 +732,18 @@ class ChatThreadTable extends _is.Table<int?> {
       'resolvedByAgent',
       this,
     );
+    lastIn = _is.ColumnString(
+      'lastIn',
+      this,
+    );
+    agentIn = _is.ColumnString(
+      'agentIn',
+      this,
+    );
+    resolvedIn = _is.ColumnString(
+      'resolvedIn',
+      this,
+    );
     folder = _is.ColumnString(
       'folder',
       this,
@@ -761,6 +824,15 @@ class ChatThreadTable extends _is.Table<int?> {
   /// Whether its agent resolved it, else you did; null while it is open.
   late final _is.ColumnBool resolvedByAgent;
 
+  /// Its latest message's, [lastAt].
+  late final _is.ColumnString lastIn;
+
+  /// Its agent's latest message's, [agentAt].
+  late final _is.ColumnString agentIn;
+
+  /// Its resolving's, [resolvedAt].
+  late final _is.ColumnString resolvedIn;
+
   /// Files' note on lines (S132; review.md, Round 3, Files): the
   /// worktree it's on, by its full path, its file from there, and its
   /// first and last line, from 1, as the file had them as you wrote.
@@ -804,6 +876,9 @@ class ChatThreadTable extends _is.Table<int?> {
     readAt,
     resolvedAt,
     resolvedByAgent,
+    lastIn,
+    agentIn,
+    resolvedIn,
     folder,
     path,
     firstLine,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import 'agent_service.dart' show WithSession;
 import 'agent_programs.dart';
 import 'settings_file.dart';
@@ -23,7 +24,7 @@ final class OwnDefaults {
     this.withSession,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// Each agent's own settings, by its kind.

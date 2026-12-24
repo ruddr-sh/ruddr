@@ -589,7 +589,7 @@ void main() {
               );
 
               expect(
-                (run?.end, run?.wordsAt, run?.whole),
+                (run?.end, run?.words?.at, run?.whole),
                 (
                   // Its task_complete's line.
                   lineAt(28),

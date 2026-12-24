@@ -6,6 +6,7 @@ import '../agents/agent_programs.dart';
 import '../agents/credential_files.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
+import '../server_clock.dart';
 import 'login_shell.dart';
 import 'usage_reading.dart';
 
@@ -243,7 +244,7 @@ final class ProviderAccounts implements AccountReads {
        checks = _withOld(checks, {AgentKind.claude: ?claudeCheck}),
        wait = wait ?? const Duration(minutes: 1),
        under = under ?? Directory.systemTemp,
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The command line that reads each agent's account, by its kind; none

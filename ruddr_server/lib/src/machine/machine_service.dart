@@ -10,6 +10,7 @@ import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'core_start.dart' show CoreStart;
 import 'disk_service.dart';
@@ -175,7 +176,7 @@ final class MachineService implements SubscriptionRooms {
        mainDisk = mainDisk ?? DiskService.mainDisk,
        hcEvery = hcEvery ?? const Duration(minutes: 1),
        accountsEvery = accountsEvery ?? const Duration(minutes: 5),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {}),
        _loop = loop,
        _stopped = loop?.unavailable,
