@@ -52,6 +52,7 @@ import 'team_units.dart';
 import 'tests_patch.dart';
 import 'unit_files.dart';
 import 'unit_report.dart';
+import 'unit_rows.dart';
 import '../serial.dart';
 import 'wakes.dart';
 import 'word_list.dart';
@@ -190,11 +191,13 @@ final class Units implements OwedLines, TeamUnits {
     StateService? state,
     this.gather = const Duration(minutes: 1),
     this.freshWait = const Duration(minutes: 5),
+    UnitRows? held,
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : worktrees = worktrees ?? ReviewWorktrees(),
        landing = landing ?? Landing(),
+       _units = held ?? UnitRows(),
        _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}) {
@@ -286,8 +289,9 @@ final class Units implements OwedLines, TeamUnits {
 
   AgentService get agents => team.agents;
 
-  /// The units, by their rows' ids.
-  final _units = <int, TeamUnit>{};
+  /// The units, by their rows' ids, and by what they're looked for by: new
+  /// ones, unless given.
+  final UnitRows _units;
 
   /// The lines not told yet, by their rows' ids.
   final _lines = <int, UnitLine>{};
@@ -363,6 +367,15 @@ final class Units implements OwedLines, TeamUnits {
   /// it tells of a stretch that ended.
   final _idleWakes = <int, UnitLine>{};
 
+  /// Since when the next stall of each member that rests counts, of the
+  /// units it has in hand or is handed next: it's due the settings' stall
+  /// after, and [_stallTimer] stands on the soonest ([_timeStalls]; S711).
+  final _stallsFrom = <UnitMember, DateTime>{};
+
+  /// Whether the settings gave no stall when the stalls were last timed, or
+  /// they never were: every member's is timed at the next.
+  var _untimed = true;
+
   Timer? _stallTimer;
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _writes = Serial('units');
@@ -407,6 +420,9 @@ final class Units implements OwedLines, TeamUnits {
   /// step that moved it: as each land is queued, taken, saved, ended,
   /// split or moved.
   void _landsMoved(int chatId) {
+    // A unit that starts after a land waits for that land's end too
+    // ([_landEnding]).
+    _units.touchWaiting(chatId);
     if (!_landsMoving.add(chatId) || _landsMoving.length > 1) return;
     scheduleMicrotask(() {
       final moved = [..._landsMoving];
@@ -1043,14 +1059,18 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Whether [caller] holds a unit's review now (S692; [Tries]): a unit of
   /// its team's in review, handed to it.
-  bool reviews(Chat caller) => _units.values.any(
-    (unit) =>
-        unit.coordinatorChatId == _teamOf(caller) &&
-        unit.status == UnitStatus.review &&
-        unit.handedAt != null &&
-        unit.reviewer != null &&
-        unit.reviewer == caller.memberName,
-  );
+  bool reviews(Chat caller) => switch (caller.memberName) {
+    final name? =>
+      _units
+          .of((teamId: _teamOf(caller), name: name))
+          .any(
+            (unit) =>
+                unit.status == UnitStatus.review &&
+                unit.handedAt != null &&
+                unit.reviewer == name,
+          ),
+    null => false,
+  };
 
   /// How many of GitHub's machines [project]'s lands hold or wait for now
   /// (S692; [Tries]): the jobs of their pull requests' runs that hadn't
@@ -1168,10 +1188,7 @@ final class Units implements OwedLines, TeamUnits {
         member: unit.member == from ? to : unit.member,
         reviewer: unit.reviewer == from ? to : unit.reviewer,
       );
-      final open = [
-        for (final unit in _units.values)
-          if (unit.coordinatorChatId == teamId && !_isOver(unit)) unit,
-      ];
+      final open = _units.openIn(teamId);
       final named = [
         for (final unit in open)
           if (unit.member == from || unit.reviewer == from) unit,
@@ -1952,9 +1969,8 @@ final class Units implements OwedLines, TeamUnits {
       // so a stop between leaves none waiting for a unit dropped; its
       // drop's lines say so (S428).
       final waiting = <String>[];
-      for (final unit in _units.values.toList()) {
-        if (unit.coordinatorChatId != dropped.coordinatorChatId ||
-            unit.status != UnitStatus.held ||
+      for (final unit in _units.openIn(dropped.coordinatorChatId)) {
+        if (unit.status != UnitStatus.held ||
             unit.heldUntil?.toLowerCase() != dropped.name.toLowerCase()) {
           continue;
         }
@@ -5805,13 +5821,11 @@ final class Units implements OwedLines, TeamUnits {
   /// The units of [base]'s team, neither landed nor dropped, that name it
   /// as the unit they're built over, by their ids' order.
   List<TeamUnit> _builtOver(TeamUnit base) => [
-    for (final unit in _units.values)
-      if (unit.coordinatorChatId == base.coordinatorChatId &&
-          !_isOver(unit) &&
-          unit.overUnit != null &&
+    for (final unit in _units.openIn(base.coordinatorChatId))
+      if (unit.overUnit != null &&
           _named(base.coordinatorChatId, unit.overUnit!)?.id == base.id)
         unit,
-  ]..sort((a, b) => a.id!.compareTo(b.id!));
+  ];
 
   /// Refuses to land [units], a team's, while a unit neither landed
   /// nor dropped is built over one of them and isn't among them (L276):
@@ -10528,9 +10542,8 @@ final class Units implements OwedLines, TeamUnits {
   }) => _locked(() async {
     final names = {for (final unit in landed) unit.name.toLowerCase()};
     final waiting = [
-      for (final unit in _units.values)
-        if (unit.coordinatorChatId == teamId &&
-            unit.status == UnitStatus.queued &&
+      for (final unit in _units.openIn(teamId))
+        if (unit.status == UnitStatus.queued &&
             names.contains(unit.afterLand?.toLowerCase()))
           unit,
     ];
@@ -10541,12 +10554,8 @@ final class Units implements OwedLines, TeamUnits {
       return const <String>[];
     }
     final heldUntil = <String>[];
-    for (final unit in _units.values.toList()) {
-      if (unit.coordinatorChatId != teamId ||
-          unit.status != UnitStatus.held ||
-          unit.heldUntil == null) {
-        continue;
-      }
+    for (final unit in _units.openIn(teamId)) {
+      if (unit.status != UnitStatus.held || unit.heldUntil == null) continue;
       final waits =
           names.contains(unit.heldUntil!.toLowerCase()) ||
           (unit.heldFrom == UnitStatus.queued &&
@@ -10585,9 +10594,8 @@ final class Units implements OwedLines, TeamUnits {
         final commit? => '${base.name} landed as $commit',
         null => '${base.name} landed',
       };
-      for (final unit in _units.values.toList()) {
-        if (unit.coordinatorChatId != teamId ||
-            unit.status != UnitStatus.held ||
+      for (final unit in _units.openIn(teamId)) {
+        if (unit.status != UnitStatus.held ||
             unit.heldUntil?.toLowerCase() != name) {
           continue;
         }
@@ -10846,13 +10854,8 @@ final class Units implements OwedLines, TeamUnits {
       ];
       if (built.isEmpty) continue;
       var waits = false;
-      for (final other in _units.values.toList()) {
-        if (other.coordinatorChatId != teamId ||
-            other.id == unit.id ||
-            other.status == UnitStatus.landed ||
-            other.status == UnitStatus.dropped) {
-          continue;
-        }
+      for (final other in _units.openIn(teamId)) {
+        if (other.id == unit.id) continue;
         if (codedIn(other).any(page.settled.contains)) {
           waits = true;
           break;
@@ -11213,7 +11216,8 @@ final class Units implements OwedLines, TeamUnits {
     } else {
       _restingSince.remove(chatId);
     }
-    _armStall();
+    _touch(chat);
+    _timeStalls();
     scheduleMicrotask(() => unawaited(_consider(chatId)));
   }
 
@@ -11734,54 +11738,94 @@ final class Units implements OwedLines, TeamUnits {
   /// latest of its member's rest, its hand coming free and its own last
   /// step; one in it counts from its hand at the earliest, as one whose
   /// hand came late (S360).
-  void _armStall() {
+  ///
+  /// The members looked at are those something moved for (S711): their
+  /// units ([UnitRows.takeMoved]), their chat's row or record ([_soon]) or
+  /// a wake they asked ([wakesMoved]); and those whose stall is due.
+  void _timeStalls() {
     _stallTimer?.cancel();
     _stallTimer = null;
     if (_closed) return;
     final stall = settings.current.stall;
-    if (stall == null) return;
+    if (stall == null) {
+      _stallsFrom.clear();
+      _untimed = true;
+      return;
+    }
     final now = _now();
+    final members = {
+      ..._units.takeMoved(),
+      if (_untimed) ..._units.members,
+      for (final MapEntry(key: member, value: from) in _stallsFrom.entries)
+        if (!from.add(stall).isAfter(now)) member,
+    };
+    _untimed = false;
+    for (final member in members) {
+      if (_stallFrom(member, stall, now) case final from?) {
+        _stallsFrom[member] = from;
+      } else {
+        _stallsFrom.remove(member);
+      }
+    }
     DateTime? soonest;
-    final looked = <int>{};
-    for (final unit in _units.values) {
+    for (final from in _stallsFrom.values) {
+      if (soonest == null || from.isBefore(soonest)) soonest = from;
+    }
+    if (soonest != null) {
+      _stallTimer = _timer(soonest.add(stall).difference(now), _timeStalls);
+    }
+  }
+
+  /// Stalls each unit of [member]'s whose [stall] has passed [now], and
+  /// returns since when the next of the others counts, null for none.
+  DateTime? _stallFrom(UnitMember member, Duration stall, DateTime now) {
+    final (:teamId, :name) = member;
+    final units = [
+      for (final unit in _units.of(member))
+        if (_holderOf(unit) == name) unit,
+    ];
+    if (units.isEmpty) return null;
+    final chatId = _chatNamed(teamId, name)?.id;
+    if (chatId == null) return null;
+    // Its next, while it has none in hand (S360).
+    final next = _inHandOf(teamId, name) == null
+        ? _nextToHand(teamId, name)?.id
+        : null;
+    DateTime? soonest;
+    var looked = false;
+    for (final unit in units) {
       final handed = unit.handedAt != null;
-      if (!handed && !_inQueue(unit)) continue;
-      final holder = _holderOf(unit) ?? '';
-      final holderId = _chatNamed(unit.coordinatorChatId, holder)?.id;
-      if (holderId == null) continue;
       if (handed) {
-        _freeSince.remove(holderId);
-      } else if (_nextFor(unit, holder)) {
-        _freeSince.putIfAbsent(holderId, () => now);
+        _freeSince.remove(chatId);
+      } else if (_inQueue(unit) && unit.id == next) {
+        _freeSince.putIfAbsent(chatId, () => now);
       } else {
         continue;
       }
       if (unit.stalledAt != null || _asking.contains(unit.id)) continue;
-      if (looked.add(holderId)) {
-        if (_waitsOn(holderId)) {
-          _waiting.add(holderId);
-        } else if (_waiting.remove(holderId) &&
-            _restingSince.containsKey(holderId)) {
-          _restingSince[holderId] = now;
+      if (!looked) {
+        looked = true;
+        if (_waitsOn(chatId)) {
+          _waiting.add(chatId);
+        } else if (_waiting.remove(chatId) &&
+            _restingSince.containsKey(chatId)) {
+          _restingSince[chatId] = now;
         }
       }
-      final since = _restingSince[holderId];
-      if (since == null || _waiting.contains(holderId)) continue;
+      final since = _restingSince[chatId];
+      if (since == null || _waiting.contains(chatId)) continue;
       final from = [
         since,
         unit.steppedAt,
-        if (handed) unit.handedAt! else ?_freeSince[holderId],
+        if (handed) unit.handedAt! else ?_freeSince[chatId],
       ].reduce((a, b) => a.isAfter(b) ? a : b);
-      final due = from.add(stall);
-      if (!due.isAfter(now)) {
+      if (!from.add(stall).isAfter(now)) {
         unawaited(_stalled(unit, stall));
-      } else if (soonest == null || due.isBefore(soonest)) {
-        soonest = due;
+      } else if (soonest == null || from.isBefore(soonest)) {
+        soonest = from;
       }
     }
-    if (soonest != null) {
-      _stallTimer = _timer(soonest.difference(now), _armStall);
-    }
+    return soonest;
   }
 
   /// Whether [unit], not handed, stands in its holder's queue: one that
@@ -11800,10 +11844,26 @@ final class Units implements OwedLines, TeamUnits {
       _inHandOf(unit.coordinatorChatId, holder) == null &&
       _nextToHand(unit.coordinatorChatId, holder)?.id == unit.id;
 
-  /// A wake was asked, dropped or told (S297; [Wakes]): what a member's
-  /// stall waits on moved, so the next stall is timed again, from now for
-  /// one whose wait ended as it rests.
-  void wakesMoved() => _armStall();
+  /// A wake each of [chatIds] asked was asked, dropped or told (S297;
+  /// [Wakes]): what a member's stall waits on moved, so its next stall is
+  /// timed again, from now for one whose wait ended as it rests.
+  void wakesMoved(Iterable<int> chatIds) {
+    for (final chatId in chatIds) {
+      if (agents.chat(chatId) case final chat?) _touch(chat);
+    }
+    _timeStalls();
+  }
+
+  /// Has member [chat]'s stall timed again ([_timeStalls]); nothing for a
+  /// chat in no team.
+  void _touch(Chat chat) {
+    if ((chat.coordinatorChatId, chat.memberName) case (
+      final teamId?,
+      final name?,
+    )) {
+      _units.touch((teamId: teamId, name: name));
+    }
+  }
 
   /// Whether member chat [chatId] waits on what it recorded (S297): a wake
   /// it asked, waiting or fired with its line still owed, or its agent's
@@ -11871,18 +11931,26 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   Future<void> _stalled(TeamUnit unit, Duration stall) async {
-    // What its holder last waited on, of the waits its rows keep, read
-    // before the units' lock (S613): a hand or a holder that changed since
-    // stalls it no more, as its next look times it again ([_armStall]).
-    final looked = _units[unit.id];
-    final lookedAt = looked?.handedAt;
-    final lookedBy = looked == null
-        ? null
-        : _chatNamed(looked.coordinatorChatId, _holderOf(looked) ?? '')?.id;
-    final last = looked == null || lookedAt == null || lookedBy == null
-        ? null
-        : await _lastWaitOf(looked, lookedBy);
-    await _locked(() => _stalledAs(unit, stall, lookedAt, lookedBy, last));
+    try {
+      // What its holder last waited on, of the waits its rows keep, read
+      // before the units' lock (S613): a hand or a holder that changed since
+      // stalls it no more, as its next look times it again ([_timeStalls]).
+      final looked = _units[unit.id];
+      final lookedAt = looked?.handedAt;
+      final lookedBy = looked == null
+          ? null
+          : _chatNamed(looked.coordinatorChatId, _holderOf(looked) ?? '')?.id;
+      final last = looked == null || lookedAt == null || lookedBy == null
+          ? null
+          : await _lastWaitOf(looked, lookedBy);
+      await _locked(() => _stalledAs(unit, stall, lookedAt, lookedBy, last));
+    } finally {
+      // One whose write didn't take is due still: its holder is looked at
+      // again with the next move of any.
+      if (_holderOf(unit) case final name?) {
+        _units.touch((teamId: unit.coordinatorChatId, name: name));
+      }
+    }
   }
 
   /// [_stalled]'s write, within the units' lock: [unit]'s stall, once it
@@ -12117,6 +12185,19 @@ final class Units implements OwedLines, TeamUnits {
             written,
           );
     _units[saved.id!] = saved;
+    // With its row, before anything is waited for: the row's write has its
+    // members' stalls timed again ([UnitRows.takeMoved]), and a look in
+    // between would time them by a question already answered.
+    for (final step in steps) {
+      switch (step.kind) {
+        case UnitStepKind.asked || UnitStepKind.blocked:
+          _asking.add(saved.id!);
+        case UnitStepKind.added || UnitStepKind.stalled:
+          break;
+        case _:
+          _asking.remove(saved.id!);
+      }
+    }
     if (handedTo != null && idle != null) {
       _idleWakes.remove(handedTo);
       if (gathering) {
@@ -12144,16 +12225,6 @@ final class Units implements OwedLines, TeamUnits {
     _told(saved);
     // Its coordinator's Today and Next, its steps' bars (S102).
     await state?.unitChanged(saved);
-    for (final step in steps) {
-      switch (step.kind) {
-        case UnitStepKind.asked || UnitStepKind.blocked:
-          _asking.add(saved.id!);
-        case UnitStepKind.added || UnitStepKind.stalled:
-          break;
-        case _:
-          _asking.remove(saved.id!);
-      }
-    }
     _keep(owed);
     // The asks its step fired, owed once its own lines are kept, so those
     // its wakes gather take them along ([gathering]).
@@ -12414,7 +12485,7 @@ final class Units implements OwedLines, TeamUnits {
       _soonByName(unit.coordinatorChatId, unit.member);
       _soonByName(unit.coordinatorChatId, unit.reviewer);
     }
-    _armStall();
+    _timeStalls();
   }
 
   // The item: the coordinator's state's line for where a unit stands,
@@ -12572,13 +12643,7 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Team [teamId]'s unit named [name], its case aside; null for none.
-  TeamUnit? _named(int teamId, String name) => _units.values
-      .where(
-        (unit) =>
-            unit.coordinatorChatId == teamId &&
-            unit.name.toLowerCase() == name.toLowerCase(),
-      )
-      .firstOrNull;
+  TeamUnit? _named(int teamId, String name) => _units.named(teamId, name);
 
   /// Team [teamId]'s unit named [name]. Throws [AgentException] `notFound`
   /// for none.
@@ -12785,8 +12850,7 @@ final class Units implements OwedLines, TeamUnits {
       TeamWorkflow.fallback.lanes['standard']!;
 
   /// Whether [unit] is over: landed or dropped.
-  static bool _isOver(TeamUnit unit) =>
-      unit.status == UnitStatus.landed || unit.status == UnitStatus.dropped;
+  static bool _isOver(TeamUnit unit) => UnitRows.isOver(unit);
 
   /// Whether [unit] hasn't started: queued, or held before it started.
   static bool _waitsToStart(TeamUnit unit) =>
@@ -12854,9 +12918,8 @@ final class Units implements OwedLines, TeamUnits {
   /// one it works on or reviews, handed to it.
   TeamUnit? _inHandOf(int teamId, String name) {
     final inHand = [
-      for (final unit in _units.values)
-        if (unit.coordinatorChatId == teamId &&
-            unit.handedAt != null &&
+      for (final unit in _units.of((teamId: teamId, name: name)))
+        if (unit.handedAt != null &&
             ((unit.member == name &&
                     (unit.status == UnitStatus.working ||
                         unit.status == UnitStatus.fixing)) ||
@@ -12910,13 +12973,14 @@ final class Units implements OwedLines, TeamUnits {
         (unit.status == UnitStatus.review ||
             (unit.status == UnitStatus.held &&
                 unit.heldFrom == UnitStatus.review));
+    final units = _units.of((teamId: teamId, name: name));
     final mine = [
-      for (final unit in _units.values)
-        if (unit.coordinatorChatId == teamId && builds(unit)) unit,
+      for (final unit in units)
+        if (builds(unit)) unit,
     ]..sort((a, b) => a.place.compareTo(b.place));
     final toReview = [
-      for (final unit in _units.values)
-        if (unit.coordinatorChatId == teamId && reviews(unit)) unit,
+      for (final unit in units)
+        if (reviews(unit)) unit,
     ]..sort((a, b) => (a.doneAt ?? a.addedAt).compareTo(b.doneAt ?? b.addedAt));
     final all = [...mine, ...toReview];
     final inHand = _inHandOf(teamId, name);
@@ -13053,10 +13117,8 @@ final class Units implements OwedLines, TeamUnits {
     final looking = Stopwatch()..start();
     final skip = {unit.id, for (final each in chain) each.id};
     final candidates = <TeamUnit>[];
-    for (final each in _units.values) {
-      if (each.coordinatorChatId != unit.coordinatorChatId ||
-          _isOver(each) ||
-          each.round == 0 ||
+    for (final each in _units.openIn(unit.coordinatorChatId)) {
+      if (each.round == 0 ||
           skip.contains(each.id) ||
           _circleOf(each, unit) != null) {
         continue;

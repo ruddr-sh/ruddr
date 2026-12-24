@@ -289,8 +289,6 @@ final class Wakes implements OwedLines {
         ),
       );
       _armTimes();
-      // A wait of its: its stall waits too (S297).
-      units.wakesMoved();
       return '${_codeOf(ask)} · wakes you ${_awaited(ask)}';
     });
   }
@@ -323,7 +321,7 @@ final class Wakes implements OwedLines {
     );
     _asks[saved.id!] = saved;
     // A wait of its: its stall waits too (S297).
-    units.wakesMoved();
+    units.wakesMoved([chatId]);
   });
 
   /// Fires ask [askId], a try's ([askTests]), with [words], what it came
@@ -368,8 +366,7 @@ final class Wakes implements OwedLines {
         );
       }),
     );
-    _asks.remove(askId);
-    units.wakesMoved();
+    units.wakesMoved([?_asks.remove(askId)?.chatId]);
   });
 
   /// A time of day, `11:00` or `9:05`.
@@ -513,17 +510,19 @@ final class Wakes implements OwedLines {
       _armTimes();
       // Its wait ends: its stall counts from now, if it waits on no other
       // (S297).
-      units.wakesMoved();
+      units.wakesMoved([ask.chatId]);
       return '$code · dropped';
     });
   }
 
-  /// [ask] written, and kept as one that waits.
+  /// [ask] written, and kept as one that waits, its chat's stall with it
+  /// (S297).
   Future<WakeAsk> _insert(WakeAsk ask) async {
     final saved = await withSession(
       (session) => WakeAsk.db.insertRow(session, ask),
     );
     _asks[saved.id!] = saved;
+    units.wakesMoved([saved.chatId]);
     return saved;
   }
 
@@ -747,6 +746,7 @@ final class Wakes implements OwedLines {
   @override
   Future<void> given(Iterable<int> ids) => units.locked(() async {
     final now = _now().toUtc();
+    final told = <int>{};
     for (final id in ids) {
       final ask = _asks[id];
       if (ask == null || ask.line == null) continue;
@@ -758,8 +758,9 @@ final class Wakes implements OwedLines {
         ),
       );
       _asks.remove(id);
+      told.add(ask.chatId);
     }
     // Their waits ended: each one's stall counts from now (S297).
-    units.wakesMoved();
+    units.wakesMoved(told);
   });
 }

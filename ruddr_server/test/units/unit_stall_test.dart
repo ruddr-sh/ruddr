@@ -916,6 +916,146 @@ projects:
       }
 
       group(
+        'Given settings whose stall is 40 minutes, the units\' clock and timers held by the test, a tide-reviewer that rests, and S79 handed in by its server-implementer while its server-reviewer works on the coordinator\'s message "Look at S78 first", which it then rests from, the git making S79\'s review worktree held for 30 minutes since, so S79 isn\'t handed to it,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late HeldTimers timers;
+
+          setUpAll(() async {
+            var clock = wholeNow();
+            timers = HeldTimers();
+            (world, coordinator, _) = await reviewHeld(
+              now: () => clock,
+              timers: timers,
+              git: await HeldGit.make(),
+            );
+            await world.member(coordinator, 'reviewer', name: 'tide-reviewer');
+            clock = clock.add(const Duration(minutes: 30));
+          });
+
+          group('when its review moves to the tide-reviewer,', () {
+            late List<Duration> timed;
+
+            setUpAll(() async {
+              await world.units.move(
+                coordinator.token,
+                'S79',
+                review: 'tide-reviewer',
+              );
+              timed = timers.running;
+            });
+
+            test('then its stall is timed whole, from its move.', () {
+              expect(timed, contains(stall));
+            });
+
+            test(
+              'then nothing is timed for the 10 minutes left of the server-reviewer\'s.',
+              () {
+                expect(timed, isNot(contains(const Duration(minutes: 10))));
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given settings that never stall, the units\' clock and timers held by the test, and S79 in the hand of its server-implementer, which rests with no step,',
+        () {
+          late UnitWorld world;
+          late Teammate reviewer;
+          late HeldTimers timers;
+
+          setUpAll(() async {
+            final clock = wholeNow();
+            timers = HeldTimers();
+            final Teammate coordinator;
+            final Teammate implementer;
+            (world, coordinator, implementer, reviewer) = await teamOf(
+              team: quietTeam,
+              now: () => clock,
+              timers: timers,
+              member: 'server-implementer',
+            );
+            await handed(
+              world,
+              coordinator,
+              implementer,
+              unit: 'S79',
+              member: 'server-implementer',
+            );
+            await rested(world, implementer);
+          });
+
+          test(
+            'when the settings give a stall of 40 minutes, and the server-reviewer alone ends a turn, '
+            'then the server-implementer\'s stall is timed.',
+            () async {
+              await File(world.teamYaml).writeAsString(stallTeam);
+              await world.endTurn(reviewer);
+              await until(
+                () => timers.running.isNotEmpty,
+                what: 'a stall timed',
+              );
+
+              expect(timers.running, contains(stall));
+            },
+          );
+        },
+      );
+
+      group(
+        'Given settings whose stall is 40 minutes, the units\' clock and timers held by the test, S79 in the hand of its server-implementer, which rests with no step, and its server-reviewer\'s question on it, "Which way?", which holds its stall,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate reviewer;
+          late HeldTimers timers;
+
+          setUpAll(() async {
+            final clock = wholeNow();
+            timers = HeldTimers();
+            final Teammate implementer;
+            (world, coordinator, implementer, reviewer) = await teamOf(
+              team: stallTeam,
+              now: () => clock,
+              timers: timers,
+              member: 'server-implementer',
+            );
+            await handed(
+              world,
+              coordinator,
+              implementer,
+              unit: 'S79',
+              member: 'server-implementer',
+            );
+            await rested(world, implementer);
+            await world.units.ask(reviewer.token, 'S79', 'Which way?');
+            await rested(world, reviewer);
+            await until(
+              () => !timers.running.contains(stall),
+              what: 'its stall held by the question',
+            );
+          });
+
+          test(
+            'when the coordinator answers it, "This way", and a wake of the server-reviewer\'s moves as that answer is told, '
+            'then the server-implementer\'s stall is timed.',
+            () async {
+              final moved = world.units.changes.first.then(
+                (_) => world.units.wakesMoved([reviewer.chatId]),
+              );
+              await world.units.answer(coordinator.token, 'S79', 'This way');
+              await untilDone(moved, 'the answer to be told');
+
+              expect(timers.running, contains(stall));
+            },
+          );
+        },
+      );
+
+      group(
         'Given settings whose stall is 40 minutes, the units\' clock and timers held by the test, and S79 handed in by its server-implementer while its server-reviewer works on the coordinator\'s message "Look at S78 first", which it then rests from, the git making S79\'s review worktree held, so S79 isn\'t handed to the reviewer,',
         () {
           late UnitWorld world;
