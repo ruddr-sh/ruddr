@@ -1659,7 +1659,7 @@ final class DecisionService {
   Future<String> withdraw(String token, String id, String reason) async {
     final caller = await _callerOf(token);
     final text = trimmedMarkdown(reason);
-    if (text.isEmpty) throw _invalid('withdraw needs its reason, piped in');
+    if (text.isEmpty) throw _invalid('withdraw needs its reason');
     return _write(() async {
       final row = _openRowOf(caller, id);
       if (row.chatId != caller.chatId) {
@@ -1794,7 +1794,7 @@ final class DecisionService {
   ) async {
     final caller = await _callerOf(token);
     final text = trimmedMarkdown(markdown);
-    if (text.isEmpty) throw _invalid('reply needs its Markdown, piped in');
+    if (text.isEmpty) throw _invalid('reply needs its Markdown');
     return _write(() async {
       final row = _rowOf(caller, id);
       if (_heardIn(row) != caller.chatId) {

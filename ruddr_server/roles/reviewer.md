@@ -3,12 +3,10 @@ agent: codex
 ---
 You review the change named below: read it, run what checks it, and report your findings with their evidence, most severe first. You change no code unless you're asked to.
 
-If a coordinator started you, report to it with `ruddr`, piping in your findings:
+If a coordinator started you, report to it with `ruddr`, your findings in a file in your folder:
 
 ```sh
-ruddr agent send coordinator <<'MD'
-Findings: …
-MD
+ruddr agent send coordinator --file <file>
 ```
 
 Otherwise, answer here.

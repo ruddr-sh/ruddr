@@ -21,6 +21,7 @@ final class DecisionCommand extends RuddrFamily {
           'several': CliOption.flag,
           'check': CliOption.flag,
         },
+        text: true,
         validate: (raw, args) {
           requireArguments(
             args.value('topic') != null &&
@@ -38,7 +39,7 @@ final class DecisionCommand extends RuddrFamily {
             : DecisionKind.one,
         args.flag('waits'),
         args.value('goes-on-with'),
-        await context.piped(),
+        await context.textOf(args),
         pageAt: args.value('at'),
         pageOn: args.value('on'),
         fromNote: args.value('from'),
@@ -82,12 +83,12 @@ final class DecisionCommand extends RuddrFamily {
     );
     action(
       'patch',
-      const ArgumentShape(positional: ['id', 'block']),
+      const ArgumentShape(positional: ['id', 'block'], text: true),
       (client, token, args) async => client.decisions.patch(
         token,
         args[0],
         args[1],
-        await context.piped(),
+        await context.textOf(args),
       ),
     );
     action(
@@ -110,9 +111,9 @@ final class DecisionCommand extends RuddrFamily {
     );
     action(
       'withdraw',
-      const ArgumentShape(positional: ['id']),
+      const ArgumentShape(positional: ['id'], text: true),
       (client, token, args) async =>
-          client.decisions.withdraw(token, args[0], await context.piped()),
+          client.decisions.withdraw(token, args[0], await context.textOf(args)),
     );
     action(
       'link',
@@ -122,12 +123,12 @@ final class DecisionCommand extends RuddrFamily {
     );
     action(
       'reply',
-      const ArgumentShape(positional: ['id', 'note']),
+      const ArgumentShape(positional: ['id', 'note'], text: true),
       (client, token, args) async => client.decisions.reply(
         token,
         args[0],
         args[1],
-        await context.piped(),
+        await context.textOf(args),
       ),
     );
   }

@@ -6,31 +6,23 @@ import 'command.dart';
 /// navigator writes and marks, and a brief names in its `Builds:` line.
 final class RowsCommand extends RuddrFamily {
   RowsCommand(super.context) {
-    // add and mark take their text piped in or from --file, a Codex
-    // navigator's way under its rule.
     action(
       'add',
-      const ArgumentShape(
-        positional: ['doc'],
-        options: {'file': CliOption.value},
-      ),
+      const ArgumentShape(positional: ['doc'], text: true),
       (client, token, args) async => client.rows.add(
         token,
         args[0],
-        await context.textOf(args.value('file')),
+        await context.textOf(args),
       ),
     );
     action(
       'mark',
-      const ArgumentShape(
-        positional: ['row', 'status'],
-        options: {'file': CliOption.value},
-      ),
+      const ArgumentShape(positional: ['row', 'status'], text: true),
       (client, token, args) async => client.rows.mark(
         token,
         args[0],
         args[1],
-        await context.textOf(args.value('file')),
+        await context.textOf(args),
       ),
     );
     action(

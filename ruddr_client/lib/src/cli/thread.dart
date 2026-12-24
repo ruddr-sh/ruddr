@@ -8,6 +8,7 @@ final class ThreadCommand extends RuddrFamily {
       'open',
       ArgumentShape(
         options: const {'topic': CliOption.value},
+        text: true,
         validate: (raw, args) {
           requireArguments(args.value('topic')?.trim().isNotEmpty ?? false);
         },
@@ -15,14 +16,14 @@ final class ThreadCommand extends RuddrFamily {
       (client, token, args) async => client.threads.open(
         token,
         args.value('topic')!,
-        await context.piped(),
+        await context.textOf(args),
       ),
     );
     action(
       'reply',
-      const ArgumentShape(positional: ['thread']),
+      const ArgumentShape(positional: ['thread'], text: true),
       (client, token, args) async =>
-          client.threads.reply(token, args[0], await context.piped()),
+          client.threads.reply(token, args[0], await context.textOf(args)),
     );
     action(
       'resolve',

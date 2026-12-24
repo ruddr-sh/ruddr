@@ -1390,7 +1390,7 @@ final class StateService {
     final text = trimmedMarkdown(markdown);
     if (text.isEmpty) {
       throw _invalid(
-        "an answer is the Markdown you pipe in: state reply $block "
+        "an answer is the Markdown you give: state reply $block "
         "$question <<'MD'",
       );
     }

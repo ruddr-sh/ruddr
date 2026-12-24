@@ -7,7 +7,7 @@ Each step for you comes once, a line of a `<ruddr-watch>` message, as
 `unit S79 is yours: <its title> · ruddr unit next`.
 Usage:
   ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'
-      Adds a unit for your member from the brief you pipe in, whose first
+      Adds a unit for your member from the brief you give, whose first
       line names it, as `- **S79. Its title**`: in the member's lane, with
       its reviewer, as the team's settings give them, else --review; queued
       after its last, or the unit --after names, and started when the one
@@ -60,7 +60,7 @@ Usage:
       findings; with --flag, its repeat is kept as a flag and it passes.
       One parked at you from its fourth round goes back so for another
       round, or with --flag passes, its findings kept as flags.
-      A parked one takes a ruling: the words you pipe in, the settled
+      A parked one takes a ruling: the words you give, the settled
       decision --decision names (its question, the option chosen and the
       owner's notes), or both, the decision first. Its member gets it in
       the same line, ahead of the findings, and where a finding disagrees
@@ -72,8 +72,8 @@ Usage:
       Answers the last question on the unit, to the member that asked.
   ruddr unit land <unit>… [--first] [--alone] [--pr] <<'MD'
       Queues passed units to land on your project's branch, as the team's
-      settings give it, each as a commit of its own, its message piped
-      in: a line for each unit, in the order named. Each land is checked
+      settings give it, each as a commit of its own, with the message you
+      give: a line for each unit, in the order named. Each land is checked
       alone, with the units its call names and no others, in the order
       they passed: in a scratch worktree with their patches applied, the
       project's check, then each of its parts' that their patches touch,
@@ -106,7 +106,7 @@ Usage:
       which the branch follows.
   ruddr unit commit [--pr] <<'MD'
       Queues what your tree stages now to land on your project's branch as
-      a commit of its own, its message piped in, in the land queue with
+      a commit of its own, with the message you give, in the land queue with
       the units: checked by the parts it touches, and going next, after
       the check under way, ahead even of lands moved or called first,
       when it touches none, on the branch the lands before it moved, so
@@ -125,17 +125,14 @@ Usage:
       its round; then your queue after it. After a compaction, the same
       call brings it back.
   ruddr unit done <unit> --patch <file> <<'MD'
-  ruddr unit done <unit> --patch <file> --file <note>
-      Hands your unit on with its patch and the note you pipe in, its flags
+      Hands your unit on with its patch and the note you give, its flags
       too: to its reviewer, or to your coordinator for a light one. The
       patch must apply on the coordinator's HEAD. Prints
       `S79 · to <reviewer>, round 1 · sha256 <sha>`, then what you do
       next: with a unit still in your hand,
       `go on with S80 · ruddr unit next`, and you go on with it; else end
       your turn: your next comes as a line; else what `ruddr unit next`
-      says, nothing for you. With --file, it reads the note from that file
-      in your folder instead: Codex's rule runs it with no approval only
-      so, never fed by a here-document, a redirect or a pipe.
+      says, nothing for you.
   ruddr unit try <test file or folder>…
       Runs those tests on GitHub's machines, for a project whose settings
       name the workflow that runs them. It takes your folder's change as
@@ -150,14 +147,11 @@ Usage:
       own lines, and its report, the captures too, is in your folder's
       .ruddr/scratch/tries/12.
   ruddr unit ask <unit> [--block] <<'MD'
-  ruddr unit ask <unit> [--block] --file <question>
-      Asks your coordinator the question you pipe in, your default first;
+      Asks your coordinator the question you give, your default first;
       with --block, one you can't go on without. Its answer comes as a
-      line. With --file, it reads the question from that file in your
-      folder instead, as `unit done` does.
+      line.
   ruddr unit findings <unit> [--repeats] <<'MD'
-  ruddr unit findings <unit> [--repeats] --file <findings>
-      Gives the findings you pipe in of a unit you review to its member,
+      Gives your findings of a unit you review to its member,
       each item from a line that starts with its kind: blocker:, fix:,
       nit: or flag:. Nits and flags never hold a unit: alone, they're
       refused, and ride the pass. From round 2, only a blocker holds it,
@@ -167,19 +161,15 @@ Usage:
       fixed, which parks the unit as the owner's question. From round 4
       on, they park the unit at your coordinator, to land with its flags
       or split, --repeats or not: it says so on your coordinator's line.
-      With --file, it reads them from that file in your folder instead, as
-      `unit done` does.
       As the coordinator, a light unit's findings and pass are yours, at
       your gate, and you give a passed unit back so, in either lane, as
       after a land that failed: its next round goes as any round does.
       Yours go as you give them. One landing now is refused.
   ruddr unit pass <unit> [--tests <file>] [<<'MD']
-  ruddr unit pass <unit> [--tests <file>] --file <note>
       Passes a unit you review, or a light one at your gate: it's ready to
-      land. The note you pipe in, if any, carries its nits and flags to
+      land. The note you give, if any, carries its nits and flags to
       your coordinator, under its line, and `unit show` lists it; one
-      holding a blocker is refused. With --file, it reads the note from
-      that file in your folder instead, as `unit done` does.
+      holding a blocker is refused.
       With --tests, a patch in your folder of every test file's changes
       from HEAD in the unit's review worktree, the ones you rewrote and
       the rest, it lands with each test file as that patch has it, and the

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 import 'package:cli_tools/better_command_runner.dart';
 import 'package:config/config.dart';
+import 'package:ruddr_client/text_way.dart';
 
 import 'agent.dart';
 import 'arguments.dart';
@@ -29,7 +30,8 @@ import 'worktree.dart';
 final class RuddrCommandRunner
     extends BetterCommandRunner<OptionDefinition, int> {
   RuddrCommandRunner(Map<String, String> environment, Stream<List<int>> input)
-    : super(
+    : _textWay = TextWay.of(environment),
+      super(
         cliName,
         '',
         globalOptions: const [],
@@ -59,8 +61,23 @@ final class RuddrCommandRunner
     ]);
   }
 
+  /// How the agent that calls gives a text.
+  final TextWay _textWay;
+
   @override
   String get usage => topHelp();
+
+  /// [help]'s text as the agent that calls reads it (S609): a call that
+  /// takes a text shows its own way to give it.
+  String _textOf(CommandHelp help) {
+    final command = commands[help.group ?? help.name];
+    final action = help.group == null
+        ? command
+        : command?.subcommands[help.name];
+    return action is RuddrAction && action.shape.text
+        ? _textWay.read(help.text)
+        : help.text;
+  }
 
   @override
   void printUsage() => stderr.writeln(usage);
@@ -76,7 +93,7 @@ final class RuddrCommandRunner
     return switch (raw.isEmpty ? null : commands[raw[0]]) {
       RuddrAction() when asks(1) => _helpOfCall(raw[0]),
       RuddrFamily(hidden: true) when asks(1) => topHelp(),
-      RuddrFamily() when asks(1) => groupHelp(raw[0]),
+      RuddrFamily() when asks(1) => groupHelp(raw[0], _textOf),
       final RuddrFamily family
           when asks(2) && family.subcommands[raw[1]] is RuddrAction =>
         _helpOfCall(raw[0], raw[1]),
@@ -92,7 +109,7 @@ final class RuddrCommandRunner
       : switch (commands[raw[0]]) {
           RuddrAction() => _helpOfCall(raw[0]),
           RuddrFamily(hidden: true) when raw.length == 1 => topHelp(),
-          RuddrFamily() when raw.length == 1 => groupHelp(raw[0]),
+          RuddrFamily() when raw.length == 1 => groupHelp(raw[0], _textOf),
           final RuddrFamily family
               when family.subcommands[raw[1]] is RuddrAction =>
             _helpOfCall(raw[0], raw[1]),
@@ -100,9 +117,9 @@ final class RuddrCommandRunner
           _ => 'Unknown group: ${raw[0]}\n${topHelp()}',
         };
 
-  static String _helpOfCall(String group, [String? name]) =>
+  String _helpOfCall(String group, [String? name]) =>
       switch (helpOf(group, name)) {
-        final help? => commandHelp(help),
+        final help? => commandHelp(help, _textOf),
         null => topHelp(),
       };
 

@@ -546,7 +546,7 @@ final class TeamService {
   Future<int> send(String token, String name, String text) async {
     final caller = await _caller(token);
     if (text.trim().isEmpty) {
-      throw _invalid('pipe in the message: agent send $name <<\'MD\' … MD');
+      throw _invalid("give the message: agent send $name <<'MD'");
     }
     final target = chatReached(caller.chat, name);
     // Ended: its row's end and pause its record's (S169), whether its

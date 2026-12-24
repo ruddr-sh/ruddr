@@ -4,7 +4,7 @@ Usage:
   ruddr note open <topic> --on <path>:<first>[-<last>] [--at <commit>] <<'MD'
   ruddr note open <topic> --on review <<'MD'
       Opens your own note on your review <topic>, as the owner opens
-      theirs, with the Markdown you pipe in: on the lines <first> to <last>
+      theirs, with the Markdown you give: on the lines <first> to <last>
       of <path> as the review lists it, from the repository's top, after
       its folder's path from yours when it's another of the review's
       folders, as ../app-wheels/lib/x.dart; at the commit --at names, one
@@ -15,12 +15,12 @@ Usage:
       are refused, with what it holds. Prints its id, as review-picker/n5.
   ruddr note reply <note> <<'MD'
       Answers the note <note>, as design/n3, in its thread with the
-      Markdown you pipe in. It never calls the owner. Prints the reply's
+      Markdown you give. It never calls the owner. Prints the reply's
       id.
   ruddr note draft <note> <<'MD'
       Drafts the owner's reply for GitHub in the thread of <note>, as
-      pr-rocket-sled-7/n3, on a PR's review, with the Markdown you pipe
-      in, when their Draft comment asks for it: a reply in GitHub's
+      pr-rocket-sled-7/n3, on a PR's review, with the Markdown you
+      give, when their Draft comment asks for it: a reply in GitHub's
       thread, a comment on their note's lines, or their review's summary.
       It replaces the thread's draft before it and waits there for the
       owner's Post review: nothing reaches GitHub before it. Prints the

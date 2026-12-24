@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_client/text_way.dart';
 import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -106,7 +107,7 @@ void main() {
                     false,
                     [
                       'developer_instructions='
-                          '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                          '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true, way: TextWay.file)}')}',
                     ],
                   ],
                 );
@@ -144,7 +145,9 @@ void main() {
               () {
                 expect(
                   row.skillsHash,
-                  TaughtSkills.hashOf(_skills.textFor(quiet: true)),
+                  TaughtSkills.hashOf(
+                    _skills.textFor(quiet: true, way: TextWay.file),
+                  ),
                 );
               },
             );
@@ -315,7 +318,7 @@ void main() {
                     [
                       [
                         'developer_instructions='
-                            '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                            '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true, way: TextWay.file)}')}',
                       ],
                       ['Review the new patch.'],
                     ],
@@ -522,7 +525,7 @@ void main() {
                 () {
                   expect(_developerIn(world.runsOf(old.chatId)[1]), [
                     'developer_instructions='
-                        '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                        '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true, way: TextWay.file)}')}',
                   ]);
                 },
               );
@@ -580,7 +583,7 @@ void main() {
                   1,
                   [
                     'developer_instructions='
-                        '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true)}')}',
+                        '${tomlString('You review the change.\n\n${_skills.textFor(quiet: true, way: TextWay.file)}')}',
                   ],
                 ],
               );

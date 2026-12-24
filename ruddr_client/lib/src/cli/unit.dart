@@ -20,6 +20,7 @@ final class UnitCommand extends RuddrFamily {
           'item': CliOption.value,
           'fix': CliOption.flag,
         },
+        text: true,
       ),
       (client, token, args) async => client.units.add(
         token,
@@ -30,7 +31,7 @@ final class UnitCommand extends RuddrFamily {
         args.value('after-land'),
         args.flag('hold'),
         args.value('item'),
-        await context.piped(),
+        await context.textOf(args),
         fix: args.flag('fix'),
       ),
     );
@@ -92,26 +93,27 @@ final class UnitCommand extends RuddrFamily {
     action(
       'release',
       // --flag and --decision before or after the units; a parked one's
-      // ruling piped in, if any (L205).
+      // ruling, if any (L205).
       const ArgumentShape(
         rest: 'unit',
         minimumRest: 1,
         intermixed: true,
         options: {'flag': CliOption.flag, 'decision': CliOption.value},
+        text: true,
       ),
       (client, token, args) async => client.units.release(
         token,
         args.tail(0),
         args.flag('flag'),
-        ruling: await context.pipedIfAny(),
+        ruling: await context.textIfAnyOf(args),
         decision: args.value('decision'),
       ),
     );
     action(
       'answer',
-      const ArgumentShape(positional: ['unit']),
+      const ArgumentShape(positional: ['unit'], text: true),
       (client, token, args) async =>
-          client.units.answer(token, args[0], await context.piped()),
+          client.units.answer(token, args[0], await context.textOf(args)),
     );
     action(
       'show',
@@ -125,13 +127,12 @@ final class UnitCommand extends RuddrFamily {
       // A review's worktree is made and its patches applied first.
       timeout: (_) => const Duration(minutes: 2),
     );
-    // done, ask, findings and a pass's note take their text piped in or
-    // from --file (S107), a Codex member's way under its rule.
     action(
       'done',
       ArgumentShape(
         positional: const ['unit'],
-        options: const {'patch': CliOption.value, 'file': CliOption.value},
+        options: const {'patch': CliOption.value},
+        text: true,
         validate: (raw, args) => requireArguments(args.value('patch') != null),
       ),
       (client, token, args) async => client.units.done(
@@ -139,7 +140,7 @@ final class UnitCommand extends RuddrFamily {
         args[0],
         // As the member names it, from its own folder.
         File(args.value('patch')!).absolute.path,
-        await context.textOf(args.value('file')),
+        await context.textOf(args),
       ),
       // Its patch is tried on the coordinator's HEAD first.
       timeout: (_) => const Duration(minutes: 2),
@@ -160,26 +161,28 @@ final class UnitCommand extends RuddrFamily {
       'ask',
       const ArgumentShape(
         positional: ['unit'],
-        options: {'block': CliOption.flag, 'file': CliOption.value},
+        options: {'block': CliOption.flag},
+        text: true,
       ),
       (client, token, args) async => client.units.ask(
         token,
         args[0],
         args.flag('block'),
-        await context.textOf(args.value('file')),
+        await context.textOf(args),
       ),
     );
     action(
       'findings',
       const ArgumentShape(
         positional: ['unit'],
-        options: {'repeats': CliOption.flag, 'file': CliOption.value},
+        options: {'repeats': CliOption.flag},
+        text: true,
       ),
       (client, token, args) async => client.units.findings(
         token,
         args[0],
         args.flag('repeats'),
-        await context.textOf(args.value('file')),
+        await context.textOf(args),
       ),
     );
     action(
@@ -188,15 +191,13 @@ final class UnitCommand extends RuddrFamily {
       // reviewer's tests patch, if any (S513).
       const ArgumentShape(
         positional: ['unit'],
-        options: {'file': CliOption.value, 'tests': CliOption.value},
+        options: {'tests': CliOption.value},
+        text: true,
       ),
       (client, token, args) async => client.units.pass(
         token,
         args[0],
-        note: switch (args.value('file')) {
-          final file? => await context.textOf(file),
-          null => await context.pipedIfAny(),
-        },
+        note: await context.textIfAnyOf(args),
         // As the reviewer names it, from its own folder.
         tests: switch (args.value('tests')) {
           final tests? => File(tests).absolute.path,
@@ -220,11 +221,12 @@ final class UnitCommand extends RuddrFamily {
           'alone': CliOption.flag,
           'pr': CliOption.flag,
         },
+        text: true,
       ),
       (client, token, args) async => client.units.land(
         token,
         args.tail(0),
-        await context.piped(),
+        await context.textOf(args),
         first: args.flag('first'),
         alone: args.flag('alone'),
         pr: args.flag('pr'),
@@ -234,10 +236,10 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'commit',
-      const ArgumentShape(options: {'pr': CliOption.flag}),
+      const ArgumentShape(options: {'pr': CliOption.flag}, text: true),
       (client, token, args) async => client.units.commit(
         token,
-        await context.piped(),
+        await context.textOf(args),
         pr: args.flag('pr'),
       ),
       // What's staged is tried on the branch's tip first; the queue runs on.

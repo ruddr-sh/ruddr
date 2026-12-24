@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ruddr_client/text_way.dart';
 import 'package:serverpod/serverpod.dart' show Uuid;
 
 import '../generated/protocol.dart';
@@ -172,6 +173,8 @@ final class LaunchRecipe {
         'RUDDR_TOKEN': ?token,
         ...paths.env,
         ...paths.programEnv(kind),
+        if (agent.textWay != TextWay.piped)
+          TextWay.variable: agent.textWay.name,
         ...agent.launchEnv(leftOut),
         ...LoginShell.keptEnvironment(login),
       },
@@ -343,11 +346,16 @@ final class LaunchRecipe {
   /// its hooks' state as Main's, and every Codex launch keeps
   /// `cli_resume_account_check` off once Codex has had a login besides
   /// Main, which changes neither kind's latest: only a launch on another
-  /// login, a resume or a switch, needs them, and each is a launch anew.
-  static const version = 41;
+  /// login, a resume or a switch, needs them, and each is a launch anew;
+  /// 42 how Codex gives a call its text (S609), its launch's variable
+  /// [TextWay.variable], which the CLI's help and refusals read, which
+  /// changes Codex's launch alone: the CLI's skill holds Codex's lines no
+  /// more, which a running Claude loads as it idles.
+  static const version = 42;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
-  /// launched under an older one is behind (§8.6). Codex's is 38, the
+  /// launched under an older one is behind (§8.6). Codex's is 42, its way
+  /// to give a call its text (S609), 38 the
   /// navigator's `ruddr rows` in the members' rule (S372), 26 that rule
   /// without their compaction (S175), as 25 was with it (S165), 22 for
   /// their sends (L161) and 18 for their `ruddr unit` verbs (S107): 4 to

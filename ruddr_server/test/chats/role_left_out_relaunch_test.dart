@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/text_way.dart';
 import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -831,7 +832,9 @@ void main() {
                 () {
                   expect(
                     skillsHash,
-                    TaughtSkills.hashOf(_skills.textFor(quiet: true)),
+                    TaughtSkills.hashOf(
+                      _skills.textFor(quiet: true, way: TextWay.file),
+                    ),
                   );
                 },
               );

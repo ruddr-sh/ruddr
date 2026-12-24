@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:ruddr_client/text_way.dart';
+
 import '../agents/agent_program.dart';
 import '../agents/feature_part.dart';
 import '../agents/launch_recipe.dart' show tomlString;
@@ -59,7 +61,7 @@ final class CodexProgram extends AgentProgram {
   String get command => 'codex';
 
   @override
-  int get latestLaunch => 38;
+  int get latestLaunch => 42;
 
   @override
   List<String> launchArgv(LaunchAsked asked) {
@@ -161,6 +163,11 @@ final class CodexProgram extends AgentProgram {
 
   @override
   bool get takesSkillsAsText => true;
+
+  /// From a file: its rule, [codexUnitRule], matches a command's own words
+  /// only (S107).
+  @override
+  TextWay get textWay => TextWay.file;
 
   @override
   bool get compactsForNewRole => true;

@@ -8,7 +8,7 @@ Usage:
       its number, name, project, state, and when it last had something for
       the owner, as `chat 12 · Payments · ruddr · idle · 2026-12-06 09:14`.
   ruddr chat rename [<chat>] <<'MD'
-      Names the chat, your own without <chat>, with the name you pipe in, as
+      Names the chat, your own without <chat>, with the name you give, as
       the app's Rename does; a blank one clears it. A member of your team
       is renamed in it, by you alone, its coordinator, to a name
       `agent start --name` takes and no other member holds: its sends, its

@@ -839,6 +839,118 @@ void main() {
           });
         },
       );
+
+      group(
+        'Given a server-implementer on Codex with S79 in hand, whose brief says "Print a call as <<\'MD\'.",',
+        () {
+          late UnitWorld world;
+          late Teammate implementer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              codex: {'implementer'},
+            );
+            final coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: '- **S79. The first**\n\nPrint a call as <<\'MD\'.',
+            );
+            await world.watchWith(implementer, 'unit S79 is yours');
+          });
+
+          group('when it asks for its next,', () {
+            late List<String> printed;
+
+            setUpAll(() async {
+              printed = (await world.units.next(
+                implementer.token,
+              )).split('\n');
+            });
+
+            test(
+              'then the last line gives its done and its question from a file, as its rule runs them (S609).',
+              () {
+                expect(
+                  printed.last,
+                  'then: ruddr unit done S79 --patch <file> --file <file>, its '
+                  'note and flags; a question: ruddr unit ask S79 --file <file>',
+                );
+              },
+            );
+
+            test('then its brief stays as the coordinator wrote it.', () {
+              expect(printed, contains("Print a call as <<'MD'."));
+            });
+          });
+        },
+      );
+
+      group(
+        'Given S79 handed to its server-reviewer on Codex for its first round,',
+        () {
+          late UnitWorld world;
+          late Teammate reviewer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              codex: {'reviewer'},
+            );
+            final coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+            await world.watchWith(implementer, 'unit S79 is yours');
+            await world.units.done(
+              implementer.token,
+              'S79',
+              await world.patchAdding(coordinator, 'from S79'),
+              'Tests: 3 pass.',
+            );
+            await world.watchWith(reviewer, 'unit S79 to review');
+          });
+
+          test(
+            'when the reviewer asks for its next, '
+            'then the last line gives its findings and its pass from a file (S609).',
+            () async {
+              final printed = await world.units.next(reviewer.token);
+
+              expect(
+                printed.split('\n').last,
+                'then: ruddr unit findings S79 --file <file>, or ruddr unit '
+                'pass S79 --file <file>, its nits and flags if any',
+              );
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

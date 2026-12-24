@@ -89,7 +89,7 @@ final class PageCommand extends RuddrFamily {
           token,
           args[0],
           args.names('answers') ?? const [],
-          await context.textOf(file),
+          await context.textIn(file),
           several: args.flag('several'),
           pageAt: args.value('at'),
           pageOn: args.value('on'),

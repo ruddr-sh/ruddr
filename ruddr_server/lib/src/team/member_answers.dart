@@ -56,7 +56,7 @@ final class MemberAnswers {
   ) async {
     if (reason.trim().isEmpty) {
       throw _invalid(
-        'pipe in the reason: agent deny $name $approvalId <<\'MD\' … MD',
+        "give the reason: agent deny $name $approvalId <<'MD'",
       );
     }
     final (:caller, :member) = await _memberOf(token, name);
@@ -107,7 +107,7 @@ final class MemberAnswers {
   ) async {
     if (note.trim().isEmpty) {
       throw _invalid(
-        'pipe in the note: agent forward $name $item <<\'MD\' … MD',
+        "give the note: agent forward $name $item <<'MD'",
       );
     }
     final (caller: _, :member) = await _memberOf(token, name);

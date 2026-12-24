@@ -28,7 +28,8 @@ final class CommandHelp {
   final bool listed;
 
   /// Each form of its command line, then what it does and prints, as its
-  /// own help and its group's print it.
+  /// own help and its group's print it: written for a text piped in, which
+  /// each agent reads its own way (S609; TextWay.read).
   final String text;
 
   /// The words that call it, as `unit done`.
@@ -49,16 +50,20 @@ String topHelp() => [
 ].join('\n');
 
 /// What `ruddr <group> --help` prints: its intro, then each of its
-/// commands in full.
-String groupHelp(String group) => [
+/// commands in full, its text as [textOf] gives it.
+String groupHelp(String group, String Function(CommandHelp help) textOf) => [
   if (groupIntros[group] case final intro?) intro,
   'Usage:',
   for (final help in commandHelps)
-    if (help.group == group) help.text,
+    if (help.group == group) textOf(help),
 ].join('\n');
 
-/// What `ruddr <group> <command> --help` prints: that command's alone.
-String commandHelp(CommandHelp help) => 'Usage:\n${help.text}';
+/// What `ruddr <group> <command> --help` prints: that command's alone, its
+/// text as [textOf] gives it.
+String commandHelp(
+  CommandHelp help,
+  String Function(CommandHelp help) textOf,
+) => 'Usage:\n${textOf(help)}';
 
 /// The help of the command [group] [name] calls, or of the command of its
 /// own [group] names with no [name]; none for one with no help, as a
@@ -180,7 +185,7 @@ const commandHelps = [
     '''
   $cliName agent start <role> [--name <name>] [--worktree <branch>] [--model <model>] [--effort <effort>] <<'MD'
       Starts a member of your team in the role, such as implementer or
-      reviewer, with the task you pipe in, and prints its name and chat:
+      reviewer, with the task you give, and prints its name and chat:
       `started <name>, chat <id>`. Its name is --name, else the role,
       numbered when taken. With --worktree, it runs in that branch's
       worktree, made if missing. It runs on its role's model and effort,
@@ -239,11 +244,10 @@ const commandHelps = [
   CommandHelp(
     'agent',
     'send',
-    'Sends a member, or another chat, the message you pipe in.',
+    'Sends a member, or another chat, the message you give.',
     '''
   $cliName agent send <name> <<'MD'
-  $cliName agent send <name> --file <message>
-      Sends the member the message you pipe in, and prints
+      Sends the member the message you give, and prints
       `sent to <name>, chat <id>`. A member names its own coordinator
       `coordinator`, whatever that chat's role or name, and its siblings by
       their names. A paused member resumes for it, except while your team
@@ -255,18 +259,15 @@ const commandHelps = [
       from your terminal, so that chat's agent reads it as from your chat,
       never as the owner's. A paused chat resumes for it; one waiting on the
       owner refuses it as `not sent`. Ruddr's own send, the app's, is the
-      owner's voice: never send through it.
-      With --file, it sends the text of that file in your folder instead:
-      Codex's rule runs a send with no approval only so, never fed by a
-      here-document, a redirect or a pipe.''',
+      owner's voice: never send through it.''',
   ),
   CommandHelp(
     'agent',
     'deny',
-    'Denies your member\'s Allow? with the reason you pipe in.',
+    'Denies your member\'s Allow? with the reason you give.',
     '''
   $cliName agent deny <name> <approval> <<'MD'
-      Denies your member's Allow? with the reason you pipe in, which it
+      Denies your member's Allow? with the reason you give, which it
       reads: `denied <name>'s <approval>`. One another answer came to first,
       or that went, prints `<approval> went: <its end>`.
       A member's Allow?s, the actions it waits for leave to take, and its
@@ -283,7 +284,7 @@ const commandHelps = [
     '''
   $cliName agent forward <name> <item> <<'MD'
       Puts your member's Allow?, by its id, or its stop, by the id its line
-      gave, in the owner's Needs you, with the note you pipe in on why it
+      gave, in the owner's Needs you, with the note you give on why it
       needs them, where it calls: `forwarded <name>'s <item>`. Allowing is
       the owner's alone. Forward only what needs the owner: handle what you
       can yourself, telling the member another way with `agent send` once
@@ -373,12 +374,11 @@ const commandHelps = [
   CommandHelp(
     'agent',
     'compact',
-    'Compacts a member of yours, keeping the focus you pipe in.',
+    'Compacts a member of yours, keeping the focus you give.',
     '''
   $cliName agent compact <name> [<<'MD']
-  $cliName agent compact <name> --file <focus>
       Compacts your member <name> at the end of its turn, keeping the focus
-      you pipe in, if any: what it carries, as the unit or decision in
+      you give, if any: what it carries, as the unit or decision in
       hand, the files it opens next and the asks still open. Prints `<name>
       compacts at its turn's end, chat <id>`. What comes for it before its
       turn ends, messages and `<ruddr-watch>` lines, goes in as usual, and
@@ -387,8 +387,7 @@ const commandHelps = [
       after 10 minutes at most. Claude takes the focus as `/compact`'s own;
       Codex, whose `/compact` takes none, takes it as a `<ruddr-watch>`
       note once it's done. No agent compacts itself: only a coordinator
-      compacts its members. With --file, the focus is that file's text in
-      your folder, as for `agent send`.''',
+      compacts its members.''',
   ),
   CommandHelp(
     'worktree',
@@ -445,7 +444,7 @@ const commandHelps = [
       the owner, as `chat 12 · Payments · ruddr · idle · 2026-12-06 09:14`.'''),
   CommandHelp('chat', 'rename', 'Renames a chat, on the owner\'s ask.', '''
   $cliName chat rename [<chat>] <<'MD'
-      Names the chat, your own without <chat>, with the name you pipe in, as
+      Names the chat, your own without <chat>, with the name you give, as
       the app's Rename does; a blank one clears it. A member of your team
       is renamed in it, by you alone, its coordinator, to a name
       `agent start --name` takes and no other member holds: its sends, its
@@ -466,7 +465,7 @@ const commandHelps = [
   CommandHelp('project', 'new', 'Makes a project, on the owner\'s ask.', '''
   $cliName project new <folder> [<<'MD']
       Makes the project of the folder, absolute or under ~, as the app's New
-      project does, named as you pipe in, else as its folder. A folder that
+      project does, named as you give, else as its folder. A folder that
       isn't there is refused: the owner makes one in the app. Prints
       `project 3 · made`, or `project 3 · there already`.'''),
   CommandHelp(
@@ -475,7 +474,7 @@ const commandHelps = [
     'Renames a project, on the owner\'s ask.',
     '''
   $cliName project rename <project> <<'MD'
-      Renames the project and its folder to the name you pipe in, as the
+      Renames the project and its folder to the name you give, as the
       app's Rename does: its agents pause while it moves, yours too at your
       turn's end, and resume there. Prints `project 3 · renaming` once it's
       under way, or `project 3 · unchanged` when it has that name.''',
@@ -498,16 +497,16 @@ const commandHelps = [
     '''
   $cliName project note <project> <<'MD'
       Writes a new note of the owner's on the project: the first line you
-      pipe in is its title, the rest its text. Prints
+      give is its title, the rest its text. Prints
       `project 3 · note written`.''',
   ),
   CommandHelp(
     'unit',
     'add',
-    'Adds a unit for your member from the brief you pipe in.',
+    'Adds a unit for your member from the brief you give.',
     '''
   $cliName unit add <member> [--review <member>] [--after <unit>] [--over <unit>] [--after-land <unit>] [--hold] [--item <item>] [--fix] <<'MD'
-      Adds a unit for your member from the brief you pipe in, whose first
+      Adds a unit for your member from the brief you give, whose first
       line names it, as `- **S79. Its title**`: in the member's lane, with
       its reviewer, as the team's settings give them, else --review; queued
       after its last, or the unit --after names, and started when the one
@@ -575,7 +574,7 @@ const commandHelps = [
       findings; with --flag, its repeat is kept as a flag and it passes.
       One parked at you from its fourth round goes back so for another
       round, or with --flag passes, its findings kept as flags.
-      A parked one takes a ruling: the words you pipe in, the settled
+      A parked one takes a ruling: the words you give, the settled
       decision --decision names (its question, the option chosen and the
       owner's notes), or both, the decision first. Its member gets it in
       the same line, ahead of the findings, and where a finding disagrees
@@ -599,8 +598,8 @@ const commandHelps = [
     '''
   $cliName unit land <unit>… [--first] [--alone] [--pr] <<'MD'
       Queues passed units to land on your project's branch, as the team's
-      settings give it, each as a commit of its own, its message piped
-      in: a line for each unit, in the order named. Each land is checked
+      settings give it, each as a commit of its own, with the message you
+      give: a line for each unit, in the order named. Each land is checked
       alone, with the units its call names and no others, in the order
       they passed: in a scratch worktree with their patches applied, the
       project's check, then each of its parts' that their patches touch,
@@ -639,7 +638,7 @@ const commandHelps = [
     '''
   $cliName unit commit [--pr] <<'MD'
       Queues what your tree stages now to land on your project's branch as
-      a commit of its own, its message piped in, in the land queue with
+      a commit of its own, with the message you give, in the land queue with
       the units: checked by the parts it touches, and going next, after
       the check under way, ahead even of lands moved or called first,
       when it touches none, on the branch the lands before it moved, so
@@ -671,17 +670,14 @@ const commandHelps = [
     'Hands your unit on with its patch and your note.',
     '''
   $cliName unit done <unit> --patch <file> <<'MD'
-  $cliName unit done <unit> --patch <file> --file <note>
-      Hands your unit on with its patch and the note you pipe in, its flags
+      Hands your unit on with its patch and the note you give, its flags
       too: to its reviewer, or to your coordinator for a light one. The
       patch must apply on the coordinator's HEAD. Prints
       `S79 · to <reviewer>, round 1 · sha256 <sha>`, then what you do
       next: with a unit still in your hand,
       `go on with S80 · ruddr unit next`, and you go on with it; else end
       your turn: your next comes as a line; else what `ruddr unit next`
-      says, nothing for you. With --file, it reads the note from that file
-      in your folder instead: Codex's rule runs it with no approval only
-      so, never fed by a here-document, a redirect or a pipe.''',
+      says, nothing for you.''',
   ),
   CommandHelp(
     'unit',
@@ -704,15 +700,12 @@ const commandHelps = [
   ),
   CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''
   $cliName unit ask <unit> [--block] <<'MD'
-  $cliName unit ask <unit> [--block] --file <question>
-      Asks your coordinator the question you pipe in, your default first;
+      Asks your coordinator the question you give, your default first;
       with --block, one you can't go on without. Its answer comes as a
-      line. With --file, it reads the question from that file in your
-      folder instead, as `unit done` does.'''),
+      line.'''),
   CommandHelp('unit', 'findings', 'Gives a unit\'s findings to its member.', '''
   $cliName unit findings <unit> [--repeats] <<'MD'
-  $cliName unit findings <unit> [--repeats] --file <findings>
-      Gives the findings you pipe in of a unit you review to its member,
+      Gives your findings of a unit you review to its member,
       each item from a line that starts with its kind: blocker:, fix:,
       nit: or flag:. Nits and flags never hold a unit: alone, they're
       refused, and ride the pass. From round 2, only a blocker holds it,
@@ -722,8 +715,6 @@ const commandHelps = [
       fixed, which parks the unit as the owner's question. From round 4
       on, they park the unit at your coordinator, to land with its flags
       or split, --repeats or not: it says so on your coordinator's line.
-      With --file, it reads them from that file in your folder instead, as
-      `unit done` does.
       As the coordinator, a light unit's findings and pass are yours, at
       your gate, and you give a passed unit back so, in either lane, as
       after a land that failed: its next round goes as any round does.
@@ -734,12 +725,10 @@ const commandHelps = [
     'Passes a unit you review: it\'s ready to land.',
     '''
   $cliName unit pass <unit> [--tests <file>] [<<'MD']
-  $cliName unit pass <unit> [--tests <file>] --file <note>
       Passes a unit you review, or a light one at your gate: it's ready to
-      land. The note you pipe in, if any, carries its nits and flags to
+      land. The note you give, if any, carries its nits and flags to
       your coordinator, under its line, and `unit show` lists it; one
-      holding a blocker is refused. With --file, it reads the note from
-      that file in your folder instead, as `unit done` does.
+      holding a blocker is refused.
       With --tests, a patch in your folder of every test file's changes
       from HEAD in the unit's review worktree, the ones you rewrote and
       the rest, it lands with each test file as that patch has it, and the
@@ -755,13 +744,12 @@ const commandHelps = [
   CommandHelp(
     'rows',
     'add',
-    'Writes a doc\'s rules as rows, from the table you pipe in.',
+    'Writes a doc\'s rules as rows, from the table you give.',
     '''
-  $cliName rows add <doc> [--file <file>] <<'MD'
+  $cliName rows add <doc> <<'MD'
       Writes your doc's rules as rows of your project, from the table you
-      pipe in, or from --file: `| Section | Rule | Place | Decision |
-      Status | Evidence |`, its columns by their labels, Rule alone
-      needed. A rule whose Place names several, comma-separated, as
+      give: `| Section | Rule | Place | Decision | Status | Evidence |`,
+      its columns by their labels, Rule alone needed. A rule whose Place names several, comma-separated, as
       `desktop, phone`, is a row per place. Decision names the settled
       decision it comes from, its id first, as `state-r3/p1 A`. Status is
       open, the default, as an audit's unchecked and in flight read,
@@ -778,12 +766,11 @@ const commandHelps = [
     'mark',
     'Marks a row built, a gap or changed, with its evidence.',
     '''
-  $cliName rows mark <row> built|gap|changed [--file <file>] <<'MD'
+  $cliName rows mark <row> built|gap|changed <<'MD'
       Marks the row, as state.md#12, built, a gap or changed on purpose,
-      with the evidence you pipe in, or from --file: a file:line, a
-      capture, or the later decision or doc that changed it. A gap comes
-      to the coordinator once. A row a unit builds is that unit's till it
-      lands. Prints `state.md#12 · built`.''',
+      with the evidence you give: a file:line, a capture, or the later
+      decision or doc that changed it. A gap comes to the coordinator once.
+      A row a unit builds is that unit's till it lands. Prints `state.md#12 · built`.''',
   ),
   CommandHelp('rows', 'ls', 'Lists a doc\'s rows, or each doc\'s count.', '''
   $cliName rows ls [<doc>]
@@ -846,7 +833,7 @@ const commandHelps = [
   $cliName decision open --topic <topic> --waits [--several] <<'MD'
   $cliName decision open --topic <topic> --goes-on-with <option> [--several] <<'MD'
       Opens a decision in your project's topic, lowercase letters, digits
-      and -, from the Markdown you pipe in: the question as its `#` line,
+      and -, from the Markdown you give: the question as its `#` line,
       block q; the context, ctx, up to the first `##`; then the options,
       `## A. <title>` and on, or with --several, any of which can be
       chosen, `## 1. <title>` and on. `{rec}` ends the heading of the one
@@ -923,8 +910,8 @@ const commandHelps = [
     'Replaces one block of a decision, in a new version.',
     '''
   $cliName decision patch <id> <block> <<'MD'
-      Replaces one block of the decision whole with the Markdown you pipe
-      in, in a new version, and never calls the owner: q, its `# ` line;
+      Replaces one block of the decision whole with the Markdown you
+      give, in a new version, and never calls the owner: q, its `# ` line;
       ctx, its context; or an option, its heading `## A. <title>` and its
       text. The next letter or number appends an option. Prints
       `<id> · v<n> · block <block>`.''',
@@ -972,8 +959,8 @@ const commandHelps = [
     '''
   $cliName decision withdraw <id> <<'MD'
       Takes back your chat's decision or check <id>, opened by mistake, such
-      as one that asks again what another asks, with the reason you pipe
-      in: it leaves Needs you and Not blocking, and reads Withdrawn, with
+      as one that asks again what another asks, with the reason you
+      give: it leaves Needs you and Not blocking, and reads Withdrawn, with
       the reason, never as the owner's answer. Refused once the owner
       answered it: settle it on their answer instead. Prints
       `<id> · withdrawn`.''',
@@ -994,7 +981,7 @@ const commandHelps = [
     '''
   $cliName decision reply <id> <note> <<'MD'
       Answers your note or answer <note>, as n1, in the decision's thread
-      with the Markdown you pipe in. On a decision that waits, it calls the
+      with the Markdown you give. On a decision that waits, it calls the
       owner once. Prints the reply's id.''',
   ),
   CommandHelp(
@@ -1090,7 +1077,7 @@ const commandHelps = [
   $cliName note open <topic> --on <path>:<first>[-<last>] [--at <commit>] <<'MD'
   $cliName note open <topic> --on review <<'MD'
       Opens your own note on your review <topic>, as the owner opens
-      theirs, with the Markdown you pipe in: on the lines <first> to <last>
+      theirs, with the Markdown you give: on the lines <first> to <last>
       of <path> as the review lists it, from the repository's top, after
       its folder's path from yours when it's another of the review's
       folders, as ../app-wheels/lib/x.dart; at the commit --at names, one
@@ -1102,13 +1089,13 @@ const commandHelps = [
   CommandHelp('note', 'reply', 'Answers a note in its thread.', '''
   $cliName note reply <note> <<'MD'
       Answers the note <note>, as design/n3, in its thread with the
-      Markdown you pipe in. It never calls the owner. Prints the reply's
+      Markdown you give. It never calls the owner. Prints the reply's
       id.'''),
   CommandHelp('note', 'draft', 'Drafts the owner\'s reply for GitHub.', '''
   $cliName note draft <note> <<'MD'
       Drafts the owner's reply for GitHub in the thread of <note>, as
-      pr-rocket-sled-7/n3, on a PR's review, with the Markdown you pipe
-      in, when their Draft comment asks for it: a reply in GitHub's
+      pr-rocket-sled-7/n3, on a PR's review, with the Markdown you
+      give, when their Draft comment asks for it: a reply in GitHub's
       thread, a comment on their note's lines, or their review's summary.
       It replaces the thread's draft before it and waits there for the
       owner's Post review: nothing reaches GitHub before it. Prints the
@@ -1168,12 +1155,12 @@ const commandHelps = [
   CommandHelp('thread', 'open', 'Starts a thread in your chat on a topic.', '''
   $cliName thread open --topic <topic> <<'MD'
       Starts a thread in your chat on <topic>, for a side topic that would
-      bury the chat, its first message the Markdown you pipe in: the chat
+      bury the chat, its first message the Markdown you give: the chat
       shows its line, the owner its message. Prints `t4 · <topic>`.'''),
   CommandHelp('thread', 'reply', 'Answers in a thread of your chat.', '''
   $cliName thread reply <thread> <<'MD'
       Answers in your chat's thread <thread>, as t4, with the Markdown you
-      pipe in, outside the turn the owner's message there started: that
+      give, outside the turn the owner's message there started: that
       turn answers there itself. A tagged message that comes while you work
       on something else is the thread's: finish that work, then reply. A
       resolved thread opens again. Prints `t4 · replied`.'''),
@@ -1188,12 +1175,12 @@ const commandHelps = [
     'Sets your headline, or adds a line to a block.',
     '''
   $cliName state set now <<'MD'
-      Sets your chat's headline, the first line you pipe in, as where
+      Sets your chat's headline, the first line you give, as where
       things stand changes, never each turn.
   $cliName state set <id> [--title <title>] <<'MD'
       For an agent working alone, with no team: adds a line to your chat's
-      block <id>, lowercase letters, digits and -: the first line you pipe
-      in is its new line, the rest its detail. A block's first write names
+      block <id>, lowercase letters, digits and -: the first line you give
+      is its new line, the rest its detail. A block's first write names
       its title, and a later --title renames it. Prints `<id> · v<n>`. Its
       blocks show as fixes: keep your work with `state item`, `next` and
       `done` instead.''',
@@ -1210,7 +1197,7 @@ const commandHelps = [
     '''
   $cliName state item <id> [--feature '<title>' | --fix '<title>'] [--waits <decision>] <<'MD'
       For an agent working alone, with no team: adds a line to your item
-      <id>, in progress, the first line you pipe in, the rest its detail. A
+      <id>, in progress, the first line you give, the rest its detail. A
       new item names its kind and title; a later line leaves them out.
       --waits names the decision it waits on, as sync/p3. Prints
       `<id> · v<n>`.''',
@@ -1241,7 +1228,7 @@ const commandHelps = [
     '''
   $cliName state reply <id> <question> <<'MD'
       Answers the owner's question <question>, as q1, on block <id> with
-      the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
+      the Markdown you give, under the block. Prints `<id> · q<n>`. Each
       question is typed into your chat once, as `<id> question q1 · “…”`,
       a line of a `<ruddr-watch>` message.''',
   ),

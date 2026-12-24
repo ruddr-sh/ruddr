@@ -365,7 +365,7 @@ void main() {
               refusal,
               agentError(
                 AgentErrorKind.invalid,
-                "an answer is the Markdown you pipe in: state reply s24 q1 <<'MD'",
+                "an answer is the Markdown you give: state reply s24 q1 <<'MD'",
               ),
             );
           },

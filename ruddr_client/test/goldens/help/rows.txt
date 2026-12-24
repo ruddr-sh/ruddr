@@ -6,11 +6,10 @@ which to check at which commit, and the navigator marks each built, a
 gap or changed on purpose. A row still open with no unit a day after
 its decision settled, and a gap, come to the coordinator once.
 Usage:
-  ruddr rows add <doc> [--file <file>] <<'MD'
+  ruddr rows add <doc> <<'MD'
       Writes your doc's rules as rows of your project, from the table you
-      pipe in, or from --file: `| Section | Rule | Place | Decision |
-      Status | Evidence |`, its columns by their labels, Rule alone
-      needed. A rule whose Place names several, comma-separated, as
+      give: `| Section | Rule | Place | Decision | Status | Evidence |`,
+      its columns by their labels, Rule alone needed. A rule whose Place names several, comma-separated, as
       `desktop, phone`, is a row per place. Decision names the settled
       decision it comes from, its id first, as `state-r3/p1 A`. Status is
       open, the default, as an audit's unchecked and in flight read,
@@ -21,12 +20,11 @@ Usage:
       another. Rows are numbered on from the doc's last, and a row's
       id is its doc and its number, as `state.md#12`. Prints
       `state.md · 3 rows · #4 to #6`.
-  ruddr rows mark <row> built|gap|changed [--file <file>] <<'MD'
+  ruddr rows mark <row> built|gap|changed <<'MD'
       Marks the row, as state.md#12, built, a gap or changed on purpose,
-      with the evidence you pipe in, or from --file: a file:line, a
-      capture, or the later decision or doc that changed it. A gap comes
-      to the coordinator once. A row a unit builds is that unit's till it
-      lands. Prints `state.md#12 · built`.
+      with the evidence you give: a file:line, a capture, or the later
+      decision or doc that changed it. A gap comes to the coordinator once.
+      A row a unit builds is that unit's till it lands. Prints `state.md#12 · built`.
   ruddr rows ls [<doc>]
       Lists the doc's rows in their order, a line each: its id, where it
       stands, its section and rule, its place, its decision, its unit and

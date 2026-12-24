@@ -230,7 +230,7 @@ final class RuleRows {
     final text = evidence.trim();
     if (text.isEmpty) {
       throw _invalid(
-        "pipe in its evidence: rows mark $row $status <<'MD'",
+        "give its evidence: rows mark $row $status <<'MD'",
       );
     }
     final place = _placeOf(caller.coordinatorChatId ?? caller.id!);

@@ -95,32 +95,35 @@ final class AgentCommand extends RuddrFamily {
       (client, token, args) =>
           client.team.bring(token, args[0], args.value('name')),
     );
-    // send takes its message piped in or from --file, as a unit's done,
-    // ask and findings do (S107): a Codex member's way under its rule.
     action(
       'send',
-      const ArgumentShape(
-        positional: ['name'],
-        options: {'file': CliOption.value},
-      ),
+      const ArgumentShape(positional: ['name'], text: true),
       (client, token, args) async => client.team.send(
         token,
         args[0],
-        await context.textOf(args.value('file')),
+        await context.textOf(args),
       ),
       sending: true,
     );
     action(
       'deny',
-      const ArgumentShape(positional: ['name', 'approval']),
-      (client, token, args) async =>
-          client.team.deny(token, args[0], args[1], await context.piped()),
+      const ArgumentShape(positional: ['name', 'approval'], text: true),
+      (client, token, args) async => client.team.deny(
+        token,
+        args[0],
+        args[1],
+        await context.textOf(args),
+      ),
     );
     action(
       'forward',
-      const ArgumentShape(positional: ['name', 'item']),
-      (client, token, args) async =>
-          client.team.forward(token, args[0], args[1], await context.piped()),
+      const ArgumentShape(positional: ['name', 'item'], text: true),
+      (client, token, args) async => client.team.forward(
+        token,
+        args[0],
+        args[1],
+        await context.textOf(args),
+      ),
     );
     action('ls', const ArgumentShape(), (client, token, args) async {
       final team = await client.team.list(token);
@@ -208,26 +211,22 @@ final class AgentCommand extends RuddrFamily {
         ),
       },
     );
-    // compact names the member it compacts, and takes its focus piped in,
-    // if any, or from --file, as send takes its message (S165). A call
-    // naming none still goes to the server, which says why it refuses it
-    // to that caller, member or coordinator: no agent compacts itself
-    // (S175).
+    // compact names the member it compacts, and takes its focus, if any
+    // (S165). A call naming none still goes to the server, which says why
+    // it refuses it to that caller, member or coordinator: no agent
+    // compacts itself (S175).
     action(
       'compact',
       ArgumentShape(
         rest: 'name',
         intermixed: true,
-        options: const {'file': CliOption.value},
+        text: true,
         validate: (raw, args) => requireArguments(args.tail(0).length <= 1),
       ),
       (client, token, args) async => client.team.compact(
         token,
         args.tail(0).firstOrNull,
-        switch (args.value('file')) {
-          final file? => await context.textOf(file),
-          null => await context.pipedIfAny(),
-        },
+        await context.textIfAnyOf(args),
       ),
     );
   }

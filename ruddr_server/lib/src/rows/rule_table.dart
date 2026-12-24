@@ -107,7 +107,7 @@ List<TableRule> readRuleTable(String text) {
   }
   if (read == 0) {
     throw const FormatException(
-      'pipe in a table of rules: '
+      'give a table of rules: '
       '| Section | Rule | Place | Decision | Status | Evidence |',
     );
   }

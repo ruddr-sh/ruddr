@@ -7,6 +7,7 @@ import 'package:config/config.dart';
 import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
+import 'package:ruddr_client/text_way.dart';
 
 import 'arguments.dart';
 
@@ -18,6 +19,9 @@ final class CliContext {
   final Map<String, String> environment;
   final Stream<List<int>> input;
 
+  /// How the agent that calls gives a text (S609), as its launch says.
+  TextWay get textWay => TextWay.of(environment);
+
   Future<String> piped() async =>
       _lastLineEndless(await input.transform(utf8.decoder).join());
 
@@ -26,14 +30,26 @@ final class CliContext {
   /// call typed by hand, which pipes in nothing and waits for no end.
   Future<String> pipedIfAny() async => stdin.hasTerminal ? '' : piped();
 
-  /// A call's text: the file at [path], from the caller's own folder, when
-  /// it names one (S107), else what is piped in. Codex's rule allows a
-  /// command by its own words, so a Codex member's long text comes from a
-  /// file: a command fed by a here-document, a redirect or a pipe is off
-  /// the rule.
-  Future<String> textOf(String? path) async => path == null
-      ? piped()
-      : _lastLineEndless(await File(path).readAsString());
+  /// A call's text (ArgumentShape.text): that of the file its `--file`
+  /// names, else what is piped in. Codex's rule allows a command by its own
+  /// words, so a Codex member's long text comes from a file (S107): a
+  /// command fed by a here-document, a redirect or a pipe is off the rule.
+  Future<String> textOf(CliArguments args) async =>
+      switch (args.value('file')) {
+        final file? => await textIn(file),
+        null => await piped(),
+      };
+
+  /// [textOf] for a call whose text is optional ([pipedIfAny]).
+  Future<String> textIfAnyOf(CliArguments args) async =>
+      switch (args.value('file')) {
+        final file? => await textIn(file),
+        null => await pipedIfAny(),
+      };
+
+  /// The text of the file at [path], from the caller's own folder.
+  Future<String> textIn(String path) async =>
+      _lastLineEndless(await File(path).readAsString());
 
   static String _lastLineEndless(String text) =>
       text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
@@ -45,13 +61,15 @@ final class CliContext {
   /// pairing's reset (S269), it goes without one where none is set, as in
   /// the owner's own terminal: the server takes it from this machine. With
   /// [silent], an answer that holds nothing prints nothing, not even its
-  /// line's end, for a step that reads whether there's anything (S652).
+  /// line's end, for a step that reads whether there's anything (S652). A
+  /// refusal names a text's way as [textWay] reads it.
   Future<int> invoke(
     Future<String> Function(Client client, String token) request, {
     Duration? timeout,
     bool sending = false,
     bool tokenless = false,
     bool silent = false,
+    TextWay textWay = TextWay.piped,
   }) async {
     final token = environment['RUDDR_TOKEN'] ?? '';
     if (token.isEmpty && !tokenless) {
@@ -75,10 +93,10 @@ final class CliContext {
                   error.kind == AgentErrorKind.stopped)
           ? 'not sent'
           : 'refused';
-      stdout.writeln('$what: ${error.message}');
+      stdout.writeln('$what: ${textWay.read(error.message)}');
       return 1;
     } on FileSystemException catch (error) {
-      // A call's --file (textOf), before anything is sent.
+      // A call's --file (textIn), before anything is sent.
       stdout.writeln(
         'refused: can\'t read ${error.path}: '
         '${error.osError?.message ?? error.message}',
@@ -228,6 +246,7 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
       sending: sending,
       tokenless: tokenless,
       silent: silent,
+      textWay: shape.text ? context.textWay : TextWay.piped,
       timeout: timeout?.call(args),
     );
   }

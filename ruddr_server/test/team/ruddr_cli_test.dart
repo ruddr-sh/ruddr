@@ -2314,7 +2314,7 @@ void main() {
 
     test(
       'when its agent runs `agent deny implementer a1` with no reason, '
-      'then it prints that the reason is piped in, and exits 1.',
+      'then it prints how to give the reason, and exits 1.',
       () async {
         final denied = await ruddr([
           'agent',
@@ -2326,8 +2326,7 @@ void main() {
         expect(
           (denied.stdout, denied.exitCode),
           (
-            'refused: pipe in the reason: agent deny implementer a1 '
-                '<<\'MD\' … MD\n',
+            "refused: give the reason: agent deny implementer a1 <<'MD'\n",
             1,
           ),
         );

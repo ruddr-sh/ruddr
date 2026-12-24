@@ -106,6 +106,23 @@ void main() {
               expect((choices.model, choices.effort), (null, null));
             },
           );
+
+          test(
+            'then its instructions send its findings from a file, as Codex\'s rule runs a send, and hold no here-document (S609).',
+            () {
+              final instructions = argv.singleWhere(
+                (part) => part.startsWith('developer_instructions='),
+              );
+
+              expect(
+                instructions,
+                allOf(
+                  contains('ruddr agent send coordinator --file <file>'),
+                  isNot(contains('<<')),
+                ),
+              );
+            },
+          );
         },
       );
     });

@@ -7713,9 +7713,22 @@ final class AgentService {
   /// skill's for a chat's own agent, whose [coordinatorChatId] is null;
   /// null for one whose plugins teach it, as Claude's.
   String? _skillsFor(AgentKind kind, int? coordinatorChatId) =>
-      programOf(kind)?.takesSkillsAsText ?? false
-      ? taughtSkills?.textFor(quiet: coordinatorChatId == null)
-      : null;
+      switch (programOf(kind)) {
+        final program? when program.takesSkillsAsText => _skillsTextFor(
+          program,
+          coordinatorChatId,
+        ),
+        _ => null,
+      };
+
+  /// Ruddr's skills as [program]'s agent is taught them, its own way to give
+  /// a call its text in them (S609), the quiet skill's too for a chat's own
+  /// agent, whose [coordinatorChatId] is null; null before they're read.
+  String? _skillsTextFor(AgentProgram program, int? coordinatorChatId) =>
+      _taughtSkills?.textFor(
+        quiet: coordinatorChatId == null,
+        way: program.textWay,
+      );
 
   /// Writes the rules chat [chatId]'s agent of [kind] reads in its own
   /// folder of [rulesFolders] (S337; AgentProgram.rulesFiles): its role's
@@ -7737,11 +7750,9 @@ final class AgentService {
     required int? coordinatorChatId,
   }) {
     final folders = rulesFolders;
-    final files = programOf(kind)?.rulesFiles(
-      rulesOf(
-        body: body,
-        skills: _taughtSkills?.textFor(quiet: coordinatorChatId == null),
-      ),
+    final program = programOf(kind);
+    final files = program?.rulesFiles(
+      rulesOf(body: body, skills: _skillsTextFor(program, coordinatorChatId)),
     );
     if (folders == null || files == null) return Future.value();
     final folder = '$folders/$chatId';

@@ -178,7 +178,7 @@ void main() {
                 world.decisions.withdraw(coordinator.token, 'shell/p1', '\n'),
               );
 
-              expect(refusal, 'withdraw needs its reason, piped in');
+              expect(refusal, 'withdraw needs its reason');
             },
           );
 

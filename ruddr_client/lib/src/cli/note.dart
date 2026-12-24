@@ -9,6 +9,7 @@ final class NoteCommand extends RuddrFamily {
       ArgumentShape(
         positional: const ['topic'],
         options: const {'on': CliOption.value, 'at': CliOption.value},
+        text: true,
         validate: (raw, args) => requireArguments(
           args.value('on')?.trim().isNotEmpty ?? false,
         ),
@@ -17,21 +18,21 @@ final class NoteCommand extends RuddrFamily {
         token,
         args[0],
         args.value('on')!,
-        await context.piped(),
+        await context.textOf(args),
         at: args.value('at'),
       ),
     );
     action(
       'reply',
-      const ArgumentShape(positional: ['note']),
+      const ArgumentShape(positional: ['note'], text: true),
       (client, token, args) async =>
-          client.pages.reply(token, args[0], await context.piped()),
+          client.pages.reply(token, args[0], await context.textOf(args)),
     );
     action(
       'draft',
-      const ArgumentShape(positional: ['note']),
+      const ArgumentShape(positional: ['note'], text: true),
       (client, token, args) async =>
-          client.pages.draft(token, args[0], await context.piped()),
+          client.pages.draft(token, args[0], await context.textOf(args)),
     );
     action(
       'resolve',

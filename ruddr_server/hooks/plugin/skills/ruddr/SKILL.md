@@ -6,8 +6,9 @@ description: Run your team and ask the owner through Ruddr, the app you run in, 
 # Work through Ruddr
 
 Each `ruddr` call prints one short line, ids and states, and exits 0; a refused one prints why
-and exits 1. Pipe Markdown in with a quoted here-document, `<<'MD'`, so `$` and backticks stay as
-written. Each call's help says what it takes and prints: `ruddr <group> <command> --help`.
+and exits 1. Each call's help says what it takes and prints: `ruddr <group> <command> --help`.
+
+Pipe Markdown in with a quoted here-document, `<<'MD'`, so `$` and backticks stay as written.
 
 ## Pages
 
@@ -54,26 +55,21 @@ A member's:
 - `ruddr unit next` prints your unit, the one you work on (its findings first) or your next,
   which you start, then your queue. After a compaction, it brings your unit back.
 - `ruddr unit done <unit> --patch <file> <<'MD'` hands it on with its patch, which must apply on
-  the coordinator's HEAD, and the note you pipe in, its flags too. It prints where it went, then:
+  the coordinator's HEAD, and your note, its flags too. It prints where it went, then:
   - `go on with S80 · ruddr unit next` for a unit still in hand: go on with it;
   - else `end your turn: your next comes as a line`;
   - else that nothing waits.
-- `ruddr unit ask <unit> [--block] <<'MD'` asks your coordinator the question you pipe in, your
-  default first; with `--block`, one you can't go on without. Its answer comes as a line.
+- `ruddr unit ask <unit> [--block] <<'MD'` asks your coordinator a question, your default first;
+  with `--block`, one you can't go on without. Its answer comes as a line.
 
 A reviewer's:
 
 - `ruddr unit next` prints the unit to review: its brief, its round, and its worktree at the
   coordinator's HEAD, its patch applied.
-- `ruddr unit findings <unit> [--repeats] <<'MD'` gives the findings you pipe in to its member.
+- `ruddr unit findings <unit> [--repeats] <<'MD'` gives your findings to its member.
   From round 2, a `blocker:` says `meets:` or `regression:`; from round 3, `--repeats` parks it
   for the owner.
 - `ruddr unit pass <unit> <<'MD'` passes it to land, with its nits and flags.
 - `ruddr unit ask <unit> <<'MD'` asks your coordinator, as a member's does.
-
-As Codex, give each text you'd pipe in as a file in your folder, with `--file <file>`:
-`ruddr unit done <unit> --patch <file> --file <note>`, `ruddr agent send <name> --file <message>`.
-Your rule runs those calls unasked only as written, never fed by a here-document, a redirect or a
-pipe.
 
 Anything else: `ruddr --help`.

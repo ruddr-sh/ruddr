@@ -3,7 +3,7 @@ reach. What your team sends you arrives in your chat as a message.
 Usage:
   ruddr agent start <role> [--name <name>] [--worktree <branch>] [--model <model>] [--effort <effort>] <<'MD'
       Starts a member of your team in the role, such as implementer or
-      reviewer, with the task you pipe in, and prints its name and chat:
+      reviewer, with the task you give, and prints its name and chat:
       `started <name>, chat <id>`. Its name is --name, else the role,
       numbered when taken. With --worktree, it runs in that branch's
       worktree, made if missing. It runs on its role's model and effort,
@@ -47,8 +47,7 @@ Usage:
       team comes in with `agent start --session`. Only a coordinator
       brings sessions in.
   ruddr agent send <name> <<'MD'
-  ruddr agent send <name> --file <message>
-      Sends the member the message you pipe in, and prints
+      Sends the member the message you give, and prints
       `sent to <name>, chat <id>`. A member names its own coordinator
       `coordinator`, whatever that chat's role or name, and its siblings by
       their names. A paused member resumes for it, except while your team
@@ -61,11 +60,8 @@ Usage:
       never as the owner's. A paused chat resumes for it; one waiting on the
       owner refuses it as `not sent`. Ruddr's own send, the app's, is the
       owner's voice: never send through it.
-      With --file, it sends the text of that file in your folder instead:
-      Codex's rule runs a send with no approval only so, never fed by a
-      here-document, a redirect or a pipe.
   ruddr agent deny <name> <approval> <<'MD'
-      Denies your member's Allow? with the reason you pipe in, which it
+      Denies your member's Allow? with the reason you give, which it
       reads: `denied <name>'s <approval>`. One another answer came to first,
       or that went, prints `<approval> went: <its end>`.
       A member's Allow?s, the actions it waits for leave to take, and its
@@ -76,7 +72,7 @@ Usage:
       While you're paused or not running, they go to the owner on their own.
   ruddr agent forward <name> <item> <<'MD'
       Puts your member's Allow?, by its id, or its stop, by the id its line
-      gave, in the owner's Needs you, with the note you pipe in on why it
+      gave, in the owner's Needs you, with the note you give on why it
       needs them, where it calls: `forwarded <name>'s <item>`. Allowing is
       the owner's alone. Forward only what needs the owner: handle what you
       can yourself, telling the member another way with `agent send` once
@@ -131,9 +127,8 @@ Usage:
       subscription with no week left is refused with when it resets:
       `<name> moves to <subscription> at its next rest, chat <id>`.
   ruddr agent compact <name> [<<'MD']
-  ruddr agent compact <name> --file <focus>
       Compacts your member <name> at the end of its turn, keeping the focus
-      you pipe in, if any: what it carries, as the unit or decision in
+      you give, if any: what it carries, as the unit or decision in
       hand, the files it opens next and the asks still open. Prints `<name>
       compacts at its turn's end, chat <id>`. What comes for it before its
       turn ends, messages and `<ruddr-watch>` lines, goes in as usual, and
@@ -142,5 +137,4 @@ Usage:
       after 10 minutes at most. Claude takes the focus as `/compact`'s own;
       Codex, whose `/compact` takes none, takes it as a `<ruddr-watch>`
       note once it's done. No agent compacts itself: only a coordinator
-      compacts its members. With --file, the focus is that file's text in
-      your folder, as for `agent send`.
+      compacts its members.

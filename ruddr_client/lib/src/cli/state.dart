@@ -113,9 +113,13 @@ final class StateCommand extends RuddrFamily {
     );
     action(
       'reply',
-      const ArgumentShape(positional: ['block', 'question']),
-      (client, token, args) async =>
-          client.state.reply(token, args[0], args[1], await context.piped()),
+      const ArgumentShape(positional: ['block', 'question'], text: true),
+      (client, token, args) async => client.state.reply(
+        token,
+        args[0],
+        args[1],
+        await context.textOf(args),
+      ),
     );
   }
 

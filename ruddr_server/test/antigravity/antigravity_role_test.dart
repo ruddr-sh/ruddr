@@ -14,7 +14,8 @@ import '../transcripts/support/fixtures.dart';
 /// The skills of a test's server: the ruddr skill's section and the quiet
 /// skill's.
 const _skills = TaughtSkills(
-  ruddr: '## ruddr: Run your team through Ruddr.\n\nUse `ruddr agent ls`.',
+  ruddr:
+      '## ruddr: Run your team through Ruddr.\n\nReport with `ruddr agent send <name> <<\'MD\'`.',
   quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
 );
 
@@ -100,7 +101,7 @@ void main() {
                           '\n'
                           '## ruddr: Run your team through Ruddr.\n'
                           '\n'
-                          'Use `ruddr agent ls`.\n',
+                          'Report with `ruddr agent send <name> <<\'MD\'`.\n',
                     ],
                   );
                 },
@@ -152,7 +153,7 @@ void main() {
                     world.rulesOf(agent.chatId)[_rules],
                     '## ruddr: Run your team through Ruddr.\n'
                     '\n'
-                    'Use `ruddr agent ls`.\n'
+                    'Report with `ruddr agent send <name> <<\'MD\'`.\n'
                     '\n'
                     '## quiet: Work quietly in Ruddr.\n'
                     '\n'
@@ -282,7 +283,7 @@ void main() {
                   '\n'
                   '## ruddr: Run your team through Ruddr.\n'
                   '\n'
-                  'Use `ruddr agent ls`.\n'
+                  'Report with `ruddr agent send <name> <<\'MD\'`.\n'
                   '\n'
                   '## quiet: Work quietly in Ruddr.\n'
                   '\n'

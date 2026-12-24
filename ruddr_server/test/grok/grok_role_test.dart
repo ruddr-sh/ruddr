@@ -15,7 +15,8 @@ import '../team/support/team_support.dart';
 /// The skills of a test's server: the ruddr skill's section and the quiet
 /// skill's.
 const _skills = TaughtSkills(
-  ruddr: '## ruddr: Run your team through Ruddr.\n\nUse `ruddr agent ls`.',
+  ruddr:
+      '## ruddr: Run your team through Ruddr.\n\nReport with `ruddr agent send <name> <<\'MD\'`.',
   quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
 );
 
@@ -148,7 +149,7 @@ void main() {
                       '<ruddr-skills>\n'
                       '## ruddr: Run your team through Ruddr.\n'
                       '\n'
-                      'Use `ruddr agent ls`.\n'
+                      'Report with `ruddr agent send <name> <<\'MD\'`.\n'
                       '\n'
                       '## quiet: Work quietly in Ruddr.\n'
                       '\n'
