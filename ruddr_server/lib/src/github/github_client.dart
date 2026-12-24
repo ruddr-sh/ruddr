@@ -17,7 +17,8 @@ enum GitHubFailure {
   /// GitHub refused gh's login (401), even after gh was asked again.
   unauthorized,
 
-  /// The rate limit holds every call until [GitHubException.until].
+  /// A rate limit holds the call until [GitHubException.until]: the hour of
+  /// the API it goes through, spent, or a secondary one.
   rateLimited,
 
   /// GitHub couldn't be reached, or didn't answer in time.
@@ -117,6 +118,22 @@ final class GitHubCalls {
   }
 }
 
+/// GitHub's two hours, each to its own end (S724): its REST API counts calls
+/// and its GraphQL API points, so one that's spent holds only what goes
+/// through it.
+enum _Hour {
+  rest('REST'),
+  graphql('GraphQL');
+
+  const _Hour(this.api);
+
+  /// The API it's of, as the log names it.
+  final String api;
+
+  /// The hour a call of [url] counts in.
+  static _Hour of(Uri url) => url.path == '/graphql' ? graphql : rest;
+}
+
 /// GitHub's REST API, read as your gh login (S60; SPEC §15, §26).
 ///
 /// The token is gh's (`gh auth token`), asked at the first call and again
@@ -128,10 +145,15 @@ final class GitHubCalls {
 /// If-None-Match, and the notifications send Last-Modified as
 /// If-Modified-Since too, which GitHub ignores there (the probe,
 /// `docs/probes/s60-probe.txt`). A 304 changes nothing. A URL whose answers
-/// carry X-Poll-Interval isn't called again sooner. The rate limit stops
-/// every call until its reset, or a secondary limit's Retry-After, else a
-/// minute doubling while it repeats; the log says so once, and again when
-/// GitHub answers.
+/// carry X-Poll-Interval isn't called again sooner.
+///
+/// **The rate limit** is two hours apart, REST's calls and GraphQL's points
+/// (S724; [_Hour]): one that's spent stops what goes through its own API
+/// until its reset, and the other's calls go on, so Post, a star and a
+/// review wait on the one they use. A secondary limit is told for the
+/// account, so it stops every call, for its Retry-After, else a minute
+/// doubling while it repeats. The log says each once, and again when GitHub
+/// answers.
 ///
 /// A write, Post's (S150, S258; github.md, What Post sends) or your star
 /// (S642; stars.md), goes once: only a 401, for which GitHub wrote nothing,
@@ -260,8 +282,13 @@ final class GitHubClient {
 
   Future<String>? _login;
 
-  /// No call goes before this, for the rate limit.
+  /// No call goes before this, through either API, for a secondary limit.
   DateTime? _waitUntil;
+
+  /// Until when each hour that's spent holds its own calls. GitHub's answers
+  /// don't agree on an hour, neither on what's left nor on when it ends: the
+  /// one that says it's spent the longest counts, whatever another says.
+  final _spent = <_Hour, DateTime>{};
 
   /// Secondary limits naming no wait, in a row.
   var _secondaryLimits = 0;
@@ -376,8 +403,8 @@ final class GitHubClient {
   /// your gh login (S150; github.md, What Post sends), and returns GitHub's
   /// answer as JSON. It goes once: a 401, for which GitHub wrote nothing,
   /// sends it once more when gh's token changed, and nothing else sends it
-  /// again, since GitHub may have taken one it never answered. The rate
-  /// limit holds it as it holds a read.
+  /// again, since GitHub may have taken one it never answered. REST's hour
+  /// and a secondary limit hold it as they hold a read.
   ///
   /// Throws [GitHubException] as a read does, [GitHubFailure.refused] for
   /// any answer but a 2xx.
@@ -394,10 +421,12 @@ final class GitHubClient {
   /// Reads [query], a GraphQL query of GitHub's with its [variables], as
   /// your gh login, and returns its `data` (S258: a review thread's
   /// resolved state, which REST doesn't carry). It's a POST, so it's never
-  /// conditional and always costs the GraphQL limit; it goes as a [post]
-  /// does, and the rate limit holds it as it holds a read.
+  /// conditional and always costs GraphQL's hour, which alone holds it, with
+  /// a secondary limit; it goes as a [post] does.
   ///
-  /// Throws [GitHubException] as a read does, [GitHubFailure.refused] for
+  /// Throws [GitHubException] as a read does, [GitHubFailure.rateLimited]
+  /// for GraphQL's hour spent, which GitHub says in a 200's `errors`
+  /// ([_limitIn]), [GitHubFailure.refused] for
   /// any answer but a 2xx, and for one whose `errors` GitHub filled; but,
   /// with [nullsMissing], not for one whose errors each name a place in
   /// its `data` that GitHub couldn't find (`NOT_FOUND`), which it answers
@@ -451,9 +480,9 @@ final class GitHubClient {
       (error['path'] as List).isNotEmpty;
 
   /// POSTs [body], as JSON, to [path], as [post] says.
-  Future<Object?> _postJson(String path, Map<String, Object?> body) async {
+  Future<Object?> _postJson(String path, Map<String, Object?> body) {
     final json = jsonEncode(body);
-    final response = await _write(
+    return _write(
       path,
       (url, token) => _http.post(
         url,
@@ -461,41 +490,52 @@ final class GitHubClient {
         body: json,
       ),
     );
-    final answer = utf8.decode(response.bodyBytes);
-    return answer.trim().isEmpty ? null : jsonDecode(answer);
   }
 
-  /// GitHub's answer, a 2xx, to the write [send] makes of [path] with gh's
-  /// token: sent once, and once more after a 401 when that token changed,
-  /// as [post] says.
-  Future<http.Response> _write(
+  /// GitHub's answer, a 2xx, as JSON, null for one with no body, to the
+  /// write [send] makes of [path] with gh's token: sent once, and once more
+  /// after a 401 when that token changed, as [post] says.
+  Future<Object?> _write(
     String path,
     Future<http.Response> Function(Uri url, String token) send,
   ) async {
     final url = _resolve(path);
-    _holdForLimit();
+    _holdForLimit(url);
     final token = await _tokenNow();
     var response = await _reaching(() => send(url, token));
     if (response.statusCode == HttpStatus.unauthorized) {
       final fresh = await _tokenAfterRefusal(token);
       if (fresh != token) response = await _reaching(() => send(url, fresh));
     }
-    _refuseFor(response);
+    _refuseFor(url, response);
     final status = response.statusCode;
-    if (status < 200 || status >= 300) _refused(response);
-    _wentThrough(response.headers);
-    return response;
+    if (status < 200 || status >= 300) _refused(url, response);
+    final body = utf8.decode(response.bodyBytes);
+    final answer = body.trim().isEmpty ? null : jsonDecode(body);
+    if (_limitIn(url, response, answer: answer) case final limit?) {
+      _held(url, response, limit);
+    }
+    _wentThrough(url, response.headers);
+    return answer;
   }
 
-  /// Throws while the rate limit holds every call.
-  void _holdForLimit() {
-    if (_waitUntil case final until? when _now().isBefore(until)) {
-      throw GitHubException(
-        GitHubFailure.rateLimited,
-        'GitHub\'s rate limit holds calls until ${until.toIso8601String()}',
-        until: until,
-      );
-    }
+  /// Throws while a limit holds [url]'s call: its own hour, spent, or a
+  /// secondary one, whichever ends later.
+  void _holdForLimit(Uri url) {
+    final hour = _Hour.of(url);
+    final (until, calls) = switch ((_spent[hour], _waitUntil)) {
+      (final spent?, final wait) when wait == null || !wait.isAfter(spent) => (
+        spent,
+        '${hour.api} calls',
+      ),
+      (_, final wait) => (wait, 'calls'),
+    };
+    if (until == null || !_now().isBefore(until)) return;
+    throw GitHubException(
+      GitHubFailure.rateLimited,
+      'GitHub\'s rate limit holds $calls until ${until.toIso8601String()}',
+      until: until,
+    );
   }
 
   /// [url]'s answer: GitHub's, its call counted in [calls], or the one kept
@@ -520,7 +560,7 @@ final class GitHubClient {
 
   /// GitHub's answer to [url], [before] the one kept of it.
   Future<_Kept> _answerOf(Uri url, _Kept? before) async {
-    _holdForLimit();
+    _holdForLimit(url);
     final token = await _tokenNow();
     var response = await _send(url, token, before);
     if (response.statusCode == HttpStatus.unauthorized) {
@@ -569,7 +609,7 @@ final class GitHubClient {
   _Kept _answer(Uri url, http.Response response) {
     final status = response.statusCode;
     final headers = response.headers;
-    _refuseFor(response);
+    _refuseFor(url, response);
     final pollInterval = switch (int.tryParse(
       headers['x-poll-interval'] ?? '',
     )) {
@@ -597,21 +637,20 @@ final class GitHubClient {
         at: _now(),
       );
     } else {
-      _refused(response);
+      _refused(url, response);
     }
     _kept.remove(url);
     _kept[url] = answer;
     while (_kept.length > keptReads) {
       _kept.remove(_kept.keys.first);
     }
-    _wentThrough(headers);
+    _wentThrough(url, headers);
     return answer;
   }
 
-  /// Throws for [response] when it's a 401 or a rate limit's.
-  void _refuseFor(http.Response response) {
+  /// Throws for [response], [url]'s, when it's a 401 or a rate limit's.
+  void _refuseFor(Uri url, http.Response response) {
     final status = response.statusCode;
-    final headers = response.headers;
     if (status == HttpStatus.unauthorized) {
       // gh was asked again for this call: the next one's 401 asks it again.
       final message =
@@ -624,25 +663,58 @@ final class GitHubClient {
         status: status,
       );
     }
-    if (_rateLimit(response) case final wait?) {
-      final until = _now().add(wait.wait);
-      _waitUntil = until;
-      final message =
-          'GitHub\'s ${wait.why} ($status, ${_left(headers)}): no calls until '
-          '${until.toIso8601String()}';
-      _say(message, message);
-      throw GitHubException(
-        GitHubFailure.rateLimited,
-        message,
-        status: status,
-        until: until,
-      );
-    }
+    if (_limitIn(url, response) case final limit?) _held(url, response, limit);
   }
 
-  /// Throws for [response], an answer that's neither a 2xx nor a 304 kept.
-  Never _refused(http.Response response) {
-    _limitUsedUp(response.headers);
+  /// Holds what [limit], which [response] says of [url]'s call, stops: the
+  /// calls of its own hour when that's spent, else every call; and throws.
+  Never _held(
+    Uri url,
+    http.Response response,
+    ({DateTime until, bool spent}) limit,
+  ) {
+    final status = response.statusCode;
+    final left = _left(response.headers);
+    final String message;
+    if (limit.spent) {
+      message = _spentUntil(
+        _Hour.of(url),
+        limit.until,
+        said: '($status, $left)',
+      );
+    } else {
+      _waitUntil = limit.until;
+      message =
+          'GitHub\'s secondary rate limit ($status, $left): no calls until '
+          '${limit.until.toIso8601String()}';
+      _say(message, message);
+    }
+    throw GitHubException(
+      GitHubFailure.rateLimited,
+      message,
+      status: status,
+      until: limit.spent ? _spent[_Hour.of(url)] : limit.until,
+    );
+  }
+
+  /// Holds [hour]'s calls until [until], as an answer [said] it's spent, or
+  /// for as long as another answer held them already, when that's later;
+  /// returns the log's words for it, said once for each time it ends at.
+  String _spentUntil(_Hour hour, DateTime until, {required String said}) {
+    final held = _spent[hour];
+    final ends = held != null && held.isAfter(until) ? held : until;
+    _spent[hour] = ends;
+    final message =
+        'GitHub\'s ${hour.api} rate limit $said: no ${hour.api} calls until '
+        '${ends.toIso8601String()}';
+    if (ends != held) _log(message);
+    return message;
+  }
+
+  /// Throws for [response], [url]'s answer that's neither a 2xx nor a 304
+  /// kept.
+  Never _refused(Uri url, http.Response response) {
+    _limitUsedUp(url, response.headers);
     throw GitHubException(
       GitHubFailure.refused,
       'GitHub answered ${response.statusCode}: ${_message(response)}',
@@ -650,61 +722,90 @@ final class GitHubClient {
     );
   }
 
-  /// Notes that GitHub answered, with [headers].
-  void _wentThrough(Map<String, String> headers) {
+  /// Notes that GitHub answered [url]'s call, with [headers].
+  void _wentThrough(Uri url, Map<String, String> headers) {
     _secondaryLimits = 0;
     if (_trouble != null) {
       _trouble = null;
       _log('GitHub answers again');
     }
-    _limitUsedUp(headers);
+    final hour = _Hour.of(url);
+    // Not one under way as the hour was found spent.
+    if (_spent[hour] case final until? when !_now().isBefore(until)) {
+      _spent.remove(hour);
+      _log('GitHub answers ${hour.api} calls again');
+    }
+    _limitUsedUp(url, headers);
   }
 
-  /// Stops the calls until the rate limit's reset when [headers], an
+  /// Stops the calls of [url]'s hour until its reset when [headers], an
   /// answer's, say none are left.
-  void _limitUsedUp(Map<String, String> headers) {
-    if (headers['x-ratelimit-remaining'] == '0') {
-      if (_reset(headers) case final reset?) {
-        _waitUntil = reset;
-        final message =
-            'GitHub\'s rate limit is used up (${_left(headers)}): no calls '
-            'until ${reset.toIso8601String()}';
-        _say(message, message);
-      }
+  void _limitUsedUp(Uri url, Map<String, String> headers) {
+    if (headers['x-ratelimit-remaining'] != '0') return;
+    if (_reset(headers) case final reset?) {
+      _spentUntil(_Hour.of(url), reset, said: 'is used up (${_left(headers)})');
     }
   }
 
-  /// The wait a rate-limited answer asks for, and which limit; null when the
-  /// answer isn't one.
-  ({Duration wait, String why})? _rateLimit(http.Response response) {
+  /// The limit that [response], GitHub's to [url]'s call, says stopped it,
+  /// and until when: the hour [url] counts in, [spent], or a secondary one,
+  /// which GitHub tells for the account; null when it says none.
+  ///
+  /// REST says one by a 403 or a 429. GraphQL may too, but says its own hour
+  /// spent in a 200, by an error of its [answer] typed `RATE_LIMITED` or
+  /// `RATE_LIMIT`, GitHub's two spellings, and may say a secondary one there
+  /// in an error's message.
+  ({DateTime until, bool spent})? _limitIn(
+    Uri url,
+    http.Response response, {
+    Object? answer,
+  }) {
     final status = response.statusCode;
-    if (status != HttpStatus.forbidden &&
-        status != HttpStatus.tooManyRequests) {
-      return null;
-    }
     final headers = response.headers;
     final retryAfter = int.tryParse(headers['retry-after'] ?? '');
-    final usedUp = headers['x-ratelimit-remaining'] == '0';
-    final said = _message(response).toLowerCase();
-    if (status == HttpStatus.forbidden &&
-        retryAfter == null &&
-        !usedUp &&
-        !said.contains('rate limit')) {
+    final bool spent;
+    if (status == HttpStatus.forbidden ||
+        status == HttpStatus.tooManyRequests) {
+      final usedUp = headers['x-ratelimit-remaining'] == '0';
+      final said = _message(response).toLowerCase();
+      if (status == HttpStatus.forbidden &&
+          retryAfter == null &&
+          !usedUp &&
+          !said.contains('rate limit')) {
+        return null;
+      }
+      spent = usedUp && !said.contains('secondary');
+    } else if (answer case {
+      'errors': final List<Object?> errors,
+    } when _Hour.of(url) == _Hour.graphql) {
+      final hour = errors.any(
+        (error) =>
+            error is Map &&
+            const {'RATE_LIMITED', 'RATE_LIMIT'}.contains(error['type']),
+      );
+      final secondary = errors.any(
+        (error) =>
+            error is Map &&
+            '${error['message']}'.toLowerCase().contains(
+              'secondary rate limit',
+            ),
+      );
+      if (!hour && !secondary) return null;
+      spent = !secondary;
+    } else {
       return null;
     }
-    final why = usedUp && !said.contains('secondary')
-        ? 'rate limit'
-        : 'secondary rate limit';
+    final DateTime until;
     if (retryAfter != null && retryAfter >= 0) {
-      return (wait: Duration(seconds: retryAfter), why: why);
+      until = _now().add(Duration(seconds: retryAfter));
+    } else if (_reset(headers) case final reset?
+        when spent || headers['x-ratelimit-remaining'] == '0') {
+      until = reset;
+    } else {
+      final doublings = math.min(_secondaryLimits++, _secondaryDoublings);
+      until = _now().add(_secondaryWait * (1 << doublings));
     }
-    if (usedUp) {
-      if (_reset(headers) case final reset?) {
-        return (wait: reset.difference(_now()), why: why);
-      }
-    }
-    final doublings = math.min(_secondaryLimits++, _secondaryDoublings);
-    return (wait: _secondaryWait * (1 << doublings), why: why);
+    return (until: until, spent: spent);
   }
 
   /// When the rate limit resets, from its header.

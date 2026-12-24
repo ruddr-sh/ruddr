@@ -5849,7 +5849,7 @@ class EndpointStar extends _isc.EndpointRef {
   /// came of it. Starred once, it's never asked again.
   ///
   /// Throws [AgentException] `unavailable` while GitHub can't be reached or
-  /// its rate limit holds every call: nothing went, and the ask stands.
+  /// its rate limit holds the call: nothing went, and the ask stands.
   _ida.Future<_irnju2ps.StarOutcome> give() =>
       caller.callServerEndpoint<_irnju2ps.StarOutcome>(
         'star',

@@ -606,7 +606,9 @@ void main() {
 
             setUp(() async {
               before = await harbor.watchIssues();
-              harbor.github.remaining = 0;
+              harbor.github
+                ..remaining = 0
+                ..points = 0;
               await harbor.restart();
               after = await harbor.watchIssues();
               found = await harbor.world.reviews.findIssues(
@@ -769,9 +771,13 @@ void main() {
             late List<IssuesEvent> events;
 
             setUp(() async {
-              harbor.github.remaining = 0;
+              harbor.github
+                ..remaining = 0
+                ..points = 0;
               events = await harbor.watchIssues();
-              harbor.github.remaining = 5000;
+              harbor.github
+                ..remaining = 5000
+                ..points = 5000;
               await harbor.readIssuesAgain(events);
             });
 
@@ -1929,6 +1935,84 @@ void main() {
 
             expect(issues(), [5]);
           },
+        );
+      },
+    );
+
+    test(
+      'Given harbor\'s open issue #5 "Dredge the channel", never read, and none of REST\'s hour left on GitHub for an hour yet, '
+      'when a device watches its issues, '
+      'then it\'s told #5, as GraphQL gives it.',
+      () async {
+        final harbor = await harborPulls(sessionBuilder);
+        harbor.putRepoIssue(
+          issue(
+            5,
+            title: 'Dredge the channel',
+            author: 'mira',
+            association: 'MEMBER',
+            at: december(1),
+          ),
+          comments: const [],
+        );
+        // An hour that has ended holds nothing: this one has an hour to go.
+        harbor.github
+          ..remaining = 0
+          ..reset = DateTime.now().add(const Duration(hours: 1));
+
+        final events = await harbor.watchIssues();
+
+        expect(
+          [
+            for (final row in issueRowsHeld(events).values)
+              (row.number, row.title),
+          ],
+          [(5, 'Dredge the channel')],
+        );
+      },
+    );
+
+    test(
+      'Given harbor\'s open issue #5 "Dredge the channel", never read, and none of GraphQL\'s hour left at 12:00 until 12:30, a device watching harbor\'s issues since 12:00, '
+      'when the hour starts again at 12:30, and nobody presses anything, '
+      'then the device is told #5.',
+      () async {
+        var clock = DateTime.utc(2026, 12, 24, 12);
+        final harbor = await harborPulls(
+          sessionBuilder,
+          pullEvery: const Duration(milliseconds: 200),
+          gitHubNow: () => clock,
+        );
+        harbor.putRepoIssue(
+          issue(
+            5,
+            title: 'Dredge the channel',
+            author: 'mira',
+            association: 'MEMBER',
+            at: december(1),
+          ),
+          comments: const [],
+        );
+        harbor.github
+          ..points = 0
+          ..pointsReset = DateTime.utc(2026, 12, 24, 12, 30);
+        final events = await harbor.watchIssues();
+
+        harbor.github
+          ..points = 5000
+          ..pointsReset = DateTime.utc(2026, 12, 24, 13, 30);
+        clock = DateTime.utc(2026, 12, 24, 12, 30);
+        await until(
+          () => issueRowsHeld(events).isNotEmpty,
+          what: 'harbor\'s issues read as the hour starts again',
+        );
+
+        expect(
+          [
+            for (final row in issueRowsHeld(events).values)
+              (row.number, row.title),
+          ],
+          [(5, 'Dredge the channel')],
         );
       },
     );

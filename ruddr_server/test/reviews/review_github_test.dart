@@ -840,6 +840,46 @@ void main() {
       },
     );
 
+    test(
+      'Given the PR\'s review read by a device as none of GraphQL\'s hour was left on GitHub, so which of its threads are resolved waits for the next, '
+      'and your draft "Name this constant." on lib/sled.dart:2, '
+      'when Post\'s sheet opens and you Post it with Comment, '
+      'then GitHub gets your review with the draft\'s words.',
+      () async {
+        final pull = await pullOnGitHub(
+          sessionBuilder,
+          author: 'sled-maker',
+          description: 'Softer brakes for the hill.',
+          commits: [
+            (message: 'feat: Tune the brakes', lines: {2: 'brakes 2'}),
+          ],
+        );
+        pull.github
+          ..points = 0
+          ..pointsReset = DateTime.now().add(const Duration(hours: 1));
+        await pull.open();
+        await pull.readByDevice();
+        await draftOnLines(pull, 'lib/sled.dart:2', 'Name this constant.');
+
+        final sheet = await pull.world.reviews.postSheet(pull.pageId);
+        await pull.world.reviews.post(
+          pull.pageId,
+          ReviewVerdict.comment,
+          '',
+          sheet.stamp,
+        );
+
+        expect(
+          [
+            for (final write in pull.github.writes)
+              if (write.body['comments'] case final List<Object?> comments)
+                for (final comment in comments) (comment! as Map)['body'],
+          ],
+          ['Name this constant.'],
+        );
+      },
+    );
+
     group(
       'Given the PR\'s review read by a device, with three drafts: "Thanks, fixed." in rider\'s thread on lib/sled.dart:2, "Name this constant." on your note on lib/sled.dart:2 at its head, and your review\'s summary, "Good to go once named.",',
       () {
