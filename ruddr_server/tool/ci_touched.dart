@@ -29,10 +29,11 @@ import 'package:ruddr_server/src/units/part_paths.dart';
 /// The filters' file, from the repository's root.
 const ciPartsFile = 'tool/ci/parts.txt';
 
-/// The machines GitHub runs a pull request's jobs on at once, the
-/// organization's (L516), the project job and the last, checks, aside: they
-/// run alone, before the others and after them.
-const ciMachines = 20;
+/// How many of GitHub's machines a pull request's jobs take at once (L516),
+/// the project job and the last, checks, aside: they run alone, before the
+/// others and after them. The organization's plan, GitHub's Team, runs 60
+/// jobs at once (L541), so a pull request leaves 20 for what runs beside it.
+const ciMachines = 40;
 
 /// The CI's jobs, by their names in the workflow, each with the parts whose
 /// change starts it, and how many machines it takes then; the app's
@@ -40,8 +41,8 @@ const ciMachines = 20;
 const ciJobs = <({String name, List<String> parts, int? machines})>[
   (name: 'analysis', parts: ['app', 'server'], machines: 1),
   (name: 'client', parts: ['client', 'generated', 'wire'], machines: 1),
-  (name: 'server', parts: ['server'], machines: 4),
-  (name: 'units', parts: ['units'], machines: 4),
+  (name: 'server', parts: ['server'], machines: 8),
+  (name: 'units', parts: ['units'], machines: 6),
   (name: 'app', parts: ['app'], machines: null),
 ];
 
