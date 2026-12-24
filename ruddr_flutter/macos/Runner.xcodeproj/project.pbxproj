@@ -29,6 +29,8 @@
 		E5308C0A2F1B00010000B001 /* SendKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5308C0A2F1B00010000B002 /* SendKeyMonitor.swift */; };
 		A4040C0A2F1B00010000B001 /* WindowHead.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4040C0A2F1B00010000B002 /* WindowHead.swift */; };
 		A4085C0A2F1B00010000C001 /* InstalledCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4085C0A2F1B00010000C002 /* InstalledCopy.swift */; };
+		A4095C0A2F1B00010000D001 /* NextVersionChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4095C0A2F1B00010000D002 /* NextVersionChannel.swift */; };
+		A4095C0A2F1B00010000D003 /* NextVersion in Frameworks */ = {isa = PBXBuildFile; productRef = A4095C0A2F1B00010000D004 /* NextVersion */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		E5308C0A2F1B00010000A002 /* ServerLoginItem in Frameworks */ = {isa = PBXBuildFile; productRef = E5308C0A2F1B00010000A003 /* ServerLoginItem */; };
 		9AFC4971A6426EACFD514864 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D94B4AD5BA222A1C4A378BCB /* Pods_Runner.framework */; };
@@ -69,6 +71,7 @@
 		E5308C0A2F1B00010000B002 /* SendKeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendKeyMonitor.swift; sourceTree = "<group>"; };
 		A4040C0A2F1B00010000B002 /* WindowHead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowHead.swift; sourceTree = "<group>"; };
 		A4085C0A2F1B00010000C002 /* InstalledCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledCopy.swift; sourceTree = "<group>"; };
+		A4095C0A2F1B00010000D002 /* NextVersionChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextVersionChannel.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
 		33CEB47722A0578A004F2AC0 /* Flutter-Generated.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Flutter-Generated.xcconfig"; path = "ephemeral/Flutter-Generated.xcconfig"; sourceTree = "<group>"; };
@@ -91,6 +94,7 @@
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				E5308C0A2F1B00010000A002 /* ServerLoginItem in Frameworks */,
+				A4095C0A2F1B00010000D003 /* NextVersion in Frameworks */,
 				9AFC4971A6426EACFD514864 /* Pods_Runner.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -159,6 +163,7 @@
 				E5308C0A2F1B00010000B002 /* SendKeyMonitor.swift */,
 				A4040C0A2F1B00010000B002 /* WindowHead.swift */,
 				A4085C0A2F1B00010000C002 /* InstalledCopy.swift */,
+				A4095C0A2F1B00010000D002 /* NextVersionChannel.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -201,6 +206,7 @@
 				3399D490228B24CF009A79C7 /* ShellScript */,
 				B85FD83C128312A93DDA7036 /* [CP] Embed Pods Frameworks */,
 				E5308C0A2F1B00010000A001 /* Carry the server */,
+				A4095C0A2F1B00010000D006 /* Sign Sparkle */,
 			);
 			buildRules = (
 			);
@@ -211,6 +217,7 @@
 			packageProductDependencies = (
 				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
 				E5308C0A2F1B00010000A003 /* ServerLoginItem */,
+				A4095C0A2F1B00010000D004 /* NextVersion */,
 			);
 			productName = Runner;
 			productReference = 33CC10ED2044A3C60003C045 /* Ruddr.app */;
@@ -255,6 +262,7 @@
 			packageReferences = (
 				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "FlutterGeneratedPluginSwiftPackage" */,
 				E5308C0A2F1B00010000A004 /* XCLocalSwiftPackageReference "ServerLoginItem" */,
+				A4095C0A2F1B00010000D005 /* XCLocalSwiftPackageReference "NextVersion" */,
 			);
 			productRefGroup = 33CC10EE2044A3C60003C045 /* Products */;
 			projectDirPath = "";
@@ -339,6 +347,26 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
+		A4095C0A2F1B00010000D006 /* Sign Sparkle */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/Sparkle.framework",
+			);
+			name = "Sign Sparkle";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$PROJECT_DIR\"/sign_sparkle.sh\n";
+		};
 		E5308C0A2F1B00010000A001 /* Carry the server */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -387,6 +415,7 @@
 				E5308C0A2F1B00010000B001 /* SendKeyMonitor.swift in Sources */,
 				A4040C0A2F1B00010000B001 /* WindowHead.swift in Sources */,
 				A4085C0A2F1B00010000C001 /* InstalledCopy.swift in Sources */,
+				A4095C0A2F1B00010000D001 /* NextVersionChannel.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
@@ -700,6 +729,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ServerLoginItem;
 		};
+		A4095C0A2F1B00010000D005 /* XCLocalSwiftPackageReference "NextVersion" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = NextVersion;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -710,6 +743,10 @@
 		E5308C0A2F1B00010000A003 /* ServerLoginItem */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ServerLoginItem;
+		};
+		A4095C0A2F1B00010000D004 /* NextVersion */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NextVersion;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -30,6 +30,10 @@ final class ReleaseScene {
   /// Ruddr's key, made here, its public half beside it, as `<key>.pub`.
   String get key => '$folder/release.pem';
 
+  /// The key of the Mac's next versions, made here as [key] is, whose public
+  /// half the checkout's `Info.plist` holds.
+  String get macKey => '$folder/appcast.pem';
+
   /// The Mac's files.
   String get mac => '$folder/mac';
 
@@ -38,6 +42,7 @@ final class ReleaseScene {
     await newChangelogRepo();
     for (final (from, to) in [
       ('release.sh', 'tool/release.sh'),
+      ('appcast.sh', 'tool/appcast.sh'),
       (
         '../ruddr_flutter/tool/release_steps.sh',
         'ruddr_flutter/tool/release_steps.sh',
@@ -46,11 +51,25 @@ final class ReleaseScene {
       write(to, await File(from).readAsString());
     }
     (await changelogTool()).forEach(write);
-    await _run('chmod', ['755', '${repo.path}/tool/release.sh']);
+    await _run('chmod', [
+      '755',
+      '${repo.path}/tool/release.sh',
+      '${repo.path}/tool/appcast.sh',
+    ]);
     write('CHANGELOG.md', changelog);
-    await commit(at: '2027-01-19T14:20:00Z');
     final folder = await Directory.systemTemp.createTemp('release-');
     addTearDown(() => folder.delete(recursive: true));
+    write(
+      'ruddr_flutter/macos/Runner/Info.plist',
+      '<dict>\n\t<key>SUPublicEDKey</key>\n'
+          '\t<string>${await _newMacKey('${folder.path}/appcast.pem')}'
+          '</string>\n</dict>\n',
+    );
+    write(
+      'ruddr_flutter/macos/Runner.xcodeproj/project.pbxproj',
+      '\t\t\t\tMACOSX_DEPLOYMENT_TARGET = 13.0;\n' * 3,
+    );
+    await commit(at: '2027-01-19T14:20:00Z');
     final scene = ReleaseScene._(
       folder.path,
       await StandInGitHub.make(),
@@ -59,6 +78,32 @@ final class ReleaseScene {
     );
     await scene.newKey(scene.key);
     return scene;
+  }
+
+  /// Makes a key of a Mac's next versions at [path], with its public half
+  /// beside it, and returns that half as Sparkle takes it.
+  static Future<String> _newMacKey(String path) async {
+    await _run('openssl', ['genpkey', '-algorithm', 'ed25519', '-out', path]);
+    await _run('openssl', [
+      ...['pkey', '-in', path, '-pubout', '-out', '$path.pub'],
+    ]);
+    final [_, public, ...] = await File('$path.pub').readAsLines();
+    // Its last 32 bytes, after what names its kind.
+    return base64.encode(base64.decode(public).sublist(12));
+  }
+
+  /// Makes another key of a Mac's next versions, at [path].
+  Future<void> newMacKey(String path) => _newMacKey(path);
+
+  /// Whether [signature], in base64, is [macKey]'s, on [bytes].
+  Future<bool> macSigned(List<int> bytes, {required String signature}) async {
+    File('$folder/signed').writeAsBytesSync(bytes);
+    File('$folder/signature').writeAsBytesSync(base64.decode(signature));
+    final said = await Process.run('openssl', [
+      ...['pkeyutl', '-verify', '-pubin', '-inkey', '$macKey.pub', '-rawin'],
+      ...['-in', '$folder/signed', '-sigfile', '$folder/signature'],
+    ]);
+    return said.exitCode == 0;
   }
 
   /// Makes a key as Ruddr's is made, at [path], with its public half.
@@ -77,7 +122,7 @@ final class ReleaseScene {
   /// [key] and carries the server from [server], whose one change is [line],
   /// and Windows' package from [windows], named [store], carrying
   /// [windowsServer], that very server unless given; and in [mac], what
-  /// macos/release.sh hands out from [onMac], with its feed.
+  /// macos/release.sh hands out from [onMac].
   Future<void> keep({
     required String run,
     required Build linux,
@@ -128,18 +173,20 @@ final class ReleaseScene {
     if (onMac.$3 case final version?) {
       _write('$mac/ruddr.version', '$version\n');
     }
-    _write('$mac/appcast.xml', '<rss/>\n');
     _write('$mac/done', await _run('sha256sum', ['Ruddr.dmg'], from: mac));
   }
 
-  /// Runs the first call, on the run [run], the Mac's files and [key], with
-  /// [options] besides; signing with [signedBy] when given.
+  /// Runs the first call, on the run [run], the Mac's files, [key] and
+  /// [macKey], with [options] besides; signing with [signedBy], or the Mac's
+  /// with [macSignedBy], when given.
   Future<ProcessResult> draft({
     required String run,
     List<String> options = const [],
     String? signedBy,
+    String? macSignedBy,
   }) => _release([
     ...['--run', run, '--mac', mac, '--key', signedBy ?? key],
+    ...['--mac-key', macSignedBy ?? macKey],
     ...options,
     '$folder/out',
   ]);

@@ -24,6 +24,7 @@ import 'src/shell/handed_view.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/live_pages.dart';
 import 'src/shell/mac_install.dart';
+import 'src/shell/mac_next_version.dart';
 import 'src/shell/next_versions.dart';
 import 'src/shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'src/shell/calls.dart' show inFront;
@@ -343,13 +344,19 @@ Future<void> main(List<String> args) async {
       : null;
   if (forward != null) unawaited(forward.start());
   // Where the next version comes: in a package, from the Microsoft Store,
-  // which the app asks as it starts and every 6 hours (A456); else beside
-  // the executable as the app starts, which an install renames aside and
-  // puts the new one in its place. None on macOS, where a .app changed in
-  // place breaks its signature, until its installer comes (platform.md,
-  // *macOS*; A123).
+  // which the app asks as it starts and every 6 hours (A456); on a Mac,
+  // where a .app changed in place breaks its signature, by Sparkle, which
+  // looks as often (A409), but never for a build of your own, or one not in
+  // Applications yet; else beside the executable as the app starts, which an
+  // install renames aside and puts the new one in its place.
   final fromStore = package != null && handed != null
       ? (StoreInstall(running: installedVersion, handed: handed)..lookFromNow())
+      : null;
+  final bySparkle =
+      defaultTargetPlatform == TargetPlatform.macOS &&
+          installedBuild.isNotEmpty &&
+          handed != null
+      ? (SparkleInstall(handed: handed)..lookFromNow())
       : null;
   final install =
       desktop &&
@@ -397,7 +404,7 @@ Future<void> main(List<String> args) async {
     // Whether the look as the app started found its server, which asks
     // WSL at once when it didn't (startup.md).
     serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
-    installProvider.overrideWithValue(fromStore ?? install),
+    installProvider.overrideWithValue(fromStore ?? bySparkle ?? install),
     installOfferProvider.overrideWithValue(offer),
     // A Mac's window, whose appearance its web views draw their pages
     // in, takes the theme too (A374).

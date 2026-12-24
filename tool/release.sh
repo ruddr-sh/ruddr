@@ -4,7 +4,8 @@
 # the second, once the owner approves that draft, makes it public. Run it in
 # a checkout of main, on Linux, signed in to `gh`.
 #
-#   tool/release.sh --run <id> --mac <folder> --key <key> <folder>
+#   tool/release.sh --run <id> --mac <folder> --key <key> --mac-key <key>
+#     <folder>
 #   tool/release.sh --publish <version>
 #
 # The first takes what's built already, and builds nothing:
@@ -13,17 +14,18 @@
 #   --mac     what ruddr_flutter/macos/release.sh made on the Mac: Ruddr.dmg,
 #             with its SHA-256 in done, the commit and the number it was
 #             built from in ruddr.build and ruddr.number, and the release it's
-#             of in ruddr.version; and appcast.xml, which tells a Mac's Ruddr
-#             of its next version;
+#             of in ruddr.version;
 #   --key     the key that signs Linux's app, which
-#             ruddr_flutter/linux/release_key.sh made. It's read by openssl
-#             alone, and neither it nor its path is printed.
+#             ruddr_flutter/linux/release_key.sh made;
+#   --mac-key the key that signs the Mac's next versions, as Sparkle checks
+#             them (tool/appcast.sh).
+# Each key is read by openssl alone, and neither it nor its path is printed.
 # It refuses them, making no draft, when one is missing; when they're of two
 # commits or of two numbers, or Linux's app and Windows' package carry two
 # servers; when that commit isn't a release's, as `tool/changelog.dart cut`
 # cuts it; when one of them, or the server they carry, isn't of that release,
 # by the changes it holds; when Windows' package isn't Partner Center's; and
-# when what's signed doesn't check against the key install.sh holds.
+# when a key isn't the one install.sh, or the Mac's app, checks with.
 #
 # The draft, v<version>, is of that commit, with the release's lines as its
 # text, and these files, whose names never change, so that
@@ -32,7 +34,8 @@
 #   Ruddr.dmg
 #   Ruddr-linux-x64.tar.gz, and its .sig
 #   install.sh     the one Linux's app holds
-#   appcast.xml
+#   appcast.xml    the feed that tells a Mac's Ruddr of its next version,
+#                  which tool/appcast.sh writes
 #   latest.json    the version, its commit, its number and its lines, which an
 #                  installed Ruddr reads to know of its next version
 #   SHA256SUMS     each other file's sum
@@ -58,7 +61,7 @@ export GH_REPO=ruddr-sh/ruddr
 archive=Ruddr-linux-x64.tar.gz
 
 usage() {
-  echo "usage: release.sh --run <id> --mac <folder> --key <key> [--trial] <folder>" >&2
+  echo "usage: release.sh --run <id> --mac <folder> --key <key> --mac-key <key> [--trial] <folder>" >&2
   echo "       release.sh --publish <version>" >&2
   exit 2
 }
@@ -104,20 +107,22 @@ publish() {
   printf '%s\n' "Ruddr $1 is public."
 }
 
-run='' mac='' key='' trial='' folder=''
+run='' mac='' key='' mac_key='' trial='' folder=''
 while [ $# -gt 0 ]; do
   case $1 in
     --publish)
-      [ $# -eq 2 ] && [ -n "$2" ] && [ -z "$run$mac$key$trial$folder" ] || usage
+      [ $# -eq 2 ] && [ -n "$2" ] &&
+        [ -z "$run$mac$key$mac_key$trial$folder" ] || usage
       publish "$2"
       exit
       ;;
-    --run | --mac | --key)
+    --run | --mac | --key | --mac-key)
       [ $# -ge 2 ] && [ -n "$2" ] || usage
       case $1 in
         --run) run=$2 ;;
         --mac) mac=$2 ;;
         --key) key=$2 ;;
+        --mac-key) mac_key=$2 ;;
       esac
       shift 2
       ;;
@@ -133,7 +138,8 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
-[ -n "$run" ] && [ -n "$mac" ] && [ -n "$key" ] && [ -n "$folder" ] || usage
+[ -n "$run" ] && [ -n "$mac" ] && [ -n "$key" ] && [ -n "$mac_key" ] &&
+  [ -n "$folder" ] || usage
 
 new_folder "$folder"
 work=$out/work
@@ -158,7 +164,7 @@ step files
 missing=
 package=$work/windows/Ruddr.msix
 for file in "$work/linux/$archive" "$package" "$mac/Ruddr.dmg" "$mac/done" \
-  "$mac/ruddr.build" "$mac/ruddr.number" "$mac/appcast.xml"; do
+  "$mac/ruddr.build" "$mac/ruddr.number"; do
   [ -f "$file" ] || missing="$missing ${file##*/}"
 done
 [ -z "$missing" ] || failed "missing:$missing"
@@ -233,7 +239,7 @@ esac
 
 step sign
 cp "$work/linux/$archive" "$work/ruddr/install.sh" "$mac/Ruddr.dmg" \
-  "$mac/appcast.xml" "$files/" || failed "copying the files failed"
+  "$files/" || failed "copying the files failed"
 openssl dgst -sha256 -sign "$key" -out "$files/$archive.sig" \
   "$files/$archive" 2> /dev/null || failed "the key signed nothing"
 # As a machine that installs it checks it.
@@ -243,9 +249,27 @@ openssl dgst -sha256 -verify "$work/key.pub" \
   -signature "$files/$archive.sig" "$files/$archive" > /dev/null 2>&1 ||
   failed "that key isn't the one install.sh checks with, so nobody could install it"
 
-step draft
 { printf '{"version": "%s", ' "$version" && sed '1s/^{//' "$server"; } \
   > "$files/latest.json" || failed "writing latest.json failed"
+# What the Mac's app holds of that commit: the key it checks its next versions
+# with, and the oldest macOS it runs on.
+git -C "$root" show "$commit:ruddr_flutter/macos/Runner/Info.plist" |
+  sed -n '/<key>SUPublicEDKey<\/key>/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' \
+    > "$work/checks"
+openssl pkey -in "$mac_key" -pubout -outform DER 2> /dev/null | tail -c 32 |
+  openssl base64 -A > "$work/signs"
+[ -s "$work/checks" ] && [ "$(cat "$work/checks")" = "$(cat "$work/signs")" ] ||
+  failed "that key for the Mac isn't the one its app checks with, so nobody would get its next version"
+macos=$(git -C "$root" show \
+  "$commit:ruddr_flutter/macos/Runner.xcodeproj/project.pbxproj" |
+  sed -n 's/^[[:space:]]*MACOSX_DEPLOYMENT_TARGET = \([0-9.]*\);$/\1/p' | sort -u)
+"$root/tool/appcast.sh" --image "$files/Ruddr.dmg" \
+  --url "https://github.com/$GH_REPO/releases/download/$tag/Ruddr.dmg" \
+  --version "$version" --number "$number" --macos "$macos" \
+  --latest "$files/latest.json" --key "$mac_key" "$files/appcast.xml" ||
+  failed "writing appcast.xml failed"
+
+step draft
 (cd "$files" && sha256sum -- *) > "$work/SHA256SUMS" &&
   mv "$work/SHA256SUMS" "$files/" || failed "writing SHA256SUMS failed"
 (cd "$files" && gh release create "$tag" --draft --target "$commit" \

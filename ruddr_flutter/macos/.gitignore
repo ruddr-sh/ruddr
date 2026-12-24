@@ -5,3 +5,7 @@
 # Xcode-related
 **/dgph
 **/xcuserdata/
+
+# The Swift packages' own tests and builds
+**/.build/
+NextVersion/Package.resolved
