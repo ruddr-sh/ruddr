@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0-10
+<!-- at 476afaf6 -->
+
+- fix: Your answer with a picture in a thread stays in the thread, and no longer shows in the chat too <!-- 20261222151507-L510.md -->
+- feat: Downloads the Microsoft Store's next version of Ruddr by itself on Windows, then turns Reopen gold, which installs it and opens it where you were. <!-- 20261223033759-A456.md -->
+- perf: Your team's `ruddr unit` calls answer at once while another unit lands, is dropped or its coordinator's chat is deleted, where they waited for git, the briefs and the roles to be read <!-- 20261223135215-S613.md -->
+- fix: A land refused in words that hold a NUL tells its coordinator why, where it stopped with no word <!-- 20261223135215-S613.md -->
+- feat: Ruddr asks you once for a star on GitHub, from your second day, and never again once you close it. <!-- 20261223144012-A452.md -->
+- fix: Keys names Ctrl+S, which saves a page you edit <!-- 20261223183801-L529.md -->
+- fix: On your phone, Reset now and Delete ask at the middle of the screen, like everything that can't be undone. <!-- 20261223200811-L538.md -->
+
 ## 1.1.0-9
 <!-- at 65b27e58 -->
 
