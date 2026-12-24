@@ -271,13 +271,16 @@ abstract final class CodeWork {
   /// Design pages' review of PR #77, "Picker keeps its place", from
   /// rocket-sled's branch picker, to review, its agent last writing at
   /// 15:10.
-  static final designPagesPull = WorkRow(
+  static final designPagesPull = pullToReview(title: 'Picker keeps its place');
+
+  /// The same review, its PR titled [title].
+  static WorkRow pullToReview({required String title}) => WorkRow(
     key: 'pr:77',
     kind: WorkKind.pr,
     chat: designPages.id,
     faces: [designPages.id],
     folders: const [WorkFolder(name: 'rocket-sled', branch: 'picker')],
-    title: 'Picker keeps its place',
+    title: title,
     files: 5,
     added: 60,
     removed: 8,

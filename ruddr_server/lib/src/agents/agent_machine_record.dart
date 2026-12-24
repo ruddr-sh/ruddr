@@ -1670,6 +1670,11 @@ final class AgentRecord {
     _ => atWork,
   };
 
+  /// Whether its turn waits on you, on an Allow?, a question or a sign-in
+  /// (L603; [TerminalRec.blockedOnYou]): it's neither at work ([atWork]) nor
+  /// at rest. So after your answer it waits until hc says it works again.
+  bool get waitsOnYou => liveTerminal?.blockedOnYou ?? false;
+
   /// Whether its live terminal's turn is open, as its transcript reads it
   /// ([atWork], rule 1), and not blocked on you.
   bool get _turnOpen => liveTerminal?.turnOpen ?? false;

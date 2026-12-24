@@ -239,6 +239,9 @@ Chat chatOf(
     // (S379): null from a server before it, where at work or pausing
     // stands for it.
     machineTurnOpen: row.turnOpen,
+    // Whether its turn waits on you, as its machine tells it (L603): null
+    // from a server before it, where its Allow?s alone say so.
+    machineWaitsOnYou: row.waitsOnYou,
     // When its agent went to work on its open turn, as its machine tells
     // it (S404): its live line's count; null from a server before it.
     turnSince: row.turnSince,

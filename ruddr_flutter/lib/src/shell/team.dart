@@ -1567,6 +1567,9 @@ class StatusWord extends StatelessWidget {
               switch (member.word) {
                 final word? when word != 'working' => word,
                 _ when member.state == AgentState.stopped => 'stopped',
+                // You answered it, and its machine is about to say it
+                // works (L603).
+                _ when member.machineWaitsOnYou ?? false => 'blocked',
                 _ => 'idle',
               };
     return (word, look);
