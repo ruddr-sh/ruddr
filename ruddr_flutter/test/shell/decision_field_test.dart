@@ -500,20 +500,25 @@ void main() {
         expect(tester.widget<EditableText>(decisionWords).controller.text, '');
       });
 
-      testWidgets('when Answer A is clicked, '
-          'then A is no longer picked while the server has yet to take it.', (
-        tester,
-      ) async {
-        await showWithAAndWords(tester);
+      testWidgets(
+        'when Answer A is clicked, '
+        'then A is marked as your answer while the server has yet to take it.',
+        (tester) async {
+          await showWithAAndWords(tester);
 
-        await tester.tap(footButton('Answer A'));
-        await tester.pump();
+          await tester.tap(footButton('Answer A'));
+          await tester.pump();
 
-        expect(
-          tester.getSemantics(optionOf('A. Docked, with Pop out')),
-          isSemantics(isChecked: false),
-        );
-      });
+          expect(
+            tester.getSemantics(optionOf('A. Docked, with Pop out')),
+            isSemantics(isChecked: true),
+          );
+          expect(
+            inOption('A. Docked, with Pop out', 'Your answer'),
+            findsOneWidget,
+          );
+        },
+      );
     },
   );
 

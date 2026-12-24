@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
@@ -26,7 +27,10 @@ import '../widgets/whole_pixels.dart';
 import 'composer.dart';
 import 'decision_thread.dart' show awayFromNotes;
 import 'decisions_state.dart';
+import 'out_of_reach.dart' show serverReachProvider;
 import 'pages_state.dart';
+import 'sent_once.dart' show goingFrom;
+import 'time.dart';
 
 /// Where an answer passes on from where it stood as you gave it, with what
 /// it answered: in the frame you give it, [leaves] false, it passes on only
@@ -236,11 +240,30 @@ class DecisionFoot extends HookConsumerWidget {
       ),
     );
 
+    // Your answer on its way, as its pill says it, or your note, past the
+    // same wait or while the server can't be reached (L607).
+    final notes = goingFrom(ref, decisionDraft(id));
+    final noteLateAt = notes.firstOrNull?.at.add(Acts.wait);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) =>
+          noteLateAt != null && noteLateAt.isAfter(now) ? noteLateAt : null,
+    );
+    final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
+    final late =
+        ref.watch(answerLateProvider(id)) ||
+        (noteLateAt != null && (lost || !noteLateAt.isAfter(now)));
+
     // On the desktop, who waits, at the start of the line that holds what
     // answers.
     final said = switch (chat) {
       // Closed, its band says why, and nothing waits for it.
-      final chat? when !phone && !closed => _whoWaits(ref, chat, agent),
+      final chat? when !phone && !closed => _whoWaits(
+        ref,
+        chat,
+        agent,
+        late: late,
+      ),
       _ => null,
     };
     return Container(
@@ -298,7 +321,12 @@ class DecisionFoot extends HookConsumerWidget {
   }
 
   /// Who waits for it, as the line under the box says it ([whoWaitsFor]).
-  String _whoWaits(WidgetRef ref, String chat, String agent) {
+  String _whoWaits(
+    WidgetRef ref,
+    String chat,
+    String agent, {
+    required bool late,
+  }) {
     // The newest of yours Queued as its thread says it (L96).
     final page = decision.onPage
         ? pageOfQuestion(
@@ -316,6 +344,7 @@ class DecisionFoot extends HookConsumerWidget {
       queued: newestQueued(decision, page, view)
           ? queuedFor(agentChat, agent)
           : null,
+      late: late,
     );
   }
 }
@@ -538,14 +567,18 @@ class UnderBox extends StatelessWidget {
 /// goes on meanwhile, with what; while it waits on its agent, called
 /// [agent], that it has your answer or your note (design page 2's round
 /// 2), or that your answer waits for Send notes while it waits with its
-/// page's notes (S136). While the newest of yours is on its way, [queued]
-/// says so instead, as its thread does (L96; [queuedFor]).
+/// page's notes (S136). While yours is on its way, [late], as its pill says
+/// it, nobody has it yet, and it says so (L607). While the newest of yours
+/// is Queued for its agent, [queued] says so instead, as its thread does
+/// (L96; [queuedFor]).
 String whoWaitsFor(
   Decision decision,
   String chat, {
   String agent = '',
   String? queued,
+  bool late = false,
 }) => switch (decision) {
+  _ when late => 'On its way',
   _ when queued != null => queued,
   Decision(answerWaits: true) => 'Your answer waits for Send notes',
   Decision(onAgent: true, answered: _?) => '$agent has your answer',
