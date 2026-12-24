@@ -385,7 +385,9 @@ void main() {
       tester,
       find.descendant(
         of: find.byType(DecisionScreen),
-        matching: find.byType(HeadLink),
+        matching: find.byWidgetPredicate(
+          (each) => each is HeadLink && each.label == 'Where it was asked',
+        ),
       ),
     );
 
