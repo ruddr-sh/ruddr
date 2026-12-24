@@ -58,6 +58,7 @@ import '../model/decision.dart';
 import '../model/feedback.dart';
 import '../model/files.dart';
 import '../model/found.dart';
+import '../model/issues.dart';
 import '../model/goals.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
@@ -128,6 +129,8 @@ class FakeBackend implements Backend {
     Map<ProjectId, List<PullRequest>> pullRequests = const {},
     Map<ProjectId, List<Collaborator>> collaborators = const {},
     Map<(ProjectId, int), IssueGlance> issues = const {},
+    Map<ProjectId, List<ProjectIssue>> projectIssues = const {},
+    Map<ProjectId, IssueLooks> issueLooks = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
     Map<ReviewPosition, List<ReviewDefinition>> reviewDefinitions = const {},
@@ -203,6 +206,11 @@ class FakeBackend implements Backend {
            key: List.unmodifiable(value),
        },
        _issues = {...issues},
+       _projectIssues = {
+         for (final MapEntry(:key, :value) in projectIssues.entries)
+           key: List.unmodifiable(value),
+       },
+       _issueLooks = {...issueLooks},
        _reviewFiles = {...reviewFiles},
        _reviewTokens = {...reviewTokens},
        _reviewDefinitions = {...reviewDefinitions},
@@ -8800,6 +8808,293 @@ class FakeBackend implements Backend {
             : row.pinned(pinned ? next : null),
     ]);
     _pullRequestChanges.add(project);
+  }
+
+  /// Each project's open issues as the server's copy holds them now, by its
+  /// id (A400; S579), each linked to the chat Start gave it to.
+  final Map<ProjectId, List<ProjectIssue>> _projectIssues;
+
+  /// Your last look at each tab of each project's Issues view.
+  final Map<ProjectId, IssueLooks> _issueLooks;
+  final _projectIssueChanges = StreamController<ProjectId>.broadcast();
+  final _projectIssueFailures =
+      StreamController<(ProjectId, Object)>.broadcast();
+
+  /// Each watch of a project's issues opened, in order.
+  final watchedIssues = <ProjectId>[];
+
+  /// The projects whose issues' first read of GitHub goes on, as
+  /// [tellIssues] leaves them.
+  final _issuesUnread = <ProjectId>{};
+
+  /// When each project's copy last matched GitHub, and those GitHub can't
+  /// be reached for now, as [issuesOutOfReach] leaves them.
+  final _issuesReadAt = <ProjectId, DateTime>{};
+  final _issuesUnreached = <ProjectId>{};
+
+  ProjectIssues _issuesNow(ProjectId project) => ProjectIssues(
+    _projectIssues[project] ?? const [],
+    looks: _issueLooks[project] ?? const IssueLooks(),
+    read: !_issuesUnread.contains(project),
+    readAt: _issuesReadAt[project],
+    reached: !_issuesUnreached.contains(project),
+  );
+
+  @override
+  Stream<ProjectIssues> watchIssues(ProjectId project) =>
+      Stream.multi((listener) {
+        watchedIssues.add(project);
+        listener.add(_issuesNow(project));
+        final changes = _projectIssueChanges.stream
+            .where((changed) => changed == project)
+            .listen((_) => listener.add(_issuesNow(project)));
+        final failures = _projectIssueFailures.stream
+            .where((failed) => failed.$1 == project)
+            .listen((failed) {
+              unawaited(changes.cancel());
+              listener
+                ..addError(failed.$2)
+                ..close();
+            });
+        listener.onCancel = () {
+          unawaited(failures.cancel());
+          return changes.cancel();
+        };
+      });
+
+  /// Tells each watch of [project]'s issues its [rows] as they are now, as
+  /// the server tells each that changes, comes or goes; with [read] false,
+  /// as its first read of GitHub goes on.
+  void tellIssues(
+    ProjectId project,
+    List<ProjectIssue> rows, {
+    bool read = true,
+  }) {
+    _projectIssues[project] = List.unmodifiable(rows);
+    if (read) {
+      _issuesUnread.remove(project);
+    } else {
+      _issuesUnread.add(project);
+    }
+    _projectIssueChanges.add(project);
+  }
+
+  /// GitHub can't be reached for [project]'s issues: its copy stands as it
+  /// was at [readAt], and each watch is told so.
+  void issuesOutOfReach(ProjectId project, {required DateTime readAt}) {
+    _issuesReadAt[project] = readAt;
+    _issuesUnreached.add(project);
+    _projectIssueChanges.add(project);
+  }
+
+  /// Ends each watch of [project]'s issues open now with [failure], as a
+  /// project with no repository on GitHub does.
+  void failIssues(ProjectId project, Object failure) =>
+      _projectIssueFailures.add((project, failure));
+
+  /// Each look asked for, in order: the project, the tab, and up to when.
+  final issueLooksAsked = <(ProjectId, IssueTab, DateTime)>[];
+
+  @override
+  Future<void> lookedAtIssues(
+    ProjectId project,
+    IssueTab tab,
+    DateTime upTo,
+  ) async {
+    issueLooksAsked.add((project, tab, upTo));
+    _issueLooks[project] = (_issueLooks[project] ?? const IssueLooks()).moved(
+      tab,
+      upTo,
+    );
+    _projectIssueChanges.add(project);
+  }
+
+  /// Each Find asked for, in order: the project, the tab and its words.
+  final issueFinds = <(ProjectId, IssueTab, String)>[];
+
+  /// Holds each Find's answer until it completes, while it's set, as a
+  /// server slow to read its copy.
+  Completer<void>? issueFindHeld;
+
+  /// Why the server refuses each Find, in its words, while it's set.
+  String? issueFindRefusal;
+
+  @override
+  Future<List<IssueFound>> findIssues(
+    ProjectId project,
+    IssueTab tab,
+    String words,
+  ) async {
+    issueFinds.add((project, tab, words));
+    await issueFindHeld?.future;
+    if (issueFindRefusal case final reason?) throw Refused(reason);
+    final asked = words.trim().toLowerCase();
+    if (asked.isEmpty) return const [];
+    bool holds(String text) => text.toLowerCase().contains(asked);
+    final rows = [
+      for (final row in _projectIssues[project] ?? const <ProjectIssue>[])
+        if (row.inTab(tab)) row,
+    ]..sort((a, b) => b.at.compareTo(a.at));
+    return [for (final row in rows) ?_issueFoundIn(project, row, asked, holds)];
+  }
+
+  /// Where [row] holds [asked], as the server's Find tells it: its number,
+  /// its title, its author, a label, then its post and its comments, as
+  /// its glance reads them.
+  IssueFound? _issueFoundIn(
+    ProjectId project,
+    ProjectIssue row,
+    String asked,
+    bool Function(String text) holds,
+  ) {
+    final number = asked.startsWith('#') ? asked.substring(1) : asked;
+    if ('${row.number}' == number) {
+      return IssueFound(row.number, IssueFoundIn.number);
+    }
+    if (holds(row.title)) return IssueFound(row.number, IssueFoundIn.title);
+    if (holds(row.author)) return IssueFound(row.number, IssueFoundIn.author);
+    if (row.labels.any(holds)) {
+      return IssueFound(row.number, IssueFoundIn.label);
+    }
+    final glance = _issues[(project, row.number)];
+    if (glance == null) return null;
+    if (holds(glance.post.body)) {
+      return IssueFound(row.number, IssueFoundIn.post);
+    }
+    for (final comment in glance.comments) {
+      if (holds(comment.body)) {
+        return IssueFound(
+          row.number,
+          IssueFoundIn.comment,
+          comment: comment.id,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// What each Start waits for before the server takes it; none by default.
+  Future<void>? issueStartsAfter;
+
+  /// The server's refusal of the next Start, once.
+  Refused? issueStartRefusal;
+
+  /// Each issue given to a chat, in order: the project, its number, the
+  /// chat and the ask.
+  final issuesGiven = <(ProjectId, int, ChatId, String)>[];
+
+  /// Each coordinator Start started, by its project, its issue and its
+  /// chat.
+  final issueCoordinatorsStarted = <(ProjectId, int, ChatId)>[];
+
+  /// Each issue taken back, in order.
+  final issuesTakenBack = <(ProjectId, int)>[];
+
+  @override
+  Future<void> giveIssue(
+    ProjectId project,
+    int number,
+    ChatId chat,
+    String ask,
+  ) async {
+    issuesGiven.add((project, number, chat, ask));
+    await issueStartsAfter;
+    if (issueStartRefusal case final refusal?) {
+      issueStartRefusal = null;
+      throw refusal;
+    }
+    await send(chat, _issueGivingOf(project, number, ask));
+    _linkIssue(project, number, chat);
+  }
+
+  @override
+  Future<void> startIssueCoordinator(
+    ProjectId project,
+    int number, {
+    required AgentKind kind,
+    required String ask,
+    required String seed,
+    String? role,
+    String? model,
+    String? effort,
+  }) async {
+    await issueStartsAfter;
+    if (issueStartRefusal case final refusal?) {
+      issueStartRefusal = null;
+      throw refusal;
+    }
+    final row = _issueRow(project, number);
+    final chat = await launch(
+      kind: kind,
+      folder: _projects.firstWhere((each) => each.id == project).folder,
+      task: _issueGivingOf(project, number, ask),
+      seed: seed,
+      role: role,
+      model: model,
+      effort: effort,
+      name: row.title,
+    );
+    issueCoordinatorsStarted.add((project, number, chat));
+    _linkIssue(project, number, chat);
+  }
+
+  @override
+  Future<void> takeIssueBack(ProjectId project, int number) async {
+    issuesTakenBack.add((project, number));
+    final from = _issueRow(project, number).chat;
+    _linkIssue(project, number, null);
+    final started = issueCoordinatorsStarted
+        .where((each) => each.$1 == project && each.$2 == number)
+        .where((each) => each.$3 == from)
+        .lastOrNull;
+    if (started != null) await deleteChat(started.$3);
+  }
+
+  ProjectIssue _issueRow(ProjectId project, int number) =>
+      (_projectIssues[project] ?? const <ProjectIssue>[]).firstWhere(
+        (row) => row.number == number,
+        orElse: () => throw Refused('no issue #$number'),
+      );
+
+  /// Links [project]'s issue [number] to [chat], or to none, and tells each
+  /// watch.
+  void _linkIssue(ProjectId project, int number, ChatId? chat) {
+    final was = _issueRow(project, number).chat;
+    _projectIssues[project] = List.unmodifiable([
+      for (final row in _projectIssues[project] ?? const <ProjectIssue>[])
+        row.number == number ? row.copyWith(chat: chat) : row,
+    ]);
+    _projectIssueChanges.add(project);
+    // Each chat's row is told again as a link starts or ends, its head
+    // naming its issues (S579's wire).
+    chats = [
+      for (final each in _chats)
+        if (each.id == chat && !each.issues.contains(number))
+          each.copyWith(issues: [...each.issues, number])
+        else if (each.id == was && each.id != chat)
+          each.copyWith(
+            issues: [
+              for (final issue in each.issues)
+                if (issue != number) issue,
+            ],
+          )
+        else
+          each,
+    ];
+  }
+
+  /// The one message Start sends (S579): [ask], then the issue's number,
+  /// its title and its address.
+  String _issueGivingOf(ProjectId project, int number, String ask) {
+    final row = _issueRow(project, number);
+    final repository = _projects
+        .firstWhere((each) => each.id == project)
+        .gitHub;
+    return [
+      ask,
+      '#$number: ${row.title}',
+      if (repository != null) 'https://github.com/$repository/issues/$number',
+    ].join('\n\n');
   }
 
   /// Each project's Collaborators list, by its id, as its changes leave it.

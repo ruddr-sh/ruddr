@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +116,34 @@ String shownName(WidgetTester tester) => tester
       find.descendant(of: find.byType(ChatName), matching: find.byType(Text)),
     )
     .data!;
+
+/// What the open chat's head draws of its issues after its name.
+String issuesInHead(WidgetTester tester) => tester
+    .widget<Text>(
+      find.descendant(
+        of: find.byType(ChatNameWithIssues),
+        matching: find.textContaining('#'),
+      ),
+    )
+    .data!;
+
+/// Whether the open chat's head draws its name whole.
+bool nameWhole(WidgetTester tester, String name) {
+  final words = tester.renderObject<RenderParagraph>(
+    find.descendant(
+      of: find.descendant(of: find.byType(ChatName), matching: find.text(name)),
+      matching: find.byType(RichText),
+    ),
+  );
+  return !words.didExceedMaxLines &&
+      words.size.width >= words.getMaxIntrinsicWidth(double.infinity);
+}
+
+/// The shell page's chats at rest, Search started on [issues].
+List<Chat> searchOn(List<int> issues) => [
+  for (final chat in ChatState.atRest)
+    chat.id == ChatState.search.id ? chat.copyWith(issues: issues) : chat,
+];
 
 void main() {
   testWidgets(
@@ -838,4 +867,44 @@ void main() {
       (field: 0, name: 1),
     );
   });
+
+  testWidgets('Given Search started on #5921 and #5928, '
+      'when it opens in a desktop window, '
+      "then its head names both after its name (A400's answer 4).", (
+    tester,
+  ) async {
+    await pumpApp(tester, backend: FakeBackend(chats: searchOn([5921, 5928])));
+
+    await queue.showChat(tester, ChatState.search.id);
+    await settle(tester);
+
+    expect(
+      (issues: issuesInHead(tester), name: nameWhole(tester, 'Search')),
+      (issues: '#5921, #5928', name: true),
+    );
+  });
+
+  testWidgets(
+    'Given Search started on 14 issues, #5921 the oldest, more than its head holds, '
+    'when it opens in a desktop window, '
+    'then its head names #5921 and 13 more after its whole name (A400, round 2, answer 1).',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: searchOn([
+            for (var number = 5921; number < 5935; number++) number,
+          ]),
+        ),
+      );
+
+      await queue.showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      expect(
+        (issues: issuesInHead(tester), name: nameWhole(tester, 'Search')),
+        (issues: '#5921 +13', name: true),
+      );
+    },
+  );
 }

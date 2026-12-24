@@ -22,6 +22,7 @@ import '../model/files.dart';
 import '../model/found.dart';
 import '../model/goals.dart';
 import '../model/highlight.dart';
+import '../model/issues.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
@@ -192,6 +193,9 @@ Chat chatOf(
       for (final member in row.members ?? const <wire.TeamMember>[])
         Member(chat: ChatId(member.chatId), name: member.name),
     ],
+    // The issues Start gave it, which its head names (S579); a server
+    // before S579 sends none.
+    issues: List.unmodifiable(row.issues ?? const <int>[]),
     // Its tokens, with their window when there is one: Claude's settings
     // may set none for its model (SPEC §22).
     context: switch (row.contextTokens) {
@@ -4177,3 +4181,72 @@ IssuePostSheet issuePostSheetOf(wire.IssuePostSheet sheet) => IssuePostSheet(
   notifies: List.unmodifiable(sheet.notifies),
   words: sheet.words,
 );
+
+/// [row], an open issue of a project's Issues view as the server reads it
+/// from its copy of the repository's issues (S579), as its row draws it:
+/// null for a group the app doesn't know yet.
+ProjectIssue? projectIssueOf(wire.IssueRow row) {
+  final group = switch (row.group) {
+    wire.IssueGroup.collaborators => PullRequestLane.collaborators,
+    wire.IssueGroup.community => PullRequestLane.community,
+    wire.IssueGroup.unknown => null,
+  };
+  if (group == null) return null;
+  return ProjectIssue(
+    number: row.number,
+    title: row.title,
+    author: row.author,
+    avatarUrl: row.avatarUrl,
+    byYou: row.byYou,
+    yours: row.yours,
+    group: group,
+    labels: List.unmodifiable(row.labels),
+    openedAt: row.openedAt,
+    lastWord: switch (row.lastWord) {
+      final word? => IssueWord(
+        login: word.login,
+        avatarUrl: word.avatarUrl,
+        at: word.at,
+        byYou: word.byYou,
+      ),
+      null => null,
+    },
+    othersAt: row.othersAt,
+    chat: switch (row.chatId) {
+      final chat? => ChatId(chat),
+      null => null,
+    },
+    pulls: List.unmodifiable(row.pulls),
+  );
+}
+
+/// [looks], your last look at each tab of a project's Issues view as the
+/// server keeps it (S579).
+IssueLooks issueLooksOf(wire.IssueLooks looks) => IssueLooks(
+  yours: looks.yours,
+  collaborators: looks.collaborators,
+  community: looks.community,
+);
+
+/// [tab], a tab of a project's Issues view, as the server names it (S579).
+wire.IssueTab wireIssueTabOf(IssueTab tab) => switch (tab) {
+  IssueTab.yours => wire.IssueTab.yours,
+  IssueTab.collaborators => wire.IssueTab.collaborators,
+  IssueTab.community => wire.IssueTab.community,
+};
+
+/// [found], an issue Find matched as the server tells it (S579): null for
+/// a place the app doesn't know yet.
+IssueFound? issueFoundOf(wire.IssueFound found) {
+  final where = switch (found.where) {
+    wire.IssueFoundIn.number => IssueFoundIn.number,
+    wire.IssueFoundIn.title => IssueFoundIn.title,
+    wire.IssueFoundIn.author => IssueFoundIn.author,
+    wire.IssueFoundIn.label => IssueFoundIn.label,
+    wire.IssueFoundIn.post => IssueFoundIn.post,
+    wire.IssueFoundIn.comment => IssueFoundIn.comment,
+    wire.IssueFoundIn.unknown => null,
+  };
+  if (where == null) return null;
+  return IssueFound(found.number, where, comment: found.comment);
+}

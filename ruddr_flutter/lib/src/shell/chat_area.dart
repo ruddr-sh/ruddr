@@ -1279,7 +1279,7 @@ class _Name extends StatelessWidget {
     final palette = Palette.of(context);
     return _NameAndUnder(
       over: over,
-      name: ChatName(
+      name: ChatNameWithIssues(
         chat: chat,
         style: _ChatHead._nameStyle.copyWith(color: palette.ink),
         // Muted until its agent titles it.

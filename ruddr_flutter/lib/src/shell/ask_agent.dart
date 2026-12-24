@@ -45,18 +45,25 @@ String reviewAskOf(int? number) =>
 /// picker in place*).
 const reviewerRole = 'reviewer';
 
-/// New reviewer's draft in Ask an agent's sheet for review [page] (A392):
-/// a new chat's, in the review's project and its folder, in the reviewer's
-/// role, on the agent, the model and the effort its file names until you
-/// pick others, which its card picks on as a new chat's does
-/// ([NewChatPicks]). It goes with the sheet.
-final reviewerDraftProvider = NotifierProvider.autoDispose
-    .family<ReviewerDraft, NewChat?, PageId>(ReviewerDraft.new);
+/// A new chat's draft in an ask's sheet (A392; A400): in the project the
+/// ask is of, once that's known ([projectOf]), and its folder, in [role],
+/// on the agent, the model and the effort its file names until you pick
+/// others, which its card picks on as a new chat's does ([NewChatPicks]).
+/// It goes with the sheet. Its [start] starts the chat the ask goes to
+/// ([launched]).
+abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
+  /// The role it starts in.
+  String get role;
 
-class ReviewerDraft extends Notifier<NewChat?> with NewChatPicks {
-  ReviewerDraft(this.page);
+  /// What its new chat's draft is known by.
+  Object get draftKey;
 
-  final PageId page;
+  /// The project it starts in, watched, once known; null until.
+  ProjectId? projectOf();
+
+  /// Starts its chat on [kind], from [draft]'s picks, [ask] the message it
+  /// makes its first, as the server makes it.
+  Future<void> launched(AgentKind kind, String ask, NewChat draft);
 
   /// The roles' reading its picks wait for ([start]), as a new chat's
   /// launch waits for its own.
@@ -64,12 +71,9 @@ class ReviewerDraft extends Notifier<NewChat?> with NewChatPicks {
 
   @override
   NewChat? build() {
-    // Once the review's row and its project are both known, whichever
-    // comes last: a row's sheet can open on the review before the list of
-    // pages holds it.
-    final known = ref.watch(
-      agentPageProvider(page).select((row) => row?.project),
-    );
+    // Once its project is known and listed, whichever comes last: a row's
+    // sheet can open on a review before the list of pages holds it.
+    final known = projectOf();
     final listed = ref.watch(
       projectsProvider.select(
         (projects) => projects.value?.any((each) => each.id == known) ?? false,
@@ -82,47 +86,34 @@ class ReviewerDraft extends Notifier<NewChat?> with NewChatPicks {
         .firstWhere((each) => each.id == known);
     _rolesRead = _readRoles(project);
     return NewChat(
-      key: (#reviewer, page.value),
+      key: draftKey,
       seed: ref.read(seedProvider)(),
       project: project,
       folder: project.folder,
       at: ref.read(clockProvider).now(),
-      role: reviewerRole,
+      role: role,
       roleChosen: true,
     );
   }
 
-  /// Start reviewer: a new chat named after the PR, in its project, on
-  /// the card's picks, [ask] its first message as the server makes it, the
-  /// review going to it (S567). Pressed while the roles are read, it starts
-  /// once they are, on what the reviewer's role names. The chat it
-  /// started.
-  Future<ChatId?> start(String ask) async {
-    if (state == null) return null;
+  /// Its Start: a new chat in its project, on the card's picks, [ask] its
+  /// first message as the server makes it. Pressed while the roles are
+  /// read, it starts once they are, on what its role names. Whether it
+  /// started one.
+  Future<bool> start(String ask) async {
+    if (state == null) return false;
     // On the role's agent, model and effort, once its roles are read.
     await _rolesRead;
-    if (!ref.mounted) return null;
+    if (!ref.mounted) return false;
     final draft = state;
-    if (draft == null) return null;
-    final kind = await launchAgentOf(ref, draft.kind);
-    return ref
-        .read(backendProvider)
-        .startReviewer(
-          page,
-          kind: kind,
-          ask: ask,
-          seed: draft.seed,
-          role: draft.role,
-          // What you picked alone: the server takes the rest from the
-          // role's file, else the agent's own, as a new chat's start does.
-          model: draft.pickedModel,
-          effort: draft.pickedEffort,
-        );
+    if (draft == null) return false;
+    await launched(await launchAgentOf(ref, draft.kind), ask, draft);
+    return true;
   }
 
   /// Gives it the roles it can take in its project, as the server has
-  /// them, the reviewer's bringing its agent, model and effort; without
-  /// them its Role offers what a new chat's does then (A345).
+  /// them, its own bringing its agent, model and effort; without them its
+  /// Role offers what a new chat's does then (A345).
   Future<void> _readRoles(Project project) async {
     final List<Role> roles;
     try {
@@ -139,6 +130,44 @@ class ReviewerDraft extends Notifier<NewChat?> with NewChatPicks {
       state = draft.withRoles(roles, ref.read(agentsProvider).value);
     }
   }
+}
+
+/// New reviewer's draft in Ask an agent's sheet for review [page] (A392),
+/// in the review's project, in the reviewer's role ([AskDraft]).
+final reviewerDraftProvider = NotifierProvider.autoDispose
+    .family<ReviewerDraft, NewChat?, PageId>(ReviewerDraft.new);
+
+class ReviewerDraft extends AskDraft {
+  ReviewerDraft(this.page);
+
+  final PageId page;
+
+  @override
+  String get role => reviewerRole;
+
+  @override
+  Object get draftKey => (#reviewer, page.value);
+
+  @override
+  ProjectId? projectOf() =>
+      ref.watch(agentPageProvider(page).select((row) => row?.project));
+
+  /// Start reviewer: a new chat named after the PR, the review going to it
+  /// (S567).
+  @override
+  Future<void> launched(AgentKind kind, String ask, NewChat draft) => ref
+      .read(backendProvider)
+      .startReviewer(
+        page,
+        kind: kind,
+        ask: ask,
+        seed: draft.seed,
+        role: draft.role,
+        // What you picked alone: the server takes the rest from the role's
+        // file, else the agent's own, as a new chat's start does.
+        model: draft.pickedModel,
+        effort: draft.pickedEffort,
+      );
 }
 
 /// What Ask an agent's box holds for review [key].$1, of PR [key].$2: what
@@ -200,23 +229,320 @@ class ReviewAskWords implements BoxWords {
 /// ([SaysWhyNotSent]).
 Object askDraftOf(PageId page) => (#reviewAsk, page);
 
-/// Ask an agent's sheet for review [page], of PR [number], under the button
-/// that opened it, on its row in the lane or in its head (github.md, *Ask
-/// an agent opens the sheet a note's Send to an agent opens*): Send to an
-/// agent's sheet ([SendNoteSheet]), its box above its rows, the ask, which
-/// starts from [reviewAskOf] and stays with the review ([ReviewState.ask]),
-/// [notesGoLine] under it while your notes go with it; then New reviewer,
-/// then the project's chats ([ChatsToSendTo]).
+/// An ask's sheet, under the button that opened it (github.md, *Ask an
+/// agent opens the sheet a note's Send to an agent opens*; *Start opens
+/// the PRs' own sheet*): Send to an agent's sheet ([SendNoteSheet]), its
+/// head, [title] by [glyph], its box above its rows, the ask its words
+/// ([words]), [line] under them, muted, when given; then its New chat,
+/// [newLabel], then the project's chats ([ChatsToSendTo]). Ask an agent's
+/// for a PR's review (A392) and Start's for an issue (A400) are this one.
 ///
-/// New reviewer opens its picker in place, a new chat's card under its
-/// name with no border of its own ([NewChatCard], [ReviewerDraft]), its ⌃
-/// folding it back; the project's chats step aside while it's open (n37).
-/// Escape folds it first, then closes the sheet; Enter in the box starts
-/// the reviewer while it's open, as Start reviewer does.
+/// Its New chat opens its picker in place, a new chat's card under its name
+/// with no border of its own ([NewChatCard], [draftOf]), its ⌃ folding it
+/// back; the project's chats step aside while it's open (n37). Escape folds
+/// it first, then closes the sheet; Enter in the box starts the chat while
+/// it's open, as [startLabel] does.
 ///
-/// A click on a chat gives it the review, and Start reviewer starts a new
-/// chat on the card's picks: either way the sheet closes and you stay
-/// where you were, the toast naming where it went, with Undo
+/// A click on a chat gives it the ask ([give]), and [startLabel] starts a
+/// new chat on the card's picks ([AskDraft.start]): either way, the one
+/// ask on its way, the sheet closes and you stay where you were, [sent]
+/// naming where it went, as its toast does. One the server refuses says why
+/// under the box, the sheet open; one that goes elsewhere is reported too.
+/// With [only], it offers that chat alone, with no New chat.
+class AskSheet extends HookConsumerWidget {
+  const AskSheet({
+    super.key,
+    required this.title,
+    required this.glyph,
+    required this.draftKey,
+    required this.words,
+    this.line,
+    required this.newLabel,
+    required this.startLabel,
+    required this.draftOf,
+    required this.project,
+    this.only,
+    required this.started,
+    required this.give,
+    required this.sent,
+    required this.close,
+  });
+
+  final String title;
+  final GlyphData glyph;
+
+  /// What its box is known by, which says why an ask didn't go
+  /// ([SaysWhyNotSent]).
+  final Object draftKey;
+
+  /// Where its box keeps its words.
+  final BoxWords words;
+
+  /// What follows the ask, muted, as the server writes it after it; none
+  /// when null.
+  final String? line;
+
+  /// Its New chat's name, and its Start's.
+  final String newLabel;
+  final String startLabel;
+
+  /// Its New chat's draft.
+  final NotifierProvider<AskDraft, NewChat?> draftOf;
+
+  /// The project whose chats it lists; null until it's known.
+  final ProjectId? project;
+
+  /// The one chat it offers, with no New chat, as a review a chat holds
+  /// goes to that chat alone (S567); any of [project]'s when null.
+  final ChatId? only;
+
+  /// The name its New chat goes by once started, as its toast says it.
+  final String started;
+
+  /// Gives the ask, [words], to [chat].
+  final Future<void> Function(Chat chat, String words) give;
+
+  /// Tells where the ask went, the chat named [to], with [words].
+  final void Function(String to, String words) sent;
+
+  final VoidCallback close;
+
+  /// How wide it is over the window, as Send to an agent's.
+  static const width = SendNoteSheet.width;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final newOpen = useState(false);
+    // An ask on its way: the sheet takes no other until the server answers
+    // it, as the server would take a second.
+    final asking = useState(false);
+    final focus = useFocusNode();
+    final draft = ref.watch(draftOf);
+    final inset = SendNoteSheet.insetIn(context);
+    final sheet = Popover.inSheet(context);
+
+    // Gives the ask as [send] does, the one ask on its way: once the server
+    // takes it, the sheet closes and [sent] names where it went, read from
+    // the window's stores as you click, so that the sheet gone meanwhile,
+    // as a review's head gives way to Send notes once the server tells it
+    // given, takes nothing from it.
+    Future<void> ask(Future<String?> Function(String ask) send) async {
+      if (asking.value) return;
+      asking.value = true;
+      final notSent = ref.read(composerNotSentProvider.notifier);
+      final said = words.read(ref);
+      notSent.sent(draftKey);
+      final String? to;
+      try {
+        to = await send(said);
+      } catch (error, stack) {
+        if (context.mounted) asking.value = false;
+        notSent.say(draftKey, switch (error) {
+          Refused(:final reason) => reason,
+          _ => "the server didn't take it",
+        });
+        if (error is! Refused) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'ruddr',
+              context: ErrorDescription('while asking an agent'),
+            ),
+          );
+        }
+        return;
+      }
+      if (context.mounted) {
+        asking.value = false;
+        if (to != null) close();
+      }
+      if (to != null) sent(to, said);
+    }
+
+    void giveTo(Chat chat) => unawaited(
+      ask((words) async {
+        await give(chat, words);
+        return chat.name;
+      }),
+    );
+
+    void start() => unawaited(
+      ask(
+        (words) async =>
+            await ref.read(draftOf.notifier).start(words) ? started : null,
+      ),
+    );
+
+    final newHead = MentionRow(
+      key: const ValueKey(#newChat),
+      corner: SheetPanel.rowCorner(context, padding: SendNoteSheet.padding),
+      found: (
+        row: Mentionable(
+          chat: (draft ?? _placeholder).chat,
+          mention: Mention(NewChat.id, newLabel),
+          about: '',
+          // The agent it starts on, folded; ⌃ open, which folds it.
+          stands: newOpen.value
+              ? ''
+              : ref.watch(agentProvider(draft?.kind ?? AgentKind.claude)).name,
+          team: false,
+        ),
+        inName: TextRange.empty,
+        inAbout: TextRange.empty,
+      ),
+      face: const _NewFace(),
+      // ⌃ while its card is open; folded, ⌄ on the phone, whose sheet rests
+      // on no row and says so that it opens in place (design page 116).
+      trailing: newOpen.value
+          ? Transform.rotate(
+              angle: 3.14159265358979,
+              child: Glyph(Glyphs.chevronDown, size: 14, color: palette.ink3),
+            )
+          : sheet
+          ? Glyph(Glyphs.chevronDown, size: 14, color: palette.ink3)
+          : null,
+      selected: !newOpen.value && !sheet,
+      onRest: () {},
+      onTap: () => newOpen.value = !newOpen.value,
+    );
+    // Escape folds its New chat's card first, as the last in the order to
+    // take it, then closes the sheet, wherever the focus is.
+    useEffect(() {
+      if (!newOpen.value) return null;
+      return EscapeOrder.join(() {
+        newOpen.value = false;
+        return true;
+      });
+    }, [newOpen.value]);
+    return SheetPanel(
+      width: width,
+      padding: SendNoteSheet.padding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Padding(
+            padding: inset,
+            child: SheetHead(glyph: glyph, title: title),
+          ),
+          // The one message box (A70), the ask its words, with no Send of
+          // its own: a chat or its Start takes it, and Enter while its New
+          // chat's card is open, as its Start does. Under its words, [line],
+          // muted, as the server writes it after them; and under the box,
+          // why the last ask didn't go.
+          Padding(
+            padding: inset,
+            child: SaysWhyNotSent(
+              draft: draftKey,
+              box: (notSent) => Semantics(
+                label: title,
+                child: MessageBox(
+                  draft: draftKey,
+                  words: words,
+                  hint: '',
+                  look: BoxLook.quickNote.upTo(6),
+                  takesImages: false,
+                  clip: false,
+                  chips: false,
+                  send: BoxSend.none,
+                  enterSends: newOpen.value,
+                  onEnter: newOpen.value && !asking.value ? start : null,
+                  onNotSent: notSent,
+                  ground: palette.page,
+                  focus: focus,
+                  // Not in the phone's sheet, whose keyboard would cover
+                  // the chats under it (design page 116).
+                  autofocus: !sheet,
+                  footAtRest: true,
+                  foot: switch (line) {
+                    final line? => (_) => Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        line,
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          height: 1.45,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ),
+                    null => null,
+                  },
+                ),
+              ),
+            ),
+          ),
+          if (only == null) newHead,
+          // Under its row, what scrolls when the sheet has less room than
+          // it takes, as on the phone over the keyboard (A472).
+          Flexible(
+            child: GlideScrollView(
+              bars: BarsAt.head,
+              controller: Popover.scrollOf(context),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  Fold(
+                    child: newOpen.value && only == null
+                        ? NewChatCard(
+                            draftOf: draftOf,
+                            picksOf: draftOf.notifier,
+                            teams: false,
+                            whenCounts: false,
+                            outlined: false,
+                            action: Button(
+                              label: startLabel,
+                              small: true,
+                              look: ButtonLook.primary,
+                              onPressed: asking.value ? null : start,
+                            ),
+                          )
+                        : null,
+                  ),
+                  // The project's chats, under their line, step aside while
+                  // its New chat's card is open, whose foot's own line is
+                  // its last (n35), and come back as it folds (n37).
+                  Fold(
+                    child: newOpen.value || project == null
+                        ? null
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 8,
+                            children: [
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: palette.line,
+                              ),
+                              ChatsToSendTo(
+                                project: project!,
+                                only: only,
+                                onChat: giveTo,
+                              ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ask an agent's sheet for review [page], of PR [number] ([AskSheet]): its
+/// ask starts from [reviewAskOf] and stays with the review
+/// ([ReviewState.ask]), [notesGoLine] under it while your notes go with it;
+/// New reviewer starts a chat in the reviewer's role; a chat's click gives
+/// it the review, and the toast names where it went, with Undo
 /// ([NoteToast.reviewSent]). A review a chat holds offers that chat alone,
 /// with no New reviewer, as the server gives it no other (S567's
 /// `openPull`).
@@ -241,7 +567,7 @@ class AskAgentSheet extends ConsumerWidget {
   static const title = 'Ask an agent';
 
   /// How wide it is over the window, as Send to an agent's.
-  static const width = SendNoteSheet.width;
+  static const width = AskSheet.width;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
@@ -273,14 +599,7 @@ class _AskSheetBody extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final askKey = (page, number);
-    final draftKey = askDraftOf(page);
-    final reviewerOpen = useState(false);
-    // A give or a start on its way: the sheet takes no other until the
-    // server answers it, as the server would take a second.
-    final asking = useState(false);
-    final focus = useFocusNode();
     // Your notes that go with it: those no agent was given.
     final notes = ref.watch(pageNotesToSendProvider(page));
     // What you wrote there stays with the review as the sheet goes, unless
@@ -302,233 +621,27 @@ class _AskSheetBody extends HookConsumerWidget {
       const [],
     );
     final row = ref.watch(agentPageProvider(page));
-    final draft = ref.watch(reviewerDraftProvider(page));
-    final inset = SendNoteSheet.insetIn(context);
-    final sheet = Popover.inSheet(context);
-
-    // Gives the review as [send] does, the one ask on its way: once the
-    // server takes it, the sheet closes and the toast names where it went,
-    // with Undo ([NoteToast.reviewSent]), read from the window's stores as
-    // you click, so that the sheet gone meanwhile, as the review's head
-    // gives way to Send notes once the server tells it given, takes
-    // nothing from it. One the server refuses says why under the box, the
-    // sheet open; one that goes elsewhere is reported too.
-    Future<void> ask(Future<String?> Function(String ask) send) async {
-      if (asking.value) return;
-      asking.value = true;
-      final toasts = ref.read(noteToastProvider.notifier);
-      final notSent = ref.read(composerNotSentProvider.notifier);
-      final project = row?.project;
-      final words = ref.read(reviewAskProvider(askKey));
-      notSent.sent(draftKey);
-      final String? to;
-      try {
-        to = await send(words);
-      } catch (error, stack) {
-        if (context.mounted) asking.value = false;
-        notSent.say(draftKey, switch (error) {
-          Refused(:final reason) => reason,
-          _ => "the server didn't take it",
-        });
-        if (error is! Refused) {
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription('while asking an agent'),
-            ),
-          );
+    // Read as you click, as the sheet may be gone once the server answers.
+    final toasts = ref.read(noteToastProvider.notifier);
+    return AskSheet(
+      title: AskAgentSheet.title,
+      glyph: Glyphs.agent,
+      draftKey: askDraftOf(page),
+      words: ReviewAskWords(askKey),
+      line: notes > 0 ? notesGoLine : null,
+      newLabel: 'New reviewer',
+      startLabel: 'Start reviewer',
+      draftOf: reviewerDraftProvider(page),
+      project: row?.project,
+      only: row?.chat,
+      started: row?.title ?? reviewAskOf(number),
+      give: (chat, words) => backend.giveReview(page, chat.id, words),
+      sent: (to, words) {
+        if (row?.project case final project?) {
+          toasts.reviewSent(project, page, sentTo: to, line: words);
         }
-        return;
-      }
-      if (context.mounted) {
-        asking.value = false;
-        if (to != null) close();
-      }
-      if (to == null || project == null) return;
-      toasts.reviewSent(project, page, sentTo: to, line: words);
-    }
-
-    void giveTo(Chat chat) => unawaited(
-      ask((words) async {
-        await backend.giveReview(page, chat.id, words);
-        return chat.name;
-      }),
-    );
-
-    void start() => unawaited(
-      ask((words) async {
-        final started = await ref
-            .read(reviewerDraftProvider(page).notifier)
-            .start(words);
-        return started == null ? null : row?.title ?? reviewAskOf(number);
-      }),
-    );
-
-    final reviewerHead = MentionRow(
-      key: const ValueKey(#newReviewer),
-      corner: SheetPanel.rowCorner(context, padding: SendNoteSheet.padding),
-      found: (
-        row: Mentionable(
-          chat: (draft ?? _placeholder).chat,
-          mention: Mention(NewChat.id, 'New reviewer'),
-          about: '',
-          // The agent it starts on, folded; ⌃ open, which folds it.
-          stands: reviewerOpen.value
-              ? ''
-              : ref.watch(agentProvider(draft?.kind ?? AgentKind.claude)).name,
-          team: false,
-        ),
-        inName: TextRange.empty,
-        inAbout: TextRange.empty,
-      ),
-      face: const _NewFace(),
-      // ⌃ while its card is open; folded, ⌄ on the phone, whose sheet rests
-      // on no row and says so that it opens in place (design page 116).
-      trailing: reviewerOpen.value
-          ? Transform.rotate(
-              angle: 3.14159265358979,
-              child: Glyph(Glyphs.chevronDown, size: 14, color: palette.ink3),
-            )
-          : sheet
-          ? Glyph(Glyphs.chevronDown, size: 14, color: palette.ink3)
-          : null,
-      selected: !reviewerOpen.value && !sheet,
-      onRest: () {},
-      onTap: () => reviewerOpen.value = !reviewerOpen.value,
-    );
-    // Escape folds New reviewer's card first, as the last in the order to
-    // take it, then closes the sheet, wherever the focus is.
-    useEffect(() {
-      if (!reviewerOpen.value) return null;
-      return EscapeOrder.join(() {
-        reviewerOpen.value = false;
-        return true;
-      });
-    }, [reviewerOpen.value]);
-    return SheetPanel(
-      width: AskAgentSheet.width,
-      padding: SendNoteSheet.padding,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          Padding(
-            padding: inset,
-            child: const SheetHead(
-              glyph: Glyphs.agent,
-              title: AskAgentSheet.title,
-            ),
-          ),
-          // The one message box (A70), the ask its words, with no Send of
-          // its own: a chat or Start reviewer takes it, and Enter while
-          // New reviewer's card is open, as Start reviewer does. Under its
-          // words while your notes go with it, [notesGoLine], muted, as the
-          // server writes it after them; and under the box, why the last
-          // ask didn't go.
-          Padding(
-            padding: inset,
-            child: SaysWhyNotSent(
-              draft: draftKey,
-              box: (notSent) => Semantics(
-                label: AskAgentSheet.title,
-                child: MessageBox(
-                  draft: draftKey,
-                  words: ReviewAskWords(askKey),
-                  hint: '',
-                  look: BoxLook.quickNote.upTo(6),
-                  takesImages: false,
-                  clip: false,
-                  chips: false,
-                  send: BoxSend.none,
-                  enterSends: reviewerOpen.value,
-                  onEnter: reviewerOpen.value && !asking.value ? start : null,
-                  onNotSent: notSent,
-                  ground: palette.page,
-                  focus: focus,
-                  // Not in the phone's sheet, whose keyboard would cover
-                  // the chats under it (design page 116).
-                  autofocus: !sheet,
-                  footAtRest: true,
-                  foot: notes > 0
-                      ? (_) => Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            notesGoLine,
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              height: 1.45,
-                              color: palette.ink3,
-                            ),
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-            ),
-          ),
-          // A review a chat holds goes to that chat alone (S567).
-          if (row?.chat == null) reviewerHead,
-          // Under its row, what scrolls when the sheet has less room than
-          // it takes, as on the phone over the keyboard (A472).
-          Flexible(
-            child: GlideScrollView(
-              bars: BarsAt.head,
-              controller: Popover.scrollOf(context),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  Fold(
-                    child: reviewerOpen.value && row?.chat == null
-                        ? NewChatCard(
-                            draftOf: reviewerDraftProvider(page),
-                            picksOf: reviewerDraftProvider(page).notifier,
-                            teams: false,
-                            whenCounts: false,
-                            outlined: false,
-                            action: Button(
-                              label: 'Start reviewer',
-                              small: true,
-                              look: ButtonLook.primary,
-                              onPressed: asking.value ? null : start,
-                            ),
-                          )
-                        : null,
-                  ),
-                  // The project's chats, under their line, step aside while
-                  // New reviewer's card is open, whose foot's own line is
-                  // its last (n35), and come back as it folds (n37).
-                  Fold(
-                    child: reviewerOpen.value || row == null
-                        ? null
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 8,
-                            children: [
-                              Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: palette.line,
-                              ),
-                              ChatsToSendTo(
-                                project: row.project,
-                                only: row.chat,
-                                onChat: giveTo,
-                              ),
-                            ],
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+      },
+      close: close,
     );
   }
 }
@@ -687,11 +800,186 @@ class _NewFace extends StatelessWidget {
   }
 }
 
-/// The draft New reviewer's row names while its own is on its way: a new
-/// chat in the review's project, which its row never starts.
+/// The draft an ask's New chat's row names while its own is on its way: a
+/// new chat in the ask's project, which its row never starts.
 final _placeholder = NewChat(
-  key: #reviewer,
+  key: #askDraft,
   seed: '',
   folder: '',
   at: DateTime(0),
 );
+
+// ---- Start, on an issue's row (A400; github.md, *Start opens the PRs' own
+// sheet*; design page 106, The list's `start`): Ask an agent's sheet, its
+// own ask, and New coordinator.
+
+/// What Start's box starts from for issue [number] (github.md, *Start
+/// opens the PRs' own sheet*).
+String issueAskOf(int number) =>
+    'Work on #$number: read it and its comments, then show me your plan '
+    'before you change anything.';
+
+/// The role New coordinator starts in.
+const coordinatorRole = 'coordinator';
+
+/// What Start's box holds for project [key].$1's issue [key].$2: what you
+/// wrote there, kept by the window while it runs, else what it starts from
+/// ([issueAskOf]).
+final issueAskProvider =
+    NotifierProvider.family<IssueAsk, String, (ProjectId, int)>(IssueAsk.new);
+
+class IssueAsk extends Notifier<String> {
+  IssueAsk(this.key);
+
+  final (ProjectId, int) key;
+
+  @override
+  String build() => issueAskOf(key.$2);
+
+  /// You wrote [text] in the box.
+  void write(String text) => state = text;
+}
+
+/// Where Start's box keeps what you write ([MessageBox.words]):
+/// [issueAskProvider]'s.
+@immutable
+class IssueAskWords implements BoxWords {
+  const IssueAskWords(this.key);
+
+  final (ProjectId, int) key;
+
+  @override
+  String read(WidgetRef ref) => ref.read(issueAskProvider(key));
+
+  @override
+  void write(WidgetRef ref, String text) =>
+      ref.read(issueAskProvider(key).notifier).write(text);
+
+  @override
+  ProviderListenable<String> get kept => issueAskProvider(key);
+
+  @override
+  bool operator ==(Object other) => other is IssueAskWords && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
+/// New coordinator's draft in Start's sheet for project [key].$1's issue
+/// [key].$2, in the coordinator's role ([AskDraft]).
+final coordinatorDraftProvider = NotifierProvider.autoDispose
+    .family<CoordinatorDraft, NewChat?, (ProjectId, int)>(CoordinatorDraft.new);
+
+class CoordinatorDraft extends AskDraft {
+  CoordinatorDraft(this.key);
+
+  final (ProjectId, int) key;
+
+  @override
+  String get role => coordinatorRole;
+
+  @override
+  Object get draftKey => (#coordinator, key.$1.value, key.$2);
+
+  @override
+  ProjectId? projectOf() => key.$1;
+
+  /// Start coordinator: a new chat named after the issue, the issue linked
+  /// to it (S579).
+  @override
+  Future<void> launched(AgentKind kind, String ask, NewChat draft) => ref
+      .read(backendProvider)
+      .startIssueCoordinator(
+        key.$1,
+        key.$2,
+        kind: kind,
+        ask: ask,
+        seed: draft.seed,
+        role: draft.role,
+        model: draft.pickedModel,
+        effort: draft.pickedEffort,
+      );
+}
+
+/// Start's sheet for project [project]'s issue [number], titled [title]
+/// ([AskSheet]): its ask starts from [issueAskOf], yours to change; New
+/// coordinator starts a chat named after the issue; a chat's click gives
+/// it the issue; and the toast names where it went, with Undo
+/// ([NoteToast.issueSent]). Nothing is written on GitHub.
+class StartIssueSheet extends ConsumerWidget {
+  const StartIssueSheet({
+    super.key,
+    required this.project,
+    required this.number,
+    required this.title,
+    required this.close,
+  });
+
+  final ProjectId project;
+  final int number;
+  final String title;
+  final VoidCallback close;
+
+  /// Its head, and the label of what opens it.
+  static const head = 'Start';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final key = (project, number);
+    final backend = ref.read(backendProvider);
+    // Read as you click, as the sheet may be gone once the server answers.
+    final toasts = ref.read(noteToastProvider.notifier);
+    return AskSheet(
+      title: head,
+      glyph: Glyphs.start,
+      draftKey: (#issueAsk, project.value, number),
+      words: IssueAskWords(key),
+      newLabel: 'New coordinator',
+      startLabel: 'Start coordinator',
+      draftOf: coordinatorDraftProvider(key),
+      project: project,
+      started: title,
+      give: (chat, words) => backend.giveIssue(project, number, chat.id, words),
+      sent: (to, words) =>
+          toasts.issueSent(project, number, sentTo: to, line: words),
+      close: close,
+    );
+  }
+}
+
+/// Start, on an issue's row where its work will stand (github.md, *A row's
+/// hover holds Start*): opens its sheet under it ([StartIssueSheet]), its
+/// end on the button's. [onOpen] is told as the sheet opens and closes.
+class StartIssueButton extends StatelessWidget {
+  const StartIssueButton({
+    super.key,
+    required this.project,
+    required this.number,
+    required this.title,
+    this.onOpen,
+  });
+
+  final ProjectId project;
+  final int number;
+  final String title;
+  final ValueChanged<bool>? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Popover(
+    toEnd: true,
+    onOpen: onOpen,
+    anchor: (context, toggle) => Button(
+      label: StartIssueSheet.head,
+      glyph: Glyphs.start,
+      small: true,
+      look: ButtonLook.ghost,
+      onPressed: toggle,
+    ),
+    panel: (context, close) => StartIssueSheet(
+      project: project,
+      number: number,
+      title: title,
+      close: close,
+    ),
+  );
+}
