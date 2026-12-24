@@ -277,7 +277,14 @@ class ChatList extends HookConsumerWidget {
     final keeping = drafted == null && rowed.contains(selected?.id)
         ? selected
         : null;
-    final last = placed.value[project];
+    // The row of the chat the window opened with has no place you saw until
+    // the window heard what orders the rows: it takes its own then (A490).
+    final heard = ref.watch(waitsHeardProvider);
+    final last = switch (placed.value[project]) {
+      final drawn? when !drawn.heard && shows == ref.read(startChatProvider) =>
+        null,
+      final drawn => drawn,
+    };
     final List<List<Chat>> rows;
     if (focus) {
       rows = keeping == null
@@ -300,7 +307,12 @@ class ChatList extends HookConsumerWidget {
         _ => runs,
       };
     }
-    placed.value[project] = (grouped: grouped, focus: focus, runs: rows);
+    placed.value[project] = (
+      grouped: grouped,
+      focus: focus,
+      heard: heard,
+      runs: rows,
+    );
     drawn.value = project;
     final kept = switch (this.keeping) {
       final chats? => {
@@ -587,8 +599,14 @@ List<List<Chat>> keptInParts(
   return parts;
 }
 
-/// The runs of rows a list last placed: [grouped], or in [focus]'s parts.
-typedef PlacedRows = ({bool grouped, bool focus, List<List<Chat>> runs});
+/// The runs of rows a list last placed: [grouped], or in [focus]'s parts,
+/// and whether the window had [heard] what orders them.
+typedef PlacedRows = ({
+  bool grouped,
+  bool focus,
+  bool heard,
+  List<List<Chat>> runs,
+});
 
 /// Where a row stands in the list's runs: the groups of the runs above
 /// its own ([chatGroupOf]), how many of their names and rows stand above

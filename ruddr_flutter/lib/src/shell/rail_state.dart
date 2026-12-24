@@ -76,8 +76,8 @@ class RailState {
 }
 
 /// The rail's view a window opens with, which `main` sets from what started
-/// the app: the one the window Reopen replaced showed, with its project and
-/// the view of it the chat area showed (A255), or Chats.
+/// the app: the one the last window showed, with its project and the view of
+/// it the chat area showed (A255, A490), or Chats.
 final startRailProvider = Provider<RailState>((ref) => const RailState());
 
 /// The rail's view, and the project open in it. Chats shows at launch, but

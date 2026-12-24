@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:ruddr_client/baked_changes.dart' show bakedChangesIn;
 
 import '../model/change.dart';
-import 'handed_view.dart';
 import 'reopen.dart';
 
 // Ruddr's next versions on a Mac (A409; platform.md, *How people get it*):
@@ -47,10 +46,7 @@ final class Sparkle {
 /// The app in a Mac's Applications folder. The build installed there is the
 /// next version from when it's down and checked, for Reopen to open.
 final class SparkleInstall implements Install {
-  SparkleInstall({required this.handed, this.sparkle = const Sparkle()});
-
-  /// Where the view waits for the version that opens next.
-  final HandedView handed;
+  SparkleInstall({this.sparkle = const Sparkle()});
 
   final Sparkle sparkle;
 
@@ -91,16 +87,11 @@ final class SparkleInstall implements Install {
     }
   }
 
-  /// Has Sparkle put the next version in, and open it to the view [args]
-  /// name, which waits in [handed].
+  /// Has Sparkle put the next version in, and open it, which finds the view
+  /// where every window keeps it ([HandedView]).
   @override
   Future<bool> start(List<String> args) async {
-    await handed.keep(args);
-    try {
-      await sparkle.open();
-    } finally {
-      await handed.drop();
-    }
+    await sparkle.open();
     // macOS would have ended this app.
     return false;
   }

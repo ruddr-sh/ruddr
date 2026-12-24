@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -10,16 +12,67 @@ import 'roles_view.dart';
 import 'window_frame.dart';
 
 /// The chat a window opens with, which `main` sets from what started the
-/// app: the one Reopen had open in the window it replaced, or none.
+/// app: the one the last window had open, as a Reopen handed it over or as
+/// that window kept it (A490), or none.
 final startChatProvider = Provider<ChatId?>((ref) => null);
 
-/// Which chat the window has open. None opens at launch, but the one the
-/// window it replaced had open ([startChatProvider]).
+/// Whether [startChatProvider]'s chat was archived already as it was left.
+final startChatArchivedProvider = Provider<bool>((ref) => false);
+
+/// The chat the window opens with, on its way until the server listed the
+/// chats, whose model is read meanwhile; null once it came in, or won't, and
+/// once you went elsewhere before it did.
+final comingChatProvider = NotifierProvider<ComingChat, ChatId?>(
+  ComingChat.new,
+);
+
+class ComingChat extends Notifier<ChatId?> {
+  @override
+  ChatId? build() => ref.read(startChatProvider);
+
+  void _settle() => state = null;
+}
+
+/// Which chat the window has open. The one the last window had open
+/// ([startChatProvider]) comes in as a click brings it, once the server
+/// listed the chats: none until then, and none where it's gone, or archived
+/// since (opens-on/p1 A).
 final openChatIdProvider = NotifierProvider<OpenChat, ChatId?>(OpenChat.new);
 
 class OpenChat extends Notifier<ChatId?> {
   @override
-  ChatId? build() => ref.read(startChatProvider);
+  ChatId? build() {
+    if (ref.read(startChatProvider) == null) return null;
+    ref
+      ..listen(chatsProvider, (_, _) => _come(), fireImmediately: true)
+      ..listen(projectsProvider, (_, _) => _come());
+    return null;
+  }
+
+  /// Brings in the chat on its way, once the server listed the chats, and
+  /// the projects where one's view stands over it, as a click would: after
+  /// what the lists changed, never while the window builds with them.
+  void _come() {
+    bool listed() =>
+        ref.read(chatsProvider).hasValue &&
+        (ref.read(startRailProvider).page == null ||
+            ref.read(projectsProvider).hasValue);
+    if (ref.read(comingChatProvider) == null || !listed()) return;
+    scheduleMicrotask(() {
+      if (!ref.mounted) return;
+      final comes = ref.read(comingChatProvider);
+      if (comes == null) return;
+      ref.read(comingChatProvider.notifier)._settle();
+      final chat = ref
+          .read(chatsProvider)
+          .value
+          ?.where((chat) => chat.id == comes)
+          .firstOrNull;
+      if (chat == null) return;
+      if (chat.archived && !ref.read(startChatArchivedProvider)) return;
+      state = comes;
+    });
+  }
 
   /// Opens [chat] in the window, leaving a new chat, a screen, a project's
   /// view and Bring in. The chat opens before the new chat goes, so that a new
@@ -29,6 +82,7 @@ class OpenChat extends Notifier<ChatId?> {
   /// at once; on the phone the keyboard would cover the thread (chat.md,
   /// *Opening a chat puts you in its composer*).
   void open(ChatId chat, {bool fromRail = false}) {
+    ref.read(comingChatProvider.notifier)._settle();
     state = chat;
     ref
         .read(typeInProvider.notifier)
@@ -46,6 +100,7 @@ class OpenChat extends Notifier<ChatId?> {
 
   /// Opens none, as a new chat takes the chat area.
   void close() {
+    ref.read(comingChatProvider.notifier)._settle();
     ref.read(openScreenProvider.notifier).close();
     ref.read(typeInProvider.notifier)._ask(null);
     state = null;

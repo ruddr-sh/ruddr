@@ -11,7 +11,11 @@ import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
+import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
+import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/first_minutes.dart';
+import 'package:ruddr_flutter/src/shell/handed_view.dart'
+    show handedViewProvider;
 import 'package:ruddr_flutter/src/shell/live_pages.dart' show livePagesProvider;
 import 'package:ruddr_flutter/src/shell/message_text.dart'
     show launchLinkProvider;
@@ -30,7 +34,13 @@ import 'package:ruddr_flutter/src/widgets/toggle_switch.dart' show ToggleSwitch;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/app.dart'
-    show FakeFrame, openDecision, sendFromComposer, showChat;
+    show
+        FakeFrame,
+        inChatArea,
+        openDecision,
+        readDecisions,
+        sendFromComposer,
+        showChat;
 import '../support/calls.dart' show FakeNotifications;
 import '../support/captures.dart' show paintWindow;
 import '../support/chat_filter.dart'
@@ -38,6 +48,7 @@ import '../support/chat_filter.dart'
 import '../support/decision_panel.dart' show footButton, inPanel;
 import '../support/desktop_roots.dart';
 import '../support/first_minutes.dart';
+import '../support/handed_view.dart' show FakeHandedView, letItRest;
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show eachFrame, motionLimit, stepsEachFrameTo;
 import '../support/registry.dart';
@@ -104,7 +115,7 @@ Future<void> letBeatsPass(WidgetTester tester, int beats) async {
 Finder get shownApp => find.byType(RuddrApp);
 
 /// The last frame of the root that went, under the one that comes.
-Finder get wentFrame => find.byType(RawImage);
+Finder get wentFrame => find.byKey(const ValueKey(#went));
 
 /// How opaque what [finder] finds stands, as its root comes or goes.
 double opacityOf(WidgetTester tester, Finder finder) => tester
@@ -341,6 +352,48 @@ void main() {
           (mapTiles: true, search: true, releaseNotes: true),
         );
       }, variant: windows);
+
+      testWidgets(
+        'when Try a demo is clicked, '
+        "then the demo opens on Release notes, its decision docked beside it, waiting on you (opens-on/p1 A).",
+        (tester) async {
+          await startFirstRoots(tester, backend);
+
+          await tryTheDemo(tester);
+          await readDecisions(tester);
+
+          final pane = tester.widget<DecisionPane>(find.byType(DecisionPane));
+          expect(inChatArea('Release notes'), findsOneWidget);
+          expect(
+            (pane.id, pane.expanded),
+            (DemoWorld.releaseNotesLayoutId, false),
+          );
+          expect(inPanel(find.text('Waits on you')), findsOneWidget);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Try a demo is clicked, '
+        "then Release notes' row stands second in the list, where what needs you puts it, under Map tiles', which asks Allow? (page 121).",
+        (tester) async {
+          await startFirstRoots(tester, backend);
+
+          await tryTheDemo(tester);
+          await readDecisions(tester);
+
+          expect(
+            [
+              for (final row in tester.widgetList<ChatRow>(
+                find.byType(ChatRow),
+              ))
+                row.chat.name,
+            ].take(3),
+            ['Map tiles', 'Release notes', 'Docs pass'],
+          );
+        },
+        variant: windows,
+      );
 
       testWidgets('when Try a demo is clicked, then Leave, '
           "then Ruddr's stop shows again.", (tester) async {
@@ -963,6 +1016,26 @@ void main() {
 
       expect(kept.written, isEmpty);
     }, variant: windows);
+
+    testWidgets(
+      "when Try a demo is clicked, Search is opened in it, and the window rests, "
+      'then the view the window keeps for the next start names none of it.',
+      (tester) async {
+        final kept = FakeHandedView();
+        await startFirstRoots(
+          tester,
+          backend,
+          overrides: [handedViewProvider.overrideWithValue(kept)],
+        );
+        await tryTheDemo(tester);
+
+        await showChat(tester, DemoWorld.searchId);
+        await letItRest(tester);
+
+        expect(kept.kept ?? const [], isEmpty);
+      },
+      variant: windows,
+    );
 
     testWidgets(
       "when Try a demo is clicked and the list's filter turns Group by project, "
