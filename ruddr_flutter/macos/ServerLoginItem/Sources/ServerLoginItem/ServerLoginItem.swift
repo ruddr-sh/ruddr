@@ -74,7 +74,10 @@ public enum ServerLoginItem {
     }
   }
 
-  /// The app's launch: sets up the server's login item when [bundle], the
+  /// The app's launch, once it's in its place, as the app says it is
+  /// (`lib/src/shell/mac_install.dart`; A408): one opened from a download
+  /// runs from a copy that goes, and a server registered there with it.
+  /// Sets up the server's login item when [bundle], the
   /// app, carries the server, and logs what it did.
   @discardableResult
   public static func atLaunch(_ bundle: Bundle = .main) -> Outcome {

@@ -1,8 +1,10 @@
 #!/bin/sh
-# The Mac app for a download (S413): its Release build as S308 builds it,
-# arm64 alone, carrying its server; signed by the Developer ID of the
-# project's team, each Mach-O checked; notarized by Apple and stapled;
-# assessed as Gatekeeper assesses a download; then zipped. Run it on the
+# The Mac app for a download (S413, A408): its Release build as S308 builds
+# it, arm64 alone, named for the commit it's built from, carrying its
+# server; signed by the Developer ID of the project's team, each Mach-O
+# checked; notarized by Apple and stapled; then put in a disk image, beside
+# a link to Applications, which is signed, notarized and stapled as the app
+# is. Both are assessed as Gatekeeper assesses a download. Run it on the
 # Mac, in this checkout:
 #
 #   ruddr_flutter/macos/release.sh <folder>
@@ -35,11 +37,12 @@
 #               for a release, its version, once the app and its server were
 #               both found to be of it, which the file is held to as well;
 #   Ruddr.app   the app, as built, then stapled;
-#   notary.json Apple's answer, and notary-log.json its reasons when it
-#               refused the app;
+#   notary-app.json, notary-image.json
+#               Apple's answers, and notary-app-log.json or
+#               notary-image-log.json its reasons when it refused one;
 #   failed      the step that failed and why, once one did: nothing after
-#               it ran, and no Ruddr.zip is there;
-#   Ruddr.zip   the stapled app, zipped, what you hand out, and
+#               it ran, and no Ruddr.dmg is there;
+#   Ruddr.dmg   the disk image, what you hand out, and
 #   done        its SHA-256, once every step ended well.
 # Each step's words go to the output.
 set -eu
@@ -114,50 +117,86 @@ if [ -n "$version" ]; then
   printf '%s\n' "$version" > "$out/ruddr.version"
 fi
 
+# Sends <file>, the app zipped or the image, to Apple, and waits for its
+# answer, which notary-<what>.json keeps.
+notarized() {
+  answer=$out/notary-$2.json
+  submitted=0
+  xcrun notarytool submit "$1" --keychain-profile "$profile" \
+    --wait --output-format json > "$answer" || submitted=$?
+  status=$(plutil -extract status raw -o - "$answer" 2> /dev/null) ||
+    failed "notarytool gave no answer (it exited $submitted)"
+  [ "$status" = Accepted ] && return
+  if id=$(plutil -extract id raw -o - "$answer" 2> /dev/null); then
+    xcrun notarytool log "$id" --keychain-profile "$profile" \
+      "$out/notary-$2-log.json" || true
+  fi
+  failed "Apple answered $status; notary-$2-log.json says why"
+}
+
+# Staples Apple's ticket to <file>.
+stapled() {
+  xcrun stapler staple "$1" || failed "stapling the ticket failed"
+  xcrun stapler validate "$1" || failed "the stapled ticket doesn't validate"
+}
+
+# Assesses <file> as Gatekeeper does, then a copy carrying a download's
+# quarantine, as a browser marks one; what follows says how it's opened.
+assessed() {
+  file=$1
+  shift
+  downloaded=$out/downloaded/${file##*/}
+  mkdir -p "$out/downloaded"
+  ditto "$file" "$downloaded" || failed "copying ${file##*/} failed"
+  xattr -w com.apple.quarantine \
+    "0083;$(printf '%x' "$(date +%s)");Safari;" "$downloaded" ||
+    failed "marking the copy as downloaded failed"
+  for each in "$file" "$downloaded"; do
+    said=$(spctl --assess "$@" --verbose=2 "$each" 2>&1) &&
+      judged=0 || judged=$?
+    # Its origin, the certificate's name, stays out of the output.
+    printf '%s\n' "$said" | grep -v '^origin=' || true
+    # Accepted as spctl ends well and says so, never by its words alone.
+    case $judged:$said in
+      0:*": accepted"*"source=Notarized Developer ID"*) ;;
+      *) failed "Gatekeeper doesn't accept ${each#"$out"/} as notarized" ;;
+    esac
+  done
+  rm -rf "$out/downloaded"
+}
+
 step notarize
 ditto -c -k --sequesterRsrc --keepParent "$app" "$out/notarize.zip" ||
   failed "zipping the app failed"
-submitted=0
-xcrun notarytool submit "$out/notarize.zip" --keychain-profile "$profile" \
-  --wait --output-format json > "$out/notary.json" || submitted=$?
+notarized "$out/notarize.zip" app
 rm -f "$out/notarize.zip"
-status=$(plutil -extract status raw -o - "$out/notary.json" 2> /dev/null) ||
-  failed "notarytool gave no answer (it exited $submitted)"
-if [ "$status" != Accepted ]; then
-  if id=$(plutil -extract id raw -o - "$out/notary.json" 2> /dev/null); then
-    xcrun notarytool log "$id" --keychain-profile "$profile" \
-      "$out/notary-log.json" || true
-  fi
-  failed "Apple answered $status; notary-log.json says why"
-fi
 
 step staple
-xcrun stapler staple "$app" || failed "stapling the ticket failed"
-xcrun stapler validate "$app" || failed "the stapled ticket doesn't validate"
+stapled "$app"
 
 step assess
-# As Gatekeeper assesses the app, and a copy carrying a download's
-# quarantine, as a browser marks one.
-downloaded=$out/downloaded/Ruddr.app
-mkdir -p "$out/downloaded"
-ditto "$app" "$downloaded" || failed "copying the app failed"
-xattr -w com.apple.quarantine \
-  "0083;$(printf '%x' "$(date +%s)");Safari;" "$downloaded" ||
-  failed "marking the copy as downloaded failed"
-for each in "$app" "$downloaded"; do
-  assessed=$(spctl --assess --type execute --verbose=2 "$each" 2>&1) &&
-    judged=0 || judged=$?
-  # Its origin, the certificate's name, stays out of the output.
-  printf '%s\n' "$assessed" | grep -v '^origin=' || true
-  # Accepted as spctl ends well and says so, never by its words alone.
-  case $judged:$assessed in
-    0:*": accepted"*"source=Notarized Developer ID"*) ;;
-    *) failed "Gatekeeper doesn't accept ${each#"$out"/} as notarized" ;;
-  esac
-done
-rm -rf "$out/downloaded"
+assessed "$app" --type execute
 
-step zip
-ditto -c -k --sequesterRsrc --keepParent "$app" "$out/Ruddr.zip.part" ||
-  failed "zipping the app failed"
-hand_out "$out/Ruddr.zip.part" Ruddr.zip
+step image
+image=$out/image/Ruddr.dmg
+mkdir "$out/image"
+"$macos/disk_image/make.sh" "$app" "$image" || failed "making the image failed"
+# By the identity that signed the app, whose name stays out of the output.
+signer=$(codesign --display --verbose=2 "$app" 2>&1 |
+  sed -n 's/^Authority=\(Developer ID Application: .*\)$/\1/p' | head -n 1)
+[ -n "$signer" ] || failed "the app names no Developer ID to sign the image by"
+codesign --force --sign "$signer" --timestamp "$image" ||
+  failed "signing the image failed"
+
+step notarize-image
+notarized "$image" image
+
+step staple-image
+stapled "$image"
+
+step assess-image
+assessed "$image" --type open --context context:primary-signature
+
+step hand-out
+hand_out "$image" Ruddr.dmg
+rmdir "$out/image" || true

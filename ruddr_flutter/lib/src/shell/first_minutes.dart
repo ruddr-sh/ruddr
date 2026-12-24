@@ -21,6 +21,7 @@ import '../widgets/view_swap.dart';
 import 'bring_in.dart';
 import 'changes_state.dart';
 import 'chat_area.dart' show viewRise;
+import 'mac_install.dart';
 import 'machine_state.dart';
 import 'message_text.dart' show launchLinkProvider;
 import 'new_chat.dart';
@@ -37,7 +38,9 @@ import 'startup.dart';
 // named only when one fails; an agent goes in from one of four tiles, then
 // signs in in your browser; then a new chat on it opens by itself, or your
 // running agents, as a first start shows them. What's there already is
-// passed by itself.
+// passed by itself. On a Mac, opened from anywhere but Applications, Ruddr
+// offers to install itself there before any of it (A408; page 107, *A Mac's
+// first open*).
 
 /// A stop on the line, in its words.
 enum FirstStop {
@@ -61,6 +64,24 @@ enum FirstStop {
 /// What a stop shows over the line: one sentence, at most one thing to do.
 sealed class FirstStep {
   const FirstStep();
+}
+
+/// Ruddr offers to install itself in Applications, on a Mac, before
+/// anything else: Install, [installing] once pressed, or why it [failed].
+final class InstallRuddr extends FirstStep {
+  const InstallRuddr({this.installing = false, this.failed});
+
+  final bool installing;
+  final String? failed;
+
+  @override
+  bool operator ==(Object other) =>
+      other is InstallRuddr &&
+      other.installing == installing &&
+      other.failed == failed;
+
+  @override
+  int get hashCode => Object.hash(installing, failed);
 }
 
 /// Ruddr's server is set up, then hc goes in and its core starts, with
@@ -190,6 +211,9 @@ final class FirstMinutes {
 /// the startup's state, the machine's reading and the chats, it keeps
 /// nothing of its own but what you pressed:
 ///
+/// - **Before anything else,** a Mac's Ruddr opened from anywhere but
+///   Applications offers to install itself there ([installOfferProvider]),
+///   whatever its server says: it goes on from Applications.
 /// - **Before the server answers,** it shows only where no build of Ruddr
 ///   ran before ([KnownChanges.firstHere]), so a later start with a slow
 ///   server never flashes it.
@@ -212,6 +236,11 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   /// Whether it's over for this run: gone on from, or, as what it reads
   /// was all known, never to show.
   var _over = false;
+
+  /// Whether Ruddr installs itself, from Install until this one ends; and
+  /// why it couldn't, until it's tried again.
+  var _installing = false;
+  String? _notInstalled;
 
   /// The agent you picked from the tiles.
   AgentKind? _picked;
@@ -250,6 +279,14 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
   FirstMinutes? build() {
     // A phone pairs with a PC, which has had its own.
     if (isPhone(defaultTargetPlatform)) return null;
+    if (ref.watch(installOfferProvider) != null) {
+      return FirstMinutes(
+        stops: _stops,
+        at: FirstStop.ruddr,
+        step: InstallRuddr(installing: _installing, failed: _notInstalled),
+        underWay: _installing,
+      );
+    }
     final known = ref.watch(changesAtStartProvider);
     final machine = ref.watch(machineProvider).value;
     final chats = ref.watch(chatsProvider).value;
@@ -302,6 +339,14 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       machine != null &&
       (machine.signedOut == null || (chats != null && agents != null));
 
+  /// The line's stops: WSL's on Windows alone.
+  static List<FirstStop> get _stops => [
+    if (defaultTargetPlatform == TargetPlatform.windows) FirstStop.wsl,
+    FirstStop.ruddr,
+    FirstStop.agent,
+    FirstStop.firstChat,
+  ];
+
   FirstMinutes? _shown({
     required bool firstHere,
     required Machine? machine,
@@ -309,12 +354,7 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     required Startup startup,
     required Agents? agents,
   }) {
-    final stops = [
-      if (defaultTargetPlatform == TargetPlatform.windows) FirstStop.wsl,
-      FirstStop.ruddr,
-      FirstStop.agent,
-      FirstStop.firstChat,
-    ];
+    final stops = _stops;
     FirstMinutes ruddr() {
       final failed = _ruddrFailed(machine, startup);
       return FirstMinutes(
@@ -468,6 +508,24 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       return const RuddrFailed(RuddrFailure.core);
     }
     return null;
+  }
+
+  /// Installs Ruddr, as Install or Try again asks: the one in Applications
+  /// opens, and this one ends. One that can't says why.
+  Future<void> install() async {
+    final offer = ref.read(installOfferProvider);
+    if (offer == null || _installing) return;
+    _installing = true;
+    _notInstalled = null;
+    ref.invalidateSelf();
+    try {
+      await offer.install();
+    } on NotInstalled catch (error) {
+      if (!ref.mounted) return;
+      _installing = false;
+      _notInstalled = error.why;
+      ref.invalidateSelf();
+    }
   }
 
   /// Picks [kind] from the tiles, which adds it with its maker's
@@ -650,6 +708,7 @@ class FirstMinutesView extends HookConsumerWidget {
   /// What tells one step's view from another's, which cross-fade: its kind,
   /// and the agent a sign-in names.
   static Object _keyOf(FirstStep step) => switch (step) {
+    InstallRuddr() => #install,
     RuddrSettingUp() || RuddrFailed() => FirstStop.ruddr,
     AgentPick() => FirstStop.agent,
     AgentSignIn(:final agent) => (FirstStop.agent, agent.kind),
@@ -675,6 +734,12 @@ class _StepView extends ConsumerWidget {
     final tryDemo = ref.watch(tryDemoProvider);
     final windows = defaultTargetPlatform == TargetPlatform.windows;
     final (heading, sentence) = switch (step) {
+      InstallRuddr(:final failed) => (
+        'Install Ruddr',
+        failed == null
+            ? 'It goes into Applications and opens again from there.'
+            : "Ruddr couldn't be installed: $failed",
+      ),
       RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),
       final RuddrFailed failed => ('Setting up Ruddr', failed.sentence),
       AgentPick(failed: (:final agent, :final words)?, :final tiles) => (
@@ -745,6 +810,18 @@ class _StepView extends ConsumerWidget {
           ),
         ),
       switch (step) {
+        InstallRuddr(installing: true) => _Buttons([
+          _Waits(underWay('Installing')),
+          ?_tryDemo(tryDemo),
+        ]),
+        InstallRuddr(:final failed) => _Buttons([
+          Button(
+            label: failed == null ? 'Install' : 'Try again',
+            look: ButtonLook.primary,
+            onPressed: () => unawaited(first.install()),
+          ),
+          ?_tryDemo(tryDemo),
+        ]),
         RuddrFailed() || AgentPick(failed: _?) => _Buttons([
           Button(
             label: 'Try again',

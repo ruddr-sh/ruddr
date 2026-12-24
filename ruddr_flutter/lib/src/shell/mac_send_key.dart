@@ -11,8 +11,9 @@ import 'package:flutter/services.dart';
 abstract final class MacSendKey {
   /// The app's first channel into its runner, named for its first use:
   /// `take` from the app, `pressed` from the runner, each naming its view as
-  /// its controller's `getViewId()` gives it, and the window's `theme`
-  /// (`MacAppearance`; A374).
+  /// its controller's `getViewId()` gives it, the window's `theme`
+  /// (`MacAppearance`; A374), and the server's login item and the apps macOS
+  /// runs (`MacApps`; A408).
   static const channel = MethodChannel('ruddr/send_key');
 
   static final _pressed = StreamController<String>.broadcast(sync: true);

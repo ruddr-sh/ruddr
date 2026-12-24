@@ -1,16 +1,8 @@
 import Cocoa
 import FlutterMacOS
-import ServerLoginItem
 
 @main
 class AppDelegate: FlutterAppDelegate {
-  // At launch, as the main menu's nib loads: the server the app carries,
-  // registered as a login item unless you switched it off (S308).
-  override func awakeFromNib() {
-    super.awakeFromNib()
-    ServerLoginItem.atLaunch()
-  }
-
   /// Keeps macOS from slowing the app while no window of it shows (App
   /// Nap), as long as it runs: your agents' calls come then too. The Mac
   /// itself still sleeps when it would.

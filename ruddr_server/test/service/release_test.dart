@@ -10,9 +10,10 @@ import '../support/scratch_files.dart';
 /// scratch checkout whose flutter and xcrun are stand-ins that say when
 /// they ran: a step that fails ends the release, naming it, and nothing
 /// after it runs, so nothing that wasn't signed, checked and notarized
-/// comes out looking finished. What comes out says the commit and the
-/// number it was built from (S586), and a release's says its version, once
-/// its app and its server are both of it (S651).
+/// comes out looking finished. What comes out is a disk image (A408), with
+/// the commit and the number it was built from beside it (S586), and a
+/// release's says its version, once its app and its server are both of it
+/// (S651).
 void main() {
   group('Given a checkout whose project names no Team ID,', () {
     late String root;
@@ -81,10 +82,10 @@ void main() {
           expect(File('$root/xcrun-ran').existsSync(), isFalse);
         });
 
-        test('then there is neither Ruddr.zip nor done.', () {
+        test('then there is neither Ruddr.dmg nor done.', () {
           expect(
             (
-              File('$root/out/Ruddr.zip').existsSync(),
+              File('$root/out/Ruddr.dmg').existsSync(),
               File('$root/out/done').existsSync(),
             ),
             (false, false),
@@ -135,10 +136,10 @@ void main() {
           expect(File('$root/xcrun-ran').existsSync(), isFalse);
         });
 
-        test('then there is neither Ruddr.zip nor done.', () {
+        test('then there is neither Ruddr.dmg nor done.', () {
           expect(
             (
-              File('$root/out/Ruddr.zip').existsSync(),
+              File('$root/out/Ruddr.dmg').existsSync(),
               File('$root/out/done').existsSync(),
             ),
             (false, false),
@@ -150,7 +151,7 @@ void main() {
   );
 
   group(
-    'Given a checkout whose project names team ABCDE12345, whose app Apple notarizes, whose Gatekeeper accepts it, whose zip hashes as 0123abcd, and whose commit is numbered 2431,',
+    'Given a checkout whose project names team ABCDE12345, whose app and disk image Apple notarizes and Gatekeeper accepts, whose image hashes as 0123abcd, and whose commit is numbered 2431,',
     () {
       late String root;
 
@@ -174,17 +175,30 @@ void main() {
           released = await _release(root);
         });
 
-        test('then it ends well, with Ruddr.zip and its digest in done.', () {
+        test('then it ends well, with Ruddr.dmg and its digest in done.', () {
           expect(
             (
               released.exitCode,
               textAt('$root/out/failed'),
-              File('$root/out/Ruddr.zip').existsSync(),
+              File('$root/out/Ruddr.dmg').existsSync(),
               textAt('$root/out/done'),
             ),
-            (0, null, true, '0123abcd  Ruddr.zip\n'),
+            (0, null, true, '0123abcd  Ruddr.dmg\n'),
           );
         });
+
+        test(
+          'then the image holds Ruddr beside a link to Applications, and how its window shows them.',
+          () {
+            expect(
+              textAt('$root/out/Ruddr.dmg'),
+              './.DS_Store\n'
+              './.background/arrow.tiff\n'
+              './Applications -> /Applications\n'
+              './Ruddr.app/Contents/Info.plist\n',
+            );
+          },
+        );
 
         test(
           "then the checkout's commit and its number, 2431, are beside it.",
@@ -361,7 +375,7 @@ void main() {
               released.exitCode,
               textAt('$root/out/failed'),
               File('$root/out/ruddr.version').existsSync(),
-              File('$root/out/Ruddr.zip').existsSync(),
+              File('$root/out/Ruddr.dmg').existsSync(),
             ),
             (
               1,
@@ -409,10 +423,10 @@ void main() {
           },
         );
 
-        test('then there is neither Ruddr.zip nor done.', () {
+        test('then there is neither Ruddr.dmg nor done.', () {
           expect(
             (
-              File('$root/out/Ruddr.zip').existsSync(),
+              File('$root/out/Ruddr.dmg').existsSync(),
               File('$root/out/done').existsSync(),
             ),
             (false, false),
@@ -423,7 +437,59 @@ void main() {
   );
 
   group(
-    'Given a checkout whose project names team ABCDE12345, whose app Apple notarizes and Gatekeeper accepts, and whose zip can\'t be hashed,',
+    'Given a checkout whose project names team ABCDE12345, whose app Gatekeeper accepts, and whose disk image it refuses,',
+    () {
+      late String root;
+
+      setUpAll(() async {
+        root = await _checkout(
+          'release-image-refused',
+          project: '\t\t\t\tDEVELOPMENT_TEAM = ABCDE12345;\n',
+          flutter: _builtApp,
+          tools: _macTools(
+            spctl:
+                'case "\$*" in *"--type open"*) echo rejected; exit 3 ;; esac\n'
+                '$_acceptedSaying',
+            shasum: 'printf \'0123abcd  %s\\n\' "\$3"\n',
+          ),
+        );
+      });
+
+      group('when the release runs,', () {
+        late ProcessResult released;
+
+        setUpAll(() async {
+          released = await _release(root);
+        });
+
+        test(
+          'then it fails as it assesses the image, saying Gatekeeper doesn\'t accept it.',
+          () {
+            expect(
+              (released.exitCode, textAt('$root/out/failed')),
+              (
+                1,
+                "assess-image: Gatekeeper doesn't accept image/Ruddr.dmg as notarized\n",
+              ),
+            );
+          },
+        );
+
+        test('then there is neither Ruddr.dmg nor done.', () {
+          expect(
+            (
+              File('$root/out/Ruddr.dmg').existsSync(),
+              File('$root/out/done').existsSync(),
+            ),
+            (false, false),
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a checkout whose project names team ABCDE12345, whose app and disk image Apple notarizes and Gatekeeper accepts, and whose image can\'t be hashed,',
     () {
       late String root;
 
@@ -443,17 +509,20 @@ void main() {
           released = await _release(root);
         });
 
-        test('then it fails at its zip step, saying the hashing failed.', () {
-          expect(
-            (released.exitCode, textAt('$root/out/failed')),
-            (1, 'zip: hashing the zip failed\n'),
-          );
-        });
+        test(
+          'then it fails as it hands it out, saying the hashing failed.',
+          () {
+            expect(
+              (released.exitCode, textAt('$root/out/failed')),
+              (1, 'hand-out: hashing the dmg failed\n'),
+            );
+          },
+        );
 
-        test('then there is neither Ruddr.zip nor done.', () {
+        test('then there is neither Ruddr.dmg nor done.', () {
           expect(
             (
-              File('$root/out/Ruddr.zip').existsSync(),
+              File('$root/out/Ruddr.dmg').existsSync(),
               File('$root/out/done').existsSync(),
             ),
             (false, false),
@@ -465,12 +534,13 @@ void main() {
 }
 
 /// A scratch checkout, named for [prefix], as release.sh reaches it: the
-/// Mac project's scripts as they are here, and its project.pbxproj holding
-/// [project] alone; a flutter that says how it ran, in `flutter-ran`, then
-/// runs [flutter], a script, in the app's folder; an xcrun that says it
-/// ran, in `xcrun-ran`; and a dart that numbers its one commit [number], or,
-/// with [release], a changelog of two commits whose newest release that is,
-/// and the dart that reads it ([cutRelease]).
+/// Mac project's scripts and its disk image's layout as they are here, and
+/// its project.pbxproj holding [project] alone; a flutter that says how it
+/// ran, in `flutter-ran`, then runs [flutter], a script, in the app's
+/// folder; an xcrun that says it ran, in `xcrun-ran`; and a dart that
+/// numbers its one commit [number], or, with [release], a changelog of two
+/// commits whose newest release that is, and the dart that reads it
+/// ([cutRelease]).
 Future<String> _checkout(
   String prefix, {
   required String project,
@@ -486,14 +556,24 @@ Future<String> _checkout(
       for (final path in [
         'macos/release.sh',
         'macos/check_signed.sh',
+        'macos/disk_image/make.sh',
         'tool/release_steps.sh',
       ])
         path: await File('../ruddr_flutter/$path').readAsString(),
       'macos/Runner.xcodeproj/project.pbxproj': project,
       'assets/.keep': '',
     },
-    runnable: {'macos/release.sh', 'macos/check_signed.sh'},
+    runnable: {
+      'macos/release.sh',
+      'macos/check_signed.sh',
+      'macos/disk_image/make.sh',
+    },
   );
+  for (final file in ['DS_Store', 'arrow.tiff']) {
+    await File(
+      '../ruddr_flutter/macos/disk_image/$file',
+    ).copy('$root/ruddr_flutter/macos/disk_image/$file');
+  }
   await writeFiles(
     root,
     {
@@ -545,8 +625,12 @@ Future<String> _git(String root, List<String> arguments) async {
   return result.stdout as String;
 }
 
-/// A build that makes the app, as flutter makes it, with nothing in it.
-const _builtApp = 'mkdir -p build/macos/Build/Products/Release/Ruddr.app\n';
+/// A build that makes the app, as flutter makes it, with its Info.plist
+/// alone.
+const _builtApp =
+    'contents=build/macos/Build/Products/Release/Ruddr.app/Contents\n'
+    'mkdir -p "\$contents"\n'
+    'touch "\$contents/Info.plist"\n';
 
 /// Where a Mac's app holds its own changes, in its Contents, and its server
 /// its.
@@ -559,6 +643,7 @@ const _serverChanges = 'Resources/server/config/changes.json';
 String _builtRelease({required String server}) =>
     'app=build/macos/Build/Products/Release/Ruddr.app/Contents\n'
     'mkdir -p "\$app/\$(dirname $_appChanges)" "\$app/\$(dirname $_serverChanges)"\n'
+    'touch "\$app/Info.plist"\n'
     'cp assets/changes.json "\$app/$_appChanges"\n'
     'cat > "\$app/$_serverChanges" << CHANGES\n'
     '{"build": "0123", "buildNumber": 2, "changes": [\n'
@@ -568,22 +653,27 @@ String _builtRelease({required String server}) =>
     ']}\n'
     'CHANGES\n';
 
-/// Gatekeeper's words on an app it accepts as notarized, the app its fifth
-/// argument, as spctl says them.
+/// Gatekeeper's words on what it accepts as notarized, its last argument,
+/// as spctl says them.
 const _acceptedSaying =
-    'printf \'%s: accepted\\nsource=Notarized Developer ID\\n\' "\$5"\n';
+    'for each do :; done\n'
+    'printf \'%s: accepted\\nsource=Notarized Developer ID\\n\' "\$each"\n';
 
 /// The Mac's tools that release.sh runs after its build, as stand-ins:
-/// codesign, which check_signed.sh asks, finding all well; xcrun, whose
-/// notarytool answers that Apple accepted the app and whose stapler
+/// codesign, finding all well, and naming the app's signer; xcrun, whose
+/// notarytool answers that Apple accepted what it's sent and whose stapler
 /// staples it; plutil, reading that answer back; ditto, copying the app
-/// or zipping it; xattr, marking a copy as downloaded; and [spctl] and
-/// [shasum], each a script's body, which each scenario names.
+/// or zipping it; xattr, marking a copy as downloaded; hdiutil, whose image
+/// lists what it holds; and [spctl] and [shasum], each a script's body,
+/// which each scenario names.
 Map<String, String> _macTools({
   required String spctl,
   required String shasum,
 }) => {
-  'codesign': 'exit 0\n',
+  'codesign':
+      'if [ "\$1" = --display ]; then\n'
+      '  echo "Authority=Developer ID Application: Test (ABCDE12345)" >&2\n'
+      'fi\n',
   'xcrun': 'if [ "\$1 \$2" = "notarytool submit" ]; then echo Accepted; fi\n',
   'plutil': 'for answer do :; done\ncat "\$answer"\n',
   'ditto':
@@ -594,6 +684,20 @@ Map<String, String> _macTools({
       '  cp -R "\$1" "\$2"\n'
       'fi\n',
   'xattr': 'exit 0\n',
+  // Its folder follows -srcfolder, and the image comes last.
+  'hdiutil':
+      'while [ \$# -gt 1 ]; do\n'
+      '  if [ "\$1" = -srcfolder ]; then holds=\$2; fi\n'
+      '  shift\n'
+      'done\n'
+      'cd "\$holds"\n'
+      'for each in \$(find . -type f -o -type l | LC_ALL=C sort); do\n'
+      '  if [ -L "\$each" ]; then\n'
+      '    echo "\$each -> \$(readlink "\$each")"\n'
+      '  else\n'
+      '    echo "\$each"\n'
+      '  fi\n'
+      'done > "\$1"\n',
   'spctl': spctl,
   'shasum': shasum,
 };
