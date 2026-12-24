@@ -29,6 +29,8 @@ import '../widgets/fold.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show Popover, PopoverAsks;
+import '../widgets/state_fade.dart';
+import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import 'decision_view.dart' show BackButtonGhost;
@@ -3117,6 +3119,26 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
+  /// The marks of what the code's head shows and of the list's rows, whole,
+  /// or taken back: a file's, by its path; a commit's, by its key; and those
+  /// of the changes it names, a unit's or a folder's.
+  void _markFile(String path, bool marked) => unawaited(
+    _yoursQuietly(
+      ref.read(backendProvider).markReviewFile(widget.page, path, marked),
+      "while marking a review's file",
+    ),
+  );
+
+  void _markCommit(String commit, bool marked) => unawaited(
+    _yoursQuietly(
+      ref.read(backendProvider).markReviewCommit(widget.page, commit, marked),
+      "while marking a review's commit",
+    ),
+  );
+
+  void _markChanges(List<String> changes, bool marked) =>
+      unawaited(_mark(changes, marked));
+
   /// How many times you marked the review's changes, or took a mark back,
   /// here: what moves its progress next is yours (A135's ruling).
   var _yourMarks = 0;
@@ -4681,19 +4703,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ),
         // The head's list button goes to the list (A156).
         onBack: null,
-        onMarkFile: (path) => unawaited(
-          _yoursQuietly(
-            ref.read(backendProvider).markReviewFile(widget.page, path, true),
-            "while marking a review's file",
-          ),
-        ),
-        onMarkCommit: (sha) => unawaited(
-          _yoursQuietly(
-            ref.read(backendProvider).markReviewCommit(widget.page, sha, true),
-            "while marking a review's commit",
-          ),
-        ),
-        onMarkChanges: (changes) => unawaited(_mark(changes, true)),
+        onMarkFile: _markFile,
+        onMarkCommit: _markCommit,
+        onMarkChanges: _markChanges,
         path: review == null
             ? null
             : ValueListenableBuilder(
@@ -5030,17 +5042,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               places.showSince();
               _foldBesideChat();
             },
-            onMark: (changes, marked) => unawaited(_mark(changes, marked)),
-            // A file's mark in the tree marks it as the bar's Mark file
-            // reviewed does, or takes its mark back (A363).
-            onMarkFile: (path, marked) => unawaited(
-              _yoursQuietly(
-                ref
-                    .read(backendProvider)
-                    .markReviewFile(widget.page, path, marked),
-                "while marking a review's file",
-              ),
-            ),
+            onMark: _markChanges,
+            // A file's mark in the tree marks it as the head's does, or
+            // takes its mark back (A363), and so does a commit's row's
+            // (A504).
+            onMarkFile: _markFile,
+            onMarkCommit: _markCommit,
             // A thread's row opens it in the code's place: inline at its
             // lines, the code going there, in its file's pile, or alone; on
             // the phone in the page's sheet, as a tap on its lines. A closed
@@ -5425,9 +5432,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           phone: true,
           whole: review == null ? null : () => _wholeIn(sections),
           onBack: null,
-          onMarkFile: (_) {},
-          onMarkCommit: (_) {},
-          onMarkChanges: (_) {},
+          onMarkFile: _markFile,
+          onMarkCommit: _markCommit,
+          onMarkChanges: _markChanges,
         ),
         Expanded(
           child: Stack(
@@ -6442,15 +6449,14 @@ class _ThreadLeft extends StatelessWidget {
 
 /// The code's head (round 2's `.cd-h`), as tall as the margin's: docked, ‹
 /// back to the list first; a file's path, what happened to it and how many
-/// of its changes are left, with Mark file reviewed while any is; a
-/// commit's subject and sha, with Mark commit reviewed; a unit's name and
-/// its file, or how many it holds, with Mark unit reviewed (S131; round 3's
-/// `.cd-h`); Since your review's commits, or those Landed since main; All
-/// changes; or History, with how many commits it lists and the days they
-/// span (A135). On
-/// the [phone] (A103; round 2's pcode head), 36 tall:
-/// the file's name alone, then how many changes it shows, with no button,
-/// a box marking each change.
+/// of its changes are left, with its mark, Mark file reviewed ([_HeadMark]);
+/// a commit's subject and sha, with its own; a unit's name and its file, or
+/// how many it holds, with its own (S131; round 3's `.cd-h`); Since your
+/// review's commits, or those Landed since main; All changes; or History,
+/// with how many commits it lists and the days they span (A135). On the
+/// [phone] (A103; round 2's pcode head), 36 tall: the file's name alone,
+/// then how many changes it shows, and its mark, the check a narrow head has
+/// on the desktop (A504).
 /// What Whole file is called, its toggle's label (round 5's `.cv-seg`;
 /// page 93's `.wf`).
 const wholeFileLabel = 'Whole file';
@@ -6536,11 +6542,15 @@ class _CodeHead extends StatelessWidget {
   /// which no fold above it names (A102).
   final CodeLanguage language;
   final VoidCallback? onBack;
-  final ValueChanged<String> onMarkFile;
-  final ValueChanged<String> onMarkCommit;
 
-  /// Marks the changes it names reviewed, a unit's left (S131).
-  final ValueChanged<List<String>> onMarkChanges;
+  /// Marks the file or the commit it shows reviewed, whole, or, with its
+  /// second false, takes its marks back.
+  final void Function(String path, bool marked) onMarkFile;
+  final void Function(String commit, bool marked) onMarkCommit;
+
+  /// Marks the changes it names reviewed, a unit's left (S131), or takes
+  /// their marks back.
+  final void Function(List<String> changes, bool marked) onMarkChanges;
   final bool phone;
 
   @override
@@ -6560,7 +6570,7 @@ class _CodeHead extends StatelessWidget {
     );
     // What shows, strong, then what it holds, cut short together.
     final ({String name, TextStyle style, String rest})? what;
-    ({String label, VoidCallback onPressed})? action;
+    ({String what, ValueChanged<bool> onMark})? mark;
     ({int? count, VoidCallback onPressed})? news;
     String? symbol;
     switch (shows) {
@@ -6579,12 +6589,7 @@ class _CodeHead extends StatelessWidget {
             counts,
           ].join(' · '),
         );
-        if (left > 0 && !phone) {
-          action = (
-            label: 'Mark file reviewed',
-            onPressed: () => onMarkFile(path),
-          );
-        }
+        mark = (what: 'file', onMark: (marked) => onMarkFile(path, marked));
       case ReviewCommitShows(commit: final key):
         final commit = review?.commitOf(key);
         // What isn't committed has no sha of its own to say.
@@ -6595,12 +6600,10 @@ class _CodeHead extends StatelessWidget {
               ? counts
               : '${commit?.short ?? shortSha(key)} · $counts',
         );
-        if (left > 0 && !phone) {
-          action = (
-            label: 'Mark commit reviewed',
-            onPressed: () => onMarkCommit(commit?.key ?? key),
-          );
-        }
+        mark = (
+          what: 'commit',
+          onMark: (marked) => onMarkCommit(commit?.key ?? key, marked),
+        );
       case ReviewUnitShows(:final unit):
         // Its name, then its file, a new one's saying so, or how many it
         // holds (round 3's `.cd-h`).
@@ -6618,15 +6621,13 @@ class _CodeHead extends StatelessWidget {
             counts,
           ].join(' · '),
         );
-        if (left > 0 && !phone) {
-          action = (
-            label: 'Mark unit reviewed',
-            onPressed: () => onMarkChanges([
-              for (final change in all)
-                if (!marked.contains(change.id)) change.id,
-            ]),
-          );
-        }
+        mark = (
+          what: 'unit',
+          onMark: (marks) => onMarkChanges([
+            for (final change in all)
+              if (marked.contains(change.id) != marks) change.id,
+          ], marks),
+        );
       case ReviewSinceShows():
         final count = review?.state.since.length ?? 0;
         what = (
@@ -6874,20 +6875,17 @@ class _CodeHead extends StatelessWidget {
                   onPressed: onPressed,
                 ),
               ),
-            if (action != null)
-              room.maxWidth < _wordsFrom
-                  ? IconButtonGhost(
-                      glyph: Glyphs.check,
-                      label: action.label,
-                      small: true,
-                      onPressed: action.onPressed,
-                    )
-                  : Button(
-                      label: action.label,
-                      look: ButtonLook.ghost,
-                      small: true,
-                      onPressed: action.onPressed,
-                    ),
+            // What shows holds changes once they're read (S224).
+            if (mark case (:final what, :final onMark) when all.isNotEmpty)
+              _HeadMark(
+                // Another view's is another mark, which never crosses into
+                // this one's.
+                key: ValueKey(shows),
+                what: what,
+                reviewed: left == 0,
+                worded: room.maxWidth >= _wordsFrom,
+                onMark: onMark,
+              ),
           ],
         ),
       ),
@@ -6928,6 +6926,63 @@ class _CodeHead extends StatelessWidget {
 
   /// How tall it stands on the phone (round 2's `.phone .cd-h`).
   static const _phoneHeight = 36.0;
+}
+
+/// The mark at the end of the code's head: Mark file reviewed, or a commit's
+/// or a unit's as [what] says, in words where the head has room for them,
+/// [worded], else its check alone, as on the phone. Once all of it is
+/// [reviewed], it's the green check, as the list's rows have it, which takes
+/// the marks back (A504). Words cross into the check as the room they took
+/// glides away.
+class _HeadMark extends StatelessWidget {
+  const _HeadMark({
+    super.key,
+    required this.what,
+    required this.reviewed,
+    required this.worded,
+    required this.onMark,
+  });
+
+  final String what;
+  final bool reviewed;
+  final bool worded;
+  final ValueChanged<bool> onMark;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final label = markTip(what, marked: !reviewed);
+    void press() => onMark(!reviewed);
+    if (!worded) {
+      return StateFade(
+        on: reviewed,
+        builder: (context, t, _) => IconButtonGhost(
+          glyph: Glyphs.check,
+          label: label,
+          color: Color.lerp(palette.ink2, palette.positive, t),
+          onPressed: press,
+        ),
+      );
+    }
+    return SwapInPlace(
+      axis: Axis.horizontal,
+      child: reviewed
+          ? IconButtonGhost(
+              key: const ValueKey(true),
+              glyph: Glyphs.check,
+              label: label,
+              color: palette.positive,
+              onPressed: press,
+            )
+          : Button(
+              key: const ValueKey(false),
+              label: label,
+              look: ButtonLook.ghost,
+              small: true,
+              onPressed: press,
+            ),
+    );
+  }
 }
 
 /// What [builder] builds with chat [id] as it is now, watched here alone,

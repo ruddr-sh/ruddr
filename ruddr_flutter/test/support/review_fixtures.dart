@@ -1654,7 +1654,13 @@ abstract final class TwoUnits {
   /// S128's patch's commit's key.
   static const s128Patch = 'S128@${TeamReview.s128}';
 
-  static Review review({List<String> since = const []}) {
+  /// The review with the commits [since] your last, the changes [marked]
+  /// reviewed, and the files at [generated] generated code.
+  static Review review({
+    List<String> since = const [],
+    Set<String> marked = const {},
+    Set<String> generated = const {},
+  }) {
     ReviewFolder unitFolder(String unit, String head) => ReviewFolder(
       key: unit,
       name: unit,
@@ -1735,6 +1741,7 @@ abstract final class TwoUnits {
           path: 'S128/test/timing_test.dart',
           folderKey: 'S128',
           folderPath: 'test/timing_test.dart',
+          generated: generated.contains('S128/test/timing_test.dart'),
           changes: [
             FoldersReview.added('t1', [
               'clock.elapse(minute);',
@@ -1745,6 +1752,7 @@ abstract final class TwoUnits {
           path: 'S128/test/clock_test.dart',
           folderKey: 'S128',
           folderPath: 'test/clock_test.dart',
+          generated: generated.contains('S128/test/clock_test.dart'),
           changes: [
             FoldersReview.added('t2', ['clock.stop();'], TeamReview.s128),
           ],
@@ -1773,6 +1781,7 @@ abstract final class TwoUnits {
         ),
       ],
       since: since,
+      marked: marked,
     );
   }
 

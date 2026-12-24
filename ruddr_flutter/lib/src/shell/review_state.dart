@@ -1539,6 +1539,21 @@ bool unitGeneratedOf(Review review, ReviewUnit unit) {
   return files.isNotEmpty && files.every((file) => file.generated);
 }
 
+/// The changes of unit [unit]'s patch in [review] that marking it reviewed
+/// marks, whole, and taking its marks back takes back, from its row as from
+/// the code's head over it (A504): those that count there ([countedOf]), or,
+/// in one of generated code alone, every one, which takes it out of
+/// Generated ([unitGroupOf]).
+List<String> unitChangesOf(Review review, ReviewUnit unit) {
+  final shows = ReviewUnitShows(unit.key);
+  final sections = sectionsOf(review, shows);
+  final counted = countedOf(sections, shows);
+  return [
+    for (final section in counted.isEmpty ? sections : counted)
+      for (final change in section.changes) change.id,
+  ];
+}
+
 /// Where [unit] stands, as its row's second line says it (round 3's
 /// `.ct-r .sub`): in review, done for a light unit, which no reviewer
 /// reviews, passed, fixing its round's findings, working, parked or held,
