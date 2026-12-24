@@ -11,7 +11,8 @@ import '../support/system.dart';
 // coordinator to draw their As built from: the sheet from the row's
 // hover, New reviewer's card open in it, the review where the lane was
 // with Ask an agent in its head, its sheet with a note of yours going, and
-// the lane after Start reviewer, with its toast.
+// the lane after Start reviewer, with its toast; and the sheet over the
+// button of the lane's lowest row, its card open (A429).
 
 void main() {
   testWidgets(
@@ -167,6 +168,38 @@ void main() {
       await askFromReview(tester);
 
       final size = await captureWindow(tester, 'project-prs-review-ask.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #6128's row at the foot of its lane, and the light theme, "
+    'when Ask an agent on it is clicked, New reviewer is clicked and the window is captured, '
+    'then the capture is the size of a desktop drawing (A429).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarbor(tester, HarborAsk.backend(alsoFrom: 6128));
+      await askFromRow(tester, 6128);
+      await clickInSheet(tester, 'New reviewer');
+
+      final size = await captureWindow(tester, 'project-prs-ask-low');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #6128's row at the foot of its lane, and the dark theme, "
+    'when Ask an agent on it is clicked, New reviewer is clicked and the window is captured, '
+    'then the capture is the size of a desktop drawing (A429).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarbor(tester, HarborAsk.backend(alsoFrom: 6128));
+      await askFromRow(tester, 6128);
+      await clickInSheet(tester, 'New reviewer');
+
+      final size = await captureWindow(tester, 'project-prs-ask-low.dark');
 
       expect(size, desktopDrawing);
     },

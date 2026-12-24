@@ -2185,38 +2185,15 @@ final class ServerBackend implements Backend {
     return row.copyWith(seenAt: here);
   }
 
+  /// The server's one watch of the pages' rows, which tells the issues' too
+  /// (S591): [watchAgentPages] and [watchIssuePages] each take theirs.
+  late final _pages = _PagesHeard(() => _watched(_api.watchPages));
+
   @override
-  Stream<List<AgentPage>> watchAgentPages() => Stream.multi((listener) {
-    // By their row's id, in the order they were opened: a changed row keeps
-    // its place, and a new one comes last.
-    final rows = <int, AgentPage>{};
-    final changes = _watched(_api.watchPages).listen((event) {
-      switch (event.kind) {
-        case wire.PageEventKind.snapshot:
-          rows
-            ..clear()
-            ..addAll({
-              for (final page in [
-                for (final row in event.pages ?? const <wire.Page>[])
-                  ?agentPageOf(row),
-              ])
-                page.id.value: page,
-            });
-        case wire.PageEventKind.changed:
-          final page = switch (event.page) {
-            final row? => agentPageOf(row),
-            null => null,
-          };
-          if (page == null) return;
-          rows[page.id.value] = page;
-        // A kind the server adds later, which the app doesn't know yet.
-        default:
-          return;
-      }
-      listener.add(List.unmodifiable(rows.values));
-    }, onError: listener.addError);
-    listener.onCancel = changes.cancel;
-  });
+  Stream<List<AgentPage>> watchAgentPages() => _pages.listed(issues: false);
+
+  @override
+  Stream<List<AgentPage>> watchIssuePages() => _pages.listed(issues: true);
 
   /// After a drop, the server's snapshot gives the view again, whole. A
   /// version published comes on a later watch, which the page's row tells
@@ -3229,8 +3206,12 @@ final class ServerBackend implements Backend {
     ProjectId project,
     int number,
     ChatId chat,
-    String ask,
-  ) => _refusedIn(() => _api.giveIssue(project.value, number, chat.value, ask));
+    String ask, {
+    String? sendId,
+  }) => _refusedIn(
+    () =>
+        _api.giveIssue(project.value, number, chat.value, ask, sendId: sendId),
+  );
 
   /// The new chat comes on the chats' watch, and the issue's link to it on
   /// [watchIssues].
@@ -3244,6 +3225,8 @@ final class ServerBackend implements Backend {
     String? role,
     String? model,
     String? effort,
+    IssueFirstNote? note,
+    String? sendId,
   }) => _refusedIn(
     // The server sets its folder, its name and its message, from the ask
     // as the box has it (S579).
@@ -3259,6 +3242,13 @@ final class ServerBackend implements Backend {
         model: model,
         effort: effort,
       ),
+      element: note?.path,
+      text: note?.words,
+      words: wireQuotedOf(note?.quoted),
+      images: _noteImagesOf(note?.images ?? const []),
+      chips: wireChipsOf(note?.chips ?? const []),
+      draft: note?.drafts,
+      sendId: sendId,
     ),
   );
 
@@ -3299,6 +3289,64 @@ final class ServerBackend implements Backend {
   @override
   Future<void> seenIssue(ProjectId project, int number, int upTo) =>
       _refusedIn(() => _api.seenIssue(project.value, number, upTo));
+
+  @override
+  Future<AgentPage> openIssue(ProjectId project, int number) async =>
+      agentPageOf(
+        await _refusedIn(() => _api.openIssue(project.value, number)),
+      ) ??
+      (throw StateError("the server gave an issue's page with no id"));
+
+  @override
+  Future<PageEntry> noteToIssue(
+    ProjectId project,
+    int number,
+    ChatId chat, {
+    required String path,
+    required String words,
+    QuotedWords? quoted,
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    bool drafts = false,
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.noteToIssue(
+      project.value,
+      number,
+      chat.value,
+      path,
+      words,
+      words: wireQuotedOf(quoted),
+      images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
+      draft: drafts,
+      sendId: sendId,
+    ),
+  );
+
+  @override
+  Future<ChatDraft> setIssueDraft(
+    ProjectId project,
+    int number,
+    String text, {
+    bool note = false,
+  }) async => draftOf(
+    await _refusedIn(
+      () => _api.setIssueDraft(project.value, number, text, note: note),
+    ),
+  );
+
+  @override
+  Future<PageEntry> askIssueDraft(
+    ProjectId project,
+    int number,
+    String? note,
+    String words, {
+    String? sendId,
+  }) => _takenOnPage(
+    () =>
+        _api.askIssueDraft(project.value, number, note, words, sendId: sendId),
+  );
 
   /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.
@@ -5239,6 +5287,88 @@ final class ServerBackend implements Backend {
     }
     return pageEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
+  }
+}
+
+/// The pages' rows as the server's one watch of them tells them, for the
+/// window's lists of them, the agents' pages and the issues' (S591), each
+/// told its own: the watch opens for the first list that hears it and ends
+/// with the last, and a list that comes meanwhile starts on the rows as
+/// they stand.
+class _PagesHeard {
+  _PagesHeard(this._watch);
+
+  final Stream<wire.PageEvent> Function() _watch;
+
+  /// By their row's id, in the order they were opened: a changed row keeps
+  /// its place, and a new one comes last. None before the snapshot.
+  Map<int, AgentPage>? _rows;
+  StreamSubscription<wire.PageEvent>? _changes;
+
+  /// Each list that hears it, and whether it's the issues'.
+  final _lists = <MultiStreamController<List<AgentPage>>, bool>{};
+
+  /// The issues' pages, or every other.
+  Stream<List<AgentPage>> listed({required bool issues}) =>
+      Stream.multi((list) {
+        _lists[list] = issues;
+        _tell(list);
+        _changes ??= _watch().listen(
+          _heard,
+          onError: (Object error, StackTrace stack) {
+            for (final list in [..._lists.keys]) {
+              list.addError(error, stack);
+            }
+          },
+          // Refused, it's opened again for the next list that asks.
+          onDone: () => _changes = null,
+        );
+        list.onCancel = () {
+          _lists.remove(list);
+          if (_lists.isNotEmpty) return null;
+          final changes = _changes;
+          _changes = null;
+          _rows = null;
+          return changes?.cancel();
+        };
+      });
+
+  void _heard(wire.PageEvent event) {
+    switch (event.kind) {
+      case wire.PageEventKind.snapshot:
+        _rows = {
+          for (final page in [
+            for (final row in event.pages ?? const <wire.Page>[])
+              ?agentPageOf(row),
+          ])
+            page.id.value: page,
+        };
+        _lists.keys.toList().forEach(_tell);
+      case wire.PageEventKind.changed:
+        final page = switch (event.page) {
+          final row? => agentPageOf(row),
+          null => null,
+        };
+        if (page == null) return;
+        (_rows ??= {})[page.id.value] = page;
+        for (final MapEntry(key: list, value: issues) in [..._lists.entries]) {
+          if (issues == (page.issue != null)) _tell(list);
+        }
+      // A kind the server adds later, which the app doesn't know yet.
+      default:
+        return;
+    }
+  }
+
+  void _tell(MultiStreamController<List<AgentPage>> list) {
+    final rows = _rows;
+    if (rows == null) return;
+    list.add(
+      List.unmodifiable([
+        for (final page in rows.values)
+          if ((page.issue != null) == _lists[list]) page,
+      ]),
+    );
   }
 }
 

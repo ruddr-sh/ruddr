@@ -26,7 +26,6 @@ import '../widgets/primary_key.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart' show copiedFor;
-import 'decisions_state.dart' show sidePanelProvider;
 import 'open_chat.dart';
 import 'search_engine.dart';
 
@@ -37,21 +36,24 @@ import 'search_engine.dart';
 ///
 /// Its menu on the desktop is the app's own (design page 73's `.sm`): Copy,
 /// with its key, Search, the results a live page of [chat], else of the
-/// chat open (live.md, *A new page*), and, for words in one of a chat's
-/// messages (`QuotableWords`), a line, then Start a thread, which opens a
-/// new thread's card on them in its Threads (docs.md, *A note on words*).
+/// chat open (live.md, *A new page*), and, for words in what can be quoted
+/// ([Quotable]), a line, then what quotes them: Start a thread for a chat's
+/// message's (`QuotableWords`), which opens a new thread's card on them in
+/// its Threads, Note on these words for an issue's post's or comment's,
+/// which opens a new note's card on them in its margin (docs.md, *A note
+/// on words*; A429).
 /// It grows from its corner at the pointer, as a menu does (motion.md). As
 /// you let go of words you selected with the mouse, what of it is at hand
-/// stands by the pointer before you ask for it: Copy, then Start a thread
+/// stands by the pointer before you ask for it: Copy, then what quotes them
 /// where the menu has it ([SelectionBar]; the owner, 2026-12-22: "After
 /// selecting a text on the chat, immediately show the copy/start thread
 /// options on the landing place of the cursor"; design page 108). The
 /// phone keeps the platform's toolbar, in a window of any size, with the
-/// app's own actions alone (docs.md, *In a chat*; [ownMenuItems]): Start a
-/// thread first for the same words, which opens the same new thread's card
-/// in the phone's Threads, then Copy and Select all, then Search. A
-/// desktop's window made as narrow as the phone's keeps the platform's
-/// toolbar too, Search beside Copy and Start a thread last.
+/// app's own actions alone (docs.md, *In a chat*; [ownMenuItems]): what
+/// quotes the words first, which opens the same new card, then Copy and
+/// Select all, then Search. A desktop's window made as narrow as the
+/// phone's keeps the platform's toolbar too, Search beside Copy and what
+/// quotes them last.
 ///
 /// A row, a chip or a button in it keeps its press and its words out of a
 /// selection (`Unselected`).
@@ -73,16 +75,16 @@ class ReadSelection extends HookConsumerWidget {
 
   final Widget child;
 
-  /// The chat's messages under the [ReadSelection] around [context] whose
-  /// words a selection can start a thread on; null outside one.
-  static Set<QuotableMessage>? quotablesOf(BuildContext context) =>
+  /// What under the [ReadSelection] around [context] a selection's words
+  /// can be quoted from; null outside one.
+  static Set<Quotable>? quotablesOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_Quotables>()?.messages;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The words selected in it, which Search beside Copy searches (L119).
     final selected = useRef('');
-    final messages = useMemoized(() => <QuotableMessage>{});
+    final messages = useMemoized(() => <Quotable>{});
     // The phone's toolbar on the phone, whatever its window's size (A372),
     // and in a desktop's window made narrow.
     final onPhone = ref.watch(onPhoneProvider);
@@ -148,16 +150,11 @@ class ReadSelection extends HookConsumerWidget {
     );
     void dropBar() => host.close(bar);
 
-    void startThread(
-      SelectableRegionState area,
-      ({ChatId chat, String item, QuotedWords words}) on,
-    ) {
+    void quote(SelectableRegionState area, (Quotable, QuotedWords) on) {
       area
         ..hideToolbar()
         ..clearSelection();
-      ref
-          .read(sidePanelProvider.notifier)
-          .replyInThread(on.chat, on.item, words: on.words);
+      on.$1.onQuote(on.$2);
     }
 
     // What the desktop offers for the words selected, which the menu shows
@@ -181,11 +178,11 @@ class ReadSelection extends HookConsumerWidget {
         ),
         if (selected.value.trim().isNotEmpty)
           SelectionAct(label: 'Search', glyph: Glyphs.search, onTap: onSearch),
-        if (words != null)
+        if (words case (final quotable, _)?)
           SelectionAct(
-            label: 'Start a thread',
-            glyph: Glyphs.thread,
-            onTap: () => startThread(area, words),
+            label: quotable.label,
+            glyph: quotable.glyph,
+            onTap: () => quote(area, words),
             apart: true,
             atHand: true,
           ),
@@ -216,12 +213,13 @@ class ReadSelection extends HookConsumerWidget {
           contextMenuBuilder: (context, area) {
             if (toolbar) {
               final words = quotedIn(messages, selected.value);
-              final thread = words == null
-                  ? null
-                  : ContextMenuButtonItem(
-                      label: 'Start a thread',
-                      onPressed: () => startThread(area, words),
-                    );
+              final thread = switch (words) {
+                (final quotable, _)? => ContextMenuButtonItem(
+                  label: quotable.label,
+                  onPressed: () => quote(area, words),
+                ),
+                null => null,
+              };
               return AdaptiveTextSelectionToolbar.buttonItems(
                 anchors: area.contextMenuAnchors,
                 buttonItems: onPhone
@@ -499,17 +497,28 @@ class _LetGoState extends State<_LetGo> {
   );
 }
 
-/// A chat's message whose words a selection can start a thread on: the
-/// chat, the message by its id, and what reads the selection it holds.
-typedef QuotableMessage = ({ChatId chat, String item, SelectionHeld held});
+/// Words a selection can be quoted from, under a [ReadSelection]: what
+/// reads the selection they hold, [held], and what quotes it, by its
+/// [label] and [glyph], as the selection's bar, menu and toolbar offer it:
+/// Start a thread for a chat's message's, Note on these words for an
+/// issue's post's or comment's (A429).
+class Quotable {
+  Quotable({
+    required this.held,
+    required this.label,
+    required this.glyph,
+    required this.onQuote,
+  });
+
+  final SelectionHeld held;
+  final String label;
+  final GlyphData glyph;
+  final ValueChanged<QuotedWords> onQuote;
+}
 
 /// The words [selected] holds as one of [messages] holds them all, with
-/// that message and its chat; null for words not all in one of them, or
-/// none.
-({ChatId chat, String item, QuotedWords words})? quotedIn(
-  Set<QuotableMessage> messages,
-  String selected,
-) {
+/// what holds them; null for words not all in one of them, or none.
+(Quotable, QuotedWords)? quotedIn(Set<Quotable> messages, String selected) {
   final whole = selected.trim();
   if (whole.isEmpty) return null;
   final holding = [
@@ -518,20 +527,19 @@ typedef QuotableMessage = ({ChatId chat, String item, SelectionHeld held});
   ];
   return switch (holding) {
     [(final message, final words)] when words.text == whole => (
-      chat: message.chat,
-      item: message.item,
-      words: QuotedWords(text: words.text, start: words.start),
+      message,
+      QuotedWords(text: words.text, start: words.start),
     ),
     _ => null,
   };
 }
 
-/// The chat's messages under a [ReadSelection] that a selection can start
-/// a thread on, as they come and go.
+/// What under a [ReadSelection] a selection's words can be quoted from, as
+/// they come and go.
 class _Quotables extends InheritedWidget {
   const _Quotables({required this.messages, required super.child});
 
-  final Set<QuotableMessage> messages;
+  final Set<Quotable> messages;
 
   @override
   bool updateShouldNotify(_Quotables oldWidget) =>

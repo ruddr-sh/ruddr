@@ -231,6 +231,7 @@ class FloatBelow extends FloatPlace {
     this.foot = double.infinity,
     this.toEnd = false,
     this.orAbove = false,
+    this.needs,
   });
 
   /// What floats at the pointer, as a row's menu on its right-click
@@ -243,7 +244,8 @@ class FloatBelow extends FloatPlace {
     : gap = 0,
       outdent = 0,
       toEnd = false,
-      orAbove = true;
+      orAbove = true,
+      needs = null;
 
   final double gap;
   final double outdent;
@@ -260,6 +262,16 @@ class FloatBelow extends FloatPlace {
   /// foot nearest the anchor's then.
   final bool orAbove;
 
+  /// The room it takes its side by with [orAbove], whatever it needs as it
+  /// stands, so that it keeps its side as it grows; null for what it needs.
+  final double? needs;
+
+  /// Whether what floats, [height] tall, stands over the anchor.
+  bool _over(double height, Rect anchor, Size window, double margin) {
+    final below = _below(anchor, window, margin);
+    return orAbove && height > below && _above(anchor, margin) > below;
+  }
+
   /// The room under the anchor.
   double _below(Rect anchor, Size window, double margin) => math.max(
     0,
@@ -271,18 +283,22 @@ class FloatBelow extends FloatPlace {
       math.max(0, anchor.top - gap - margin);
 
   @override
-  Size room(Rect anchor, Size window, double margin) => Size(
-    double.infinity,
-    orAbove
-        ? math.max(_below(anchor, window, margin), _above(anchor, margin))
-        : _below(anchor, window, margin),
-  );
+  Size room(Rect anchor, Size window, double margin) =>
+      Size(double.infinity, switch (needs) {
+        final needs? when _over(needs, anchor, window, margin) => _above(
+          anchor,
+          margin,
+        ),
+        null when orAbove => math.max(
+          _below(anchor, window, margin),
+          _above(anchor, margin),
+        ),
+        _ => _below(anchor, window, margin),
+      });
 
   @override
   Offset at(Rect anchor, Size size, Size window, double margin) {
-    final below = _below(anchor, window, margin);
-    final over =
-        orAbove && size.height > below && _above(anchor, margin) > below;
+    final over = _over(needs ?? size.height, anchor, window, margin);
     return Offset(
       toEnd ? anchor.right + outdent - size.width : anchor.left - outdent,
       over ? anchor.top - gap - size.height : anchor.bottom + gap,
@@ -299,10 +315,11 @@ class FloatBelow extends FloatPlace {
       other.outdent == outdent &&
       other.foot == foot &&
       other.toEnd == toEnd &&
-      other.orAbove == orAbove;
+      other.orAbove == orAbove &&
+      other.needs == needs;
 
   @override
-  int get hashCode => Object.hash(gap, outdent, foot, toEnd, orAbove);
+  int get hashCode => Object.hash(gap, outdent, foot, toEnd, orAbove, needs);
 }
 
 /// Stands what floats [gap] over its anchor, its right edge on the anchor's,

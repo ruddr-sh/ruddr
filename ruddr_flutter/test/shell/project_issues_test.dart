@@ -52,6 +52,26 @@ int? newCount(WidgetTester tester) => tester
     .count;
 
 void main() {
+  testWidgets("Given forty of harbor's issues in Community, "
+      "when Start on the lowest row in view is clicked, "
+      'then its sheet stands whole over the button.', (tester) async {
+    await startOnIssues(
+      tester,
+      HarborIssues.backend(issues: HarborIssues.many(40)),
+    );
+    await showIssueTab(tester, IssueTab.community);
+    final lowest = lastIssueInView(tester);
+
+    await openStart(tester, lowest);
+
+    final sheet = tester.getRect(startSheet);
+    final row = tester.getRect(issueRow(lowest));
+    expect(
+      (over: sheet.bottom < row.center.dy, inWindow: sheet.top >= 0),
+      (over: true, inWindow: true),
+    );
+  });
+
   readsSemantics();
 
   group(

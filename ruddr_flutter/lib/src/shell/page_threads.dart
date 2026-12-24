@@ -71,7 +71,9 @@ String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
 /// it; a review's note its file and lines where they stand now, carried
 /// there from an older commit (S284), then `changed since` its commit once
 /// a later head changed them, its lines as written, else nothing (A101;
-/// round 2's note state).
+/// round 2's note state); an issue's note its words and who wrote them, or
+/// Gone once their comment lost them, and the issue alone for a note on it
+/// whole (A429; design page 106's `talk`).
 ({String element, String rest}) noteOnOf(
   WidgetRef ref,
   PageId page,
@@ -89,6 +91,24 @@ String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
     return (
       element: reviewLinesLabel(now ?? note.path),
       rest: changed ? 'changed since ${shortSha(note.address)}' : '',
+    );
+  }
+  if (ref.watch(agentPageProvider(page)) case AgentPage(
+    :final project,
+    issue: final number?,
+  )) {
+    if (note.path == issueNotePath) {
+      return (element: IssueBox.onLabel, rest: '');
+    }
+    final login = ref.watch(
+      issueReadProvider((
+        project,
+        number,
+      )).select((issue) => issue.value?.saidAt(note.path)?.login),
+    );
+    return (
+      element: noteTitleOf(note.text, note.path, note.quoted),
+      rest: note.first.goneAt != null ? 'Gone' : login ?? '',
     );
   }
   final reading = ref.watch(pageReadingProvider(page));
@@ -959,8 +979,9 @@ class _SendNotes extends ConsumerWidget {
         null => null,
         // With no agent in a PR's review, its Send notes is Ask an agent
         // (github.md, *The row's hover holds Ask an agent*; S567): it gives
-        // the review, your notes with it, to the chat you pick.
-        AgentPage(chat: null) => Padding(
+        // the review, your notes with it, to the chat you pick. An issue's
+        // has Start in its head instead (A429).
+        AgentPage(chat: null, kind: PageKind.review) => Padding(
           padding: EdgeInsetsDirectional.only(start: gap),
           child: AskAgentButton(
             page: page.id,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-35
+<!-- at 14e7a026 -->
+
+- fix: An agent that's slow to start is no longer called stopped. <!-- 20261224103227-S677.md -->
+- fix: A long team's list under the chat's head scrolls, where it took the thread's room. <!-- on desktop --> <!-- 20261224182743-L599.md -->
+- feat: A project's pull requests say when GitHub is out of reach, and as of when they stand. <!-- 20261224184947-L584.md -->
+- fix: A chat's row says its newest message after its session changed while Ruddr was away. <!-- 20261224191101-S725.md -->
+
 ## 1.1.0-34
 <!-- at d2877ccf -->
 

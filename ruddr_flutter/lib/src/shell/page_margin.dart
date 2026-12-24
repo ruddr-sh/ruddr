@@ -7,6 +7,53 @@ part of 'page_pane.dart';
 /// review's code head matches.
 const marginHead = 40.0;
 
+/// What moves a page's margin's focus and shows what it holds, as a click
+/// on a card or the margin's head asks: the side panel's, for the page it
+/// shows ([SidePanelNotifier]), unless a [PageShowingScope] above the
+/// margin gives another, as an issue opened in its list's place holds its
+/// own (A429).
+abstract interface class PageShowing {
+  /// Focuses what [shows] names, the page staying where it is.
+  void focusOnPage(PageShows shows);
+
+  /// Shows what [shows] names, the page going to it.
+  void showOnPage(PageShows shows);
+}
+
+/// Gives the margins under it their [PageShowing].
+class PageShowingScope extends InheritedWidget {
+  const PageShowingScope({
+    super.key,
+    required this.showing,
+    required super.child,
+  });
+
+  final PageShowing showing;
+
+  /// The [PageShowing] of the margin at [context]: its scope's, else the
+  /// side panel's.
+  static PageShowing of(BuildContext context, WidgetRef ref) =>
+      context.getInheritedWidgetOfExactType<PageShowingScope>()?.showing ??
+      _PanelShowing(ref.read(sidePanelProvider.notifier));
+
+  @override
+  bool updateShouldNotify(PageShowingScope oldWidget) =>
+      oldWidget.showing != showing;
+}
+
+/// The side panel's [PageShowing], for the page it shows.
+class _PanelShowing implements PageShowing {
+  const _PanelShowing(this.panel);
+
+  final SidePanelNotifier panel;
+
+  @override
+  void focusOnPage(PageShows shows) => panel.focusOnPage(shows);
+
+  @override
+  void showOnPage(PageShows shows) => panel.showOnPage(shows);
+}
+
 /// The page's margin beside it, docked or given the window, while its
 /// threads stand there (design page 9's `.margin`; L47, L57; design page
 /// 14, v9's step 3; A78): its head, and under it the cards of the page's
@@ -83,7 +130,7 @@ class _PageMarginState extends ConsumerState<PageMargin> {
       final notes = ref.read(pageViewProvider(widget.page)).value?.notes;
       final open = notes?.where((each) => each.id == note).firstOrNull?.open;
       if (open != null && !filter.shows(open: open)) {
-        ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+        PageShowingScope.of(context, ref).focusOnPage(const PageList());
       }
     }
     setState(() => _filter = filter);
@@ -251,7 +298,7 @@ class _MarginHead extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final panel = ref.read(sidePanelProvider.notifier);
+    final panel = PageShowingScope.of(context, ref);
     final questions = questionsInPageOrder(
       ref.watch(pageQuestionsProvider(page)),
       ref.watch(pageReadingProvider(page)),
@@ -358,17 +405,31 @@ class _Left {
 /// by the line between them and clear of the line's reach, so that each
 /// stands beside what it scrolls (L109): laid out [besidePage] wider, to
 /// the margin's left.
+///
+/// Beside an issue's talk ([PageMarginScroll.besideTalk]; A429), which the
+/// app draws and scrolls, its scrollbar with it, the wheel and a touchpad
+/// over the margin scroll that alone.
 class PageMarginScroll extends StatefulWidget {
   const PageMarginScroll({
     super.key,
     required this.scroll,
     required this.pageWidth,
     required this.atPage,
-    required this.onScrollTo,
+    required ValueChanged<double> this.onScrollTo,
     required this.onScrollDown,
     required this.onWheel,
     required this.child,
   });
+
+  const PageMarginScroll.besideTalk({
+    super.key,
+    required this.onScrollDown,
+    required this.onWheel,
+    required this.child,
+  }) : scroll = const AlwaysStoppedAnimation(PageScroll()),
+       pageWidth = 0,
+       atPage = false,
+       onScrollTo = null;
 
   /// How much wider than the margin it is laid out, to its left, to stand
   /// the page's scrollbar at the page's edge.
@@ -378,7 +439,9 @@ class PageMarginScroll extends StatefulWidget {
   final ValueListenable<PageScroll> scroll;
   final double pageWidth;
   final bool atPage;
-  final ValueChanged<double> onScrollTo;
+
+  /// What a drag on its scrollbar's thumb does; none for no scrollbar.
+  final ValueChanged<double>? onScrollTo;
   final void Function(double by, {required bool glides}) onScrollDown;
 
   /// A wheel's turn [by] the window's points down, as Flutter's embedder
@@ -464,7 +527,7 @@ class _PageMarginScrollState extends State<PageMarginScroll> {
 
   void _moved() {
     if (_following || !_bar.hasClients) return;
-    widget.onScrollTo(_bar.position.pixels / _scale);
+    widget.onScrollTo?.call(_bar.position.pixels / _scale);
   }
 
   /// A wheel's turn [by] the window's points down, as Flutter's embedder
@@ -516,31 +579,32 @@ class _PageMarginScrollState extends State<PageMarginScroll> {
               bottom: 0,
               child: widget.child,
             ),
-            Positioned(
-              left: atPage ? 0 : null,
-              top: 0,
-              right: atPage ? null : 0,
-              bottom: 0,
-              width: _reach,
-              child: ScrollConfiguration(
-                // Its one bar is the one below, on every platform.
-                behavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false, overscroll: false),
-                child: QuietScrollbar(
-                  controller: _bar,
-                  follows: true,
-                  child: SingleChildScrollView(
+            if (widget.onScrollTo != null)
+              Positioned(
+                left: atPage ? 0 : null,
+                top: 0,
+                right: atPage ? null : 0,
+                bottom: 0,
+                width: _reach,
+                child: ScrollConfiguration(
+                  // Its one bar is the one below, on every platform.
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false, overscroll: false),
+                  child: QuietScrollbar(
                     controller: _bar,
-                    physics: const ClampingScrollPhysics(),
-                    child: SizedBox(
-                      width: _reach,
-                      height: scroll.height * _scale,
+                    follows: true,
+                    child: SingleChildScrollView(
+                      controller: _bar,
+                      physics: const ClampingScrollPhysics(),
+                      child: SizedBox(
+                        width: _reach,
+                        height: scroll.height * _scale,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -668,7 +732,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       :onShowVersion,
       :filter,
     ) = widget;
-    final panel = ref.read(sidePanelProvider.notifier);
+    final panel = PageShowingScope.of(context, ref);
     final view = ref.watch(pageViewProvider(page)).value;
     final reading = ref.watch(pageReadingProvider(page));
     final listed = {
@@ -1147,6 +1211,7 @@ class _NoteBody extends HookConsumerWidget {
       onHead: onHead,
       before: [?_quoteOf(ref, page, ReviewThread.ofNote(note))],
       entries: _usePageEntries(
+        context,
         ref,
         page,
         note,
@@ -1484,6 +1549,7 @@ class _CardThread extends HookConsumerWidget {
         ),
         ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
         ..._usePageEntries(
+          context,
           ref,
           page,
           note,
@@ -1608,6 +1674,7 @@ bool _saidToYou(PageEntry entry) =>
 /// beside its Copy. Each [unread] names tells [onSeen] once it shows
 /// ([_SeenIn]).
 List<Widget> _usePageEntries(
+  BuildContext context,
   WidgetRef ref,
   PageId page,
   PageNote note, {
@@ -1616,7 +1683,7 @@ List<Widget> _usePageEntries(
   bool drafts = false,
   ValueChanged<String>? onSeen,
 }) {
-  final panel = ref.read(sidePanelProvider.notifier);
+  final panel = PageShowingScope.of(context, ref);
   final row = ref.watch(agentPageProvider(page));
   final entries = note.thread;
   final now = useTime(ref.watch(clockProvider), (now) {
@@ -2030,6 +2097,7 @@ class NewNoteCard extends StatelessWidget {
     required this.refusal,
     required this.ready,
     required this.onSend,
+    this.onEnter,
     required this.onNotSent,
     required this.onClose,
     this.boxed = true,
@@ -2039,6 +2107,7 @@ class NewNoteCard extends StatelessWidget {
     this.actions = const [],
     this.choice,
     this.foot,
+    this.footAtRest = true,
     this.preview,
     this.says,
     this.takesImages = true,
@@ -2090,6 +2159,11 @@ class NewNoteCard extends StatelessWidget {
   /// takes and no Send stands; none for Send's arrow.
   final Widget Function(BoxTools tools)? foot;
 
+  /// Whether its [foot] stands while you're not in it
+  /// ([MessageBox.footAtRest]), as in a card you opened to write; else its
+  /// box is one line at rest, as at an issue's foot.
+  final bool footAtRest;
+
   /// What stands in its words' place as Preview shows them
   /// ([MessageBox.preview]).
   final Widget? preview;
@@ -2133,13 +2207,18 @@ class NewNoteCard extends StatelessWidget {
   final bool Function() ready;
 
   /// Sends the note's words, with the images they carry and the chips you
-  /// picked in them, throwing what didn't go.
+  /// picked in them, throwing what didn't go; null where something is asked
+  /// first ([onEnter]), its words staying meanwhile.
   final Future<void> Function(
     String words,
     List<YourImage> images,
     List<MessageChip> chips,
-  )
+  )?
   onSend;
+
+  /// What Send and its keys do with no [onSend] ([MessageBox.onEnter]), as
+  /// your first note on an issue asks who answers it.
+  final VoidCallback? onEnter;
 
   /// Says why the last didn't go.
   final void Function(String reason) onNotSent;
@@ -2221,9 +2300,10 @@ class NewNoteCard extends StatelessWidget {
                   },
               ready: ready,
               onSend: onSend,
+              onEnter: onEnter,
               onNotSent: onNotSent,
               foot: foot,
-              footAtRest: true,
+              footAtRest: footAtRest,
               preview: preview,
               takesImages: takesImages,
               chips: takesImages,

@@ -3,6 +3,7 @@ import 'package:ruddr_client/message_words.dart' show ChatId;
 
 import 'github_copy.dart';
 import 'review_checks.dart' show CheckCounts;
+import 'chat.dart' show ChatDraft;
 
 // A project's open pull requests, as its PRs view lists them in their lanes
 // (github.md, *PR lanes and a project's PRs*; the GitHub page's
@@ -395,26 +396,55 @@ class IssueComment {
 /// until Post sends it (github-prs/p4 A): its words, when they were last
 /// written, and the chat whose agent wrote them last, [byChat], which its
 /// card says drafted it (S591; github.md, *An issue, opened*: "drafted by
-/// its agent, with its face"); none for yours, written or changed last by
-/// you.
+/// its agent, with its face"), and that chat's name, [by], as its head
+/// showed it then; none for yours, written or changed last by you. [closed]
+/// says the issue closed on GitHub since it was drafted: it still waits.
 @immutable
 class IssueReply {
-  const IssueReply({required this.words, required this.at, this.byChat});
+  const IssueReply({
+    required this.words,
+    required this.at,
+    this.byChat,
+    this.by,
+    this.closed = false,
+  });
 
   final String words;
   final DateTime at;
   final ChatId? byChat;
+  final String? by;
+  final bool closed;
 
   @override
   bool operator ==(Object other) =>
       other is IssueReply &&
       other.words == words &&
       other.at == at &&
-      other.byChat == byChat;
+      other.byChat == byChat &&
+      other.by == by &&
+      other.closed == closed;
 
   @override
-  int get hashCode => Object.hash(words, at, byChat);
+  int get hashCode => Object.hash(words, at, byChat, by, closed);
 }
+
+/// The path of your note on the whole of an issue opened in Ruddr, the
+/// box's Note (S591), its element too: it's on none of its words.
+const issueNotePath = 'issue';
+
+/// The path of a note on the words of an issue's opening post (S591), its
+/// element too.
+const issuePostPath = 'post';
+
+/// The path of a note on the words of an issue's comment, by its GitHub
+/// [id] (S591), its element too, as `comment-701`.
+String issueCommentPath(int id) => 'comment-$id';
+
+/// The comment of an issue that a note's [path] is on, by its GitHub id;
+/// null for its post's, the whole issue's, or any other.
+int? issueCommentOf(String path) => path.startsWith('comment-')
+    ? int.tryParse(path.substring('comment-'.length))
+    : null;
 
 /// An issue of a project's repository, as its glance and the issue opened
 /// show it (github-prs/p4 A; design page 98's `.glance`; S591): its number,
@@ -439,6 +469,8 @@ class IssueGlance {
     required this.login,
     this.chat,
     this.seenUpTo,
+    this.draft,
+    this.draftNote,
     this.seenAt,
   });
 
@@ -455,8 +487,31 @@ class IssueGlance {
   final int? seenUpTo;
   final DateTime? seenAt;
 
+  /// What you wrote in its box and didn't post or send, as the server
+  /// keeps it for every device (S591; github.md, *An issue, opened*): one
+  /// text for Note and Comment, numbered as a chat's draft is; none for
+  /// none yet.
+  final ChatDraft? draft;
+
+  /// Whether [draft] was written on the box's Note (S591): the box opens on
+  /// Note whenever it's true, so that words meant for your agent never come
+  /// up on another device ready to post on GitHub; null before S591, or
+  /// with no draft.
+  final bool? draftNote;
+
   /// Its post, then its comments, oldest first, as it reads.
   List<IssueComment> get said => [post, ...comments];
+
+  /// The path, and the element, of a note on [said]'s words (S591): the
+  /// post's, else its comment's.
+  String notePathOf(IssueComment said) =>
+      said.id == post.id ? issuePostPath : issueCommentPath(said.id);
+
+  /// What a note's [path] is on: its post, or the comment it names; null
+  /// for the whole issue's, or a comment gone from it.
+  IssueComment? saidAt(String path) => path == issuePostPath
+      ? post
+      : comments.where((each) => each.id == issueCommentOf(path)).firstOrNull;
 
   /// The first of what it says that's new to you, by your place: none the
   /// first time, when it opens at its top, nor when you've seen it all.
@@ -484,6 +539,11 @@ class IssueGlance {
   /// It as it stands with [chat] answering your notes on it.
   IssueGlance answeredBy(ChatId? chat) => _with(chat: () => chat);
 
+  /// It as it stands with [draft] in its box, written on its Note's side
+  /// when [note].
+  IssueGlance drafted(ChatDraft draft, {bool note = false}) =>
+      _with(draft: () => draft, draftNote: () => note);
+
   /// It as it stands with your place at [comment], one of what it says.
   IssueGlance seenTo(IssueComment comment) =>
       _with(seenUpTo: () => comment.id, seenAt: () => comment.at);
@@ -494,6 +554,8 @@ class IssueGlance {
     ChatId? Function()? chat,
     int? Function()? seenUpTo,
     DateTime? Function()? seenAt,
+    ChatDraft? Function()? draft,
+    bool? Function()? draftNote,
   }) => IssueGlance(
     number: number,
     title: title,
@@ -507,6 +569,8 @@ class IssueGlance {
     chat: chat == null ? this.chat : chat(),
     seenUpTo: seenUpTo == null ? this.seenUpTo : seenUpTo(),
     seenAt: seenAt == null ? this.seenAt : seenAt(),
+    draft: draft == null ? this.draft : draft(),
+    draftNote: draftNote == null ? this.draftNote : draftNote(),
   );
 
   @override
@@ -523,7 +587,10 @@ class IssueGlance {
       other.login == login &&
       other.chat == chat &&
       other.seenUpTo == seenUpTo &&
-      other.seenAt == seenAt;
+      other.seenAt == seenAt &&
+      other.draft?.text == draft?.text &&
+      other.draft?.version == draft?.version &&
+      other.draftNote == draftNote;
 
   @override
   int get hashCode => Object.hash(
@@ -539,6 +606,9 @@ class IssueGlance {
     chat,
     seenUpTo,
     seenAt,
+    draft?.text,
+    draft?.version,
+    draftNote,
   );
 }
 

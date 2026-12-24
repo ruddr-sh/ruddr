@@ -42,11 +42,31 @@ final draftSyncProvider = Provider<DraftSync>((ref) {
   return sync;
 });
 
+/// A box of its own, no chat's composer, whose words the server keeps for
+/// every device as it keeps a chat's draft, as an issue's does (S591): its
+/// key among the boxes' words ([composerDraftsProvider]), which knows where
+/// they go. [DraftSync] writes and takes them by a chat's draft's rules.
+abstract class KeptBox {
+  const KeptBox();
+
+  /// What keeps the text it's given as what the box holds, as it stands
+  /// now, and answers with what the server stored; none while the server
+  /// has nowhere to keep it.
+  Future<ChatDraft> Function(String text)? keeper(Ref ref);
+
+  /// You typed in it.
+  void typed(Ref ref) {}
+
+  /// It took the words another device wrote.
+  void took(Ref ref) {}
+}
+
 /// Writes what you type in a chat's composer to the server after a pause,
 /// never a draft it took, and takes the drafts the chat's stream brings into
 /// the composer when they are newer than what this device wrote and nothing
 /// of yours is waiting (SPEC §6). A new chat's composer, until its agent
-/// starts, keeps what it holds on this device alone.
+/// starts, keeps what it holds on this device alone. A [KeptBox]'s words go
+/// and come the same way, by its own key.
 class DraftSync {
   DraftSync(this._ref);
 
@@ -64,6 +84,7 @@ class DraftSync {
   /// You typed in the composer known by [key]: what it holds goes to its
   /// chat after [draftPause], once you stop.
   void typed(Object? key) {
+    if (key case final KeptBox box) box.typed(_ref);
     final writes = _writesOf(key);
     writes.typed = true;
     writes.pause?.cancel();
@@ -95,11 +116,8 @@ class DraftSync {
     String? sendId,
   }) {
     final backend = _ref.read(backendProvider);
-    final key = keyOf(chat);
-    final writes = _writesOf(key);
-    // Nothing on its way before it puts back in the box what it sends.
-    _turns.begin(key);
-    return writes.send(
+    return sendFrom(
+      keyOf(chat),
       () => backend.send(
         chat,
         text,
@@ -109,6 +127,14 @@ class DraftSync {
         sendId: sendId,
       ),
     );
+  }
+
+  /// Sends what the box known by [key] held with [go], once what this device
+  /// wrote of it before has gone, as [send] does a message.
+  Future<T> sendFrom<T>(Object? key, Future<T> Function() go) {
+    // Nothing on its way before it puts back in the box what it sends.
+    _turns.begin(key);
+    return _writesOf(key).send(go);
   }
 
   /// Changes [chat]'s box on the server with [go], a stage, a bring back or
@@ -174,11 +200,10 @@ class DraftSync {
     });
   }
 
-  /// Writes what you typed in [chat]'s composer that no write holds, since
-  /// its write failed or its new chat hadn't started, when nothing is on
-  /// its way or waits to go; whether it did.
-  bool _writesUnwritten(ChatId chat) {
-    final key = keyOf(chat);
+  /// Writes what you typed in the composer known by [key] that no write
+  /// holds, since its write failed or its new chat hadn't started, when
+  /// nothing is on its way or waits to go; whether it did.
+  bool _writesUnwritten(Object? key) {
     final writes = _composers[key];
     if (writes == null ||
         !writes.typed ||
@@ -197,9 +222,11 @@ class DraftSync {
   /// holds, since its write failed or its new chat hadn't started, is
   /// written now that the chat's stream answers, and nothing takes its
   /// place.
-  void heard(ChatId chat, ChatDraft draft) {
-    if (_writesUnwritten(chat)) return;
-    final key = keyOf(chat);
+  void heard(ChatId chat, ChatDraft draft) => heardIn(keyOf(chat), draft);
+
+  /// The box known by [key] is told [draft], as [heard] tells a chat's.
+  void heardIn(Object? key, ChatDraft draft) {
+    if (_writesUnwritten(key)) return;
     final writes = _composers[key];
     if (writes != null && draft.version <= (writes.written ?? -1)) return;
     if (writes != null && writes.writing > 0) {
@@ -211,7 +238,19 @@ class DraftSync {
     }
     if (writes != null && writes.typed) return;
     writes?.missed = null;
-    _ref.read(composerDraftsProvider.notifier).take(key, draft.text);
+    _take(key, draft.text);
+  }
+
+  /// The composer known by [key] takes [text], another device's. Its box is
+  /// told the same words too, as another device may have moved them to its
+  /// other side, as an issue's from Comment to Note (S591), which its own
+  /// writes' answers never are ([_settle]).
+  void _take(Object? key, String text) {
+    final held = _ref.read(composerDraftsProvider)[key] ?? '';
+    if (key case final KeptBox box when held != text || text.isNotEmpty) {
+      box.took(_ref);
+    }
+    _ref.read(composerDraftsProvider.notifier).take(key, text);
   }
 
   /// Once this device's write or change [turn] has answered with [stored],
@@ -238,17 +277,15 @@ class DraftSync {
     writes.missed = null;
     writes.written = math.max(writes.written ?? -1, newest.version);
     final held = _ref.read(composerDraftsProvider)[key] ?? '';
-    if (withoutImageMarks(held) != newest.text) {
-      _ref.read(composerDraftsProvider.notifier).take(key, newest.text);
-    }
+    if (withoutImageMarks(held) != newest.text) _take(key, newest.text);
   }
 
   /// Writes what the composer known by [key] holds now, after what went to
   /// its chat before it. A new chat's waits for its agent to start.
   void _write(Object? key, _Writes writes) {
     writes.pause = null;
-    final chat = _chatOf(key);
-    if (chat == null) return;
+    final keep = _keeperOf(key);
+    if (keep == null) return;
     writes.typed = false;
     writes.writing++;
     final turn = _turns.begin(key);
@@ -256,11 +293,10 @@ class DraftSync {
     final text = withoutImageMarks(
       _ref.read(composerDraftsProvider)[key] ?? '',
     );
-    final backend = _ref.read(backendProvider);
     unawaited(
       writes.write(() async {
         try {
-          final stored = await backend.setDraft(chat, text);
+          final stored = await keep(text);
           writes.written = math.max(writes.written ?? -1, stored.version);
           _settle(key, writes, turn, stored);
         } catch (error, stack) {
@@ -284,6 +320,17 @@ class DraftSync {
   }
 
   _Writes _writesOf(Object? key) => _composers.putIfAbsent(key, _Writes.new);
+
+  /// What keeps the words of the composer known by [key] on the server: its
+  /// chat's draft, or a [KeptBox]'s own; none for a new chat's, and for a
+  /// box this device alone keeps.
+  Future<ChatDraft> Function(String text)? _keeperOf(Object? key) {
+    if (key case final KeptBox box) return box.keeper(_ref);
+    final chat = _chatOf(key);
+    if (chat == null) return null;
+    final backend = _ref.read(backendProvider);
+    return (text) => backend.setDraft(chat, text);
+  }
 
   /// The chat whose composer is known by [key]: a chat's own id, or the key
   /// its new chat had once its agent started; none for a new chat.

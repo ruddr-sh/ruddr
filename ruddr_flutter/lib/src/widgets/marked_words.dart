@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -10,12 +12,14 @@ import '../model/quoted_words.dart';
 /// selectable paragraphs' own text, in their order, joined with nothing
 /// between, the words' runs of whitespace standing for any run or none, as
 /// a copy parts what a selection holds; the time nearest where they
-/// [QuotedWords.start] is the one marked. Words it doesn't hold mark
+/// [QuotedWords.start] is the one marked, or the [time]th of them, as for
+/// words whose start counts another text. Words it doesn't hold mark
 /// nothing.
 class MarkedWords extends SingleChildRenderObjectWidget {
   const MarkedWords({
     super.key,
     required this.words,
+    this.time,
     required this.ground,
     required this.line,
     this.shown = 1,
@@ -23,13 +27,23 @@ class MarkedWords extends SingleChildRenderObjectWidget {
   });
 
   final QuotedWords? words;
+
+  /// Which time of [words] it marks, from 0; null for the one nearest where
+  /// they start.
+  final int? time;
   final Color ground;
   final Color line;
   final double shown;
 
   @override
   RenderMarkedWords createRenderObject(BuildContext context) =>
-      RenderMarkedWords(words: words, ground: ground, line: line, shown: shown);
+      RenderMarkedWords(
+        words: words,
+        time: time,
+        ground: ground,
+        line: line,
+        shown: shown,
+      );
 
   @override
   void updateRenderObject(
@@ -37,6 +51,7 @@ class MarkedWords extends SingleChildRenderObjectWidget {
     RenderMarkedWords renderObject,
   ) => renderObject
     ..words = words
+    ..time = time
     ..ground = ground
     ..line = line
     ..shown = shown;
@@ -46,6 +61,7 @@ class MarkedWords extends SingleChildRenderObjectWidget {
 class RenderMarkedWords extends RenderProxyBox {
   RenderMarkedWords({
     required this._words,
+    this._time,
     required this._ground,
     required this._line,
     required this._shown,
@@ -58,6 +74,13 @@ class RenderMarkedWords extends RenderProxyBox {
   set words(QuotedWords? value) {
     if (value == _words) return;
     _words = value;
+    markNeedsPaint();
+  }
+
+  int? _time;
+  set time(int? value) {
+    if (value == _time) return;
+    _time = value;
     markNeedsPaint();
   }
 
@@ -86,13 +109,15 @@ class RenderMarkedWords extends RenderProxyBox {
 
   /// Where the words stand in it, a box for each line of them, in its own
   /// place; none while it holds none of them.
-  List<Rect> get marked {
-    final words = _words;
-    final child = this.child;
-    if (words == null || child == null) return const [];
-    // Each selectable paragraph's text, and where each of its characters
-    // stands in it: what a selection counts, without what stands in for a
-    // widget among its words.
+  List<Rect> get marked => switch ((_words, child)) {
+    (final words?, _?) => wordsIn(this, words, time: _time),
+    _ => const [],
+  };
+
+  /// [root]'s selectable paragraphs' own text, in their order, joined with
+  /// nothing between, and where each of its characters stands in it: what a
+  /// selection counts, without what stands in for a widget among its words.
+  static (String, List<(RenderParagraph, int)>) _drawnIn(RenderObject root) {
     final text = StringBuffer();
     final at = <(RenderParagraph, int)>[];
     void visit(RenderObject object) {
@@ -109,23 +134,59 @@ class RenderMarkedWords extends RenderProxyBox {
       object.visitChildren(visit);
     }
 
-    visit(child);
+    root.visitChildren(visit);
+    return (text.toString(), at);
+  }
+
+  /// Each time [words] stand in [text], in their order, the words' runs of
+  /// whitespace standing for any run or none.
+  static List<Match> _timesIn(String text, String words) {
     final pattern = RegExp(
       [
-        for (final part in words.text.trim().split(RegExp(r'\s+')))
+        for (final part in words.trim().split(RegExp(r'\s+')))
           RegExp.escape(part),
       ].join(r'\s*'),
     );
-    Match? nearest;
-    for (final match in pattern.allMatches(text.toString())) {
-      if (match.end == match.start) continue;
+    return [
+      for (final match in pattern.allMatches(text))
+        if (match.end > match.start) match,
+    ];
+  }
+
+  /// Which time of [words] in what [root] draws starts nearest where they
+  /// do, from 0: the same time of them in the text [root] was drawn from,
+  /// whose own places differ, as an issue's Markdown's (A429); null where
+  /// it holds none of them.
+  static int? timeIn(RenderObject root, QuotedWords words) => nearestOf([
+    for (final match in _timesIn(_drawnIn(root).$1, words.text)) match.start,
+  ], words.start);
+
+  /// Which of [starts] is nearest [start], from 0; null for none.
+  static int? nearestOf(List<int> starts, int start) {
+    int? nearest;
+    for (final (index, each) in starts.indexed) {
       if (nearest == null ||
-          (match.start - words.start).abs() <
-              (nearest.start - words.start).abs()) {
-        nearest = match;
+          (each - start).abs() < (starts[nearest] - start).abs()) {
+        nearest = index;
       }
     }
-    if (nearest == null) return const [];
+    return nearest;
+  }
+
+  /// Where [words] stand in what [root] draws, a box for each line of
+  /// them, in [root]'s own place, found as [MarkedWords] finds them: in its
+  /// selectable paragraphs' own text, the [time]th of them, the last where
+  /// it holds fewer, or with none the time nearest where they
+  /// [QuotedWords.start]; none where it holds none of them. As an issue's
+  /// margin finds a note's words to stand level with (A429).
+  static List<Rect> wordsIn(RenderObject root, QuotedWords words, {int? time}) {
+    final (text, at) = _drawnIn(root);
+    final times = _timesIn(text, words.text);
+    if (times.isEmpty) return const [];
+    final nearest =
+        times[time == null
+            ? nearestOf([for (final match in times) match.start], words.start)!
+            : math.min(time, times.length - 1)];
     final rects = <Rect>[];
     var from = nearest.start;
     while (from < nearest.end) {
@@ -134,7 +195,7 @@ class RenderMarkedWords extends RenderProxyBox {
       while (to + 1 < nearest.end && at[to + 1].$1 == paragraph) {
         to++;
       }
-      final transform = paragraph.getTransformTo(this);
+      final transform = paragraph.getTransformTo(root);
       for (final box in paragraph.getBoxesForSelection(
         TextSelection(baseOffset: first, extentOffset: at[to].$2 + 1),
       )) {

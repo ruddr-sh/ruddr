@@ -47,6 +47,20 @@ import '../model/work.dart';
 import 'acts.dart';
 import 'reach.dart';
 
+/// Your first note on an issue no chat holds yet (S591's `noteTo`; A429):
+/// what it's on, by its path, the server's element, `post`, `comment-<id>`
+/// or `issue`; your words; the words of the issue's it quotes, where they
+/// start in its Markdown; the images and chips it carries; and whether it
+/// [drafts], as Draft reply asks your reply on GitHub from it.
+typedef IssueFirstNote = ({
+  String path,
+  String words,
+  QuotedWords? quoted,
+  List<YourImage> images,
+  List<MessageChip> chips,
+  bool drafts,
+});
+
 /// What the window reads from the server (SPEC §12.3), behind one interface.
 abstract interface class Backend {
   /// Every chat: the list now, then the list again after each change, one
@@ -802,6 +816,11 @@ abstract interface class Backend {
   /// each change, such as a new version, a reply, or Seen.
   Stream<List<AgentPage>> watchAgentPages();
 
+  /// Every issue's page opened in Ruddr (S591; [openIssue]), as
+  /// [watchAgentPages] tells the others, which never hold one: the chat its
+  /// notes go to, how they go, and which its agent was given.
+  Stream<List<AgentPage>> watchIssuePages();
+
   /// Page [id]'s latest version as its panel shows it, with the page's
   /// thread and its notes with a reply you haven't read, then the view
   /// again after each new entry of the thread, which a reply marks and a
@@ -1126,19 +1145,25 @@ abstract interface class Backend {
   /// Start, given to chat [chat]: one message as yours, [ask] as the box
   /// has it, then the issue's number, its address and its text, and the
   /// issue linked to the chat. Nothing is written on GitHub. One another
-  /// chat holds is [Refused].
+  /// chat holds is [Refused]. With [sendId], the app's id for it, it's
+  /// given once (S591): sent again with that id, it answers as the first
+  /// did and sends nothing more.
   Future<void> giveIssue(
     ProjectId project,
     int number,
     ChatId chat,
-    String ask,
-  );
+    String ask, {
+    String? sendId,
+  });
 
   /// Start on New coordinator: a new chat in the project, named after the
   /// issue, its agent started on [kind] in [role], on [model] and [effort]
   /// as [launch] takes them, the message [giveIssue] sends, made from
   /// [ask], its first, its avatar drawn from [seed]; the issue is linked to
-  /// it.
+  /// it. With your first [note] on the issue (S591; A429), its message is
+  /// the issue's ask with the note in it, and the note is the issue's
+  /// page's, kept with the chat and the link in one step; Undo
+  /// ([takeIssueBack]) takes back all three.
   Future<void> startIssueCoordinator(
     ProjectId project,
     int number, {
@@ -1148,6 +1173,8 @@ abstract interface class Backend {
     String? role,
     String? model,
     String? effort,
+    IssueFirstNote? note,
+    String? sendId,
   });
 
   /// Undo of [giveIssue] or [startIssueCoordinator]: the issue is linked to
@@ -1214,6 +1241,66 @@ abstract interface class Backend {
   /// comment's place in the issue, the post first: one before the place
   /// leaves it where it is. Each watch of the issue is told it.
   Future<void> seenIssue(ProjectId project, int number, int upTo);
+
+  /// Opens project [project]'s issue [number] in Ruddr (S591; github.md,
+  /// *An issue, opened*): its page, as it stands, else a new one, held by
+  /// no chat, which starts nothing, as [openPull] opens a PR's review. Its
+  /// notes, on its post's and comments' words or on the whole issue, are
+  /// that page's, through the page calls, and go to its agent at once; no
+  /// list of pages holds it. A project with no repository on GitHub, or
+  /// an issue its copy doesn't hold, is [Refused].
+  Future<AgentPage> openIssue(ProjectId project, int number);
+
+  /// Your first note on project [project]'s issue [number], while no chat
+  /// holds its page (S591; github.md, *An issue, opened*: "your first note
+  /// asks who answers"), and the chat [chat] it joins with it, as
+  /// [giveIssue] gives the issue: on the words [quoted] of what [path]
+  /// names, `post` or `comment-<id>`, else on the whole issue, `issue`. It
+  /// takes [words], [images], [chips] and [sendId] as [noteOnPage] does,
+  /// and returns its entry. Once a chat holds the page, it's [Refused]:
+  /// the note goes by [noteOnPage] then.
+  Future<PageEntry> noteToIssue(
+    ProjectId project,
+    int number,
+    ChatId chat, {
+    required String path,
+    required String words,
+    QuotedWords? quoted,
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    bool drafts = false,
+    String? sendId,
+  });
+
+  /// Draft reply in note [note]'s thread on project [project]'s issue
+  /// [number] (S591; n34), or, with no [note], from the box, in a new note
+  /// on the whole issue: your [words], which may be blank in a thread, ask
+  /// its chat for your reply on GitHub, or, with one waiting, to write it
+  /// again; there's never a second. Returns its entry; [sendId] is taken
+  /// once, as [noteOnPage]'s is.
+  Future<PageEntry> askIssueDraft(
+    ProjectId project,
+    int number,
+    String? note,
+    String words, {
+    String? sendId,
+  });
+
+  /// Writes [text] as project [project]'s issue [number]'s box's draft
+  /// (S591; github.md, *An issue, opened*: "What you wrote and didn't post
+  /// waits in the box, on all your devices"), one text for its Note and
+  /// its Comment, and answers with the draft the server kept, numbered as
+  /// a chat's is ([setDraft]); the issue's watch tells it to every device.
+  /// Empty [text] clears it.
+  /// [note] says the side it's written on, the box's Note's, sent with
+  /// each write and as the side alone changes: words meant for your agent
+  /// never come up on another device ready to post on GitHub.
+  Future<ChatDraft> setIssueDraft(
+    ProjectId project,
+    int number,
+    String text, {
+    bool note = false,
+  });
 
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.
@@ -2443,4 +2530,10 @@ final agentModelsProvider = FutureProvider<List<AgentModels>>(
 /// Until the first list arrives there are none to show.
 final agentPagesProvider = StreamProvider<List<AgentPage>>(
   (ref) => ref.watch(backendProvider).watchAgentPages(),
+);
+
+/// Every issue's page opened in Ruddr, which no list of pages holds (S591;
+/// github.md, *An issue, opened*).
+final issuePagesProvider = StreamProvider<List<AgentPage>>(
+  (ref) => ref.watch(backendProvider).watchIssuePages(),
 );

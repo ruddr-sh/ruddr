@@ -58,6 +58,7 @@ class Popover extends StatefulWidget {
     this.rises = false,
     this.toEnd = false,
     this.orAbove = false,
+    this.needs,
     this.sheetWidth,
     this.openAtStart = false,
     this.hover = false,
@@ -90,6 +91,12 @@ class Popover extends StatefulWidget {
   /// under it alone, as a model's search does on the desktop (picker.md,
   /// *Model*), rather than turning over as what it lists narrows.
   final bool orAbove;
+
+  /// The room it takes its side by with [orAbove], as it stands at its
+  /// tallest, for one that grows while it's open, as Ask an agent's sheet
+  /// with its New chat's card: it keeps the side it opened on, whatever it
+  /// holds meanwhile. Null for one that stands as tall as it opened.
+  final double? needs;
 
   /// Whether, on the desktop, it floats as a sheet instead, [sheetWidth]
   /// wide (app.css's `.sheet` over its `.scrim`): across the window's
@@ -748,6 +755,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
                 outdent: widget.outdent,
                 toEnd: widget.toEnd,
                 orAbove: widget.orAbove,
+                needs: widget.needs,
                 foot: foot,
               );
       },

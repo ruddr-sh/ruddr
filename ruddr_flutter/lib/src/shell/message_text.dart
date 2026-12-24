@@ -184,6 +184,58 @@ List<TextSpan> messageLineSpans(
     TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
 ];
 
+/// [markdown] with each block of HTML in it blank, every other character
+/// where it stood: a bubble draws none of one, as an issue template's
+/// comment, or an image's tag on a line of its own. The parser the bubble
+/// reads with says which lines those are. One inside a list's item or a
+/// quote, and a tag among a paragraph's words, is drawn as written, and
+/// stays.
+String withoutHtmlBlocks(String markdown) {
+  if (!markdown.contains('<')) return markdown;
+  final starts = <int>[];
+  final lines = <md.Line>[];
+  var from = 0;
+  for (final end in _lineEnds.allMatches(markdown)) {
+    starts.add(from);
+    lines.add(md.Line(markdown.substring(from, end.start)));
+    from = end.end;
+  }
+  starts.add(from);
+  lines.add(md.Line(markdown.substring(from)));
+  final html = _HtmlBlocks();
+  md.BlockParser(
+    lines,
+    md.Document(
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      blockSyntaxes: [html],
+      encodeHtml: false,
+    ),
+  ).parseLines();
+  final units = [...markdown.codeUnits];
+  for (final (at, line) in lines.indexed) {
+    if (!html.taken.contains(line)) continue;
+    final start = starts[at];
+    units.fillRange(start, start + line.content.length, _space);
+  }
+  return String.fromCharCodes(units);
+}
+
+final _lineEnds = RegExp(r'\r\n|\n|\r');
+const _space = 0x20;
+
+/// The blocks of HTML a bubble's parser reads, noting the lines of each it
+/// draws nothing of: those in no other block.
+class _HtmlBlocks extends md.HtmlBlockSyntax {
+  final taken = Set<md.Line>.identity();
+
+  @override
+  List<md.Line> parseChildLines(md.BlockParser parser) {
+    final lines = super.parseChildLines(parser);
+    if (parser.parentSyntax == null) taken.addAll(lines);
+    return lines;
+  }
+}
+
 /// An issue's or a pull request's [title] as GitHub reads one, in a type of
 /// [fontSize]: its code spans drawn as [messageLineSpans] draws them, and
 /// every other mark as typed ([titleRunsOf]).
