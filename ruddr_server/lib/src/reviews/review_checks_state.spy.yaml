@@ -1,0 +1,16 @@
+### How a check of a PR stands (S698).
+enum: ReviewChecksState
+serialized: byName
+default: unknown
+values:
+  ### It failed, timed out or never started: what a PR's row counts as
+  ### failed.
+  - failed
+  ### It runs, or waits its turn.
+  - running
+  - passed
+  - skipped
+  ### It ended and is none of those: neutral, cancelled, stale, or waiting
+  ### for someone's action.
+  - neutral
+  - unknown

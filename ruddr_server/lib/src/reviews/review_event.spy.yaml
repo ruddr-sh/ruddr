@@ -17,3 +17,8 @@ fields:
   ### A PR's own parts (S258): a snapshot's, as last read, and a GitHub
   ### event's, read again.
   github: ReviewGitHub?
+  ### A PR's checks (S698): a snapshot's, as last read, null before a read,
+  ### and a `checks` event's, whole.
+  checks: ReviewChecks?
+  ### What moved of them: a `checksMoved` event's (S698).
+  checksMove: ReviewChecksMove?

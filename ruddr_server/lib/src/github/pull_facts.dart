@@ -47,57 +47,114 @@ typedef PullChecks = ({int checks, int done, int failed, String? failing});
 /// The conclusions of a check run that fail it.
 const _failing = {'failure', 'timed_out', 'startup_failure'};
 
-/// The CI of a head, from its check runs as GitHub lists them
-/// (`commits/{sha}/check-runs`, the latest of each) and its commit
-/// statuses (`commits/{sha}/status`'s `statuses`): each one check, done
-/// once completed (a status once not `pending`), failed for a failure, a
-/// time out or a start that failed (a status's `failure` or `error`). The
-/// first that failed is the one that finished first.
-PullChecks checksOf(List<Object?> runs, List<Object?> statuses) {
-  final checks = <({bool done, bool failed, String name, DateTime? at})>[
-    for (final run in runs)
-      if (run case {'name': final String name})
-        (
-          done: run['status'] == 'completed',
-          failed: _failing.contains(run['conclusion']),
-          name: name,
-          at: switch (run['completed_at']) {
-            final String at => DateTime.tryParse(at),
-            _ => null,
-          },
-        ),
-    for (final status in statuses)
-      if (status case {'context': final String name})
-        (
-          done: status['state'] != 'pending',
-          failed: status['state'] == 'failure' || status['state'] == 'error',
-          name: name,
-          at: switch (status['updated_at']) {
-            final String at => DateTime.tryParse(at),
-            _ => null,
-          },
-        ),
-  ];
-  final failed = [
-    for (final check in checks)
-      if (check.failed) check,
-  ];
-  final first = failed.isEmpty
-      ? null
-      : failed.reduce(
-          (first, check) =>
-              (check.at != null &&
-                  (first.at == null || check.at!.isBefore(first.at!)))
-              ? check
-              : first,
-        );
+/// The CI of a head, counted from its [rows] ([checkRowsOf]): done once one
+/// no longer runs. The first that failed is the first of [failedFirst].
+PullChecks checksOf(List<ReviewChecksRow> rows) {
+  final failed = failedFirst(rows);
   return (
-    checks: checks.length,
-    done: checks.where((check) => check.done).length,
+    checks: rows.length,
+    done: rows.where((row) => row.state != ReviewChecksState.running).length,
     failed: failed.length,
-    failing: first?.name,
+    failing: failed.firstOrNull?.name,
   );
 }
+
+/// Those of [rows] that failed, the one that finished first before the
+/// others, then by their names; those whose end GitHub doesn't tell last.
+List<ReviewChecksRow> failedFirst(List<ReviewChecksRow> rows) =>
+    [
+      for (final row in rows)
+        if (row.state == ReviewChecksState.failed) row,
+    ]..sort(
+      (a, b) => switch ((a.endedAt, b.endedAt)) {
+        (final at?, final other?) when !at.isAtSameMomentAs(other) =>
+          at.compareTo(other),
+        (null, _?) => 1,
+        (_?, null) => -1,
+        _ => a.name.compareTo(b.name),
+      },
+    );
+
+/// A head's checks, from its check runs as GitHub lists them
+/// (`commits/{sha}/check-runs`, the latest of each) and its commit
+/// statuses (`commits/{sha}/status`'s `statuses`): each one check, a run
+/// while it isn't completed, or a status while it's `pending`, running. A
+/// failure, a time out or a start that failed fails a run, as `failure`
+/// and `error` do a status.
+List<ReviewChecksRow> checkRowsOf(
+  List<Object?> runs,
+  List<Object?> statuses,
+) => [
+  for (final run in runs)
+    if (run case {'name': final String name})
+      ReviewChecksRow(
+        id: 'run/${run['id'] ?? name}',
+        name: name,
+        state: switch ((run['status'], run['conclusion'])) {
+          ('completed', final conclusion) when _failing.contains(conclusion) =>
+            ReviewChecksState.failed,
+          ('completed', 'success') => ReviewChecksState.passed,
+          ('completed', 'skipped') => ReviewChecksState.skipped,
+          ('completed', _) => ReviewChecksState.neutral,
+          _ => ReviewChecksState.running,
+        },
+        // GitHub dates a run that waits its turn too, as it was asked for.
+        startedAt: switch (run['status']) {
+          'completed' || 'in_progress' => _timeOf(run['started_at']),
+          _ => null,
+        },
+        endedAt: run['status'] == 'completed'
+            ? _timeOf(run['completed_at'])
+            : null,
+        url: run['html_url'] as String?,
+      ),
+  for (final status in statuses)
+    if (status case {'context': final String name})
+      ReviewChecksRow(
+        id: 'status/$name',
+        name: name,
+        state: switch (status['state']) {
+          'pending' => ReviewChecksState.running,
+          'success' => ReviewChecksState.passed,
+          'failure' || 'error' => ReviewChecksState.failed,
+          _ => ReviewChecksState.neutral,
+        },
+        startedAt: status['state'] == 'pending'
+            ? _timeOf(status['created_at'])
+            : null,
+        endedAt: status['state'] == 'pending'
+            ? null
+            : _timeOf(status['updated_at']),
+        url: status['target_url'] as String?,
+      ),
+];
+
+/// [at], a time in GitHub's shape, in UTC; null for none.
+DateTime? _timeOf(Object? at) =>
+    at is String ? DateTime.tryParse(at)?.toUtc() : null;
+
+/// The jobs of Actions among [runs], a head's check runs: each one's id,
+/// which is its job's too, by its row's ([checkRowsOf]).
+Map<String, int> jobsOf(List<Object?> runs) => {
+  for (final run in runs)
+    if (run case {'id': final int id, 'app': {'slug': 'github-actions'}})
+      'run/$id': id,
+};
+
+/// The step [job], a job of Actions as GitHub gives it
+/// (`actions/jobs/{id}`), failed at: the first that failed, by its name;
+/// null for none.
+String? failedStepOf(Object? job) => switch (job) {
+  {'steps': final List<Object?> steps} => [
+    for (final step in steps)
+      if (step case {
+        'name': final String name,
+        'conclusion': final ended,
+      } when _failing.contains(ended))
+        name,
+  ].firstOrNull,
+  _ => null,
+};
 
 /// The words GitHub reads in a PR's body as closing an issue.
 final _closing = RegExp(
