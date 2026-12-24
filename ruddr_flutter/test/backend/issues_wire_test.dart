@@ -262,6 +262,27 @@ void main() {
     });
 
     test(
+      'when the snapshot of a copy read on December 3, with no row, says GitHub is out of reach, '
+      'then the app has it read, out of reach since then.',
+      () async {
+        api.openIssuesStreams[harbor]!.last.add(
+          wire.IssuesEvent(
+            kind: wire.IssuesEventKind.snapshot,
+            rows: [],
+            readAt: DateTime.utc(2026, 12, 3, 7),
+            reached: false,
+          ),
+        );
+        final told = await issues.next;
+
+        expect(
+          (read: told.read, since: told.outOfReachSince),
+          (read: true, since: DateTime.utc(2026, 12, 3, 7)),
+        );
+      },
+    );
+
+    test(
       'when a read of GitHub ends reached after its snapshot, '
       "and a later one ends out of GitHub's reach, "
       'then the app has it read, out of reach, its copy as the first read left it.',

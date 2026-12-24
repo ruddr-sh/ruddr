@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/captures.dart';
+import '../support/fixtures.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_requests.dart';
@@ -237,6 +238,85 @@ void main() {
       final size = await captureWindow(tester, 'project-prs-head.720.dark');
 
       expect(size, const Size(720, 800));
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs, GitHub out of reach since it was read 5 minutes before, and the light theme, "
+    'when its Collaborators shows and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = HarborPulls.backend(HarborPulls.all)
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarbor(tester, backend);
+
+      final size = await captureWindow(tester, 'project-prs-unreached');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor with no open PR, GitHub out of reach since it was read 5 minutes before, and the light theme, "
+    'when its Collaborators shows and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = HarborPulls.backend(const [])
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarbor(tester, backend);
+
+      final size = await captureWindow(tester, 'project-prs-none-unreached');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs, GitHub out of reach since it was read 5 minutes before, and the dark theme, "
+    'when its Collaborators shows and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = HarborPulls.backend(HarborPulls.all)
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarbor(tester, backend);
+
+      final size = await captureWindow(tester, 'project-prs-unreached.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor with no open PR, GitHub out of reach since it was read 5 minutes before, and the dark theme, "
+    'when its Collaborators shows and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = HarborPulls.backend(const [])
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+      await startOnHarbor(tester, backend);
+
+      final size = await captureWindow(
+        tester,
+        'project-prs-none-unreached.dark',
+      );
+
+      expect(size, desktopDrawing);
     },
   );
 }

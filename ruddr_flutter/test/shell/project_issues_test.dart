@@ -12,13 +12,14 @@ import 'package:ruddr_flutter/src/shell/ask_agent.dart'
     show StartIssueSheet, issueAskOf;
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
+import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectViewRow;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/tokens.dart' show Fonts;
 
 import '../support/fixtures.dart';
-import '../support/app.dart' show showChat, showProject, turnWheel;
+import '../support/app.dart' show deliver, showChat, showProject, turnWheel;
 import '../support/calls.dart' show containerOf;
 import '../support/keys.dart' show findTip;
 import '../support/links.dart';
@@ -950,10 +951,7 @@ void main() {
 
       await startOnIssues(tester, backend);
 
-      expect(
-        find.text(ProjectIssuesList.outOfReachLabel('2 h')),
-        findsOneWidget,
-      );
+      expect(find.text(GitHubOutOfReach.labelOf('2 h')), findsOneWidget);
     },
   );
 
@@ -973,10 +971,81 @@ void main() {
       await tester.pump(const Duration(hours: 3));
       await tester.pump();
 
+      expect(find.text(GitHubOutOfReach.labelOf('3 h')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's Issues open, GitHub out of reach since it read them 2 h before, "
+    'when GitHub is reached again, '
+    'then its rows stand with no line over them.',
+    (tester) async {
+      final backend = HarborIssues.backend()
+        ..issuesOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborIssues.ago(const Duration(hours: 2)),
+        );
+      await startOnIssues(tester, backend);
+
+      backend.tellIssues(MadeUp.harbor.id, HarborIssues.all);
+      await deliver(tester);
+      await waitOutMotion(tester);
+
       expect(
-        find.text(ProjectIssuesList.outOfReachLabel('3 h')),
-        findsOneWidget,
+        (
+          line: find.byType(GitHubOutOfReach).evaluate().length,
+          rows: listedIssues(tester).isNotEmpty,
+        ),
+        (line: 0, rows: true),
       );
+    },
+  );
+
+  group(
+    "Given harbor's open issues, none of them yours, as GitHub was read 5 minutes before, and GitHub out of reach since,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborIssues.backend(issues: [HarborIssues.grpc])
+          ..issuesOutOfReach(
+            MadeUp.harbor.id,
+            readAt: HarborIssues.ago(const Duration(minutes: 5)),
+          ),
+      );
+
+      testWidgets(
+        'when Yours is chosen, '
+        'then a line says as read 5 min ago, over the face that says No open issues and harbor-dev/harbor.',
+        (tester) async {
+          await startOnIssues(tester, backend);
+
+          await showIssueTab(tester, IssueTab.yours);
+
+          expect(faceRead(tester, issuesList), [
+            'No open issues',
+            'harbor-dev/harbor',
+          ]);
+          expect(
+            tester.getRect(find.text(GitHubOutOfReach.labelOf('5 min'))).bottom,
+            lessThan(tester.getRect(ruddrFaceIn(issuesList)).top),
+          );
+        },
+      );
+
+      testWidgets('when Yours is chosen and GitHub is reached again, '
+          'then its face says No open issues with no line over it.', (
+        tester,
+      ) async {
+        await startOnIssues(tester, backend);
+        await showIssueTab(tester, IssueTab.yours);
+
+        backend.tellIssues(MadeUp.harbor.id, [HarborIssues.grpc]);
+        await deliver(tester);
+        await waitOutMotion(tester);
+
+        expect(issuesWaitRead(tester), ['No open issues', 'harbor-dev/harbor']);
+      });
     },
   );
 
