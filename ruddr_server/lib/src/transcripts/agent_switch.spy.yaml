@@ -1,0 +1,10 @@
+### Where a chat moved to another agent (S650; other-agents.md, *A chat
+### moves to another agent*): "Switched from Claude to `Codex` · sol,
+### high". [from] wrote what's above it, and [to] what's below.
+class: AgentSwitch
+fields:
+  from: AgentKind
+  to: AgentKind
+  ### What [to] runs on as it takes the chat, the model by its name; null
+  ### where it isn't known.
+  runsOn: RunsOn?

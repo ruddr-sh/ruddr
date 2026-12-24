@@ -895,6 +895,8 @@ final class ChatList {
       chatId,
       row.copyWith(
         name: _nameOf(chatId),
+        // A move to another agent makes it that agent's (S650).
+        agentKind: chat.agentKind,
         hadTerminal: _hadTerminal(chat),
         pausedAt: columns.pausedAt,
         pausing: _pausing(chat),
@@ -913,6 +915,7 @@ final class ChatList {
         role: chat.role,
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
+        nextAgent: agents.nextAgentOf(chatId),
         subscription: agents.subscriptionNameOf(chatId),
         subscriptionPick: agents.subscriptionPickOf(chatId),
         pinnedAt: chat.pinnedAt,
@@ -2718,6 +2721,7 @@ final class ChatList {
         role: chat.role,
         runsOn: agents.runsOnOf(chat.id!),
         pick: agents.pickOf(chat.id!),
+        nextAgent: agents.nextAgentOf(chat.id!),
         subscription: agents.subscriptionNameOf(chat.id!),
         subscriptionPick: agents.subscriptionPickOf(chat.id!),
         pinnedAt: chat.pinnedAt,

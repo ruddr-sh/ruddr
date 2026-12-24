@@ -841,6 +841,80 @@ final class TeamService {
     return '$name moves to $subscription at its next rest, chat $chatId';
   }
 
+  /// `ruddr agent pick --agent`: moves the caller's member [name] to
+  /// [agent], by its kind's name, `codex`, with its next message (S650;
+  /// other-agents.md, *A chat moves to another agent*), as the owner's pick
+  /// on its card does ([AgentService.pickAgent]), in the role it has: its
+  /// unit, its lane and its reviewer stay. A [model] or an [effort] left
+  /// out is the server's: what that agent kept when the member had it,
+  /// else what a new chat of it starts on. Its own agent takes the pick
+  /// back. Returns the CLI's line, as `reviewer moves to Codex · sol ·
+  /// high with its next message, chat 18`, or `reviewer stays with
+  /// Claude, chat 18`.
+  ///
+  /// Throws [AgentException]: `invalid` for a caller that's a member, an
+  /// agent Ruddr runs none of, or a model or an effort its lists don't
+  /// have; `notFound` for no member [name]; and what
+  /// [AgentService.pickAgent] throws.
+  Future<String> pickAgent(
+    String token,
+    String name,
+    String agent, {
+    String? model,
+    String? effort,
+  }) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator picks what members run on');
+    }
+    final member = _memberNamed(caller.chat.id!, name);
+    if (member == null) throw _notFound(name);
+    final chatId = member.id!;
+    final kind = AgentKind.values
+        .where((each) => each.name == agent && each != AgentKind.unknown)
+        .firstOrNull;
+    if (kind == null) {
+      final kinds = [
+        for (final each in AgentKind.values)
+          if (each != AgentKind.unknown) each.name,
+      ];
+      throw _invalid('no agent $agent: there are ${kinds.join(', ')}');
+    }
+    // A model or an effort named alone takes the other as the server
+    // would choose it.
+    final unsaid = model == null && effort == null
+        ? null
+        : await agents.unsaidRunsOn(chatId, kind, role: member.role);
+    final runsOn = model == null && effort == null
+        ? null
+        : switch ((model ?? unsaid?.model, effort ?? unsaid?.effort)) {
+            (final model?, final effort?) => RunsOn(
+              model: model,
+              effort: effort,
+            ),
+            (null, _) => throw _invalid(
+              '${kind.name} runs on no model known yet: give its model',
+            ),
+            (_, null) => throw _invalid(
+              '${kind.name} runs at no effort known yet: give its effort',
+            ),
+          };
+    await agents.pickAgent(
+      chatId,
+      NextAgent(agentKind: kind, runsOn: runsOn, role: member.role),
+      by: Asker.agent,
+    );
+    final next = agents.nextAgentOf(chatId);
+    if (next == null) {
+      return '$name stays with ${AgentService.programNameOf(kind)}, '
+          'chat $chatId';
+    }
+    final on = next.runsOn;
+    return '$name moves to ${AgentService.programNameOf(kind)}'
+        '${on == null ? '' : ' · ${runsOnWords(on.model, on.effort)}'} '
+        'with its next message, chat $chatId';
+  }
+
   /// Who a coordinator's pick for its member was by, as its line names it.
   static const coordinatorBy = 'coordinator';
 

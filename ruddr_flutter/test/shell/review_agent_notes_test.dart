@@ -506,7 +506,7 @@ void main() {
       );
       await startWithReview(tester, backend);
 
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
 
       expect(
         find.descendant(

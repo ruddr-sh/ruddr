@@ -350,7 +350,7 @@ const commandHelps = [
   CommandHelp(
     'agent',
     'pick',
-    'Has a member of yours run on another model or subscription.',
+    'Has a member of yours run on another model, subscription or agent.',
     '''
   $cliName agent pick <name> <model> [<effort>]
       Has a member of yours run on the model, by its name in its agent's
@@ -369,7 +369,15 @@ const commandHelps = [
       effort as they ran, as the owner's pick on its card does; one a
       usage limit holds moves at once. A pin holds it on its new one. A
       subscription with no week left is refused with when it resets:
-      `<name> moves to <subscription> at its next rest, chat <id>`.''',
+      `<name> moves to <subscription> at its next rest, chat <id>`.
+  $cliName agent pick <name> --agent <agent> [--model <model>] [--effort <effort>]
+      Moves a member of yours to another agent, such as codex, with its
+      next message, in the role it has, as the owner's pick on its card
+      does: its unit, its lane and its reviewer stay, and it ends its turn
+      first. Left out, the model and the effort are what that agent kept
+      when the member had it, else what a new chat of it starts on. Its
+      own agent takes the pick back: `<name> moves to <agent> · <model> ·
+      <effort> with its next message, chat <id>`.''',
   ),
   CommandHelp(
     'agent',

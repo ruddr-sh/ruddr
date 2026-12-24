@@ -192,6 +192,9 @@ fields:
   ### [ChatItemKind.switchedSubscription], S204): the subscription, and
   ### what ran out or what it runs on from here.
   subscriptionLine: SubscriptionLine?
+  ### A move's line to another agent ([ChatItemKind.switchedAgent], S650):
+  ### from which agent to which, and what the new one runs on.
+  agentSwitch: AgentSwitch?
   ### A lost connection's line ([ChatItemKind.lostConnection], S244): the
   ### run of tries it stands for.
   lostConnection: LostConnectionLine?

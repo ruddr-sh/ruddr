@@ -403,6 +403,108 @@ void main() {
 
   group(
     'Given a pull request that changes notes.txt, '
+    'and a server whose test/machine/a_test.dart, tagged hc, fails its first run, saying "no core yet", '
+    'and whose test/contract/b_test.dart, tagged hc, and test/chats/c_test.dart, with no tag, pass,',
+    () {
+      late JobCheckout checkout;
+
+      setUpAll(() async {
+        final aside = await scratchFolder('marks');
+        checkout = await JobCheckout.make(
+          tests: {
+            'ruddr_server/test/machine/a_test.dart':
+                "@Tags(['hc'])\nlibrary;\n\n"
+                '${testFailsOnce('no core yet', mark: '$aside/a')}',
+            'ruddr_server/test/contract/b_test.dart':
+                "@Tags(['hc'])\nlibrary;\n\n$testPasses",
+            'ruddr_server/test/chats/c_test.dart': testPasses,
+          },
+          changes: {'notes.txt': 'S80\n'},
+        );
+      });
+
+      group('when the job of the tests tagged hc runs on GitHub,', () {
+        late JobRan ran;
+
+        setUpAll(() async {
+          ran = await checkout.run('hc', shard: 1, total: 1);
+        });
+
+        test(
+          'then it passes, keeping test/machine/a_test.dart as a flake (S639).',
+          () {
+            expect(
+              [ran.exit, for (final flake in ran.flakes!) flake.file],
+              [0, 'ruddr_server/test/machine/a_test.dart'],
+            );
+          },
+        );
+
+        test(
+          'then what ran is the files tagged hc, wherever they are, and once more a_test.dart alone (S639).',
+          () {
+            expect(checkout.testCalls, [
+              ['test/contract/b_test.dart', 'test/machine/a_test.dart'],
+              ['test/machine/a_test.dart'],
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a pull request that changes the server\'s test/machine/a_test.dart, tagged hc, which fails its first run, saying "no core yet",',
+    () {
+      late JobCheckout checkout;
+
+      setUpAll(() async {
+        final aside = await scratchFolder('marks');
+        checkout = await JobCheckout.make(
+          tests: {
+            'ruddr_server/test/machine/a_test.dart':
+                "@Tags(['hc'])\nlibrary;\n\n$testPasses",
+          },
+          changes: {
+            'ruddr_server/test/machine/a_test.dart':
+                "@Tags(['hc'])\nlibrary;\n\n"
+                '${testFailsOnce('no core yet', mark: '$aside/a')}',
+          },
+        );
+      });
+
+      group('when the job of the tests tagged hc runs on GitHub,', () {
+        late JobRan ran;
+
+        setUpAll(() async {
+          ran = await checkout.run('hc', shard: 1, total: 1);
+        });
+
+        test(
+          'then it fails, its tests run once, as its patch changes the one that failed (S639; S469).',
+          () {
+            expect(
+              [
+                ran.exit,
+                checkout.testCalls,
+                ran.log.trimRight().split('\n').last,
+              ],
+              [
+                1,
+                [
+                  ['test/machine/a_test.dart'],
+                ],
+                '::error::the hc part\'s tests failed with exit 1, not run again: its patch changes ruddr_server/test/machine/a_test.dart',
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a pull request that changes notes.txt, '
     'and the units\' tests a_test.dart, which fails its first run, saying "no count yet", and b_test.dart, which passes,',
     () {
       late JobCheckout checkout;

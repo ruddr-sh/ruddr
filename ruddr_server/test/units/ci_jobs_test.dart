@@ -11,6 +11,7 @@ import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart';
 import 'support/app_suite.dart';
+import 'support/server_suite.dart';
 import 'support/workflow_steps.dart';
 
 /// The CI's jobs (S399; .github/workflows/ci.yml, tool/ci/): each runs its
@@ -225,7 +226,7 @@ esac
       });
 
       test(
-        'then the jobs app, server, client and units each run their part\'s tests through tests.sh, so those that fail run once more (S619).',
+        'then the jobs app, server, hc, client and units each run their tests through tests.sh, so those that fail run once more (S619, S639).',
         () {
           expect(
             {
@@ -235,6 +236,7 @@ esac
             {
               'app': 'app',
               'server': 'server',
+              'hc': 'hc',
               'client': 'client',
               'units': 'units',
             },
@@ -260,6 +262,7 @@ esac
             {
               'app': [true],
               'server': [true],
+              'hc': [true],
               'client': [true],
               'units': [true],
             },
@@ -594,120 +597,29 @@ for _ in \$(seq 300); do [ -e "$let" ] && break; sleep 0.1; done
   group(
     'Given a server checkout whose folders test/transcripts, test/chats, test/agents and test/machine hold five test files, and test/machine/core_test.dart, tagged hc, which its dart_test.yaml skips,',
     () {
-      late String checkout;
-      late String server;
-      late String reports;
+      late ServerSuite suite;
 
       setUpAll(() async {
-        checkout = await scratchFolder('checkout');
-        copyExecutable(
-          inRepository('tool/ci/server.sh'),
-          '$checkout/tool/ci/server.sh',
-        );
-        copyExecutable(
-          inRepository('tool/ci/fetch.sh'),
-          '$checkout/tool/ci/fetch.sh',
-        );
-        server = '$checkout/ruddr_server';
-        await Directory('$checkout/ruddr_client').create();
-        await Directory('$server/tool').create(recursive: true);
-        await File(
-          '${Directory.current.path}/tool/test_batches.dart',
-        ).copy('$server/tool/test_batches.dart');
-        await File(
-          '$server/tool/grok_sdk.dart',
-        ).writeAsString('void main() {}\n');
-        await File('$server/dart_test.yaml').writeAsString('''
-tags:
-  hc:
-    skip: 'starts a scratch hc core'
-  here: {}
-''');
-        for (final path in [
-          'test/transcripts/a_test.dart',
-          'test/chats/b_test.dart',
-          'test/chats/c_test.dart',
-          'test/agents/d_test.dart',
-          'test/machine/e_test.dart',
-        ]) {
-          await File('$server/$path').create(recursive: true);
-          await File('$server/$path').writeAsString('''
-import 'package:test/test.dart';
-
-void main() {
-  test('passes', () {});
-}
-''');
-        }
-        await File('$server/test/machine/core_test.dart').writeAsString('''
-@Tags(['hc'])
-library;
-
-import 'package:test/test.dart';
-
-void main() {
-  test('starts a core', () {});
-}
-''');
-        // A dart whose pub does nothing, whose run runs the tool with this
-        // package's packages, and whose test runs the files from this
-        // package's folder, each call's suites reported in a file of its
-        // own.
-        reports = (await Directory('$checkout/reports').create()).path;
-        writeExecutable('$checkout/bin/dart', r'''#!/usr/bin/env bash
-set -euo pipefail
-case $1 in
-  pub) exit 0 ;;
-  run) shift; exec "$REAL_DART" --packages="$PACKAGES" "$@" ;;
-  test)
-    shift
-    args=()
-    for arg in "$@"; do
-      case $arg in
-        *.dart) args+=("$PWD/$arg") ;;
-        *) args+=("$arg") ;;
-      esac
-    done
-    cd "$SERVER"
-    exec "$REAL_DART" test --file-reporter "json:$REPORTS/$$.json" "${args[@]}"
-    ;;
-esac
-exit 2
-''');
+        suite = await serverSuite({
+          'test/transcripts/a_test.dart': _passes,
+          'test/chats/b_test.dart': _passes,
+          'test/chats/c_test.dart': _passes,
+          'test/agents/d_test.dart': _passes,
+          'test/machine/e_test.dart': _passes,
+          'test/machine/core_test.dart': _startsACore,
+        });
       });
 
       group('when the server\'s CI jobs 1 to 4 of 4 run, one after another,', () {
         final exits = <int>[];
-        late List<String> suites;
+        late List<String> files;
 
         setUpAll(() async {
-          for (final job in ['1', '2', '3', '4']) {
-            final ran = await Process.run(
-              '$checkout/tool/ci/server.sh',
-              [job, '4'],
-              workingDirectory: checkout,
-              environment: {
-                'PATH': '$checkout/bin:${Platform.environment['PATH']}',
-                'REAL_DART': Platform.resolvedExecutable,
-                'PACKAGES':
-                    '${Directory.current.path}/.dart_tool/package_config.json',
-                'SERVER': Directory.current.path,
-                'REPORTS': reports,
-              },
-            );
+          for (final job in [1, 2, 3, 4]) {
+            final ran = await suite.job('server.sh', shard: job, total: 4);
             exits.add(ran.exitCode);
           }
-          suites = [
-            for (final report in Directory(reports).listSync())
-              for (final line in LineSplitter.split(
-                File(report.path).readAsStringSync(),
-              ))
-                if (jsonDecode(line) case {
-                  'type': 'suite',
-                  'suite': {'path': final String path},
-                })
-                  path.substring(server.length + 1),
-          ]..sort();
+          files = suite.files();
         });
 
         test('then each job passes (S457).', () {
@@ -717,7 +629,7 @@ exit 2
         test(
           'then together they run each of the five batches the tool writes, and test/machine/core_test.dart, once (S457).',
           () {
-            expect(suites, [
+            expect(files, [
               '.dart_tool/test_batches/batch_000_test.dart',
               '.dart_tool/test_batches/batch_001_test.dart',
               '.dart_tool/test_batches/batch_002_test.dart',
@@ -730,4 +642,69 @@ exit 2
       });
     },
   );
+
+  group(
+    'Given a server checkout whose test/chats/b_test.dart has no tag, whose test/machine/core_test.dart is tagged hc, and whose test/contract/live_test.dart, in a folder the server\'s jobs don\'t run, holds one test tagged hc, one tagged hc and suite, which runs the contract suite again, and one with no tag,',
+    () {
+      late ServerSuite suite;
+
+      setUp(() async {
+        suite = await serverSuite({
+          'test/chats/b_test.dart': _passes,
+          'test/machine/core_test.dart': _startsACore,
+          'test/contract/live_test.dart': '''
+import 'package:test/test.dart';
+
+void main() {
+  test('starts no core', () {});
+
+  test('starts a core, live', () {}, tags: 'hc');
+
+  test('runs the suite again', () {}, tags: ['hc', 'suite']);
 }
+''',
+        });
+      });
+
+      test(
+        'when the CI\'s job of the tests tagged hc runs, '
+        'then it passes, having run the two tests tagged hc alone, neither skipped, and no other (S639).',
+        () async {
+          final ran = await suite.job('hc.sh', shard: 1, total: 1);
+
+          expect(
+            [ran.exitCode, suite.tests()],
+            [
+              0,
+              [
+                'test/contract/live_test.dart starts a core, live: success',
+                'test/machine/core_test.dart starts a core: success',
+              ],
+            ],
+          );
+        },
+      );
+    },
+  );
+}
+
+/// A test file whose one test passes.
+const _passes = '''
+import 'package:test/test.dart';
+
+void main() {
+  test('passes', () {});
+}
+''';
+
+/// A test file, tagged hc, whose one test passes.
+const _startsACore = '''
+@Tags(['hc'])
+library;
+
+import 'package:test/test.dart';
+
+void main() {
+  test('starts a core', () {});
+}
+''';

@@ -114,7 +114,7 @@ void main() {
         "then the switch on its head stands on Note, and its box's placeholder says your words are a note for Design pages (gh-reply/p1 A, as review-r6/p3 A moves them).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           await openGitHubThread(tester);
 
@@ -136,7 +136,7 @@ void main() {
         'then the server takes your words for its agent, as your note in the thread, and no reply of yours.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await sendInCard(tester, 'Does a second pick write it?');
@@ -162,7 +162,7 @@ void main() {
         () {
           Future<void> commented(WidgetTester tester) async {
             await startWithReview(tester, backend);
-            await openReviewExpanded(tester);
+            await openReviewOnFile(tester, 'picker.dart');
             await openGitHubThread(tester);
             await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
             await sendInCard(tester, 'It keeps nothing.');
@@ -271,7 +271,7 @@ void main() {
         'then the switch stands on Comment at once.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           final takes = Completer<void>();
           backend.reviewBoxHeld = takes.future;
@@ -287,7 +287,7 @@ void main() {
         'then the switch stands on Note, your last click.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           final comment = Completer<void>();
           final note = Completer<void>();
@@ -308,7 +308,7 @@ void main() {
         "then the switch stands on Note, the server's last choice.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           final answer = Completer<void>();
           backend.reviewBoxAnswered = answer.future;
@@ -329,7 +329,7 @@ void main() {
         'then the switch stands on Note again, and the refusal is reported.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           final takes = Completer<void>();
           backend.reviewBoxHeld = takes.future;
@@ -353,7 +353,7 @@ void main() {
         "then its box's switch stands on Comment.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
@@ -374,7 +374,7 @@ void main() {
         github: PullReview.githubOf(threads: [watchThread, PullReview.thread]),
       );
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       final tvaldez = gitHubCardOn('Lines 42–43');
       await openWhole(tester, tvaldez);
 
@@ -395,7 +395,7 @@ void main() {
       final backend = PullReview.backend();
       await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
 
       await openGitHubThread(tester);
 
@@ -419,7 +419,7 @@ void main() {
     (tester) async {
       final backend = PullReview.backend(thread: [ReviewPage.note]);
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
 
       await openGitHubThread(tester);
       final gitHubs = switchIn(gitHubCard).evaluate().length;
@@ -439,7 +439,7 @@ void main() {
         sheet: PullReview.sheetOf(comments: const [], replies: const []),
       );
       await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
       await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
@@ -478,7 +478,7 @@ void main() {
         "then halfway through, its foot's room under them is between none and its whole (review-r6/p3 A).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
           await tester.enterText(cardBox, 'Does a second pick write it?');
@@ -497,7 +497,7 @@ void main() {
         tester,
       ) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await openGitHubThread(tester);
 
         await tester.enterText(cardBox, 'Does a second pick write it?');
@@ -521,7 +521,7 @@ void main() {
     (tester) async {
       setReducedMotion(tester);
       await startWithReview(tester, PullReview.backend());
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
       await tester.enterText(cardBox, 'Does a second pick write it?');

@@ -499,16 +499,28 @@ class _AskSheetBody extends HookConsumerWidget {
                           )
                         : null,
                   ),
-                  Divider(height: 1, thickness: 1, color: palette.line),
-                  // The project's chats step aside while New reviewer's
-                  // card is open, and come back as it folds (n37).
+                  // The project's chats, under their line, step aside while
+                  // New reviewer's card is open, whose foot's own line is
+                  // its last (n35), and come back as it folds (n37).
                   Fold(
                     child: reviewerOpen.value || row == null
                         ? null
-                        : ChatsToSendTo(
-                            project: row.project,
-                            only: row.chat,
-                            onChat: giveTo,
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 8,
+                            children: [
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: palette.line,
+                              ),
+                              ChatsToSendTo(
+                                project: row.project,
+                                only: row.chat,
+                                onChat: giveTo,
+                              ),
+                            ],
                           ),
                   ),
                 ],

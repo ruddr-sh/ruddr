@@ -164,6 +164,12 @@ abstract base class AgentProgram {
   /// ([leftOut]), beside Ruddr's own variables.
   Map<String, String> launchEnv(LeftOut leftOut) => const {};
 
+  /// What its launch's environment turns off of what the agent would draw
+  /// in its terminal that Ruddr never shows, as your own settings in its
+  /// [home] leave it (S680): Claude's suggestion of your next message,
+  /// unless you chose it. Nothing for an agent that draws none.
+  Map<String, String> unshownOffIn(String? home) => const {};
+
   /// The variable that names which agent a launch is, for the hooks that
   /// more than one agent runs, and the CLI's status line (`ruddr hook
   /// statusline`), which Claude's and Antigravity's call.

@@ -109,6 +109,12 @@ enum AgentCan implements _isc.SerializableModel {
   /// (S411's probe of 2.0.21). Providers' Add says to pick there first;
   /// without it, the link and its code come at once, as Codex's do.
   signInMenu,
+
+  /// It takes a chat over from another agent with your next message, and
+  /// gives one up (S650; other-agents.md, *A chat moves to another
+  /// agent*): a running chat's card offers the agents that can. A server
+  /// from before it names it for none.
+  takesOver,
   unknown;
 
   static AgentCan fromJson(String name) {
@@ -153,6 +159,8 @@ enum AgentCan implements _isc.SerializableModel {
         return AgentCan.loops;
       case 'signInMenu':
         return AgentCan.signInMenu;
+      case 'takesOver':
+        return AgentCan.takesOver;
       case 'unknown':
         return AgentCan.unknown;
       default:

@@ -277,58 +277,54 @@ class RenameSheet extends ConsumerWidget {
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      // Its words wrap, whatever the name it rose from cuts to one line.
-      child: DefaultTextStyle(
-        style: DefaultTextStyle.of(context).style,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            SheetHead(
-              glyph: Glyphs.rename,
-              title: 'Rename ${project.name} to $name',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          SheetHead(
+            glyph: Glyphs.rename,
+            title: 'Rename ${project.name} to $name',
+          ),
+          Text(
+            homeShortened(to),
+            style: TextStyle(
+              fontFamily: Fonts.mono,
+              fontSize: FontSizes.s,
+              height: 1.5,
+              color: palette.ink2,
             ),
-            Text(
-              homeShortened(to),
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: FontSizes.s,
-                height: 1.5,
-                color: palette.ink2,
-              ),
+          ),
+          if (pause != null) Text(pause, style: lead),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: 8,
+              children: [
+                Button(
+                  label: 'Cancel',
+                  look: ButtonLook.ghost,
+                  tall: phone,
+                  onPressed: close,
+                ),
+                Button(
+                  label: 'Rename',
+                  look: ButtonLook.ink,
+                  tall: phone,
+                  onPressed: () {
+                    close();
+                    unawaited(
+                      ref
+                          .read(projectRenamesProvider.notifier)
+                          .rename(project.id, name),
+                    );
+                  },
+                ),
+              ],
             ),
-            if (pause != null) Text(pause, style: lead),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: 8,
-                children: [
-                  Button(
-                    label: 'Cancel',
-                    look: ButtonLook.ghost,
-                    tall: phone,
-                    onPressed: close,
-                  ),
-                  Button(
-                    label: 'Rename',
-                    look: ButtonLook.ink,
-                    tall: phone,
-                    onPressed: () {
-                      close();
-                      unawaited(
-                        ref
-                            .read(projectRenamesProvider.notifier)
-                            .rename(project.id, name),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

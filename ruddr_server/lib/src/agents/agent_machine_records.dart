@@ -1344,12 +1344,19 @@ final class MoveRec extends AgentRec {
     this.stops,
     this.took,
     this.unmarked = false,
+    this.next,
+    this.left,
   });
 
   final int attempt;
   final MoveKind kind;
   final AgentStand from;
   final MoveStep step;
+
+  /// A handover's (S650): the agent it moves to, as it was picked, and the
+  /// one it leaves, which a failure takes it back to.
+  final NextChoice? next;
+  final AgentKind? left;
 
   /// Whether its stop waits for its mark, nothing ended yet: a Start fresh
   /// on a running agent, as the old path writes it before its idle moment
@@ -1393,6 +1400,8 @@ final class MoveRec extends AgentRec {
     stops: stops,
     took: took ?? this.took,
     unmarked: unmarked,
+    next: next,
+    left: left,
   );
 
   @override
@@ -1402,6 +1411,8 @@ final class MoveRec extends AgentRec {
     'kind': kind.name,
     'from': from.toJson(),
     'step': step.name,
+    'next': ?next?.toJson(),
+    'left': ?left?.name,
     if (lost) 'lost': true,
     'pick': ?pick?.toJson(),
     if (role != null) 'role': {'role': role!.role},
@@ -1424,6 +1435,11 @@ final class MoveRec extends AgentRec {
     stops: json['stops'] as String?,
     took: json['took'] as int?,
     unmarked: json['unmarked'] == true,
+    next: NextChoice.fromJson(json['next']),
+    left: switch (json['left']) {
+      final String left => AgentKind.values.byName(left),
+      _ => null,
+    },
   );
 }
 

@@ -232,6 +232,35 @@ projects:
         );
       },
     );
+
+    test(
+      'then a change to the server runs the tests that start hc\'s core, on the runner\'s hc, and the checks wait for them (S639).',
+      () {
+        final hc = jobs['hc'] as YamlMap;
+
+        expect(
+          [
+            ciJobs.singleWhere((job) => job.name == 'hc').parts,
+            [
+              for (final step in hc['steps'] as YamlList)
+                if (step case {'with': {'needs': final String needs}})
+                  needs.split(' ').contains('hc'),
+            ],
+            [
+              for (final step in hc['steps'] as YamlList)
+                if (step case {'run': final String run}) run,
+            ],
+            (jobs['checks']['needs'] as YamlList).contains('hc'),
+          ],
+          [
+            ['server'],
+            [true],
+            ['tool/ci/tests.sh hc 1 1'],
+            true,
+          ],
+        );
+      },
+    );
   });
 
   group(
@@ -446,6 +475,7 @@ projects:
             'analysis': 1,
             'client': 0,
             'server': 0,
+            'hc': 0,
             'units': 0,
             'app': 39,
           });
@@ -455,7 +485,7 @@ projects:
 
       test(
         'when a change edits ruddr_server/lib/src/chats/chat_list.dart alone, and its jobs are dealt, '
-        'then analysis takes 1 machine and the server\'s tests 8, 9 in all (L516, L541).',
+        'then analysis takes 1 machine, the server\'s tests 8 and those that start hc\'s core 1, 10 in all (L516, L541, S639).',
         () async {
           await commitChanges(
             repository,
@@ -474,16 +504,17 @@ projects:
             'analysis': 1,
             'client': 0,
             'server': 8,
+            'hc': 1,
             'units': 0,
             'app': 0,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 9);
+          expect(jobs.values.fold(0, (sum, each) => sum + each), 10);
         },
       );
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart and ruddr_server/lib/src/chats/chat_list.dart, and its jobs are dealt, '
-        'then analysis takes 1 machine, the server\'s tests 8 and the app\'s the other 31, all 40 at once (L516, L541).',
+        'then analysis takes 1 machine, the server\'s tests 8, those that start hc\'s core 1 and the app\'s the other 30, all 40 at once (L516, L541, S639).',
         () async {
           await commitChanges(
             repository,
@@ -503,8 +534,9 @@ projects:
             'analysis': 1,
             'client': 0,
             'server': 8,
+            'hc': 1,
             'units': 0,
-            'app': 31,
+            'app': 30,
           });
           expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
         },
@@ -512,7 +544,7 @@ projects:
 
       test(
         'when a change edits a file of each part, and its jobs are dealt, '
-        'then analysis and the client take 1 machine each, the server\'s tests 8, the units\' 6, and the app\'s the other 24, all 40 at once (L516, L541).',
+        'then analysis, the client and the tests that start hc\'s core take 1 machine each, the server\'s tests 8, the units\' 6, and the app\'s the other 23, all 40 at once (L516, L541, S639).',
         () async {
           await commitChanges(
             repository,
@@ -533,8 +565,9 @@ projects:
             'analysis': 1,
             'client': 1,
             'server': 8,
+            'hc': 1,
             'units': 6,
-            'app': 24,
+            'app': 23,
           });
           expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
         },
@@ -558,6 +591,7 @@ projects:
             'analysis': 0,
             'client': 0,
             'server': 0,
+            'hc': 0,
             'units': 0,
             'app': 0,
           });
@@ -566,7 +600,7 @@ projects:
 
       test(
         'when its parts are told as a run by hand takes them, '
-        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking the 24 the others leave (L516, L541).',
+        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking the 23 the others leave (L516, L541, S639).',
         () async {
           final lines = ciTouchedLines(await ciPartsTouched(repository));
 
@@ -583,10 +617,12 @@ projects:
             'client_shards=[1]',
             'server_jobs=8',
             'server_shards=[1,2,3,4,5,6,7,8]',
+            'hc_jobs=1',
+            'hc_shards=[1]',
             'units_jobs=6',
             'units_shards=[1,2,3,4,5,6]',
-            'app_jobs=24',
-            'app_shards=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]',
+            'app_jobs=23',
+            'app_shards=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]',
           ]);
         },
       );

@@ -9,6 +9,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/focus.dart';
 import '../support/pages.dart';
+import '../support/pull_review_fixtures.dart' show PullReview;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -195,6 +196,32 @@ void main() {
           replyOf('n1', 'n2', 'Yes: it returns first now.'),
         ],
         unread: {'n1'},
+      );
+      await startWithReview(tester, backend);
+
+      await tester.tap(find.text('Open review'));
+      await letPageSettle(tester);
+      await letPageSettle(tester);
+
+      expect(openAt(tester), 'n1 · line in view · card in view');
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review card in Design pages' chat, the review waiting on you since 15:41 for its agent's answer to your note n1 on the picker's lines 42 to 43, which you haven't read, "
+    "when the card's Open review is clicked, "
+    "then the review opens at n1's lines, its card open in the code's view, not on its Conversation.",
+    (tester) async {
+      final backend = ReviewPage.backend(
+        row: ReviewPage.row.copyWith(
+          waitsOnYou: () => WorkWaits.answer,
+          waitsOnYouSince: () => DateTime(2026, 11, 19, 15, 41),
+        ),
+        view: viewWith(
+          [ReviewPage.note, replyOf('n1', 'n2', 'Yes: it returns first now.')],
+          {'n1'},
+        ),
+        review: PullReview.reviewOf(),
       );
       await startWithReview(tester, backend);
 

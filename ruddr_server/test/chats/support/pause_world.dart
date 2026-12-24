@@ -42,7 +42,7 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
-import 'chat_world.dart' show runsIn, scratchGit, scratchRules;
+import 'chat_world.dart' show runEnvsIn, runsIn, scratchGit, scratchRules;
 import 'compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd, tailReads;
 import 'fake_clock.dart';
@@ -246,6 +246,8 @@ final class PauseWorld {
       recordedLines: (chatId) async => [
         ...agents.pauseLinesOf(chatId),
         ...agents.freshLinesOf(chatId),
+        // Its moves to another agent (S650).
+        ...agents.handoverLinesOf(chatId),
         ...agents.pickLinesOf(chatId),
         ...agents.moveLinesOf(chatId),
         ...agents.unknownFeatureLinesOf(chatId),
@@ -269,6 +271,8 @@ final class PauseWorld {
     };
     agents.transcriptEnd = transcripts.endOf;
     agents.forgetTranscript = transcripts.forgetSession;
+    // The note of a move to another agent names each agent's own (S650).
+    agents.chatTranscripts = transcripts.transcriptsOf;
     agents.installedVersion = versions?.installed;
     final list = ChatList(
       agents: agents,
@@ -560,6 +564,10 @@ final class PauseWorld {
   /// The `terminal.run` calls hc was asked for [chatId]'s chat, their argv,
   /// in order ([runsIn]).
   List<List<String>> runsOf(int chatId) => runsIn(core, chatId);
+
+  /// The `terminal.run` calls hc was asked for [chatId]'s chat, their
+  /// environments, in order ([runEnvsIn]).
+  List<Map<String, String>> runEnvsOf(int chatId) => runEnvsIn(core, chatId);
 
   /// Launches Claude reporting [session], with a transcript of one turn
   /// that ended 5 seconds ago, idle, and pauses it (SPEC §21). Returns its

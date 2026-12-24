@@ -43,6 +43,7 @@ import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
 import 'package:ruddr_server/src/generated/agents/message_chip.dart'
     as _ihhibz0x;
+import 'package:ruddr_server/src/generated/agents/next_agent.dart' as _inzw1516;
 import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
     as _i6kp6txl;
 import 'package:ruddr_server/src/generated/agents/screen_view.dart'
@@ -1762,6 +1763,41 @@ class _AgentsEndpoint {
             'chatId': chatId,
             'model': model,
             'effort': effort,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> pickAgent(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    _inzw1516.NextAgent next,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'pickAgent',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'pickAgent',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'next': next,
           }),
           serializationManager: _serializationManager,
         );
@@ -11779,6 +11815,47 @@ class _TeamEndpoint {
             'token': token,
             'name': name,
             'subscription': subscription,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> pickAgent(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String name,
+    String agent,
+    String? model,
+    String? effort,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'team',
+            method: 'pickAgent',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'team',
+          methodName: 'pickAgent',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'name': name,
+            'agent': agent,
+            'model': model,
+            'effort': effort,
           }),
           serializationManager: _serializationManager,
         );

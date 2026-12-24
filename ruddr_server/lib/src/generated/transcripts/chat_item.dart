@@ -18,6 +18,7 @@ import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../chats/interruption_cause.dart' as _ip0x67ji;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../pages/page_entry.dart' as _i4e4nqib;
+import '../transcripts/agent_switch.dart' as _iy4dxirs;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
@@ -80,6 +81,7 @@ abstract class ChatItem
     this.wentAt,
     this.runsOn,
     this.subscriptionLine,
+    this.agentSwitch,
     this.lostConnection,
     this.failureCause,
     this.fromTranscript,
@@ -143,6 +145,7 @@ abstract class ChatItem
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
+    _iy4dxirs.AgentSwitch? agentSwitch,
     _i7d996wz.LostConnectionLine? lostConnection,
     _ip0x67ji.InterruptionCause? failureCause,
     bool? fromTranscript,
@@ -268,6 +271,11 @@ abstract class ChatItem
           ? null
           : _i9eg9cwp.Protocol().deserialize<_iu9wy5q0.SubscriptionLine>(
               jsonSerialization['subscriptionLine'],
+            ),
+      agentSwitch: jsonSerialization['agentSwitch'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iy4dxirs.AgentSwitch>(
+              jsonSerialization['agentSwitch'],
             ),
       lostConnection: jsonSerialization['lostConnection'] == null
           ? null
@@ -537,6 +545,10 @@ abstract class ChatItem
   /// what ran out or what it runs on from here.
   _iu9wy5q0.SubscriptionLine? subscriptionLine;
 
+  /// A move's line to another agent ([ChatItemKind.switchedAgent], S650):
+  /// from which agent to which, and what the new one runs on.
+  _iy4dxirs.AgentSwitch? agentSwitch;
+
   /// A lost connection's line ([ChatItemKind.lostConnection], S244): the
   /// run of tries it stands for.
   _i7d996wz.LostConnectionLine? lostConnection;
@@ -649,6 +661,7 @@ abstract class ChatItem
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
+    _iy4dxirs.AgentSwitch? agentSwitch = const _UndefinedChatItem$agentSwitch(),
     _i7d996wz.LostConnectionLine? lostConnection =
         const _UndefinedChatItem$lostConnection(),
     _ip0x67ji.InterruptionCause? failureCause,
@@ -716,6 +729,7 @@ abstract class ChatItem
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJson(),
+      if (agentSwitch != null) 'agentSwitch': agentSwitch?.toJson(),
       if (lostConnection != null) 'lostConnection': lostConnection?.toJson(),
       if (failureCause != null) 'failureCause': failureCause?.toJson(),
       if (fromTranscript != null) 'fromTranscript': fromTranscript,
@@ -782,6 +796,7 @@ abstract class ChatItem
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJsonForProtocol(),
+      if (agentSwitch != null) 'agentSwitch': agentSwitch?.toJsonForProtocol(),
       if (lostConnection != null)
         'lostConnection': lostConnection?.toJsonForProtocol(),
       if (threadId != null) 'threadId': threadId,
@@ -830,6 +845,11 @@ class _UndefinedChatItem$runsOn extends _is.UndefinedSentinel
 class _UndefinedChatItem$subscriptionLine extends _is.UndefinedSentinel
     implements _iu9wy5q0.SubscriptionLine {
   const _UndefinedChatItem$subscriptionLine();
+}
+
+class _UndefinedChatItem$agentSwitch extends _is.UndefinedSentinel
+    implements _iy4dxirs.AgentSwitch {
+  const _UndefinedChatItem$agentSwitch();
 }
 
 class _UndefinedChatItem$lostConnection extends _is.UndefinedSentinel
@@ -894,6 +914,7 @@ class _ChatItemImpl extends ChatItem {
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
+    _iy4dxirs.AgentSwitch? agentSwitch,
     _i7d996wz.LostConnectionLine? lostConnection,
     _ip0x67ji.InterruptionCause? failureCause,
     bool? fromTranscript,
@@ -955,6 +976,7 @@ class _ChatItemImpl extends ChatItem {
          wentAt: wentAt,
          runsOn: runsOn,
          subscriptionLine: subscriptionLine,
+         agentSwitch: agentSwitch,
          lostConnection: lostConnection,
          failureCause: failureCause,
          fromTranscript: fromTranscript,
@@ -1023,6 +1045,7 @@ class _ChatItemImpl extends ChatItem {
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
+    _iy4dxirs.AgentSwitch? agentSwitch = const _UndefinedChatItem$agentSwitch(),
     _i7d996wz.LostConnectionLine? lostConnection =
         const _UndefinedChatItem$lostConnection(),
     Object? failureCause = _Undefined,
@@ -1116,6 +1139,9 @@ class _ChatItemImpl extends ChatItem {
       subscriptionLine: subscriptionLine is _is.UndefinedSentinel
           ? this.subscriptionLine?.copyWith()
           : subscriptionLine,
+      agentSwitch: agentSwitch is _is.UndefinedSentinel
+          ? this.agentSwitch?.copyWith()
+          : agentSwitch,
       lostConnection: lostConnection is _is.UndefinedSentinel
           ? this.lostConnection?.copyWith()
           : lostConnection,

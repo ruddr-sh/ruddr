@@ -9,7 +9,8 @@
 //
 // tool/ci/tests.sh runs it, from the repository's root. <part> names the
 // script, tool/ci/<part>.sh, which takes the job, then, for the tests that
-// run again, their files; <from> and <to> are the two commits the pull
+// run again, their files: a part's, or that of a job of its own that a
+// part's change starts, as hc's (S639); <from> and <to> are the two commits the pull
 // request's changes stand between.
 //
 // It exits with the check's exit. When tests passed as they ran again, it
@@ -27,7 +28,7 @@ import 'package:ruddr_server/src/units/job_flakes.dart';
 import 'package:ruddr_server/src/units/land_steps.dart';
 import 'package:ruddr_server/src/units/part_paths.dart';
 
-import 'ci_touched.dart' show ciPartsIn;
+import 'ci_touched.dart' show ciJobs, ciPartsIn;
 
 /// What the steps' lines are marked with, as a land's are with its key.
 const _key = 'ci';
@@ -84,7 +85,8 @@ Future<void> main(List<String> args) async {
 }
 
 /// The test files of [part]'s that [from] to [to] adds or changes, from
-/// [root], the repository's root, as a land's step takes them.
+/// [root], the repository's root, as a land's step takes them; of the parts
+/// whose change starts the job [part] names, when it names no part (S639).
 Future<List<String>> _changedTests(
   String root,
   String part,
@@ -100,9 +102,13 @@ Future<List<String>> _changedTests(
     stderr.writeln('ci_tests: git can\'t read what changed: ${diff.stderr}');
     exit(1);
   }
+  final parts = ciPartsIn(root);
+  final of = parts.any((each) => each.$1 == part)
+      ? [part]
+      : ciJobs.singleWhere((job) => job.name == part).parts;
   final paths = [
-    for (final (name, paths) in ciPartsIn(root))
-      if (name == part) ...paths,
+    for (final (name, paths) in parts)
+      if (of.contains(name)) ...paths,
   ];
   return [
     for (final path in changedIn('${diff.stdout}'))
