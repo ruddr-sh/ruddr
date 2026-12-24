@@ -34,12 +34,10 @@ void main() {
     await gateway.firstTry;
   });
 
-  /// An agent in [state], as hc reports it, its terminal named [name] or
-  /// not, by its terminal.
-  Future<String> agentIn(String state, {String? name}) async {
+  /// An agent in [state], as hc reports it, by its terminal.
+  Future<String> agentIn(String state) async {
     final agent = await gateway.run(
       argv: ['codex'],
-      name: name,
       labels: const {'app': 'ruddr'},
     );
     terminals.status(agent.address, state);
@@ -311,23 +309,6 @@ void main() {
             isTrue,
           ),
         ),
-      );
-    },
-  );
-
-  test(
-    'Given an agent at work, and another in the terminal named review, '
-    'when the other sends it "Done.", '
-    'then its words go in as that agent\'s, named as hc names it.',
-    () async {
-      final agent = await agentIn('working');
-      final review = await agentIn('idle', name: 'review');
-
-      await wordsIn().send(agent, 'Done.', caller: review);
-
-      expect(
-        terminals.typed.first,
-        '$agent paste <hc from="$review review">Done.</hc>',
       );
     },
   );

@@ -21,7 +21,7 @@ Future<AgentView> readyChatIn(ChatWorld world) async {
 
 /// An agent reaches any chat only as itself (S68; shell.md, Messages from
 /// other agents): `ruddr agent send chat:<n>` types the message into that
-/// chat's terminal from the caller's, so hc marks whom it's from, as a
+/// chat's terminal as from the caller's, named as its sender's, as a
 /// send in the team does; and the caller's line names that chat.
 void main() {
   withServerpod('Sending to a chat by its number', (sessionBuilder, _) {

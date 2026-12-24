@@ -535,8 +535,8 @@ final class TeamService {
 
   /// Types [text] into the agent of the caller's team member [name], or
   /// of any chat named by its number, as `chat:5` (S68), as from the
-  /// caller's terminal, so hc wraps it as from there (§9.4) and the agent
-  /// there reads whom it's from. A paused one resumes for it, and it waits
+  /// caller's terminal, named as from there (§9.4), so the agent there reads
+  /// whom it's from. A paused one resumes for it, and it waits
   /// on disk until that one is ready (§21). Returns the chat it went to.
   ///
   /// Throws [AgentException]: `unauthorized` as [start]; `notFound` for a
