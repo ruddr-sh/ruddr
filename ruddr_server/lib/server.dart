@@ -1173,6 +1173,8 @@ Future<Serverpod> run(
   )..routines = routines;
   // What the rows read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
+  // An agent's message to another names its chat as the list does (S684).
+  agents.shownName = chatList.shownNameOf;
   // A project's kept list sends its pages beside its artifacts (S173),
   // in the way its watch takes them, each read apart (S545).
   chatList.artifacts

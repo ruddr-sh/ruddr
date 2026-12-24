@@ -24,6 +24,7 @@ import '../timing/call_timing.dart' show CallTiming;
 import '../serial.dart';
 import '../transcripts/adapter.dart'
     show
+        hcMessage,
         hcMessageIn,
         isRoleNote,
         isSkillsNote,
@@ -87,6 +88,11 @@ import 'words_in.dart';
 /// (§8.5), or a second agent on a chat's session, stopped; or a message
 /// held for its agent (§21).
 typedef LiveLine = ({int chatId, ChatItem line});
+
+/// Who sent an agent a message that isn't yours (SPEC §9.4; S684): the
+/// address it was sent from, its chat, when a chat of this server's sent
+/// it, and the name that one showed then.
+typedef MailSender = ({String caller, int? chatId, String? name});
 
 /// Runs [action] with a database session, and closes it if it opened one.
 typedef WithSession =
@@ -630,6 +636,12 @@ final class AgentService {
   /// transcripts are read; without it, every switch line is the chat's
   /// alone.
   int? Function(int chatId)? threadRunning;
+
+  /// The name chat `chatId` shows on the list, its agent's title where you
+  /// gave it none (ChatList.shownNameOf), which its messages to other
+  /// agents carry (S684). Set once the list is made; without it, a chat
+  /// with only a title is named by its number alone.
+  String? Function(int chatId)? shownName;
 
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
   /// in a new session's developer instructions, else typed in once its
@@ -3867,11 +3879,13 @@ final class AgentService {
     null => null,
   };
 
-  /// Types [text] into [agentId] with hc as [caller], or the server, as
-  /// its program takes it ([AgentProgram.typable], S335, S369): Claude's
-  /// without the characters that lose its Enter, and with its blank lines
-  /// kept through its paste. Every message, note and command the server
-  /// types into an agent goes so.
+  /// Types [text] into [agentId] with hc, as its program takes it
+  /// ([AgentProgram.typable], S335, S369): Claude's without the characters
+  /// that lose its Enter, and with its blank lines kept through its paste.
+  /// Every message, note and command the server types into an agent goes
+  /// so. Another agent's, from [sender], goes in named as its sender's
+  /// ([_fromSender]); with none, the words are yours, or carry the server's
+  /// own mark, as its notes do.
   ///
   /// Into one at work, its Enter goes only once the server looked again
   /// (S661; [WordsIn]). One whose agent asked for a permission meanwhile
@@ -3879,12 +3893,13 @@ final class AgentService {
   /// [going] is watched from its Enter on, never while it waits. What comes
   /// behind it is refused ([WordsIn.behind]), but for one that
   /// [staysBehind]. The first that an agent a move brought in gets goes
-  /// with that move's note ahead of it ([_withNote]; S650), but a dialog's
-  /// answer, which [staysBehind].
+  /// with that move's note ahead of it ([_withNote]; S650), inside its
+  /// sender's name when it's another agent's, but a dialog's answer, which
+  /// [staysBehind].
   Future<HcSendResult> _send(
     String agentId,
     String text, {
-    String? caller,
+    MailSender? sender,
     _GoingIn? going,
     Future<void> Function()? inBox,
     bool staysBehind = false,
@@ -3892,16 +3907,16 @@ final class AgentService {
     final (text: noted, :handover) = staysBehind
         ? (text: text, handover: null)
         : await _withNote(agentId, text);
+    final typable = switch (_views[agentId]?.kind) {
+      final kind? => programOf(kind)?.typable(noted) ?? noted,
+      null => noted,
+    };
     final entered = Completer<void>();
     var waited = false;
     try {
       final sent = await _wordsIn.send(
         agentId,
-        switch (_views[agentId]?.kind) {
-          final kind? => programOf(kind)?.typable(noted) ?? noted,
-          null => noted,
-        },
-        caller: caller,
+        sender == null ? typable : _fromSender(sender, typable),
         staysBehind: staysBehind,
         inBox: () async {
           waited = true;
@@ -4074,6 +4089,58 @@ final class AgentService {
       message: message,
     );
   }
+
+  /// [text] as an agent reads [sender]'s message ([hcMessage]; S684): from
+  /// its chat's live terminal as it's typed, whatever terminal it was sent
+  /// from, else from the chat itself, `chat:7`, which `ruddr agent send`
+  /// reaches paused or not; with the name that chat shows, or showed as it
+  /// sent it, once it's deleted, else its terminal's in hc. One no chat sent
+  /// keeps its terminal.
+  String _fromSender(MailSender sender, String text) {
+    final chatId = sender.chatId;
+    final from = chatId == null
+        ? sender.caller
+        : _liveAgentOf(chatId)?.id ?? addressOfChat(chatId);
+    return hcMessage(
+      text,
+      from: from,
+      name:
+          (chatId == null ? null : _nameShown(chatId)) ??
+          sender.name ??
+          gateway.terminals[from]?.name,
+    );
+  }
+
+  /// Who [caller] is, as its message comes: the chat whose agent runs in
+  /// that terminal, or the chat that address names ([addressOfChat]), and
+  /// the name it shows.
+  MailSender _senderOf(String caller) {
+    final chatId = _views[caller]?.chatId ?? chatAt(caller, _now());
+    return (
+      caller: caller,
+      chatId: chatId,
+      name: chatId == null ? null : _nameShown(chatId),
+    );
+  }
+
+  /// Who sent held [message], another agent's; null for yours. One held
+  /// from before S684 names its terminal alone: the chat that ran in it.
+  MailSender? _senderHeld(HeldMessage message) => switch (message.caller) {
+    final caller? => (
+      caller: caller,
+      chatId: message.fromChatId ?? chatAt(caller, message.at),
+      name: message.fromName,
+    ),
+    null => null,
+  };
+
+  /// The name chat [chatId] shows, as the app names it: a member's in its
+  /// team, else yours for it, else its agent's title ([shownName]); null
+  /// for none, or a chat this server doesn't have.
+  String? _nameShown(int chatId) => switch (_chats[chatId]) {
+    final chat? => chat.memberName ?? shownName?.call(chatId) ?? chat.name,
+    null => null,
+  };
 
   /// Tells chat [chatId]'s record that its turn [ask], typed into
   /// [terminal], stayed in its box ([m.LeftInBox], S335), and waits for it
@@ -5199,7 +5266,14 @@ final class AgentService {
   /// `ruddr.chat` label names, else the newest chat whose row names the
   /// terminal. Either was created by [at]: an address hc gives again, after
   /// its state is wiped, never names an older message's sender.
+  ///
+  /// A chat's own address ([addressOfChat]), which names a sender with no
+  /// terminal as its message went in, is that chat, while the server has it.
   int? chatAt(String terminal, DateTime at) {
+    if (_chatAddress.firstMatch(terminal) case final address?) {
+      final chatId = int.parse(address[1]!);
+      return _chats.containsKey(chatId) ? chatId : null;
+    }
     bool created(Chat? chat) => chat != null && !chat.createdAt.isAfter(at);
     final labelled = switch (gateway.terminals[terminal]) {
       final HcTerminal found => chatIdOf(found),
@@ -5217,6 +5291,12 @@ final class AgentService {
     }
     return newest?.id;
   }
+
+  /// Chat [chatId]'s own address, `chat:7`, as `ruddr agent send` takes it:
+  /// it names the chat whatever terminal its agent runs in, or none.
+  static String addressOfChat(int chatId) => 'chat:$chatId';
+
+  static final _chatAddress = RegExp(r'^chat:(\d{1,9})$');
 
   /// The fleet's agent of [chatId], or null when it has none now.
   AgentView? agentOf(int chatId) =>
@@ -7929,6 +8009,8 @@ final class AgentService {
     required DateTime took,
     bool starting = false,
   }) async {
+    // Whom it's from as it's sent, whatever its lane waits for (S684).
+    final sender = caller == null ? null : _senderOf(caller);
     // An agent that never reported may refuse it as still starting (§8.3):
     // its place is taken as it is sent, so what comes meanwhile waits
     // behind it, and it keeps that place should hc refuse it, as before.
@@ -8003,7 +8085,7 @@ final class AgentService {
         return _send(
           terminal,
           text,
-          caller: caller,
+          sender: sender,
           going: going,
           inBox: inBox,
         );
@@ -13977,7 +14059,7 @@ final class AgentService {
                 return _send(
                   address,
                   message.text,
-                  caller: message.caller,
+                  sender: _senderHeld(message),
                   going: going,
                   inBox: () => _setHeld(message, HeldState.inBox),
                 );
@@ -15001,10 +15083,13 @@ final class AgentService {
     String? sendId,
   }) {
     final held = _held[chatId] ??= [];
+    final sender = caller == null ? null : _senderOf(caller);
     final place = HeldMessage(
       chatId: chatId,
       text: text,
       caller: caller,
+      fromChatId: sender?.chatId,
+      fromName: sender?.name,
       at: _now().toUtc(),
       // [first], ahead of all its chat holds, after a restart too (S165).
       seq: first
@@ -15242,6 +15327,7 @@ final class AgentService {
         : null;
     final text = read?.text ?? message.text;
     final goal = message.caller == null ? _goalHeld(chatId, text) : null;
+    final sender = _senderHeld(message);
     final threads = this.threads;
     final item = ChatItem(
       id: heldId(message),
@@ -15254,7 +15340,13 @@ final class AgentService {
         final ids? when ids.isNotEmpty => ids,
         _ => null,
       },
-      fromTerminal: message.caller,
+      fromTerminal: sender?.caller,
+      fromName: sender?.name,
+      // Its sender's chat while the server has it, as its line's will be.
+      fromChatId: switch (sender?.chatId) {
+        final from? when _chats.containsKey(from) => from,
+        _ => null,
+      },
       toName: switch (message.forChatId) {
         final named? => _teamName(named),
         null => null,

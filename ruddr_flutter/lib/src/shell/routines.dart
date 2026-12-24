@@ -8,6 +8,7 @@ import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -207,7 +208,7 @@ class RoutinesShows extends HookConsumerWidget {
 /// clock (design page 117's `#phone`): their list, under "Routines", or one
 /// opened in the same sheet, under its name, ‹ going back to the list where
 /// there is one. It goes back down, [onClose], as the side panel's state
-/// stops showing them, or its last one goes.
+/// stops showing them, or its last one goes, as it stood ([useAsItStood]).
 class RoutinesSheet extends HookConsumerWidget {
   const RoutinesSheet({super.key, required this.chat, required this.onClose});
 
@@ -220,20 +221,19 @@ class RoutinesSheet extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
-    ref.listen(
-      sidePanelProvider.select((panel) => panel.routinesShown == chat),
-      (_, shows) {
-        if (!shows) onClose();
-      },
+    final showing = sidePanelProvider.select(
+      (panel) => panel.routinesShown == chat,
     );
+    ref.listen(showing, (_, shows) {
+      if (!shows) onClose();
+    });
     final name = ref.watch(
       sidePanelProvider.select((panel) => panel.routines?.name),
     );
-    final (:listed, :opened) = _useRoutines(
-      ref,
-      chat,
-      name,
-      ref.watch(panelOwnerProvider),
+    final now = _useRoutines(ref, chat, name, ref.watch(panelOwnerProvider));
+    final (:listed, :opened) = useAsItStood(
+      now,
+      leaving: !ref.watch(showing) || (now.listed?.isEmpty ?? false),
     );
     return SheetPanel(
       width: double.infinity,

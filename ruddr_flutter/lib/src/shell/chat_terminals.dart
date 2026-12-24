@@ -7,6 +7,7 @@ import '../model/chat.dart';
 import '../model/live_terminal.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_tab.dart';
@@ -149,7 +150,7 @@ class PrintedDot extends StatelessWidget {
 /// then + ([Keys.newTerminal]), which starts another and gives it the keys
 /// on the desktop; then [trailing] at its end, the panel's Expand and ✕. On
 /// the [phone], the tab that shows carries its ×.
-class TerminalTabs extends ConsumerWidget {
+class TerminalTabs extends HookConsumerWidget {
   const TerminalTabs({
     super.key,
     required this.chat,
@@ -163,9 +164,13 @@ class TerminalTabs extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final listed =
+    final now =
         ref.watch(chatTerminalsProvider(chat)).value ?? const <ChatTerminal>[];
-    final shown = ref.watch(shownTerminalProvider(chat))?.address;
+    // Its last one ended, what holds them closes.
+    final (:listed, :shown) = useAsItStood((
+      listed: now,
+      shown: ref.watch(shownTerminalProvider(chat))?.address,
+    ), leaving: now.isEmpty);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -418,8 +423,9 @@ class YourTerminalView extends HookConsumerWidget {
 /// phone, over the keys a phone's keyboard lacks ([TerminalKeysRow]), at
 /// its foot as it has no box. A tap in the terminal brings the keyboard
 /// up, the sheet standing on it. It goes back down, [onClose], as the
-/// side panel's state stops showing them, or its last one goes.
-class TerminalsSheet extends ConsumerWidget {
+/// side panel's state stops showing them, or its last one goes, as it
+/// stood ([useAsItStood]).
+class TerminalsSheet extends HookConsumerWidget {
   const TerminalsSheet({super.key, required this.chat, required this.onClose});
 
   final ChatId chat;
@@ -446,7 +452,8 @@ class TerminalsSheet extends ConsumerWidget {
         onClose();
       }
     });
-    final shown = ref.watch(shownTerminalProvider(chat));
+    final now = ref.watch(shownTerminalProvider(chat));
+    final shown = useAsItStood(now, leaving: now == null);
     return Container(
       height: MediaQuery.sizeOf(context).height * share,
       decoration: BoxDecoration(

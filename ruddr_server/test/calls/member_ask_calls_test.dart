@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/approvals/approval_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/team/member_answers.dart';
@@ -855,6 +857,75 @@ void main() {
                   (member.agent.id, 'Ask me first.', coordinator.agent.id),
                 ]);
               },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator and its Antigravity member "scout", blocked on its own dialog asking to run `touch notes.txt`, and which asks what to do instead and tells hc it\'s working again as 4 goes in,',
+      () {
+        late CallWorld world;
+        late Teammate coordinator;
+        late AgentView scout;
+        late String id;
+        late MemberAnswers answers;
+
+        setUpAll(() async {
+          world = await worldOf(typesNotes: true);
+          coordinator = await coordinatorIn(world.chats);
+          answers = answersIn(world, approvalsIn(world));
+          final folder = await Directory.systemTemp.createTemp('scout.');
+          addTearDown(() => folder.delete(recursive: true));
+          scout = await world.chats.agents.launchMember(
+            LaunchRequest(kind: AgentKind.antigravity, cwd: folder.path),
+            coordinatorChatId: coordinator.chatId,
+            name: 'scout',
+            parent: coordinator.agent.id,
+          );
+          final terminals = world.chats.terminals;
+          terminals.screens[scout.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
+          terminals
+            ..onKeys = (terminal, keys) {
+              if (terminal != scout.id || keys.single != '4') return;
+              terminals.screens[terminal] =
+                  '● Ran (touch notes.txt)\n\n'
+                  'What should Antigravity CLI do instead?\n> ';
+              terminals.status(terminal, 'working');
+            }
+            ..status(
+              scout.id,
+              'blocked',
+              kind: 'permission',
+              msg: 'Approve Bash: touch notes.txt',
+              turn: 5,
+            );
+          List<ApprovalRequest> pending() =>
+              world.chats.list.rowOf(scout.chatId)?.pendingApprovals ?? [];
+          await until(() => pending().isNotEmpty, what: 'its card');
+          id = pending().single.id;
+        });
+
+        test(
+          'when the coordinator denies it with "Ask me first.", '
+          'then the reason goes into the member once, as the coordinator\'s message.',
+          () async {
+            await answers.deny(
+              coordinator.token,
+              'scout',
+              id,
+              'Ask me first.',
+            );
+
+            expect(
+              [
+                for (final send in sends(world.chats.core))
+                  if (send.$1 == scout.id) send,
+              ],
+              [(scout.id, 'Ask me first.', coordinator.agent.id)],
             );
           },
         );

@@ -86,8 +86,9 @@ abstract class HeldMessage
 
   String text;
 
-  /// The terminal it is sent from, for hc's wrapper (SPEC §9.4, §20), or
-  /// null for yours.
+  /// Where it was sent from, or null for yours: its sender's terminal
+  /// then, `t7`, or its chat's own address, `chat:7`, for one with none
+  /// (SPEC §9.4, §20).
   String? caller;
 
   /// When it was sent.

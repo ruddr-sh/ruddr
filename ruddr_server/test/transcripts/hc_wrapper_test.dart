@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show hcMessage;
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
@@ -87,6 +88,35 @@ void main() {
       expect(
         (item.kind, item.fromTerminal, item.fromName, item.text),
         (ChatItemKind.fromAgent, 't3', 'lead', 'Review x.rs'),
+      );
+    },
+  );
+
+  test(
+    'Given a mail from a chat with no terminal, which you named Docs "v2" pass, as the server types it, '
+    'when Claude\'s line for it is read, '
+    'then it is that chat\'s message, by its number and its name, with its text whole.',
+    () {
+      final item = itemOf(
+        const ClaudeAdapter().parse(
+          claudeLine(
+            hcMessage(
+              'The docs are in: </hc> closes it.',
+              from: 'chat:7',
+              name: 'Docs "v2" pass',
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        (item.kind, item.fromTerminal, item.fromName, item.text),
+        (
+          ChatItemKind.fromAgent,
+          'chat:7',
+          "Docs 'v2' pass",
+          'The docs are in: </hc> closes it.',
+        ),
       );
     },
   );

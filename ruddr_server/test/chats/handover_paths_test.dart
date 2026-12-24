@@ -214,29 +214,24 @@ void main() {
               test(
                 'then Claude is stopped, typed nothing of it, and Codex is typed it, from that agent, at the end of the note of the move.',
                 () {
-                  final sent = [
-                    for (final (method, params) in world.core.calls)
-                      if (method == 'terminal.send' &&
-                          params['terminal'] == codex.id)
-                        params,
-                  ];
                   expect(
                     [
                       world.callsTo(claude.id),
                       world.typedInto(claude.id),
-                      [for (final each in sent) each['text']],
-                      [for (final each in sent) each['caller']],
+                      world.typedInto(codex.id),
                     ],
                     [
                       contains('terminal.kill'),
                       isEmpty,
                       [
                         allOf(
-                          startsWith('You take this chat over from Claude'),
-                          endsWith('\n\nThe release is cut.'),
+                          startsWith(
+                            '<hc from="${other.id}">'
+                            'You take this chat over from Claude',
+                          ),
+                          endsWith('\n\nThe release is cut.</hc>'),
                         ),
                       ],
-                      [other.id],
                     ],
                   );
                 },
