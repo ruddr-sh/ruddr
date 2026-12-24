@@ -29,6 +29,7 @@ import '../generated/protocol.dart'
         InterruptionCause,
         PickPhase,
         RunsOn;
+import '../transcripts/transcript_place.dart';
 import 'agent_programs.dart' show programOf;
 import 'no_effort.dart';
 
@@ -45,6 +46,8 @@ part 'agent_machine_rules.dart';
 final class AgentWorld {
   const AgentWorld({
     required this.now,
+    this.readTo,
+    this.transcripts = const [],
     this.projectHeld = false,
     this.teamPausing = false,
     this.membersPausing = false,
@@ -58,6 +61,18 @@ final class AgentWorld {
   });
 
   final DateTime now;
+
+  /// Where its chat's transcript was read to (S674): where what a move does
+  /// stands among its lines, and a report no line of it tells. Null while
+  /// none is read.
+  final TranscriptPlace? readTo;
+
+  /// The transcripts its live terminal's agent was on, by path, in the order
+  /// it was, the one it's on last, as its sessions' labels name them (S674):
+  /// what orders the lines of one against another's
+  /// ([TerminalRec.transcripts]). One of its chat's not among them is from
+  /// before that terminal.
+  final List<String> transcripts;
 
   /// Whether a rename holds the agent's project: nothing starts a process
   /// in its folders but the rename's own moves.
@@ -600,6 +615,39 @@ final class _Step {
   bool moveFailed = false;
 
   DateTime get now => world.now;
+
+  /// Where [line], one of its chat's transcripts', stands for its live
+  /// terminal (S674); with none, where this step does, past each line read
+  /// by now ([AgentWorld.readTo]). A line of a transcript its terminal's
+  /// agent was never on is from before that terminal, as an earlier
+  /// session's of a chat started fresh: it stands before every line of its
+  /// own.
+  Place place([TranscriptPlace? line]) {
+    final t = record.liveTerminal;
+    if (t == null) return Place.start;
+    final on = _listed(t);
+    final at = line ?? world.readTo;
+    if (at == null) {
+      return t.newest.isAfter(Place.start) ? t.newest : Place.start;
+    }
+    final nth = on.lastIndexOf(at.path);
+    if (nth >= 0) return Place(nth, at.offset);
+    return line == null ? Place.start : Place.before(at.offset);
+  }
+
+  /// The transcripts of [t], its live terminal, those its agent moved to
+  /// since listed too, one it went back to again ([AgentWorld.transcripts]).
+  List<String> _listed(TerminalRec t) {
+    final listed = t.transcripts;
+    final named = world.transcripts;
+    final since = listed.isEmpty
+        ? named
+        : named.sublist(named.lastIndexOf(listed.last) + 1);
+    if (since.isEmpty) return listed;
+    final on = [...listed, ...since];
+    terminal(t.copyWith(transcripts: on));
+    return on;
+  }
 
   AgentStand get stand => record.stand;
 

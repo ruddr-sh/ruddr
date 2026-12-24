@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart';
+import '../server_clock.dart';
 import 'agent_programs.dart';
 import 'feature_reads.dart';
 import 'left_out.dart';
@@ -45,7 +46,7 @@ final class ShortcutLists {
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _versionOf = versionOf ?? ((_) => null),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// Each agent's CLI's command line, by its kind; none asks none.

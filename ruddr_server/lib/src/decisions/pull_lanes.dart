@@ -369,7 +369,7 @@ final class _PullLanes {
       for (final pull in project.pulls.values)
         pull.number: _laneOfPull(project, pull),
     };
-    final at = DateTime.now().toUtc();
+    final at = serverNow().toUtc();
     await _decisions.withSession((session) async {
       final kept = await CollaboratorLogin.db.find(
         session,

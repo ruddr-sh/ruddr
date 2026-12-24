@@ -676,8 +676,8 @@ final class SignIns {
     AgentProgram program,
     String page,
   ) async {
-    final until = DateTime.now().add(pageWait);
-    while (!signIn.over && DateTime.now().isBefore(until)) {
+    final waited = Stopwatch()..start();
+    while (!signIn.over && waited.elapsed < pageWait) {
       final file = File(page);
       if (await file.exists()) {
         final address = (await file.readAsString()).trim();
@@ -705,7 +705,7 @@ final class SignIns {
     String words,
     OwnSignInWay? way,
   ) async {
-    final until = DateTime.now().add(pageWait);
+    final waited = Stopwatch()..start();
     if (way != null) {
       final mark = program.signInMenuMark;
       String? pickedOn(String screen) => [
@@ -718,9 +718,7 @@ final class SignIns {
         final before = picked;
         picked = null;
         while (picked == null || picked == before) {
-          if (signIn.over ||
-              !_runs(signIn) ||
-              !DateTime.now().isBefore(until)) {
+          if (signIn.over || !_runs(signIn) || waited.elapsed >= pageWait) {
             throw _noPage(program, 'showed no menu Ruddr knows');
           }
           picked = pickedOn(await _screen(signIn));
@@ -736,7 +734,7 @@ final class SignIns {
       }
       await gateway.keys(signIn.address!, const ['enter']);
     }
-    while (!signIn.over && DateTime.now().isBefore(until)) {
+    while (!signIn.over && waited.elapsed < pageWait) {
       final lines = (await _screen(signIn)).split('\n');
       for (var at = 0; at + 1 < lines.length; at++) {
         if (lines[at].trim() != words) continue;
@@ -764,10 +762,10 @@ final class SignIns {
   /// program to end, a cancel, or [ownWait]; then ends it ([_endOwn]) and
   /// reads its agent's login again.
   Future<void> _waitOwn(_OwnSignIn signIn) async {
-    final until = DateTime.now().add(ownWait);
+    final waited = Stopwatch()..start();
     while (!signIn.over && !signIn.signedIn) {
       if (!_runs(signIn)) break;
-      if (!DateTime.now().isBefore(until)) {
+      if (waited.elapsed >= ownWait) {
         _log(
           '${programOf(signIn.kind)!.name}\'s own sign-in waited '
           '${ownWait.inMinutes} minutes: it stops',

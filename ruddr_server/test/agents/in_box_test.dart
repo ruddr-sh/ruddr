@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' show BatchPhase;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
+import '../chats/support/compaction_world.dart' show codexPrompt;
 import '../chats/support/sends.dart' show fateOnce;
 import '../hc/support/waits.dart' show hangAfter, hcHolds, until;
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -275,6 +278,35 @@ void main() {
                 '${chat.agent.id} paste Fix the parser.',
                 '${chat.agent.id} enter',
               ]);
+            },
+          );
+
+          test(
+            'when you send it that, the permission is allowed, and its transcript shows it taken at a time 2.4 s before you sent it, as after a clock\'s step back, '
+            'then your chat shows it waiting no more.',
+            () async {
+              final sentAt = DateTime.now();
+              await chat.chats.agents.sendToChat(
+                chat.agent.chatId,
+                'Fix the parser.',
+              );
+              terminals.status(chat.agent.id, 'working');
+              await typedTimes(terminals, 2);
+
+              await File(chat.path).writeAsString(
+                '${codexPrompt(
+                  'prompt-1',
+                  'Fix the parser.',
+                  sentAt.subtract(const Duration(milliseconds: 2400)),
+                )}\n',
+                mode: FileMode.append,
+              );
+              await until(
+                () => waitingIn(chat.chats, chat.agent.chatId).isEmpty,
+                what: 'the message known by its line',
+              );
+
+              expect(waitingIn(chat.chats, chat.agent.chatId), isEmpty);
             },
           );
 

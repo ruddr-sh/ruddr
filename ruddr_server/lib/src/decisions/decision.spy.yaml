@@ -50,6 +50,11 @@ fields:
   ### When its agent opened it, in UTC: its card's time in its chat. Null
   ### for one opened before the server kept it, which gets no card.
   openedAt: DateTime?
+  ### Where its chat's transcript was read to as its agent opened it (S674;
+  ### TranscriptPlace), as `<offset>:<path>`: a turn's end past it is one it
+  ### waits on you since. Null for one opened before S674, which goes by
+  ### [openedAt].
+  openedIn: String?, scope=serverOnly
   ### The newest of its versions the app has shown you (decisions.seen with
   ### a version), on every device: 0 for none. It never moves back; what a
   ### patch after it changed is marked as new (decisions.md, A37).

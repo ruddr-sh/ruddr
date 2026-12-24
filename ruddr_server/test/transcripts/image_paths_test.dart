@@ -1246,6 +1246,11 @@ void main() {
             now: () => DateTime.utc(2026, 11, 12, 3, 40, 34, 600),
           );
           agent = await readyChatIn(world);
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          final lines = fixtureLines('claude/image_paragraphs.jsonl');
+          await writeLines(path, lines.take(89));
+          await follow(world, agent.id, path);
+          await world.readThrough(agent.chatId, path);
           await world.agents.sendToChat(
             agent.chatId,
             'Reply with one word: the main color of this image.\n'
@@ -1259,12 +1264,8 @@ void main() {
             'Answer with the color alone.',
             images: [ChatImage(name: 'purple.png', bytes: png)],
           );
-          final path = '${(await scratchFolder()).path}/claude.jsonl';
-          await writeLines(
-            path,
-            fixtureLines('claude/image_paragraphs.jsonl').take(90),
-          );
-          await follow(world, agent.id, path);
+          await appendLines(path, [lines[89]]);
+          await world.readThrough(agent.chatId, path);
         });
 
         group('when the app opens its watch,', () {

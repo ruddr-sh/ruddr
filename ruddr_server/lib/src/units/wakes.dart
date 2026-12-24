@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart' show Session, Transaction;
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import '../team/team_service.dart';
 import 'tries.dart' show Tries;
 import 'units.dart';
@@ -38,7 +39,7 @@ final class Wakes implements OwedLines {
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

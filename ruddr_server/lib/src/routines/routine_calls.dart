@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/serverpod.dart' show ServerpodFutureCallsGetter;
+import '../server_clock.dart';
 import '../services.dart';
 import 'routines.dart';
 
@@ -53,7 +54,7 @@ final class RoutineFutureCalls implements RoutineTimes {
       session,
       where: (t) =>
           t.identifier.equals(_identifier(routineId)) &
-          (t.time > DateTime.now().toUtc()),
+          (t.time > serverNow().toUtc()),
     ),
   );
 }

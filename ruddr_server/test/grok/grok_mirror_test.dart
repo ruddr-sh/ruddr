@@ -375,6 +375,67 @@ void main() {
     },
   );
 
+  group(
+    'Given a Grok transcript that holds your messages of 13:00:00 and 13:00:06,',
+    () {
+      const session = 'c0ffee00-0000-4000-8000-000000000674';
+      final written = [
+        grokUser(session, 0, 'Count them.', DateTime.utc(2026, 12, 11, 13)),
+        grokUser(
+          session,
+          2,
+          'And the folders.',
+          DateTime.utc(2026, 12, 11, 13, 0, 6),
+        ),
+      ];
+      final end =
+          jsonDecode(
+                grokTurn(
+                  session,
+                  1,
+                  DateTime.utc(2026, 12, 11, 13, 0, 5),
+                  sent: 1,
+                ),
+              )
+              as Map<String, Object?>;
+
+      test(
+        'when the end of the first one\'s turn is written after both, '
+        'then it says it comes before one message (S674).',
+        () {
+          final placed = mirror.placed(end, held: null, written: written);
+
+          expect(placed, {...end, 'before': 1});
+        },
+      );
+
+      test(
+        'when that end is given again, a third message written since, '
+        'then it stands as it was first written (S674).',
+        () {
+          final held = jsonEncode({...end, 'before': 1});
+
+          final again = mirror.placed(
+            end,
+            held: held,
+            written: [
+              ...written,
+              held,
+              grokUser(
+                session,
+                4,
+                'Thanks.',
+                DateTime.utc(2026, 12, 11, 13, 0, 9),
+              ),
+            ],
+          );
+
+          expect(jsonEncode(again), held);
+        },
+      );
+    },
+  );
+
   test(
     'Given a Grok session whose mirror wrote its first turn\'s end at 13:00:05, then Grok\'s own message at 13:01:00, whose turn its usage.json ended at 13:01:03 on gpt-6-luna, then your message at 13:05:00, its usage.json not yet holding the turn that answered it, '
     'when its mirror writes the rest at 13:05:10, '

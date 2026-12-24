@@ -8,6 +8,7 @@ import '../generated/protocol.dart';
 import '../git_folder.dart';
 import '../projects/agent_keeps.dart';
 import '../reviews/review_git.dart';
+import '../server_clock.dart';
 import 'ecosystems.dart';
 import 'folder_paths.dart';
 
@@ -111,7 +112,7 @@ final class DiskService {
        diskUsed = diskUsed ?? mainDiskUsed,
        every = every ?? const Duration(hours: 1),
        stale = stale ?? const Duration(minutes: 10),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The projects now, in the order they were made.

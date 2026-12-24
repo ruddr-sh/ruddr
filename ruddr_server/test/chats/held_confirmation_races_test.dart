@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -9,7 +10,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
-    show claudePrompt, claudeEnqueue, claudeDequeue, claudeReply;
+    show claudePrompt, claudeEnqueue, claudeDequeue, claudePopAll, claudeReply;
 import 'support/pause_world.dart';
 
 void main() {
@@ -83,8 +84,10 @@ void main() {
                   terminals: before.terminals,
                   settleAfter: const Duration(hours: 1),
                 );
-                final page = await after.transcripts.page(resumed.chatId);
-                after.agents.transcriptHolds(resumed.chatId, page.items);
+                await after.agents.readHeldBack(
+                  resumed.chatId,
+                  after: TranscriptPlace.start,
+                );
                 remaining = after.agents
                     .heldOf(resumed.chatId)
                     .map((item) => item.text!)
@@ -95,6 +98,67 @@ void main() {
                 'then the consumed first message does not confirm the second.',
                 () {
                   expect(remaining, ['Same']);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a typed message "Next" that Claude queued and you pulled back into its input, both while the server was down,',
+        () {
+          late PauseWorld before;
+          late AgentView resumed;
+
+          setUpAll(() async {
+            before = await PauseWorld.start(builder);
+            final (paused, path) = await before.pausedChat('pulled-while-down');
+            await before.agents.sendToChat(paused.chatId, 'Next');
+            resumed = await before.readyResumed(paused);
+            await untilHeld(builder, paused.chatId, [
+              ('Next', HeldState.typed),
+            ]);
+            await before.labelSession(
+              resumed.id,
+              sessionId: 'pulled-while-down',
+              path: path,
+              source: 'resume',
+            );
+            await before.close();
+            final at = DateTime.now().toUtc();
+            await appendLines(path, [
+              claudeEnqueue('Next', at),
+              claudePopAll('Next', at.add(const Duration(milliseconds: 1))),
+            ]);
+          });
+
+          group(
+            'when a restarted server settles it from the rebuilt transcript,',
+            () {
+              late List<String> remaining;
+
+              setUpAll(() async {
+                final after = await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  settleAfter: const Duration(hours: 1),
+                );
+                await after.agents.readHeldBack(
+                  resumed.chatId,
+                  after: TranscriptPlace.start,
+                );
+                remaining = after.agents
+                    .heldOf(resumed.chatId)
+                    .map((item) => item.text!)
+                    .toList();
+              });
+
+              test(
+                'then it is still held: no turn of its agent took it.',
+                () {
+                  expect(remaining, ['Next']);
                 },
               );
             },
@@ -187,8 +251,10 @@ void main() {
                   terminals: before.terminals,
                   settleAfter: const Duration(hours: 1),
                 );
-                final page = await after.transcripts.page(resumed.chatId);
-                after.agents.transcriptHolds(resumed.chatId, page.items);
+                await after.agents.readHeldBack(
+                  resumed.chatId,
+                  after: TranscriptPlace.start,
+                );
                 remaining = after.agents
                     .heldOf(resumed.chatId)
                     .map((item) => item.text!)

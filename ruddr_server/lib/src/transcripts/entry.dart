@@ -373,7 +373,12 @@ final class CallEnded extends TranscriptEntry {
 /// The transcript's end-of-turn marker (§9.6): Claude's
 /// `system/turn_duration`, Codex's `event_msg/task_complete`.
 final class TurnFinished extends TranscriptEntry {
-  const TurnFinished({required this.at, this.duration, this.failure});
+  const TurnFinished({
+    required this.at,
+    this.duration,
+    this.failure,
+    this.before = 0,
+  });
 
   final DateTime at;
   final Duration? duration;
@@ -381,7 +386,16 @@ final class TurnFinished extends TranscriptEntry {
   /// Why the turn it ends failed, when it did (S146): Codex's
   /// `task_complete` with an `error`.
   final TurnFailure? failure;
+
+  /// How many of the messages above its line it comes before (S674): 0 for
+  /// one that stands where it's written, as every agent's but one read late
+  /// (TranscriptMirror.placed).
+  final int before;
 }
+
+/// Whether [entry] ends a turn before the newest message above it, read late
+/// ([TurnFinished.before]; S674).
+bool endsEarlier(TranscriptEntry entry) => (turnEndIn(entry)?.before ?? 0) > 0;
 
 /// The turn's end [entry] tells, the one place every reader asks (S259): a
 /// [TurnFinished] as it is, or the end of an [ItemEntry] whose line ends

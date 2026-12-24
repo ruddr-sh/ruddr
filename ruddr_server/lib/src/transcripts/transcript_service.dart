@@ -10,6 +10,7 @@ import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import '../timing/model_build.dart' show BuildTiming;
 import 'adapter.dart';
 import 'answered.dart' show isAgentWords;
@@ -32,6 +33,8 @@ import 'summary.dart' show summaryScan;
 import 'tail_view.dart';
 import 'team_calls.dart';
 import 'thread_routing.dart';
+import 'transcript_order.dart';
+import 'transcript_place.dart';
 import 'turn_fill.dart';
 import 'whole_at.dart';
 
@@ -71,6 +74,19 @@ List<LabelledSession> labelledSessions(Map<String, String> labels) {
     }
   }
   return sessions..sort((a, b) => a.at.compareTo(b.at));
+}
+
+/// The transcripts of the sessions [labels] name ([labelledSessions]), by
+/// path, in their order, the one its agent is on now last (S674).
+List<String> transcriptsIn(Map<String, String> labels) {
+  final now = labels['ruddr.transcript'];
+  return [
+    ...{
+      for (final session in labelledSessions(labels))
+        if (session.path != now) session.path,
+    },
+    ?now,
+  ];
 }
 
 /// What a chat's transcript row tells of the agent that wrote it (S648).
@@ -148,7 +164,7 @@ final class TranscriptService {
 
   /// When this server began: hc's word moved before it with no server to
   /// hear it, and after it as this one hears each move (S336).
-  final _began = DateTime.now().toUtc();
+  final _began = serverNow().toUtc();
 
   /// This server's chat row [chatId], or null.
   final Chat? Function(int chatId) chatOf;
@@ -199,7 +215,13 @@ final class TranscriptService {
   /// Whether Ruddr typed into chat `chatId`'s agent the message whose
   /// `enqueue` recorded `words` at `at` (S220; AgentService.typedQueued):
   /// only such a one shows queued as yours. None does without it.
-  final bool Function(int chatId, String words, DateTime at)? typedByRuddr;
+  final bool Function(
+    int chatId,
+    String words,
+    DateTime at,
+    TranscriptPlace place,
+  )?
+  typedByRuddr;
 
   /// Each item as its reads give it out (S307; SendOnce.withSendId): the
   /// message of yours whose own line proved a send typed carries that
@@ -219,11 +241,10 @@ final class TranscriptService {
       withSendId == null ? page : page.copyWith(items: _out(page.items));
 
   /// What a tail of chat [chatId] asks of [typedByRuddr].
-  bool Function(String words, DateTime at)? _typedIn(int chatId) =>
-      switch (typedByRuddr) {
-        final typed? => (words, at) => typed(chatId, words, at),
-        null => null,
-      };
+  TypedByRuddr? _typedIn(int chatId) => switch (typedByRuddr) {
+    final typed? => (words, at, place) => typed(chatId, words, at, place),
+    null => null,
+  };
 
   /// The chats' threads (S94; ThreadService), set once they start: your
   /// messages tagged with one are marked with it, and a chat's pages leave
@@ -3377,7 +3398,8 @@ final class TranscriptService {
   /// past (S279), as a cursor that left the newer ones behind reads them.
   /// Each is read by the agent that wrote it (S648), and each whole, its
   /// parts together ([ChatTranscript.parts]), as what reads a session reads
-  /// it: its pages read its parts each in its place ([_partFiles]).
+  /// it: its pages and its row read its parts each in its place
+  /// ([_partFiles]).
   List<TranscriptFile> chatFiles(
     int chatId,
     List<ChatTranscript> rows, {
@@ -3409,22 +3431,17 @@ final class TranscriptService {
   /// as before.
   static List<ChatTranscript> _inParts(List<ChatTranscript> rows) {
     if (!rows.any((row) => row.shownParts.length > 1)) return rows;
-    final placed =
-        <({ChatTranscript row, int part, DateTime at})>[
-          for (final row in rows)
-            if (row.shownParts case final parts when parts.length > 1)
-              for (final (index, part) in parts.indexed)
-                (row: row, part: index, at: part.at)
-            else
-              (row: row, part: 0, at: row.at),
-        ]..sort((a, b) {
-          final byTime = a.at.compareTo(b.at);
-          if (byTime != 0) return byTime;
-          final byId = a.row.id!.compareTo(b.row.id!);
-          return byId != 0 ? byId : a.part.compareTo(b.part);
-        });
-    return [for (final each in placed) each.row];
+    return [
+      for (final stretch in stretchesOf(rows, partsOf: (row) => row.shownParts))
+        stretch.row,
+    ];
   }
+
+  /// Chat [chatId]'s transcripts [rows] as [chatFiles] gives them, but each
+  /// part of each in its place among them ([_partFiles]): what its row reads
+  /// back, the newest last (S674).
+  List<TranscriptFile> partFiles(int chatId, List<ChatTranscript> rows) =>
+      _partFiles(chatId, _inParts(rows));
 
   /// Chat [chatId]'s transcripts [shown], in the order its pages show them
   /// ([_inParts]), each as [chatFiles] reads it, but each a part of its row
@@ -3742,7 +3759,14 @@ final class TranscriptService {
   /// ran out. Null when no run of a thread starts there: your message
   /// tagged with it, or Ruddr's resume going on with thread [threadId]'s
   /// run a failure's end cut short (S549; ThreadRouting).
-  Future<({int? end, DateTime? wordsAt, bool whole})?> runOf(
+  Future<
+    ({
+      int? end,
+      ({DateTime at, TranscriptPlace place})? words,
+      bool whole,
+    })?
+  >
+  runOf(
     int chatId,
     String path,
     int start, {
@@ -3761,7 +3785,7 @@ final class TranscriptService {
       start: start,
       at: DateTime.utc(0),
     ));
-    DateTime? wordsAt;
+    ({DateTime at, TranscriptPlace place})? words;
     final budget = ReadBudget(maxScan);
     final raf = await source.open();
     try {
@@ -3790,17 +3814,16 @@ final class TranscriptService {
                 end: step.endsWithIt
                     ? offset + utf8.encode(text).length + 1
                     : offset,
-                wordsAt: wordsAt,
+                words: words,
                 whole: true,
               );
             } else if (isAgentWords(item) &&
                 step.threadId != null &&
-                step.threadId == routing.run?.threadId &&
-                (wordsAt == null || item.at.isAfter(wordsAt))) {
-              wordsAt = item.at;
+                step.threadId == routing.run?.threadId) {
+              words = (at: item.at, place: TranscriptPlace(path, offset));
             }
           case TurnAborted() when offset > start:
-            return (end: offset, wordsAt: wordsAt, whole: true);
+            return (end: offset, words: words, whole: true);
           default:
             if (offset == start) return null;
         }
@@ -3811,7 +3834,7 @@ final class TranscriptService {
             end: entry is ItemEntry
                 ? offset + utf8.encode(text).length + 1
                 : offset,
-            wordsAt: wordsAt,
+            words: words,
             whole: true,
           );
         }
@@ -3819,7 +3842,7 @@ final class TranscriptService {
     } finally {
       await raf.close();
     }
-    return (end: null, wordsAt: wordsAt, whole: !budget.spent);
+    return (end: null, words: words, whole: !budget.spent);
   }
 
   /// What the app's thread holds as it reaches the first of [items], [chat]'s
@@ -4099,6 +4122,11 @@ final class TranscriptService {
     return held;
   }
 
+  /// Where what's done now in chat [chatId] stands among its transcript's
+  /// lines, past each its rail's tail read (S674; [ChatTail.place]); null
+  /// with no such tail, or before its first transcript.
+  TranscriptPlace? placeOf(int chatId) => _feeding[chatId]?.place;
+
   /// Whether [chatId]'s agent's own queue is empty now, as its live tails
   /// read it; null with no tail open.
   bool? queueEmpty(int chatId) => switch (_tails[chatId]) {
@@ -4123,66 +4151,130 @@ final class TranscriptService {
     return _awaiting[chatId] = _TeamLinesAwaiting(path);
   }
 
-  /// The events of the lines of [tail]'s transcript dated [since] or
-  /// later that came before [tail] started, in order, as a tail that read
-  /// them would have told them ([ChatTail.replay], S207): what a start's
+  /// Whether [line] comes after [other] among chat [chatId]'s transcripts,
+  /// as known by now, each in its stretch, its agent's last (S674;
+  /// [TranscriptOrder]).
+  bool comesAfter(int chatId, PlacedLine line, PlacedLine other) =>
+      line.place.isAfter(other.place) ??
+      TranscriptOrder(
+        [...?_rows[chatId]?.values],
+        current: _feeding[chatId]?.path,
+      ).comesAfter(line, other);
+
+  /// What chat [chatId]'s transcript told before [tail] started on it, past
+  /// [after], as that tail would have told it ([ChatTail.replay]): what the
   /// proof of chat [chatId]'s asks reads, as of the lines written while the
-  /// server was down. None for a chat that's gone, or a tail on no
-  /// transcript yet.
+  /// server was down. With no [after], or one in another transcript, from
+  /// its start. None for a chat that's gone, or a tail on no transcript
+  /// yet.
   Future<List<TailEvent>> replay(
     int chatId,
     ChatTail tail, {
-    required DateTime since,
+    required TranscriptPlace? after,
   }) async {
     final chat = chatOf(chatId);
     final path = tail.path;
     if (chat == null || path == null || tail.startedAt == 0) return const [];
-    final reader = _readerOf(chat);
-    return ChatTail.replay(
-      adapter: reader.adapter,
-      queuedImages: reader.queuedImages,
-      threadOf: (number) => _taggedOf(chatId, number),
-      typedByRuddr: _typedIn(chatId),
+    return _replayed(
+      chat,
+      agent: chat.agentKind,
       key: tail.key,
       path: path,
-      since: since,
+      after: after != null && after.path == path ? after.offset : -1,
       to: tail.startedAt,
       budget: ReadBudget(summaryScan),
     );
   }
 
-  /// The server's typed notes chat [chatId]'s current transcript holds,
-  /// written [since] or later, each as its agent recorded it and when
-  /// (S296): what a settle of what went into its agent reads besides its
-  /// pages, on which such a note draws nothing (AgentService.readNotes),
-  /// read back from the transcript's end as [replay] reads. None for a
-  /// chat with no live agent, or none on a transcript yet.
-  Future<List<({String text, DateTime at})>> notesSince(
+  /// The most bytes [readSince] reads back: past any turn's, and no more of
+  /// a transcript whose reader names no place.
+  static const _sinceScan = 64 * 1024 * 1024;
+
+  /// What chat [chatId]'s transcripts tell past [after], stretch by stretch
+  /// ([TranscriptOrder.since]), up to the end of the one its agent is on, as
+  /// its tail would have told it, oldest first (S674): what a settle of what
+  /// went into its agent reads, the server's typed notes among it, which draw
+  /// nothing (S296; AgentService.readSince), and what tells a `/compact`'s
+  /// line. With no [after], as for what a server before S674 kept, that one's
+  /// alone. Read back as far as [_sinceScan] bytes.
+  /// None for a chat with no live agent, or none on a transcript yet.
+  Future<List<TailEvent>> readSince(
     int chatId, {
-    required DateTime since,
+    required TranscriptPlace? after,
   }) async {
     final chat = chatOf(chatId);
     final terminal = _terminalOf(chatId, gateway.terminals);
     final path = terminal?.labels['ruddr.transcript'];
     if (chat == null || terminal == null || path == null) return const [];
-    final file = File(path);
-    if (!await file.exists()) return const [];
-    final reader = _readerOf(chat);
-    final events = await ChatTail.replay(
+    final order = TranscriptOrder(await transcriptsOf(chatId), current: path);
+    final since = after == null ? order.ofCurrent : order.since(after);
+    final read = [
+      for (final stretch in since)
+        (
+          key: stretch.row.sessionId,
+          path: stretch.row.path,
+          agent: stretch.row.writtenBy(chat.agentKind),
+          from: stretch.from,
+          to: stretch.to,
+        ),
+      // One its label isn't kept of yet.
+      if (order.ofCurrent.isEmpty)
+        (
+          key: terminal.labels['ruddr.session'] ?? path,
+          path: path,
+          agent: chat.agentKind,
+          from: 0,
+          to: null,
+        ),
+    ];
+    final budget = ReadBudget(_sinceScan);
+    var events = <TailEvent>[];
+    for (final (:key, :path, :agent, :from, :to) in read.reversed) {
+      final end = await FileTail.wholeToOf(path, budget: budget);
+      if (end == null) continue;
+      events = [
+        ...await _replayed(
+          chat,
+          agent: agent,
+          key: key,
+          path: path,
+          after: max(
+            from - 1,
+            after != null && after.path == path ? after.offset : -1,
+          ),
+          to: min(to ?? end, end),
+          budget: budget,
+        ),
+        ...events,
+      ];
+    }
+    return events;
+  }
+
+  /// The events [chat]'s transcript at [path], named [key], which [agent]
+  /// wrote (S648), tells of its lines past the offset [after], up to [to].
+  Future<List<TailEvent>> _replayed(
+    Chat chat, {
+    required AgentKind agent,
+    required String key,
+    required String path,
+    required int after,
+    required int to,
+    required ReadBudget budget,
+  }) {
+    final chatId = chat.id!;
+    final reader = _readerOf(chat, agent: agent);
+    return ChatTail.replay(
       adapter: reader.adapter,
       queuedImages: reader.queuedImages,
       threadOf: (number) => _taggedOf(chatId, number),
       typedByRuddr: _typedIn(chatId),
-      key: terminal.labels['ruddr.session'] ?? path,
+      key: key,
       path: path,
-      since: since,
-      to: await file.length(),
-      budget: ReadBudget(summaryScan),
+      after: after,
+      to: to,
+      budget: budget,
     );
-    return [
-      for (final event in events)
-        if (event case TailNoteIn(:final text, :final at)) (text: text, at: at),
-    ];
   }
 
   /// The live tail of [chatId]'s current transcript, which moves with each
@@ -4819,12 +4911,12 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
   /// the message the server typed that Claude queued then
   /// ([ChatImages.queued]).
   @override
-  ChatItem queued(ChatItem item) {
+  ChatItem queued(ChatItem item, TranscriptPlace? place) {
     final text = item.text ?? '';
     final marks = leadingImagePlaceholders.matchAsPrefix(text);
     if (marks == null) return item;
     final count = RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
-    final ids = images.queued(chatId, item.at, count) ?? const [];
+    final ids = images.queued(chatId, item.at, count, place: place) ?? const [];
     return item.copyWith(
       text: withImageMarks(text.substring(marks.end), count - ids.length),
       images: ids.isEmpty ? null : ids,

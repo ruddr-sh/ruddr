@@ -109,8 +109,7 @@ final class ServerGateway {
 /// (S223; TokenReads), a sign-in's (S351) and a terminal of yours (S378).
 extension TerminalEnd on HcGateway {
   /// Ends the program at [address], hc's `terminal.kill`, then removes its
-  /// terminal once the program ended or [within] passed, by [now]. With
-  /// [leftovers], what its programs left running ends before its terminal
+  /// terminal once the program ended or [within] passed. With [leftovers], what its programs left running ends before its terminal
   /// goes, as [TerminalLeftovers.end] ends it, given as long (S628), so
   /// that a terminal gone from hc left nothing running: the one end its
   /// program's end started already, if it did (S637). Throws what hc
@@ -118,12 +117,11 @@ extension TerminalEnd on HcGateway {
   Future<void> endTerminal(
     String address, {
     required Duration within,
-    DateTime Function() now = DateTime.now,
     TerminalLeftovers? leftovers,
   }) async {
     var terminal = await kill(address);
-    final deadline = now().add(within);
-    while (terminal.live && now().isBefore(deadline)) {
+    final waited = Stopwatch()..start();
+    while (terminal.live && waited.elapsed < within) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       terminal = await get(address);
     }
@@ -139,7 +137,6 @@ extension TerminalEnd on HcGateway {
   Future<void> closeTerminal(
     String address, {
     required Duration within,
-    DateTime Function() now = DateTime.now,
     TerminalLeftovers? leftovers,
   }) async {
     try {
@@ -148,7 +145,6 @@ extension TerminalEnd on HcGateway {
         await endTerminal(
           address,
           within: within,
-          now: now,
           leftovers: leftovers,
         );
       } else {

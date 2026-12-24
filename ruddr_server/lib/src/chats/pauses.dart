@@ -4,6 +4,7 @@ import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import '../team/team_service.dart';
 import 'chat_list.dart';
 import 'compactions.dart';
@@ -46,7 +47,7 @@ final class Pauses {
     this.autoEvery = const Duration(hours: 1),
     DateTime Function()? now,
     void Function(String message)? logLine,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _logLine = logLine ?? ((_) {}) {
     // A record's pause waits as long as this says for its session, and
     // compacts its agent over the idle rule's threshold (step 2).

@@ -281,6 +281,7 @@ void main() {
           () async {
             await world.status(agent.agentId, 'working');
             await world.writes(agent.path, [
+              claudePrompt('n1', resumeNote, DateTime.utc(2026, 11, 20, 17, 1)),
               claudeReply(
                 'r1',
                 'second',

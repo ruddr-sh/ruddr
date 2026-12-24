@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import 'land_steps.dart';
 import 'landing.dart';
 import 'review_worktrees.dart';
@@ -43,7 +44,7 @@ final class Nightlies {
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

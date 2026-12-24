@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
@@ -70,9 +71,9 @@ void main() {
                 terminals: before.terminals,
                 settleAfter: const Duration(hours: 1),
               );
-              after.agents.transcriptHolds(
+              await after.agents.readHeldBack(
                 resumed.chatId,
-                (await after.transcripts.page(resumed.chatId)).items,
+                after: TranscriptPlace.start,
               );
               remaining = [
                 for (final item in after.agents.heldOf(resumed.chatId))

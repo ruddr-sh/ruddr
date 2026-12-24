@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' show max, min;
 
 import '../generated/protocol.dart';
 import 'adapter.dart';
@@ -6,6 +7,8 @@ import 'answered.dart';
 import 'entry.dart';
 import 'file_tail.dart';
 import 'pager.dart';
+import 'transcript_order.dart';
+import 'transcript_place.dart';
 
 /// What the rail shows of a chat, read from its transcripts' end (SPEC
 /// §12.3).
@@ -21,6 +24,10 @@ final class TranscriptSummary {
   /// The latest message, yours or the agent's.
   ChatItem? latestMessage;
 
+  /// Where the line that told each of what it found stands (S674): what
+  /// tells it from what a chat's tail told meanwhile.
+  final places = <SummaryPart, PlacedLine>{};
+
   /// The latest words, yours or the agent's, never a failure's (S380;
   /// [ChatItem.failureCause]): what the chat's row names as its line,
   /// unless a newer line of Ruddr's or its headline does.
@@ -29,9 +36,9 @@ final class TranscriptSummary {
   /// When the newest transcript was last written.
   DateTime? latestLineAt;
 
-  /// When the newest item was written, whatever it draws (S152): a turn
-  /// under way, after the newest turn's end.
-  DateTime? latestItemAt;
+  /// When the newest line that drew an item or told the context was written
+  /// ([SummaryPart.line]).
+  DateTime? writtenAt;
 
   /// The agent's context at the end (SPEC §22): the newest reading's, or
   /// what a compaction after it left, none when it doesn't tell; and when.
@@ -92,7 +99,12 @@ final class TranscriptSummary {
   /// its last whole line's end, as it read back from there (S301).
   final readTo = <String, int>{};
 
-  void _read(ContextReading reading) {
+  void _read(ContextReading reading, TranscriptPlace place) {
+    final line = (place: place, at: reading.at);
+    places
+      ..putIfAbsent(SummaryPart.context, () => line)
+      ..putIfAbsent(SummaryPart.line, () => line);
+    writtenAt ??= reading.at;
     if (!contextRead) {
       contextTokens = reading.tokens;
       contextAt = reading.at;
@@ -103,6 +115,34 @@ final class TranscriptSummary {
   }
 }
 
+/// What a chat's row keeps the newest of its transcripts' lines of, each its
+/// own line.
+enum SummaryPart {
+  /// Its message, yours or its agent's.
+  message,
+
+  /// Its words, never a failure's.
+  words,
+
+  /// Its agent's context.
+  context,
+
+  /// Whatever line drew an item or told its context.
+  line,
+
+  /// Its turn's end.
+  ended,
+
+  /// The line that ends a turn short.
+  failed,
+
+  /// The line that ends a turn, however it ends.
+  ending,
+
+  /// The end of the turn that answered you.
+  answered,
+}
+
 /// The most bytes [summarize] reads back from a chat's transcripts' end.
 const summaryScan = 4 * 1024 * 1024;
 
@@ -110,7 +150,8 @@ const summaryScan = 4 * 1024 * 1024;
 /// end told none in what was read of it (S197).
 const titleHeadScan = 1024 * 1024;
 
-/// Reads [files], newest last, backwards from their end until it has a
+/// Reads [files], newest last, each from its start to its end where it's a
+/// part of its transcript (S648), backwards from their end until it has a
 /// title, a message and words no failure's, the context, the newest turn's
 /// end and when the agent last answered you, or has read [maxScan] bytes.
 /// The answer is sought in the turns that ended after [answersReadTo], the
@@ -155,7 +196,11 @@ Future<TranscriptSummary> summarize(
   final answered = AnsweredReader(readTo: answersReadTo);
   // Whether [session]'s transcript told how it ends, or can't.
   var restRead = session == null || !files.any((file) => file.key == session);
+  // The newest end's messages still to pass, for one read late, which
+  // stands before them ([TurnFinished.before]; S674).
+  var passes = 0;
   bool known() =>
+      passes == 0 &&
       restRead &&
       (!titled || summary.title != null) &&
       summary.latestMessage != null &&
@@ -171,22 +216,34 @@ Future<TranscriptSummary> summarize(
     if (answered.done || !budget.spent) {
       summary.answersReadTo = summary.lastTurnEndedAt;
     }
+    if (answered.answeredIn case final place?) {
+      summary.places[SummaryPart.answered] = (
+        place: place,
+        at: answered.answeredAt!,
+      );
+    }
     return summary;
   }
 
-  for (final file in files.reversed) {
+  for (final (index, file) in files.indexed.toList().reversed) {
     if (budget.spent) break;
     final source = File(file.path);
     if (!await source.exists()) continue;
     final reader = file.readBy(adapter, adapterOf);
-    summary.latestLineAt ??= (await source.lastModified()).toUtc();
+    // As it stood before it's read, never as what comes meanwhile leaves it.
+    final written = summary.latestLineAt == null
+        ? (await source.lastModified()).toUtc()
+        : null;
     final raf = await source.open();
     try {
-      final floor = floors[file.path] ?? 0;
-      final end =
+      final floor = max(floors[file.path] ?? 0, file.from);
+      final whole =
           await FileTail.wholeToOf(file.path, budget: budget, floor: floor) ??
           0;
-      summary.readTo[file.path] = end;
+      final end = min(file.to ?? whole, whole);
+      // None written since its chat came back to it tells no time.
+      if (file.from == 0 || end > file.from) summary.latestLineAt ??= written;
+      summary.readTo.putIfAbsent(file.path, () => whole);
       var start = end;
       // Takes [line], older than those taken; whether all it reads is known.
       bool take(({int offset, String? text}) line) {
@@ -194,13 +251,16 @@ Future<TranscriptSummary> summarize(
         final text = line.text;
         if (text == null) return false;
         final entry = inTranscript(reader.parse(text), file.key);
-        answered.take(entry);
+        final place = TranscriptPlace(file.path, line.offset);
+        void found(SummaryPart part, DateTime at) =>
+            summary.places.putIfAbsent(part, () => (place: place, at: at));
+        answered.take(entry, place);
         summary.answeredAt = answered.answeredAt;
         if (!restRead && file.key == session) {
           if (turnStartOf(entry) != null) {
             summary.sessionAtRest = false;
             restRead = true;
-          } else if (endsTurn(entry)) {
+          } else if (endsTurn(entry) && !endsEarlier(entry)) {
             summary.sessionAtRest = switch (entry) {
               ItemEntry(failure: _?) => false,
               _ => true,
@@ -210,38 +270,59 @@ Future<TranscriptSummary> summarize(
         }
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.
-        if (turnEndIn(entry) case TurnFinished(:final at)) {
-          summary.lastTurnEndedAt ??= at;
+        if (turnEndIn(entry) case TurnFinished(
+          :final at,
+          :final before,
+        ) when summary.lastTurnEndedAt == null) {
+          summary.lastTurnEndedAt = at;
+          found(SummaryPart.ended, at);
+          passes = before;
+        } else if (passes > 0 && turnStartOf(entry) != null) {
+          passes--;
+          summary.places[SummaryPart.ended] = (
+            place: TranscriptPlace(file.path, line.offset - 1),
+            at: summary.lastTurnEndedAt!,
+          );
         }
-        summary.lastTurnEnding ??= endingOf(entry);
+        if (endingOf(entry) case final ending?) {
+          summary.lastTurnEnding ??= ending;
+          found(SummaryPart.ending, ending.at);
+        }
         switch (entry) {
           case TitleEntry(:final title) when titled:
             summary.title ??= title;
           case ContextEntry(:final reading):
-            summary._read(reading);
+            summary._read(reading, place);
           case WindowEntry(:final window) when !summary.runsWithRead:
             summary
               ..runsWith = window
               ..runsWithRead = true;
           case ItemEntry(:final item, :final context, :final failure):
-            summary.latestItemAt ??= item.at;
+            summary.writtenAt ??= item.at;
+            found(SummaryPart.line, item.at);
             if (failure != null && summary.lastTurnFailure == null) {
               summary
                 ..lastTurnFailure = failure
                 ..lastTurnFailedAt = failure.at;
+              found(SummaryPart.failed, failure.at);
             }
             if (item.kind == ChatItemKind.compaction && !summary.contextRead) {
               summary.contextTokens = item.contextAfter;
               summary.contextAt = item.at;
               summary.contextRead = true;
+              found(SummaryPart.context, item.at);
             }
-            if (context != null) summary._read(context);
+            if (context != null) summary._read(context, place);
             // A thread's message is its thread's (S94).
             if (item.kind
                 case ChatItemKind.userText || ChatItemKind.assistantText
                 when !item.queued && file.takes(line.offset, entry)) {
               summary.latestMessage ??= item;
-              if (isRowWords(item)) summary.latestWords ??= item;
+              found(SummaryPart.message, item.at);
+              if (isRowWords(item)) {
+                summary.latestWords ??= item;
+                found(SummaryPart.words, item.at);
+              }
             }
           default:
         }
@@ -259,15 +340,24 @@ Future<TranscriptSummary> summarize(
       }
       // Back from there, only while a turn it took the end of may have
       // answered you: its start lies there.
-      if (floor > 0 && answered.inTurn) {
-        await for (final line in linesBefore(raf, floor, budget: budget)) {
+      if (floor > file.from && answered.inTurn) {
+        await for (final line in linesBefore(
+          raf,
+          min(floor, end),
+          budget: budget,
+        )) {
+          if (line.offset < file.from) break;
           if (take(line)) return read();
           if (!answered.inTurn) break;
         }
       }
-      if (start > 0 && budget.spent) summary.stoppedIn = file.path;
-      // Read as far as it goes: an older one tells nothing of it.
-      if (file.key == session) restRead = true;
+      if (start > file.from && budget.spent) summary.stoppedIn = file.path;
+      // Read as far as it goes: an older one tells nothing of it, but for a
+      // part of its own.
+      if (file.key == session &&
+          !files.take(index).any((older) => older.key == session)) {
+        restRead = true;
+      }
     } finally {
       await raf.close();
     }

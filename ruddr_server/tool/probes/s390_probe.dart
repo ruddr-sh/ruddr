@@ -305,13 +305,15 @@ final class Probe {
           rules: rules,
         );
         final extra = (op['extra'] as List? ?? const []).cast<String>();
-        return core.run(
+        final address = await core.run(
           LaunchRecipe(
             argv: [...recipe.argv, ...extra],
             env: recipe.env,
             labels: recipe.labels,
           ),
         );
+        _settings?.runs(op['model'] as String? ?? agent.model, at: address);
+        return address;
       case 'settle':
         await core.settle(t!);
         return core.get(t);

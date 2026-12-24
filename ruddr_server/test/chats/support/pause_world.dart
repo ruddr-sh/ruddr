@@ -284,8 +284,6 @@ final class PauseWorld {
       withSendId: agents.sendOnce.withSendId,
       pager: pager,
     );
-    agents.readTranscript = transcripts.page;
-    agents.readNotes = transcripts.notesSince;
     agents.launchInTranscript = switch (launchReadWait) {
       null => transcripts.launchIn,
       final wait => (chatId, {after}) async {

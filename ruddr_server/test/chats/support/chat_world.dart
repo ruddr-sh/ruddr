@@ -32,6 +32,7 @@ import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:ruddr_server/src/transcripts/kept_scans.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/session_titles.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -201,7 +202,13 @@ final class ChatWorld {
     String? credentials,
     Future<int?> Function()? startsOn,
     WithSession? agentSessions,
-    bool Function(int chatId, String words, DateTime at)? typedByRuddr,
+    bool Function(
+      int chatId,
+      String words,
+      DateTime at,
+      TranscriptPlace place,
+    )?
+    typedByRuddr,
     Map<AgentKind, String> homes = const {},
     bool onWsl = false,
     void Function(String message)? log,
@@ -321,8 +328,6 @@ final class ChatWorld {
     agents.letQueueGo = transcripts.letQueueGo;
     // A limit met in a thread's turn is that thread's too (S549).
     agents.threadRunning = transcripts.threadRunningIn;
-    agents.readTranscript = transcripts.page;
-    agents.readNotes = transcripts.notesSince;
     final world = ChatWorld._(
       hc,
       fakes,
@@ -551,6 +556,25 @@ final class ChatWorld {
   /// until its pause's mark too, then paused, its terminal ended.
   Future<void> pause(int chatId, {required String session}) async {
     final agent = agents.agentOf(chatId)!;
+    // Its hook names its session's transcript, which its turns' lines come
+    // from, where the test wrote none: one no tail follows.
+    final wrote = agents.gateway.terminals[agent.id]!.labels.containsKey(
+      'ruddr.transcript',
+    );
+    terminals.label(agent.id, {
+      'ruddr.session': session,
+      if (!wrote)
+        'ruddr.s.$session': jsonEncode({
+          'path': '/scratch/$session.jsonl',
+          'source': 'startup',
+          'at': 1794034700000,
+        }),
+    });
+    await hcHolds(
+      agents.gateway,
+      address: agent.id,
+      shows: (terminal) => terminal.labels['ruddr.session'] == session,
+    );
     // Each turn typed into it ends as soon as hc answered its typing, as
     // its transcript would tell: a task held for its first ready, or a
     // line that comes for it as it pauses, as a unit's. Its transcript
@@ -559,20 +583,36 @@ final class ChatWorld {
         record.liveTurns.isNotEmpty &&
         !record.liveAsks.any((it) => it.phase == m.AskPhase.asked);
     void end(m.AgentRecord record) {
+      // Each stands past every line its transcript was read to.
+      var line = switch (agents.placeNow(chatId)) {
+        TranscriptPlace(path: '') => TranscriptPlace(
+          '/scratch/$session.jsonl',
+          0,
+        ),
+        final read => read,
+      };
+      TranscriptPlace next() =>
+          line = TranscriptPlace(line.path, line.offset + 1);
       DateTime? last;
       for (final it in record.liveAsks.where((it) => it.isTurn)) {
         final took = it.takenAt ?? it.at;
         if (took == null) continue;
         if (it.takenAt == null && it.form != null) {
-          agents.tellTurn(chatId, (t) => m.Took(t, form: it.form!, at: took));
+          final taken = next();
+          agents.tellTurn(
+            chatId,
+            (t) => m.Took(t, form: it.form!, at: took, place: taken),
+          );
         }
         if (last == null || took.isAfter(last)) last = took;
       }
+      final ended = next();
       agents.tellTurn(
         chatId,
         (t) => m.TurnEnded(
           t,
           at: last?.add(const Duration(milliseconds: 1)),
+          place: ended,
         ),
       );
     }
@@ -585,7 +625,6 @@ final class ChatWorld {
       }
     });
     try {
-      terminals.label(agent.id, {'ruddr.session': session});
       terminals.status(agent.id, 'idle');
       await agents.until(
         chatId,

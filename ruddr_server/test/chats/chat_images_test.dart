@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:test/test.dart';
 
 import '../transcripts/support/fixtures.dart';
@@ -137,6 +138,52 @@ void main() {
             store.queued(7, DateTime.utc(2026, 11, 11, 15, 0, 0, 30), 1),
             isNull,
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a store that noted green.png\'s message typed into chat 7 at 15:00:05, its transcript read to its line at 400,',
+    () {
+      const transcript = '/scratch/atlas.jsonl';
+      late ChatImages store;
+
+      setUp(() async {
+        store = ChatImages(
+          directory: (await scratchFolder()).path,
+          now: () => DateTime.utc(2026, 11, 11, 15, 0, 5),
+        )..placeNow = (_) => const TranscriptPlace(transcript, 400);
+        store.typed(7, ['20261111T150005.000Z-green.png']);
+      });
+
+      test(
+        'when Claude queues an image message on its line at 500, dated 15:00:02.600, '
+        'then it shows green.png.',
+        () {
+          final shown = store.queued(
+            7,
+            DateTime.utc(2026, 11, 11, 15, 0, 2, 600),
+            1,
+            place: const TranscriptPlace(transcript, 500),
+          );
+
+          expect(shown, ['20261111T150005.000Z-green.png']);
+        },
+      );
+
+      test(
+        'when a read back finds an image message queued on its line at 300, dated 15:00:06, '
+        'then it shows none.',
+        () {
+          final shown = store.queued(
+            7,
+            DateTime.utc(2026, 11, 11, 15, 0, 6),
+            1,
+            place: const TranscriptPlace(transcript, 300),
+          );
+
+          expect(shown, isNull);
         },
       );
     },

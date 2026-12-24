@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../server_clock.dart';
+
 /// The label prefix of a session an agent's terminal ran (SPEC §9.1): one
 /// `ruddr.s.<session id>` per session.
 const sessionPrefix = 'ruddr.s.';
@@ -115,7 +117,7 @@ final class SessionStarts {
     DateTime Function()? now,
     void Function(String message)? log,
     this.keptPathOf,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   final HcGateway gateway;

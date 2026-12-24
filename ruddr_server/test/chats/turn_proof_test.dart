@@ -1534,7 +1534,8 @@ void main() {
                 await again.chats.agents.until(
                   agent.chatId,
                   (record) =>
-                      record.liveTerminal?.readTo == endedAt &&
+                      record.liveTerminal?.endedAt == endedAt &&
+                      record.liveTerminal?.readTo != null &&
                       (record.liveTerminal?.queued ?? false),
                   timeout: hangAfter,
                 );

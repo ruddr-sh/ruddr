@@ -1067,8 +1067,8 @@ abstract final class _Rules {
       return 'at work while blocked';
     }
     final live = after.liveTerminal;
-    final begun = live?.begunAt;
-    final ended = live?.endedAt;
+    final begun = live?.begunIn;
+    final ended = live?.endedIn;
     final open = begun != null && (ended == null || begun.isAfter(ended));
     if (after.atWork && !open) {
       return 'at work in ${after.phase.name} with no turn open';
@@ -1131,12 +1131,17 @@ abstract final class _Rules {
             move is SessionKnown ||
             move is ProcessEnded ||
             move is TerminalLost ||
-            // Its version, and its latest turn's end by its transcript's time
-            // (S147).
+            // Its version, and its latest turn's end by its line's place
+            // (S147, S674).
             move is VersionRead ||
             move is TurnEnded ||
-            // Its latest turn's start by its transcript's time (S211).
+            // Its latest turn's start by its line's place (S211, S674).
             move is TurnBegan ||
+            // Its transcript, when this line is the first of it (S674).
+            move is Took ||
+            move is Pulled ||
+            move is Compacted ||
+            move is Handed ||
             // Its error read up to, its block looked at (S219).
             move is ErrorRead ||
             move is BlockLooked ||
@@ -1176,9 +1181,12 @@ abstract final class _Rules {
                 if (it.open &&
                     it.typed &&
                     it.terminal == terminal &&
-                    it.at != null &&
-                    it.at == asked.at)
+                    it.ask == asked.id)
                   key(it),
+        // Taken once its turn is over, that turn ends with it (S674).
+        if (move is Took)
+          for (final it in before.turns)
+            if (it.open && it.ask != null && it.terminal == terminal) key(it),
         // One a later take superseded is refused all the same (S207).
         if (move case NotTyped(:final ask))
           for (final it in before.asks)

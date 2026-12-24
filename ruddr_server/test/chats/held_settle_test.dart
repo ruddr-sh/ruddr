@@ -18,11 +18,16 @@ void main() {
     (builder, _) {
       /// A world whose chat, paused to resume [session], had "First" going
       /// into its resumed agent, reporting the session's transcript, as
-      /// the server stopped, hc never answering. Returns the world, the
-      /// resumed agent and the transcript's path.
-      Future<(PauseWorld, AgentView, String)> leftGoing(String session) async {
+      /// the server stopped, hc never answering; its transcript held the
+      /// lines [held] before. Returns the world, the resumed agent and the
+      /// transcript's path.
+      Future<(PauseWorld, AgentView, String)> leftGoing(
+        String session, {
+        List<String> held = const [],
+      }) async {
         final world = await PauseWorld.start(builder);
         final (paused, path) = await world.pausedChat(session);
+        await appendLines(path, held);
         final answer = world.core.onCall;
         world.core.onCall = (method, params) =>
             method == 'terminal.send' && params['text'] == 'First'
@@ -265,15 +270,16 @@ void main() {
           late AgentView resumed;
 
           setUpAll(() async {
-            late String path;
-            (before, resumed, path) = await leftGoing('s-older');
-            await appendLines(path, [
-              claudePrompt(
-                'older',
-                'First',
-                DateTime.now().toUtc().subtract(const Duration(hours: 1)),
-              ),
-            ]);
+            (before, resumed, _) = await leftGoing(
+              's-older',
+              held: [
+                claudePrompt(
+                  'older',
+                  'First',
+                  DateTime.now().toUtc().subtract(const Duration(hours: 1)),
+                ),
+              ],
+            );
           });
 
           group('when the server starts again and the settle time passes,', () {
@@ -304,6 +310,78 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given "First" left going into an idle resumed agent by a server before S674, which kept no place, and its transcript holding a "First" from an hour before,',
+        () {
+          var sessions = 0;
+          late PauseWorld before;
+          late AgentView resumed;
+          late String path;
+
+          setUp(() async {
+            (before, resumed, path) = await leftGoing(
+              's-no-place-${sessions++}',
+              held: [
+                claudePrompt(
+                  'older',
+                  'First',
+                  DateTime.now().toUtc().subtract(const Duration(hours: 1)),
+                ),
+              ],
+            );
+            // As a server before S674 kept it, by its date alone.
+            await HeldMessage.db.updateWhere(
+              builder.build(),
+              where: (t) => t.chatId.equals(resumed.chatId),
+              columnValues: (t) => [t.sentAfter(null)],
+            );
+          });
+
+          test(
+            'when the server starts again and the settle time passes, '
+            'then the older line doesn\'t settle it: it is typed in once more.',
+            () async {
+              final settle = TimerGate(const Duration(hours: 1));
+              await again(before, settle);
+              await until(() => settle.pending, what: 'its settle');
+              final calls = before.core.calls.length;
+              settle.fire();
+              await until(
+                () => before.core.calls
+                    .skip(calls)
+                    .any((call) => call.$1 == 'terminal.send'),
+                what: '"First" typed again',
+              );
+
+              expect(
+                [
+                  for (final (method, params) in before.core.calls.skip(calls))
+                    if (method == 'terminal.send') params['text']! as String,
+                ],
+                ['First'],
+              );
+            },
+          );
+
+          test(
+            'when its own line was written while the server was down, and the server starts again and the settle time passes, '
+            'then it goes from disk.',
+            () async {
+              await appendLines(path, [
+                claudePrompt('its-own', 'First', DateTime.now().toUtc()),
+              ]);
+              final settle = TimerGate(const Duration(hours: 1));
+              await again(before, settle);
+              await until(() => settle.pending, what: 'its settle');
+              settle.fire();
+              await untilHeld(builder, resumed.chatId, []);
+
+              expect(await heldOnDisk(builder, resumed.chatId), isEmpty);
+            },
+          );
         },
       );
     },

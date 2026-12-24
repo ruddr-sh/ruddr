@@ -179,7 +179,6 @@ void main() {
               chatOf: agents.chat,
               addressOf: agents.addressOf,
             );
-            agents.readTranscript = transcripts.page;
             agents.launchInTranscript = transcripts.launchIn;
             final list = ChatList(
               agents: agents,

@@ -11,10 +11,12 @@ import '../chats/chat_list.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
+import '../server_clock.dart';
 import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/pager.dart';
+import '../transcripts/transcript_place.dart';
 import '../transcripts/transcript_service.dart';
 import 'fcm_sender.dart';
 import 'your_turn.dart';
@@ -103,7 +105,7 @@ final class CallService {
     this.fresh = const Duration(seconds: 90),
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   final WithSession withSession;
@@ -162,6 +164,11 @@ final class CallService {
   /// Each chat's turn end its tail told last, and whether a failure gave
   /// it (S146).
   final _told = <int, ({DateTime at, bool failed})>{};
+
+  /// Each chat's newest turn's end its tail told as it came: what it brings
+  /// you comes after all you saw and heard by then (S674;
+  /// AgentService.eventAt).
+  final _heard = <int, DateTime>{};
 
   /// The chats whose last end seen may not end their turn under way: one a
   /// failure gave it, which Ruddr's resume goes on from, whoever's the turn
@@ -350,6 +357,7 @@ final class CallService {
       _seenEnd[chatId] = end;
       final told = _told.remove(chatId);
       final live = told?.at.isAtSameMomentAs(end) ?? false;
+      if (live) _heard[chatId] = end;
       final cut = live && told!.failed;
       if (cut || (first && !live)) _unsure.add(chatId);
       // A failure's end leaves your words to the turn it cut short.
@@ -363,6 +371,7 @@ final class CallService {
           yours: yours,
           readBack: readBack,
           answered: answered,
+          heard: live,
         ),
       );
     }
@@ -608,7 +617,11 @@ final class CallService {
         _replied.contains(decisionId)) {
       return null;
     }
-    final ended = _endedSince(row.chatId, opened);
+    final ended = _endedSince(
+      row.chatId,
+      opened,
+      TranscriptPlace.parse(row.openedIn),
+    );
     if (ended == null) return null;
     return (
       type: CallType.decision,
@@ -621,9 +634,11 @@ final class CallService {
     );
   }
 
-  /// The turn's end of chat [chatId]'s agent at [at] or after, its
-  /// transcript's mark, while its agent isn't at work now; else null.
-  DateTime? _endedSince(int chatId, DateTime at) {
+  /// The turn's end of chat [chatId]'s agent past what came [at], its
+  /// transcript's mark, while its agent isn't at work now; else null. By
+  /// their places in it, where the transcript was read to [place] then
+  /// (S674), else, for what a server before S674 wrote, by their dates.
+  DateTime? _endedSince(int chatId, DateTime at, TranscriptPlace? place) {
     final row = list.rowOf(chatId);
     if (row == null) return null;
     // A turn under way goes on, as one that ran `ruddr decision wait`: at
@@ -631,7 +646,12 @@ final class CallService {
     if (agents.atWorkOf(chatId)) return null;
     // Its transcript's end marker, never hc's done or idle alone (§9.6).
     final ended = row.lastTurnEndedAt;
-    return ended != null && !ended.isBefore(at) ? ended : null;
+    if (ended == null) return null;
+    final past = place == null
+        ? null
+        : list.endedPast(chatId, (place: place, at: at));
+    if (!(past ?? !ended.isBefore(at))) return null;
+    return _heard[chatId] == ended ? agents.eventAt(chatId, ended) : ended;
   }
 
   /// [entry] of decision [decisionId]'s thread's call, when it's a reply
@@ -657,21 +677,24 @@ final class CallService {
   /// Judges chat [chatId]'s newest turn end, [end], once each: it calls
   /// when it was [yours], your words having come in since the end before,
   /// it [answered] you, and none of the chat's members is at work now, as
-  /// its machine knows it (S211). The [first] end a start sees is read
-  /// back for your words too.
+  /// its machine knows it (S211). One its tail told as it came, [heard],
+  /// came since the first start and is an event for you now, however it's
+  /// dated (S674; AgentService.eventAt). The [first] end a start sees is
+  /// read back for your words too.
   Future<void> _judgeTurn(
     int chatId,
     DateTime end, {
     required bool yours,
     required bool readBack,
     required bool answered,
+    required bool heard,
   }) async {
     final row = list.rowOf(chatId);
     final item = '$chatId:${end.microsecondsSinceEpoch}';
     if (row == null ||
         !answered ||
         _made.contains(_key(CallType.finished, item)) ||
-        end.isBefore(_since)) {
+        (!heard && end.isBefore(_since))) {
       return;
     }
     final working = [
@@ -686,8 +709,8 @@ final class CallService {
       chatId: chatId,
       decisionId: null,
       approvalId: null,
-      moment: end,
-      at: end,
+      moment: heard ? _now().toUtc() : end,
+      at: heard ? agents.eventAt(chatId, end) : end,
     ));
   }
 

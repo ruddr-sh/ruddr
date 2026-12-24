@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import 'login_folders.dart';
 import 'provider_accounts.dart'
     show AccountException, ProviderAccounts, TokenCheck;
@@ -42,7 +43,7 @@ final class Subscriptions {
     this.signOut,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// Runs an action with a database session, as the agents' does.
