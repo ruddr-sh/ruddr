@@ -358,6 +358,15 @@ final class CodexAccount extends AccountPart {
   @override
   List<String> get flags => readFlags;
 
+  /// A window of another length than its week's and its five hours', as
+  /// a plan's month ([CodexUsage.ofAccount] reads it as of no kind): used
+  /// up, Codex's account takes no turn until it resets, as its week and
+  /// its five hours hold it by their own rule (S640's round 1; agents.md,
+  /// Auto resume: a usage limit is tried at its window's reset).
+  @override
+  bool holdsAllOut(UsageWindow window) =>
+      window.kind == UsageWindowKind.unknown;
+
   /// Its login's status (S384; other-agents.md, Version, log in): `codex
   /// login status`, which starts no session and asks no service, as
   /// Codex 0.169 answers on its error output: "Logged in using ChatGPT",

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart' show Subscriptions;
 import 'package:ruddr_server/src/transcripts/adapter.dart'
     show endsTurn, resumeNote;
 import 'package:ruddr_server/src/transcripts/entry.dart';
@@ -12,6 +13,8 @@ import '../chats/support/resume_world.dart';
 import '../contract/support/kit.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../machine/support/given_accounts.dart';
+import '../machine/support/machine_world.dart';
 
 typedef _Agent = ({String agentId, int chatId, String path});
 
@@ -242,68 +245,6 @@ void main() {
     );
 
     group(
-      'Given an Antigravity agent at work whose turn stopped on its spent quota, its step in agy\'s own words, "You have exhausted your quota on this model.", hc saying so, and the Providers panel reading its reset three hours on,',
-      () {
-        late ResumeWorld world;
-        late _Agent agent;
-        late DateTime reset;
-        late Interruption? told;
-
-        setUpAll(() async {
-          final now = nowToTheSecond();
-          reset = now.add(const Duration(hours: 3));
-          world = await ResumeWorld.start(
-            builder,
-            clock: FakeClock(now),
-            resetOf: (vendor) => vendor == AgentKind.antigravity ? reset : null,
-          );
-          agent = await world.idleAgent(
-            'agy-quota',
-            kind: AgentKind.antigravity,
-          );
-          await world.status(agent.agentId, 'working');
-          await world.writes(agent.path, [
-            userStep(0, 'Reply with one word: quota.', now),
-            errorStep(1, 'You have exhausted your quota on this model.', now),
-          ]);
-          await world.readThrough(agent.chatId, agent.path);
-          await world.status(
-            agent.agentId,
-            'error',
-            msg: 'You have exhausted your quota on this model.',
-          );
-          await until(() => world.interruptionOf(agent.chatId) != null);
-          told = world.interruptionOf(agent.chatId);
-        });
-
-        test(
-          'when its row is read, '
-          'then it waits on its usage limit, its next try a minute past the reset.',
-          () {
-            expect(
-              (told?.cause, told?.nextTryAt),
-              (
-                InterruptionCause.usageLimit,
-                reset.add(const Duration(minutes: 1)),
-              ),
-            );
-          },
-        );
-
-        test(
-          'when the clock comes to a minute past the reset, '
-          'then "Continue where you stopped." goes into its agent.',
-          () async {
-            world.clock.moveTo(reset.add(const Duration(minutes: 1)));
-            await until(() => world.typedInto(agent.agentId).isNotEmpty);
-
-            expect(world.typedInto(agent.agentId), [resumeNote]);
-          },
-        );
-      },
-    );
-
-    group(
       'Given an Antigravity agent at work whose last try failed on a full service, its step in agy\'s own words, "API error (attempt 9): MODEL_CAPACITY_EXHAUSTED",',
       () {
         late ResumeWorld world;
@@ -337,7 +278,10 @@ void main() {
           'then its turn stops on the capacity, its next try a minute after hc\'s error.',
           () async {
             await world.status(agent.agentId, 'error');
-            await until(() => world.interruptionOf(agent.chatId) != null);
+            await until(
+              () => world.interruptionOf(agent.chatId) != null,
+              what: 'its stop',
+            );
 
             expect(
               (
@@ -349,6 +293,120 @@ void main() {
                 errorAtOf(world, agent.chatId)?.add(const Duration(minutes: 1)),
               ),
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the machine reading Antigravity\'s account, its Gemini Models\' week used up until three hours on, and an Antigravity agent at work whose turn stopped on its spent quota, its step in agy\'s own words, "You have exhausted your quota on this model.", hc saying so,',
+      () {
+        late ResumeWorld world;
+        late _Agent agent;
+        late DateTime reset;
+        late Interruption? told;
+        late List<ChatItem> lines;
+
+        setUpAll(() async {
+          final now = nowToTheSecond();
+          reset = now.add(const Duration(hours: 3));
+          final clock = FakeClock(now);
+          final accounts = GivenAccounts(at: clock.now)
+            ..antigravity = [
+              weekWindow(
+                used: 100,
+                resetsAt: reset,
+              ).copyWith(name: 'Gemini Models'),
+            ];
+          final machine = await MachineWorld.start(
+            now: clock.now,
+            accounts: accounts,
+          );
+          await machine.machine.readProviders();
+          world = await ResumeWorld.start(
+            builder,
+            clock: clock,
+            core: machine.core,
+            terminals: machine.terminals,
+            rooms: machine.machine,
+          );
+          agent = await world.idleAgent(
+            'agy-quota-read',
+            kind: AgentKind.antigravity,
+          );
+          await world.status(agent.agentId, 'working');
+          await world.writes(agent.path, [
+            userStep(0, 'Reply with one word: quota.', now),
+            errorStep(1, 'You have exhausted your quota on this model.', now),
+          ]);
+          await world.readThrough(agent.chatId, agent.path);
+          await world.status(
+            agent.agentId,
+            'error',
+            msg: 'You have exhausted your quota on this model.',
+          );
+          await until(
+            () => world.interruptionOf(agent.chatId)?.waitsFor != null,
+            what: 'its wait',
+          );
+          told = world.interruptionOf(agent.chatId);
+          lines = world.chats.agents.switchLinesOf(agent.chatId);
+        });
+
+        test(
+          'when its row is read, '
+          'then it waits for room, as a Claude chat on Main alone does, going on at the week\'s reset, its next try a minute past it (S640).',
+          () {
+            expect(
+              [told?.cause, told?.waitsFor, told?.goesOnAt, told?.nextTryAt],
+              [
+                InterruptionCause.usageLimit,
+                LimitWait.room,
+                reset,
+                reset.add(const Duration(minutes: 1)),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when its chat\'s lines are read, '
+          'then its lines say Main\'s week ran out, resetting then, and that it waits for room on Main (S640).',
+          () {
+            expect(
+              [
+                for (final line in lines)
+                  (
+                    line.kind,
+                    line.subscriptionLine?.subscription,
+                    line.subscriptionLine?.window,
+                    line.subscriptionLine?.resetsAt,
+                  ),
+              ],
+              [
+                (
+                  ChatItemKind.limitReached,
+                  Subscriptions.main,
+                  UsageWindowKind.week,
+                  reset,
+                ),
+                (ChatItemKind.limitWait, Subscriptions.main, null, null),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when the clock comes to a minute past the reset, '
+          'then "Continue where you stopped." goes into its agent (S640).',
+          () async {
+            world.clock.moveTo(reset.add(const Duration(minutes: 1)));
+            await until(
+              () => world.typedInto(agent.agentId).isNotEmpty,
+              what: 'its resume',
+            );
+
+            expect(world.typedInto(agent.agentId), [resumeNote]);
           },
         );
       },

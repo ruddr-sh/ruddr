@@ -1333,8 +1333,8 @@ final class AgentService {
   /// without it.
   SubscriptionRooms? rooms;
 
-  /// The room of [kind]'s subscriptions; null without [rooms], or for an
-  /// agent that takes none.
+  /// The room of [kind]'s subscriptions, Main's alone for an agent that
+  /// takes none (S640); null without [rooms].
   SubscriptionRoom? _roomOf(AgentKind kind) => rooms?.of(kind);
 
   /// The subscription chat [chatId]'s process runs on (S219): as its live
@@ -1411,13 +1411,11 @@ final class AgentService {
 
   /// Tells each live chat of an agent that takes a subscription that room
   /// changed (S219): what Ruddr held for room, a compaction or a pick,
-  /// looks again; none of an agent whose chats don't go through its room
-  /// yet, as Codex's with Main alone (SubscriptionRooms.of; S572).
+  /// looks again.
   void roomChanged() {
     for (final chat in _chats.values) {
       final chatId = chat.id!;
       if (!LaunchRecipe.takesCredential(chat.agentKind) ||
-          (rooms != null && _roomOf(chat.agentKind) == null) ||
           _moves.recordOf(chatId)?.liveTerminal == null) {
         continue;
       }

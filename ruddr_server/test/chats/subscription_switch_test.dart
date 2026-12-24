@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
-import 'package:ruddr_server/src/chats/auto_resume.dart' show usageResetOf;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
@@ -1080,11 +1079,6 @@ void main() {
               credentials: '${(await scratchFolder()).path}/credentials',
               startsOn: () async => second,
               rooms: machine.machine,
-              // The status bar's reset, as the server reads it.
-              resetOf: (vendor) => usageResetOf(
-                machine.machine.machine.remaining ?? [],
-                vendor,
-              ),
             );
             agent = await world.idleAgent('s204-second-full');
             machine.limits(agent.agentId, {
@@ -1284,11 +1278,6 @@ void main() {
               credentials: '${(await scratchFolder()).path}/credentials',
               startsOn: () async => second,
               rooms: machine.machine,
-              // The status bar's reset, as the server reads it.
-              resetOf: (vendor) => usageResetOf(
-                machine.machine.machine.remaining ?? [],
-                vendor,
-              ),
             );
             agent = await world.idleAgent(
               's204-sonnet-on-second',

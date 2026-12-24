@@ -1410,13 +1410,14 @@ Future<Serverpod> run(
         if (thisMachine.homes[program.kind] case final home?)
           program.kind: ?program.loginFileIn(home),
     },
-    resetOf: (vendor) => usageResetOf(machine.machine.remaining ?? [], vendor),
     // Each login's status, where its program reads it (S318, S371): at a
     // login's stop, ahead of any, and as its file changes.
     loginStatus: accounts.loginStatus,
     // A chat a usage limit stops goes on with another of its agent's
     // subscriptions that has room (S204, S319), or where it runs once its
-    // window reads room again, Reset now's included (S394, S539).
+    // window reads room again, Reset now's included (S394, S539): every
+    // agent's, Main's alone for one that takes none (S640), its reset as
+    // its agent named it, else as its windows read it.
     rooms: machine,
     log: (message) => stderr.writeln('resume: $message'),
   );
