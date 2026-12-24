@@ -42,11 +42,10 @@
 // With --not-run, as a member's try deals its files on another machine
 // (S686; ci_try.dart), it writes no batch either and prints, of the files
 // given after a system's name, as Platform.operatingSystem has it, those
-// dart test runs no test of there, a line each: the file, `tag` or
-// `system`, whichever keeps it from there, and why, a tab between them: one
-// tagged `here`, which tool/ci's scripts leave out, one whose tag
-// dart_test.yaml skips, with its words, and one whose @TestOn that system
-// doesn't meet.
+// dart test runs no test of there, a line each: the file and why, a tab
+// between them: one tagged `here`, which tool/ci's scripts leave out, one
+// whose tag dart_test.yaml skips, with its words, and one whose @TestOn that
+// system doesn't meet.
 //
 //   dart run tool/test_batches.dart --not-run linux test/a_test.dart
 //
@@ -225,48 +224,37 @@ final class _TagsWritten extends RecursiveAstVisitor<void> {
 /// done on, which tool/ci's scripts leave out (dart_test.yaml).
 const _hereTag = 'here';
 
-/// Why dart test runs no test of a file on a system, in words that follow
-/// its name, and whether that's as the file runs on [another] system alone,
-/// rather than by a tag of its own.
-typedef NotRun = ({String why, bool another});
-
 /// Of [files], test files from [root], the package's folder, those that
 /// dart test runs no test of on a vm on the system [os], named as
 /// [Platform.operatingSystem] names it, as tool/ci's scripts run it, by
-/// their library's annotations, each with why (S686).
+/// their library's annotations, each with why, in words that follow its name
+/// (S686).
 ///
 /// Throws [TestBatchesException] for a `@Tags` or a `@TestOn` dart test
 /// couldn't read either.
-Map<String, NotRun> testFilesNotRun(
+Map<String, String> testFilesNotRun(
   String root,
   List<String> files, {
   required String os,
 }) {
   final platform = _vmOn(os);
   final skipped = _skippedTags(root);
-  NotRun? whyNot(String path) {
+  String? whyNot(String path) {
     final text = File('$root/$path').readAsStringSync();
     final tags = _tagsOf(path, text);
     if (tags.contains(_hereTag)) {
-      return (
-        why: 'is tagged $_hereTag, so it runs on a machine of yours alone',
-        another: false,
-      );
+      return 'is tagged $_hereTag, so it runs on a machine of yours alone';
     }
     for (final tag in tags) {
       if (skipped[tag] case final words?) {
-        return (
-          why:
-              'is tagged $tag, which dart_test.yaml skips'
-              '${words.isEmpty ? '' : ': $words'}',
-          another: false,
-        );
+        return 'is tagged $tag, which dart_test.yaml skips'
+            '${words.isEmpty ? '' : ': $words'}';
       }
     }
     final selector = _testOn(path, text);
     return selector == null || selector.evaluate(platform)
         ? null
-        : (why: 'runs on $selector alone, not on $os', another: true);
+        : 'runs on $selector alone, not on $os';
   }
 
   return {for (final path in files) path: ?whyNot(path)};
@@ -722,14 +710,12 @@ void main(List<String> args) {
     ['--tagged', final tag, final folder, ...final more] =>
       () => testFilesTagged(Directory.current.path, [folder, ...more], tag),
     ['--not-run', final system, final file, ...final more] => () => [
-      for (final MapEntry(key: path, value: (:why, :another))
-          in testFilesNotRun(
-            Directory.current.path,
-            [file, ...more],
-            os: system,
-          ).entries)
-        '$path\t${another ? 'system' : 'tag'}\t'
-            '${why.replaceAll(RegExp(r'\s+'), ' ')}',
+      for (final MapEntry(key: path, value: why) in testFilesNotRun(
+        Directory.current.path,
+        [file, ...more],
+        os: system,
+      ).entries)
+        '$path\t${why.replaceAll(RegExp(r'\s+'), ' ')}',
     ],
     ['--here' || '--tagged' || '--not-run', ...] => _usage(
       '--here <folder>... | --tagged <tag> <folder>... | '

@@ -248,6 +248,34 @@ void main() {
         },
       );
 
+      test(
+        'when a try of ruddr_flutter/integration_test/rail_test.dart and ruddr_flutter/test/names_test.dart is dealt, '
+        'then a machine runs names_test.dart, and rail_test.dart is left out, as it\'s in no package\'s tests.',
+        () {
+          final (:jobs, :left) = tryDeal(repository, (
+            machines: 20,
+            paths: [
+              'ruddr_flutter/integration_test/rail_test.dart',
+              'ruddr_flutter/test/names_test.dart',
+            ],
+          ));
+
+          expect(
+            [filesOf(jobs), left],
+            [
+              {
+                'app-1': ['test/names_test.dart'],
+              },
+              {
+                'ruddr_flutter/integration_test/rail_test.dart':
+                    'is in none of ruddr_server/test/, ruddr_flutter/test/, '
+                    'ruddr_client/test/, tool/test/',
+              },
+            ],
+          );
+        },
+      );
+
       group('when a try of ruddr_flutter is dealt,', () {
         late TryDeal deal;
 
@@ -301,12 +329,95 @@ void main() {
       });
 
       test(
-        'when a try of those four files is dealt, '
-        'then it\'s refused, naming the two whose tags keep them from its machines, each with why.',
+        'when a try of core_test.dart and pairs_test.dart is dealt, '
+        'then a machine runs pairs_test.dart, and core_test.dart is left out, with the tag that keeps it from there.',
+        () {
+          final (:jobs, :left) = tryDeal(repository, (
+            machines: 20,
+            paths: [
+              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/pairs_test.dart',
+            ],
+          ));
+
+          expect(
+            [filesOf(jobs), left],
+            [
+              {
+                'server-1': ['test/pairing/pairs_test.dart'],
+              },
+              {
+                'ruddr_server/test/pairing/core_test.dart':
+                    'is tagged hc, which dart_test.yaml skips: starts a core',
+              },
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a try of here_test.dart and pairs_test.dart is dealt, '
+        'then a machine runs pairs_test.dart, and here_test.dart is left out, as it runs on a machine of yours alone.',
+        () {
+          final (:jobs, :left) = tryDeal(repository, (
+            machines: 20,
+            paths: [
+              'ruddr_server/test/pairing/here_test.dart',
+              'ruddr_server/test/pairing/pairs_test.dart',
+            ],
+          ));
+
+          expect(
+            [filesOf(jobs), left],
+            [
+              {
+                'server-1': ['test/pairing/pairs_test.dart'],
+              },
+              {
+                'ruddr_server/test/pairing/here_test.dart':
+                    'is tagged here, so it runs on a machine of yours alone',
+              },
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a try of here_test.dart, core_test.dart and the folder ruddr_server/test/chats is dealt, '
+        'then a machine runs the folder\'s file, and the two are left out, each with why.',
+        () {
+          final (:jobs, :left) = tryDeal(repository, (
+            machines: 20,
+            paths: [
+              'ruddr_server/test/pairing/here_test.dart',
+              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/chats',
+            ],
+          ));
+
+          expect(
+            [filesOf(jobs), left],
+            [
+              {
+                'server-1': ['test/chats/a_test.dart'],
+              },
+              {
+                'ruddr_server/test/pairing/here_test.dart':
+                    'is tagged here, so it runs on a machine of yours alone',
+                'ruddr_server/test/pairing/core_test.dart':
+                    'is tagged hc, which dart_test.yaml skips: starts a core',
+              },
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a try of here_test.dart, core_test.dart and mac_test.dart alone is dealt, '
+        'then it\'s refused, naming each with why.',
         () {
           expect(
             _refusalOf(repository, [
-              'ruddr_server/test/pairing/pairs_test.dart',
               'ruddr_server/test/pairing/here_test.dart',
               'ruddr_server/test/pairing/core_test.dart',
               'ruddr_server/test/pairing/mac_test.dart',
@@ -314,8 +425,55 @@ void main() {
             'ruddr_server/test/pairing/here_test.dart is tagged here, so it '
             'runs on a machine of yours alone\n'
             'ruddr_server/test/pairing/core_test.dart is tagged hc, which '
-            'dart_test.yaml skips: starts a core',
+            'dart_test.yaml skips: starts a core\n'
+            'ruddr_server/test/pairing/mac_test.dart runs on mac-os alone, '
+            'not on linux',
           );
+        },
+      );
+
+      test(
+        'when a try of core_test.dart, pairs_test.dart and a file that isn\'t there is dealt, '
+        'then it\'s refused, naming the one that isn\'t there alone.',
+        () {
+          expect(
+            _refusalOf(repository, [
+              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/pairs_test.dart',
+              'ruddr_server/test/pairing/gone_test.dart',
+            ]),
+            'ruddr_server/test/pairing/gone_test.dart isn\'t there',
+          );
+        },
+      );
+
+      test(
+        'when a try of its four files, each by its name, is dealt, '
+        'then what it came to names the three left out, each with why.',
+        () async {
+          final deal = tryDeal(repository, (
+            machines: 20,
+            paths: [
+              'ruddr_server/test/pairing/pairs_test.dart',
+              'ruddr_server/test/pairing/here_test.dart',
+              'ruddr_server/test/pairing/core_test.dart',
+              'ruddr_server/test/pairing/mac_test.dart',
+            ],
+          ));
+
+          final result = tryResult(
+            tryDealOf(tryDealLine(deal)),
+            Directory(await scratchFolder('reports')),
+          );
+
+          expect(result['left'], {
+            'ruddr_server/test/pairing/here_test.dart':
+                'is tagged here, so it runs on a machine of yours alone',
+            'ruddr_server/test/pairing/core_test.dart':
+                'is tagged hc, which dart_test.yaml skips: starts a core',
+            'ruddr_server/test/pairing/mac_test.dart':
+                'runs on mac-os alone, not on linux',
+          });
         },
       );
 
