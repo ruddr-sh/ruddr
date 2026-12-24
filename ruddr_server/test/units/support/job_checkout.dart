@@ -127,6 +127,7 @@ final class JobCheckout {
       '../tool/ci/server.sh',
       '../tool/ci/units.sh',
       '../tool/ci/fetch.sh',
+      '../tool/ci/flakes.sh',
     ]) {
       copyExecutable(script, '$folder/ruddr_server/$script');
     }
@@ -191,6 +192,32 @@ final class JobCheckout {
       firstRun: read('$flakes/$jobFirstRunFile'),
       summary: read(summary) ?? '',
     );
+  }
+
+  /// Runs [runs] of [part]'s tests as one machine of a hunt or a try does,
+  /// by tool/ci/flakes.sh, its reports in [machine]'s folder of the one it
+  /// returns (S675).
+  Future<Directory> machineRuns(
+    String part,
+    String machine,
+    List<String> runs,
+  ) async {
+    final reports = Directory('$_aside/reports');
+    final ran = await Process.run(
+      '$folder/tool/ci/flakes.sh',
+      [part, '${reports.path}/$machine', ...runs],
+      workingDirectory: folder,
+      environment: {
+        'PATH': '$_aside/bin:${Platform.environment['PATH']}',
+        'REAL_DART': Platform.resolvedExecutable,
+        'PACKAGES': '${Directory.current.path}/.dart_tool/package_config.json',
+        'SERVER': Directory.current.path,
+        'TEST_CALLS': '$_aside/calls',
+        'RUDDR_TEST_JOBS': '1',
+      },
+    );
+    if (ran.exitCode != 0) throw StateError('${ran.stdout}${ran.stderr}');
+    return reports;
   }
 
   /// The test files each call of its `dart test` was given, or folders, by

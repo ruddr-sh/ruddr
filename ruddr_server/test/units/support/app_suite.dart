@@ -7,6 +7,11 @@ import '../../team/support/team_support.dart' show gitRepository;
 /// A test file of the app's that passes ([appSuite]).
 const passes = '// fake: passes';
 
+/// A test file of the app's whose test draws the capture `drawn`, which its
+/// run writes where `--dart-define=CAPTURES_DIR=` says, as the app's own
+/// do, and passes ([appSuite]).
+const drawsACapture = '// fake: draws a capture';
+
 /// A test file of the app's whose test fails its first run, once the file
 /// [after], from the app's folder, has started, and passes after it
 /// ([appSuite]).
@@ -23,11 +28,12 @@ const runsTillEndedItsFirstRun = "// fake: runs till it's ended its first run";
 /// them (S538; mechanics only): this checkout's app.sh, fetch.sh and
 /// page.sh in its tool/ci; its ruddr_client; and its app, ruddr_flutter,
 /// holding [tests], each a path from the app's folder to its text, one of
-/// [passes], [failsItsFirstRunOnce] and [runsTillEndedItsFirstRun], and
-/// every other folder app.sh lists, empty. A test's file may hold more lines after its
-/// first, such as an import. On [AppSuite.environment]'s PATH, in
-/// [AppSuite.bin], a dart whose every call passes and a flutter that stands
-/// in for Flutter's, each call but a test noted in [AppSuite.fetches]:
+/// [passes], [drawsACapture], [failsItsFirstRunOnce] and
+/// [runsTillEndedItsFirstRun], and every other folder app.sh lists, empty. A
+/// test's file may hold more lines after its first, such as an import. On
+/// [AppSuite.environment]'s PATH, in [AppSuite.bin], a dart whose every call
+/// passes and a flutter that stands in for Flutter's, each call but a test
+/// noted in [AppSuite.fetches]:
 /// `pub get` passes, and `test` runs the files it's given, each as its
 /// text says, writing what flutter test's expanded reporter writes, its
 /// test lines naming their file by its path from where it runs but in a
@@ -146,11 +152,13 @@ if [ "${1:-}" != test ]; then
 fi
 shift
 report=/dev/null
+captures=
 files=()
 while [ $# -gt 0 ]; do
   case $1 in
     --file-reporter) report=${2#json:}; shift 2 ;;
     -j) shift 2 ;;
+    --dart-define=CAPTURES_DIR=*) captures=${1#--dart-define=CAPTURES_DIR=}; shift ;;
     -*) shift ;;
     *) files+=("$1"); shift ;;
   esac
@@ -208,6 +216,10 @@ for file in "${files[@]}"; do
     json '{"testID":'$test',"error":"failed","stackTrace":"","isFailure":true,"type":"error","time":0}'
     json '{"testID":'$test',"result":"failure","skipped":false,"hidden":false,"type":"testDone","time":0}'
     continue
+  fi
+  if [ "$how" = 'draws a capture' ] && [ -n "$captures" ]; then
+    mkdir -p "$captures"
+    echo drawn > "$captures/drawn.png"
   fi
   passed=$((passed + 1))
   json '{"testID":'$test',"result":"success","skipped":false,"hidden":false,"type":"testDone","time":0}'

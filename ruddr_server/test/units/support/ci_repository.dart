@@ -1,0 +1,44 @@
+import 'dart:io';
+
+import '../../projects/support/folders.dart';
+
+/// A repository whose checks have a server part, which runs
+/// ruddr_server/test/chats, and an app part, which runs
+/// ruddr_flutter/test/shell, each set up with what [serverNeeds] and
+/// [appNeeds] say, and which holds [files].
+Future<String> repositoryOfTwoParts({
+  required String serverNeeds,
+  required String appNeeds,
+  required List<String> files,
+}) async {
+  final repository = await scratchFolder('atlas');
+  for (final tests in [
+    'ruddr_server/test/chats',
+    'ruddr_flutter/test/shell',
+  ]) {
+    await Directory('$repository/$tests').create(recursive: true);
+  }
+  for (final MapEntry(key: path, value: text) in {
+    'tool/ci/parts.txt': 'server ruddr_server/\napp ruddr_flutter/\n',
+    'tool/ci/server.sh': 'package=ruddr_server\ntests="test/chats"\n',
+    'tool/ci/app.sh': 'package=ruddr_flutter\ntests="test/shell"\n',
+    '.github/workflows/ci.yml':
+        '''
+name: Checks
+jobs:
+  server:
+    steps:
+      - uses: ./.github/actions/setup
+        with: { needs: $serverNeeds, packages: ruddr_server }
+  app:
+    steps:
+      - uses: ./.github/actions/setup
+        with: { needs: $appNeeds, packages: ruddr_flutter }
+''',
+    for (final file in files) file: '',
+  }.entries) {
+    await File('$repository/$path').create(recursive: true);
+    await File('$repository/$path').writeAsString(text);
+  }
+  return repository;
+}

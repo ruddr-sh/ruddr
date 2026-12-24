@@ -1,0 +1,138 @@
+# A member's tests on GitHub's machines, before its unit is handed in (S675):
+# the test files and folders the last commit of a try/ branch names, dealt
+# over as many machines as it says it may take, each part's by its own script
+# (tool/ci/flakes.sh). Ruddr pushes the branch, waits for the run and takes
+# the branch away once it ended.
+#
+# What it came to is its artifact, try-result: result.json, what Ruddr tells
+# the member (ruddr_server/tool/ci_try.dart), and in machines/ what each
+# machine left: its tests' json report, its output, and the captures the
+# app's tests drew. A try that can't be dealt has refused.txt instead of
+# result.json, which says why.
+#
+# It ends green whatever its tests say, as GitHub writes to the account that
+# pushed about each run that fails.
+name: Try
+
+run-name: ${{ github.event.head_commit.message }}
+
+on:
+  push:
+    branches: ['try/**']
+
+permissions:
+  contents: read
+
+# Bash with -e and pipefail, as GitHub runs a step whose shell is named.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deal:
+    name: deal
+    # The branch's end pushes too, with no commit.
+    if: '!github.event.deleted'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    outputs:
+      jobs: ${{ steps.deal.outputs.jobs }}
+      refused: ${{ steps.deal.outputs.refused }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_server
+      - name: What each machine runs
+        id: deal
+        run: |
+          git log -1 --format=%B > "$RUNNER_TEMP/asked.txt"
+          cd ruddr_server
+          if said=$(dart run tool/ci_try.dart deal < "$RUNNER_TEMP/asked.txt"); then
+            echo "jobs=$said" >> "$GITHUB_OUTPUT"
+          else
+            echo "refused=${said:-its deal failed, and its log says why}" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  run:
+    name: ${{ matrix.job.name }}
+    needs: deal
+    if: needs.deal.outputs.jobs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.deal.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          needs: ${{ matrix.job.needs }}
+          packages: ${{ matrix.job.packages }}
+      - name: Its tests
+        env:
+          PART: ${{ matrix.job.part }}
+          FOLDER: ${{ runner.temp }}/try/${{ matrix.job.folder }}
+          RUNS: ${{ matrix.job.runs }}
+        run: |
+          mkdir -p "$FOLDER"
+          export RUDDR_CAPTURES_DIR="$FOLDER/captures"
+          read -r -a runs <<< "$RUNS"
+          tool/ci/flakes.sh "$PART" "$FOLDER" "${runs[@]}" 2>&1 | tee "$FOLDER/output.txt"
+      - name: What it left
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: try-machine-${{ matrix.job.folder }}
+          path: ${{ runner.temp }}/try
+          if-no-files-found: ignore
+          retention-days: 1
+
+  result:
+    name: result
+    needs: [deal, run]
+    if: always() && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_server
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.deal.outputs.jobs != ''
+        with:
+          pattern: try-machine-*
+          path: ${{ runner.temp }}/try-result/machines
+          merge-multiple: true
+      # What was asked and dealt comes through the environment, never written
+      # into the command.
+      - name: What it came to
+        env:
+          JOBS: ${{ needs.deal.outputs.jobs }}
+          REFUSED: ${{ needs.deal.outputs.refused }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/try-result/machines"
+          if [ -z "$JOBS" ]; then
+            echo "${REFUSED:-its deal ended before it said anything}" |
+              tee "$RUNNER_TEMP/try-result/refused.txt" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "$JOBS" > "$RUNNER_TEMP/deal.json"
+          cd ruddr_server
+          dart run tool/ci_try.dart result "$RUNNER_TEMP/deal.json" \
+            "$RUNNER_TEMP/try-result/machines" > "$RUNNER_TEMP/try-result/result.json"
+          { echo '```json'; cat "$RUNNER_TEMP/try-result/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: try-result
+          path: ${{ runner.temp }}/try-result
+          retention-days: 3

@@ -8,10 +8,13 @@
 #
 #   tool/ci/server.sh 2 4
 #   tool/ci/server.sh 1 1 test/chats/a_test.dart
+#   tool/ci/server.sh --alone 1 2 test/chats/a_test.dart test/chats/b_test.dart
 #
 # Given files after its job, as a job's run again gives those whose tests
 # failed (S619), it runs the batches that hold them, whole, and those of
-# them it leaves out: their company, in their order.
+# them it leaves out: their company, in their order. With --alone, as a
+# member's try gives them (S675), it runs those files and no others, each in
+# an isolate of its own, as a member's own dart test does.
 #
 # Its jobs are RUDDR_TEST_JOBS, 2 unless set, a runner's cores, and its
 # batches RUDDR_TEST_BATCHES, 40 unless set, as the check has them (L525).
@@ -26,6 +29,11 @@ set -euo pipefail
 # (S466).
 package=ruddr_server
 tests="test/transcripts test/chats test/agents test/machine"
+alone=0
+if [ "${1:-}" = --alone ]; then
+  alone=1
+  shift
+fi
 shard=$1
 total=$2
 shift 2
@@ -49,9 +57,13 @@ given=()
 if [ "$#" != 0 ]; then
   given=(-- "$@")
 fi
-# shellcheck disable=SC2086 # each folder a word
-paths=$(dart run tool/test_batches.dart \
-  --batches "${RUDDR_TEST_BATCHES:-40}" $tests "${given[@]}")
+if [ "$alone" = 1 ]; then
+  paths="$*"
+else
+  # shellcheck disable=SC2086 # each folder a word
+  paths=$(dart run tool/test_batches.dart \
+    --batches "${RUDDR_TEST_BATCHES:-40}" $tests "${given[@]}")
+fi
 # shellcheck disable=SC2086 # each path a word
 dart test -j "${RUDDR_TEST_JOBS:-2}" -x here \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \

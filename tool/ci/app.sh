@@ -54,6 +54,9 @@
 # batch going, as a stop does, starts no other, and fails the job with its
 # words last; a job with none skips the check's 12 s.
 #
+# With RUDDR_CAPTURES_DIR set, the captures its tests draw go there, as
+# flutter test's --dart-define=CAPTURES_DIR sends them (S675).
+#
 # A land runs it as the app part's tests (S538; SPEC §19), and reads its
 # output and its report as it reads flutter test's:
 #
@@ -86,6 +89,10 @@ given=("$@")
 report=
 if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then
   report=$(realpath -m -- "$RUDDR_TESTS_REPORT")
+fi
+captures=()
+if [ -n "${RUDDR_CAPTURES_DIR:-}" ]; then
+  captures=("--dart-define=CAPTURES_DIR=$(realpath -m -- "$RUDDR_CAPTURES_DIR")")
 fi
 cores=$(nproc)
 fits=$(($(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / (3584 * 1024)))
@@ -379,7 +386,7 @@ run_batches() {
         echo "$BASHPID" > "$work/$name.pid" &&
         [ ! -e "$work/page.failed" ] &&
         exec flutter test --no-pub --experimental-faster-testing -j 1 \
-          "${reporter[@]}" "${part[@]}"
+          "${captures[@]}" "${reporter[@]}" "${part[@]}"
     ) 2>&1 | relay "$name" "$folder"; then
       ended=passed
     else
