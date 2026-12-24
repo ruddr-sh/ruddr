@@ -11,14 +11,16 @@ import Cocoa
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
+/// Notification Center, which asks macOS's question and shows each banner.
+var center: NSRunningApplication? {
+  NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui")
+    .first
+}
+
 /// Everything Notification Center has on the screen, each before what's in
 /// it.
 func notices() -> [AXUIElement] {
-  guard
-    let center = NSRunningApplication.runningApplications(
-      withBundleIdentifier: "com.apple.notificationcenterui"
-    ).first
-  else { return [] }
+  guard let center else { return [] }
   var all: [AXUIElement] = []
   func visit(_ element: AXUIElement) {
     all.append(element)
@@ -75,8 +77,12 @@ func keepNotices(_ name: String) {
     to: folder.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)
 }
 
-/// Brings Finder in front of the app, and says whether the app knows.
+/// Brings Finder in front of the app, and says whether the app knows. The
+/// pointer moves first, as it does with somebody at the Mac: nobody has
+/// touched a runner since it started.
 func behind(_ app: App, _ step: String) {
+  move(CGPoint(x: 400, y: 400))
+  move(CGPoint(x: 420, y: 420))
   NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
   let told = until(10) { app.state().contains("front=false") }
   say(told, step, app.state())
@@ -86,6 +92,9 @@ func behind(_ app: App, _ step: String) {
 let title = "Observações screen"
 
 print("may post events: \(AXIsProcessTrusted()) · may picture the screen: \(CGPreflightScreenCaptureAccess())")
+let runs = until(30) { center != nil }
+say(runs, "Notification Center runs", runs ? "it's on" : "it's off, so macOS can show nothing")
+if !runs { exit(1) }
 let app = App(mark: "A405 ")
 let ready = until(60) { app.words.contains("ready") && app.shown }
 say(ready, "the app starts", "its window at \(app.at)")

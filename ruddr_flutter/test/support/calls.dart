@@ -115,9 +115,10 @@ abstract final class CallsPage {
   );
 }
 
-/// [call] as the server shows it [as].
-Call shownAs(Call call, CallShow as) => Call(
-  id: call.id,
+/// [call] as the server shows it [as], or another of the same item with
+/// [id].
+Call shownAs(Call call, CallShow as, {int? id}) => Call(
+  id: id ?? call.id,
   item: call.item,
   at: call.at,
   showAs: as,
