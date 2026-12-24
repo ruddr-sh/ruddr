@@ -29,6 +29,7 @@ import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
+import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
@@ -529,15 +530,21 @@ abstract interface class Backend {
   });
 
   /// What the server keeps of [project] (S171, S173's
-  /// projects.watchArtifacts), for its Pages, the fold of its others under
-  /// a chat's Pages and Projects' Pages count: every artifact its chats
-  /// list, each naming its chat, the newest first (S113), and every page
-  /// of its chats that its agent hasn't dropped, an archived chat's too,
-  /// with the questions asked on them, each as a chat's model holds it. At
-  /// once, then again as a chat's artifacts change, as its record tells
-  /// one or it joins the project or leaves it, and as a page or a question
-  /// moves.
+  /// projects.watchArtifacts), for its Pages and the fold of its others
+  /// under a chat's Pages: every artifact its chats list, each naming its
+  /// chat, the newest first (S113), and every page of its chats that its
+  /// agent hasn't dropped, an archived chat's too, with the questions asked
+  /// on them, each as a chat's model holds it. At once, then again as a
+  /// chat's artifacts change, as its record tells one or it joins the
+  /// project or leaves it, and as a page or a question moves.
   Stream<ProjectKept> watchProjectKept(ProjectId project);
+
+  /// [project]'s numbers, as its views show them in the rail and on Home
+  /// (S621's projects.watchNumbers): how many of its pages, its decisions
+  /// and its work's rows wait on you, and whether one of its terminals
+  /// printed. At once, then again as one moves, with none of the lists they
+  /// count. Null, and no more, from a server from before them.
+  Stream<ProjectNumbers?> watchProjectNumbers(ProjectId project);
 
   /// Every project, in the order they were made (SPEC §19): the list now,
   /// then the list again each time it changes, as when a chat starts in a

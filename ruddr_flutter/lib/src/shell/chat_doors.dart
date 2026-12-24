@@ -7,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
-import '../model/project.dart';
 import '../model/work.dart' show WorkRow;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -18,7 +17,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/tip.dart';
 import 'chat_models.dart' show chatModelProvider;
-import 'chat_pages.dart' show chatOwnPagesProvider, projectPagesProvider;
+import 'chat_pages.dart' show chatOwnPagesProvider;
 import 'chat_terminals.dart'
     show PrintedDot, TerminalsSheet, chatTerminalsProvider;
 import 'chat_threads.dart';
@@ -136,15 +135,6 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
         );
     }
   },
-);
-
-/// How many of project [ProjectId]'s pages wait on you, as its Pages view's
-/// row counts them, under Waiting on you in its list, as a chat's door
-/// counts its own (L121).
-final projectPagesWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
-  (ref, project) =>
-      ref.watch(projectPagesProvider(project)).own[Standing.waiting]?.length ??
-      0,
 );
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the

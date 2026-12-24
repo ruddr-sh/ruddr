@@ -18,6 +18,7 @@ import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart' show draftRowsProvider;
+import '../shell/project_numbers.dart' show openNumbersProvider;
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
 import '../shell/rail_choices.dart';
@@ -69,6 +70,7 @@ class Home extends HookConsumerWidget {
         ref.watch(railProvider.select((rail) => rail.view)) ==
         RailView.projects;
     final project = projects ? ref.watch(openProjectProvider) : null;
+    ref.listen(openNumbersProvider, (_, _) {});
     // How many times Machine's sheet's What's new was tapped, each opening
     // its sheet.
     final asked = useState(0);

@@ -5,12 +5,12 @@ import 'decision.dart';
 import 'links.dart';
 import 'page.dart';
 
-/// What the server keeps of a project for its Pages, the fold of its
-/// others under a chat's Pages and Projects' Pages count (S171, S173's
-/// projects.watchArtifacts): its chats' artifacts, each naming its chat,
-/// the newest first; every page of its chats that its agent hasn't
-/// dropped, an archived chat's too, as a chat's model holds it; and the
-/// questions asked on them, as a chat's model holds them.
+/// What the server keeps of a project for its Pages and the fold of its
+/// others under a chat's Pages (S171, S173's projects.watchArtifacts): its
+/// chats' artifacts, each naming its chat, the newest first; every page of
+/// its chats that its agent hasn't dropped, an archived chat's too, as a
+/// chat's model holds it; and the questions asked on them, as a chat's
+/// model holds them.
 @immutable
 class ProjectKept {
   const ProjectKept({

@@ -29,6 +29,7 @@ import 'on_its_way.dart';
 import 'new_chat.dart';
 import 'new_project.dart';
 import 'project_view.dart' show ViewPlus;
+import 'project_numbers.dart' show openNumbersProvider;
 import 'projects_rail.dart';
 import 'rail_choices.dart';
 import 'rail_state.dart';
@@ -458,6 +459,7 @@ class _ViewsOf extends HookConsumerWidget {
       ...ref.watch(draftRowsProvider),
     ];
     final project = ref.watch(openProjectProvider);
+    ref.listen(openNumbersProvider, (_, _) {});
     final choices = ref.watch(railChoicesProvider);
     final listed = listedIn(
       chats,
@@ -523,8 +525,8 @@ class _ViewsOf extends HookConsumerWidget {
     );
     // What each view leaves out folds away kept, still and out of sight,
     // so that going between Chats and Projects builds none of it anew
-    // (A181); but the project's views, which follow its work and its
-    // pages from the server, and stop following them as they go.
+    // (A181); but the project's views, which open anew with the numbers the
+    // rail follows meanwhile ([openNumbersProvider]).
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
