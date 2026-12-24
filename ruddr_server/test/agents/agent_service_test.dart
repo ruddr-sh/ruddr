@@ -213,13 +213,14 @@ void main() {
 
         test(
           'when it reports nothing for the 300 ms it has to start, '
-          'then the fleet shows it stopped with no status.',
+          'then its chat stopped with no status.',
           () async {
             await until(
-              () => fleet.any((e) => e.agent?.stopped == AgentStop.noStatus),
+              () => agents.stopOf(agent.chatId) != null,
+              what: 'its start called',
             );
 
-            expect(agents.agents[agent.id]!.stopped, AgentStop.noStatus);
+            expect(agents.stopOf(agent.chatId), AgentStop.noStatus);
           },
         );
 
@@ -228,13 +229,18 @@ void main() {
           'then it no longer counts as stopped.',
           () async {
             await until(
-              () => agents.agents[agent.id]!.stopped == AgentStop.noStatus,
+              () => agents.stopOf(agent.chatId) == AgentStop.noStatus,
+              what: 'its start called',
             );
 
             terminals.status(agent.id, 'idle');
-            await until(() => agents.agents[agent.id]!.status != null);
+            await until(
+              () => agents.agents[agent.id]!.status != null,
+              what: 'its first status',
+            );
+            await agents.recordHeard(agent.chatId);
 
-            expect(agents.agents[agent.id]!.stopped, isNull);
+            expect(agents.stopOf(agent.chatId), isNull);
           },
         );
 
@@ -566,7 +572,7 @@ Future<AgentService> startedService(
     ),
     hooksDirectory: hooks,
     withSession: <T>(action) => action(sessionBuilder.build()),
-    attentionAfter: const Duration(milliseconds: 300),
+    startLimit: const Duration(milliseconds: 300),
   );
   await agents.start();
   addTearDown(agents.close);

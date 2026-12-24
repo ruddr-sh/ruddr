@@ -5,3 +5,9 @@ String saidDuration(Duration duration) {
       ? '${seconds}s'
       : '${seconds ~/ 60}m${seconds % 60 == 0 ? '' : ' ${seconds % 60}s'}';
 }
+
+/// [limit] in words: its minutes, as `10 minutes`, or its seconds, as
+/// `30 s`, for one shorter than a minute.
+String limitWords(Duration limit) => limit.inMinutes > 0
+    ? '${limit.inMinutes} minute${limit.inMinutes == 1 ? '' : 's'}'
+    : '${limit.inSeconds} s';

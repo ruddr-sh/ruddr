@@ -53,16 +53,11 @@ class ProjectIssuesFollow extends KeptFollow<ProjectId, ProjectIssues> {
         .where((issues) => issues.areOf(repository));
   }
 
-  /// Try again, after a read that failed: it's read anew, nothing kept of
-  /// that one standing meanwhile.
-  void readAgain() {
-    ref.read(projectIssuesKeptProvider(of)).remove(key);
-    ref.invalidateSelf();
-  }
-
-  /// Its reading ends once the server says its first read of GitHub ended.
+  /// Its reading ends once the server says its first read of GitHub ended,
+  /// but one that knows nothing of them yet: the server's refusal after it
+  /// says why.
   @override
-  bool ended(ProjectIssues value) => value.read;
+  bool ended(ProjectIssues value) => value.read && !value.neverRead;
 }
 
 /// Which tab project [ProjectId]'s Issues view shows: the one you left it

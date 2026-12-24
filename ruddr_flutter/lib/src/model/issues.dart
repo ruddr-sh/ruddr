@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart' show ChatId;
+import 'github_copy.dart';
 import 'pull_request.dart' show PullRequestLane;
 
 // A project's open issues, as its Issues view lists them (github.md,
@@ -238,7 +239,7 @@ class IssueLooks {
 /// `owner/name`, since a project's moves apart from them, as your pick of
 /// its other one does (S673; A493).
 @immutable
-class ProjectIssues {
+class ProjectIssues with GitHubCopy {
   const ProjectIssues(
     this.rows, {
     this.looks = const IssueLooks(),
@@ -248,10 +249,14 @@ class ProjectIssues {
     this.repository,
   });
 
+  @override
   final List<ProjectIssue> rows;
   final IssueLooks looks;
+  @override
   final bool read;
+  @override
   final DateTime? readAt;
+  @override
   final bool reached;
 
   /// Null from a server that doesn't say, or a project on none: they are
@@ -261,15 +266,6 @@ class ProjectIssues {
   /// Whether they are those of a project that reads [gitHub], as its pull
   /// requests' ([PullRequests.areOf]).
   bool areOf(String? gitHub) => repository == null || repository == gitHub;
-
-  /// Whether a read of them from GitHub has ended. Until one has, the rows
-  /// told are those its first read has brought so far, each on its own, its
-  /// end last.
-  bool get everRead => reached || readAt != null;
-
-  /// Whether none has, the last one having failed, and there's no row yet:
-  /// nothing is known of them, not that there are none.
-  bool get neverRead => !everRead && rows.isEmpty;
 
   @override
   bool operator ==(Object other) =>

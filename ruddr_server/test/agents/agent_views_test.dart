@@ -9,6 +9,7 @@ HcTerminal terminal({
   String state = 'live',
   HcStatus? status,
   bool reported = false,
+  Map<String, HcStatus> records = const {},
   Map<String, String> labels = const {
     'app': 'ruddr',
     'ruddr.agent': 'claude',
@@ -21,6 +22,7 @@ HcTerminal terminal({
   labels: labels,
   status: status,
   statusMs: status == null ? null : launchedAt.millisecondsSinceEpoch + 900,
+  records: records,
   reported: reported,
   createdMs: launchedAt.millisecondsSinceEpoch,
 );
@@ -29,33 +31,62 @@ AgentView view(HcTerminal terminal, {required Duration after}) => agentViewOf(
   terminal,
   chatId: 4,
   now: launchedAt.add(after),
-  attentionAfter: const Duration(seconds: 20),
 );
 
 void main() {
-  group('Given a live Claude terminal that never reported a status,', () {
-    test(
-      'when seen 19 s after launch, '
-      'then it has not stopped.',
-      () {
-        expect(
-          view(terminal(), after: const Duration(seconds: 19)).stopped,
-          isNull,
-        );
-      },
-    );
+  // Its machine alone calls a start that tells nothing (S677).
+  test(
+    'Given a live Claude terminal that never reported a status, '
+    'when seen a minute after launch, '
+    'then it has not stopped.',
+    () {
+      expect(
+        view(terminal(), after: const Duration(minutes: 1)).stopped,
+        isNull,
+      );
+    },
+  );
 
-    test(
-      'when seen 20 s after launch, '
-      'then it stopped with no status.',
-      () {
-        expect(
-          view(terminal(), after: const Duration(seconds: 20)).stopped,
-          AgentStop.noStatus,
-        );
-      },
-    );
-  });
+  test(
+    'Given a live Codex terminal that asks about its folder as it starts, '
+    'when it is seen, '
+    'then it is blocked on a permission.',
+    () {
+      final asks = terminal(
+        reported: true,
+        records: const {
+          'startup/trust': HcStatus('blocked', kind: 'permission'),
+        },
+      );
+
+      final status = view(asks, after: Duration.zero).status;
+
+      expect(
+        (status?.state, status?.blockKind),
+        (AgentState.blocked, 'permission'),
+      );
+    },
+  );
+
+  test(
+    'Given a live Codex terminal at work, its question at its start on record, '
+    'when it is seen, '
+    'then it works.',
+    () {
+      final works = terminal(
+        status: const HcStatus('working'),
+        reported: true,
+        records: const {
+          'startup/trust': HcStatus('blocked', kind: 'permission'),
+        },
+      );
+
+      expect(
+        view(works, after: Duration.zero).status?.state,
+        AgentState.working,
+      );
+    },
+  );
 
   test(
     'Given a live terminal that reported idle, '

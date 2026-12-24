@@ -8835,6 +8835,8 @@ class FakeBackend implements Backend {
           _pullRequests[project] ?? const [],
           read: !_pullRequestsUnread.contains(project),
           repository: _pullRequestsFrom[project],
+          readAt: _pullRequestsReadAt[project],
+          reached: !_pullRequestsUnreached.contains(project),
         );
         listener.add(now());
         final changes = _pullRequestChanges.stream
@@ -8867,7 +8869,7 @@ class FakeBackend implements Backend {
   /// now, as the server tells each that changes, comes or goes; with [read]
   /// false, as its reading goes on. They are the project's repository's, or
   /// [from]'s, as where the project's own change to it comes after them
-  /// (S673).
+  /// (S673). Read, GitHub was reached.
   void tellPullRequests(
     ProjectId project,
     List<PullRequest> rows, {
@@ -8878,9 +8880,30 @@ class FakeBackend implements Backend {
     _pullRequestsFrom[project] = from ?? _gitHubOf(project);
     if (read) {
       _pullRequestsUnread.remove(project);
+      _pullRequestsUnreached.remove(project);
     } else {
       _pullRequestsUnread.add(project);
     }
+    _pullRequestChanges.add(project);
+  }
+
+  /// When each project's copy of its pull requests last matched GitHub, and
+  /// those GitHub can't be reached for now, as [pullRequestsOutOfReach]
+  /// leaves them.
+  final _pullRequestsReadAt = <ProjectId, DateTime>{};
+  final _pullRequestsUnreached = <ProjectId>{};
+
+  /// GitHub can't be reached for [project]'s pull requests: its copy stands
+  /// as it was at [readAt], null for one never read, and each watch is told
+  /// so.
+  void pullRequestsOutOfReach(ProjectId project, {required DateTime? readAt}) {
+    if (readAt == null) {
+      _pullRequestsReadAt.remove(project);
+    } else {
+      _pullRequestsReadAt[project] = readAt;
+    }
+    _pullRequestsUnread.remove(project);
+    _pullRequestsUnreached.add(project);
     _pullRequestChanges.add(project);
   }
 

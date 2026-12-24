@@ -7,6 +7,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/team_support.dart';
 
 /// A member started fresh that stops at a question of its own before it's
+/// A member started fresh that stops at a question of its own before it's
 /// ready, as a Codex one did at "Trust this folder?" on 2026-12-22: its
 /// coordinator is told, and it no longer reads as starting (S604; SPEC
 /// §8.3).
@@ -24,7 +25,6 @@ void main() {
             sessionBuilder,
             roles: await teamRoles(),
             typesNotes: true,
-            attentionAfter: const Duration(milliseconds: 500),
           );
           coordinator = await coordinatorIn(world.chats);
           await world.statusOf(coordinator.agent, 'idle');
@@ -73,7 +73,7 @@ void main() {
             expect(
               told,
               matches(
-                r'^reviewer stopped: no status after its launch \(stop (s\d+)\) '
+                r'^reviewer stopped: blocked on a permission \(stop (s\d+)\) '
                 r'· ruddr agent forward reviewer \1$',
               ),
             );
@@ -84,15 +84,15 @@ void main() {
             () {
               expect(
                 (row.stopped, row.resuming ?? false),
-                (AgentStop.noStatus, false),
+                (AgentStop.ownDialog, false),
               );
             },
           );
 
-          test('then its team lists it as stopped, and why.', () {
+          test('then its team lists it as blocked.', () {
             expect(
-              [for (final it in members) (it.name, it.state, it.message)],
-              [('reviewer', 'stopped', 'no status after its launch')],
+              [for (final it in members) (it.name, it.state)],
+              [('reviewer', 'blocked')],
             );
           });
         });
@@ -130,7 +130,7 @@ void main() {
             sessionBuilder,
             roles: await teamRoles(),
             typesNotes: true,
-            attentionAfter: const Duration(milliseconds: 500),
+            startLimit: const Duration(seconds: 1),
           );
           coordinator = await coordinatorIn(world.chats);
           await world.statusOf(coordinator.agent, 'idle');
@@ -177,7 +177,7 @@ void main() {
             expect(
               told,
               matches(
-                r'^implementer stopped: no status after its launch '
+                r'^implementer stopped: no status 1 s after its launch '
                 r'\(stop (s\d+)\) · ruddr agent forward implementer \1$',
               ),
             );

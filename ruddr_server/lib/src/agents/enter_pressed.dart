@@ -1,5 +1,7 @@
 import 'package:hc_client/hc_client.dart';
 
+import 'hc_word.dart';
+
 /// An Enter that went into an agent's terminal for a message, and what
 /// shows whether it was lost (S653).
 ///
@@ -84,9 +86,9 @@ final class EnterPressed {
       status?.state == 'working' || status?.state == 'blocked';
 
   /// Whether hc reports [terminal]'s agent blocked, on a dialog that would
-  /// take an Enter.
+  /// take an Enter, one it starts with too.
   static bool isBlocked(HcTerminal? terminal) =>
-      terminal?.status?.state == 'blocked';
+      terminal?.word?.state == 'blocked';
 }
 
 /// What became of a key the server pressed by itself, as its answer to a

@@ -77,12 +77,13 @@ abstract class TeamMemberView
   _i36msw6e.AgentKind agentKind;
 
   /// hc's status word (`idle`, `working`, `done`, `blocked`, `error`),
-  /// `starting` before its first, `stopped` once it gave none in 20 s
-  /// (S604), `paused` while its chat is (S344), or `ended` once its chat
+  /// `starting` before its first, `stopped` once its start told nothing for
+  /// as long as one is given (S604, S677), `paused` while its chat is (S344), or `ended` once its chat
   /// has.
   String state;
 
-  /// Its status message, as hc reports it.
+  /// Its status message, as hc reports it; how long it has been starting,
+  /// as `for 45s`; or why it stopped.
   String? message;
 
   /// The unit it works on or reviews now (S79), as `S79`; null for none.

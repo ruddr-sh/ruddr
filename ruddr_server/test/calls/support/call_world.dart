@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart'
@@ -26,14 +27,14 @@ final class CallWorld {
   /// Starts the services, the calls unless [calling] is false: then
   /// [restart] starts them. Their chats start in [roles], on hc's [core]
   /// when given, and it returns before hc's first snapshot unless
-  /// [waitsForHc] (ChatWorld.start); an agent with no status
-  /// [attentionAfter] after launch has stopped. With [typesNotes], what an
+  /// [waitsForHc] (ChatWorld.start); a start that tells nothing is called
+  /// after [startLimit]. With [typesNotes], what an
   /// agent is owed is typed in.
   static Future<CallWorld> start(
     TestSessionBuilder sessionBuilder, {
     bool calling = true,
     Roles? roles,
-    Duration attentionAfter = const Duration(seconds: 20),
+    Duration startLimit = AgentMachine.noStatusAfter,
     bool typesNotes = false,
     FakeHcCore? core,
     bool waitsForHc = true,
@@ -42,7 +43,7 @@ final class CallWorld {
       await DecisionWorld.start(
         sessionBuilder,
         roles: roles,
-        attentionAfter: attentionAfter,
+        startLimit: startLimit,
         typesNotes: typesNotes,
         core: core,
         waitsForHc: waitsForHc,
