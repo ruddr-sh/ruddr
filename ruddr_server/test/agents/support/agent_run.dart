@@ -110,6 +110,13 @@ final class AgentRun {
   /// Whether the subscription its process runs on has no room now (S219).
   bool subscriptionOut = false;
 
+  /// The auto-compact windows its agent's settings save now (S596); none
+  /// for an agent whose sessions take none by a command.
+  CompactWindows? windows;
+
+  /// The model its session runs on now, by its id (S596).
+  String? model;
+
   /// Every effect asked, in order.
   final List<AgentEffect> effects;
 
@@ -123,6 +130,8 @@ final class AgentRun {
     hadTurn: hadTurn,
     compacts: compacts,
     subscriptionOut: subscriptionOut,
+    windows: windows,
+    model: model,
   );
 
   /// The attempt under way.

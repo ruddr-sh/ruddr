@@ -623,6 +623,16 @@ abstract base class AgentProgram {
   /// `runsOn` does (S348), rather than with each reading, as Codex's.
   bool get windowApart => false;
 
+  /// Its own command that sets the auto-compact window its running session
+  /// compacts at to [setting], as its settings save it (S596;
+  /// docs/probes/s596-probe.md): Claude's `/autocompact 600000` or
+  /// `/autocompact auto`, as a running Claude takes its settings' windows
+  /// as it starts, and keeps them, but by that command. Null for an agent
+  /// with none: Codex's limit, `model_auto_compact_token_limit`, is a key
+  /// of its config that none of its commands sets; Grok's window is its
+  /// model's context, which a pick sets; Antigravity's settings set none.
+  String? windowCommand(String setting) => null;
+
   // 8. Its usage windows.
 
   /// How its account is read through its own program (S145; AccountPart):

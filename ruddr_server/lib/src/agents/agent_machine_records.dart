@@ -213,9 +213,19 @@ final class TerminalRec extends AgentRec {
     this.resumedAt,
     this.owesLoop = false,
     this.owesGoal = false,
+    this.windows,
   });
 
   final String address;
+
+  /// The auto-compact windows its session compacts at (S596;
+  /// docs/probes/s596-probe.md), for an agent whose session takes them
+  /// from its settings as it starts and keeps them, but by its own command
+  /// (AgentProgram.windowCommand): those its settings saved as its launch
+  /// was told ([AgentWorld.windows]), and each its command set since, as
+  /// its transcript told it ([WindowRead]). Null while none is known, as
+  /// for a terminal whose launch a server before S596 saw.
+  final CompactWindows? windows;
 
   /// Whether it owes its session's loop at its own pace, set again with its
   /// words once its agent first rests here (S532; goals.md, A resume brings
@@ -502,11 +512,13 @@ final class TerminalRec extends AgentRec {
     ({String path, int offset})? resumedAt,
     bool? owesLoop,
     bool? owesGoal,
+    CompactWindows? windows,
   }) => TerminalRec(
     id,
     resumedAt: resumedAt ?? this.resumedAt,
     owesLoop: owesLoop ?? this.owesLoop,
     owesGoal: owesGoal ?? this.owesGoal,
+    windows: windows ?? this.windows,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
     readTo: identical(readTo, _keep) ? this.readTo : readTo as DateTime?,
@@ -593,6 +605,7 @@ final class TerminalRec extends AgentRec {
       'resumedAt': {'path': path, 'offset': offset},
     if (owesLoop) 'owesLoop': true,
     if (owesGoal) 'owesGoal': true,
+    'windows': ?windows?.toJson(),
   };
 
   /// With hc's word too.
@@ -652,7 +665,68 @@ final class TerminalRec extends AgentRec {
     },
     owesLoop: json['owesLoop'] == true,
     owesGoal: json['owesGoal'] == true,
+    windows: CompactWindows.fromJson(json['windows']),
   );
+}
+
+// Auto-compact windows.
+
+/// The auto-compact windows, in tokens, an agent's session compacts at, by
+/// the model it runs on (S596): each model's own by its id, its `auto` as
+/// the tokens it stands for there, and [other] for any other, as Claude's
+/// settings save them. A running session takes them as its settings save
+/// them as it starts, a model it switches to included, and keeps them, but
+/// by its own command (docs/probes/s596-probe.md).
+final class CompactWindows {
+  const CompactWindows(this.models, {this.other});
+
+  /// Each model's own, by its id.
+  final Map<String, int> models;
+
+  /// Any other model's, as the settings save one for every model; null
+  /// for the agent's own default, whose tokens hang on the model, or where
+  /// it isn't known, as for a session whose launch no server since S596
+  /// saw, whose command told one model's alone.
+  final int? other;
+
+  /// [model]'s, by its id: its own, else [other]; null for the agent's own
+  /// default, or where neither is known.
+  int? of(String? model) => models[model] ?? other;
+
+  /// These with [model]'s set to [tokens], as its command set it; with no
+  /// model, [other].
+  CompactWindows withWindow(String? model, int tokens) => model == null
+      ? CompactWindows(models, other: tokens)
+      : CompactWindows({...models, model: tokens}, other: other);
+
+  Map<String, Object?> toJson() => {
+    'models': {...models},
+    'other': ?other,
+  };
+
+  static CompactWindows? fromJson(Object? json) => switch (json) {
+    {'models': final Map<Object?, Object?> models} &&
+        final Map<Object?, Object?> windows =>
+      CompactWindows(
+        {
+          for (final MapEntry(:key, :value) in models.entries)
+            if (key is String && value is int) key: value,
+        },
+        other: windows['other'] as int?,
+      ),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CompactWindows &&
+      jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => 'CompactWindows${jsonEncode(toJson())}';
 }
 
 // Turns.
@@ -754,10 +828,23 @@ final class AskRec extends AgentRec {
     this.takenAt,
     this.send,
     this.line,
+    this.window,
+    this.readies,
   });
 
   final Typing what;
   final String terminal;
+
+  /// The auto-compact window a window typing asked for (S596;
+  /// [Typing.window]): the model it's for, by its id, and its tokens, as
+  /// the settings saved them then. Typed once for each: a later rest types
+  /// none for the same, unless hc refused it.
+  final ({String? model, int tokens})? window;
+
+  /// Its terminal's ready count as a window typing was asked (S596): one
+  /// hc refused, or that found its agent no longer at rest as it went in,
+  /// goes again only after a later ready.
+  final int? readies;
 
   /// The id the app sent its message with (S307), as its [Sending] named
   /// it: its own line proves that send typed ([SendTyped]).
@@ -843,6 +930,8 @@ final class AskRec extends AgentRec {
     takenAt: takenAt ?? this.takenAt,
     send: send ?? this.send,
     line: line ?? this.line,
+    window: window,
+    readies: readies,
   );
 
   @override
@@ -863,6 +952,9 @@ final class AskRec extends AgentRec {
     'takenAt': ?takenAt?.toUtc().toIso8601String(),
     'send': ?send,
     'line': ?line,
+    if (window case (:final model, :final tokens))
+      'window': {'model': ?model, 'tokens': tokens},
+    'readies': ?readies,
   };
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
@@ -882,6 +974,14 @@ final class AskRec extends AgentRec {
     takenAt: _time(json['takenAt']),
     send: json['send'] as String?,
     line: json['line'] as String?,
+    window: switch (json['window']) {
+      {'tokens': final int tokens} && final Map<Object?, Object?> window => (
+        model: window['model'] as String?,
+        tokens: tokens,
+      ),
+      _ => null,
+    },
+    readies: json['readies'] as int?,
   );
 }
 

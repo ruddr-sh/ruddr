@@ -548,12 +548,23 @@ final class RunsOnEntry extends TranscriptEntry {
 
 /// The context window, in tokens, the session runs with from here, as its
 /// agent names it apart from its readings: Grok's `runsOn`, the `context`
-/// setting of the model its store takes (S348). Null where it names none,
-/// as for a model that takes no such setting: its count shows alone.
+/// setting of the model its store takes (S348); Claude's `/autocompact`
+/// output, the auto-compact window it set or names for the model it runs
+/// on (S596), written [at]. Null where it names none, as for a model that
+/// takes no such setting: its count shows alone; or where it's its agent's
+/// own default, whose tokens it doesn't name ([auto]), as Claude's "set to
+/// auto".
 final class WindowEntry extends TranscriptEntry {
-  const WindowEntry(this.window);
+  const WindowEntry(this.window, {this.at, this.auto = false});
 
   final int? window;
+
+  /// When its line was written, where it says.
+  final DateTime? at;
+
+  /// Whether it's its agent's own default, its tokens those it stands for
+  /// on the model the session runs on (Claude's `auto`).
+  final bool auto;
 }
 
 /// The chat's title: Claude's `ai-title`, the last one wins.

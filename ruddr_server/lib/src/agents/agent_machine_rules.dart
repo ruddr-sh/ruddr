@@ -29,6 +29,7 @@ abstract final class _Rules {
       _pending(s);
       _loop(s);
       _goal(s);
+      _window(s);
       _versionMoves(s);
       if (identical(record, s.record) && effects == s.effects.length) return;
     }
@@ -95,6 +96,56 @@ abstract final class _Rules {
       return;
     }
     _Commands.typeIn(s, live.address, Typing.goal);
+  }
+
+  /// The auto-compact window its settings save for the model it runs on
+  /// itself, typed into its running session once that window is another
+  /// than the one the session runs with (S596; docs/probes/s596-probe.md).
+  /// One saved for every model is never typed: Claude would save it back
+  /// as that model's own, which no later change of the one for every model
+  /// would reach (S596, round 1, 1 A). A running
+  /// Claude takes its settings' windows as it starts, and keeps them, but
+  /// by its own `/autocompact`. One that resumes starts with it already
+  /// ([TerminalRec.windows]). It goes as a pick's commands go, at rest:
+  /// Running, its move, pause, interruption and compaction over, no pick
+  /// waiting, whose switch comes first, settled, and while its
+  /// subscription has room, as any typing of Ruddr's own; never mid-turn,
+  /// nor while it waits on you. Once for each window saved: none while one
+  /// asked is open, and none again for the same window, unless it didn't
+  /// go in, as hc refused it or its agent was no longer at rest, and then
+  /// only after its next ready. Its output proves it ([WindowRead]); one
+  /// never proven leaves the session's window as it was.
+  static void _window(_Step s) {
+    final record = s.record;
+    final live = record.liveTerminal;
+    final saved = s.world.windows;
+    if (live == null || saved == null) return;
+    final model = s.world.model;
+    final tokens = model == null ? null : saved.models[model];
+    if (tokens == null || live.windows?.of(model) == tokens) return;
+    final last = record.asks
+        .where((it) => it.what == Typing.window && it.terminal == live.address)
+        .lastOrNull;
+    if (last != null &&
+        (last.open ||
+            (last.window == (model: model, tokens: tokens) &&
+                (last.phase != AskPhase.refused ||
+                    live.readies <= (last.readies ?? 0))))) {
+      return;
+    }
+    if (s.stand is! Running ||
+        record.choices.pick != null ||
+        !record.settled ||
+        s.world.subscriptionOut) {
+      return;
+    }
+    _Commands.typeIn(
+      s,
+      live.address,
+      Typing.window,
+      window: (model: model, tokens: tokens),
+      readies: live.readies,
+    );
   }
 
   /// A version move asked is over once its agent's terminal is (a pause,

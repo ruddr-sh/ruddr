@@ -1009,6 +1009,8 @@ abstract final class _Commands {
     int? attempt,
     RunsOn? pick,
     int? batch,
+    ({String? model, int tokens})? window,
+    int? readies,
   }) {
     final ask = s.id();
     s.effect(TypeIn(terminal, what, attempt: attempt, ask: ask, batch: batch));
@@ -1021,6 +1023,8 @@ abstract final class _Commands {
         pick: pick,
         batch: batch,
         at: s.now,
+        window: window,
+        readies: readies,
       ),
     );
     return ask;

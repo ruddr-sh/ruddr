@@ -785,6 +785,19 @@ String claudeTurnEnd(String id, DateTime at) => jsonEncode({
   'timestamp': at.toUtc().toIso8601String(),
 });
 
+/// A command's [output], as Claude records one its terminal ran, as
+/// `/autocompact`'s (S596's probe): a user line of its own.
+String claudeCommandOutput(String id, String output, DateTime at) =>
+    jsonEncode({
+      'type': 'user',
+      'uuid': id,
+      'timestamp': at.toUtc().toIso8601String(),
+      'message': {
+        'role': 'user',
+        'content': '<local-command-stdout>$output</local-command-stdout>',
+      },
+    });
+
 /// Claude's compaction, by [trigger], of [before] tokens to [after].
 String claudeCompaction(
   String id,

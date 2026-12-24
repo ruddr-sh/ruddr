@@ -582,6 +582,23 @@ final class VersionRead extends TerminalMove {
   String get name => 'versionRead';
 }
 
+/// The auto-compact window, in [tokens], terminal [terminal]'s session
+/// runs with now, as its own command's output in its transcript tells it,
+/// written at [at] (S596; docs/probes/s596-probe.md): Claude's
+/// `/autocompact`, the server's or yours, which sets it for the model it
+/// runs on, or, with no size, names it.
+final class WindowRead extends TerminalMove {
+  const WindowRead(super.terminal, this.tokens);
+
+  final int tokens;
+
+  @override
+  Cause get cause => Cause(Asker.agent, 'compacts at $tokens');
+
+  @override
+  String get name => 'windowRead';
+}
+
 /// Its transcript named its session.
 final class SessionKnown extends TerminalMove {
   const SessionKnown(super.terminal);
@@ -1097,6 +1114,23 @@ final class RoomChanged extends AgentMove {
 
   @override
   String get name => 'roomChanged';
+}
+
+/// The auto-compact window its agent's settings save for the model it runs
+/// on may be another now (S596; AgentWorld.windows): its settings were
+/// written, or it runs on another model. It changes no record: the rules
+/// look again.
+final class WindowChanged extends AgentMove {
+  const WindowChanged();
+
+  @override
+  bool get turn => true;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its window\'s settings');
+
+  @override
+  String get name => 'windowChanged';
 }
 
 /// Its transcripts were read (S233), told to a record with no live
@@ -1774,6 +1808,14 @@ enum Typing {
   /// its process ends (S541; goals.md, A resume brings each back as it
   /// ran; TerminalRec.owesGoal).
   goal,
+
+  /// Its agent's own command for the auto-compact window its settings save
+  /// for the model it runs on, Claude's `/autocompact <tokens>` or
+  /// `/autocompact auto`, at its rest once that window is another than the
+  /// one its session runs with (S596; TerminalRec.windows,
+  /// AskRec.window), as a running session takes a window its settings save
+  /// only so.
+  window,
 }
 
 /// Types [what] into terminal [terminal], for [attempt] when its outcome

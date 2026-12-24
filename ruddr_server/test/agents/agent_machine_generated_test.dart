@@ -544,6 +544,17 @@ final class _Generator {
                   _ => TypeFailed(attempt ?? 0, 'gone'),
                 },
               ]);
+            case Typing.window:
+              // The lane tells it typed, now and then not, and its output
+              // reads its window, now and then never (S596).
+              owed.addAll([
+                if (chance(85))
+                  Typed(terminal, ask: ask)
+                else
+                  NotTyped(terminal, ask: ask!),
+                LaneAnswered(terminal, ask: ask),
+                if (chance(70)) WindowRead(terminal, 100000),
+              ]);
           }
         case CheckPauseCompaction(:final attempt):
           owed.add(PauseCompacts(attempt, compacts: chance(30)));
@@ -1100,7 +1111,9 @@ abstract final class _Rules {
             move is TurnBegan ||
             // Its error read up to, its block looked at (S219).
             move is ErrorRead ||
-            move is BlockLooked)
+            move is BlockLooked ||
+            // The window its session runs with (S596).
+            move is WindowRead)
           for (final it in before.terminals)
             if (it.live && it.address == terminal) key(it),
         if (move is TurnEnded || move is TurnFailed)

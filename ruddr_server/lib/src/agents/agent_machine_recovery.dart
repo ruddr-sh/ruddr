@@ -22,6 +22,7 @@ abstract final class _Recovery {
           _Commands.hold(s, kept: true);
         }
       }
+      _windowUnproven(s);
     }
     // hc back: a `/compact` it refused goes in at its next chance, as
     // before (S168).
@@ -44,6 +45,27 @@ abstract final class _Recovery {
     }
     _settleEnd(s, move);
     _waiting(s, move);
+  }
+
+  /// Its live terminal's last window typed, whose output no server heard,
+  /// is typed again after its next ready, as one hc refused (S596, round
+  /// 1): its lane and hc's answer went with the server that stopped, or its
+  /// output came while none ran, which a tail that starts at the
+  /// transcript's end never reads. Typed again, its output tells it.
+  static void _windowUnproven(_Step s) {
+    final live = s.record.liveTerminal;
+    if (live == null) return;
+    final last = s.record.asks
+        .where((it) => it.what == Typing.window && it.terminal == live.address)
+        .lastOrNull;
+    final window = last?.window;
+    if (last == null ||
+        window == null ||
+        last.phase == AskPhase.refused ||
+        live.windows?.of(window.model) == window.tokens) {
+      return;
+    }
+    s.ask(last.copyWith(phase: AskPhase.refused));
   }
 
   /// Its latest terminal's end, recorded before S213 with no word of whose

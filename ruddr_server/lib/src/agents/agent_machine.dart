@@ -52,6 +52,8 @@ final class AgentWorld {
     this.turnsRead = true,
     this.compacts = true,
     this.subscriptionOut = false,
+    this.windows,
+    this.model,
     this.waits = const AgentWaits(),
   });
 
@@ -87,6 +89,16 @@ final class AgentWorld {
   /// Ruddr types nothing of its own into it, no compaction and no pick,
   /// until it has.
   final bool subscriptionOut;
+
+  /// The auto-compact windows its agent's settings save now (S596), for an
+  /// agent whose running session takes them only by its own command
+  /// (AgentProgram.windowCommand), Claude's; null for any other.
+  final CompactWindows? windows;
+
+  /// The model its session runs on now, by its id, as its chat keeps it
+  /// (S85), else its agent's default as its settings name it: the one
+  /// [windows] gives its window. Null where neither names one.
+  final String? model;
 
   /// How long its waits are.
   final AgentWaits waits;
@@ -261,7 +273,9 @@ abstract final class AgentMachine {
       reported = step.record;
     } else if (move case final Recovered recovered) {
       _Recovery.apply(step, recovered);
-    } else if (move is TeamMoved || move is RoomChanged) {
+    } else if (move is TeamMoved ||
+        move is RoomChanged ||
+        move is WindowChanged) {
       // Nothing of its own: the rules look again.
     } else if (move case TranscriptsRead(
       :final lost?,
