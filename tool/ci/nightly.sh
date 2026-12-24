@@ -11,6 +11,7 @@
 #   tool/ci/nightly.sh                        # all of them
 #   tool/ci/nightly.sh test/chats/a_test.dart # each file given, by itself
 #   tool/ci/nightly.sh --away --shard 3 8     # GitHub's job 3 of 8
+#   tool/ci/nightly.sh --away --suite         # its job of those tagged suite
 #   tool/ci/nightly.sh --away test/chats/a_test.dart
 #
 # With --files, it prints the files it runs, a path a line from
@@ -24,21 +25,28 @@
 #
 # With no file, every folder of ruddr_server/test but units, in
 # test_batches' 40 batches, with the files at its top, in one dart test;
-# then test/units as its part runs it (units.sh --here 1 1). Each runs to
-# its end whatever fails, and it fails when either does, with the first's
-# exit. Tests tagged hc or service stay skipped, as in a land
-# (dart_test.yaml).
+# then the files tagged suite, by themselves, one at a time (S639); then
+# test/units as its part runs it (units.sh --here 1 1). Each runs to its
+# end whatever fails, and it fails when one does, with the first's exit.
+# Tests tagged hc or service stay skipped (dart_test.yaml), hc's running on
+# GitHub (tool/ci/hc.sh), but in the files tagged suite: each of those
+# runs the contract suite again, so no land waits for them, and they start
+# cores of their own on HC_BIN, which tool/ci/runner.sh gives a runner.
+# Without one they don't run, and no other run is given them, as they
+# would skip, and so read as passed whole.
 #
 # Given files, as the nightly's rerun line gives each one whose tests
 # failed, from ruddr_server as their output names them, each runs by
-# itself: a units one as its part runs it, any other in a dart test of its
-# own. It fails when one does, with the first such exit.
+# itself: a units one as its part runs it, one tagged suite as above, any
+# other in a dart test of its own. It fails when one does, with the first
+# such exit.
 #
 # With --away, as on another machine, the tests tagged `here`, which need
 # this one, are left out (dart_test.yaml). With --shard, it runs its job
 # alone, of that many, of every folder's but units, whose jobs are
 # units.sh's own: the same 40 batches and the files beside them, dealt
-# whole as server.sh deals its own.
+# whole as server.sh deals its own. With --suite, it runs the files tagged
+# suite alone, which no other job of it runs.
 #
 # With RUDDR_TESTS_REPORT, as the nightly's check gives its runs (S487),
 # each dart test's json report joins that file once it ended, and units.sh
@@ -76,6 +84,11 @@ if [ "${1:-}" = --shard ]; then
   deal=(--total-shards "$3" --shard-index "$(($2 - 1))" --shard-by-suite)
   shift 3
 fi
+suite_alone=
+if [ "${1:-}" = --suite ]; then
+  suite_alone=yes
+  shift
+fi
 
 # Runs dart test from ruddr_server with the words given, its json report
 # joining the check's once it ends, when the check gives one.
@@ -94,6 +107,27 @@ tests() {
   return "$ran"
 }
 
+# Each test file tagged suite, a line each, from ruddr_server.
+suite_files() {
+  (cd ruddr_server && dart run tool/test_batches.dart --tagged suite test)
+}
+
+# Runs each test file given, tagged suite, by itself, on HC_BIN; it fails
+# when one does, with the first such exit.
+suite_tests() {
+  local file ran status=0
+  if [ -z "${HC_BIN:-}" ]; then
+    echo "nightly.sh: no HC_BIN for the files tagged suite, so none runs: $*" >&2
+    return 70
+  fi
+  for file in "$@"; do
+    tests -j 1 -P hc "$file"
+    ran=$?
+    [ "$ran" = 0 ] || [ "$status" != 0 ] || status=$ran
+  done
+  return "$status"
+}
+
 if [ "${1:-}" = --files ]; then
   files
   exit
@@ -104,7 +138,14 @@ if [ $# -gt 0 ]; then
   for file in "$@"; do
     case $file in
       test/units/*) RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1 "$file" ;;
-      *) tests -j 1 "$file" ;;
+      *)
+        tagged=$(suite_files) || exit 70
+        if grep -qxF -- "$file" <<< "$tagged"; then
+          suite_tests "$file"
+        else
+          tests -j 1 "$file"
+        fi
+        ;;
     esac
     ran=$?
     [ "$ran" = 0 ] || [ "$status" != 0 ] || status=$ran
@@ -114,6 +155,12 @@ fi
 
 (cd ruddr_client && dart pub get --offline > /dev/null) || exit 70
 (cd ruddr_server && dart pub get --offline > /dev/null) || exit 70
+tagged=$(suite_files) || exit 70
+if [ -n "$suite_alone" ]; then
+  # shellcheck disable=SC2086 # each path a word
+  suite_tests $tagged
+  exit
+fi
 folders=()
 for folder in ruddr_server/test/*/; do
   folder=${folder#ruddr_server/}
@@ -124,6 +171,7 @@ for folder in ruddr_server/test/*/; do
 done
 paths=$(cd ruddr_server &&
   dart run tool/test_batches.dart --batches 40 "${folders[@]}") || exit 70
+[ -z "$tagged" ] || paths=$(grep -vxF -- "$tagged" <<< "$paths")
 tops=()
 for top in ruddr_server/test/*_test.dart; do
   [ -e "$top" ] && tops+=("${top#ruddr_server/}")
@@ -134,8 +182,15 @@ server=$?
 if [ "${#deal[@]}" != 0 ]; then
   exit "$server"
 fi
+suite=0
+if [ -n "$tagged" ]; then
+  # shellcheck disable=SC2086 # each path a word
+  suite_tests $tagged
+  suite=$?
+fi
 RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1
 units=$?
-echo "nightly: the server's tests exit $server; units exit $units"
+echo "nightly: the server's tests exit $server; the suite's $suite; units exit $units"
 [ "$server" = 0 ] || exit "$server"
+[ "$suite" = 0 ] || exit "$suite"
 exit "$units"
