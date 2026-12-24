@@ -25,26 +25,20 @@ import 'window_place.dart' show KeptWhole, keptFileHere, writeWhole;
 // page on the site, which every link opens in your browser, as the app
 // runs no payment of its own.
 
-/// The plan [plan] holds, as the R's menu says it under its head: where it
-/// stands, then for a trial what it charges after it and the card, at
-/// [now]. One the app doesn't know says nothing ([heldPlanOf]).
+/// Where [plan] stands, as the R's menu says it at [now] under its head,
+/// and for a trial what it charges after it; once it ended, on the card that
+/// offers to renew it. It names no payment card (payments.md, *Your plan, in
+/// the app*). One the app doesn't know says nothing ([heldPlanOf]).
 ///
 /// The trial's two lines are the payments page's, #paying; a renewal's is
-/// page 79's, #r-in; a declined card's is in its toast's words; the rest
-/// are the coordinator's, on A286.
+/// page 79's, #r-in; an ended plan's is page 110's, #r-ended; a declined
+/// card's is in its toast's words; the rest are the coordinator's, on A286.
 List<String> planLines(HeldPlan plan, DateTime now) {
   String day(DateTime at) => aheadDayLabel(at, now);
-  final card = switch (plan.card) {
-    final last4? => 'card ending $last4',
-    null => null,
-  };
   switch (plan.status) {
     case PlanStatus.trialing:
-      final charge = switch (plan.nextCharge) {
-        final charge? => switch (moneyLabel(charge.amount, charge.currency)) {
-          final money? => 'Then $money${perCycle(plan.cycle)}',
-          null => null,
-        },
+      final money = switch (plan.nextCharge) {
+        final charge? => moneyLabel(charge.amount, charge.currency),
         null => null,
       };
       return [
@@ -52,24 +46,18 @@ List<String> planLines(HeldPlan plan, DateTime now) {
           final ends? => 'In its 7 days, until ${day(ends)}',
           null => 'In its 7 days',
         },
-        if ([?charge, ?card] case final then when then.isNotEmpty)
-          then.join(' · '),
+        if (money != null) 'Then $money${perCycle(plan.cycle)}',
       ];
     case PlanStatus.active:
       return switch ((plan.through, plan.nextCharge, plan.until)) {
-        (PlanHolding.paddle, final charge?, _) => [
-          ['Renews ${day(charge.at)}', ?card].join(' · '),
+        (PlanHolding.subscription, final charge?, _) => [
+          'Renews ${day(charge.at)}',
         ],
         (PlanHolding.grant, _, final until?) => ['Granted until ${day(until)}'],
         _ => const [],
       };
     case PlanStatus.pastDue:
-      return [
-        switch (plan.card) {
-          final last4? => 'Your card ending $last4 was declined',
-          null => 'Your card was declined',
-        },
-      ];
+      return const ['Your card was declined'];
     case PlanStatus.cancelAhead:
       return [
         switch (plan.until) {
@@ -78,9 +66,12 @@ List<String> planLines(HeldPlan plan, DateTime now) {
         },
       ];
     case PlanStatus.ended:
-      // No date until the cloud carries when it ended (the coordinator on
-      // A286, 2).
-      return const ['Your plan ended'];
+      return [
+        switch (plan.until) {
+          final until? => 'It ended on ${dayLabel(until, now)}',
+          null => 'Your plan ended',
+        },
+      ];
   }
 }
 
@@ -137,8 +128,8 @@ Future<void> openPlanPage(WidgetRef ref) async {
 enum PlanToast { declined, trialEnds }
 
 /// What this machine has told of one account's plan in its toasts: the
-/// decline whose toast showed last, by when Paddle failed to charge, or,
-/// for one Paddle gave no time for, when its toast showed, until a read of
+/// decline whose toast showed last, by when the charge failed, or, for one
+/// the cloud gave no time for, when its toast showed, until a read of
 /// that account's plan isn't past due; and the trial whose last day's did,
 /// by when it ends.
 typedef PlanTold = ({DateTime? declined, DateTime? trialEnds});
@@ -155,13 +146,13 @@ const trialToastAhead = Duration(days: 1);
 
 /// The toast [plan] asks for at [now] that [told], its account's, hasn't
 /// told, all it asks for with [PlanToldFile.untold]: its card's, while it's
-/// past due, as Paddle failed to charge it, and the trial's, in the day
-/// before its first charge; each with what it tells of, when Paddle
-/// failed, none when Paddle gave no time, or when the trial ends.
+/// past due, its charge having failed, and the trial's, in the day before
+/// its first charge; each with what it tells of, when the charge failed,
+/// none when the cloud gave no time, or when the trial ends.
 ///
-/// A decline is told once Paddle failed no later than the one told, so
+/// A decline is told once its charge failed no later than the one told, so
 /// that one told with no time, by when its toast showed, isn't told again
-/// as a later read gives when Paddle failed; one with no time is told
+/// as a later read gives when it failed; one with no time is told
 /// while any decline is.
 ({PlanToast toast, DateTime? of})? _toastDue(
   HeldPlan plan,
@@ -282,8 +273,8 @@ final planToldAtStartProvider = Provider<PlansTold>(
 );
 
 /// One of your plan's toasts as it shows: which, for the account it tells
-/// of, by its id ([PlansTold]), and its plan, and what it tells of, when
-/// Paddle failed, none when Paddle gave no time, or when the trial ends.
+/// of, by its id ([PlansTold]), and its plan, and what it tells of, when the
+/// charge failed, none when the cloud gave no time, or when the trial ends.
 typedef PlanToastShown = ({
   PlanToast toast,
   String account,
@@ -348,7 +339,7 @@ class PlanToasts extends Notifier<PlanToastShown?> {
 
   /// Whether the plan your account holds still asks for a toast as [shown]:
   /// the same account's, of the same kind, as a card still declined, even
-  /// as a later read gives when Paddle failed.
+  /// as a later read gives when its charge failed.
   bool _asks(PlanToastShown shown) {
     final yours = _held();
     if (yours == null || yours.account != shown.account) return false;
@@ -387,8 +378,8 @@ class PlanToasts extends Notifier<PlanToastShown?> {
   }
 
   /// Tells [shown] of its account, as it takes its place where toasts show
-  /// ([PlanToastStay]), so that it doesn't show again: a decline Paddle gave
-  /// no time for, as of now. One that no longer shows, drawn again only as
+  /// ([PlanToastStay]), so that it doesn't show again: a decline the cloud
+  /// gave no time for, as of now. One that no longer shows, drawn again only as
   /// it leaves, tells nothing.
   void shows(PlanToastShown shown) {
     if (state != shown) return;
@@ -480,7 +471,7 @@ class _PlanToast extends StatelessWidget {
     final (head, line, action) = switch (toast) {
       PlanToast.declined => (
         'Your card was declined',
-        'Creem will try it again. Ruddr keeps working meanwhile.',
+        'The charge will be tried again. Ruddr keeps working meanwhile.',
         'Update card',
       ),
       PlanToast.trialEnds => (

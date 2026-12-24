@@ -233,7 +233,7 @@ void main() {
     );
 
     group(
-      'Given the server signed out, and Ruddr\'s cloud whose account held Anywhere, yearly by subscription, until its subscription was cancelled, and holds nothing else,',
+      'Given the server signed out, and Ruddr\'s cloud whose account held Anywhere, yearly by subscription, until it ended on Dec 20, and holds nothing else,',
       () {
         late AccountWorld world;
 
@@ -248,6 +248,7 @@ void main() {
             cycle: MachinePlanCycle.yearly,
             through: MachinePlanHolding.subscription,
             status: MachinePlanStatus.ended,
+            until: DateTime.utc(2026, 12, 20, 13),
           );
           world.appWatches(endpoints.account.watch(builder));
           await world.appReads(RuddrAccountStage.signedOut);
@@ -255,7 +256,7 @@ void main() {
 
         test(
           'when the app signs in, and the browser finishes it, '
-          'then the app reads its plan ended, keeping Anywhere, yearly.',
+          'then the app reads its plan ended on Dec 20, keeping Anywhere, yearly.',
           () async {
             await world.signsIn(
               () => endpoints.account.signIn(builder),
@@ -265,9 +266,10 @@ void main() {
 
             final held = world.seen.last.planHeld;
             expect(
-              [held?.status, held?.plan, held?.cycle],
+              [held?.status, held?.until, held?.plan, held?.cycle],
               [
                 MachinePlanStatus.ended,
+                DateTime.utc(2026, 12, 20, 13),
                 MachinePlanName.anywhere,
                 MachinePlanCycle.yearly,
               ],
@@ -315,6 +317,26 @@ void main() {
             final read = await world.appReadsNow();
 
             expect(read.planHeld?.status, MachinePlanStatus.active);
+          },
+        );
+
+        test(
+          'when a day passes with the plan ended at 15:00 on December 10, '
+          'then the app reads it ended then once the account is renewed.',
+          () async {
+            world.cloud.holding = null;
+            world.cloud.machinePlan = trialing.copyWith(
+              status: MachinePlanStatus.ended,
+              until: DateTime.utc(2026, 12, 10, 15),
+            );
+            world.clock.moveTo(DateTime.utc(2026, 12, 11, 9, 0, 3));
+            await world.serverWaitsFor(DateTime.utc(2026, 12, 12, 9, 0, 3));
+            final read = await world.appReadsNow();
+
+            expect(
+              [read.planHeld?.status, read.planHeld?.until],
+              [MachinePlanStatus.ended, DateTime.utc(2026, 12, 10, 15)],
+            );
           },
         );
 

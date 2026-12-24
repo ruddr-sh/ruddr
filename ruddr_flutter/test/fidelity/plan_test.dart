@@ -12,10 +12,10 @@ import '../support/sign_in.dart';
 import '../support/system.dart';
 
 // Your plan behind the R, as design page 79 v3 draws its menu once you're
-// in (#r-in: "Renews Jan 9 · card ending 4242") and the payments page v7
-// draws it in #paying (Behind the R: the 7 days and what follows them; A
-// declined card: its toast), at the window's size. Made-up chats, each a
-// still.
+// in (#r-in: "Renews Jan 9") and the payments page v7 draws it in #paying
+// (Behind the R: the 7 days and what follows them; A declined card: its
+// toast), at the window's size; and cancelled, and granted, in the same
+// line. Made-up chats, each a still.
 
 /// Draws the window in [brightness] at [now], signed in on Anywhere as
 /// you@example.com, its account holding [held], Search open.
@@ -43,36 +43,50 @@ Future<void> drawSignedIn(
   await settle(tester);
 }
 
-/// Renewing on Jan 9, at $9.99 a month on the card ending 4242.
+/// Renewing on Jan 9, at $9.99 a month.
 final renewing = HeldPlan(
   plan: PlanName.anywhere,
   cycle: PlanCycle.monthly,
-  through: PlanHolding.paddle,
+  through: PlanHolding.subscription,
   status: PlanStatus.active,
   nextCharge: dollars('999', at: DateTime(2027, 1, 9, 10)),
-  card: '4242',
 );
 
-/// In its 7 days until Nov 26, then $9.99 a month on the card ending 4242.
+/// In its 7 days until Nov 26, then $9.99 a month.
 final inItsDays = HeldPlan(
   plan: PlanName.anywhere,
   cycle: PlanCycle.monthly,
-  through: PlanHolding.paddle,
+  through: PlanHolding.subscription,
   status: PlanStatus.trialing,
   trialEndsAt: DateTime(2026, 11, 26, 10),
   nextCharge: dollars('999', at: DateTime(2026, 11, 26, 10)),
-  card: '4242',
 );
 
-/// Its card ending 4242 declined at 09:12 on Nov 27.
+/// Its card declined at 09:12 on Nov 27.
 final declined = HeldPlan(
   plan: PlanName.anywhere,
   cycle: PlanCycle.monthly,
-  through: PlanHolding.paddle,
+  through: PlanHolding.subscription,
   status: PlanStatus.pastDue,
   nextCharge: dollars('999', at: DateTime(2026, 11, 30, 9, 12)),
-  card: '4242',
   declinedAt: DateTime(2026, 11, 27, 9, 12),
+);
+
+/// Cancelled, until Jan 9.
+final cancelled = HeldPlan(
+  plan: PlanName.anywhere,
+  cycle: PlanCycle.monthly,
+  through: PlanHolding.subscription,
+  status: PlanStatus.cancelAhead,
+  until: DateTime(2027, 1, 9, 10),
+);
+
+/// Granted until Jan 9.
+final granted = HeldPlan(
+  plan: PlanName.anywhere,
+  through: PlanHolding.grant,
+  status: PlanStatus.active,
+  until: DateTime(2027, 1, 9, 10),
 );
 
 void main() {
@@ -217,6 +231,102 @@ void main() {
         await captureWindow(tester, 'a286/trial-ends.light'),
         desktopDrawing,
       );
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr signed in on Anywhere as you@example.com, its card declined, the R's menu risen, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawSignedIn(
+        tester,
+        Brightness.dark,
+        now: drawingClock(DateTime(2026, 11, 27, 14, 30)),
+        held: declined,
+      );
+      await tester.pump(const Duration(seconds: 7));
+      await settle(tester);
+      await clickAndSettle(tester, theR);
+
+      expect(
+        await captureWindow(tester, 'a286/declined-menu.dark'),
+        desktopDrawing,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr signed in on Anywhere as you@example.com, cancelled until Jan 9, the R's menu risen, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawSignedIn(
+        tester,
+        Brightness.light,
+        now: drawingClock(DateTime(2026, 12, 10, 14, 30)),
+        held: cancelled,
+      );
+      await clickAndSettle(tester, theR);
+
+      expect(
+        await captureWindow(tester, 'a457/cancelled.light'),
+        desktopDrawing,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr signed in on Anywhere as you@example.com, granted until Jan 9, the R's menu risen, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawSignedIn(
+        tester,
+        Brightness.light,
+        now: drawingClock(DateTime(2026, 12, 10, 14, 30)),
+        held: granted,
+      );
+      await clickAndSettle(tester, theR);
+
+      expect(await captureWindow(tester, 'a457/granted.light'), desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr signed in on Anywhere as you@example.com, cancelled until Jan 9, the R's menu risen, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawSignedIn(
+        tester,
+        Brightness.dark,
+        now: drawingClock(DateTime(2026, 12, 10, 14, 30)),
+        held: cancelled,
+      );
+      await clickAndSettle(tester, theR);
+
+      expect(
+        await captureWindow(tester, 'a457/cancelled.dark'),
+        desktopDrawing,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr signed in on Anywhere as you@example.com, granted until Jan 9, the R's menu risen, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await drawSignedIn(
+        tester,
+        Brightness.dark,
+        now: drawingClock(DateTime(2026, 12, 10, 14, 30)),
+        held: granted,
+      );
+      await clickAndSettle(tester, theR);
+
+      expect(await captureWindow(tester, 'a457/granted.dark'), desktopDrawing);
     },
   );
 }

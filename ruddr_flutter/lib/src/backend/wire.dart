@@ -1924,7 +1924,7 @@ HeldPlan? heldPlanOf(wire.MachinePlan plan) {
     wire.MachinePlanName.unknown => null,
   };
   final through = switch (plan.through) {
-    wire.MachinePlanHolding.subscription => PlanHolding.paddle,
+    wire.MachinePlanHolding.subscription => PlanHolding.subscription,
     wire.MachinePlanHolding.grant => PlanHolding.grant,
     wire.MachinePlanHolding.admin => PlanHolding.admin,
     wire.MachinePlanHolding.unknown => null,

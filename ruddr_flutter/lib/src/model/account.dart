@@ -76,13 +76,13 @@ enum PlanName { anywhere }
 /// How often a plan charges.
 enum PlanCycle { monthly, yearly }
 
-/// How an account holds its plan: its subscription at Paddle, a grant the
+/// How an account holds its plan: its own subscription, bought, a grant the
 /// admin made, or the admin's own.
-enum PlanHolding { paddle, grant, admin }
+enum PlanHolding { subscription, grant, admin }
 
 /// Where a plan stands: in its 7 days, before its first charge; paid,
-/// granted or the admin's; with a charge declined, which Paddle tries
-/// again; with a cancel ahead, at its period's end; or ended.
+/// granted or the admin's; with a charge declined, which is tried again;
+/// with a cancel ahead, at its period's end; or ended.
 enum PlanStatus { trialing, active, pastDue, cancelAhead, ended }
 
 /// Anywhere's price by the month, as ruddr.sh sells it (A438; payments.md,
@@ -98,9 +98,10 @@ typedef PlanCharge = ({DateTime at, String amount, String currency});
 
 /// The plan an account holds, as Ruddr's cloud reads it (S419): its [plan]
 /// and [cycle], how it's held, [through], and its [status]; when it stops,
-/// [until], a grant's end or a cancel's ahead; when its trial ends,
-/// [trialEndsAt]; its [nextCharge]; the last four digits of the [card] it
-/// charges; and when Paddle last failed to charge it, [declinedAt].
+/// [until], a grant's end or a cancel's ahead, or, once ended, when it
+/// stopped, none where the cloud kept no day; when its trial ends,
+/// [trialEndsAt]; its [nextCharge]; and when its card was last declined,
+/// [declinedAt].
 @immutable
 final class HeldPlan {
   const HeldPlan({
@@ -111,7 +112,6 @@ final class HeldPlan {
     this.until,
     this.trialEndsAt,
     this.nextCharge,
-    this.card,
     this.declinedAt,
   });
 
@@ -122,7 +122,6 @@ final class HeldPlan {
   final DateTime? until;
   final DateTime? trialEndsAt;
   final PlanCharge? nextCharge;
-  final String? card;
   final DateTime? declinedAt;
 
   /// Whether it waits on you, as the R's dot says (payments.md, *Your plan,
@@ -142,7 +141,6 @@ final class HeldPlan {
       other.until == until &&
       other.trialEndsAt == trialEndsAt &&
       other.nextCharge == nextCharge &&
-      other.card == card &&
       other.declinedAt == declinedAt;
 
   @override
@@ -154,7 +152,6 @@ final class HeldPlan {
     until,
     trialEndsAt,
     nextCharge,
-    card,
     declinedAt,
   );
 
@@ -165,7 +162,6 @@ final class HeldPlan {
       '${until == null ? '' : ', until $until'}'
       '${trialEndsAt == null ? '' : ', trial ends $trialEndsAt'}'
       '${nextCharge == null ? '' : ', next $nextCharge'}'
-      '${card == null ? '' : ', card $card'}'
       '${declinedAt == null ? '' : ', declined $declinedAt'})';
 }
 
