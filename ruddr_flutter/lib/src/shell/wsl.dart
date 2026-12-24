@@ -25,10 +25,11 @@ abstract interface class Wsl {
   /// WSL's default distro, by its name; null for none.
   Future<String?> defaultDistro();
 
-  /// Starts [distro], else WSL's default, and returns once it runs. One that
-  /// doesn't start throws [WslFailed], in WSL's own words; one that hasn't
-  /// [within] is stopped, so that a start after it begins afresh, and
-  /// throws [WslFailed.late].
+  /// Starts [distro], else WSL's default, and returns once it runs, held up
+  /// long enough for a slow start to reach the server, which holds it from
+  /// there. One that doesn't start throws [WslFailed], in WSL's own words;
+  /// one that hasn't [within] is stopped, so that a start after it begins
+  /// afresh, and throws [WslFailed.late].
   Future<void> start(String? distro, {required Duration within});
 
   /// Runs [command] in [distro], else WSL's default, from your home folder,
@@ -83,17 +84,33 @@ final class WslExe implements Wsl {
     return ran.code == 0 ? defaultDistroIn(ran.out) : null;
   }
 
-  /// Runs `/bin/true` in it, which starts it, and ends there; a `wsl.exe`
-  /// still running [within] is stopped, by its own process.
+  /// How long a start's `wsl.exe` stays in the distro: WSL stops one 15 s
+  /// after its last `wsl.exe` ended, whatever still starts inside, and a PC
+  /// just turned on can take longer than that to reach the server (A481).
+  /// The start at sign-in holds it as long (`windows/runner/wsl_start.cpp`).
+  static const holds = Duration(minutes: 10);
+
+  /// What a start's command writes first, which says that WSL runs it.
+  static const _runs = 'ruddr-wsl-runs';
+
+  /// Runs a command in it that says it runs, which ends the start, then
+  /// stays for [holds]; a `wsl.exe` that hasn't run it [within] is stopped,
+  /// by its own process.
   @override
   Future<void> start(String? distro, {required Duration within}) async {
     final CommandRun ran;
     try {
-      ran = await _run([
-        if (distro != null) ...['-d', distro],
-        '--exec',
-        '/bin/true',
-      ], within: within);
+      ran = await _run(
+        [
+          if (distro != null) ...['-d', distro],
+          '--exec',
+          '/bin/sh',
+          '-c',
+          'echo $_runs; exec sleep ${holds.inSeconds}',
+        ],
+        within: within,
+        until: _runs,
+      );
     } on ProcessException catch (failed) {
       throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
     }
@@ -134,12 +151,18 @@ final class WslExe implements Wsl {
   }
 
   /// Runs `wsl.exe` with [arguments], stopped once it ran [within], when
-  /// given, which throws [WslFailed.late] once it ended.
-  Future<CommandRun> _run(List<String> arguments, {Duration? within}) async =>
+  /// given, which throws [WslFailed.late] once it ended; left to run on once
+  /// it wrote [until], when given.
+  Future<CommandRun> _run(
+    List<String> arguments, {
+    Duration? within,
+    String? until,
+  }) async =>
       await runWithin(
         executable,
         arguments,
         within: within,
+        until: until,
         environment: _utf8,
       ) ??
       (throw WslFailed.late(within!));
@@ -151,12 +174,15 @@ final class WslExe implements Wsl {
 /// Runs [executable] with [arguments], and [environment] beside the app's:
 /// what it wrote, read by [text], and how it ended. It reads [input], when
 /// given, to its end. One still running [within], when given, is stopped,
-/// by its own process, and gives null once it ended. Throws
-/// [ProcessException] when it can't run.
+/// by its own process, and gives null once it ended. One that writes [until],
+/// plain ASCII, when given, is left to run on from there, by itself, and
+/// reads as ended well, having written nothing. Throws [ProcessException]
+/// when it can't run.
 Future<CommandRun?> runWithin(
   String executable,
   List<String> arguments, {
   Duration? within,
+  String? until,
   Map<String, String>? environment,
   Stream<List<int>>? input,
   String Function(List<int> bytes) text = wslText,
@@ -166,14 +192,22 @@ Future<CommandRun?> runWithin(
     arguments,
     environment: environment,
   );
-  final out = process.stdout.fold(<int>[], (all, bytes) => all..addAll(bytes));
+  final wrote = Completer<int>();
+  final out = process.stdout.fold(<int>[], (all, bytes) {
+    all.addAll(bytes);
+    if (until != null &&
+        !wrote.isCompleted &&
+        latin1.decode(all).contains(until)) {
+      wrote.complete(0);
+    }
+    return all;
+  });
   final err = process.stderr.fold(<int>[], (all, bytes) => all..addAll(bytes));
   if (input != null) unawaited(_give(input, process.stdin));
+  final ends = Future.any([process.exitCode, wrote.future]);
   final int code;
   try {
-    code = await (within == null
-        ? process.exitCode
-        : process.exitCode.timeout(within));
+    code = await (within == null ? ends : ends.timeout(within));
   } on TimeoutException {
     process.kill();
     await process.exitCode;
@@ -181,6 +215,7 @@ Future<CommandRun?> runWithin(
     err.ignore();
     return null;
   }
+  if (wrote.isCompleted) return (code: 0, out: '', err: '');
   return (code: code, out: text(await out), err: text(await err));
 }
 

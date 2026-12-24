@@ -15,6 +15,14 @@ List<int> utf16Of(String text, {bool mark = false}) => [
   for (final unit in text.codeUnits) ...[unit & 0xFF, unit >> 8],
 ];
 
+/// A `wsl.exe` in [folder] that does what [script], a shell's, says.
+Future<WslExe> wslExeIn(Directory folder, String script) async {
+  final exe = File('${folder.path}/wsl.exe')
+    ..writeAsStringSync('#!/bin/sh\n$script');
+  await Process.run('chmod', ['+x', exe.path]);
+  return WslExe(executable: exe.path);
+}
+
 void main() {
   test(
     'Given `--list --running --quiet` naming Ubuntu and podman-machine-default, one a line, '
@@ -85,12 +93,10 @@ void main() {
 
     setUpAll(() async {
       folder = Directory.systemTemp.createTempSync('ruddr-wsl-exe-');
-      final exe = File('${folder.path}/wsl.exe')
-        ..writeAsStringSync(
-          '#!/bin/sh\necho \$\$ > "${folder.path}/pid"\nexec sleep 600\n',
-        );
-      await Process.run('chmod', ['+x', exe.path]);
-      wsl = WslExe(executable: exe.path);
+      wsl = await wslExeIn(
+        folder,
+        'echo \$\$ > "${folder.path}/pid"\nexec sleep 600\n',
+      );
     });
 
     tearDownAll(() {
@@ -123,6 +129,118 @@ void main() {
       });
     });
   });
+
+  group('Given a wsl.exe that runs its command,', () {
+    late Directory folder;
+    late WslExe wsl;
+
+    setUpAll(() async {
+      folder = Directory.systemTemp.createTempSync('ruddr-wsl-exe-');
+      wsl = await wslExeIn(
+        folder,
+        'while [ "\$1" != --exec ]; do shift; done\n'
+        'shift\n'
+        'PATH="${folder.path}/bin:\$PATH" exec "\$@"\n',
+      );
+      // Its `sleep` says for how long, and by which process, then sleeps.
+      await Process.run('mkfifo', ['${folder.path}/sleeps']);
+      final sleep = File('${folder.path}/bin/sleep')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '#!/bin/sh\n'
+          'echo "\$1 \$\$" > "${folder.path}/sleeps"\n'
+          'exec /bin/sleep "\$1"\n',
+        );
+      await Process.run('chmod', ['+x', sleep.path]);
+    });
+
+    tearDownAll(() {
+      folder.deleteSync(recursive: true);
+    });
+
+    group('when Ubuntu is started,', () {
+      late Duration stays;
+      late int pid;
+
+      setUpAll(() async {
+        await wsl.start('Ubuntu', within: const Duration(seconds: 30));
+        final said = await Process.run('timeout', [
+          '30',
+          'head',
+          '-n1',
+          '${folder.path}/sleeps',
+        ]);
+        final [seconds, process] = '${said.stdout}'.trim().split(' ');
+        stays = Duration(seconds: int.parse(seconds));
+        pid = int.parse(process);
+      });
+
+      tearDownAll(() {
+        Process.killPid(pid);
+      });
+
+      test(
+        'then its wsl.exe stays for 10 minutes once the start is over, so that a slow Ubuntu reaches the server.',
+        () {
+          expect(stays, const Duration(minutes: 10));
+        },
+      );
+    });
+  });
+
+  test(
+    'Given a wsl.exe that says "The distribution is being updated." and ends with 1, '
+    'when WSL is started, '
+    'then the start fails in those words.',
+    () async {
+      final folder = Directory.systemTemp.createTempSync('ruddr-wsl-exe-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final wsl = await wslExeIn(
+        folder,
+        'echo "The distribution is being updated."\nexit 1\n',
+      );
+
+      final started = wsl.start(null, within: const Duration(seconds: 30));
+
+      await expectLater(
+        started,
+        throwsA(
+          isA<WslFailed>().having(
+            (failed) => failed.words,
+            'words',
+            'The distribution is being updated.',
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given a wsl.exe that says the user's session timed out and never runs its command, "
+    'when WSL is started within 1 s, '
+    "then the start fails, saying it didn't start in 1 s.",
+    () async {
+      final folder = Directory.systemTemp.createTempSync('ruddr-wsl-exe-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final wsl = await wslExeIn(
+        folder,
+        'echo "wsl: Timed out waiting for user session"\nexec sleep 600\n',
+      );
+
+      final started = wsl.start(null, within: const Duration(seconds: 1));
+
+      await expectLater(
+        started,
+        throwsA(
+          isA<WslFailed>().having(
+            (failed) => failed.words,
+            'words',
+            "didn't start in 1 s",
+          ),
+        ),
+      );
+    },
+  );
 
   group('Given a folder for the app to keep its files in,', () {
     late Directory folder;
