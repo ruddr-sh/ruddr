@@ -6,12 +6,16 @@ import 'dart:typed_data';
 /// a file's bytes, where it starts and where it ends, in order, through a
 /// handle or a stream. Its looks at a file, its length, when it was
 /// written and its watch, aren't reads. With [only], the files whose path it takes
-/// alone are counted, the others as they are.
+/// alone are counted, the others as they are. With [listed], the files a
+/// folder's list gives are counted too, as those of the agents' homes.
 final class CountedReads {
-  CountedReads({this.only});
+  CountedReads({this.only, this.listed = false});
 
   /// Whether the file at a path is counted; every one when null.
   final bool Function(String path)? only;
+
+  /// Whether the files a folder's list gives are counted.
+  final bool listed;
 
   /// Each read, the file it read, and from where to where.
   final ranges = <({String path, int start, int end})>[];
@@ -27,10 +31,54 @@ final class CountedReads {
       body,
       createFile: (name) {
         final file = outside.run(() => File(name));
-        return only?.call(name) ?? true ? _CountedFile(this, file) : file;
+        return _counted(file);
       },
+      createDirectory: listed
+          ? (path) =>
+                _CountedDirectory(this, outside.run(() => Directory(path)))
+          : null,
     );
   }
+
+  /// [file], its reads counted, unless [only] leaves it out.
+  File _counted(File file) =>
+      only?.call(file.path) ?? true ? _CountedFile(this, file) : file;
+}
+
+final class _CountedDirectory implements Directory {
+  _CountedDirectory(this._reads, this._directory);
+
+  final CountedReads _reads;
+  final Directory _directory;
+
+  @override
+  String get path => _directory.path;
+
+  @override
+  Uri get uri => _directory.uri;
+
+  @override
+  Future<bool> exists() => _directory.exists();
+
+  @override
+  bool existsSync() => _directory.existsSync();
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _directory
+      .list(recursive: recursive, followLinks: followLinks)
+      .map(
+        (entry) => switch (entry) {
+          final File file => _reads._counted(file),
+          final Directory directory => _CountedDirectory(_reads, directory),
+          _ => entry,
+        },
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _CountedFile implements File {
@@ -41,6 +89,9 @@ final class _CountedFile implements File {
 
   @override
   String get path => _file.path;
+
+  @override
+  Uri get uri => _file.uri;
 
   @override
   Future<bool> exists() => _file.exists();

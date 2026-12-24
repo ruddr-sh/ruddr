@@ -19,9 +19,10 @@ import 'team/support/team_support.dart';
 
 /// The server's start sets off what no first snapshot reads once the list
 /// is first ready, and on nothing else (S545; docs/probes/s544-start-ready.md):
-/// the reviews' follows and Bring in's reads go then, so their git holds
-/// none of the start's reads up, a recovery from hc's retry among them,
-/// whatever hc does before. Each runs the compiled server of a project, the
+/// the reviews' follows and New project's folders go then, so their git
+/// holds none of the start's reads up, a recovery from hc's retry among
+/// them, whatever hc does before. Bring in's list is read only once it
+/// looks (L594). Each runs the compiled server of a project, the
 /// review of a chat started in it and a chat whose read the test holds, so
 /// that the list is ready only once the test lets that read go, on a fake
 /// hc.
@@ -201,6 +202,21 @@ void main() {
     );
   }
 
+  /// The [runs] written down once there is one, [what] it would be, or none
+  /// when there is none [within] that long.
+  Future<List<String>> runsWithin(
+    Duration within,
+    List<String> Function() runs, {
+    required String what,
+  }) async {
+    try {
+      await until(() => runs().isNotEmpty, within: within, what: what);
+    } on TimeoutException {
+      // None, as the gate has it.
+    }
+    return runs();
+  }
+
   /// What [scratch]'s stand-ins wrote down from the server's start till
   /// now, the list held: git's runs in each of [folders], and Orca's. Once
   /// hc gave [server] its snapshot, as it says, it watches them for
@@ -211,21 +227,15 @@ void main() {
     required List<String> folders,
   }) async {
     await server.untilSaid('hc: connected to hc');
-    List<String> runs() => [
-      for (final folder in folders)
-        ...runsOf(runsIn('$scratch/git-runs'), folder),
-      ...runsIn('$scratch/orca-runs'),
-    ];
-    try {
-      await until(
-        () => runs().isNotEmpty,
-        within: absentFor,
-        what: 'a run of git or Orca before the list is ready',
-      );
-    } on TimeoutException {
-      // None, as the gate has it.
-    }
-    return runs();
+    return runsWithin(
+      absentFor,
+      () => [
+        for (final folder in folders)
+          ...runsOf(runsIn('$scratch/git-runs'), folder),
+        ...runsIn('$scratch/orca-runs'),
+      ],
+      what: 'a run of git or Orca before the list is ready',
+    );
   }
 
   /// A repository whose branch "sledding" changes README.md from "Sled" to
@@ -290,11 +300,13 @@ void main() {
       });
 
       group(
-        'when the app opens the chat list, and the test lets the held read go once hc gave its snapshot,',
+        'when the app opens the chat list, the test lets the held read go once hc gave its snapshot, and Bring in looks a while after git ran in harbor,',
         () {
           late List<String> beforeReady;
           late List<String> gitAfter;
           late List<String> orcaAfter;
+          late List<String> harborRead;
+          late List<FoundRepository> looked;
           late ChatListEvent listed;
           late ReviewView followed;
 
@@ -319,8 +331,20 @@ void main() {
                   runsOf(runsIn('$scratch/git-runs'), harbor).isNotEmpty,
               what: 'Orca and harbor\'s git asked',
             );
+            // Each list's read asks git which repository harbor is once.
+            List<String> reads() => [
+              for (final run in runsOf(runsIn('$scratch/git-runs'), harbor))
+                if (run.contains('rev-parse')) run,
+            ];
+            await runsWithin(
+              absentFor,
+              () => reads().skip(1).toList(),
+              what: 'a second read of harbor before Bring in looks',
+            );
             gitAfter = runsIn('$scratch/git-runs');
             orcaAfter = runsIn('$scratch/orca-runs');
+            harborRead = reads();
+            looked = await app.agents.found();
           });
 
           test(
@@ -353,6 +377,24 @@ void main() {
               );
             },
           );
+
+          test(
+            'then harbor was read once before Bring in looked, for New project\'s folders alone.',
+            () {
+              expect(harborRead, hasLength(1), reason: server.output);
+            },
+          );
+
+          test('then the look finds "Moor the boats" in harbor.', () {
+            expect(
+              [
+                for (final repository in looked)
+                  for (final agent in repository.agents)
+                    (repository.name, agent.title),
+              ],
+              contains(('harbor', 'Moor the boats')),
+            );
+          });
         },
       );
     },
