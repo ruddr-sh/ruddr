@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show gitIn;
 import '../team/support/team_support.dart';
 import 'support/harbor_pulls.dart';
 import 'support/pull_shapes.dart';
@@ -827,14 +828,15 @@ void main() {
             );
 
             test(
-              'then its agent\'s first message is the ask, #5 with its title and address, and its post.',
+              'then its agent\'s first message is the ask, #5 with its title and address, that its pull request closes it, and its post.',
               () {
                 expect(
                   harbor.world.typedInto(started.id).first,
                   [
                     'Work on #5.',
                     '#5 · Dredge the channel\n'
-                        'https://github.com/$repository/issues/5',
+                        'https://github.com/$repository/issues/5\n'
+                        'Its pull request says Closes #5.',
                     'Silt fills the north basin.',
                   ].join(typedBlank),
                 );
@@ -1160,7 +1162,7 @@ void main() {
             });
 
             test(
-              'then its agent gets one message: the ask, #6 with its title and address, and its post.',
+              'then its agent gets one message: the ask, #6 with its title and address, that its pull request closes it, and its post.',
               () {
                 expect(
                   [
@@ -1173,7 +1175,8 @@ void main() {
                     [
                       'Work on #6.',
                       '#6 · Paint the hull\n'
-                          'https://github.com/$repository/issues/6',
+                          'https://github.com/$repository/issues/6\n'
+                          'Its pull request says Closes #6.',
                       'Red below the waterline.',
                     ].join(typedBlank),
                   ],
@@ -2072,6 +2075,7 @@ void main() {
           harbor = await harborPulls(
             sessionBuilder,
             pullEvery: const Duration(hours: 1),
+            typesNotes: true,
           );
           await harbor.addFork(
             HarborPulls.other,
@@ -2155,6 +2159,106 @@ void main() {
             );
           },
         );
+
+        group('and harbor\'s coordinator, a device on harbor\'s issues,', () {
+          late Teammate coordinator;
+          late List<IssuesEvent> events;
+
+          setUp(() async {
+            coordinator = await harbor.world.coordinatorInRepository(
+              harbor.checkout,
+            );
+            events = await harbor.watchIssues();
+          });
+
+          /// Starts #5 of the repository harbor reads in the coordinator,
+          /// asking "Work on #5."; the messages its agent got of it.
+          Future<List<String>> startFive() async {
+            await harbor.world.reviews.giveIssueTo(
+              harbor.projectId,
+              5,
+              coordinator.chatId,
+              'Work on #5.',
+            );
+            List<String> aboutFive() => [
+              for (final text in harbor.world.typedInto(coordinator.agent.id))
+                if (text.contains('/issues/5')) text,
+            ];
+            await until(
+              () => aboutFive().isNotEmpty,
+              what: '#5 typed into the coordinator',
+            );
+            return aboutFive();
+          }
+
+          test(
+            'when you start harbor\'s #5 in the coordinator, '
+            'then its message says the pull request closes it by its number alone.',
+            () async {
+              final typed = await startFive();
+
+              expect(typed, [
+                [
+                  'Work on #5.',
+                  '#5 · Dredge the channel\n'
+                      'https://github.com/harbor-dev/harbor/issues/5\n'
+                      'Its pull request says Closes #5.',
+                ].join(typedBlank),
+              ]);
+            },
+          );
+
+          test(
+            'and gh opening pull requests on sam/harbor, as gh repo set-default chose, '
+            'when you start harbor\'s #5 in the coordinator, '
+            'then its message says the pull request closes harbor-dev/harbor#5.',
+            () async {
+              await gitIn(harbor.checkout, [
+                'config',
+                'remote.fork.gh-resolved',
+                'base',
+              ]);
+
+              final typed = await startFive();
+
+              expect(typed, [
+                [
+                  'Work on #5.',
+                  '#5 · Dredge the channel\n'
+                      'https://github.com/harbor-dev/harbor/issues/5\n'
+                      'Its pull request says Closes harbor-dev/harbor#5.',
+                ].join(typedBlank),
+              ]);
+            },
+          );
+
+          test(
+            'and sam/harbor picked for the view, gh opening pull requests on harbor-dev/harbor still, '
+            'when you start sam/harbor\'s #5 in the coordinator, '
+            'then its message says the pull request closes sam/harbor#5.',
+            () async {
+              await harbor.world.projects.pickGitHub(
+                harbor.projectId,
+                HarborPulls.other,
+              );
+              await until(
+                () => issueRowsHeld(events)[5]?.title == 'Sand the deck',
+                what: 'sam/harbor\'s #5 on the device',
+              );
+
+              final typed = await startFive();
+
+              expect(typed, [
+                [
+                  'Work on #5.',
+                  '#5 · Sand the deck\n'
+                      'https://github.com/sam/harbor/issues/5\n'
+                      'Its pull request says Closes sam/harbor#5.',
+                ].join(typedBlank),
+              ]);
+            },
+          );
+        });
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
