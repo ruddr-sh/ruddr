@@ -23,21 +23,31 @@
 // a minute and a half.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:ruddr_server/src/units/part_paths.dart';
+
+import 'ci_part_tests.dart';
 
 /// The filters' file, from the repository's root.
 const ciPartsFile = 'tool/ci/parts.txt';
 
-/// How many of GitHub's machines a pull request's jobs take at once (L516),
-/// the project job and the last, checks, aside: they run alone, before the
-/// others and after them. The organization's plan, GitHub's Team, runs 60
-/// jobs at once (L541), so a pull request leaves 20 for what runs beside it.
-const ciMachines = 40;
+/// The fewest machines the app's tests take, whatever else a change touches
+/// (S734): beside the server's they had 29 to 31, on which a process took
+/// two batches, and compiled the app for each.
+const ciAppMachines = 39;
+
+/// How many of the app's test files a machine runs with the app compiled
+/// once a process: the 4 processes tool/ci/app.sh runs on GitHub's public
+/// runner, each a batch of the 10 files it holds at most (its `most`).
+const ciAppFilesAMachine = 4 * 10;
 
 /// The CI's jobs, by their names in the workflow, each with the parts whose
-/// change starts it, and how many machines it takes then; the app's
-/// tests take what the others started leave of [ciMachines] (L516).
+/// change starts it, and how many machines it takes then (L516); null for
+/// the app's tests, whose files say how many ([ciJobsFor]). All of them
+/// take 56 of the 60 the organization's plan, GitHub's Team, runs at once
+/// (L541); the project job and the last, checks, run alone, before the
+/// others and after them.
 const ciJobs = <({String name, List<String> parts, int? machines})>[
   (name: 'analysis', parts: ['app', 'server'], machines: 1),
   (name: 'client', parts: ['client', 'generated', 'wire'], machines: 1),
@@ -93,21 +103,25 @@ Future<List<(String, bool)>> ciPartsTouched(
 }
 
 /// How many machines each of [ciJobs] takes, by its name, in their order,
-/// for the parts [touched] gives ([ciPartsTouched]): its own, once one of
-/// its parts is touched, else 0; the app's what the others leave of
-/// [ciMachines].
-Map<String, int> ciJobsFor(List<(String, bool)> touched) {
+/// for the parts [touched] gives ([ciPartsTouched]) of [root]'s repository:
+/// its own, once one of its parts is touched, else 0. The app's tests take
+/// [ciAppMachines], and more once its files need them for each process to
+/// take one batch, so that it compiles the app once (S734).
+///
+/// Throws [FileSystemException] when the app's tests can't be listed.
+Map<String, int> ciJobsFor(String root, List<(String, bool)> touched) {
   final parts = {
     for (final (name, touches) in touched)
       if (touches) name,
   };
   bool started(List<String> each) => each.any(parts.contains);
-  final taken = ciJobs
-      .where((job) => job.machines != null && started(job.parts))
-      .fold(0, (sum, job) => sum + job.machines!);
+  int byFiles(String part) => max(
+    ciAppMachines,
+    (ciPartFilesIn(root, part).length / ciAppFilesAMachine).ceil(),
+  );
   return {
     for (final job in ciJobs)
-      job.name: !started(job.parts) ? 0 : job.machines ?? ciMachines - taken,
+      job.name: !started(job.parts) ? 0 : job.machines ?? byFiles(job.name),
   };
 }
 
@@ -122,11 +136,12 @@ List<(String, List<String>)> ciPartsIn(String root) => [
         (words.first, words.sublist(1)),
 ];
 
-/// The lines the tool prints for [touched]: each part's, then each job's
-/// machines and its matrix's shards.
-List<String> ciTouchedLines(List<(String, bool)> touched) => [
+/// The lines the tool prints for [touched], of [root]'s repository: each
+/// part's, then each job's machines and its matrix's shards.
+List<String> ciTouchedLines(String root, List<(String, bool)> touched) => [
   for (final (name, touches) in touched) '$name=$touches',
   for (final MapEntry(key: job, value: machines) in ciJobsFor(
+    root,
     touched,
   ).entries) ...[
     '${job}_jobs=$machines',
@@ -141,15 +156,21 @@ Future<void> main(List<String> args) async {
     exit(64);
   }
   final root = Directory.current.parent.path;
-  final List<(String, bool)> touched;
+  final List<String> lines;
   try {
-    touched = await ciPartsTouched(
+    lines = ciTouchedLines(
       root,
-      from: all ? null : args[0],
-      to: all ? null : args[1],
+      await ciPartsTouched(
+        root,
+        from: all ? null : args[0],
+        to: all ? null : args[1],
+      ),
     );
   } on FileSystemException catch (error) {
-    stderr.writeln('ci_touched: $ciPartsFile can\'t be read: ${error.message}');
+    stderr.writeln(
+      'ci_touched: ${error.path ?? ciPartsFile} can\'t be read: '
+      '${error.message}',
+    );
     exit(1);
   } on CiChangeException catch (error) {
     stderr.writeln(
@@ -157,5 +178,5 @@ Future<void> main(List<String> args) async {
     );
     exit(1);
   }
-  ciTouchedLines(touched).forEach(stdout.writeln);
+  lines.forEach(stdout.writeln);
 }

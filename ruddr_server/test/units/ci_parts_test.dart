@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../../tool/ci_part_tests.dart' show ciPartFilesIn;
 import '../../tool/ci_parts.dart' as ci_parts;
 import '../../tool/ci_parts.dart' show ciPartsOf, ciPartsText, teamYamlHere;
 import '../../tool/ci_touched.dart'
@@ -13,6 +15,8 @@ import '../../tool/ci_touched.dart'
         ciPartsFile,
         ciPartsTouched,
         ciTouchedLines;
+import '../decisions/support/decision_world.dart' show writeIn;
+import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';
 import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
@@ -568,12 +572,13 @@ projects:
       /// The machines each job takes for what the last commit of
       /// [repository] changes.
       Future<Map<String, int>> jobsOfLastCommit() async => ciJobsFor(
+        repository,
         await ciPartsTouched(repository, from: 'HEAD^1', to: 'HEAD'),
       );
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart alone, and its jobs are dealt, '
-        'then analysis takes 1 machine and the app\'s tests the other 39, all 40 at once (L516, L541).',
+        'then analysis takes 1 machine and the app\'s tests 39 (L516, S734).',
         () async {
           await commitChanges(
             repository,
@@ -593,7 +598,6 @@ projects:
             'units': 0,
             'app': 39,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
         },
       );
 
@@ -628,7 +632,7 @@ projects:
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart and ruddr_server/lib/src/chats/chat_list.dart, and its jobs are dealt, '
-        'then analysis takes 1 machine, the server\'s tests 8, those that start hc\'s core 1 and the app\'s the other 30, all 40 at once (L516, L541, S639).',
+        'then analysis takes 1 machine, the server\'s tests 8, those that start hc\'s core 1 and the app\'s the 39 they have alone (L516, S639, S734).',
         () async {
           await commitChanges(
             repository,
@@ -650,15 +654,14 @@ projects:
             'server': 8,
             'hc': 1,
             'units': 0,
-            'app': 30,
+            'app': 39,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
         },
       );
 
       test(
         'when a change edits a file of each part, and its jobs are dealt, '
-        'then analysis, the client and the tests that start hc\'s core take 1 machine each, the server\'s tests 8, the units\' 6, and the app\'s the other 23, all 40 at once (L516, L541, S639).',
+        'then analysis, the client and the tests that start hc\'s core take 1 machine each, the server\'s tests 8, the units\' 6, and the app\'s the 39 they have alone, all within the 60 GitHub runs at once (L516, L541, S639, S734).',
         () async {
           await commitChanges(
             repository,
@@ -681,9 +684,12 @@ projects:
             'server': 8,
             'hc': 1,
             'units': 6,
-            'app': 23,
+            'app': 39,
           });
-          expect(jobs.values.fold(0, (sum, each) => sum + each), 40);
+          expect(
+            jobs.values.fold(0, (sum, each) => sum + each),
+            lessThanOrEqualTo(60),
+          );
         },
       );
 
@@ -714,9 +720,12 @@ projects:
 
       test(
         'when its parts are told as a run by hand takes them, '
-        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking the 23 the others leave (L516, L541, S639).',
+        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking their 39 (L516, S639, S734).',
         () async {
-          final lines = ciTouchedLines(await ciPartsTouched(repository));
+          final lines = ciTouchedLines(
+            repository,
+            await ciPartsTouched(repository),
+          );
 
           expect(lines, [
             'generated=true',
@@ -735,9 +744,109 @@ projects:
             'hc_shards=[1]',
             'units_jobs=6',
             'units_shards=[1,2,3,4,5,6]',
-            'app_jobs=23',
-            'app_shards=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]',
+            'app_jobs=39',
+            'app_shards=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39]',
           ]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a repository whose app has 1,560 test files, as many as 39 machines run with each of their 4 processes taking one batch of 10,',
+    () {
+      late String repository;
+
+      /// The machines the app's tests take, every part touched.
+      Future<int> appsMachines() async => ciJobsFor(
+        repository,
+        await ciPartsTouched(repository),
+      )['app']!;
+
+      setUp(() async {
+        repository = await gitRepository();
+        await writeIn(
+          repository,
+          ciPartsFile,
+          'server ruddr_server/\napp ruddr_flutter/\n',
+        );
+        await writeIn(
+          repository,
+          'tool/ci/app.sh',
+          'package=ruddr_flutter\ntests="test/shell"\n',
+        );
+        for (var n = 1; n <= 1560; n++) {
+          await writeIn(
+            repository,
+            'ruddr_flutter/test/shell/a${n}_test.dart',
+            '',
+          );
+        }
+      });
+
+      test('when its jobs are dealt, '
+          'then the app\'s tests take 39 machines (S734).', () async {
+        expect(await appsMachines(), 39);
+      });
+
+      test('when one more test file is added, and its jobs are dealt, '
+          'then the app\'s tests take 40 machines (S734).', () async {
+        await writeIn(
+          repository,
+          'ruddr_flutter/test/shell/new_test.dart',
+          '',
+        );
+
+        expect(await appsMachines(), 40);
+      });
+    },
+  );
+
+  group(
+    'Given this repository, '
+    'when the machines a change to every part gives the app\'s tests are each dealt their files for 4 processes,',
+    () {
+      late List<String> files;
+      late List<List<String>> dealt;
+
+      setUpAll(() async {
+        final root = Directory.current.parent.path;
+        files = ciPartFilesIn(root, 'app');
+        final machines = ciJobsFor(root, await ciPartsTouched(root))['app']!;
+        // The most files app.sh gives a batch, by its own word.
+        final most = RegExp(
+          r'^most=(\d+)$',
+          multiLine: true,
+        ).firstMatch(inRepository('tool/ci/app.sh').readAsStringSync())![1]!;
+        dealt = [
+          for (var machine = 1; machine <= machines; machine++)
+            await dealtBy(root, files, ['$machine', '$machines', '4', most]),
+        ];
+      });
+
+      test(
+        'then each of the app\'s test files is on one machine, and none is left out (S734).',
+        () {
+          expect(
+            [
+              for (final machine in dealt)
+                for (final line in machine) line.split(' ').last,
+            ]..sort(),
+            files,
+          );
+        },
+      );
+
+      test(
+        'then no machine has more than 4 batches, one a process, so each compiles the app once (S734).',
+        () {
+          expect(
+            [
+              for (final machine in dealt)
+                {for (final line in machine) line.split(' ').first}.length,
+            ],
+            everyElement(lessThanOrEqualTo(4)),
+          );
         },
       );
     },
@@ -785,4 +894,27 @@ projects:
       await expectLater(asked, throwsA(isA<FileSystemException>()));
     },
   );
+}
+
+/// What tool/ci/seconds.py in the repository at [root] deals of [files] for
+/// [job], its machine, its machines, its processes and the most files of a
+/// batch, with no table: a line each, its batch then its path.
+Future<List<String>> dealtBy(
+  String root,
+  List<String> files,
+  List<String> job,
+) async {
+  final deal = await Process.start('python3', [
+    '$root/tool/ci/seconds.py',
+    'deal',
+    ...job,
+  ]);
+  final said = deal.stdout.transform(utf8.decoder).join();
+  deal.stdin.writeAll(files, '\n');
+  await deal.stdin.close();
+  final dealt = await untilDone(said, 'the deal of machine ${job.first}');
+  if (await untilDone(deal.exitCode, 'the deal\'s end') != 0) {
+    throw StateError('seconds.py deal failed');
+  }
+  return const LineSplitter().convert(dealt);
 }
