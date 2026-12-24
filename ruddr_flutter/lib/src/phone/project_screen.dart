@@ -14,6 +14,7 @@ import '../shell/project_terminals.dart';
 import '../shell/project_view.dart';
 import '../shell/files_view.dart';
 import '../shell/rail_state.dart';
+import '../shell/repository_door.dart';
 import 'page_screen.dart';
 
 /// One of the open project's views on the phone, as a screen over Home,
@@ -24,8 +25,9 @@ import 'page_screen.dart';
 /// view, Code's with its switch and Find over its work, or over its Files
 /// (A118), a file opening on its own screen over it, or Terminals' tree
 /// (A258); or its PRs' lanes under their switch, its repository after the
-/// project's name and the Collaborators list in the app bar (github.md,
-/// *Pull requests on the phone*; A472). ← brings Projects
+/// project's name, a door to your fork and its source as the desktop's
+/// ([ProjectRepository]; A471), and the Collaborators list in the app bar
+/// (github.md, *Pull requests on the phone*; A472). ← brings Projects
 /// back. The Overview's is the project's own: its name under Overview
 /// renames it ([ProjectName]), Renaming… after it while it does, and ⋮
 /// holds the project's menu ([ProjectMenuButton]; navigation.md, *Doors,
@@ -41,11 +43,27 @@ class ProjectScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListScreen(
     title: page.label,
     detail: page == ProjectPage.pullRequests
-        ? [project.name, ?project.gitHub].join(' · ')
+        ? ProjectRepository.wordsOf(project)
         : project.name,
-    detailed: page == ProjectPage.overview
-        ? (style) => _OverviewName(project: project, style: style)
-        : null,
+    detailed: switch (page) {
+      ProjectPage.overview => (style) => _OverviewName(
+        project: project,
+        style: style,
+      ),
+      // The repository it reads, a door to your fork and its source once
+      // its folder holds both, which opens the two in a sheet (page 116;
+      // A471).
+      ProjectPage.pullRequests => (style) => ProjectRepository(
+        project: project,
+        style: style,
+      ),
+      ProjectPage.decisions ||
+      ProjectPage.pages ||
+      ProjectPage.notes ||
+      ProjectPage.issues ||
+      ProjectPage.code ||
+      ProjectPage.terminals => null,
+    },
     // The Overview's dot, which opens its colour, a touch picking (A94).
     leading: page == ProjectPage.overview
         ? ProjectColourDot(project: project)

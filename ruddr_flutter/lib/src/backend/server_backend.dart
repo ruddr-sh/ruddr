@@ -2890,6 +2890,17 @@ final class ServerBackend implements Backend {
     told: (rows, {required read}) => PullRequests(rows, read: read),
   );
 
+  /// The door's counts and picks come with S673's calls, `projects.openPulls`
+  /// and `projects.pickGitHub`: until then a project from this server has no
+  /// fork, so its head shows no door.
+  @override
+  Future<List<RepositoryPulls>> openPulls(ProjectId project) =>
+      Future.error(UnsupportedError('projects.openPulls comes with S673'));
+
+  @override
+  Future<Project> pickGitHub(ProjectId project, String repository) =>
+      Future.error(UnsupportedError('projects.pickGitHub comes with S673'));
+
   @override
   Future<void> pinPullRequest(
     ProjectId project,

@@ -158,10 +158,74 @@ class ProjectRenaming {
       'ProjectRenaming($name, waiting: $waiting, waitsFor: $waitsFor)';
 }
 
+/// A project's repository on GitHub beside the other one its folder holds
+/// (S673; github.md, *Which repository a project reads*): your fork and its
+/// source, both among the folder's remotes, as GitHub named the fork's
+/// parent, each as `owner/name`, and which of the two gh reads in this
+/// folder. The repository's name in its PRs' head opens these two.
+@immutable
+class GitHubFork {
+  const GitHubFork({
+    required this.source,
+    required this.fork,
+    required this.ghDefault,
+  });
+
+  /// The source of your fork.
+  final String source;
+
+  /// Your fork.
+  final String fork;
+
+  /// Which of the two gh reads in this folder: [source] or [fork]. gh
+  /// keeps its own default; Ruddr writes nothing there.
+  final String ghDefault;
+
+  /// The two, the source first, as the door lists them.
+  List<String> get both => [source, fork];
+
+  @override
+  bool operator ==(Object other) =>
+      other is GitHubFork &&
+      other.source == source &&
+      other.fork == fork &&
+      other.ghDefault == ghDefault;
+
+  @override
+  int get hashCode => Object.hash(source, fork, ghDefault);
+
+  @override
+  String toString() => 'GitHubFork($source, $fork, gh: $ghDefault)';
+}
+
+/// How many pull requests a repository has open (S673), `owner/name`, as
+/// the door to a project's two repositories shows each: [open] is null
+/// where GitHub can't say now.
+@immutable
+class RepositoryPulls {
+  const RepositoryPulls(this.repository, {required this.open});
+
+  final String repository;
+  final int? open;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RepositoryPulls &&
+      other.repository == repository &&
+      other.open == open;
+
+  @override
+  int get hashCode => Object.hash(repository, open);
+
+  @override
+  String toString() => 'RepositoryPulls($repository, open: $open)';
+}
+
 /// A project (SPEC §19): a folder its chats run in, named after it, with its
 /// palette, how many notes it has, its rename while one runs, whether its
-/// folder is a git repository's, its repository on GitHub, and when you
-/// last opened its flags (A130).
+/// folder is a git repository's, its repository on GitHub, with your fork's
+/// source beside your fork where its folder holds both, and when you last
+/// opened its flags (A130).
 @immutable
 class Project {
   const Project({
@@ -172,6 +236,7 @@ class Project {
     this.notes = 0,
     this.renaming,
     this.gitHub,
+    this.gitHubFork,
     this.repository = true,
     this.notesMovedAt,
   });
@@ -196,6 +261,13 @@ class Project {
   /// sends a note (flags.md); null for none.
   final String? gitHub;
 
+  /// Your fork and its source, where its folder holds both among its
+  /// remotes (S673): [gitHub] is one of the two then, the source unless
+  /// you picked your fork, and its PRs' head names it as a door to the
+  /// two. Null for a project with one repository on GitHub, or none, and
+  /// from a server before S673.
+  final GitHubFork? gitHubFork;
+
   /// Whether its folder is a git repository's (S212): false for a folder
   /// in none, whose Files lists the folder as it stands, with no
   /// worktree to pick, and whose Work has no changes to show.
@@ -216,6 +288,21 @@ class Project {
   /// It with [notes] notes.
   Project withNotes(int notes) => _with(notes: notes);
 
+  /// It reading [repository] on GitHub, one of its [gitHubFork]'s two, as
+  /// your pick of it leaves it (S673).
+  Project readingGitHub(String repository) => Project(
+    id: id,
+    name: name,
+    folder: folder,
+    palette: palette,
+    notes: notes,
+    renaming: renaming,
+    gitHub: repository,
+    gitHubFork: gitHubFork,
+    repository: this.repository,
+    notesMovedAt: notesMovedAt,
+  );
+
   /// It with [other]'s count of its notes, and when a note last moved in
   /// or out of it: the newer of two tellings of it (S501).
   Project withNotesOf(Project other) => Project(
@@ -226,6 +313,7 @@ class Project {
     notes: other.notes,
     renaming: renaming,
     gitHub: gitHub,
+    gitHubFork: gitHubFork,
     repository: repository,
     notesMovedAt: other.notesMovedAt,
   );
@@ -248,6 +336,7 @@ class Project {
     notes: notes ?? this.notes,
     renaming: renaming,
     gitHub: gitHub,
+    gitHubFork: gitHubFork,
     repository: repository,
     notesMovedAt: notesMovedAt ?? this.notesMovedAt,
   );
@@ -266,6 +355,7 @@ class Project {
     notes: notes,
     renaming: renaming,
     gitHub: gitHub,
+    gitHubFork: gitHubFork,
     repository: repository,
     notesMovedAt: notesMovedAt,
   );
@@ -280,6 +370,7 @@ class Project {
       other.notes == notes &&
       other.renaming == renaming &&
       other.gitHub == gitHub &&
+      other.gitHubFork == gitHubFork &&
       other.repository == repository &&
       other.notesMovedAt == notesMovedAt;
 
@@ -292,6 +383,7 @@ class Project {
     notes,
     renaming,
     gitHub,
+    gitHubFork,
     repository,
     notesMovedAt,
   );

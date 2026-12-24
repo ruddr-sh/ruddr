@@ -829,17 +829,20 @@ String _wordsOf(Text text) {
   );
 }
 
-/// What the lane reads outside its rows and folds: the names of its columns
-/// over them, in their order, as "Pull request", or what its face says while
-/// it has none.
+/// What the lane reads outside its rows and folds, and outside the switch
+/// over it on the phone: the names of its columns over them, in their
+/// order, as "Pull request", or what its face says while it has none.
 List<String> columnsRead(WidgetTester tester) {
-  final inRows = tester
+  final notColumns = tester
       .widgetList<Text>(
         find.descendant(
           of: find.descendant(
             of: prsLane,
             matching: find.byWidgetPredicate(
-              (widget) => widget is PullRequestTile || widget is GroupRow,
+              (widget) =>
+                  widget is PullRequestTile ||
+                  widget is GroupRow ||
+                  widget is PullRequestLaneSwitch,
             ),
           ),
           matching: find.byType(Text),
@@ -850,7 +853,7 @@ List<String> columnsRead(WidgetTester tester) {
     for (final text in tester.widgetList<Text>(
       find.descendant(of: prsLane, matching: find.byType(Text)),
     ))
-      if (!inRows.contains(text)) text.data ?? '',
+      if (!notColumns.contains(text)) text.data ?? '',
   ];
 }
 
