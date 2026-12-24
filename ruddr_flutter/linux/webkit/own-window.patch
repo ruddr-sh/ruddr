@@ -1,0 +1,17 @@
+WebKit makes the window a page asks for with its opener's user content: its
+scripts and its message handlers, whatever manager the app gives its view. The
+two views then hear each other's messages, and the opener's scripts go as the
+window closes. The view's own manager is used instead, as for any other view.
+
+--- a/Source/WebKit/UIProcess/API/glib/WebKitWebView.cpp
++++ b/Source/WebKit/UIProcess/API/glib/WebKitWebView.cpp
+@@ -1015,6 +1015,9 @@
+         priv->websitePolicies = adoptGRef(webkit_website_policies_new());
+ 
+     Ref configuration = priv->relatedView && priv->relatedView->priv->configurationForNextRelatedView ? priv->relatedView->priv->configurationForNextRelatedView.releaseNonNull() : webkitWebViewCreatePageConfiguration(webView);
++    // A window a page asked for comes with its opener's configuration: its
++    // scripts and what they tell are its own view's.
++    configuration->setUserContentController(webkitUserContentManagerGetUserContentControllerProxy(priv->userContentManager.get()));
+     webkitWebViewCreatePage(webView, WTF::move(configuration));
+     webkitWebContextWebViewCreated(priv->context.get(), webView);
+ 

@@ -752,7 +752,15 @@ Future<List<_Held>> _linux() async {
   final version = RegExp(r'version (\S+)').firstMatch(
     File('${storage.root}/linux/include/json.hpp').readAsStringSync(),
   )![1]!;
-  return [await _nlohmann(version, 'in ${storage.name} ${storage.version}')];
+  final web = _locked('ruddr_flutter', 'flutter_inappwebview_linux');
+  final webs = _set(
+    File('${web.root}/linux/CMakeLists.txt').readAsStringSync(),
+    'NLOHMANN_JSON_VERSION',
+  );
+  return [
+    await _nlohmann(version, 'in ${storage.name} ${storage.version}'),
+    await _nlohmann(webs, 'in ${web.name} ${web.version}'),
+  ];
 }
 
 Future<_Held> _nlohmann(String version, String carrier) async => (

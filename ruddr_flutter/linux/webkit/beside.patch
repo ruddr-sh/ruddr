@@ -1,0 +1,128 @@
+WebKit looks for its helper programs, its bundle and its TLS module in the
+folder it was built for. Ruddr's stand beside WebKit's own library, wherever
+the app is, so WebKit looks there first. A variable of WebKit's or of GIO's
+would do too, but every program that Ruddr opens would inherit it: a browser
+on WebKitGTK would take our bundle for its own.
+
+It starts `bwrap` from there too, where the app has put a program of its own
+in its place (page_sandbox.cc).
+
+--- a/Source/WebKit/Shared/ProcessExecutablePath.h
++++ b/Source/WebKit/Shared/ProcessExecutablePath.h
+@@ -29,6 +29,10 @@
+ 
+ namespace WebKit {
+ 
++// The folder this WebKit's library was loaded from, where an app that carries
++// WebKit keeps the rest of it; null when it can't be told.
++const char* folderOfCarriedWebKit();
++
+ String executablePathOfWebProcess();
+ String executablePathOfNetworkProcess();
+ #if ENABLE(GPU_PROCESS)
+--- a/Source/WebKit/Shared/glib/ProcessExecutablePathGLib.cpp
++++ b/Source/WebKit/Shared/glib/ProcessExecutablePathGLib.cpp
+@@ -27,6 +27,7 @@
+ #include "config.h"
+ #include "ProcessExecutablePath.h"
+ 
++#include <dlfcn.h>
+ #include <glib.h>
+ #include <wtf/FileSystem.h>
+ 
+@@ -42,8 +43,25 @@
+ }
+ #endif
+ 
++const char* folderOfCarriedWebKit()
++{
++    static const char* folder = [] () -> const char* {
++        Dl_info library;
++        if (!dladdr(reinterpret_cast<const void*>(folderOfCarriedWebKit), &library) || !library.dli_fname || !g_path_is_absolute(library.dli_fname))
++            return nullptr;
++        return g_path_get_dirname(library.dli_fname);
++    }();
++    return folder;
++}
++
+ static String findWebKitProcess(const ASCIILiteral processName)
+ {
++    if (const char* folder = folderOfCarriedWebKit()) {
++        String processPath = FileSystem::pathByAppendingComponent(FileSystem::stringFromFileSystemRepresentation(folder), processName);
++        if (FileSystem::fileExists(processPath))
++            return processPath;
++    }
++
+ #if ENABLE(DEVELOPER_MODE)
+     static const char* execDirectory = g_getenv("WEBKIT_EXEC_PATH");
+     if (execDirectory) {
+--- a/Source/WebKit/UIProcess/API/glib/WebKitWebContext.cpp
++++ b/Source/WebKit/UIProcess/API/glib/WebKitWebContext.cpp
+@@ -27,6 +27,7 @@
+ #include "FrameInfoData.h"
+ #include "LegacyGlobalSettings.h"
+ #include "NetworkProcessMessages.h"
++#include "ProcessExecutablePath.h"
+ #include "TextChecker.h"
+ #include "TextCheckerState.h"
+ #include "WebAutomationSession.h"
+@@ -347,6 +348,12 @@
+     if (bundleDirectory && g_file_test(bundleDirectory, G_FILE_TEST_IS_DIR))
+         return bundleDirectory;
+ 
++    if (const char* folder = folderOfCarriedWebKit()) {
++        GUniquePtr<char> bundle(g_build_filename(folder, INJECTED_BUNDLE_FILENAME, nullptr));
++        if (g_file_test(bundle.get(), G_FILE_TEST_EXISTS))
++            return folder;
++    }
++
+     static const char* injectedBundlePath = PKGLIBDIR G_DIR_SEPARATOR_S "injected-bundle" G_DIR_SEPARATOR_S;
+     return injectedBundlePath;
+ }
+--- a/Source/WebKit/UIProcess/Launcher/glib/BubblewrapLauncher.cpp
++++ b/Source/WebKit/UIProcess/Launcher/glib/BubblewrapLauncher.cpp
+@@ -20,6 +20,7 @@
+ 
+ #if ENABLE(BUBBLEWRAP_SANDBOX)
+ 
++#include "ProcessExecutablePath.h"
+ #include "XDGDBusProxy.h"
+ #include <fcntl.h>
+ #include <glib.h>
+@@ -1000,8 +1001,16 @@
+     GUniquePtr<char> bwrapFdStr(g_strdup_printf("%d", bwrapFd));
+     g_subprocess_launcher_take_fd(launcher, bwrapFd, bwrapFd);
+ 
++    // An app that carries WebKit may put a program of its own in bwrap's place.
++    CString bwrap = BWRAP_EXECUTABLE;
++    if (const char* folder = folderOfCarriedWebKit()) {
++        GUniquePtr<char> own(g_build_filename(folder, "bwrap", nullptr));
++        if (g_file_test(own.get(), G_FILE_TEST_IS_EXECUTABLE))
++            bwrap = own.get();
++    }
++
+     Vector<CString> bwrapArgs = {
+-        BWRAP_EXECUTABLE,
++        bwrap,
+         "--args",
+         bwrapFdStr.get(),
+         "--",
+--- a/Source/WebKit/UIProcess/Launcher/glib/ProcessLauncherGLib.cpp
++++ b/Source/WebKit/UIProcess/Launcher/glib/ProcessLauncherGLib.cpp
+@@ -235,6 +235,16 @@
+     int webkitClientSocketValue = webkitSocketPair.client.release();
+     g_subprocess_launcher_take_fd(launcher.get(), webkitClientSocketValue, webkitClientSocketValue);
+ 
++    // The network's process alone reaches sites, with the TLS module beside us.
++    if (const char* folder = folderOfCarriedWebKit(); folder && m_launchOptions.processType == ProcessLauncher::ProcessType::Network) {
++        GUniquePtr<char> modules(g_build_filename(folder, "gio", nullptr));
++        if (g_file_test(modules.get(), G_FILE_TEST_IS_DIR)) {
++            const char* others = g_getenv("GIO_EXTRA_MODULES");
++            GUniquePtr<char> all(others ? g_strdup_printf("%s:%s", modules.get(), others) : g_strdup(modules.get()));
++            g_subprocess_launcher_setenv(launcher.get(), "GIO_EXTRA_MODULES", all.get(), TRUE);
++        }
++    }
++
+ #if USE(SYSPROF_CAPTURE)
+     UnixFileDescriptor sysprofFd;
+ 

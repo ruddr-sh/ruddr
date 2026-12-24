@@ -6,6 +6,10 @@
 #
 #   ruddr_flutter/linux/release.sh <folder>
 #
+# It carries the WebKit staged beside it too, which draws its pages
+# (linux/webkit/stage.sh); RUDDR_WEBKIT=none makes one with none, whose pages
+# open in the browser, for a build that stays on the machine it's made on.
+#
 # RUDDR_RELEASE=<version> makes it that release's, whose lines the app
 # carries as its What's new, and makes nothing when the changelog's newest
 # release is another (S651). With none named, it's the changelog's newest
@@ -60,6 +64,12 @@ trap 'exit 1' HUP INT TERM
 [ -f "$app_root/server/ruddr.tar.gz" ] ||
   failed "no server is staged in $app_root/server: run ruddr_flutter/tool/stage_server.sh first"
 
+if [ "${RUDDR_WEBKIT:-}" = none ]; then
+  rm -rf "$app_root/webkit"
+elif ! ls -d "$app_root/webkit/carried"/webkit-* > /dev/null 2>&1; then
+  failed "no WebKit is staged in $app_root/webkit: run ruddr_flutter/linux/webkit/stage.sh first"
+fi
+
 build=$(git -C "$repo" rev-parse --verify HEAD) || failed "naming the commit failed"
 number=$(cd "$repo" && dart run tool/changelog.dart number --at "$build") ||
   failed "counting the commits of $build failed"
@@ -90,7 +100,7 @@ cp -Rp "$built" "$work/ruddr" || failed "copying the build failed"
 
 # The latest C library anything of the app's own asks for.
 asked=$(find "$work/ruddr" -path "$work/ruddr/server" -prune -o -type f \
-  \( -name ruddr -o -name '*.so' \) -exec objdump -T {} + |
+  \( -perm -u+x -o -name '*.so*' \) -exec objdump -T {} + 2> /dev/null |
   sed -n 's/.*(\{0,1\}GLIBC_\([0-9][0-9.]*\)).*/\1/p' | sort -Vu | tail -n 1)
 [ -n "$asked" ] || failed "the build doesn't say which C library it asks for"
 [ "$(printf '%s\n%s\n' "$asked" "$newest" | sort -V | tail -n 1)" = "$newest" ] ||
