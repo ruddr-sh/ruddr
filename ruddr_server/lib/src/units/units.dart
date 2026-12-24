@@ -629,9 +629,18 @@ final class Units implements OwedLines, TeamUnits {
   Stream<int> get owed => _owed.stream;
 
   /// Reads the units, the lines not told yet, the implementers told
-  /// resting with nothing to start (S439) and the lands not ended.
+  /// resting with nothing to start (S439), the lands not ended, and what
+  /// the last ones' runs were dealt (S733).
   Future<void> start() async {
-    final (units, lines, idle, steps, lands, stepping) = await withSession((
+    final (
+      units,
+      lines,
+      idle,
+      steps,
+      lands,
+      stepping,
+      last,
+    ) = await withSession((
       session,
     ) async {
       // The index of what landed made again first, in the start's own read
@@ -672,8 +681,23 @@ final class Units implements OwedLines, TeamUnits {
               t.stepsEndedAt.equals(null),
           orderBy: (t) => t.id,
         ),
+        await UnitLand.db.find(
+          session,
+          orderBy: (t) => t.id.desc(),
+          limit: _landsDealt,
+        ),
       );
     });
+    _jobsByParts.clear();
+    for (final land in last.reversed) {
+      // Its jobs are its own run's once that was read.
+      if (land.pullRequest case LandPullRequest(
+        :final jobs?,
+        going: _?,
+      )) {
+        _dealtTo(land, jobs);
+      }
+    }
     _open
       ..clear()
       ..addAll({for (final land in lands) land.key: land});
@@ -691,13 +715,13 @@ final class Units implements OwedLines, TeamUnits {
     _idleWakes
       ..clear()
       ..addAll({for (final line in idle) line.idleChatId!: line});
-    final last = <int, UnitStepKind>{
+    final lastSteps = <int, UnitStepKind>{
       for (final step in steps) step.unitId: step.kind,
     };
     _asking
       ..clear()
       ..addAll([
-        for (final MapEntry(:key, :value) in last.entries)
+        for (final MapEntry(:key, :value) in lastSteps.entries)
           if (value == UnitStepKind.asked || value == UnitStepKind.blocked) key,
       ]);
     _landedAs
@@ -1077,12 +1101,14 @@ final class Units implements OwedLines, TeamUnits {
   /// How many of GitHub's machines [project]'s lands hold or wait for now
   /// (S692; [Tries]): the jobs of their pull requests' runs that hadn't
   /// ended at each land's last look, which reads them every minute. A run
-  /// GitHub hasn't dealt yet counts as many as its pull request's last was
-  /// dealt, else the project's last, else [unknown].
+  /// GitHub hasn't dealt yet counts as many as the last of a land that
+  /// touches the same parts was dealt (S733; [_jobsByParts]), else its pull
+  /// request's last, else the project's, else [unknown].
   int landJobsOf(String project, {required int unknown}) => [
     for (final land in _open.values)
       if (land.place.project == project && _runsCi(land))
         land.pullRequest!.going ??
+            _jobsByParts[_dealtBy(land)] ??
             land.pullRequest!.jobs ??
             _lastJobs[project] ??
             unknown,
@@ -1096,6 +1122,31 @@ final class Units implements OwedLines, TeamUnits {
   /// the project's name (S692; [landJobsOf]): held here alone, as each run
   /// tells it again in a minute or two.
   final _lastJobs = <String, int>{};
+
+  /// How many jobs the last land's first run was dealt that touches each set
+  /// of parts ([_dealtBy]; S733), as a check deals its jobs by the parts its
+  /// change touches. Read again from the last lands as the units start
+  /// ([_landsDealt]), so a restart forgets none.
+  final _jobsByParts = <String, int>{};
+
+  /// What GitHub deals [land]'s run by, as [_jobsByParts] keeps it: its
+  /// project and the parts it touches; null in a project with no parts.
+  static String? _dealtBy(UnitLand land) => land.place.parts?.isEmpty ?? true
+      ? null
+      : [land.place.project, ..._partsOf(land).toList()..sort()].join(' ');
+
+  /// Keeps how many [jobs] [land]'s run was dealt, for the lands after it
+  /// ([_jobsByParts]). One that runs again may have been dealt none of its
+  /// parts, its head as it passed (S670; tool/ci/parts.sh), so it tells
+  /// nothing of them.
+  void _dealtTo(UnitLand land, int jobs) {
+    if (land.rechecks != null) return;
+    if (_dealtBy(land) case final key?) _jobsByParts[key] = jobs;
+  }
+
+  /// How many of the last lands [_jobsByParts] is read from as the units
+  /// start: more than the sets of parts a day's lands touch.
+  static const _landsDealt = 100;
 
   /// Where chat [caller]'s team runs its tests on GitHub (S679; [Tries]):
   /// its project's name, the folder its units land from, whose repository
@@ -9170,6 +9221,7 @@ final class Units implements OwedLines, TeamUnits {
     }
     final jobs = listed.where((check) => check.bucket != 'skipping').length;
     if (land.place.project case final project?) _lastJobs[project] = jobs;
+    _dealtTo(land, jobs);
     if (pr.going == going && pr.jobs == jobs) return land;
     land = await _pullSaved(
       land,
