@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart';
@@ -604,5 +606,179 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given your desktop app and a Pixel 9 paired, the Pixel 9\'s pairing.watch and another stream of its open, and your network let in for it,',
+      () {
+        late Pairing pairing;
+        late int app;
+        late HeldReads? held;
+
+        /// What the Pixel 9 hears, and what is closed on it, in order.
+        late List<String> heard;
+
+        setUp(() async {
+          held = null;
+          heard = [];
+          pairing = Pairing(
+            withSession: <T>(action) async {
+              await held?.pass();
+              return database.run(() => action(sessionBuilder.build()));
+            },
+            now: () => now,
+          );
+          await pairing.claim(DevicePlatform.windows);
+          app = (await paired(
+            pairing,
+            DevicePlatform.android,
+            key: pixelKey,
+            model: 'Pixel 9',
+            pushTarget: 'pixel',
+          )).app;
+          pairing.network = ({required open}) async {
+            heard.add(open ? 'your network is let in' : 'your network is shut');
+            return true;
+          };
+          await pairing.reachNetwork();
+          final watch = pairing
+              .watch(callOf(app))
+              .listen((state) => heard.add('it is ${state.stand.name}'));
+          addTearDown(watch.cancel);
+          final other = StreamController<void>();
+          addTearDown(other.close);
+          final stream = pairing
+              .whilePaired(callOf(app), () => other.stream)
+              .listen((_) {}, onDone: () => heard.add('its other stream ends'));
+          addTearDown(stream.cancel);
+          await until(() => heard.length == 2, what: 'the watch\'s first word');
+        });
+
+        /// Does [unpairing] with every read of the database after its first
+        /// [through] held until all that waits for none of them is done.
+        Future<void> holding(
+          Future<void> Function() unpairing, {
+          required int through,
+        }) async {
+          final reads = held = HeldReads(through: through);
+          final done = unpairing();
+          await untilDone(reads.asked, 'a read after the unpairing');
+          await pumpEventQueue();
+          reads.answer();
+          await done;
+          await until(
+            () =>
+                heard.where((each) => each.startsWith('your network')).length >
+                1,
+            what: 'your network to be let in or shut',
+          );
+        }
+
+        test(
+          'when you reset the pairing, the database slow to read once every app is unpaired, '
+          'then the Pixel 9 hears it\'s unpaired before its streams are closed and your network is shut.',
+          () async {
+            await holding(
+              () => pairing.reset(
+                revoke: (closed) async {
+                  if (closed == app) heard.add('its streams are closed');
+                },
+              ),
+              through: 1,
+            );
+
+            expect(
+              [heard.take(3).toList(), heard.skip(3).toSet()],
+              [
+                ['your network is let in', 'it is paired', 'it is open'],
+                {
+                  'its other stream ends',
+                  'its streams are closed',
+                  'your network is shut',
+                },
+              ],
+            );
+          },
+        );
+
+        test(
+          'when your desktop unpairs it, the database slow to read once it\'s unpaired, '
+          'then the Pixel 9 hears it\'s unpaired before its streams are closed and your network is shut.',
+          () async {
+            await holding(
+              () => pairing.unpair(
+                app,
+                revoke: (_) async => heard.add('its streams are closed'),
+              ),
+              through: 1,
+            );
+
+            expect(
+              [heard.take(3).toList(), heard.skip(3).toSet()],
+              [
+                ['your network is let in', 'it is paired', 'it is held'],
+                {
+                  'its other stream ends',
+                  'its streams are closed',
+                  'your network is shut',
+                },
+              ],
+            );
+          },
+        );
+
+        test(
+          'when the Pixel 9 pairs again with a new code, the database slow to read once its pairing from before is ended, '
+          'then its watch from before hears it\'s unpaired before its streams are closed.',
+          () async {
+            final code = (await pairing.makeCode()).code;
+
+            await holding(
+              () => pairing.claim(
+                DevicePlatform.android,
+                code: code,
+                deviceEndpointId: pixelKey,
+                model: 'Pixel 9',
+                revoke: (_) async => heard.add('its streams are closed'),
+              ),
+              through: 2,
+            );
+
+            expect(
+              [heard.take(3).toList(), heard.skip(3).toSet()],
+              [
+                ['your network is let in', 'it is paired', 'it is held'],
+                {
+                  'its other stream ends',
+                  'its streams are closed',
+                  'your network is let in',
+                },
+              ],
+            );
+          },
+        );
+      },
+    );
   });
+}
+
+/// The reads of a database that answers the first [through] of them at
+/// once, and those after them once [answer]ed.
+final class HeldReads {
+  HeldReads({required this.through});
+
+  final int through;
+  var _passed = 0;
+  final _asked = Completer<void>();
+  final _answered = Completer<void>();
+
+  /// Done once a read is held.
+  Future<void> get asked => _asked.future;
+
+  Future<void> pass() async {
+    if (_passed++ < through) return;
+    if (!_asked.isCompleted) _asked.complete();
+    await untilDone(_answered.future, 'the reads held to be answered');
+  }
+
+  void answer() => _answered.complete();
 }
