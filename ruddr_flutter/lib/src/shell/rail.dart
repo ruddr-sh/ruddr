@@ -476,29 +476,28 @@ class _ViewsOf extends HookConsumerWidget {
     final list = Stack(
       fit: StackFit.expand,
       children: [
-        GlideScrollView(
+        GlideScrollView.slivers(
           // Its line under the rail's head once a chat has gone under it,
           // where no line parts them, as the project's views do (polish.md,
           // *13*).
           bars: !projects || project == null ? BarsAt.head : BarsAt.none,
           controller: scroll,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ChatList(
-                chats: listed,
-                keeping: chats,
-                project: projects ? project?.id : null,
-                selecting: !projects || rail.page == null,
-                grouped: !projects && choices.grouped,
-                focus: focus,
-              ),
-              // The list ends in the archived, its last row, which opens
-              // them under it in the list's one scroll, as Home's does on
-              // the phone (polish.md, *14*); in Projects, the open
-              // project's (the owner, 2026-11-15, L143), folded again in
-              // each; at All's foot alone, Focus having none (n20).
-              Fold(
+          slivers: [
+            ChatList(
+              chats: listed,
+              keeping: chats,
+              project: projects ? project?.id : null,
+              selecting: !projects || rail.page == null,
+              grouped: !projects && choices.grouped,
+              focus: focus,
+            ),
+            // The list ends in the archived, its last row, which opens
+            // them under it in the list's one scroll, as Home's does on
+            // the phone (polish.md, *14*); in Projects, the open
+            // project's (the owner, 2026-11-15, L143), folded again in
+            // each; at All's foot alone, Focus having none (n20).
+            SliverToBoxAdapter(
+              child: Fold(
                 fades: true,
                 child: focus
                     ? null
@@ -507,8 +506,8 @@ class _ViewsOf extends HookConsumerWidget {
                         project: projects ? project?.id : null,
                       ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         AnimatedSwitcher(
           duration: motion.medium,

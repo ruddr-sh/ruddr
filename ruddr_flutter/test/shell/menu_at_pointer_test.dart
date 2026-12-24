@@ -225,6 +225,8 @@ void main() {
         backend: FakeBackend(chats: everyChatWaiting),
       );
       await leaveNewChatWith(tester, words);
+      // The rail builds the rows in sight: a window tall enough for this one.
+      await endWindowAt(tester, 1600);
       await endWindowUnder(tester, draftRow(words), 40);
       final row = tester.getRect(draftRow(words));
       final at = Offset(row.width / 2, row.height - 2);

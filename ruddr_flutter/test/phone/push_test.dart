@@ -16,6 +16,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/row_selection.dart';
 import '../support/system.dart';
 
 /// Finds the row whose first line reads [line]: a chat's name and project.
@@ -153,7 +154,7 @@ void main() {
       await tester.tap(onChat(findGlyph(Glyphs.back)));
       await settle(tester);
 
-      expect(find.byType(RowSelection), findsNothing);
+      expect(rowSelectionOf(tester), isNull);
     });
 
     testWidgets('when Android\'s back is pressed, '

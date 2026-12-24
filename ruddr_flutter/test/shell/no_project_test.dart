@@ -20,7 +20,7 @@ import '../support/chat_filter.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/no_project_fixtures.dart';
-import '../support/phone.dart' show setPhoneDrawingSize;
+import '../support/phone.dart' show setPhoneDrawingSize, setWindowSize;
 import '../support/templates.dart' show openRolesAndTeams;
 import 'new_chat_roles_test.dart' as roles;
 import 'new_chat_test.dart' show chip, item;
@@ -348,6 +348,8 @@ void main() {
 
     testWidgets('when you group the list by project, '
         'then Trip plans stands last, under No project.', (tester) async {
+      // As tall as the whole list, which builds the rows it shows.
+      setWindowSize(tester, const Size(1280, 1600));
       await pumpApp(tester, backend: backend);
       await openFilter(tester);
 

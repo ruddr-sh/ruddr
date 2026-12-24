@@ -375,14 +375,13 @@ class _HomeList extends HookWidget {
             colors: const [Color(0x00000000), Color(0xFF000000)],
             stops: [0, math.min(1, _fade / bounds.height)],
           ).createShader(bounds),
-          child: GlideScrollView(
+          child: GlideScrollView.slivers(
             bars: BarsAt.head,
             controller: scroll,
             padding: const EdgeInsets.only(top: 4, bottom: _fade),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Fold(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Fold(
                   slides: true,
                   fades: true,
                   child: projects
@@ -392,9 +391,11 @@ class _HomeList extends HookWidget {
                           builder: (context, at, _) => LensTabs(toFocus: at),
                         ),
                 ),
-                // The project's views open as screens over Home, so none
-                // is selected here.
-                Fold(
+              ),
+              // The project's views open as screens over Home, so none
+              // is selected here.
+              SliverToBoxAdapter(
+                child: Fold(
                   fades: true,
                   child: project == null
                       ? null
@@ -409,17 +410,19 @@ class _HomeList extends HookWidget {
                           ],
                         ),
                 ),
-                ChatList(
-                  chats: listed,
-                  project: project?.id,
-                  grouped: !projects && choices.grouped,
-                  focus: focus,
-                ),
-                // The list ends in the archived, as the rail's does (A89a's
-                // answers); in Projects, the open project's (the owner,
-                // 2026-11-15, L143), folded again in each; at All's foot
-                // alone (needs-you/p2 E, n20).
-                Fold(
+              ),
+              ChatList(
+                chats: listed,
+                project: project?.id,
+                grouped: !projects && choices.grouped,
+                focus: focus,
+              ),
+              // The list ends in the archived, as the rail's does (A89a's
+              // answers); in Projects, the open project's (the owner,
+              // 2026-11-15, L143), folded again in each; at All's foot
+              // alone (needs-you/p2 E, n20).
+              SliverToBoxAdapter(
+                child: Fold(
                   fades: true,
                   child: focus
                       ? null
@@ -428,8 +431,8 @@ class _HomeList extends HookWidget {
                           project: projects ? project?.id : null,
                         ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         AnimatedSwitcher(

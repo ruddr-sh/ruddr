@@ -123,10 +123,27 @@ Future<Size> captureWindow(WidgetTester tester, String name) async {
 Future<Size> captureElement(WidgetTester tester, Finder finder, String name) =>
     _captureWithin(
       tester,
-      tester.getRect(finder),
+      windowRectOf(tester, finder),
       Zoom.factorOf(tester.element(finder)),
       name,
     );
+
+/// Where [finder]'s one widget stands in the window: a box's own rect, or,
+/// for a list that scrolls in slivers, as the list of chats, where its rows
+/// draw.
+Rect windowRectOf(WidgetTester tester, Finder finder) =>
+    switch (tester.renderObject(finder)) {
+      final RenderSliver list => MatrixUtils.transformRect(
+        list.getTransformTo(null),
+        Rect.fromLTWH(
+          0,
+          0,
+          list.constraints.crossAxisExtent,
+          list.geometry!.paintExtent,
+        ),
+      ),
+      _ => tester.getRect(finder),
+    };
 
 /// Paints the part of the test's window that [area] covers, in the
 /// window's points, out to whole pixels, as [captureElement] paints a

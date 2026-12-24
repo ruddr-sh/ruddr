@@ -99,7 +99,12 @@ double? selectionTop(WidgetTester tester) {
       top = (arguments.first as RRect).top;
       return true;
     });
-  (drawsIt as Matcher).matches(tester.renderObject(find.byType(GlideList)), {});
+  // The rail's list of chats is a GlideList too.
+  final cards = find.descendant(
+    of: find.byType(ProjectNotes),
+    matching: find.byType(GlideList),
+  );
+  (drawsIt as Matcher).matches(tester.renderObject(cards), {});
   return top;
 }
 
