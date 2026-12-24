@@ -29,6 +29,7 @@ import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
+import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
@@ -493,6 +494,17 @@ abstract interface class Backend {
   /// coordinators before their members; answers those chats as their
   /// resumes go on.
   Future<List<ChatId>> resumeAll();
+
+  /// What the server tells of Pause all beside the rows it holds (S699,
+  /// S700), now, then again at each change: when its last agent stops at the
+  /// latest, whom it brings back, and whether they resume after a restart;
+  /// null from a server before it, which waits for each turn's end.
+  Stream<PauseAllTold?> watchPauseAll();
+
+  /// Whether the agents a Pause all holds resume by themselves once the
+  /// machine has restarted (S700): the server keeps it for every app and
+  /// each later pause, and tells it by [watchPauseAll].
+  Future<void> setResumesAfterRestart(bool on);
 
   /// Resume (S146; agents.md, *Auto resume*): tries [chat]'s interrupted
   /// agent now, "Continue where you stopped.", one past its 6 hours too,

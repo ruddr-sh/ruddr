@@ -1772,7 +1772,9 @@ class InfoLineGround extends StatelessWidget {
 
 /// An information line's parts, laid out as app.css's `.info`: a 14 px icon,
 /// the other agent's face on a message's line, what happened in medium
-/// weight, and the detail, which is cut short first.
+/// weight, and the detail, which is cut short first. It stands at its
+/// room's end where the text around it does ([DefaultTextStyle.textAlign]),
+/// as a step at the end of a row on Pause all's sheet.
 class InfoLineRow extends StatelessWidget {
   const InfoLineRow({
     super.key,
@@ -1904,6 +1906,10 @@ class InfoLineRow extends StatelessWidget {
         height: height,
         child: LayoutBuilder(
           builder: (context, constraints) => Row(
+            mainAxisAlignment:
+                DefaultTextStyle.of(context).textAlign == TextAlign.end
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
             children: [
               if (icon != null) ...[icon, const SizedBox(width: 8)],
               if (face != null) ...[face, const SizedBox(width: 8)],

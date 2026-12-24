@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import 'touch_target.dart';
 
 /// A switch and its words, which a tap anywhere on turns (app.css's
@@ -12,7 +13,8 @@ import 'touch_target.dart';
 /// project in the list's filter (design page 1, *Filter and group*).
 /// [bare], it stands alone, what it's for beside it already, as in a
 /// routine's row (design page 117), and only a screen reader hears its
-/// words.
+/// words. A [note] stands under its words, muted, on what it does off or
+/// on.
 class ToggleSwitch extends StatelessWidget {
   const ToggleSwitch({
     super.key,
@@ -21,6 +23,8 @@ class ToggleSwitch extends StatelessWidget {
     required this.onChanged,
     this.wordsFirst = false,
     this.bare = false,
+    this.note,
+    this.noteSize = FontSizes.xs,
   });
 
   final bool on;
@@ -36,6 +40,10 @@ class ToggleSwitch extends StatelessWidget {
 
   /// Whether it stands alone, its words a screen reader's.
   final bool bare;
+
+  /// What stands under its words, at [noteSize]; nothing for null.
+  final String? note;
+  final double noteSize;
 
   /// Its track, and the knob on it (`input.ui.switch`).
   static const _width = 30.0;
@@ -63,16 +71,36 @@ class ToggleSwitch extends StatelessWidget {
         decoration: BoxDecoration(color: palette.knob, shape: BoxShape.circle),
       ),
     );
-    final words = Text(
+    final note = this.note;
+    final said = Text(
       label,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
     );
+    final words = note == null
+        ? said
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              said,
+              Text(
+                note,
+                style: TextStyle(
+                  fontSize: noteSize,
+                  fontWeight: FontWeight.w400,
+                  color: palette.ink3,
+                ),
+              ),
+            ],
+          );
     return TouchTarget(
       child: Semantics(
         toggled: on,
         label: label,
+        hint: note,
         onTap: () => onChanged(!on),
         excludeSemantics: true,
         child: MouseRegion(
