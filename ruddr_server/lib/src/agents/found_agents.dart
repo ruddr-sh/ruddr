@@ -132,6 +132,19 @@ final class FoundAgents {
     fresh: () => FoundEvent(kind: FoundEventKind.read),
   );
 
+  /// Bring in's list once a read that began as it was asked ended, as
+  /// [watch] tells it (S565): what the app's Bring in shows once its read
+  /// ends, for a look that can't follow it as it changes, as a
+  /// coordinator's `ruddr agent found`; as kept when that read fails.
+  Future<List<FoundRepository>> listRead() async {
+    var told = const <FoundRepository>[];
+    await for (final event in watch()) {
+      if (event.kind == FoundEventKind.read) break;
+      told = event.repositories ?? told;
+    }
+    return told;
+  }
+
   /// Reads Bring in's list again, or joins the read that runs, and ends
   /// with it: the server's start reads it in the background.
   Future<void> readFound() => _found.read();

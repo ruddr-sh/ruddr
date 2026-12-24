@@ -306,6 +306,8 @@ state:
 team:
   - start:
   - bringIn:
+  - found:
+  - bring:
   - send:
   - deny:
   - forward:

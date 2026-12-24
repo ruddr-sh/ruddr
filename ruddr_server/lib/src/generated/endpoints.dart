@@ -8181,6 +8181,54 @@ class Endpoints extends _is.EndpointDispatch {
                 params['stop'],
               ),
         ),
+        'found': _is.MethodConnector(
+          name: 'found',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).found(
+                session,
+                params['token'],
+              ),
+        ),
+        'bring': _is.MethodConnector(
+          name: 'bring',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'sessionId': _is.ParameterDescription(
+              name: 'sessionId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).bring(
+                session,
+                params['token'],
+                params['sessionId'],
+                params['name'],
+              ),
+        ),
         'send': _is.MethodConnector(
           name: 'send',
           params: {

@@ -3,6 +3,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 import '../transcripts/team_calls.dart';
+import 'found_lines.dart';
 import 'member_answers.dart';
 
 /// The agents' CLI, `ruddr agent` and `ruddr worktree` (SPEC §20): each
@@ -65,6 +66,34 @@ class TeamEndpoint extends Endpoint {
       BringInOutcome.broughtIn ||
       BringInOutcome.unknown => 'brought in $who, chat $chat',
     };
+  }
+
+  /// `ruddr agent found` (S565): what the caller's project's Bring in
+  /// shows, its sessions by repository (TeamService.foundOf). Returns the
+  /// CLI's lines ([foundLines]).
+  Future<String> found(Session session, String token) async {
+    final (:inProject, :repositories) = await RuddrServices.team.foundOf(
+      token,
+    );
+    return foundLines(inProject: inProject, repositories: repositories);
+  }
+
+  /// `ruddr agent bring` (S565): brings [sessionId], one the caller's
+  /// project's Bring in lists, in as a chat of its own, the app's way,
+  /// named [name] when given (TeamService.bringFound). Returns the CLI's
+  /// line, how it's coming too ([broughtLine]).
+  Future<String> bring(
+    Session session,
+    String token,
+    String sessionId,
+    String? name,
+  ) async {
+    final (:start, :shown) = await RuddrServices.team.bringFound(
+      token,
+      sessionId,
+      name: name,
+    );
+    return broughtLine(start, shown);
   }
 
   /// Types [text] into the agent of the team's [name], or of any chat by

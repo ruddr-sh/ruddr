@@ -631,6 +631,9 @@ Future<Serverpod> run(
     ),
     null => null,
   };
+  // A coordinator's `agent found` and `agent bring` read the same list
+  // (S565).
+  team.found = found;
   // The coordinators' units (S79): their briefs and queues in the data
   // directory's units/, and the team's workflow in its team.yaml, beside
   // the roles; the checkout's own for a development run (README).

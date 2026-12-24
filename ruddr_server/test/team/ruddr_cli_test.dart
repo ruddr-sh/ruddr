@@ -2116,14 +2116,17 @@ void main() {
   group(
     'Given a coordinator the server launched, and a Claude session of the folder "server-work" in its own, so of its project, in the server\'s home, run nowhere,',
     () {
+      late Directory work;
       late String token;
+      late int coordinator;
       late String session;
       var sessions = 0;
 
       setUp(() async {
-        final work = await Directory.systemTemp.createTemp('work.');
+        work = await Directory.systemTemp.createTemp('work.');
         addTearDown(() => work.delete(recursive: true));
         token = await launchedToken(cwd: work.path);
+        coordinator = lastLaunchedChat();
         final folder = await Directory('${work.path}/server-work').create();
         session = '5e55e540-c11c-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}';
         final projects = Directory(
@@ -2214,6 +2217,66 @@ void main() {
           expect(
             (detached.stdout, detached.exitCode),
             ('detached server-implementer, chat $chat\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent runs `agent found`, '
+        'then it prints its project\'s heading over the session\'s line, its agent, how it runs and its title, and exits 0.',
+        () async {
+          final found = await ruddr(['agent', 'found'], token: token);
+
+          expect(
+            (found.stdout, found.exitCode),
+            (
+              '${work.path.split('/').last} (${work.path})\n'
+                  '  $session · claude · not running · Build the server\n',
+              0,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when its agent runs `agent bring <id> --name builder` (S565), '
+        'then it prints that it brought in builder, with its chat, loading, and exits 0.',
+        () async {
+          final brought = await ruddr([
+            'agent',
+            'bring',
+            session,
+            '--name',
+            'builder',
+          ], token: token);
+          await until(
+            () => lastLaunchedChat() != coordinator,
+            what: 'the session\'s launch',
+          );
+
+          expect(
+            (brought.stdout, brought.exitCode),
+            ('brought in builder, chat ${lastLaunchedChat()}: loading\n', 0),
+          );
+        },
+      );
+
+      test(
+        'when its agent runs `agent bring <id>` twice, '
+        'then the second is refused, the session that chat\'s already, and exits 1.',
+        () async {
+          await ruddr(['agent', 'bring', session], token: token);
+          await until(
+            () => lastLaunchedChat() != coordinator,
+            what: 'the session\'s launch',
+          );
+          final chat = lastLaunchedChat();
+
+          final again = await ruddr(['agent', 'bring', session], token: token);
+
+          expect(
+            (again.stdout, again.exitCode),
+            ('refused: session $session is chat $chat\'s already\n', 1),
           );
         },
       );
