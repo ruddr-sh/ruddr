@@ -8790,10 +8790,7 @@ final class Units implements OwedLines, TeamUnits {
           }}',
         );
       }
-      if (now != null &&
-          now.first &&
-          now.failed.isNotEmpty &&
-          now.unread.length == now.failed.length) {
+      if (now != null && now.goesAgain) {
         try {
           await landing.rerunFailed(place.folder, run!.run);
           _log(

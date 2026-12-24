@@ -198,20 +198,26 @@ done
   }
 
   /// Has GitHub start run [run] for [branch], as its push does, with its
-  /// jobs as [jobs] gives them and, when given, its [conclusion], as
-  /// [StandInGh.jobsOf] says each.
+  /// jobs as [jobs] gives them and, when given, its [conclusion] and its
+  /// [failedSteps], as [StandInGh.jobsOf] says each.
   Future<void> runs(
     String branch, {
     required String run,
     required Map<String, String> jobs,
     String? conclusion,
+    Map<String, String?> failedSteps = const {},
   }) async {
     await gh.startedBy(
       await lands.headOf(branch),
       run: run,
       workflow: 'try.yml',
     );
-    await gh.jobsOf(run, jobs, conclusion: conclusion);
+    await gh.jobsOf(
+      run,
+      jobs,
+      conclusion: conclusion,
+      failedSteps: failedSteps,
+    );
   }
 
   /// Ends run [run], its report [report], each file its path and its text.

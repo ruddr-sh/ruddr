@@ -39,9 +39,19 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
 fi
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
+# Runs its words, a download's, and once more, 10 s after, when they fail:
+# a connection lost for a moment is no reason to start a whole job over
+# (S694).
+twice() {
+  "$@" && return
+  echo "runner.sh: '$*' failed, so it runs once more in 10 s" >&2
+  sleep 10
+  "$@"
+}
+
 give_hc() {
   folder="$RUNNER_TEMP/hc"
-  hc=$("$root/ruddr_server/tool/hc_fetch.sh" "$folder")
+  hc=$(twice "$root/ruddr_server/tool/hc_fetch.sh" "$folder")
   "$hc" --version
   echo "$folder" >> "$GITHUB_PATH"
   echo "HC_BIN=$hc" >> "$GITHUB_ENV"
@@ -55,8 +65,12 @@ give_grok() {
 }
 
 give_shells() {
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq zsh fish > /dev/null
+  # Both again, as an update that lost its connection only warns of it.
+  shells() {
+    sudo apt-get update -qq &&
+      sudo apt-get install -y -qq zsh fish > /dev/null
+  }
+  twice shells
   zsh --version
   fish --version
 }

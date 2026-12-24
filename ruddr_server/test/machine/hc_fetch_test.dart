@@ -156,6 +156,43 @@ void main() {
   );
 
   group(
+    'Given a GitHub runner, an hc.txt naming hc 9.9.9 with the sum of its archive for this machine, and the releases losing the connection of its first download,',
+    () {
+      late _Releases releases;
+
+      setUpAll(() async {
+        releases = await _Releases.make();
+        final archive = await releases.serve('9.9.9');
+        await releases.writeHcTxt(
+          'version 9.9.9\n${releases.target} ${await _sumOf(archive)}\n',
+        );
+        await releases.loseFirst();
+      });
+
+      group('when the runner is given hc,', () {
+        late ProcessResult result;
+
+        setUpAll(() async {
+          result = await releases.runnerGives('hc');
+        });
+
+        test('then it downloads it once more, 10 s after (S694).', () {
+          expect(releases.downloads, hasLength(2));
+          expect(releases.waits, ['10']);
+        });
+
+        test('then the runner has hc 9.9.9 (S694).', () async {
+          expect(result.exitCode, 0);
+          expect(
+            await _versionOf('${releases.root}/runner/hc/hc'),
+            'hc 9.9.9',
+          );
+        });
+      });
+    },
+  );
+
+  group(
     'Given an hc.txt naming hc 9.9.9, and a folder whose hc already is hc 9.9.9,',
     () {
       late _Releases releases;
@@ -220,8 +257,10 @@ void main() {
 /// PATH that serves the archives in its own folder by their names, as
 /// hc's releases do by their URLs, writing down each URL it's asked, and
 /// cuts the download of one marked cut ([cutMidway]) after its first
-/// bytes, as curl ends a partial file, with 18 (mechanics only). Removed
-/// after the group that made it.
+/// bytes, as curl ends a partial file, with 18, and finds no server the
+/// first time once told to ([loseFirst]), as curl ends then, with 7; and
+/// this repository's tool/ci/runner.sh, which gives a GitHub runner hc by
+/// that script (mechanics only). Removed after the group that made it.
 final class _Releases {
   _Releases._(this.root);
 
@@ -232,11 +271,25 @@ final class _Releases {
       '${Directory.current.path}/tool/hc_fetch.sh',
       '$root/tool/hc_fetch.sh',
     );
+    // As the repository holds the two, its server's folder being this one.
+    copyExecutable(
+      '${Directory.current.parent.path}/tool/ci/runner.sh',
+      '$root/repository/tool/ci/runner.sh',
+    );
+    await Link('$root/repository/ruddr_server').create(root);
+    writeExecutable(
+      '$root/path/sleep',
+      '#!/bin/sh\nprintf "%s\\n" "\$1" >> \'$root/waits\'\n',
+    );
     writeExecutable(
       '$root/path/curl',
       '#!/bin/sh\n'
           '# -fsSL -o <file> <url>\n'
           'printf "%s\\n" "\$4" >> \'$root/downloads\'\n'
+          'if [ -f \'$root/lose-first\' ]; then\n'
+          '  rm \'$root/lose-first\'\n'
+          '  exit 7\n'
+          'fi\n'
           'name=\$(basename "\$4")\n'
           '[ -f \'$root/served/\'"\$name" ] || exit 22\n'
           'if [ -f \'$root/cut/\'"\$name" ]; then\n'
@@ -281,6 +334,33 @@ final class _Releases {
   Future<void> cutMidway(String version) async {
     await Directory('$root/cut').create();
     await File('$root/cut/herdr-core-$target.tar.gz').writeAsString('');
+  }
+
+  /// Has the next download find no server.
+  Future<void> loseFirst() => File('$root/lose-first').create();
+
+  /// Gives [need] to a GitHub runner of its own by tool/ci/runner.sh, whose
+  /// temporary folder is `runner/` here.
+  Future<ProcessResult> runnerGives(String need) async {
+    await Directory('$root/runner').create();
+    return Process.run(
+      '$root/repository/tool/ci/runner.sh',
+      [need],
+      environment: {
+        'PATH': '$root/path:/usr/bin:/bin',
+        'GITHUB_ACTIONS': 'true',
+        'RUNNER_TEMP': '$root/runner',
+        'GITHUB_PATH': '$root/runner/path',
+        'GITHUB_ENV': '$root/runner/env',
+      },
+      includeParentEnvironment: false,
+    );
+  }
+
+  /// How long each wait of a script was, in seconds, in order.
+  List<String> get waits {
+    final file = File('$root/waits');
+    return file.existsSync() ? file.readAsLinesSync() : const [];
   }
 
   /// Writes the script's config/hc.txt as [text].
