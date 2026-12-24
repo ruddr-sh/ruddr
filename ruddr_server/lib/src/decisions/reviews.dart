@@ -4536,17 +4536,25 @@ final class ReviewService {
   /// above it that's there, as a file's folder may have gone; null for one
   /// in no repository. Kept for a folder that's there.
   Future<String?> _topOf(String folder) async {
-    var at = folder;
-    while (at.length > 1 && !await Directory(at).exists()) {
-      at = at.substring(0, at.lastIndexOf('/'));
-      if (at.isEmpty) return null;
-    }
+    final at = await _thereOf(folder);
+    if (at == null) return null;
     if (_tops.containsKey(at)) return _tops[at];
     try {
       return _tops[at] = await _git.topOf(at);
     } on ReviewGitException {
       return null;
     }
+  }
+
+  /// [folder], or the nearest folder above it that's there, as one an agent
+  /// worked in may have gone; null for none but the root.
+  static Future<String?> _thereOf(String folder) async {
+    var at = folder;
+    while (at.length > 1 && !await Directory(at).exists()) {
+      at = at.substring(0, at.lastIndexOf('/'));
+      if (at.isEmpty) return null;
+    }
+    return at;
   }
 
   /// Whether [folder] holds a change of its own from [base] to [at], its
@@ -4585,20 +4593,8 @@ final class ReviewService {
         ? _committedAt[base]
         : _committedAt[base] = await _git.committedAt(folder, base);
     final left = <String>{};
-    final List<Chat> chats =
-        _decisions.agents?.chats.values.toList() ??
-        await _decisions.withSession<List<Chat>>(
-          (session) => Chat.db.find(
-            session,
-            where: (t) => t.projectId.equals(projectId),
-          ),
-        );
-    for (final other in chats) {
-      if (other.id == chatId ||
-          other.projectId != projectId ||
-          other.deletedAt != null) {
-        continue;
-      }
+    for (final other in await _decisions._chatsOf(projectId)) {
+      if (other.id == chatId) continue;
       final theirs = await chatWork(other.id!);
       for (final MapEntry(key: path, value: at) in theirs.wrote.entries) {
         if (path.startsWith('$folder/') &&

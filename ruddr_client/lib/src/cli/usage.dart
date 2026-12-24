@@ -1028,8 +1028,10 @@ const commandHelps = [
     'Links the commits that build a settled decision.',
     '''
   $cliName decision link <id> <sha…>
-      Links commits of your project's repository to a settled decision, as
-      they land; it is built once one of them is on main.''',
+      Links commits to a settled decision, as they land: each of your
+      project's repository, the one you run this in, or another your
+      project's chats work in. It is built once one of them is on its
+      repository's main.''',
   ),
   CommandHelp(
     'decision',

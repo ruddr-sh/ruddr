@@ -3567,8 +3567,9 @@ class _DecisionsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String token,
     String id,
-    List<String> commits,
-  ) async {
+    List<String> commits, {
+    String? folder,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -3584,6 +3585,7 @@ class _DecisionsEndpoint {
             'token': token,
             'id': id,
             'commits': commits,
+            'folder': folder,
           }),
           serializationManager: _serializationManager,
         );
