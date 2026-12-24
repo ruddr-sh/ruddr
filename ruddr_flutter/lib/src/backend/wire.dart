@@ -251,6 +251,9 @@ Chat chatOf(
       final taken? => TakenRole(taken.role),
       null => null,
     },
+    // Another agent picked to take it over with your next message (S650,
+    // S656; A458), all of it as the server filled it in.
+    nextAgent: nextAgentOf(row.nextAgent),
     // Where it stands as it applies (S237): compacting, then switching.
     pickStep: switch (row.pickStep) {
       wire.PickPhase.compacting => PickStep.compacting,
@@ -472,6 +475,36 @@ wire.QuotedWords? wireQuotedOf(QuotedWords? words) => switch (words) {
   ),
   null => null,
 };
+
+/// [next], another agent picked to take a chat over with its next message,
+/// as its row tells it (S650, S656; A458): its model, effort, role and
+/// subscription as the server filled them in; null for none, as from a
+/// server before S650.
+NextAgent? nextAgentOf(wire.NextAgent? next) => switch (next) {
+  final next? => NextAgent(
+    kindOf(next.agentKind),
+    runsOn: runsOnOf(next.runsOn),
+    role: next.role,
+    subscription: next.subscription,
+  ),
+  null => null,
+};
+
+/// [next], as the server takes it (agents.pickAgent; S650, S656): what it
+/// runs on by the model's id its tab showed, where the lists tell one
+/// (L428), else by its name, as a pick names it.
+wire.NextAgent wireNextAgentOf(NextAgent next) => wire.NextAgent(
+  agentKind: wireKindOf(next.kind),
+  runsOn: switch (next.runsOn) {
+    final runsOn? => wire.RunsOn(
+      model: runsOn.id ?? runsOn.model,
+      effort: runsOn.effort,
+    ),
+    null => null,
+  },
+  role: next.role,
+  subscription: next.subscription,
+);
 
 /// [runsOn], a model by its name and an effort, and the model's id from
 /// a server since L428, as the app has it; null for none (S85).
@@ -2513,9 +2546,10 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||
   wire.AgentCan.featuresOff ||
-  // A chat's move to another agent (S650) is read once A458's card is in.
-  wire.AgentCan.takesOver ||
   wire.AgentCan.unknown => null,
+  // It takes a chat over from another agent, and gives one up (S650,
+  // S656): the card's Agent row offers it (A458).
+  wire.AgentCan.takesOver => AgentCan.takesOver,
 };
 
 /// How a session brought in is coming, as the window tells it: one the
@@ -2989,6 +3023,21 @@ ThreadItem? itemOf(wire.ChatItem item) {
       resumed: true,
       fresh: true,
     ),
+    // Where the chat moved to another agent, from the server's records
+    // (S650, S656; A458): "Switched from Claude to Codex · sol, high", the
+    // one above it having written what's above, the other what's below.
+    wire.ChatItemKind.switchedAgent => switch (item.agentSwitch) {
+      final change? => AgentSwitch(
+        id: id,
+        at: at,
+        runId: item.runId,
+        runAt: item.runAt,
+        from: kindOf(change.from),
+        to: kindOf(change.to),
+        runsOn: runsOnOf(change.runsOn),
+      ),
+      null => null,
+    },
     // Where the agent came to run on what you picked, from the server's
     // records (S85; picker.md, *When a pick applies*): `Opus · high from
     // here`. A pick the agent refused leaves its own words, and no line.
@@ -3301,11 +3350,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
     wire.ChatItemKind.routine => routineLineOf(item),
     wire.ChatItemKind.routineRun => routineRunOf(item),
-    // A chat's move to another agent (S650): drawn once A458's line is in,
-    // as a line the app doesn't know until then.
-    wire.ChatItemKind.switchedAgent ||
-    wire.ChatItemKind.toolResult ||
-    wire.ChatItemKind.unknown => null,
+    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
 

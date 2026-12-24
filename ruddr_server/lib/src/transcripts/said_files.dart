@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../agents/agent_programs.dart' show programOf;
+import '../agents/no_effort.dart' show runsOnWords;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../whole_file.dart';
@@ -30,7 +31,8 @@ typedef SaidMark = ({String path, int size, int lines});
 ///   first of each day naming the day too, `**You, 23 December, 14:02**`,
 ///   in this machine's time: your messages, your images by their paths
 ///   after them; the agent's answers and its progress notes, among its
-///   calls where it wrote them; what other agents wrote to the chat; and a
+///   calls where it wrote them, each agent's under its own name in a chat
+///   that moved to another (S656); what other agents wrote to the chat; and a
 ///   watch's lines of your words, your notes, answers, writes and
 ///   questions, with what they answer, as the server writes them
 ///   ([_yourLine]). A thread's messages stand where they were said, each
@@ -39,8 +41,8 @@ typedef SaidMark = ({String path, int size, int lines});
 /// - **A line each:** every call of the agent's, `- ran dart test`, by its
 ///   kind's verb and the files it names, else its words, as its run's line
 ///   reads; and each message of Ruddr's own, `- Ruddr: <its first line>`:
-///   a notice, the rest of a watch, a model you picked, a routine's run,
-///   after its routine's name (S682).
+///   a notice, the rest of a watch, a model you picked, a move to another
+///   agent, a routine's run, after its routine's name (S682).
 /// - **Left out:** thinking, the lone `·` an agent ends a quiet turn with,
 ///   the summaries it writes for itself as it compacts, its calls' output,
 ///   and what its program puts around a message, which its reader drops.
@@ -138,7 +140,6 @@ final class SaidFiles {
       read = await transcripts.readOn(chatId, from: from.ends);
     }
     if (read == null) return null;
-    final agent = programOf(chat.agentKind)?.name ?? chat.agentKind.name;
     // The chat's own lines, as its pages draw them, the oldest first: those
     // that settled, and those from a call still running on, which the file
     // holds past its mark until they settle.
@@ -148,8 +149,8 @@ final class SaidFiles {
     final heldNotes = <_Said>[];
     for (final page in read.pages.reversed) {
       (page.settled ? settled : held).addAll([
-        for (final item in page.items)
-          ?_saidOf(item, chatId: chatId, agent: agent, cwd: chat.cwd),
+        for (final (:item, :agent) in page.items)
+          ?_saidOf(item, chatId: chatId, agent: _nameOf(agent), cwd: chat.cwd),
       ]);
       for (final note in page.notes) {
         (page.settled ? settledNotes : heldNotes).addAll(
@@ -168,10 +169,17 @@ final class SaidFiles {
               (first, at) => first == null || at.isBefore(first) ? at : first,
             );
     bool settles(DateTime at) => heldFrom == null || at.isBefore(heldFrom);
-    final threads = await _threadsSince(chatId, from, settles);
+    final threads = await _threadsSince(
+      chatId,
+      from,
+      settles,
+      writerAt: _writersOf(read.recorded, chat.agentKind),
+    );
     final picks = [
       for (final line in read.recorded)
-        if (line.kind == ChatItemKind.runsOn && !from.picks.contains(line.id))
+        if ((line.kind == ChatItemKind.runsOn ||
+                line.kind == ChatItemKind.switchedAgent) &&
+            !from.picks.contains(line.id))
           line,
     ];
     final settledPicks = [
@@ -230,13 +238,16 @@ final class SaidFiles {
   /// What chat [chatId]'s threads said since [kept]'s write, each thread's
   /// items newer than the newest it wrote of it: those whose time
   /// [settles], and those after, written again with the next write; and
-  /// where each thread stands now among the first.
+  /// where each thread stands now among the first. An agent's stand under
+  /// the name of the one that had the chat then, [writerAt]: a thread's
+  /// messages are in no transcript of its own (S656).
   Future<({List<_Said> settled, List<_Said> held, Map<int, _ThreadUpTo> upTo})>
   _threadsSince(
     int chatId,
     _Kept kept,
-    bool Function(DateTime at) settles,
-  ) async {
+    bool Function(DateTime at) settles, {
+    required String Function(DateTime at) writerAt,
+  }) async {
     final threadsOf = this.threadsOf;
     final threadPage = this.threadPage;
     final settled = <_Said>[];
@@ -246,7 +257,6 @@ final class SaidFiles {
       return (settled: settled, held: held, upTo: upTo);
     }
     final chat = transcripts.chatOf(chatId)!;
-    final agent = programOf(chat.agentKind)?.name ?? chat.agentKind.name;
     for (final thread in threadsOf(chatId)) {
       final id = thread.id!;
       final since = kept.threads[id];
@@ -269,7 +279,7 @@ final class SaidFiles {
         if (_saidOf(
               item,
               chatId: chatId,
-              agent: agent,
+              agent: writerAt(item.at),
               cwd: chat.cwd,
               thread: thread.topic,
             )
@@ -353,9 +363,9 @@ final class SaidFiles {
     return merged;
   }
 
-  /// What [item] says in the file, as [agent]'s, the chat's agent, in
-  /// chat [chatId], whose folder is [cwd], in the thread named [thread],
-  /// if any; null for what's left out.
+  /// What [item] says in the file, as [agent]'s, the agent that wrote it, in
+  /// chat [chatId], whose folder is [cwd], in the thread named [thread], if
+  /// any; null for what's left out.
   _Said? _saidOf(
     ChatItem item, {
     required int chatId,
@@ -472,9 +482,52 @@ final class SaidFiles {
         : '$verb $words';
   }
 
+  /// Who had the chat at a time, by its name, in a chat whose agent is
+  /// [now] (S656; other-agents.md, *A line in the chat parts the two*),
+  /// by the lines of its moves to another agent among [recorded]: before
+  /// the first, the agent it moved from; from each on, the agent it moved
+  /// to; [now] in a chat that never moved.
+  static String Function(DateTime at) _writersOf(
+    List<ChatItem> recorded,
+    AgentKind now,
+  ) {
+    final moves = [
+      for (final line in recorded)
+        if (line.agentSwitch case final change?
+            when line.kind == ChatItemKind.switchedAgent)
+          (at: line.at, change: change),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    return (at) {
+      var kind = moves.isEmpty ? now : moves.first.change.from;
+      for (final move in moves) {
+        if (at.isBefore(move.at)) break;
+        kind = move.change.to;
+      }
+      return _nameOf(kind);
+    };
+  }
+
+  /// [kind]'s agent by its name, as the chat names it.
+  static String _nameOf(AgentKind kind) => programOf(kind)?.name ?? kind.name;
+
   /// [pick]'s line, a model you picked, as the chat's says it: `Opus ·
-  /// high from here`.
+  /// high from here`; or a move to another agent, as its line says it
+  /// (S656): `Switched from Claude to Codex · sol, high`.
   static _Said? _pickOf(ChatItem pick) {
+    if (pick.agentSwitch case final change?
+        when pick.kind == ChatItemKind.switchedAgent) {
+      final words =
+          'Switched from ${_nameOf(change.from)} to ${_nameOf(change.to)}';
+      return _Said(
+        at: pick.at,
+        who: null,
+        text: switch (change.runsOn) {
+          final runsOn? =>
+            '$words · ${runsOnWords(runsOn.model, runsOn.effort, between: ', ')}',
+          null => words,
+        },
+      );
+    }
     final runsOn = pick.runsOn;
     if (runsOn == null) return null;
     final label = runsOn.effort.isEmpty

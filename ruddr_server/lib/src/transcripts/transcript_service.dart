@@ -394,9 +394,39 @@ final class TranscriptService {
     String session, {
     required int from,
     required DateTime at,
-  }) {
+  }) => _inTurn(chatId, () => _goOn(chatId, session, from: from, at: at));
+
+  /// Names [agent] as the one that wrote each of chat [chatId]'s
+  /// transcripts whose row names none, made before rows named theirs
+  /// (S648), as the chat leaves that agent, its first, for another (S656):
+  /// a row naming none reads as its chat's agent
+  /// ([TranscriptWriter.writtenBy]), which is another from then on. Taken
+  /// in the chat's turn, as [goesOn] is.
+  Future<void> nameWriter(int chatId, AgentKind agent) =>
+      _inTurn(chatId, () async {
+        final rows = await _load(chatId);
+        final named = [
+          for (final row in rows.values)
+            if (row.agent == null) row.copyWith(agent: agent),
+        ];
+        if (named.isEmpty) return;
+        await withSession(
+          (db) => ChatTranscript.db.update(
+            db,
+            named,
+            columns: (t) => [t.agent],
+          ),
+        );
+        for (final row in named) {
+          rows[row.sessionId] = row;
+        }
+      });
+
+  /// Runs [record] in chat [chatId]'s turn among its transcripts' records:
+  /// its error is its caller's, and the next record goes on.
+  Future<void> _inTurn(int chatId, Future<void> Function() record) {
     final next = (_pending[chatId] ?? Future<void>.value()).then(
-      (_) => _goOn(chatId, session, from: from, at: at),
+      (_) => record(),
     );
     // The chat's next record waits for it, failed or not; its caller is
     // told its failure.
@@ -616,9 +646,10 @@ final class TranscriptService {
   /// transcripts' path and offset, by its session, where a read before
   /// this one ended (S649; SaidFiles): a transcript [from] doesn't name is
   /// read whole. Returns its pages, newest first, as its map reads them
-  /// ([_pagesPast]), each with what it draws, its threads' lines left out
-  /// as its pages leave them, and the tries of a lost connection that its
-  /// lines stand for, the typed notes it read, which draw nothing, one in
+  /// ([_pagesPast]), each with what it draws, each item with the agent that
+  /// wrote its transcript (S656), its threads' lines left out as its pages
+  /// leave them, and the tries of a lost connection that its lines stand
+  /// for, the typed notes it read, which draw nothing, one in
   /// its threads' lines too, and whether it settled: one whose call still
   /// runs doesn't, nor those after it ([_unsettled]). With them, where the
   /// next read goes on from: past the settled pages, as the map is cut,
@@ -630,7 +661,7 @@ final class TranscriptService {
     ({
       List<
         ({
-          List<ChatItem> items,
+          List<({ChatItem item, AgentKind agent})> items,
           List<({String text, DateTime at})> notes,
           bool settled,
         })
@@ -685,11 +716,24 @@ final class TranscriptService {
         ))
           file.key: (path: file.path, offset: offset),
     };
+    // A page that went on into an older transcript holds both's items: each
+    // is its own transcript's agent's, by where its line starts.
+    final writers = {
+      for (final row in rows) row.sessionId: row.writtenBy(chat.agentKind),
+    };
     return (
       pages: [
         for (final (index, page) in pages.indexed)
           (
-            items: withoutTries(page.items, recorded),
+            items: [
+              for (final item in withoutTries(page.items, recorded))
+                (
+                  item: item,
+                  agent:
+                      writers[page.places[item.id]?.session] ??
+                      page.row.writtenBy(chat.agentKind),
+                ),
+            ],
             notes: notes[index] ?? const [],
             settled: index >= uncut,
           ),

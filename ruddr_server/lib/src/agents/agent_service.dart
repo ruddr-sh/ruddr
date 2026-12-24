@@ -41,10 +41,12 @@ import '../transcripts/adapter.dart'
         withImageMarks;
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart' show QueuedMessage;
+import '../transcripts/file_tail.dart' show FileTail;
 import '../transcripts/goal_book.dart'
     show goalResumeCommand, loopCommandOf, typedGoalOf;
 import '../transcripts/handover_note.dart' show NotedTranscript, handoverNote;
 import '../transcripts/launch_reads.dart';
+import '../transcripts/said_files.dart' show SaidMark;
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
 import 'agent_programs.dart';
@@ -586,11 +588,33 @@ final class AgentService {
   /// agent's own (S650). Without it, none.
   Future<List<ChatTranscript>> Function(int chatId)? chatTranscripts;
 
-  /// What was said in chat `chatId`, Ruddr's file of it (S649), written
-  /// whole now: its path, its size in bytes, and the line it ends at,
-  /// which a move keeps for the agent it leaves. Null without it, or for
-  /// one that couldn't be written: the note names the transcripts alone.
-  Future<({String path, int size, int mark})?> Function(int chatId)? said;
+  /// What was said in chat `chatId`, Ruddr's file of it (S649;
+  /// SaidFiles.write), brought up to now: its path, its size in bytes,
+  /// and how many of its lines settled, which a move keeps for the agent
+  /// it leaves: what that one missed starts on the line after. Null
+  /// without it, or for one that couldn't be written: the note names the
+  /// transcripts alone ([_saidNow]).
+  Future<SaidMark?> Function(int chatId)? said;
+
+  /// Records that chat `chatId`'s transcript of `session` goes on from
+  /// `from`, where its last whole line ends, at `at`, after another of its
+  /// transcripts (S648's stretches; TranscriptService.goesOn): as a move
+  /// back to the agent that wrote it launches its session again, before
+  /// that agent writes (S656). Without it, that session shows whole, in
+  /// its first place.
+  Future<void> Function(
+    int chatId,
+    String session, {
+    required int from,
+    required DateTime at,
+  })?
+  transcriptGoesOn;
+
+  /// Names an agent as the one that wrote each of a chat's transcripts
+  /// whose row names none (TranscriptService.nameWriter), as the chat
+  /// leaves it for another (S656). Without it, such a row reads as the
+  /// next agent's.
+  Future<void> Function(int chatId, AgentKind agent)? nameWriter;
 
   /// Lets go of chat `chatId`'s agent's own queue as its process ends with
   /// it, and answers what it held, oldest first (S204, a restart at a
@@ -4028,7 +4052,7 @@ final class AgentService {
         size: size,
       ));
     }
-    final file = await said?.call(chatId);
+    final file = await _saidNow(chatId);
     return handoverNote(
       back: back,
       from: programOf(from)?.name ?? from.name,
@@ -4039,7 +4063,12 @@ final class AgentService {
           : (
               path: file.path,
               size: file.size,
-              line: back ? ok[left].saidTo : null,
+              // What it missed starts on the line after the last that
+              // had settled as it left.
+              line: switch (back ? ok[left].saidTo : null) {
+                final mark? => mark + 1,
+                null => null,
+              },
             ),
       transcripts: transcripts,
       message: message,
@@ -9399,6 +9428,45 @@ final class AgentService {
                 'message',
     );
     if (_chats[chatId] case final now?) _announce(now);
+    // What was said, written as another agent is picked (S656), so the
+    // message that moves the chat only tops it up with what came since.
+    if (choice != null) unawaited(_saidNow(chatId));
+  }
+
+  /// Records that chat [chatId]'s transcript of [session], which a move
+  /// back to its agent launches again, goes on from where its whole lines
+  /// end now, before that agent writes ([transcriptGoesOn]; S656): the
+  /// chat shows what it writes from there after what the other agents
+  /// wrote. Nothing for a session the chat has no transcript of; one that
+  /// can't be recorded is logged, and the launch goes on.
+  Future<void> _goesOn(int chatId, String session) async {
+    final goesOn = transcriptGoesOn;
+    if (goesOn == null) return;
+    try {
+      final rows =
+          await chatTranscripts?.call(chatId) ?? const <ChatTranscript>[];
+      final row = rows.where((row) => row.sessionId == session).lastOrNull;
+      final from = row == null ? null : await FileTail.wholeToOf(row.path);
+      if (from == null) return;
+      await goesOn(chatId, session, from: from, at: _now().toUtc());
+    } on Object catch (error) {
+      _log(
+        'could not record where chat $chatId\'s session $session goes on: '
+        '$error',
+      );
+    }
+  }
+
+  /// Chat [chatId]'s file of what was said, brought up to now ([said]);
+  /// null without it, or for one that couldn't be written, which is
+  /// logged.
+  Future<SaidMark?> _saidNow(int chatId) async {
+    try {
+      return await said?.call(chatId);
+    } on Object catch (error) {
+      _log('could not write what was said in chat $chatId: $error');
+      return null;
+    }
   }
 
   /// [next], picked for [chat], as its record keeps it (S650; the
@@ -9678,9 +9746,11 @@ final class AgentService {
   /// the subscription picked, or the server's choice now. A pin and a
   /// subscription's pick were the agent's it leaves, and go with it, as
   /// Start fresh's Undo does. The record keeps each column it writes over,
-  /// for a move that fails to put back ([_handoverFailedNow]). A replay of the launch finds it moved, and
-  /// writes nothing. False, the launch not run, when it couldn't be
-  /// written.
+  /// for a move that fails to put back ([_handoverFailedNow]). Its
+  /// transcripts that name no agent are named first, the first agent's it
+  /// had, from before any move ([nameWriter]). A replay of the launch
+  /// finds it moved, and writes nothing. False, the launch not run, when
+  /// it couldn't be written.
   Future<bool> _switchTo(int chatId, m.Launch launch) async {
     final next = launch.next!;
     final chat = _chats[chatId];
@@ -9695,7 +9765,7 @@ final class AgentService {
             model: _ownWeekOf(next.kind, next.pick?.model),
           )
         : next.subscription;
-    final saidTo = (await said?.call(chatId))?.mark;
+    final saidTo = (await _saidNow(chatId))?.lines;
     final at = _now().toUtc();
     final record = ChatHandover(
       chatId: chatId,
@@ -9744,6 +9814,10 @@ final class AgentService {
     );
     final ChatHandover inserted;
     try {
+      await nameWriter?.call(
+        chatId,
+        _handovers[chatId]?.firstOrNull?.from ?? chat.agentKind,
+      );
       inserted = await withSession(
         (db) => db.db.transaction((transaction) async {
           final row = await ChatHandover.db.insertRow(
@@ -12426,6 +12500,11 @@ final class AgentService {
     final resumedAt = session == null
         ? null
         : await transcriptEnd?.call(chatId);
+    // Going back to an agent the chat had, its session goes on after the
+    // other agents' (S656): from where it ends now, its next stretch.
+    if (launch.kind == m.LaunchKind.handover && session != null) {
+      await _goesOn(chatId, session);
+    }
     if (_leftToNextStart(chatId)) return;
     _log(
       fresh
@@ -12447,8 +12526,12 @@ final class AgentService {
       if (_leftToNextStart(chatId)) return;
     }
     // The title it stands under, read before its new session gives one: its
-    // own name from here, where it has none (L553).
-    final title = fresh && chat.memberName == null
+    // own name from here, where it has none (L553); a chat that moves to
+    // another agent's too, one back on a session it had among them, whose
+    // titles would rename it (S656; other-agents.md, *The chat stays
+    // itself*).
+    final keepsName = fresh || launch.kind == m.LaunchKind.handover;
+    final title = keepsName && chat.memberName == null
         ? titleOf?.call(chatId)
         : null;
     // What it runs on and as from here, in its terminal's own write: on

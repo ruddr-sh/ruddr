@@ -249,6 +249,10 @@ abstract interface class ServerApi {
   /// null.
   Future<void> pickSubscription(int chatId, int? subscriptionId);
 
+  /// `agents.pickAgent(chatId, next)` (S650, S656): another agent takes
+  /// the chat over with its next message; the chat's own takes it back.
+  Future<void> pickAgent(int chatId, wire.NextAgent next);
+
   /// `agents.pinSubscription(chatId, pinned)` (S221).
   Future<void> pinSubscription(int chatId, bool pinned);
 
@@ -2066,6 +2070,10 @@ class ClientApi implements ServerApi {
   @override
   Future<void> pickSubscription(int chatId, int? subscriptionId) =>
       client.agents.pickSubscription(chatId, subscriptionId);
+
+  @override
+  Future<void> pickAgent(int chatId, wire.NextAgent next) =>
+      client.agents.pickAgent(chatId, next);
 
   @override
   Future<void> pinSubscription(int chatId, bool pinned) =>

@@ -39,7 +39,9 @@ antigravity:
 /// The agent chat [chatId] moved to once its launch is in, a terminal
 /// other than [left]'s, as its SessionStart hook and hc tell it: on
 /// session [session], whose transcript is at [path], empty when it's new,
-/// hc saying [state]. Returns it once the fleet shows that.
+/// labelled with the time it's in when [labelledNow], as its hook labels
+/// it at its start, hc saying [state]. Returns it once the fleet shows
+/// that.
 Future<AgentView> movedAgentIn(
   PauseWorld world,
   int chatId, {
@@ -47,13 +49,19 @@ Future<AgentView> movedAgentIn(
   required String session,
   required String path,
   String state = 'idle',
+  bool labelledNow = false,
 }) async {
   await until(
     () => world.agentOf(chatId) != null && world.agentOf(chatId)!.id != left.id,
     what: 'chat $chatId\'s next agent',
   );
   final agent = world.agentOf(chatId)!;
-  await world.labelSession(agent.id, sessionId: session, path: path);
+  await world.labelSession(
+    agent.id,
+    sessionId: session,
+    path: path,
+    at: labelledNow ? DateTime.now().toUtc() : null,
+  );
   await world.status(agent.id, state);
   return agent;
 }
@@ -93,7 +101,8 @@ String noteClock(DateTime at) {
 /// [kind] picked, its model and effort left out, then your [message] sent,
 /// and [kind]'s agent in on [session], whose transcript is at [path], once
 /// it's typed what it's owed, its turn on it ended with the reply "Done.",
-/// idle. Returns that agent.
+/// [reply] when given, idle. Its session is labelled as its hook labels it
+/// at its start, with that time, when [labelledNow]. Returns that agent.
 Future<AgentView> moveTo(
   PauseWorld world,
   int chatId, {
@@ -102,6 +111,8 @@ Future<AgentView> moveTo(
   required String message,
   required String session,
   required String path,
+  String reply = 'Done.',
+  bool labelledNow = false,
 }) async {
   await world.agents.pickAgent(chatId, NextAgent(agentKind: kind));
   await world.agents.sendToChat(chatId, message);
@@ -111,6 +122,7 @@ Future<AgentView> moveTo(
     left: left,
     session: session,
     path: path,
+    labelledNow: labelledNow,
   );
   await until(
     () => world.typedInto(agent.id).isNotEmpty,
@@ -127,7 +139,7 @@ Future<AgentView> moveTo(
       ),
       claudeReply(
         'reply-$id',
-        'Done.',
+        reply,
         at,
         tokens: 10,
       ),
@@ -141,7 +153,7 @@ Future<AgentView> moveTo(
       ),
       codexReply(
         'reply-$id',
-        'Done.',
+        reply,
         at,
       ),
       codexTurnEnd(at),
