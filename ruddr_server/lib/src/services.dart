@@ -46,6 +46,7 @@ import 'threads/thread_service.dart';
 import 'transcripts/transcript_service.dart';
 import 'rows/rule_rows.dart';
 import 'units/units.dart';
+import 'units/tries.dart';
 import 'units/wakes.dart';
 
 /// The services the endpoints share, set up by `run` (lib/server.dart), or
@@ -370,6 +371,15 @@ abstract final class RuddrServices {
       _wakes ?? (throw StateError('the wakes are not set up'));
 
   static set wakes(Wakes? wakes) => _wakes = wakes;
+
+  static Tries? _tries;
+
+  /// The members' tests on GitHub's machines (S679). Throws [StateError]
+  /// before `run` set them up.
+  static Tries get tries =>
+      _tries ?? (throw StateError('the tries are not set up'));
+
+  static set tries(Tries? tries) => _tries = tries;
 
   static RuleRows? _rows;
 

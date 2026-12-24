@@ -52,13 +52,17 @@ typedef PullCheck = ({String name, String bucket, String link, bool started});
 /// whether it's the run's [first] attempt, whether it [ended], how, its
 /// [conclusion] (S431), its jobs that failed or were cancelled, by their
 /// names, [failed], the gate's left out, and, [unread], those of them that
-/// failed with nothing said of the pull request ([Landing.runOf]).
+/// failed with nothing said of the pull request ([Landing.runOf]); how many
+/// jobs GitHub lists of it yet, [listed], and those not ended, [going], each
+/// a machine it holds or waits for (S679).
 typedef PullRun = ({
   bool first,
   bool ended,
   String conclusion,
   List<String> failed,
   List<String> unread,
+  int listed,
+  int going,
 });
 
 /// What a job of a pull request's CI kept of its tests that failed, then
@@ -324,21 +328,19 @@ final class Landing {
     String tree,
     String tip,
   ) async {
-    final made = await _git(worktree, [
-      'commit-tree',
-      '--no-gpg-sign',
-      '-p',
-      tip,
-      '-m',
-      'The lands this land is checked over',
-      tree,
-    ]);
-    if (made.exitCode != 0) {
+    final String commit;
+    try {
+      commit = await committedOn(
+        worktree,
+        tree,
+        tip,
+        'The lands this land is checked over',
+      );
+    } on LandException catch (error) {
       throw LandException(
-        'the lands it\'s checked over couldn\'t be committed: ${_words(made)}',
+        'the lands it\'s checked over couldn\'t be committed: $error',
       );
     }
-    final commit = '${made.stdout}'.trim();
     final moved = await _git(worktree, [
       'update-ref',
       '--no-deref',
@@ -395,6 +397,126 @@ final class Landing {
     } finally {
       await scratch.delete(recursive: true);
     }
+  }
+
+  /// Commits [tree] over [parent] with [message] in [cwd]'s repository, on
+  /// no branch, as your git commits but unsigned, by its plumbing, so no
+  /// hook of the project's runs. Returns the commit.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> committedOn(
+    String cwd,
+    String tree,
+    String parent,
+    String message,
+  ) async {
+    final made = await _git(cwd, [
+      'commit-tree',
+      '--no-gpg-sign',
+      '-p',
+      parent,
+      '-m',
+      message,
+      tree,
+    ]);
+    if (made.exitCode != 0) throw LandException(_words(made));
+    return '${made.stdout}'.trim();
+  }
+
+  /// The top folder of the worktree [folder] is in, and [folder] from it,
+  /// ending in `/`, empty for the top itself (S679); null for a folder in
+  /// none.
+  Future<({String top, String prefix})?> topOf(String folder) async {
+    if (!await Directory(folder).exists()) return null;
+    final read = await _git(folder, [
+      'rev-parse',
+      '--show-toplevel',
+      '--show-prefix',
+    ]);
+    final lines = '${read.stdout}'.split('\n');
+    if (read.exitCode != 0 || lines.length < 2) return null;
+    return (top: lines[0], prefix: lines[1]);
+  }
+
+  /// What the worktree whose top is [top] holds over its commit, as a
+  /// unit's patch of it would (S679): its [tree], every file git tracks
+  /// there as it is now, a new one once `git add -N` told git of it, or one
+  /// of [added], which Ruddr put there itself, and the files it leaves out,
+  /// [untracked], neither tracked nor ignored. Nothing of the worktree's is
+  /// written but git's objects.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<({String tree, List<String> untracked})> trackedIn(
+    String top, {
+    Set<String> added = const {},
+  }) async {
+    final index =
+        indexFileOf(top, environment: environment) ??
+        (throw LandException('$top is in no git repository'));
+    Future<String> must(List<String> args, [String? copy]) async {
+      final ran = await _git(top, args, {'GIT_INDEX_FILE': ?copy});
+      if (ran.exitCode != 0) throw LandException(_words(ran));
+      return '${ran.stdout}';
+    }
+
+    final scratch = await Directory.systemTemp.createTemp('ruddr-index.');
+    try {
+      final copy = File('${scratch.path}/index');
+      final listed = await must([
+        'ls-files',
+        '--others',
+        '--exclude-standard',
+        '-z',
+      ]);
+      final others = [
+        for (final path in listed.split('\u0000'))
+          if (path.isNotEmpty) path,
+      ];
+      return (
+        tree: await treeOfFolder(
+          index: index,
+          copy: copy,
+          head: 'HEAD',
+          taking: '-u',
+          run: (args) => _git(top, args, {'GIT_INDEX_FILE': copy.path}),
+          must: (args) => must(args, copy.path),
+          also: [...others.where(added.contains)],
+        ),
+        untracked: [
+          for (final path in others)
+            if (!added.contains(path)) path,
+        ],
+      );
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+
+  /// The files [tree] of [cwd]'s repository holds at or under [paths], from
+  /// its root (S679).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<String>> filesAt(
+    String cwd,
+    String tree,
+    List<String> paths,
+  ) async {
+    final listed = await _git(cwd, [
+      '--literal-pathspecs',
+      'ls-tree',
+      '-r',
+      '-z',
+      '--name-only',
+      '--full-tree',
+      tree,
+      '--',
+      ...paths,
+    ]);
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    return [
+      for (final path in '${listed.stdout}'.split('\u0000'))
+        if (path.isNotEmpty) path,
+    ];
   }
 
   /// The commit [worktree]'s HEAD is at.
@@ -846,6 +968,70 @@ final class Landing {
     ].join('\n').trim();
   }
 
+  /// What the push hook of [cwd]'s repository says against pushing [sha] as
+  /// [name] to the remote of its [branch] (S679), asked with nothing sent,
+  /// so with no connection either; null when it lets it go, or for a
+  /// repository with none. The push asks it again ([push]).
+  Future<String?> pushRefused(
+    String cwd,
+    String branch,
+    String name,
+    String sha,
+  ) async {
+    final remote = await _remoteOf(cwd, branch);
+    final scratch = await Directory.systemTemp.createTemp('ruddr-push.');
+    try {
+      final refs = File('${scratch.path}/refs');
+      // What git gives its hook: what's pushed, then what's there, nothing.
+      await refs.writeAsString('$sha $sha refs/heads/$name ${'0' * 40}\n');
+      final asked = await _git(cwd, [
+        'hook',
+        'run',
+        '--ignore-missing',
+        '--to-stdin=${refs.path}',
+        'pre-push',
+        '--',
+        remote,
+        await _urlOf(cwd, remote) ?? remote,
+      ]);
+      return asked.exitCode == 0 ? null : _words(asked);
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+
+  /// The address of the remote of [cwd]'s repository's [branch] (S679),
+  /// as its configuration gives it; null for no such remote.
+  Future<String?> remoteUrlOf(String cwd, String branch) async =>
+      _urlOf(cwd, await _remoteOf(cwd, branch));
+
+  Future<String?> _urlOf(String cwd, String remote) async {
+    final url = await _git(cwd, ['config', '--get', 'remote.$remote.url']);
+    return url.exitCode == 0 ? '${url.stdout}'.trim() : null;
+  }
+
+  /// Whether [words], what [push] said, are the remote's own no to the
+  /// branch, which it says of each it refuses (S679), never a connection
+  /// that failed: another push of it gets the same.
+  static bool remoteRefused(String words) => _refusedThere.hasMatch(words);
+
+  static final _refusedThere = RegExp(
+    r'^ *! \[(remote )?rejected\]',
+    multiLine: true,
+  );
+
+  /// Takes branch [name] off the remote of [cwd]'s repository's [branch]
+  /// (S679), if it's there still.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<void> removePushed(String cwd, String branch, String name) async {
+    if (await remoteTipOf(cwd, name, of: branch) == null) return;
+    // Nothing pushed as it, which is git's delete of it.
+    if (await push(cwd, branch, [name], '') case final words?) {
+      throw LandException(words);
+    }
+  }
+
   /// The remote of [cwd]'s repository's [branch], else `origin`.
   Future<String> _remoteOf(String cwd, String branch) async {
     final remote = await _git(cwd, [
@@ -870,15 +1056,16 @@ final class Landing {
     if (fetched.exitCode != 0) throw LandException(_words(fetched));
   }
 
-  /// The commit [branch] of [cwd]'s repository is at on its remote, else
-  /// `origin`'s, as the remote says now (S425); null for none there.
+  /// The commit [branch] of [cwd]'s repository is at on its remote, or on
+  /// the remote of the branch [of], else `origin`'s, as the remote says now
+  /// (S425); null for none there.
   ///
   /// Throws [LandException] with git's words for a remote it can't ask.
-  Future<String?> remoteTipOf(String cwd, String branch) async {
+  Future<String?> remoteTipOf(String cwd, String branch, {String? of}) async {
     final listed = await _git(cwd, [
       'ls-remote',
       '--exit-code',
-      await _remoteOf(cwd, branch),
+      await _remoteOf(cwd, of ?? branch),
       'refs/heads/$branch',
     ]);
     // 2 is ls-remote's "no such ref".
@@ -1172,6 +1359,12 @@ final class Landing {
           for (final job in failed)
             if (job.unread) job.name,
         ],
+        listed: jobs.length,
+        going: [
+          for (final job in jobs)
+            if (job case {'status': final status} when status != 'completed')
+              job,
+        ].length,
       );
     }
     throw LandException(_words(read));
@@ -1223,6 +1416,89 @@ final class Landing {
   ///
   /// Throws [LandException] with gh's words.
   Future<List<PullFlakes>> flakesOf(String cwd, String run) async {
+    final names = [
+      for (final name in await _artifactsOf(cwd, run))
+        if (name.startsWith(jobFlakesPrefix)) name,
+    ]..sort();
+    if (names.isEmpty) return const [];
+    final folder = await Directory.systemTemp.createTemp('ruddr-flakes.');
+    try {
+      await _download(cwd, run, '$jobFlakesPrefix*', folder.path);
+      return [
+        for (final name in names) ?await _flakesIn('${folder.path}/$name'),
+      ];
+    } finally {
+      await folder.delete(recursive: true);
+    }
+  }
+
+  /// Fetches artifact [name] of run [run] of [cwd]'s repository on GitHub
+  /// into [folder], made new, whole or not at all (S679). Returns whether
+  /// it did: a run that keeps no such artifact, or no more, gives none.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<bool> artifactOf(
+    String cwd,
+    String run,
+    String name,
+    String folder,
+  ) async {
+    if (!(await _artifactsOf(cwd, run)).contains(name)) return false;
+    final part = Directory('$folder.part');
+    if (await part.exists()) await part.delete(recursive: true);
+    await part.create(recursive: true);
+    try {
+      await _download(cwd, run, name, part.path);
+      final into = Directory(folder);
+      if (await into.exists()) await into.delete(recursive: true);
+      await Directory('${part.path}/$name').rename(folder);
+    } finally {
+      await part.delete(recursive: true);
+    }
+    return true;
+  }
+
+  /// The run a push of [commit] started of the workflow [workflow], a file
+  /// in `.github/workflows/`, on [cwd]'s repository on GitHub (S679): its
+  /// id and its page; null while GitHub lists none.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<({String run, String url})?> runStartedBy(
+    String cwd,
+    String commit,
+    String workflow,
+  ) async {
+    final listed = await _gh(cwd, [
+      'api',
+      'repos/{owner}/{repo}/actions/runs?head_sha=$commit&per_page=100',
+    ]);
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    final Object? json;
+    try {
+      json = jsonDecode('${listed.stdout}');
+    } on FormatException {
+      throw LandException(_words(listed));
+    }
+    if (json case {'workflow_runs': final List<Object?> runs}) {
+      for (final run in runs) {
+        if (run case {
+          'id': final int id,
+          'path': final String path,
+          'html_url': final String url,
+        } when path.split('@').first == '.github/workflows/$workflow') {
+          return (run: '$id', url: url);
+        }
+      }
+      return null;
+    }
+    throw LandException(_words(listed));
+  }
+
+  /// The names of the artifacts run [run] of [cwd]'s repository on GitHub
+  /// keeps still.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<List<String>> _artifactsOf(String cwd, String run) async {
     final listed = await _gh(cwd, [
       'api',
       'repos/{owner}/{repo}/actions/runs/$run/artifacts?per_page=100',
@@ -1235,35 +1511,34 @@ final class Landing {
       throw LandException(_words(listed));
     }
     if (json case {'artifacts': final List<Object?> artifacts}) {
-      final names = [
+      return [
         for (final artifact in artifacts)
-          if (artifact case {
-            'name': final String name,
-            'expired': false,
-          } when name.startsWith(jobFlakesPrefix))
-            name,
-      ]..sort();
-      if (names.isEmpty) return const [];
-      final folder = await Directory.systemTemp.createTemp('ruddr-flakes.');
-      try {
-        final got = await _gh(cwd, [
-          'run',
-          'download',
-          run,
-          '--pattern',
-          '$jobFlakesPrefix*',
-          '--dir',
-          folder.path,
-        ]);
-        if (got.exitCode != 0) throw LandException(_words(got));
-        return [
-          for (final name in names) ?await _flakesIn('${folder.path}/$name'),
-        ];
-      } finally {
-        await folder.delete(recursive: true);
-      }
+          if (artifact case {'name': final String name, 'expired': false}) name,
+      ];
     }
     throw LandException(_words(listed));
+  }
+
+  /// Downloads the artifacts of run [run] of [cwd]'s repository on GitHub
+  /// that [pattern] names, each into a folder of its name in [folder].
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> _download(
+    String cwd,
+    String run,
+    String pattern,
+    String folder,
+  ) async {
+    final got = await _gh(cwd, [
+      'run',
+      'download',
+      run,
+      '--pattern',
+      pattern,
+      '--dir',
+      folder,
+    ]);
+    if (got.exitCode != 0) throw LandException(_words(got));
   }
 
   /// What a job kept of its flakes in [folder]; null for a folder that

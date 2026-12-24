@@ -64,23 +64,15 @@ final class UnitFiles {
   /// Keeps [laidOut], the tree unit [unit]'s [round] was laid out as in
   /// its reviewer's worktree, the units under it and its own patch applied,
   /// and the commit, its `head`, they were applied at (S513), in place of
-  /// one kept before, which none takes away: what its reviewer's tests
-  /// changed is read against them.
+  /// one kept before: what its reviewer's tests changed is read against
+  /// them.
   Future<void> keepReviewTree(
     int chatId,
     String unit,
     int round,
-    ({String tree, String head})? laidOut,
+    ({String tree, String head}) laidOut,
   ) async {
     final path = reviewTreeOf(chatId, unit, round);
-    if (laidOut == null) {
-      try {
-        await File(path).delete();
-      } on FileSystemException {
-        // None was kept.
-      }
-      return;
-    }
     await Directory(folderOf(chatId)).create(recursive: true);
     await _writeWhole(path, '${laidOut.tree} ${laidOut.head}\n');
   }

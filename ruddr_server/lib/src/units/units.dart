@@ -1018,6 +1018,52 @@ final class Units implements OwedLines, TeamUnits {
     return (await _placeOf(coordinator, checked: false)).folder;
   }
 
+  /// Where chat [caller]'s team runs its tests on GitHub (S679; [Tries]):
+  /// its project's name, the folder its units land from, whose repository
+  /// it is, the branch they land on, and how its settings say it does.
+  ///
+  /// Throws [AgentException] `invalid` for a team whose project names no
+  /// `tries:`, or one on a branch of its own.
+  Future<({String project, String folder, String branch, LandTries tries})>
+  triesOf(Chat caller) async {
+    final place = await _placeOf(agents.chat(_teamOf(caller))!, checked: false);
+    final (:project, :land, :folder, head: _, team: _) = place;
+    final tries = land?.tries;
+    if (project == null || land == null || tries == null) {
+      throw _invalid(
+        '${project == null ? 'your chat is in no project' : 'project $project names no workflow that runs your team\'s tests on GitHub'}: '
+        'run them here, under its guard',
+      );
+    }
+    return (
+      project: project,
+      folder: folder,
+      branch: land.branch,
+      tries: tries,
+    );
+  }
+
+  /// The files that Ruddr put new in the worktree whose top is [top] itself
+  /// (S679; [Tries]), where that's the review worktree of a unit of chat
+  /// [caller]'s team, for its folder [home]: those the unit's patch adds, and
+  /// the ones it's built over, by the tree its round's was laid out as
+  /// ([UnitFiles.keepReviewTree]). They stand there untracked, as
+  /// `git apply` leaves them ([ReviewWorktrees.prepare]). None for any other
+  /// folder.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<Set<String>> laidOutIn(Chat caller, String home, String top) async {
+    final teamId = _teamOf(caller);
+    final name = ReviewWorktrees.reviewUnitOf(top.split('/').last);
+    final unit = name == null ? null : _named(teamId, name);
+    if (unit == null || top != await worktrees.pathOf(home, unit.name)) {
+      return const {};
+    }
+    final laidOut = await files.readReviewTree(teamId, unit.name, unit.round);
+    if (laidOut == null) return const {};
+    return {...await landing.changed(top, laidOut.head, laidOut.tree)};
+  }
+
   @override
   Future<String?> teamFolderOf(int chatId) async {
     final coordinator = agents.chat(chatId);
@@ -2855,41 +2901,6 @@ final class Units implements OwedLines, TeamUnits {
         await files.drop(passed);
       }
     }
-  }
-
-  /// Keeps the tree [unit]'s round is laid out as in its reviewer's
-  /// worktree, [patches] applied on [head] in [cwd]'s repository, as its
-  /// review worktree has them (S513; [UnitFiles.keepReviewTree]): what a
-  /// pass with its reviewer's tests reads their changes against
-  /// ([_withTests]). One kept before goes when they can't be read so, as
-  /// the worktree was made again.
-  Future<void> _keepReviewTree(
-    String cwd,
-    TeamUnit unit,
-    List<String> patches,
-    String head,
-  ) async {
-    String? tree;
-    final words = await worktrees.check(
-      cwd,
-      patches,
-      at: head,
-      what: ReviewWorktrees.reviewOf([unit.name]),
-      migrations: MigrationRemake.remake,
-      onApplied: (_, trees) async => tree = trees.last,
-    );
-    if (words != null) {
-      _log('${unit.name}\'s review worktree\'s tree isn\'t kept: $words');
-    }
-    await files.keepReviewTree(
-      unit.coordinatorChatId,
-      unit.name,
-      unit.round,
-      switch ((words, tree)) {
-        (null, final tree?) => (tree: tree, head: head),
-        _ => null,
-      },
-    );
   }
 
   /// Unit [unit]'s round's patch with its reviewer's tests, the tests
@@ -5371,6 +5382,9 @@ final class Units implements OwedLines, TeamUnits {
         // A team's lands have no nightly of their own: its project's
         // runs at the project's branch (S473).
         nightly: null,
+        // On GitHub for its project's own repository's branch alone, as by
+        // pull request (S679).
+        tries: own ? null : land.tries,
       ),
       folder: worktree,
       head: '$branch\'s HEAD in $named',
@@ -10927,7 +10941,13 @@ final class Units implements OwedLines, TeamUnits {
           patches,
         );
         migration = prepared.migrations.lastOrNull;
-        await _keepReviewTree(place.folder, unit, patches, prepared.head);
+        // The tree the worktree itself was laid out as, whose migration
+        // is the one made there (S679): what its reviewer's tests are read
+        // against ([_withTests]), and its new files ([laidOutIn]).
+        await files.keepReviewTree(teamId, unit.name, unit.round, (
+          tree: prepared.trees.last,
+          head: prepared.head,
+        ));
       } on ReviewWorktreeException catch (error) {
         await _bounce(
           unit,

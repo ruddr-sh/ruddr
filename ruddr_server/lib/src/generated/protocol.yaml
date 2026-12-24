@@ -350,6 +350,7 @@ units:
   - report:
   - next:
   - done:
+  - tryTests:
   - ask:
   - findings:
   - pass:

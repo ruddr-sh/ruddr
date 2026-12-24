@@ -41,3 +41,47 @@ String? indexFileOf(String tree, {Map<String, String>? environment}) {
     null => null,
   };
 }
+
+/// The tree of the files the worktree whose top folder is [folder] holds
+/// (S130), as git's `add` with [taking], `-A` for every file it doesn't
+/// ignore, or `-u` for those its index knows alone (S679), with the files
+/// [also] names from its top, would commit them, by a copy of its index,
+/// [index], made at [copy], which it leaves: nothing of the folder's is
+/// written but objects. [run] runs git in [folder] on that copy, and [must]
+/// too, throwing for one that fails.
+///
+/// A folder with no index, or, for `-A`, one git can't take as a copy, is
+/// read from the tree of [head], its commit.
+Future<String> treeOfFolder({
+  required String index,
+  required File copy,
+  required String head,
+  required String taking,
+  required Future<ProcessResult> Function(List<String> args) run,
+  required Future<String> Function(List<String> args) must,
+  List<String> also = const [],
+}) async {
+  // The folder's index, as git keeps what it read of each file: only the
+  // files changed since are read again.
+  if (await File(index).exists()) {
+    await File(index).copy(copy.path);
+    // As old as the folder's own: git reads anew a file whose stat it took
+    // in the instant it wrote that one, which may have changed unseen (racy
+    // git); a copy written now would take it as it was.
+    await copy.setLastModified(await File(index).lastModified());
+  } else {
+    await must(['read-tree', head]);
+  }
+  final add = ['add', taking, '--', ':/'];
+  if (taking != '-A') {
+    await must(add);
+  } else if ((await run(add)).exitCode != 0) {
+    // An index git can't take as a copy: the head's.
+    await must(['read-tree', head]);
+    await must(add);
+  }
+  if (also.isNotEmpty) {
+    await must(['--literal-pathspecs', 'add', '--', ...also]);
+  }
+  return (await must(['write-tree'])).trim();
+}

@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../services.dart';
+import 'tries.dart';
 import 'units.dart';
 
 /// `ruddr unit` (S79; design page 10, Through Ruddr): a coordinator's
@@ -125,6 +126,15 @@ class UnitsEndpoint extends Endpoint {
     String patch,
     String note,
   ) => RuddrServices.units.done(token, unit, patch, note);
+
+  /// `ruddr unit try <path>…`, [paths] the test files and folders as named
+  /// from [folder], the one it's called from ([Tries.ask]; S679).
+  Future<String> tryTests(
+    Session session,
+    String token,
+    String folder,
+    List<String> paths,
+  ) => RuddrServices.tries.ask(token, folder, paths);
 
   /// `ruddr unit ask <unit>`, with `--block` [block], the question [text]
   /// piped in ([Units.ask]).

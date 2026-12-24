@@ -37,6 +37,7 @@ Usage: ruddr <group> <command> …, a line each below.
   unit show         Prints a unit of your team.
   unit next         Prints your unit, its findings first, else your next.
   unit done         Hands your unit on with its patch and your note.
+  unit try          Runs your folder's tests on GitHub's machines.
   unit ask          Asks your coordinator about your unit.
   unit findings     Gives a unit's findings to its member.
   unit pass         Passes a unit you review: it's ready to land.

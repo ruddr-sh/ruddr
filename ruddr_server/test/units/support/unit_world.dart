@@ -30,6 +30,7 @@ import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:ruddr_server/src/units/nightly.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
+import 'package:ruddr_server/src/units/tries.dart';
 import 'package:ruddr_server/src/units/unit_files.dart';
 import 'package:ruddr_server/src/units/units.dart';
 import 'package:ruddr_server/src/units/wakes.dart';
@@ -311,6 +312,10 @@ final class UnitWorld {
   /// the latest [restart]'s.
   late Wakes wakes;
 
+  /// The members' tests on GitHub's machines now (S679), on the units'
+  /// clock and timers: the latest [restart]'s.
+  late Tries tries;
+
   /// The settled rules as rows now (S372), which the units' briefs name
   /// and their lands mark: the latest [restart]'s.
   late RuleRows rows;
@@ -437,6 +442,17 @@ final class UnitWorld {
       timer: _timers?.create,
       log: logLines.add,
     );
+    // The tries' own reads and writes aren't the units', which
+    // [unitSessions] answers, as the rows' below aren't.
+    final tries = this.tries = Tries(
+      withSession: withSession,
+      team: chats.team,
+      units: units,
+      wakes: wakes,
+      now: _now,
+      timer: _timers?.create,
+      log: logLines.add,
+    );
     final decisions = DecisionService(
       directory: directory,
       withSession: withSession,
@@ -480,6 +496,7 @@ final class UnitWorld {
     );
     await units.start();
     await wakes.start();
+    await tries.start();
     await decisions.start();
     // What follows git, which `run` sets off once its list is ready (S545).
     await decisions.follow();
@@ -488,6 +505,7 @@ final class UnitWorld {
     addTearDown(wakes.close);
     addTearDown(decisions.close);
     addTearDown(rows.close);
+    addTearDown(tries.close);
     this.units = units;
     this.wakes = wakes;
     this.decisions = decisions;
@@ -495,6 +513,7 @@ final class UnitWorld {
     await beforeFollow?.call();
     await units.follow();
     await wakes.follow();
+    tries.follow();
     if (_nightly) {
       final nightlies = this.nightlies = Nightlies(
         withSession: unitSessions ?? withSession,
@@ -524,6 +543,7 @@ final class UnitWorld {
   /// server that stops and starts (S207; mechanics only).
   Future<void> restartServer({Future<void> Function()? whileDown}) async {
     if (_nightly) await nightlies.close();
+    await tries.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -553,6 +573,7 @@ final class UnitWorld {
     Future<void> Function()? beforeFollow,
   }) async {
     if (_nightly) await nightlies.close();
+    await tries.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -567,6 +588,7 @@ final class UnitWorld {
   /// (mechanics only).
   Future<void> restartRefusingWhile(bool Function() down) async {
     if (_nightly) await nightlies.close();
+    await tries.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -585,6 +607,7 @@ final class UnitWorld {
   /// that answer, as a slow database's (mechanics only).
   Future<void> restartAnsweringAfter(Future<void> Function() after) async {
     if (_nightly) await nightlies.close();
+    await tries.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -605,6 +628,7 @@ final class UnitWorld {
   /// (mechanics only). [restart] then is the server coming back.
   Future<void> restartStoppingWhen(Future<bool> Function() written) async {
     if (_nightly) await nightlies.close();
+    await tries.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
@@ -630,6 +654,7 @@ final class UnitWorld {
   /// only). [restart] then is the server coming back.
   Future<void> restartStoppingBefore(Future<bool> Function() stops) async {
     if (_nightly) await nightlies.close();
+    await tries.close();
     await rows.close();
     await decisions.close();
     await wakes.close();
