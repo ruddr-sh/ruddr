@@ -957,6 +957,8 @@ class _SendNotes extends ConsumerWidget {
     required this.count,
     required this.shows,
     this.gap = 0,
+    this.after = 0,
+    this.height = 28,
     this.asked,
   });
 
@@ -964,6 +966,13 @@ class _SendNotes extends ConsumerWidget {
   final int count;
   final bool shows;
   final double gap;
+
+  /// What stands between it and what follows it, and goes with it, as the
+  /// phone's bar has it before Threads (L608).
+  final double after;
+
+  /// How tall it is, as the phone's bar's buttons are.
+  final double height;
 
   /// What opens Ask an agent's sheet when it changes, where it stands in
   /// Send notes' place: Ctrl+Enter's ask ([askAgentKeyProvider]).
@@ -1006,8 +1015,9 @@ class _SendNotes extends ConsumerWidget {
         ),
         _ when page.notes != PageNotes.together || count == 0 => null,
         _ => Padding(
-          padding: EdgeInsetsDirectional.only(start: gap),
+          padding: EdgeInsetsDirectional.only(start: gap, end: after),
           child: _BarButton(
+            height: height,
             glyph: Glyphs.send,
             label: 'Send notes',
             shows: shows,

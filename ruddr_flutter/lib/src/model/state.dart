@@ -43,6 +43,33 @@ class StateView {
   /// The headline, `now`'s latest line, if it has one.
   String? get headline => blockOf(StateBlock.now)?.latest?.text;
 
+  /// What Ruddr says of it by itself, for a strip with no headline (L608;
+  /// state.md, *The strip*): how much is under way and how much comes next,
+  /// each only where there's some, of its [team]'s units, `1 unit under way,
+  /// 2 next`, or, in a chat with no team, of its own list, `2 under way, 1
+  /// next`. Null with neither.
+  String? known({required bool team}) {
+    final (on, next) = team
+        ? (
+            units.where((unit) => unit.underWay).length,
+            units.where((unit) => unit.waits).length,
+          )
+        : (
+            underWay.where((block) => block.kind.isWork).length,
+            upNext.where((block) => block.kind.isWork).length,
+          );
+    final unit = !team
+        ? ''
+        : on == 1
+        ? 'unit '
+        : 'units ';
+    final parts = [
+      if (on > 0) '$on ${unit}under way',
+      if (next > 0) '$next next',
+    ];
+    return parts.isEmpty ? null : parts.join(', ');
+  }
+
   /// Its block [id], if it has one.
   StateBlock? blockOf(String id) =>
       blocks.where((block) => block.id == id).firstOrNull;
@@ -257,6 +284,20 @@ class StateUnit {
 
   /// Its steps, the oldest first.
   final List<UnitStep> steps;
+
+  /// Whether it's under way: built, reviewed, fixed, or passed and waiting
+  /// to land.
+  bool get underWay => switch (status) {
+    UnitStatus.working ||
+    UnitStatus.review ||
+    UnitStatus.fixing ||
+    UnitStatus.passed ||
+    UnitStatus.parked => true,
+    _ => false,
+  };
+
+  /// Whether it waits its turn, queued or held.
+  bool get waits => status == UnitStatus.queued || status == UnitStatus.held;
 
   /// When it first started; null while it hasn't.
   DateTime? get startedAt =>

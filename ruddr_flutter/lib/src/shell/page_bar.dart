@@ -1320,7 +1320,9 @@ class _TitleLink extends StatelessWidget {
 /// its tip, which writes a note on the review itself (A159).
 ///
 /// Once a version came since the one you saw, Seen stands first, its icon
-/// with its tip, as the desktop's bar has Seen (L262).
+/// with its tip, as the desktop's bar has Seen (L262). While your notes on
+/// it wait to go together, Send notes stands before Threads, its icon and
+/// how many wait (L608).
 class PagePhoneBar extends ConsumerWidget {
   const PagePhoneBar({
     super.key,
@@ -1498,18 +1500,35 @@ class PagePhoneBar extends ConsumerWidget {
             height: 32,
             onPressed: onNoting,
           ),
-        _BarButton(
-          glyph: Glyphs.thread,
-          label: 'Threads',
-          shows: false,
-          count: threads == 0 ? null : threads,
-          you: true,
-          on: listOpen,
-          ghost: true,
-          // As tall as the phone's other bar buttons (`.phone .appbar
-          // .tbtn`).
-          height: 32,
-          onPressed: onList,
+        // One action with the bar's gap before it, so that Send notes'
+        // comes and goes with it.
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Send notes while your notes wait, as the desktop's bar has it
+            // (S81; L608); the sheet's list alone has Ask an agent.
+            if (page != null && page.chat != null)
+              _SendNotes(
+                page: page,
+                count: ref.watch(pageNotesToSendProvider(page.id)),
+                shows: false,
+                height: 32,
+                after: PhoneAppBar.gap,
+              ),
+            _BarButton(
+              glyph: Glyphs.thread,
+              label: 'Threads',
+              shows: false,
+              count: threads == 0 ? null : threads,
+              you: true,
+              on: listOpen,
+              ghost: true,
+              // As tall as the phone's other bar buttons (`.phone .appbar
+              // .tbtn`).
+              height: 32,
+              onPressed: onList,
+            ),
+          ],
         ),
       ],
     );
