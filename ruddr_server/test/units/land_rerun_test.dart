@@ -791,7 +791,7 @@ exit 1
         rerun: 'export PUB_CACHE=$_pubCache; $serverTests -- "\$@") && dart test -r expanded -j 1 \$paths'
       units:
         paths: [ruddr_server/test/units/]
-        check: 'chmod +x tool/ci/fetch.sh ruddr_server/tool/grok_sdk.sh'
+        check: 'chmod +x tool/ci/fetch.sh'
         tests: 'export PUB_CACHE=$_pubCache RUDDR_TEST_JOBS=1; bash tool/ci/units.sh --here 1 1'
         rerun: 'export PUB_CACHE=$_pubCache RUDDR_TEST_JOBS=1; bash tool/ci/units.sh --here 1 1 "\$@"'
 ''',
@@ -803,7 +803,6 @@ exit 1
                 'ruddr_client/pubspec.yaml':
                     'name: fixture_client\nenvironment:\n  sdk: ^3.8.0\n',
                 'ruddr_server/pubspec.yaml': _fixturePubspec,
-                'ruddr_server/tool/grok_sdk.sh': '#!/bin/sh\n',
                 'ruddr_server/test/server/a_flaky_test.dart': _markTest(
                   serverMark,
                 ),
