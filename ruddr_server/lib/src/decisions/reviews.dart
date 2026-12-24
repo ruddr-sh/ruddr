@@ -73,7 +73,7 @@ final class ReviewService {
   final _askedBy = <int, Set<int>>{};
 
   /// Each review's work, one at a time, by its page's id.
-  final _queues = KeyedSerial<int>();
+  final _queues = <int, Future<void>>{};
 
   /// Each review's events, as [get] streams them.
   final _views = StreamController<({int pageId, ReviewEvent event})>.broadcast(
@@ -92,7 +92,7 @@ final class ReviewService {
   final _stateQueued = <int>{};
 
   /// Each clone's git work, one at a time, by its folder.
-  final _clones = KeyedSerial<String>();
+  final _clones = <String, Future<void>>{};
 
   /// Where each note written on an older commit stands now, its lines
   /// carried to its folder's head or base, or outdated (S284), by its
@@ -230,7 +230,7 @@ final class ReviewService {
 
   /// Each review's base folder's work, one at a time, by its page's id
   /// ([_baseFolder]).
-  final _bases = KeyedSerial<int>();
+  final _bases = <int, Future<void>>{};
 
   /// The reads under way in each base folder, by its path ([_baseFolder]):
   /// one no longer its review's base goes once its last read ends.
@@ -536,10 +536,6 @@ final class ReviewService {
     }
   }
 
-  /// Ends what the reviews follow, then their work under way: a read has
-  /// git write under the data directory what a folder doesn't commit
-  /// ([_store]), so once this is done nothing of theirs writes there
-  /// (S681).
   Future<void> _close() async {
     _closed = true;
     await _chatMoves?.cancel();
@@ -552,23 +548,12 @@ final class ReviewService {
       await follow.stop();
     }
     await _servers.close();
-    await _work.close();
-    await _workEnded();
     await Future.wait([..._waitsTold.values]);
+    await _work.close();
     await _github.close();
     await _lanes.close();
     await _views.close();
     await _cards.close();
-  }
-
-  /// Done once no work of the reviews is under way, the start's clearing
-  /// among it, nor any it gave another of their queues as it ended.
-  Future<void> _workEnded() async {
-    await _cleared;
-    final queues = [_notesRead, _queues, _bases, _clones];
-    while (queues.any((queue) => !queue.isIdle)) {
-      await Future.wait([for (final queue in queues) queue.idle]);
-    }
   }
 
   /// Opens the review of chat [chatId]'s work on it, as Review its work in
@@ -6925,8 +6910,11 @@ final class ReviewService {
   }
 
   /// Runs [work] after review [pageId]'s base's work before it.
-  Future<T> _inBase<T>(int pageId, Future<T> Function() work) =>
-      _bases.run(pageId, work);
+  Future<T> _inBase<T>(int pageId, Future<T> Function() work) {
+    final done = (_bases[pageId] ?? Future<void>.value()).then((_) => work());
+    _bases[pageId] = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
 
   /// [tokens] of the [shown] lines, numbered from 1, as the app's kinds
   /// ([reviewTokensOf], which Files reads them through too, S132).
@@ -9281,12 +9269,18 @@ final class ReviewService {
   );
 
   /// Runs [work] after review [pageId]'s work before it.
-  Future<T> _inReview<T>(int pageId, Future<T> Function() work) =>
-      _queues.run(pageId, work);
+  Future<T> _inReview<T>(int pageId, Future<T> Function() work) {
+    final done = (_queues[pageId] ?? Future<void>.value()).then((_) => work());
+    _queues[pageId] = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
 
   /// Runs [work] after the git work before it in the clone at [folder].
-  Future<T> _inClone<T>(String folder, Future<T> Function() work) =>
-      _clones.run(folder, work);
+  Future<T> _inClone<T>(String folder, Future<T> Function() work) {
+    final done = (_clones[folder] ?? Future<void>.value()).then((_) => work());
+    _clones[folder] = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
 
   /// [name] as a topic's words: lowercase letters and digits, each run of
   /// anything else one `-`, as `feature-picker-2` for `feature/Picker_2`.
