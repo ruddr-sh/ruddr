@@ -163,7 +163,7 @@ void main() {
           await openP9InItsSheet(tester);
           await answerInSheet(tester, title: p9A, option: 'A');
 
-          await tester.tap(sendNotes);
+          await tester.tap(inSheet(sendNotes));
           await letPageSettle(tester);
 
           expect(backend.notesSent, [PagesPage.id]);

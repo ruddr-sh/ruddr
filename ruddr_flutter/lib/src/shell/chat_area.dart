@@ -83,7 +83,7 @@ final stateUnderHeaderProvider = Provider.autoDispose<bool>((ref) {
   final teamStrip =
       ref.watch(openTeamStripProvider) == chat.id &&
       membersOf(chat, chats).isNotEmpty;
-  return !teamStrip && stateShows(ref.watch(stateViewProvider(chat.id)));
+  return !teamStrip && ref.watch(stateShowsProvider(chat.id));
 });
 
 /// The chat area: the open chat, which fades in as it opens, a new chat, one

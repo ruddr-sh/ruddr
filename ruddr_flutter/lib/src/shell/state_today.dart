@@ -2068,13 +2068,10 @@ class TodayMark {
 }
 
 /// Where [unit] stands, as its marker draws it.
-Stand _standOf(StateUnit unit) => switch (unit.status) {
-  UnitStatus.queued ||
-  UnitStatus.held ||
-  UnitStatus.dropped ||
-  UnitStatus.other => Stand.next,
-  UnitStatus.landed => Stand.done,
-  _ => Stand.on,
+Stand _standOf(StateUnit unit) => switch (unit) {
+  StateUnit(underWay: true) => Stand.on,
+  StateUnit(status: UnitStatus.landed) => Stand.done,
+  _ => Stand.next,
 };
 
 /// Where [unit] stands, in a few words (A91b, its card): `Up next`, `Under
