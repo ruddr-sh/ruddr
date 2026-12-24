@@ -22,6 +22,7 @@ abstract class IssuesEvent
     implements _is.SerializableModel, _is.ProtocolSerialization {
   IssuesEvent._({
     required this.kind,
+    this.repository,
     this.rows,
     this.row,
     this.number,
@@ -32,6 +33,7 @@ abstract class IssuesEvent
 
   factory IssuesEvent({
     required _iz8m8cf7.IssuesEventKind kind,
+    String? repository,
     List<_il0vxw1b.IssueRow>? rows,
     _il0vxw1b.IssueRow? row,
     int? number,
@@ -45,6 +47,7 @@ abstract class IssuesEvent
       kind: _iz8m8cf7.IssuesEventKind.fromJson(
         (jsonSerialization['kind'] as String),
       ),
+      repository: jsonSerialization['repository'] as String?,
       rows: jsonSerialization['rows'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_il0vxw1b.IssueRow>>(
@@ -72,6 +75,13 @@ abstract class IssuesEvent
 
   _iz8m8cf7.IssuesEventKind kind;
 
+  /// A snapshot's: the repository its rows are of, and each event's after
+  /// it until the next, as `owner/name` (A493), as [ProjectView.gitHub]
+  /// names it, letter for letter: the project's change and this one come on
+  /// two streams, in either order. Null on every other kind, and from a
+  /// server before A493.
+  String? repository;
+
   /// A snapshot's: every open issue in the copy, in no order the app keeps.
   List<_il0vxw1b.IssueRow>? rows;
 
@@ -98,6 +108,7 @@ abstract class IssuesEvent
   @_is.useResult
   IssuesEvent copyWith({
     _iz8m8cf7.IssuesEventKind? kind,
+    String? repository,
     List<_il0vxw1b.IssueRow>? rows =
         const _is.$UndefinedList<_il0vxw1b.IssueRow>(),
     _il0vxw1b.IssueRow? row = const _UndefinedIssuesEvent$row(),
@@ -111,6 +122,7 @@ abstract class IssuesEvent
     return {
       '__className__': 'IssuesEvent',
       'kind': kind.toJson(),
+      if (repository != null) 'repository': repository,
       if (rows != null) 'rows': rows?.toJson(valueToJson: (v) => v.toJson()),
       if (row != null) 'row': row?.toJson(),
       if (number != null) 'number': number,
@@ -125,6 +137,7 @@ abstract class IssuesEvent
     return {
       '__className__': 'IssuesEvent',
       'kind': kind.toJson(),
+      if (repository != null) 'repository': repository,
       if (rows != null)
         'rows': rows?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (row != null) 'row': row?.toJsonForProtocol(),
@@ -156,6 +169,7 @@ class _UndefinedIssuesEvent$looks extends _is.UndefinedSentinel
 class _IssuesEventImpl extends IssuesEvent {
   _IssuesEventImpl({
     required _iz8m8cf7.IssuesEventKind kind,
+    String? repository,
     List<_il0vxw1b.IssueRow>? rows,
     _il0vxw1b.IssueRow? row,
     int? number,
@@ -164,6 +178,7 @@ class _IssuesEventImpl extends IssuesEvent {
     bool? reached,
   }) : super._(
          kind: kind,
+         repository: repository,
          rows: rows,
          row: row,
          number: number,
@@ -178,6 +193,7 @@ class _IssuesEventImpl extends IssuesEvent {
   @override
   IssuesEvent copyWith({
     _iz8m8cf7.IssuesEventKind? kind,
+    Object? repository = _Undefined,
     List<_il0vxw1b.IssueRow>? rows =
         const _is.$UndefinedList<_il0vxw1b.IssueRow>(),
     _il0vxw1b.IssueRow? row = const _UndefinedIssuesEvent$row(),
@@ -188,6 +204,7 @@ class _IssuesEventImpl extends IssuesEvent {
   }) {
     return IssuesEvent(
       kind: kind ?? this.kind,
+      repository: repository is String? ? repository : this.repository,
       rows: rows is _is.UndefinedSentinel
           ? this.rows?.map((e0) => e0.copyWith()).toList()
           : rows,

@@ -65,6 +65,24 @@ void main() {
     });
 
     test(
+      'when its snapshot comes with no row, of sam/harbor, '
+      'then the app has them as those of sam/harbor, which the project may not read yet (A493).',
+      () async {
+        api.openIssuesStreams[harbor]!.last.add(
+          wire.IssuesEvent(
+            kind: wire.IssuesEventKind.snapshot,
+            repository: 'sam/harbor',
+            rows: [],
+            looks: wire.IssueLooks(),
+          ),
+        );
+        final read = await issues.next;
+
+        expect(read.repository, 'sam/harbor');
+      },
+    );
+
+    test(
       "when its snapshot comes with mira's #6021, tove's word last on it, "
       'and your look at Yours and at Community, '
       "then the app has it as its row draws it, with those looks, every field the server's, not read yet.",
