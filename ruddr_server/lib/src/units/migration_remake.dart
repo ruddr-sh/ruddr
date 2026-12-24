@@ -62,6 +62,17 @@ final class RemadeMigration {
       : 'its migration made again as $version, after $follows';
 }
 
+/// A make of a migration that ended with Ruddr's server (L540): one of its
+/// tools was told to end, as a stop of the server's service tells every
+/// process in it, so what it was making says nothing of the patch, and it
+/// is made again once the server is back.
+final class RemakeStopped implements Exception {
+  const RemakeStopped();
+
+  @override
+  String toString() => 'Ruddr\'s server stopped as a migration was made again';
+}
+
 /// A patch's own migrations in Serverpod server package [package] (S496),
 /// from the repository's top, empty for the top itself, as its files say
 /// them ([patchedFilesOf]): the folders it adds under the package's
@@ -274,6 +285,12 @@ final class MigrationRemakeFolder {
   /// Where the verdicts are kept.
   final String _verdicts;
 
+  /// What the tool that failed here ran as, ended with and printed, whole,
+  /// for the log of the land or the hand-in that asked (L540); null while
+  /// none has.
+  String? get said => _said;
+  String? _said;
+
   /// Where a tree is checked out to make a migration over.
   String get tree => '$path/tree';
 
@@ -316,7 +333,7 @@ final class MigrationRemakeFolder {
   /// the machine's cache alone; null once fetched, else why not.
   Future<String?> fetch(String package) async {
     final got = await _dart(_packageIn(package), ['pub', 'get', '--offline']);
-    return got.exitCode == 0 ? null : 'dart pub get: ${_lastWords(got)}';
+    return got.exitCode == 0 ? null : 'dart pub get: ${_reasonOf(got)}';
   }
 
   /// The `definition.json` of [own]'s predecessor, the migration its
@@ -373,7 +390,7 @@ final class MigrationRemakeFolder {
         default:
           failed(
             'its migration $version couldn\'t be judged: '
-            '${_lastWords(compared)}',
+            '${_reasonOf(compared)}',
           );
           return null;
       }
@@ -393,7 +410,7 @@ final class MigrationRemakeFolder {
     ]);
     return made.exitCode == 0
         ? null
-        : 'serverpod_cli create-migration: ${_lastWords(made)}';
+        : 'serverpod_cli create-migration: ${_reasonOf(made)}';
   }
 
   /// The program that judges a migration, compiled here for the
@@ -424,7 +441,7 @@ final class MigrationRemakeFolder {
     if (compiled.exitCode != 0) {
       failed(
         'Serverpod\'s own comparison didn\'t compile under serverpod_cli '
-        '$version: ${_lastWords(compiled)}',
+        '$version: ${_reasonOf(compiled)}',
       );
       return null;
     }
@@ -450,26 +467,49 @@ final class MigrationRemakeFolder {
   String _packageIn(String package) =>
       package.isEmpty ? tree : '$tree/$package';
 
-  Future<ProcessResult> _dart(String cwd, List<String> args) => Process.run(
-    _remakes.dart,
-    args,
-    workingDirectory: cwd,
-    environment: _remakes.environment,
-  );
-
-  /// What [result] last said, its errors' and then its output's last line
-  /// that isn't empty or a frame of a Dart stack trace: a tool's own words
-  /// on why it failed, as the comparison and Serverpod's commands end
-  /// with them, and an error they didn't catch with its trace after it.
-  static String _lastWords(ProcessResult result) {
-    final lines = [
-      for (final line in '${result.stderr}\n${result.stdout}'.split('\n'))
-        if (line.trim() case final words
-            when words.isNotEmpty && !_frame.hasMatch(words))
-          words,
-    ];
-    return lines.isEmpty ? 'exit ${result.exitCode}' : lines.last;
+  /// What `dart` [args] ended with in [cwd], kept as [said] when it failed.
+  ///
+  /// Throws [RemakeStopped] for one told to end, as the server's stop tells
+  /// it.
+  Future<ProcessResult> _dart(String cwd, List<String> args) async {
+    final ran = await Process.run(
+      _remakes.dart,
+      args,
+      workingDirectory: cwd,
+      environment: _remakes.environment,
+    );
+    if (ran.exitCode == -ProcessSignal.sigterm.signalNumber) {
+      throw const RemakeStopped();
+    }
+    if (ran.exitCode != 0) {
+      _said = [
+        'dart ${args.join(' ')}, in $cwd: exit ${ran.exitCode}',
+        for (final printed in ['${ran.stdout}', '${ran.stderr}'])
+          if (printed.trim().isNotEmpty) printed.trimRight(),
+        '',
+      ].join('\n');
+    }
+    return ran;
   }
+
+  /// Why [result]'s tool failed, in its own words: the last line of its
+  /// errors, and of its output only where it wrote no errors (L540), as
+  /// pub's output ends with what it was doing, not with what failed it.
+  static String _reasonOf(ProcessResult result) =>
+      _lastLineOf('${result.stderr}') ??
+      _lastLineOf('${result.stdout}') ??
+      'exit ${result.exitCode}';
+
+  /// The last line of [text] that isn't empty or a frame of a Dart stack
+  /// trace, as the comparison and Serverpod's commands end with their
+  /// words, and an error they didn't catch with its trace after it; null
+  /// for none.
+  static String? _lastLineOf(String text) => [
+    for (final line in text.split('\n'))
+      if (line.trim() case final words
+          when words.isNotEmpty && !_frame.hasMatch(words))
+        words,
+  ].lastOrNull;
 
   /// A line of a Dart stack trace's: a frame, or where it awaited.
   static final _frame = RegExp(r'^(#\d+\s|<asynchronous suspension>$)');

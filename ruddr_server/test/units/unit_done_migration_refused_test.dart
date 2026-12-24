@@ -163,7 +163,7 @@ void main() {
 
               test(
                 'when S81 is handed in with that patch, '
-                'then it\'s refused with the words that say why its migration couldn\'t be judged (S496).',
+                'then it\'s refused with the words that say why its migration couldn\'t be judged, and the log that keeps them whole (S496, L540).',
                 () async {
                   final refused = await _refusal(
                     pool.world.units.done(
@@ -179,7 +179,8 @@ void main() {
                     endsWith(
                       'and its migration can\'t be made again here: its '
                       'migration $s81 couldn\'t be judged: FormatException: '
-                      'Unexpected end of input (at character 2)',
+                      'Unexpected end of input (at character 2) · its log '
+                      '${pool.world.units.files.logOf(pool.coordinator.chatId, 'S81')}',
                     ),
                   );
                 },

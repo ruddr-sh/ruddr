@@ -2427,28 +2427,34 @@ final class Units implements OwedLines, TeamUnits {
     // sibling's land leaves one, has its migration made again to know it
     // applies, and nothing kept (S496): its review and its land make it
     // again over their own trees.
-    final conflict = await worktrees.conflictOf(
-      place.folder,
-      [...await _patchesOf(chain), patch],
-      at: base ?? 'HEAD',
-      what: ReviewWorktrees.reviewOf([named.name]),
-      migrations: MigrationRemake.remake,
-    );
+    final ReviewWorktreeException? conflict;
+    try {
+      conflict = await worktrees.conflictOf(
+        place.folder,
+        [...await _patchesOf(chain), patch],
+        at: base ?? 'HEAD',
+        what: ReviewWorktrees.reviewOf([named.name]),
+        migrations: MigrationRemake.remake,
+      );
+    } on RemakeStopped {
+      throw _restarting('${named.name} wasn\'t handed in: hand it in');
+    }
     if (conflict case ReviewWorktreeException(
       message: final words,
-      :final files,
+      files: final conflicts,
     )) {
       final over = await _baseItAppliesOver(
         named,
         chain,
         patch,
-        files,
+        conflicts,
         place,
         base ?? 'HEAD',
       ).timeout(_hintWithin, onTimeout: () => null);
       throw _invalid(
         '${named.name}\'s patch doesn\'t apply on ${place.head}'
         '${chain.isEmpty ? '' : ' over ${_namesOf(chain)}'}: $words'
+        '${await _logNamed(named, conflict)}'
         '${over == null ? '' : '\nit applies over ${over.name}, not landed '
                   'yet: ask your coordinator for ruddr unit move '
                   '${named.name} --over ${over.name}, then hand it in '
@@ -2945,13 +2951,15 @@ final class Units implements OwedLines, TeamUnits {
         what: ReviewWorktrees.reviewOf([unit.name]),
         migrations: MigrationRemake.remake,
       );
+    } on RemakeStopped {
+      throw _restarting('${unit.name} wasn\'t passed: pass it');
     } on ReviewWorktreeException catch (error) {
       throw _invalid(
         error.patch == tests
             ? '$tests doesn\'t apply as ${unit.name}\'s review worktree was '
                   'made: $error'
             : '${unit.name}\'s patch doesn\'t apply on ${place.head}$over: '
-                  '$error',
+                  '$error${await _logNamed(unit, error)}',
       );
     }
     if (composed.foreign.isNotEmpty) {
@@ -5444,6 +5452,10 @@ final class Units implements OwedLines, TeamUnits {
       if (await stage(land, names)) return true;
     } on _Stopped {
       return false;
+    } on RemakeStopped {
+      // The server's stop ended its migration's make, not its patch: it
+      // goes on from here once the server is back (L540).
+      return false;
     } on _Ended {
       return true;
     } on _MergeUnread {
@@ -5888,6 +5900,40 @@ final class Units implements OwedLines, TeamUnits {
         landsBefore: before,
       );
     });
+  }
+
+  /// [land]'s failure when its patches don't apply, as [error] says; with
+  /// what the tool that couldn't make a migration again printed kept as its
+  /// log, as its check's output is, when one failed (L540).
+  Future<_CheckFails> _unapplied(
+    UnitLand land,
+    ReviewWorktreeException error,
+  ) async {
+    final output = error.output;
+    final log = output == null ? null : _checkFiles(land).log;
+    if (log != null) await File(log).writeAsString(output!, flush: true);
+    return _CheckFails(
+      land.patches.length > 1
+          ? 'their patches don\'t apply'
+          : 'its patch doesn\'t apply',
+      tail: error.message,
+      lines: error.message,
+      log: log,
+      patch: error.patch,
+    );
+  }
+
+  /// What names the log kept of [error], that [unit]'s patch doesn't apply
+  /// (L540; [UnitFiles.keepLog]), after its words: ` · its log <path>`,
+  /// empty when no tool failed.
+  Future<String> _logNamed(
+    TeamUnit unit,
+    ReviewWorktreeException? error,
+  ) async {
+    final output = error?.output;
+    if (output == null) return '';
+    final log = await files.keepLog(unit.coordinatorChatId, unit.name, output);
+    return ' · its log $log';
   }
 
   /// Where [land]'s check that [failure] failed keeps what it left: its
@@ -6703,14 +6749,7 @@ final class Units implements OwedLines, TeamUnits {
                 null) {
           return _waitsOverThem(land, names, over);
         }
-        throw _CheckFails(
-          land.patches.length > 1
-              ? 'their patches don\'t apply'
-              : 'its patch doesn\'t apply',
-          tail: error.message,
-          lines: error.message,
-          patch: error.patch,
-        );
+        throw await _unapplied(land, error);
       }
       if (_restarts.remove(land.key)) return _startsAgain(land);
       // The tests each changes as it lands (S373; checks.md, check 5), read
@@ -7380,15 +7419,7 @@ final class Units implements OwedLines, TeamUnits {
         home: home,
       );
     } on ReviewWorktreeException catch (error) {
-      await _saveLand(at.copyWith(tip: now));
-      throw _CheckFails(
-        land.patches.length > 1
-            ? 'their patches don\'t apply'
-            : 'its patch doesn\'t apply',
-        tail: error.message,
-        lines: error.message,
-        patch: error.patch,
-      );
+      throw await _unapplied(await _saveLand(at.copyWith(tip: now)), error);
     }
     // A migration made again on the new tip, as one landed since its
     // check, is a tree its check never saw: it checks again (S496).
@@ -7768,12 +7799,7 @@ final class Units implements OwedLines, TeamUnits {
         home: placed.home,
       );
     } on ReviewWorktreeException catch (error) {
-      throw _CheckFails(
-        'its patch doesn\'t apply',
-        tail: error.message,
-        lines: error.message,
-        patch: error.patch,
-      );
+      throw await _unapplied(land, error);
     }
     land = await _keptMigrations(
       land,
@@ -8189,13 +8215,7 @@ final class Units implements OwedLines, TeamUnits {
         land.patches,
       );
     } on ReviewWorktreeException catch (error) {
-      await _saveLand(land.copyWith(tip: now));
-      throw _CheckFails(
-        'its patch doesn\'t apply',
-        tail: error.message,
-        lines: error.message,
-        patch: error.patch,
-      );
+      throw await _unapplied(await _saveLand(land.copyWith(tip: now)), error);
     }
     final remade = prepared.migrations.any((each) => each?.made ?? false);
     land = await _keptMigrations(
@@ -10437,6 +10457,8 @@ final class Units implements OwedLines, TeamUnits {
       return await hand;
     } on _Stopped {
       return null;
+    } on RemakeStopped {
+      return null;
     } finally {
       _hands.remove(ended);
     }
@@ -10484,7 +10506,8 @@ final class Units implements OwedLines, TeamUnits {
       } on ReviewWorktreeException catch (error) {
         await _bounce(
           unit,
-          'its patch doesn\'t apply on ${place.head} now: ${error.message}',
+          'its patch doesn\'t apply on ${place.head} now: ${error.message}'
+          '${await _logNamed(unit, error)}',
         );
         return null;
       }
@@ -12018,16 +12041,21 @@ final class Units implements OwedLines, TeamUnits {
     );
     for (final base in candidates) {
       if (looking.elapsed >= _hintWithin) return null;
-      final words = await worktrees.check(
-        place.folder,
-        [
-          ...await _patchesOf([..._overChain(base), base]),
-          patch,
-        ],
-        at: at,
-        what: ReviewWorktrees.reviewOf([unit.name]),
-        migrations: MigrationRemake.remake,
-      );
+      final String? words;
+      try {
+        words = await worktrees.check(
+          place.folder,
+          [
+            ...await _patchesOf([..._overChain(base), base]),
+            patch,
+          ],
+          at: at,
+          what: ReviewWorktrees.reviewOf([unit.name]),
+          migrations: MigrationRemake.remake,
+        );
+      } on RemakeStopped {
+        return null;
+      }
       if (words == null) return base;
     }
     return null;
@@ -12466,6 +12494,13 @@ final class Units implements OwedLines, TeamUnits {
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);
+
+  /// A call that Ruddr's own stop cut short, [what] saying what it didn't do
+  /// and what to do again: no refusal of what it was asked (L540).
+  static AgentException _restarting(String what) => AgentException(
+    kind: AgentErrorKind.unavailable,
+    message: 'Ruddr is restarting, so $what again once it\'s back',
+  );
 }
 
 /// A land that stops where it stands, as the units close (S164): it writes

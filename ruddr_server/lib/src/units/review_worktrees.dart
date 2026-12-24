@@ -24,11 +24,16 @@ final class ReviewWorktreeException implements Exception {
     this.message, {
     this.patch,
     this.files = const [],
+    this.output,
   });
 
   final String message;
   final String? patch;
   final List<String> files;
+
+  /// What the tool that couldn't make [patch]'s migration again printed,
+  /// whole (L540; [PatchConflict.output]); null when none failed.
+  final String? output;
 
   @override
   String toString() => message;
@@ -183,6 +188,7 @@ final class ReviewWorktrees {
             error.message,
             patch: patch,
             files: error.files,
+            output: error.output,
           );
         }
         if (onApplied != null) {
@@ -274,6 +280,7 @@ final class ReviewWorktrees {
               error.message,
               patch: patch,
               files: error.files,
+              output: error.output,
             );
           }
           trees.add(await _treeOf(top, index: into));
@@ -775,6 +782,7 @@ final class ReviewWorktrees {
           error.message,
           patch: patch,
           files: error.files,
+          output: error.output,
         );
       }
       trees.add(await _treeOf(path, index: indexFile));
