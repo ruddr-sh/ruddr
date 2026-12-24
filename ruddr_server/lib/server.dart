@@ -380,8 +380,10 @@ Future<Serverpod> run(
   // run (README). Your notes' are kept there too (L114).
   final images = ChatImages(directory: '${pod.serverDirectory.path}/images');
   // GitHub as your gh login: a PR's review reads it (S115; §26), and Post
-  // as an issue writes to it (S150).
-  final github = GitHubClient(
+  // as an issue writes to it (S150). A test's server reads a stand-in on
+  // this machine in its place, which its environment names (S618).
+  final github = GitHubClient.started(
+    environment,
     gh: thisMachine[Tool.gh],
     log: (message) => stderr.writeln('github: $message'),
   );
