@@ -126,6 +126,7 @@ final class DecisionService {
     this.units,
     this.teamUnits,
     this.freshes,
+    this.handovers,
     this.wakes,
     this.skills,
     this.saves,
@@ -200,6 +201,11 @@ final class DecisionService {
   /// it.
   final OwedLines? freshes;
 
+  /// The members' moves to another agent (S650; HandoverLines): each
+  /// coordinator is owed a line of each of its members', moved or failed,
+  /// as your notes are; none without it.
+  final OwedLines? handovers;
+
   /// The agents' asks to be woken (S157; Wakes): each fired one's line is
   /// owed as your notes are; none without it.
   final OwedLines? wakes;
@@ -218,11 +224,12 @@ final class DecisionService {
   final OwedLines? notSeen;
 
   /// The sources of lines owed beside your notes: [asks], [units],
-  /// [freshes], [wakes], [skills], [saves] and [notSeen].
+  /// [freshes], [handovers], [wakes], [skills], [saves] and [notSeen].
   late final List<OwedLines> _lineSources = [
     ?asks,
     ?units,
     ?freshes,
+    ?handovers,
     ?wakes,
     ?skills,
     ?saves,
@@ -386,6 +393,17 @@ final class DecisionService {
   /// The agents ready again, as [agents] tells them.
   StreamSubscription<int>? _ready;
 
+  /// The chats back on their agent, paused or ended, after a move to
+  /// another failed (S650; [AgentService.handedBack]), as [agents] tells
+  /// them.
+  StreamSubscription<int>? _handedBack;
+
+  /// The chats whose agent is asked now whether one of yours moves it to
+  /// another agent ([_yoursCame]; S650), each with how many asks run: none
+  /// of their notes is typed until each is answered ([_typeOwed]), so none
+  /// goes into the agent it would leave.
+  final _asking = <int, int>{};
+
   /// The chats owed a member's ask or a unit's line, as [asks] and [units]
   /// tell them.
   final _linesOwed = <StreamSubscription<int>>[];
@@ -535,6 +553,11 @@ final class DecisionService {
           unawaited(_typeOwed(chatId));
         }
       });
+      // Yours that waited for a move that failed wakes the agent it left,
+      // as with none picked (the coordinator's ruling, point 5).
+      _handedBack = agents?.handedBack.listen((chatId) {
+        if (_owesYours(chatId)) _yoursCame(chatId);
+      });
       _isRead = true;
       if (!_read.isCompleted) _read.complete();
       // Each chat's threads where its agent answered you (S356).
@@ -576,6 +599,7 @@ final class DecisionService {
     }
     _mains.clear();
     await _ready?.cancel();
+    await _handedBack?.cancel();
     for (final subscription in _linesOwed) {
       await subscription.cancel();
     }
@@ -1853,12 +1877,19 @@ final class DecisionService {
     if (agents == null ||
         !_free(chatId) ||
         _waitsReady.contains(chatId) ||
+        _asking.containsKey(chatId) ||
         !_owes(chatId)) {
       return;
     }
     try {
       final owed = await _write(() async {
-        if (!_free(chatId) || _waitsReady.contains(chatId)) return null;
+        if (!_free(chatId) ||
+            _waitsReady.contains(chatId) ||
+            _asking.containsKey(chatId)) {
+          return null;
+        }
+        // One moving to another agent takes it once that one is in, and
+        // the one it leaves none (S650).
         if (!agents.takesTyping(chatId)) {
           _waitsReady.add(chatId);
           return null;
@@ -1906,10 +1937,16 @@ final class DecisionService {
   /// them.
   bool typingInto(int chatId) => _typing.contains(chatId);
 
-  /// Whether chat [chatId]'s agent is owed one of your notes or answers on
-  /// its decisions: one not typed in yet, that doesn't wait
-  /// to be sent with its page's notes (S81).
+  /// Whether chat [chatId]'s agent is owed anything: one of yours
+  /// ([_owesYours]), or a line of the server's, a member's ask or a unit's.
   bool _owes(int chatId) =>
+      _owesYours(chatId) || _lineSources.any((source) => source.owes(chatId));
+
+  /// Whether chat [chatId]'s agent is owed one of yours: a note or an
+  /// answer on its decisions, one not typed in yet, that doesn't wait to
+  /// be sent with its page's notes (S81), or a note or a write on its page
+  /// or review.
+  bool _owesYours(int chatId) =>
       _rows.values.any((row) {
         if (_heardIn(row) != chatId) return false;
         final last = _lastNoted[row.id] ?? 0;
@@ -1919,8 +1956,7 @@ final class DecisionService {
             : last;
         return sendable > row.watchedUpTo;
       }) ||
-      pages._owes(chatId) ||
-      _lineSources.any((source) => source.owes(chatId));
+      pages._owes(chatId);
 
   /// What chat [chatId]'s agent is owed came, a member's ask or a unit's
   /// line, or yours ([_yoursCame]): it's typed in.
@@ -1933,10 +1969,24 @@ final class DecisionService {
   /// an agent asleep, paused or ended, wakes for it as your message wakes
   /// it ([AgentService.wakeForNote]; S462, SPEC §21), taking it once it's
   /// ready. Only yours wake it: an agent's lines and the server's never do.
+  /// With another agent picked to take the chat over, it's asked first
+  /// whether that one takes it, and typed once that's answered, as a line
+  /// owed meanwhile waits for it too ([_asking]; S650, the coordinator's
+  /// ruling): a yes moves the chat, and it goes into that agent alone.
   void _yoursCame(int chatId) {
-    _noteCame(chatId);
+    _asking.update(chatId, (asks) => asks + 1, ifAbsent: () => 1);
     _inOrder.tell(() {
-      unawaited(_wakeFor(chatId));
+      unawaited(
+        _wakeFor(chatId).whenComplete(() {
+          final asks = _asking[chatId]! - 1;
+          if (asks == 0) {
+            _asking.remove(chatId);
+          } else {
+            _asking[chatId] = asks;
+          }
+          _noteCame(chatId);
+        }),
+      );
     });
   }
 

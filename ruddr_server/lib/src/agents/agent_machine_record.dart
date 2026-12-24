@@ -215,6 +215,11 @@ enum MoveKind {
 
   /// A pick typed into its live session.
   pick,
+
+  /// Its move to another agent (S650; other-agents.md, *A chat moves to
+  /// another agent*): Start fresh's path, the next agent's launch a new
+  /// session of its own, or the one it had when the chat goes back to it.
+  handover,
 }
 
 /// Moving's steps.
@@ -532,6 +537,67 @@ final class RoleChoice {
   String toString() => 'RoleChoice($role)';
 }
 
+/// Another agent picked to take the chat over with its next message (S650;
+/// other-agents.md, *A chat moves to another agent*): [kind], on [pick],
+/// null for its own default, in [role], null for none, on subscription
+/// [subscription], its id, null for Main and for an agent that takes none,
+/// which you picked or it kept, or the server chose ([chosen]) and chooses
+/// again as it moves. [back] when the chat had [kind] before: its launch
+/// resumes that one's session. [by] picked it: you, or its coordinator's
+/// agent.
+final class NextChoice {
+  const NextChoice(
+    this.kind, {
+    this.pick,
+    this.role,
+    this.subscription,
+    this.chosen = false,
+    this.back = false,
+    this.by = Asker.you,
+  });
+
+  final AgentKind kind;
+  final RunsOn? pick;
+  final String? role;
+  final int? subscription;
+  final bool chosen;
+  final bool back;
+  final Asker by;
+
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    'pick': ?pick?.toJson(),
+    'role': ?role,
+    'subscription': ?subscription,
+    if (chosen) 'chosen': true,
+    if (back) 'back': true,
+    if (by != Asker.you) 'by': by.name,
+  };
+
+  static NextChoice? fromJson(Object? json) => switch (json) {
+    final Map<Object?, Object?> json => NextChoice(
+      AgentKind.values.byName(json['kind']! as String),
+      pick: _runsOn(json['pick']),
+      role: json['role'] as String?,
+      subscription: json['subscription'] as int?,
+      chosen: json['chosen'] == true,
+      back: json['back'] == true,
+      by: Asker.values.byName(json['by'] as String? ?? 'you'),
+    ),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is NextChoice && jsonEncode(other.toJson()) == jsonEncode(toJson());
+
+  @override
+  int get hashCode => jsonEncode(toJson()).hashCode;
+
+  @override
+  String toString() => 'NextChoice(${jsonEncode(toJson())})';
+}
+
 /// What waits for the agent's next rest, or for its next launch (S156), as
 /// [AgentRecord.pending] reads it: your choices, and the role's compaction
 /// its record holds open.
@@ -605,6 +671,8 @@ final class Choices {
     this.pickCompacted = false,
     this.pickBy = Asker.you,
     this.roleBy = Asker.you,
+    this.next,
+    this.handover = false,
   });
 
   final RunsOn? pick;
@@ -631,6 +699,13 @@ final class Choices {
   final String? relaunchWhy;
   final bool fresh;
 
+  /// Another agent picked to take it over with its next message (S650).
+  final NextChoice? next;
+
+  /// Whether a message came for [next] to take: it moves at its rest, and
+  /// the agent it leaves is typed nothing more.
+  final bool handover;
+
   Choices copyWith({
     Object? pick = _keep,
     Object? pickWaitsOn = _keep,
@@ -643,6 +718,8 @@ final class Choices {
     bool? pickCompacted,
     Asker? pickBy,
     Asker? roleBy,
+    Object? next = _keep,
+    bool? handover,
   }) => Choices(
     pick: identical(pick, _keep) ? this.pick : pick as RunsOn?,
     pickWaitsOn: identical(pickWaitsOn, _keep)
@@ -661,6 +738,8 @@ final class Choices {
     pickCompacted: pickCompacted ?? this.pickCompacted,
     pickBy: pickBy ?? this.pickBy,
     roleBy: roleBy ?? this.roleBy,
+    next: identical(next, _keep) ? this.next : next as NextChoice?,
+    handover: handover ?? this.handover,
   );
 
   Map<String, Object?> toJson() => {
@@ -675,6 +754,8 @@ final class Choices {
     if (pickCompacted) 'pickCompacted': true,
     if (pickBy != Asker.you) 'pickBy': pickBy.name,
     if (roleBy != Asker.you) 'roleBy': roleBy.name,
+    'next': ?next?.toJson(),
+    if (handover) 'handover': true,
   };
 
   static Choices fromJson(Map<String, Object?> json) => Choices(
@@ -692,6 +773,8 @@ final class Choices {
     pickCompacted: json['pickCompacted'] == true,
     pickBy: Asker.values.byName(json['pickBy'] as String? ?? 'you'),
     roleBy: Asker.values.byName(json['roleBy'] as String? ?? 'you'),
+    next: NextChoice.fromJson(json['next']),
+    handover: json['handover'] == true,
   );
 }
 
@@ -1147,6 +1230,11 @@ final class AgentRecord {
   /// runs on the one it had.
   bool get hasSession => latestTerminal?.session ?? false;
 
+  /// Whether a message moves it to another agent (S650; [Choices.next]):
+  /// the agent it leaves is typed nothing more, and what's held waits for
+  /// the next one.
+  bool get handsOver => choices.handover && choices.next != null;
+
   /// Whether it has had a terminal (S32).
   bool get hadTerminal => terminals.isNotEmpty;
 
@@ -1350,6 +1438,7 @@ final class AgentRecord {
   AgentRecord copyWith({
     DateTime? since,
     Cause? cause,
+    AgentKind? kind,
     int? attempt,
     int? nextId,
     Object? pausedAt = _keep,
@@ -1371,7 +1460,7 @@ final class AgentRecord {
   }) => AgentRecord(
     since: since ?? this.since,
     cause: cause ?? this.cause,
-    kind: kind,
+    kind: kind ?? this.kind,
     attempt: attempt ?? this.attempt,
     nextId: nextId ?? this.nextId,
     pausedAt: identical(pausedAt, _keep)

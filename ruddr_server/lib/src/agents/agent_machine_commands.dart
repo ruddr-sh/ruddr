@@ -32,8 +32,8 @@ abstract final class _Commands {
     final Reopen _ => _reopen(s),
     final YourMessage move => _yourMessage(s, move),
     final YourNote move => _yourNote(s, move),
-    final TheirMessage _ => _theirMessage(s),
-    final Held _ => _held(s),
+    final TheirMessage move => _theirMessage(s, move),
+    final Held move => _held(s, move),
     final CompactNow move when move.by != Asker.you => _compact(
       s,
       CompactionAsk(CompactionFor.member, focus: move.focus.trim()),
@@ -45,6 +45,8 @@ abstract final class _Commands {
     final StartFresh move => _startFresh(s, move),
     final UndoFresh _ => _fresh(s, MoveKind.undo),
     final Pick move => _pick(s, move),
+    final PickAgent move => _pickAgent(s, move),
+    final HeldCancelled _ => _heldCancelled(s),
     final DropPick _ => _dropPick(s),
     final DropRelaunch _ => _dropRelaunch(s),
     final TakeRole move => _takeRole(s, move),
@@ -636,6 +638,12 @@ abstract final class _Commands {
     if (s.record.openInterruption?.phase == InterruptionPhase.waiting) {
       s.closeInterruption();
     }
+    // A message came for another agent while it slept: that one comes
+    // instead (S650).
+    if (s.record.choices.handover && s.record.choices.next != null) {
+      handOver(s);
+      return;
+    }
     s.pass();
     // Its role's fresh start still owed, as one hc refused: it comes back
     // fresh (S125).
@@ -657,6 +665,8 @@ abstract final class _Commands {
     required MoveStep step,
     String? stops,
     RunsOn? pick,
+    NextChoice? next,
+    AgentKind? left,
   }) => s.moveRec(
     MoveRec(
       s.id(),
@@ -666,6 +676,8 @@ abstract final class _Commands {
       step: step,
       stops: stops,
       pick: pick,
+      next: next,
+      left: left,
     ),
   );
 
@@ -675,6 +687,10 @@ abstract final class _Commands {
   /// Codex agent given a role owes its compaction for it.
   static void launch(_Step s) {
     final move = s.record.openMove!;
+    if (move.next case final next? when move.kind == MoveKind.handover) {
+      _launchNext(s, move, next);
+      return;
+    }
     final choices = s.record.choices;
     final pick = move.pick ?? s.record.pending.pick;
     final role = move.role ?? choices.role;
@@ -696,6 +712,8 @@ abstract final class _Commands {
           // whatever its fresh agent named (S314).
           LaunchKind.undo => true,
           LaunchKind.first || LaunchKind.resume => s.record.hasSession,
+          // A handover's is its own ([_launchNext]).
+          LaunchKind.handover => false,
         },
       ),
     );
@@ -798,6 +816,7 @@ abstract final class _Commands {
   }
 
   static Refused? _yourMessage(_Step s, YourMessage move) {
+    if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
     final record = s.record;
     final live = record.liveTerminal;
     switch (s.stand) {
@@ -857,23 +876,119 @@ abstract final class _Commands {
   /// goes (S462; §21): it wakes what your message wakes, as your message
   /// does ([_wakeAsleep]), holding nothing. One awake takes it once it's
   /// ready, as it comes to be, or its resume brings it: the note shares
-  /// that, changing nothing.
-  static Refused? _yourNote(_Step s, YourNote move) => switch (s.stand) {
-    Pausing() when s.record.openPause!.marked => _wakeAsleep(
-      s,
-      move,
-      sessionKept: move.sessionKept,
-    ),
-    Paused() || Ended() => _wakeAsleep(
-      s,
-      move,
-      sessionKept: move.sessionKept,
-    ),
-    _ => const Refused(
-      'awake: it takes your note once it\'s ready',
-      kind: Refusal.shares,
-    ),
-  };
+  /// that, changing nothing. One that [YourNote.handsOver] moves the chat
+  /// to the agent picked for it ([_handOverFor]; S650).
+  static Refused? _yourNote(_Step s, YourNote move) =>
+      _handsOver(s, move.handsOver)
+      ? _handOverFor(s, move)
+      : switch (s.stand) {
+          Pausing() when s.record.openPause!.marked => _wakeAsleep(
+            s,
+            move,
+            sessionKept: move.sessionKept,
+          ),
+          Paused() || Ended() => _wakeAsleep(
+            s,
+            move,
+            sessionKept: move.sessionKept,
+          ),
+          _ => const Refused(
+            'awake: it takes your note once it\'s ready',
+            kind: Refusal.shares,
+          ),
+        };
+
+  /// [move], a message or a note, while another agent waits to take the
+  /// chat over (S650; [Choices.next]): it moves the chat to that agent, and
+  /// the agent it leaves is typed nothing more. A message is held for the
+  /// next agent, as one is while an agent is on its way; a note holds
+  /// nothing, as it waits on its decision, page or review, and goes into
+  /// the next agent once it's ready. One paused, ended, held by a limit or
+  /// stopped moves now; one at work ends its turn first, and the work it
+  /// left running, as Start fresh waits for it (L445), and moves at its
+  /// rest ([_Rules._pending]); one pausing moves as its pause ends; one on
+  /// its way, once it stands. Refused for an archived chat, and for one a
+  /// rename holds asleep, as a message to it is; another agent's message
+  /// moves no ended chat, and none whose pause it wouldn't wake, which
+  /// moves at its resume.
+  static Refused? _handOverFor(_Step s, AgentMove move) {
+    final record = s.record;
+    final stand = s.stand;
+    if (record.archived) {
+      return const Refused('archived: Reopen brings it back');
+    }
+    final theirs = move is TheirMessage;
+    if (stand is Ended && theirs) {
+      return const Refused('ended: another agent\'s message wakes nothing');
+    }
+    final asleep = stand is Paused || stand is Ended;
+    if (asleep && s.world.projectHeld) {
+      return const Refused(AgentMachine.heldByRename);
+    }
+    switch (move) {
+      case YourNote():
+        break;
+      case Held():
+        hold(s, kept: true);
+      default:
+        hold(s);
+    }
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(handover: true),
+    );
+    switch (stand) {
+      case final Paused paused when theirs && !_theirsWake(s, paused):
+        break;
+      case Paused() || Ended() || Interrupted() || Stopped():
+        handOver(s);
+      case Pausing():
+        final pause = record.openPause!;
+        if (pause.cause != PauseCause.rename &&
+            pause.goal != PauseGoal.archived &&
+            !theirs) {
+          s.pause(pause.copyWith(goal: PauseGoal.resume));
+        }
+      default:
+        break;
+    }
+    return null;
+  }
+
+  /// Opens the move to the agent [Choices.next] names (S650), Start fresh's
+  /// path to another agent: a live agent's terminal ends first, then the
+  /// next agent launches ([launch]); one with none launches now. A limit's
+  /// or a stop's hold ends with the agent it held.
+  static void handOver(_Step s) {
+    final record = s.record;
+    final next = record.choices.next!;
+    final stand = s.stand;
+    final live = record.liveTerminal;
+    if (record.openInterruption != null) s.closeInterruption();
+    s.pass();
+    if (live != null) {
+      _open(
+        s,
+        MoveKind.handover,
+        from: const Running(),
+        step: MoveStep.stopping,
+        stops: live.address,
+        next: next,
+        left: record.kind,
+      );
+      s.effect(EndTerminal(live.address));
+    } else {
+      _open(
+        s,
+        MoveKind.handover,
+        from: stand,
+        step: MoveStep.launching,
+        next: next,
+        left: record.kind,
+      );
+      launch(s);
+    }
+    s.cause = Cause(next.by, '${next.kind.name} takes it over');
+  }
 
   /// Wakes one asleep for yours, [move], your message or your note (§21):
   /// one pausing past its mark resumes after its pause, unless a rename or
@@ -955,7 +1070,8 @@ abstract final class _Commands {
     );
   }
 
-  static Refused? _theirMessage(_Step s) {
+  static Refused? _theirMessage(_Step s, TheirMessage move) {
+    if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
     final record = s.record;
     final live = record.liveTerminal;
     switch (s.stand) {
@@ -1048,7 +1164,10 @@ abstract final class _Commands {
   }
 
   /// A message held another way: Ended takes none, as it types nothing.
-  static Refused? _held(_Step s) {
+  /// Yours that [Held.handsOver] moves the chat to the agent picked for
+  /// it, as your message does ([_handOverFor]; S650).
+  static Refused? _held(_Step s, Held move) {
+    if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
     if (s.stand is Ended) return const Refused('ended: nothing goes in');
     hold(s, kept: true);
     return null;
@@ -1112,6 +1231,102 @@ abstract final class _Commands {
     }
     s.record = s.record.copyWith(
       choices: s.record.choices.copyWith(fresh: false),
+    );
+    return null;
+  }
+
+  /// The launch of a handover's next agent (S650): on what it was picked
+  /// to run on, in its role, a new session of its own, or the one it had
+  /// when the chat goes back to it ([NextChoice.back]). The record is that
+  /// agent's from here, and nothing waits to take it over; what waited for
+  /// the one it leaves, a pick, a role, a relaunch or its role's Start
+  /// fresh, goes with it. A role's own is its launch's, so none compacts
+  /// for it.
+  static void _launchNext(_Step s, MoveRec move, NextChoice next) {
+    final pick = next.pick;
+    final role = RoleChoice(next.role);
+    s.effect(
+      Launch(
+        move.attempt,
+        LaunchKind.handover,
+        pick: pick,
+        role: role,
+        next: next,
+      ),
+    );
+    // Its pick and role are its next agent's, never the one's it leaves,
+    // which a failure gives no pick back ([_Rules.moveFailed]).
+    s.moveRec(move.copyWith(step: MoveStep.launching));
+    s.launch(
+      LaunchRec(
+        s.id(),
+        attempt: move.attempt,
+        kind: LaunchKind.handover,
+        session: next.back,
+      ),
+    );
+    // Nothing waits to take it over from here: its move carries the pick
+    // to its end, a replay's and a failure's ([MoveRec.next]).
+    s.record = s.record.copyWith(
+      kind: next.kind,
+      choices: s.record.choices.copyWith(
+        pick: null,
+        pickWaitsOn: null,
+        pickCompacted: false,
+        role: null,
+        relaunch: null,
+        relaunchWhy: null,
+        fresh: false,
+        next: null,
+        handover: false,
+      ),
+    );
+  }
+
+  /// Another agent picked, or the one waiting taken back (S650): it waits
+  /// with its choices, starting nothing, until a message moves the chat
+  /// ([_handOverFor]); taken back, what's held goes into its own agent as
+  /// ever. Refused while a handover is under way: pick again once its
+  /// agent is in.
+  static Refused? _pickAgent(_Step s, PickAgent move) {
+    final record = s.record;
+    if (record.openMove?.kind == MoveKind.handover) {
+      return const Refused(
+        'on its way to another agent: pick again once it is in',
+      );
+    }
+    final next = move.next;
+    if (next == null && record.choices.next == null) {
+      return const Refused('no other agent waits', kind: Refusal.shares);
+    }
+    if (next != null && next == record.choices.next) {
+      return const Refused('it waits already', kind: Refusal.shares);
+    }
+    s.record = record.copyWith(
+      choices: record.choices.copyWith(
+        next: next,
+        handover: next == null ? false : null,
+      ),
+    );
+    return null;
+  }
+
+  /// Whether what came, its answer [handsOver] asked as it came, moves the
+  /// chat to the agent picked for it (S650; the coordinator's ruling): by
+  /// that answer alone, while one is picked, as a pick taken back since
+  /// leaves none to move to.
+  static bool _handsOver(_Step s, bool handsOver) =>
+      handsOver && s.record.choices.next != null;
+
+  /// The last message held for the next agent cancelled (S650;
+  /// [HeldCancelled]): the move it asked waits again for a message. One
+  /// under way goes on, its agent's launch begun.
+  static Refused? _heldCancelled(_Step s) {
+    if (!s.record.handsOver) {
+      return const Refused('no move waits for it', kind: Refusal.shares);
+    }
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(handover: false),
     );
     return null;
   }

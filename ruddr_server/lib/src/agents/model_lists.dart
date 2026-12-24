@@ -146,7 +146,7 @@ final class ModelLists {
               ],
               null => null,
             },
-            own: _ownOf(agent),
+            own: ownOf(agent),
           ),
     ];
   }
@@ -338,7 +338,7 @@ final class ModelLists {
 
   /// [agent]'s own default ([own]), its model by its name; null while its
   /// model or its effort is unknown.
-  RunsOn? _ownOf(AgentKind agent) => switch (own?.of(agent)) {
+  RunsOn? ownOf(AgentKind agent) => switch (own?.of(agent)) {
     (model: final model?, effort: final effort?) => RunsOn(
       model: nameOf(agent, model),
       effort: effort,
@@ -500,9 +500,9 @@ final class ModelLists {
 
   /// The tab [agent]'s own default stands for as its card shows it
   /// (S568; [tabOf]): none while its model or its effort is unknown, as the
-  /// card then shows no own default ([_ownOf]), and a card that showed no
+  /// card then shows no own default ([ownOf]), and a card that showed no
   /// tab promised none.
-  String? ownTabOf(AgentKind agent) => switch (_ownOf(agent)) {
+  String? ownTabOf(AgentKind agent) => switch (ownOf(agent)) {
     final own? => tabOf(agent, own.id ?? own.model),
     null => null,
   };

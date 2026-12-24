@@ -340,7 +340,9 @@ abstract final class _Columns {
           !joining &&
           (move.kind == MoveKind.relaunch ||
               move.kind == MoveKind.undo ||
-              (move.kind == MoveKind.fresh && move.from is Running) ||
+              ((move.kind == MoveKind.fresh ||
+                      move.kind == MoveKind.handover) &&
+                  move.from is Running) ||
               (move.kind == MoveKind.tryAgain && move.stops != null)),
       inPauseAll:
           pause != null &&
@@ -353,7 +355,9 @@ abstract final class _Columns {
           pause.cause == PauseCause.pauseAll,
       comingIn: first != null && first.waits ? first.comingIn : null,
       freshing:
-          record.choices.fresh || (move?.kind == MoveKind.fresh && !joining),
+          record.choices.fresh ||
+          ((move?.kind == MoveKind.fresh || move?.kind == MoveKind.handover) &&
+              !joining),
       archivedAt: record.archivedAt,
       interruption: record.shownInterruption,
       pick: record.choices.pick ?? move?.pick,

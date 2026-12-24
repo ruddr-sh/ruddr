@@ -1,0 +1,122 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/runs_on.dart' as _iqoq7scq;
+
+/// Where a chat moved to another agent (S650; other-agents.md, *A chat
+/// moves to another agent*): "Switched from Claude to `Codex` · sol,
+/// high". [from] wrote what's above it, and [to] what's below.
+abstract class AgentSwitch
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  AgentSwitch._({
+    required this.from,
+    required this.to,
+    this.runsOn,
+  });
+
+  factory AgentSwitch({
+    required _i36msw6e.AgentKind from,
+    required _i36msw6e.AgentKind to,
+    _iqoq7scq.RunsOn? runsOn,
+  }) = _AgentSwitchImpl;
+
+  factory AgentSwitch.fromJson(Map<String, dynamic> jsonSerialization) {
+    return AgentSwitch(
+      from: _i36msw6e.AgentKind.fromJson((jsonSerialization['from'] as String)),
+      to: _i36msw6e.AgentKind.fromJson((jsonSerialization['to'] as String)),
+      runsOn: jsonSerialization['runsOn'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
+              jsonSerialization['runsOn'],
+            ),
+    );
+  }
+
+  _i36msw6e.AgentKind from;
+
+  _i36msw6e.AgentKind to;
+
+  /// What [to] runs on as it takes the chat, the model by its name; null
+  /// where it isn't known.
+  _iqoq7scq.RunsOn? runsOn;
+
+  /// Returns a shallow copy of this [AgentSwitch]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  AgentSwitch copyWith({
+    _i36msw6e.AgentKind? from,
+    _i36msw6e.AgentKind? to,
+    _iqoq7scq.RunsOn? runsOn = const _UndefinedAgentSwitch$runsOn(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'AgentSwitch',
+      'from': from.toJson(),
+      'to': to.toJson(),
+      if (runsOn != null) 'runsOn': runsOn?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'AgentSwitch',
+      'from': from.toJson(),
+      'to': to.toJson(),
+      if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _UndefinedAgentSwitch$runsOn extends _is.UndefinedSentinel
+    implements _iqoq7scq.RunsOn {
+  const _UndefinedAgentSwitch$runsOn();
+}
+
+class _AgentSwitchImpl extends AgentSwitch {
+  _AgentSwitchImpl({
+    required _i36msw6e.AgentKind from,
+    required _i36msw6e.AgentKind to,
+    _iqoq7scq.RunsOn? runsOn,
+  }) : super._(
+         from: from,
+         to: to,
+         runsOn: runsOn,
+       );
+
+  /// Returns a shallow copy of this [AgentSwitch]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  AgentSwitch copyWith({
+    _i36msw6e.AgentKind? from,
+    _i36msw6e.AgentKind? to,
+    _iqoq7scq.RunsOn? runsOn = const _UndefinedAgentSwitch$runsOn(),
+  }) {
+    return AgentSwitch(
+      from: from ?? this.from,
+      to: to ?? this.to,
+      runsOn: runsOn is _is.UndefinedSentinel
+          ? this.runsOn?.copyWith()
+          : runsOn,
+    );
+  }
+}
