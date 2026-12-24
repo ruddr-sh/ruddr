@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart' show IOClient;
 
 /// Why a read of GitHub failed.
 enum GitHubFailure {
@@ -116,16 +117,81 @@ final class GitHubPages {
 final class GitHubClient {
   GitHubClient({
     Uri? api,
-    this.gh = 'gh',
+    String? gh = 'gh',
     http.Client? client,
     DateTime Function()? now,
-    this.keptReads = 512,
+    int keptReads = 512,
     void Function(String message)? log,
+  }) : this._(
+         client ?? http.Client(),
+         client == null,
+         api: api,
+         gh: gh,
+         now: now,
+         keptReads: keptReads,
+         log: log,
+       );
+
+  GitHubClient._(
+    this._http,
+    this._ownsHttp, {
+    required Uri? api,
+    required this.gh,
+    required DateTime Function()? now,
+    required this.keptReads,
+    required void Function(String message)? log,
   }) : api = api ?? Uri.https('api.github.com'),
-       _http = client ?? http.Client(),
-       _ownsHttp = client == null,
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
+
+  /// The variable that names GitHub's stand-in on this machine, which a
+  /// test's server reads in GitHub's place (S618): an origin, as
+  /// `http://127.0.0.1:41234`, whose API answers at its root, as GitHub's
+  /// does at api.github.com, and whose PRs' answers name their clones, so
+  /// it names both.
+  static const standInVariable = 'RUDDR_GITHUB';
+
+  /// The GitHub the server reads, from [environment], once, as it starts
+  /// (S618): GitHub's own API, asking [gh] for its token and logging to
+  /// [log], unless [standInVariable] names a stand-in on this machine,
+  /// `127.0.0.1` or `localhost`, read in its place. gh's token goes with
+  /// every call, so one it names elsewhere is refused: [log] says so, and
+  /// the server reads no GitHub, never GitHub's own in its place. The
+  /// stand-in is called directly, whatever proxy the environment names,
+  /// which would read the token over its plain HTTP; GitHub's own is
+  /// HTTPS, which a proxy only tunnels.
+  static GitHubClient? started(
+    Map<String, String> environment, {
+    required String? gh,
+    required void Function(String message) log,
+  }) {
+    final named = environment[standInVariable];
+    if (named == null) return GitHubClient(gh: gh, log: log);
+    final address = Uri.tryParse(named);
+    if (address == null ||
+        (address.scheme != 'http' && address.scheme != 'https') ||
+        (address.host != '127.0.0.1' && address.host != 'localhost') ||
+        address.userInfo.isNotEmpty ||
+        (address.path.isNotEmpty && address.path != '/') ||
+        address.hasQuery ||
+        address.hasFragment) {
+      log(
+        '$standInVariable names "$named", not a stand-in on this machine '
+        '(http://127.0.0.1:<port> or http://localhost:<port>): the server '
+        'reads no GitHub',
+      );
+      return null;
+    }
+    return GitHubClient._(
+      IOClient(HttpClient()..findProxy = (_) => 'DIRECT'),
+      true,
+      api: Uri(scheme: address.scheme, host: address.host, port: address.port),
+      gh: gh,
+      now: null,
+      keptReads: 512,
+      log: log,
+    );
+  }
 
   /// Where the API answers: GitHub's, or a test's fake.
   final Uri api;
