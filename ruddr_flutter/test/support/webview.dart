@@ -591,6 +591,34 @@ List<MethodCall> answerProxyController({Future<void>? takes}) {
   );
 }
 
+/// The runner's own channel on an iPhone, through which every web view of
+/// the app takes the server's proxy (S552; ios/Runner/LocalhostProxy.swift).
+const _iPhoneProxy = MethodChannel('ruddr/localhost_proxy');
+
+/// Answers the runner's proxy channel on an iPhone as iOS does, whether it
+/// [takes] a proxy for the web views: from iOS 17 on, and never below;
+/// keeping each call, in turn, until the test ends.
+List<MethodCall> answerIPhoneProxy({required bool takes}) {
+  final calls = <MethodCall>[];
+  _onIPhoneProxy((call) async {
+    calls.add(call);
+    return takes;
+  });
+  return calls;
+}
+
+/// Has the runner's proxy channel on an iPhone fail each call, as it does
+/// for arguments it can't read, until the test ends.
+void failIPhoneProxy() =>
+    _onIPhoneProxy((_) => throw PlatformException(code: 'arguments'));
+
+void _onIPhoneProxy(Future<Object?> Function(MethodCall call) answer) {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(_iPhoneProxy, answer);
+  addTearDown(() => messenger.setMockMethodCallHandler(_iPhoneProxy, null));
+}
+
 /// The plugin's manager on Android, which takes what is asked of every
 /// view.
 const _androidManager = MethodChannel(
