@@ -9,6 +9,7 @@ import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/motion.dart';
+import '../support/phone_decision.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
 
@@ -40,6 +41,22 @@ List<String> markedIn(WidgetTester tester) => [
           .first,
     ).firstWhere((words) => words != 'changed'),
 ];
+
+/// Where the one mark [within] a decision's view stands, down it: under
+/// [question] and over [context], either of which it can stand beside.
+({bool underQuestion, bool overContext}) placeOfMark(
+  WidgetTester tester,
+  Finder Function(Finder) within, {
+  required String question,
+  required String context,
+}) {
+  Rect placeOf(String words) => tester.getRect(within(find.text(words)));
+  final mark = placeOf('changed');
+  return (
+    underQuestion: mark.top >= placeOf(question).bottom,
+    overContext: mark.bottom <= placeOf(context).top,
+  );
+}
 
 /// P8's row at v2, the newest version you had seen [seen].
 Decision p8AtV2Seen(int seen) =>
@@ -135,30 +152,62 @@ void main() {
         ),
       );
 
-      testWidgets('when it shows in the side panel, '
-          'then both are marked changed, and neither option is.', (
-        tester,
-      ) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
+      testWidgets(
+        'when it shows in the side panel, '
+        'then one mark says so of both, under the question and over the context.',
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
 
-        expect(markedIn(tester), [
-          DecisionsPage.p8Reworded,
-          DecisionsPage.p8NewContext,
-        ]);
-      });
+          expect(
+            placeOfMark(
+              tester,
+              inPanel,
+              question: DecisionsPage.p8Reworded,
+              context: DecisionsPage.p8NewContext,
+            ),
+            (underQuestion: true, overContext: true),
+          );
+        },
+      );
 
-      testWidgets('when it shows in the side panel and expands, '
-          'then both are still marked changed.', (tester) async {
-        await showDecision(tester, backend, DecisionsPage.p8.id);
+      testWidgets(
+        'when it shows in the side panel and expands, '
+        'then one mark still says so of both, under the question and over the context.',
+        (tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
 
-        openDecision(tester, DecisionsPage.p8.id, expanded: true);
-        await settle(tester);
+          openDecision(tester, DecisionsPage.p8.id, expanded: true);
+          await settle(tester);
 
-        expect(markedIn(tester), [
-          DecisionsPage.p8Reworded,
-          DecisionsPage.p8NewContext,
-        ]);
-      });
+          expect(
+            placeOfMark(
+              tester,
+              inPanel,
+              question: DecisionsPage.p8Reworded,
+              context: DecisionsPage.p8NewContext,
+            ),
+            (underQuestion: true, overContext: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it shows on the phone, '
+        'then one mark says so of both, under the question and over the context.',
+        (tester) async {
+          await showPhoneDecision(tester, backend, DecisionsPage.p8.id);
+
+          expect(
+            placeOfMark(
+              tester,
+              onDecision,
+              question: DecisionsPage.p8Reworded,
+              context: DecisionsPage.p8NewContext,
+            ),
+            (underQuestion: true, overContext: true),
+          );
+        },
+      );
 
       testWidgets('when it shows in the side panel, P3 after it and P8 again, '
           'then neither is marked changed, as you saw v3.', (tester) async {
@@ -171,6 +220,91 @@ void main() {
 
         expect(markedIn(tester), isEmpty);
       });
+    },
+  );
+
+  testWidgets(
+    'Given P8 at v2, its question alone patched since the v1 you had seen, '
+    'when it shows in the side panel, '
+    'then the question alone is marked changed.',
+    (tester) async {
+      final backend = DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(p8AtV2Seen(1)),
+        views: {
+          DecisionsPage.p8.id: DecisionsPage.p8Rewritten(const [
+            DecisionBlock(id: 'q', text: 'Where does the live app stand?'),
+          ]),
+        },
+      );
+
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+
+      expect(markedIn(tester), ['Where does the live app stand?']);
+    },
+  );
+
+  testWidgets(
+    'Given P8 at v2, its context alone patched since the v1 you had seen, '
+    'when it shows in the side panel, '
+    'then the context alone is marked changed.',
+    (tester) async {
+      final backend = DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(p8AtV2Seen(1)),
+        views: {
+          DecisionsPage.p8.id: DecisionsPage.p8Rewritten(const [
+            DecisionBlock(
+              id: 'ctx',
+              text: 'The panel is as wide as you left it.',
+            ),
+          ]),
+        },
+      );
+
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+
+      expect(markedIn(tester), ['The panel is as wide as you left it.']);
+    },
+  );
+
+  testWidgets(
+    'Given P8 at v4, its question, its context and its B patched since the v1 you had seen, '
+    'when it shows in the side panel, '
+    'then one mark stands over the context for the first two, and B has its own.',
+    (tester) async {
+      final backend = DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(
+          DecisionsPage.p8.copyWith(latestVersion: 4, seenVersion: 1),
+        ),
+        views: {
+          DecisionsPage.p8.id: DecisionsPage.p8Rewritten(const [
+            DecisionBlock(id: 'q', text: 'Where does the live app stand?'),
+            DecisionBlock(
+              id: 'ctx',
+              text: 'The panel is as wide as you left it.',
+            ),
+            DecisionBlock(
+              id: 'B',
+              title: 'In its own window',
+              text: 'Real size every time.',
+            ),
+          ]),
+        },
+      );
+
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+
+      expect(
+        {
+          'marks': markedIn(tester).length,
+          'over the context': markedIn(tester).first,
+          'on B': inOption('B. In its own window', 'changed').evaluate().length,
+        },
+        {
+          'marks': 2,
+          'over the context': 'The panel is as wide as you left it.',
+          'on B': 1,
+        },
+      );
     },
   );
 
@@ -287,25 +421,12 @@ void main() {
 
       backend.tellView(
         DecisionsPage.p8.id,
-        DecisionView(
-          version: 2,
-          blocks: [
-            const DecisionBlock(
-              id: 'q',
-              text: "Where does the live app's window go, docked?",
-            ),
-            ...DecisionsPage.p8View.blocks.skip(1),
-          ],
-          captures: DecisionsPage.p8Captures,
-          thread: [
-            DecisionEntry(
-              kind: DecisionEntryKind.patch,
-              at: DateTime(2026, 11, 6, 14, 38),
-              version: 2,
-              block: 'q',
-            ),
-          ],
-        ),
+        DecisionsPage.p8Rewritten(const [
+          DecisionBlock(
+            id: 'q',
+            text: "Where does the live app's window go, docked?",
+          ),
+        ]),
       );
       await deliver(tester);
       final question = "Where does the live app's window go, docked?";
