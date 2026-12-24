@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0-12
+<!-- at 0d07a1b8 -->
+
+- feat: Opens the issue a PR closes at a glance over its lane, from a click on its badge or its card: its post and comments as a thread, GitHub's door, and a box whose reply waits as a draft until Post reply sends it. <!-- 20261221230941-A397.md -->
+- feat: Try a demo opens the whole app on made-up projects on your computer too. <!-- 20261222173957-A402.md -->
+- feat: Opens an issue in its list's place with ⤢ on its glance, reading as a PR's Conversation, at its top the first time and then at the first comment new to you, with the review's box at its foot and your agent's draft on Your reply's card, its face beside its name. <!-- 20261222221711-A432.md -->
+- fix: Shows at once, on a connected phone you unpair, that it's unpaired, instead of a lost connection at times. <!-- 20261223234035-S667.md -->
+- fix: A project with no open PRs says so, where its list stood blank. <!-- 20261224002341-A470.md -->
+- fix: A decision changed since you read it says so once at its top, where its title and its text each said it. <!-- 20261224011310-L546.md -->
+
 ## 1.1.0-11
 <!-- at 7f20aabe -->
 
