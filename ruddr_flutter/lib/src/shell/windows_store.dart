@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:ruddr_client/baked_changes.dart' show newestVersion;
 
 import '../model/change.dart';
-import 'handed_view.dart';
 import 'next_versions.dart';
 import 'reopen.dart';
 
@@ -50,16 +49,12 @@ final class WindowsStore {
 final class StoreInstall implements Install {
   StoreInstall({
     required this.running,
-    required this.handed,
     this.store = const WindowsStore(),
     this.releases = newestReleaseAt,
   });
 
   /// The running app's version, as `1.0.0`.
   final String running;
-
-  /// Where the view waits for the version that opens next.
-  final HandedView handed;
 
   final WindowsStore store;
 
@@ -142,17 +137,12 @@ final class StoreInstall implements Install {
 
   static String _newer(String a, String b) => newestVersion([a, b])!;
 
-  /// Has Windows put the next version in, and open it to the view [args]
-  /// name, which waits in [handed]. It asks you first where it won't do it
-  /// by itself, or couldn't.
+  /// Has Windows put the next version in, and open it, which finds the view
+  /// where every window keeps it ([HandedView]). It asks you first where it
+  /// won't do it by itself, or couldn't.
   @override
   Future<bool> start(List<String> args) async {
-    await handed.keep(args);
-    try {
-      if (!await _installsQuietly()) await store.install(asking: true);
-    } finally {
-      await handed.drop();
-    }
+    if (!await _installsQuietly()) await store.install(asking: true);
     // Windows would have ended this app.
     return false;
   }

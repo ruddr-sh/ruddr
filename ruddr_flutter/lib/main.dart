@@ -55,6 +55,7 @@ import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show serverFoundAtStartProvider;
 import 'src/shell/system_notifications.dart';
 import 'src/shell/theme_choice.dart';
+import 'src/shell/view_keeper.dart' show startArgsProvider;
 import 'src/shell/window_frame.dart';
 import 'src/shell/wifi_firewall.dart';
 import 'src/shell/wifi_forward.dart';
@@ -213,11 +214,12 @@ Future<void> main(List<String> args) async {
     ),
     _ => null,
   };
-  // The view the window Reopen replaced handed over, when it did: in the
-  // app's arguments, or in a file, where the platform opened this one itself,
-  // as Windows does after an update from the Microsoft Store (A456).
-  final handed = desktop && offer == null ? HandedView.here() : null;
-  final start = startViewOf([...args, ...?await handed?.take()]);
+  // Where you left Ruddr on this computer (A490): the view a Reopen passed in
+  // the app's arguments, or else the one the last window kept as it changed.
+  // The phone opens on its list.
+  final handedView = desktop && offer == null ? HandedView.here() : null;
+  final startArgs = await HandedView.startOf(args, handedView);
+  final start = startViewOf(startArgs);
   // Each chat's live pages as the window before left them, asleep in their
   // places, on the desktop and on the phone (live.md; L105, A93).
   final livePages = LivePagesFile.here();
@@ -274,6 +276,7 @@ Future<void> main(List<String> args) async {
     planTold: planTold,
     barWindows: barWindows,
     builds: offer == null ? builds : null,
+    handedView: handedView,
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),
@@ -287,13 +290,15 @@ Future<void> main(List<String> args) async {
   // What the launch read and keeps, which every root takes but the demo's,
   // which starts from none of it, its values at their defaults, and writes
   // none of the device's files, which [kept] gives the others (A382's map,
-  // §4; A391): the server the build names, the views a Reopen handed over,
-  // and the theme.
+  // §4; A391): the server the build names, where you left Ruddr, and the
+  // theme.
   final launched = [
     // Where the server is, which says whether it is on a tailnet when
     // it can't be reached (loading.md).
     serverAddressProvider.overrideWithValue(local == null ? server : null),
+    startArgsProvider.overrideWithValue(startArgs),
     startChatProvider.overrideWithValue(start.chat),
+    startChatArchivedProvider.overrideWithValue(start.archived),
     startRailProvider.overrideWithValue(start.rail),
     startPhoneDecisionProvider.overrideWithValue(start.decision),
     startPhoneHistoryProvider.overrideWithValue(start.history),
@@ -366,14 +371,14 @@ Future<void> main(List<String> args) async {
   // looks as often (A409), but never for a build of your own, or one not in
   // Applications yet; else beside the executable as the app starts, which an
   // install renames aside and puts the new one in its place.
-  final fromStore = package != null && handed != null
-      ? (StoreInstall(running: installedVersion, handed: handed)..lookFromNow())
+  final fromStore = package != null
+      ? (StoreInstall(running: installedVersion)..lookFromNow())
       : null;
   final bySparkle =
       defaultTargetPlatform == TargetPlatform.macOS &&
           installedBuild.isNotEmpty &&
-          handed != null
-      ? (SparkleInstall(handed: handed)..lookFromNow())
+          offer == null
+      ? (SparkleInstall()..lookFromNow())
       : null;
   final install =
       desktop &&

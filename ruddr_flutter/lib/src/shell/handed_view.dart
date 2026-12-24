@@ -1,50 +1,58 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'window_place.dart' show keptFileHere, writeWhole;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The view a Reopen hands the next start through a file (platform.md, *How
-/// people get it*), where the platform ends the app, puts the new version in
-/// its place and opens that itself, so the app can't start it with
-/// `reopenArgs`: it takes no argument, or only a few. The next start opens
-/// to the view, and reads it once.
-class HandedView {
-  const HandedView(this.file);
+import 'window_place.dart' show KeptWhole, keptFileHere, writeWhole;
+
+/// The view a computer's window hands the next start, in a file: where you
+/// are in it, in `reopenArgs`' own words, kept as it changes, so that Ruddr
+/// opens where you left it however it ended, by you, a restart or a power
+/// cut (A490; opens-on/p1 A). A Reopen's next version opens to it too where
+/// the platform opens that one itself (platform.md, *How people get it*).
+class HandedView with KeptWhole<List<String>> {
+  HandedView(this.file);
 
   final File file;
 
   /// `handed_view.json` where the app keeps its files on this device
-  /// ([keptFileHere]). None without a folder for it.
+  /// ([keptFileHere]), as the versions before A490 named what their Reopen
+  /// left there, which this one opens to. None without a folder for it.
   static HandedView? here() => switch (keptFileHere('handed_view.json')) {
     final file? => HandedView(file),
     null => null,
   };
 
-  /// Keeps the view that [args] name, as `reopenArgs` gives them, for the
-  /// next start, in place of any kept before.
-  Future<void> keep(List<String> args) => writeWhole(file, jsonEncode(args));
-
-  /// The arguments kept, which no later start gets; none while none are, or
-  /// when what's there can't be read as them.
-  Future<List<String>> take() async {
+  /// The arguments kept; null while none are, or when what's there can't be
+  /// read as them.
+  @override
+  Future<List<String>?> read() async {
     try {
       final kept = jsonDecode(await file.readAsString());
-      return kept is List ? [...kept.whereType<String>()] : const [];
+      return kept is List ? [...kept.whereType<String>()] : null;
     } on FileSystemException {
-      return const [];
+      return null;
     } on FormatException {
-      return const [];
-    } finally {
-      await drop();
+      return null;
     }
   }
 
-  /// Forgets the view kept, as when no new version came to open to it.
-  Future<void> drop() async {
-    try {
-      await file.delete();
-    } on FileSystemException {
-      // None is kept.
-    }
-  }
+  /// Keeps [args] in place of any kept before, whole or not at all
+  /// ([writeWhole]).
+  @override
+  Future<void> write(List<String> args) => writeWhole(file, jsonEncode(args));
+
+  /// What a start given [args] opens to: the view they name, as a Reopen
+  /// passes it, or else the one [kept], as the last window left it.
+  static Future<List<String>> startOf(
+    List<String> args,
+    HandedView? kept,
+  ) async => args.any((arg) => arg.startsWith('--'))
+      ? args
+      : await kept?.read() ?? const [];
 }
+
+/// Where the window keeps its view for the next start, which `main` sets on
+/// a computer: none on the phone, which opens on its list, none for the
+/// demo, and none in tests, unless one gives it.
+final handedViewProvider = Provider<HandedView?>((ref) => null);

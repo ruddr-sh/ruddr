@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/handed_view.dart';
 
 /// The Microsoft Store and Windows as the app asks them for its next
 /// version, in place of the runner's channel over Windows' StoreContext
@@ -81,26 +80,4 @@ class FakeWindowsStore {
         throw MissingPluginException(call.method);
     }
   }
-}
-
-/// The view kept for the next start, in memory.
-class FakeHandedView implements HandedView {
-  /// The arguments kept; null while none are.
-  List<String>? kept;
-
-  @override
-  Never get file => throw UnsupportedError('kept in memory');
-
-  @override
-  Future<void> keep(List<String> args) async => kept = args;
-
-  @override
-  Future<List<String>> take() async {
-    final args = kept ?? const <String>[];
-    kept = null;
-    return args;
-  }
-
-  @override
-  Future<void> drop() async => kept = null;
 }

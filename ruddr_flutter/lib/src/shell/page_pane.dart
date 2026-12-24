@@ -437,6 +437,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // Handed over where it stood, it opens there, not at what it shows.
     _handed = widget.spot;
     if (_handed != null) _wentFor = widget.goes;
+    _spots = ref.read(pageSpotsProvider);
     _views = ref.read(pageViewsProvider);
     final (life, left) = _views.take(widget.owner, widget.page);
     _life = life;
@@ -453,9 +454,6 @@ class _PagePaneState extends ConsumerState<PagePane>
     // come while it was away.
     _life.editing.actions = this;
     versionMoved();
-    // It tells where the page stands once it shows, not while it warms
-    // out of sight (A65), below.
-    _spots = ref.read(pageSpotsProvider);
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       // Away, what comes waits until it's back.
@@ -799,6 +797,9 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   void _hear(PageEvent event) {
     if (!_here) return;
+    if (event is PageReady || event is PageAt || event is PagePlaces) {
+      _spots.moved();
+    }
     final reading = ref.read(pageReadingProvider(widget.page).notifier);
     switch (event) {
       case PageReady(:final address, :final name) ||
@@ -977,6 +978,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       _putListAway();
     } else {
       setState(() => _listOpen = true);
+      _spots.moved();
     }
   }
 
@@ -989,6 +991,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// stays focused, and the ring goes.
   void _putListAway() {
     setState(() => _listOpen = false);
+    _spots.moved();
     if (widget.shows is! PageList) {
       ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
     }

@@ -8,9 +8,12 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../demo/demo_backend.dart';
 import '../demo/demo_root.dart';
+import '../demo/demo_world.dart' show DemoWorld;
 import '../phone/pair_with_pc.dart' show leaveDemoProvider, tryDemoProvider;
 import '../theme/motion.dart';
 import 'chat_area.dart' show viewRise;
+import 'decisions_state.dart' show SidePanel, startPanelsProvider;
+import 'open_chat.dart' show startChatProvider;
 import 'side_widths.dart';
 import 'window_frame.dart';
 
@@ -28,6 +31,10 @@ import 'window_frame.dart';
 /// and ends the demo. The last frame stands whole under the root that
 /// comes until it has: each frame is the two cross-faded, and the window
 /// stays opaque throughout, as nothing else draws under them.
+///
+/// The demo opens on Release notes, its decision beside it, so that somebody
+/// new sees at once what an agent asks and how it's answered (A490;
+/// opens-on/p1 A; page 121, *Try a demo*), whatever the window has open.
 ///
 /// The demo's root reaches nothing outside the window: it takes none of
 /// what the window's [overrides] give, its server, the device's files,
@@ -199,6 +206,12 @@ class _DesktopRootsState extends State<DesktopRoots>
                 overrides: [
                   ...widget.alike,
                   ...demoOverrides(demo),
+                  startChatProvider.overrideWithValue(DemoWorld.releaseNotesId),
+                  startPanelsProvider.overrideWithValue(const {
+                    DemoWorld.releaseNotesId: SidePanel(
+                      decision: DemoWorld.releaseNotesLayoutId,
+                    ),
+                  }),
                   windowFrameProvider.overrideWithValue(
                     frame == null ? null : _DemoFrame(frame),
                   ),

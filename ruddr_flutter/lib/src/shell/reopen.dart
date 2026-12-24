@@ -5,7 +5,6 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../backend/backend.dart' show chatsProvider;
 import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
@@ -16,16 +15,15 @@ import '../model/thread.dart';
 import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
 import 'changes_state.dart';
-import 'chat_terminals.dart' show shownTerminalsProvider;
 import 'decisions_state.dart';
-import 'files_state.dart' show FilesHanded, FilesPlace, filesPlaceProvider;
-import 'project_work.dart' show CodeShows, codeShowsProvider;
+import 'files_state.dart' show FilesHanded, FilesPlace;
+import 'project_work.dart' show CodeShows;
 import 'live_pages.dart';
-import 'open_chat.dart';
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'rail_state.dart';
 import 'review_state.dart';
+import 'view_keeper.dart';
 import 'whats_new.dart';
 import 'window_frame.dart';
 
@@ -169,8 +167,10 @@ class InstalledApp implements Install {
   }
 }
 
-/// What Reopen starts the installed app with: the view as it stands, for
-/// its window to open to (A54): the open [chat], its side [panel] as it
+/// What Reopen starts the installed app with, and what every window keeps
+/// for the next start (A490): the view as it stands, for its window to open
+/// to (A54): the open [chat], and whether it was [archived] already, since
+/// one archived meanwhile doesn't open; its side [panel] as it
 /// stands, with where its page stands, its spot, and the web page on screen
 /// beside it, by its address (L52), and each [other] panel as it was left,
 /// by what it belongs to: each other chat's (A60), its flags named for its
@@ -190,6 +190,7 @@ class InstalledApp implements Install {
 /// that a build that reads some of them opens to those.
 List<String> reopenArgs({
   ChatId? chat,
+  bool archived = false,
   DecisionId? decision,
   PhoneHistory? history,
   SidePanel panel = const SidePanel(),
@@ -202,7 +203,10 @@ List<String> reopenArgs({
   Map<PageId, ReviewPlace> places = const {},
   Map<ChatId, String> terminals = const {},
 }) => [
-  if (chat != null) '--chat=${chat.value}',
+  if (chat != null) ...[
+    '--chat=${chat.value}',
+    if (archived) '--chat-archived',
+  ],
   if (decision != null) ...[
     '--decision-screen=${decision.value}',
     if (history case (:final id, :final version) when id == decision) ...[
@@ -458,8 +462,9 @@ ReviewShows? _shownIn(String? named) {
   };
 }
 
-/// The view a window started with [args] opens to, as Reopen handed it
-/// ([reopenArgs]): its chat; the rail's view, with the project open in
+/// The view a window started with [args] opens to, as Reopen handed it or
+/// the last window kept it ([reopenArgs]): its chat, and whether it was
+/// archived already; the rail's view, with the project open in
 /// Projects and the view of it the chat area shows, and what that
 /// project's Code shows (A255); each side panel, open, by what it belongs
 /// to: the open chat's, or none's while none is open, each other chat's,
@@ -471,6 +476,7 @@ ReviewShows? _shownIn(String? named) {
 /// name, or name as this build can't read, it opens without.
 ({
   ChatId? chat,
+  bool archived,
   DecisionId? decision,
   PhoneHistory? history,
   RailState rail,
@@ -515,6 +521,7 @@ startViewOf(List<String> args) {
   ];
   return (
     chat: chat,
+    archived: named.containsKey('chat-archived'),
     decision: decision,
     history: decision != null && named.containsKey('decision-screen-history')
         ? (
@@ -696,72 +703,11 @@ class Reopener extends Notifier<bool> {
     final frame = ref.read(windowFrameProvider);
     if (state || install == null || frame == null) return;
     state = true;
-    final chat = ref.read(openChatProvider)?.id;
-    final panels = ref.read(sidePanelsProvider);
-    final shows = ref.read(panelOwnerProvider);
-    // The rail's view (A255): the project open in Projects while the rail
-    // shows it, and the view of it the chat area shows, whose panel goes
-    // with the chats'.
-    final project = ref.read(railProvider).view == RailView.projects
-        ? ref.read(openProjectProvider)?.id
-        : null;
-    final view = switch (ref.read(openPageProvider)) {
-      (final project, final page) => (project.id, page),
-      null => null,
-    };
-    // The panel that shows tells where its page stands now; each other,
-    // where its page stood as the chat area left it.
-    Future<SidePanel> handed(Object? owner) async {
-      final panel = panels[owner] ?? const SidePanel();
-      if (owner != shows) return panel;
-      return panel.at(await _spotOf(panel.agentPage));
-    }
-
-    final panel = await handed(chat);
-    final other = <Object?, SidePanel>{
-      for (final owner in panels.keys)
-        if (owner is ChatId && owner != chat) owner: await handed(owner),
-      ?view: await handed(view),
-    };
-    final code = project == null
-        ? CodeShows.work
-        : ref.read(codeShowsProvider(project));
-    // Where each Files that shows stands (A278): Code's, and each chat's
-    // Code door's in a panel, by the chat and its project.
-    final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-    ProjectId? projectOf(ChatId chat) =>
-        chats.where((each) => each.id == chat).firstOrNull?.projectId;
-    final args = reopenArgs(
-      chat: chat,
-      // The decision on its own screen, as the phone's frame shows one,
-      // and its history and a version over it.
-      decision: ref.read(phoneDecisionProvider),
-      history: ref.read(phoneHistoryProvider),
-      panel: panel,
-      other: other,
-      project: project,
-      page: view?.$2,
-      code: code,
-      files: project == null || code != CodeShows.files
-          ? null
-          : ref.read(filesPlaceProvider((project: project, chat: null))),
-      doors: {
-        for (final held in [panel, ...other.values])
-          if (held.code case CodeHeld(shows: CodeShows.files, of: final chat?))
-            if (projectOf(chat) case final project?)
-              chat: ref.read(
-                filesPlaceProvider((project: project, chat: chat)),
-              ),
-      },
-      // Where you stand in each review a panel holds (A251).
-      places: {
-        for (final review in [
-          for (final held in [panel, ...other.values]) held.code.review,
-        ].whereType<PageId>())
-          review: ref.read(reviewPlaceProvider(review)),
-      },
-      // The tab each chat's terminals show (A257).
-      terminals: ref.read(shownTerminalsProvider),
+    // Where the platform opens the new version itself, it finds the view in
+    // the file every start reads (A490).
+    final keeper = ref.read(viewKeeperProvider);
+    final args = await keeper.handOver(
+      spot: await _spotOf(pageInPanel(ref.read)),
     );
     // Each chat's live pages are in their file for the next window, as they
     // stand (L105).
@@ -776,6 +722,7 @@ class Reopener extends Notifier<bool> {
       frame.close();
     } else {
       // The window stays, for Reopen to try again.
+      keeper.stays();
       state = false;
     }
   }

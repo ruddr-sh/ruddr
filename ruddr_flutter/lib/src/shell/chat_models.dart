@@ -41,10 +41,11 @@ final chatModelsProvider = NotifierProvider<ChatModels, Map<ChatId, ChatModel>>(
 /// the list has come.
 typedef _Opened = ({ChatId chat, bool archived});
 
-/// The chat open now, however it was opened, whose model the store reads
-/// by itself when no stream brings it, or others' come ahead of it.
+/// The chat open now, however it was opened, or the one the window opens
+/// with, on its way ([comingChatProvider]), whose model the store reads by
+/// itself when no stream brings it, or others' come ahead of it.
 final _openedProvider = Provider<_Opened?>((ref) {
-  final chat = ref.watch(openChatIdProvider);
+  final chat = ref.watch(openChatIdProvider) ?? ref.watch(comingChatProvider);
   if (chat == null) return null;
   return (chat: chat, archived: ref.watch(openChatProvider)?.archived ?? false);
 });
