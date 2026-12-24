@@ -306,6 +306,18 @@ server: it offers to install itself first (`lib/src/shell/mac_install.dart`).
 A build of your own names neither, so it runs from where it's built.
 `tool/ci/look_mac.sh` does it all in real windows on GitHub's Mac.
 
+An installed app looks for its next version as it starts and every 6 hours,
+and downloads it, as on Linux (`lib/src/shell/mac_next_version.dart`).
+[Sparkle](https://sparkle-project.org) does it, with no window of its own:
+`macos/NextVersion`, a package whose tests run with `swift test`, is all that
+speaks to it, and Reopen turns gold once the version is down and checked.
+Sparkle reads `appcast.xml` among the newest release's files, which
+`../tool/appcast.sh` writes, and takes only what the key of `SUPublicEDKey`
+in `Info.plist` signed, the feed and the disk image. `../tool/release.sh`
+takes that key's path; keep a copy of the key somewhere safe.
+`tool/ci/look_mac_next.sh` goes from one version to the next in real windows
+on GitHub's Mac.
+
 With no server named, it talks to the server on the same Mac; with one, to
 that one, plain HTTP to a `*.ts.net` host included, as dart:io's sockets
 aren't held to App Transport Security. Flutter 3.44.4 under Xcode 27 can't
@@ -327,7 +339,7 @@ it from a server of the app's on 127.0.0.1.
 Every key that takes Ctrl on Windows takes ⌘ on a Mac, and every label names
 it as macOS writes it: ⌘N, ⇧⌘N, ⌥←
 (`lib/src/widgets/primary_key.dart`). Ctrl+C sent to an agent and the
-terminal's keys stay Ctrl. Still to come: Reopen's install.
+terminal's keys stay Ctrl.
 
 Its window has macOS's own lights, which the runner places with an empty
 toolbar (`macos/Runner/WindowHead.swift`) and the heads begin after

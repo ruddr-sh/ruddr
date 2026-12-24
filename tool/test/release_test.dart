@@ -103,6 +103,79 @@ void main() {
           expect(checked.stdout, 'Verified OK\n');
         });
 
+        test(
+          "then the Mac's feed names this release's disk image, its version and its number, for the macOS it runs on.",
+          () {
+            final feed = scene.github.read('releases/v1.1.0/files/appcast.xml');
+
+            expect(
+              [
+                for (final named in [
+                  'sparkle:bundleIdentifier',
+                  'sparkle:version',
+                  'sparkle:shortVersionString',
+                  'sparkle:minimumSystemVersion',
+                ])
+                  RegExp('<$named>(.*)</$named>').firstMatch(feed)?[1],
+                RegExp('<enclosure url="([^"]*)"').firstMatch(feed)?[1],
+              ],
+              [
+                'sh.ruddr.app',
+                '2431',
+                '1.1.0',
+                '13.0',
+                'https://github.com/ruddr-sh/ruddr/releases/download/v1.1.0/Ruddr.dmg',
+              ],
+            );
+          },
+        );
+
+        test(
+          "then the Mac's feed says what the release brings, as latest.json does.",
+          () {
+            final feed = scene.github.read('releases/v1.1.0/files/appcast.xml');
+
+            expect(
+              RegExp(
+                '<ruddr:latest>(.*)</ruddr:latest>',
+                dotAll: true,
+              ).firstMatch(feed)?[1],
+              scene.github.read('releases/v1.1.0/files/latest.json'),
+            );
+          },
+        );
+
+        test(
+          "then the Mac's key signed the disk image, as the feed says, and the feed itself.",
+          () async {
+            final feed = scene.github.read('releases/v1.1.0/files/appcast.xml');
+            final [content, signatures] = feed.split(
+              '<!-- sparkle-signatures:\n',
+            );
+            final image = utf8.encode(
+              scene.github.read('releases/v1.1.0/files/Ruddr.dmg'),
+            );
+            String named(String pattern, String text) =>
+                RegExp(pattern).firstMatch(text)![1]!;
+
+            expect(
+              [
+                named('length="([0-9]*)"', content),
+                await scene.macSigned(
+                  image,
+                  signature: named('sparkle:edSignature="([^"]*)"', content),
+                ),
+                named('length: ([0-9]*)', signatures),
+                await scene.macSigned(
+                  utf8.encode(content),
+                  signature: named('edSignature: (.*)', signatures),
+                ),
+              ],
+              ['${image.length}', true, '${utf8.encode(content).length}', true],
+            );
+          },
+        );
+
         test('then SHA256SUMS has the sum of each other file.', () {
           final checked = Process.runSync(
             'sha256sum',
@@ -138,10 +211,19 @@ void main() {
           );
         });
 
-        test("then it says neither the key nor the key's path.", () {
+        test("then it says neither key nor its path.", () {
           final said = '${result.stdout}${result.stderr}';
 
-          expect(said, isNot(anyOf(contains(scene.key), contains('PRIVATE'))));
+          expect(
+            said,
+            isNot(
+              anyOf(
+                contains(scene.key),
+                contains(scene.macKey),
+                contains('PRIVATE'),
+              ),
+            ),
+          );
         });
       });
     },
@@ -417,7 +499,7 @@ void main() {
     );
   });
 
-  test("Given the Mac's files with no Ruddr.dmg and no appcast.xml, "
+  test("Given the Mac's files with no Ruddr.dmg and no ruddr.number, "
       'when a release takes them, '
       'then it refuses, naming both.', () async {
     final scene = await ReleaseScene.make(changelog: _release110);
@@ -429,14 +511,14 @@ void main() {
       onMac: (scene.head, 2431, '1.1.0'),
     );
     await File('${scene.mac}/Ruddr.dmg').delete();
-    await File('${scene.mac}/appcast.xml').delete();
+    await File('${scene.mac}/ruddr.number').delete();
 
     await scene.draft(run: '41');
 
     expect([
       scene.failed,
       scene.github.tags,
-    ], _refused('files: missing: Ruddr.dmg appcast.xml\n'));
+    ], _refused('files: missing: Ruddr.dmg ruddr.number\n'));
   });
 
   test("Given a Ruddr.dmg that came over from the Mac in part, "
@@ -566,6 +648,33 @@ void main() {
       ),
     );
   });
+
+  test(
+    "Given the Mac's app, which checks its next versions against Ruddr's key for them, "
+    'when a release signs them with another key, '
+    'then it refuses it, as nobody would get them.',
+    () async {
+      final scene = await ReleaseScene.make(changelog: _release110);
+      await scene.keep(
+        run: '41',
+        linux: (scene.head, 2431, '1.1.0'),
+        server: (scene.head, 2431, '1.1.0'),
+        windows: (scene.head, 2431, '1.1.0'),
+        onMac: (scene.head, 2431, '1.1.0'),
+      );
+      await scene.newMacKey('${scene.folder}/another.pem');
+
+      await scene.draft(run: '41', macSignedBy: '${scene.folder}/another.pem');
+
+      expect(
+        [scene.failed, scene.github.tags],
+        _refused(
+          "sign: that key for the Mac isn't the one its app checks with, so "
+          'nobody would get its next version\n',
+        ),
+      );
+    },
+  );
 
   test('Given a draft of 1.1.0 on GitHub already, '
       'when its files are taken again, '

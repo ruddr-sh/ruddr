@@ -15,6 +15,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     hearApp(on: flutterViewController.engine.binaryMessenger)
     head = WindowHead(of: self, messenger: flutterViewController.engine.binaryMessenger)
+    NextVersionChannel.start(on: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
