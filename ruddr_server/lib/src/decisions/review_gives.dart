@@ -149,13 +149,20 @@ final class _ReviewGives {
   /// for a note (L156), its draft kept: [ask], the PR's URL, those notes
   /// as a watch prints them, with their images' paths, then
   /// [changesLine] when notes go. A message that doesn't go gives the
-  /// review back, as Undo does. Returns its page.
+  /// review back, as Undo does. With [keepAsk] false, as an ask about one
+  /// of its checks, the review's own ask stays as it was (S698). Returns
+  /// its page.
   ///
   /// Throws [AgentException]: `notFound` for no review [pageId], or no
   /// chat [chatId]; `invalid` for a review of no PR, a chat of another
   /// project, archived or deleted, a review another chat holds, or a
   /// message its chat refuses.
-  Future<Page> giveTo(int pageId, int chatId, String ask) async {
+  Future<Page> giveTo(
+    int pageId,
+    int chatId,
+    String ask, {
+    bool keepAsk = true,
+  }) async {
     await _pullReviewOf(pageId);
     _checkTaker(pageId, chatId);
     final message = await _decisions._write(() async {
@@ -168,7 +175,7 @@ final class _ReviewGives {
       }
       return _given(pageId, chatId, ask, reviewer: false);
     });
-    await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
+    if (keepAsk) await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
     await _send(pageId, chatId, message);
     return _pages._rows[pageId]!;
   }
@@ -177,7 +184,8 @@ final class _ReviewGives {
   /// takes it, the card's role, agent, model and effort, in PR review
   /// [pageId]'s project's folder, named after its PR, then gives the
   /// review to the new chat as [giveTo] does, with [request]'s task as its
-  /// ask: that message is the new chat's first. Its agent starts at once,
+  /// ask, kept as the review's own unless [keepAsk] is false: that message
+  /// is the new chat's first. Its agent starts at once,
   /// and the message goes in once it's ready. Undo stops and deletes it
   /// ([takeBack]); so does a message that doesn't go. Returns the new
   /// chat's agent.
@@ -185,7 +193,11 @@ final class _ReviewGives {
   /// Throws [AgentException]: `notFound` for no review [pageId]; `invalid`
   /// for a review of no PR, one a chat holds, a server that starts no
   /// agents, a project with no folder, and as `agents.launch`.
-  Future<AgentView> startReviewer(int pageId, LaunchRequest request) async {
+  Future<AgentView> startReviewer(
+    int pageId,
+    LaunchRequest request, {
+    bool keepAsk = true,
+  }) async {
     final review = await _pullReviewOf(pageId);
     final agents = _decisions.agents;
     final page = _pages._rows[pageId]!;
@@ -238,7 +250,7 @@ final class _ReviewGives {
       await _deleted(chatId);
       rethrow;
     }
-    await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
+    if (keepAsk) await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
     // One that doesn't go gives the review back, which deletes it.
     await _send(pageId, chatId, message);
     return started;

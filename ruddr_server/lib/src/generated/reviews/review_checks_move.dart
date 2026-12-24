@@ -1,0 +1,164 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_checks_row.dart' as _irktpmlt;
+
+/// What moved of a PR's checks (S698) since those its review's devices
+/// were told before, on the same commit: a new commit's come whole.
+abstract class ReviewChecksMove
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ReviewChecksMove._({
+    required this.head,
+    required this.checks,
+    required this.runningChecks,
+    required this.failedChecks,
+    this.failingCheck,
+    required this.moved,
+    required this.gone,
+  });
+
+  factory ReviewChecksMove({
+    required String head,
+    required int checks,
+    required int runningChecks,
+    required int failedChecks,
+    String? failingCheck,
+    required List<_irktpmlt.ReviewChecksRow> moved,
+    required List<String> gone,
+  }) = _ReviewChecksMoveImpl;
+
+  factory ReviewChecksMove.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ReviewChecksMove(
+      head: jsonSerialization['head'] as String,
+      checks: jsonSerialization['checks'] as int,
+      runningChecks: jsonSerialization['runningChecks'] as int,
+      failedChecks: jsonSerialization['failedChecks'] as int,
+      failingCheck: jsonSerialization['failingCheck'] as String?,
+      moved: _i9eg9cwp.Protocol().deserialize<List<_irktpmlt.ReviewChecksRow>>(
+        jsonSerialization['moved'],
+      ),
+      gone: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['gone'],
+      ),
+    );
+  }
+
+  /// As [ReviewChecks] has them, told always.
+  String head;
+
+  int checks;
+
+  int runningChecks;
+
+  int failedChecks;
+
+  String? failingCheck;
+
+  /// Each check that's new or moved, whole, in place of its id's.
+  List<_irktpmlt.ReviewChecksRow> moved;
+
+  /// The ids of those gone.
+  List<String> gone;
+
+  /// Returns a shallow copy of this [ReviewChecksMove]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ReviewChecksMove copyWith({
+    String? head,
+    int? checks,
+    int? runningChecks,
+    int? failedChecks,
+    String? failingCheck,
+    List<_irktpmlt.ReviewChecksRow>? moved,
+    List<String>? gone,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ReviewChecksMove',
+      'head': head,
+      'checks': checks,
+      'runningChecks': runningChecks,
+      'failedChecks': failedChecks,
+      if (failingCheck != null) 'failingCheck': failingCheck,
+      'moved': moved.toJson(valueToJson: (v) => v.toJson()),
+      'gone': gone.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ReviewChecksMove',
+      'head': head,
+      'checks': checks,
+      'runningChecks': runningChecks,
+      'failedChecks': failedChecks,
+      if (failingCheck != null) 'failingCheck': failingCheck,
+      'moved': moved.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'gone': gone.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ReviewChecksMoveImpl extends ReviewChecksMove {
+  _ReviewChecksMoveImpl({
+    required String head,
+    required int checks,
+    required int runningChecks,
+    required int failedChecks,
+    String? failingCheck,
+    required List<_irktpmlt.ReviewChecksRow> moved,
+    required List<String> gone,
+  }) : super._(
+         head: head,
+         checks: checks,
+         runningChecks: runningChecks,
+         failedChecks: failedChecks,
+         failingCheck: failingCheck,
+         moved: moved,
+         gone: gone,
+       );
+
+  /// Returns a shallow copy of this [ReviewChecksMove]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ReviewChecksMove copyWith({
+    String? head,
+    int? checks,
+    int? runningChecks,
+    int? failedChecks,
+    Object? failingCheck = _Undefined,
+    List<_irktpmlt.ReviewChecksRow>? moved,
+    List<String>? gone,
+  }) {
+    return ReviewChecksMove(
+      head: head ?? this.head,
+      checks: checks ?? this.checks,
+      runningChecks: runningChecks ?? this.runningChecks,
+      failedChecks: failedChecks ?? this.failedChecks,
+      failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
+      moved: moved ?? this.moved.map((e0) => e0.copyWith()).toList(),
+      gone: gone ?? this.gone.map((e0) => e0).toList(),
+    );
+  }
+}

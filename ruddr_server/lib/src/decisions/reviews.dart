@@ -344,6 +344,9 @@ final class ReviewService {
   /// threads, your drafts for GitHub, and Post review.
   late final _github = _PullGitHub(this);
 
+  /// The PRs' checks, their reviews' and their rows' (S698).
+  late final _checks = _PullChecks(this);
+
   /// The projects' open PRs, as their PRs views list them (S556).
   late final _lanes = _PullLanes(this);
 
@@ -362,13 +365,20 @@ final class ReviewService {
 
   /// Ask an agent: gives PR review [pageId] to chat [chatId] with [ask]
   /// (S567; [_ReviewGives.giveTo]). Returns its page.
-  Future<Page> giveTo(int pageId, int chatId, String ask) =>
-      _gives.giveTo(pageId, chatId, ask);
+  Future<Page> giveTo(
+    int pageId,
+    int chatId,
+    String ask, {
+    bool keepAsk = true,
+  }) => _gives.giveTo(pageId, chatId, ask, keepAsk: keepAsk);
 
   /// New reviewer: starts [request]'s chat and gives it PR review [pageId]
   /// (S567; [_ReviewGives.startReviewer]). Returns its agent.
-  Future<AgentView> startReviewer(int pageId, LaunchRequest request) =>
-      _gives.startReviewer(pageId, request);
+  Future<AgentView> startReviewer(
+    int pageId,
+    LaunchRequest request, {
+    bool keepAsk = true,
+  }) => _gives.startReviewer(pageId, request, keepAsk: keepAsk);
 
   /// Undo of a give: PR review [pageId] is yours again, a reviewer New
   /// reviewer started deleted (S567; [_ReviewGives.takeBack]). Returns its
@@ -645,6 +655,7 @@ final class ReviewService {
     await _workEnded();
     await Future.wait([..._waitsTold.values]);
     await _github.close();
+    await _checks.close();
     await _lanes.close();
     await _glances.close();
     await _issueLists.close();
@@ -1730,15 +1741,17 @@ final class ReviewService {
             if (cancelled) return;
             told = snapshot.state;
             toldView = snapshot.view;
-            // A PR's own parts as last read (S258), taken as it follows
-            // what's read after them; none of a closed one's, its threads
-            // alone (S291, review/p7 A), its PR's a click away on GitHub.
-            controller.add(switch (row.closed == null
-                ? _github.readOf(pageId)
-                : null) {
-              final github? => snapshot.copyWith(github: github),
-              null => snapshot,
-            });
+            // A PR's own parts (S258) and its checks (S698) as last read,
+            // taken as it follows what's read after them; none of a closed
+            // one's, its threads alone (S291, review/p7 A), its PR's a
+            // click away on GitHub.
+            final open = row.closed == null;
+            controller.add(
+              snapshot.copyWith(
+                github: open ? _github.readOf(pageId) : null,
+                checks: open ? _checks.readOf(pageId) : null,
+              ),
+            );
             changes = _views.stream
                 .where((told) => told.pageId == pageId)
                 .listen((told) {
@@ -1752,6 +1765,7 @@ final class ReviewService {
             _readNotes(pageId);
             if (row.source == ReviewSource.pr && row.closed == null) {
               _github.read(pageId);
+              _checks.read(pageId);
             }
           });
         } on Object catch (error, stack) {
@@ -3460,8 +3474,12 @@ final class ReviewService {
     if (row.source != ReviewSource.pr) return _readFolders(pageId);
     await _holdFor(pageId, row.folder);
     final read = await _pullHead(row);
-    // Its own parts too, while a device follows it (S258).
-    if (_viewers.containsKey(pageId)) _github.read(pageId);
+    // Its own parts and its checks too, while a device follows it (S258,
+    // S698).
+    if (_viewers.containsKey(pageId)) {
+      _github.read(pageId);
+      _checks.read(pageId);
+    }
     if (read == null) return;
     if (read.head != row.head ||
         read.base != row.base ||

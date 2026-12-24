@@ -183,10 +183,11 @@ final class HarborPulls {
           modified: updated,
         )
         ..putList('$api/pulls/$number/reviews', pull.reviews, modified: updated)
-        ..put('$api/commits/$head/check-runs?per_page=100', {
-          'total_count': pull.runs.length,
-          'check_runs': pull.runs,
-        }, modified: updated)
+        ..putCheckRuns(
+          '$api/commits/$head/check-runs',
+          pull.runs,
+          modified: updated,
+        )
         ..put('$api/commits/$head/status?per_page=100', {
           'state': 'success',
           'sha': head,
@@ -194,6 +195,41 @@ final class HarborPulls {
         }, modified: updated);
     }
     _putList(repository, updated);
+  }
+
+  /// PR [number]'s head's check runs on GitHub are [runs] now, last updated
+  /// at [updated] (S698).
+  void putRuns(
+    int number,
+    List<Map<String, Object?>> runs, {
+    required DateTime updated,
+  }) => github.putCheckRuns(
+    '$api/commits/${heads[number]}/check-runs',
+    runs,
+    modified: updated,
+  );
+
+  /// The reads GitHub got of the checks of PR [number]'s head, each page's
+  /// of its check runs (S698).
+  List<GitHubRequest> runsReadOf(int number) => [
+    for (final request in github.requests)
+      if (request.path.startsWith(
+        '$api/commits/${heads[number]}/check-runs?',
+      ))
+        request,
+  ];
+
+  /// What a device that looks at PR [number]'s review is told, opened from
+  /// its row, followed until the test or group ends, once its checks were
+  /// read (S698).
+  Future<List<ReviewEvent>> lookAt(int number) async {
+    final page = await world.reviews.openPull(projectId, number);
+    final events = await world.reviewViewing(page.id!, readsMoves: true);
+    await until(
+      () => events.any((event) => event.checks != null),
+      what: '#$number\'s checks',
+    );
+    return events;
   }
 
   /// Harbor's PR [number] closed on GitHub, its list last updated at
