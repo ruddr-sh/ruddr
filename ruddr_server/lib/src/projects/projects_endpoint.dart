@@ -102,6 +102,32 @@ class ProjectsEndpoint extends Endpoint {
     return RuddrServices.projects.setColor(projectId, color);
   });
 
+  /// Project [projectId]'s two repositories as its door opens (S673;
+  /// github.md, Which repository a project reads): its [GitHubFork]'s
+  /// source, then its fork, each with how many PRs it has open, read from
+  /// GitHub now. None for a project with no [GitHubFork]. A count GitHub
+  /// can't give now is null, and the door still opens.
+  Future<List<RepositoryPulls>> openPulls(Session session, int projectId) =>
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.projects.openPulls(projectId),
+      );
+
+  /// Reads [repository], `owner/name`, for project [projectId] from now
+  /// on, one of its [GitHubFork]'s two (S673: a click on the other one):
+  /// kept with the project on every device, over the rule, until you pick
+  /// again or its folder loses that remote. Answers the project as it is
+  /// now, and [watch] tells it on every device, as its PRs' watches move to
+  /// it. A repository that isn't one of the two is refused, and so is an
+  /// agent's process (§20, Only the app speaks for you).
+  Future<ProjectView> pickGitHub(
+    Session session,
+    int projectId,
+    String repository,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.projects.pickGitHub(projectId, repository);
+  });
+
   /// Renames project [projectId] to [name], its folder's new name in the
   /// same parent, its agents pausing while it moves and resuming there as
   /// they ran (S129; agents.md, Rename), and answers it as the rename

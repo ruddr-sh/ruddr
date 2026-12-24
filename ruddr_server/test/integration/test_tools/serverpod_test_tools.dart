@@ -163,6 +163,8 @@ import 'package:ruddr_server/src/generated/projects/project_numbers_event.dart'
     as _i0rrdthp;
 import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
+import 'package:ruddr_server/src/generated/projects/repository_pulls.dart'
+    as _iy62xirw;
 import 'package:ruddr_server/src/generated/reviews/review_blame.dart'
     as _i2a16p86;
 import 'package:ruddr_server/src/generated/reviews/review_box.dart'
@@ -8297,6 +8299,72 @@ class _ProjectsEndpoint {
           parameters: _ist.testObjectToJson({
             'projectId': projectId,
             'color': color,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i5opgst2.ProjectView>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_iy62xirw.RepositoryPulls>> openPulls(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'projects',
+            method: 'openPulls',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'projects',
+          methodName: 'openPulls',
+          parameters: _ist.testObjectToJson({'projectId': projectId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_iy62xirw.RepositoryPulls>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i5opgst2.ProjectView> pickGitHub(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String repository,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'projects',
+            method: 'pickGitHub',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'projects',
+          methodName: 'pickGitHub',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );

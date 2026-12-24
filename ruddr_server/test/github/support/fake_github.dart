@@ -67,6 +67,12 @@ typedef PostedToGitHub = ({
 ///   repository and 404 when it doesn't, with no body, and a PUT 204, which
 ///   stars it; 411 for a PUT that names no length, as GitHub asks one of
 ///   zero (S642).
+/// - A repository put with [putRepository] answers `GET /repos/{o}/{r}`
+///   with its `full_name`, whether it's a `fork`, and its `parent` for one,
+///   as GitHub does (S673). `POST /graphql` asking two repositories' open
+///   PRs' `totalCount`s, as `source` and `fork`, answers [openPulls]'
+///   counts, one it doesn't hold a null repository and an error, `NOT_FOUND`
+///   or, for one of [ssoRepositories], `FORBIDDEN`.
 /// - `POST /graphql` answers a PR's `reviewThreads`, their first comments
 ///   and whether each is resolved, from [resolvedThreads]; and force
 ///   pushes' events by their node ids, `nodes(ids:)`, with their old heads
@@ -122,6 +128,15 @@ final class FakeGitHub {
 
   /// Every request it got, in order.
   final requests = <GitHubRequest>[];
+
+  /// How many PRs each repository has open, by its `owner/name`, as
+  /// GraphQL counts them (S673).
+  final openPulls = <String, int>{};
+
+  /// The repositories, by their `owner/name`, whose organization asks for
+  /// its SSO, which the token hasn't been through: GraphQL refuses them
+  /// (S673).
+  final ssoRepositories = <String>{};
 
   /// The notifications, in any order.
   final threads = <Map<String, Object?>>[];
@@ -179,10 +194,6 @@ final class FakeGitHub {
       ],
     );
   }
-
-  /// Puts [repository] with no issue, so that its issues' reads answer an
-  /// empty list (S579).
-  void putRepository(String repository) => _repoIssues[repository] ??= {};
 
   /// How many requests it got for [path], with any query, by [method].
   int callsTo(String path, {String method = 'GET'}) => [
@@ -375,6 +386,26 @@ final class FakeGitHub {
   /// Puts [body] at [path], last modified at [modified].
   void put(String path, Object? body, {required DateTime modified}) =>
       _resources[path] = (body: jsonEncode(body), modified: modified);
+
+  /// Puts repository [name], `owner/name`, a fork of [parent] when given,
+  /// as `GET /repos/{o}/{r}` answers it (S673), with no issue but those
+  /// [putRepoIssue] puts, so that its issues' reads answer an empty list
+  /// (S579).
+  void putRepository(String name, {String? parent}) {
+    _repoIssues[name] ??= {};
+    put('/repos/$name', {
+      'full_name': name,
+      'name': name.split('/').last,
+      'owner': {'login': name.split('/').first},
+      'fork': parent != null,
+      if (parent != null)
+        'parent': {
+          'full_name': parent,
+          'name': parent.split('/').last,
+          'owner': {'login': parent.split('/').first},
+        },
+    }, modified: DateTime.utc(2026, 12, 1));
+  }
 
   /// Puts the list of [items] at [path], a path with no query, last modified
   /// at [modified], read a page at a time.
@@ -919,6 +950,55 @@ final class FakeGitHub {
                   ],
                 },
         ),
+      );
+      return;
+    }
+    if (variables case {
+      'sourceOwner': final String sourceOwner,
+      'sourceName': final String sourceName,
+      'forkOwner': final String forkOwner,
+      'forkName': final String forkName,
+    }) {
+      final asked = {
+        'source': '$sourceOwner/$sourceName',
+        'fork': '$forkOwner/$forkName',
+      };
+      response.headers.contentType = ContentType.json;
+      response.write(
+        jsonEncode({
+          'data': {
+            for (final MapEntry(key: alias, value: repository) in asked.entries)
+              alias: switch (openPulls[repository]) {
+                final count? => {
+                  'pullRequests': {'totalCount': count},
+                },
+                null => null,
+              },
+          },
+          if (asked.values.any((each) => !openPulls.containsKey(each)))
+            'errors': [
+              for (final MapEntry(key: alias, value: repository)
+                  in asked.entries)
+                if (ssoRepositories.contains(repository))
+                  {
+                    'type': 'FORBIDDEN',
+                    'path': [alias],
+                    'extensions': {'saml_failure': true},
+                    'message':
+                        'Resource protected by organization SAML enforcement. '
+                        'You must grant your OAuth token access to this '
+                        'organization.',
+                  }
+                else if (!openPulls.containsKey(repository))
+                  {
+                    'type': 'NOT_FOUND',
+                    'path': [alias],
+                    'message':
+                        'Could not resolve to a Repository with the name '
+                        "'$repository'.",
+                  },
+            ],
+        }),
       );
       return;
     }

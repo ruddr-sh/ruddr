@@ -1584,5 +1584,350 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given harbor\'s open PR #11 by mira, a MEMBER, '
+      'and your fork sam/harbor of it, with no open PR, its folder\'s remote fork, '
+      'and a device that watches harbor\'s PRs,',
+      () {
+        late HarborPulls harbor;
+        late List<PullRequestEvent> events;
+
+        setUp(() async {
+          harbor = await harborPulls(sessionBuilder);
+          await harbor.put([
+            HarborPull(
+              11,
+              title: 'Moor the ferries',
+              author: 'mira',
+              association: 'MEMBER',
+              at: opened,
+            ),
+          ], updated: updated);
+          await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
+          events = await harbor.watch();
+        });
+
+        test(
+          'when you pick your fork sam/harbor, '
+          'then the watch is sent sam/harbor\'s snapshot, with no PR, and then read, with none of harbor\'s.',
+          () async {
+            final before = events.length;
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              'sam/harbor',
+            );
+            await until(
+              () => events
+                  .skip(before)
+                  .any((event) => event.kind == PullRequestEventKind.read),
+              what: 'sam/harbor\'s PRs read',
+            );
+
+            expect(
+              [
+                for (final event in events.skip(before))
+                  (event.kind, event.repository, event.rows?.length),
+              ],
+              [
+                (PullRequestEventKind.snapshot, 'sam/harbor', 0),
+                (PullRequestEventKind.read, null, null),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when you pick your fork sam/harbor, and then harbor-dev/harbor again, '
+          'then the watch holds #11 again once read.',
+          () async {
+            final before = events.length;
+            int readsSince() => events
+                .skip(before)
+                .where((event) => event.kind == PullRequestEventKind.read)
+                .length;
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              'sam/harbor',
+            );
+            await until(
+              () => readsSince() == 1,
+              what: 'sam/harbor\'s PRs read',
+            );
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              HarborPulls.repository,
+            );
+            await until(() => readsSince() == 2, what: 'harbor\'s PRs read');
+
+            expect(rowsHeld(events).keys, [11]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given harbor\'s open PR #11 by mira, a MEMBER, '
+      'and your fork sam/harbor of it, with no open PR, its folder\'s remote fork, '
+      'and a device whose first read of harbor\'s PRs is still under way, '
+      'when you pick sam/harbor, and harbor\'s PRs come only then,',
+      () {
+        late List<PullRequestEvent> events;
+
+        setUpAll(() async {
+          final harbor = await harborPulls(sessionBuilder);
+          await harbor.put([
+            HarborPull(
+              11,
+              title: 'Moor the ferries',
+              author: 'mira',
+              association: 'MEMBER',
+              at: opened,
+            ),
+          ], updated: updated);
+          await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
+          const list = '${HarborPulls.api}/pulls?state=open&per_page=100';
+          final come = Completer<void>();
+          harbor.github
+            ..holdsOnly = ((path) => path == list)
+            ..holdsAnswers = come.future;
+          events = await harbor.follow();
+          await until(
+            () => harbor.github.requestsOf(list).isNotEmpty,
+            what: 'harbor\'s PRs asked for',
+          );
+
+          await harbor.world.projects.pickGitHub(
+            harbor.projectId,
+            'sam/harbor',
+          );
+          come.complete();
+          await until(
+            () =>
+                events.any((event) => event.kind == PullRequestEventKind.read),
+            what: 'sam/harbor\'s PRs read',
+          );
+        });
+
+        test(
+          'then the device is sent harbor-dev/harbor\'s snapshot, sam/harbor\'s, and read, with none of harbor\'s PRs.',
+          () {
+            expect(
+              [
+                for (final event in events)
+                  (event.kind, event.repository, event.rows?.length),
+              ],
+              [
+                (PullRequestEventKind.snapshot, 'harbor-dev/harbor', 0),
+                (PullRequestEventKind.snapshot, 'sam/harbor', 0),
+                (PullRequestEventKind.read, null, null),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given harbor\'s open PR #11 by mira, a MEMBER, '
+      'and your fork sam/harbor of it, with no open PR, its folder\'s remote fork, '
+      'and your pick of sam/harbor, whose PRs are still being read for a device, '
+      'when a second device opens the project\'s PRs, and sam/harbor\'s come only then,',
+      () {
+        late List<PullRequestEvent> second;
+
+        setUpAll(() async {
+          final harbor = await harborPulls(sessionBuilder);
+          await harbor.put([
+            HarborPull(
+              11,
+              title: 'Moor the ferries',
+              author: 'mira',
+              association: 'MEMBER',
+              at: opened,
+            ),
+          ], updated: updated);
+          await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
+          await harbor.watch();
+          const list = '/repos/sam/harbor/pulls?state=open&per_page=100';
+          final come = Completer<void>();
+          harbor.github
+            ..holdsOnly = ((path) => path == list)
+            ..holdsAnswers = come.future;
+          await harbor.world.projects.pickGitHub(
+            harbor.projectId,
+            'sam/harbor',
+          );
+          await until(
+            () => harbor.github.requestsOf(list).isNotEmpty,
+            what: 'sam/harbor\'s PRs asked for',
+          );
+
+          second = await harbor.follow();
+          come.complete();
+          await until(
+            () =>
+                second.any((event) => event.kind == PullRequestEventKind.read),
+            what: 'sam/harbor\'s PRs read',
+          );
+        });
+
+        test(
+          'then the second is sent sam/harbor\'s snapshot, with no PR, and read once.',
+          () {
+            expect(
+              [
+                for (final event in second)
+                  (event.kind, event.repository, event.rows?.length),
+              ],
+              [
+                (PullRequestEventKind.snapshot, 'sam/harbor', 0),
+                (PullRequestEventKind.read, null, null),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given harbor\'s open PR #11 by mira, whose review holds your comment, a draft, '
+      'and your fork sam/harbor of it, its folder\'s remote fork, with its own open PR #11 by tove,',
+      () {
+        late HarborPulls harbor;
+
+        /// Picks [repository] for the project, until [events] say its PRs
+        /// are read.
+        Future<void> pick(
+          String repository,
+          List<PullRequestEvent> events,
+        ) async {
+          final before = events.length;
+          await harbor.world.projects.pickGitHub(harbor.projectId, repository);
+          await until(
+            () => events
+                .skip(before)
+                .any((event) => event.kind == PullRequestEventKind.read),
+            what: '$repository\'s PRs read',
+          );
+        }
+
+        setUp(() async {
+          harbor = await harborPulls(sessionBuilder);
+          await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
+          await harbor.put(
+            [
+              HarborPull(
+                11,
+                title: 'Light the fork\'s pier',
+                author: 'tove',
+                association: 'CONTRIBUTOR',
+                at: opened,
+              ),
+            ],
+            updated: updated,
+            repository: 'sam/harbor',
+          );
+          await harbor.put([
+            HarborPull(
+              11,
+              title: 'Moor the ferries',
+              author: 'mira',
+              association: 'MEMBER',
+              at: opened,
+            ),
+          ], updated: updated);
+          final review = await harbor.world.reviews.openPull(
+            harbor.projectId,
+            11,
+          );
+          await harbor.world.reviews.commentOnLines(
+            review.id!,
+            'lib/dock.dart:1',
+            harbor.heads[11],
+            'Moor it at the pier',
+          );
+        });
+
+        test(
+          'when a device watches harbor\'s PRs, and you pick sam/harbor, '
+          'then sam/harbor\'s #11 reads no review pending.',
+          () async {
+            final events = await harbor.watch();
+            await pick('sam/harbor', events);
+
+            final row = rowOf(events, 11);
+            expect((row.author, row.reviewPending), ('tove', false));
+          },
+        );
+
+        test(
+          'when you pick sam/harbor, a device watches its PRs, and you pick harbor-dev/harbor again, '
+          'then harbor\'s #11 reads your review pending.',
+          () async {
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              'sam/harbor',
+            );
+            final events = await harbor.watch();
+            await pick(HarborPulls.repository, events);
+
+            final row = rowOf(events, 11);
+            expect((row.author, row.reviewPending), ('mira', true));
+          },
+        );
+      },
+    );
+
+    test(
+      'Given harbor\'s open PR #11 by mira, your fork sam/harbor of it, its folder\'s remote fork, and a device that watches harbor\'s PRs, '
+      'when you pick sam/harbor, whose PRs GitHub answers 404 "Not Found", '
+      'then the watch is sent sam/harbor\'s snapshot, with no PR, and ends refused in GitHub\'s words.',
+      () async {
+        final harbor = await harborPulls(sessionBuilder);
+        await harbor.put([
+          HarborPull(
+            11,
+            title: 'Moor the ferries',
+            author: 'mira',
+            association: 'MEMBER',
+            at: opened,
+          ),
+        ], updated: updated);
+        await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
+        final told = <String?>[];
+        var read = false;
+        var ended = false;
+        final watching = harbor.world.reviews
+            .pullRequests(harbor.projectId)
+            .listen(
+              (event) {
+                if (event.kind == PullRequestEventKind.read) read = true;
+                if (event.kind == PullRequestEventKind.snapshot) {
+                  told.add('${event.repository}: ${event.rows!.length}');
+                }
+              },
+              onError: (Object error) =>
+                  told.add((error as AgentException).message),
+              onDone: () => ended = true,
+            );
+        addTearDown(watching.cancel);
+        await until(() => read, what: 'harbor\'s PRs read');
+
+        harbor.github.answerNext(
+          404,
+          path: '/repos/sam/harbor/pulls?state=open&per_page=100',
+          body: {'message': 'Not Found'},
+        );
+        await harbor.world.projects.pickGitHub(harbor.projectId, 'sam/harbor');
+        await until(() => ended, what: 'the watch\'s end');
+
+        expect(told, [
+          'harbor-dev/harbor: 0',
+          'sam/harbor: 0',
+          startsWith('GitHub can\'t read project ${harbor.projectId}\'s PRs: '),
+        ]);
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

@@ -233,6 +233,8 @@ projects:
   - watch:
   - make:
   - setColor:
+  - openPulls:
+  - pickGitHub:
   - rename:
   - folders:
   - makeByAgent:

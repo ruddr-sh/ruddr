@@ -840,5 +840,151 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given harbor\'s issue #7 "Provide moorings", '
+      'and your fork sam/harbor of it, its folder\'s remote fork, with its own #7 "Paint the fork\'s shed",',
+      () {
+        late HarborPulls harbor;
+
+        setUp(() async {
+          harbor = await harborPulls(sessionBuilder);
+          await harbor.addFork('sam/harbor', remote: 'fork', updated: updated);
+          harbor
+            ..putIssue(
+              issueShape(
+                repository: repository,
+                number: 7,
+                title: 'Provide moorings',
+                at: opened,
+                author: 'mira',
+              ),
+              modified: opened,
+            )
+            ..putIssue(
+              issueShape(
+                repository: 'sam/harbor',
+                number: 7,
+                title: 'Paint the fork\'s shed',
+                at: opened,
+                author: 'sam',
+              ),
+              modified: opened,
+              repository: 'sam/harbor',
+            );
+        });
+
+        test(
+          'when you reply to harbor\'s #7, pick sam/harbor, and open its #7\'s glance and Post\'s sheet there, '
+          'then the glance reads no reply, and the sheet is refused, as none waits.',
+          () async {
+            final reviews = harbor.world.reviews;
+            await reviews.replyToIssue(harbor.projectId, 7, 'On it.');
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              'sam/harbor',
+            );
+            final glance = (await harbor.watchIssue(7)).last;
+            String? refused;
+            try {
+              await reviews.issuePostSheet(harbor.projectId, 7);
+            } on AgentException catch (error) {
+              refused = error.message;
+            }
+
+            expect(
+              (glance.title, glance.reply?.words, refused),
+              ('Paint the fork\'s shed', null, 'no reply waits for Post'),
+            );
+          },
+        );
+
+        test(
+          'when you reply to harbor\'s #7, then to sam/harbor\'s once you picked it, and pick harbor-dev/harbor again, '
+          'then each #7\'s glance reads its own reply.',
+          () async {
+            final reviews = harbor.world.reviews;
+            await reviews.replyToIssue(harbor.projectId, 7, 'On it.');
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              'sam/harbor',
+            );
+            await reviews.replyToIssue(harbor.projectId, 7, 'Blue, please.');
+            final fork = (await harbor.watchIssue(7)).last;
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              repository,
+            );
+            final source = (await harbor.watchIssue(7)).last;
+
+            expect(
+              [
+                for (final glance in [fork, source])
+                  (glance.title, glance.reply?.words),
+              ],
+              [
+                ('Paint the fork\'s shed', 'Blue, please.'),
+                ('Provide moorings', 'On it.'),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when a device shows harbor\'s #7 at a glance, and you pick sam/harbor, '
+          'then its watch ends, for the app to open it again on sam/harbor\'s.',
+          () async {
+            final told = <IssueGlance>[];
+            final ended = Completer<void>();
+            final watching = harbor.world.reviews
+                .issue(harbor.projectId, 7)
+                .listen(told.add, onDone: ended.complete);
+            addTearDown(watching.cancel);
+            await until(() => told.isNotEmpty, what: 'harbor\'s #7 read');
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              'sam/harbor',
+            );
+            await until(() => ended.isCompleted, what: 'the watch\'s end');
+
+            expect(
+              [for (final glance in told) glance.title],
+              ['Provide moorings'],
+            );
+          },
+        );
+
+        test(
+          'when a server from before replies named their repository kept yours to harbor\'s #7, and you pick sam/harbor, then harbor-dev/harbor again, '
+          'then harbor\'s #7 alone reads it.',
+          () async {
+            await IssueReplyDraft.db.insertRow(
+              sessionBuilder.build(),
+              IssueReplyDraft(
+                projectId: harbor.projectId,
+                number: 7,
+                words: 'On it.',
+                writtenAt: opened,
+              ),
+            );
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              'sam/harbor',
+            );
+            final fork = (await harbor.watchIssue(7)).last;
+            await harbor.world.projects.pickGitHub(
+              harbor.projectId,
+              repository,
+            );
+            final source = (await harbor.watchIssue(7)).last;
+
+            expect(
+              (fork.reply?.words, source.reply?.words),
+              (null, 'On it.'),
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

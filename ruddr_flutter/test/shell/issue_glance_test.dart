@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart' show CopyButton;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
@@ -12,11 +13,13 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../support/app.dart' show deliver;
 import '../support/fixtures.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_requests.dart';
+import '../support/repository_door.dart' show harborForked, tellHarbor;
 import 'project_prs_test.dart' show pr;
 
 // An issue a PR closes, at a glance (A397; github-prs/p4 A; design page
@@ -878,6 +881,74 @@ void main() {
           last: asks.asked.contains('/80.png'),
         ),
         (first: true, last: false),
+      );
+    },
+  );
+
+  group(
+    "Given harbor reading harbor-dev/harbor, the source of your fork harbor-owner/harbor, and #3410 at a glance, opened from #5690's badge, with \"On it.\" typed in its box,",
+    () {
+      const source = 'harbor-dev/harbor';
+      const fork = 'harbor-owner/harbor';
+      late FakeBackend backend;
+
+      Project harborOn(String reads) => harborForked(
+        source: source,
+        fork: fork,
+        ghDefault: fork,
+        reads: reads,
+      );
+
+      setUp(() {
+        backend = backendWith([HarborPulls.glances[3410]!]);
+        tellHarbor(backend, harborOn(source));
+      });
+
+      Future<void> typeInGlance(WidgetTester tester) async {
+        await startOnHarbor(tester, backend);
+        await clickBadge(tester, 3410);
+        await tester.enterText(inGlance(find.byType(EditableText)), 'On it.');
+        await tester.pump();
+      }
+
+      testWidgets(
+        'when harbor is told to read harbor-owner/harbor, its own #3410 still being read from GitHub, '
+        "then the glance waits on it, with none of harbor-dev/harbor's words, and its box is empty (S673).",
+        (tester) async {
+          await typeInGlance(tester);
+          backend.holdIssue(MadeUp.harbor.id, 3410);
+
+          tellHarbor(backend, harborOn(fork));
+          await deliver(tester);
+          await tester.pump(onItsWayAfter);
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              waits: inGlance(find.text('Reading #3410…')).evaluate().length,
+              cards: inGlance(find.byType(TalkCard)).evaluate().length,
+              box: glanceBoxWords(tester),
+            ),
+            (waits: 1, cards: 0, box: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        'when harbor is told to read harbor-owner/harbor, and then harbor-dev/harbor again, '
+        'then the box holds "On it." again (S673).',
+        (tester) async {
+          await typeInGlance(tester);
+
+          tellHarbor(backend, harborOn(fork));
+          await deliver(tester);
+          await waitOutMotion(tester);
+          tellHarbor(backend, harborOn(source));
+          await deliver(tester);
+          await waitOutMotion(tester);
+
+          expect(glanceBoxWords(tester), 'On it.');
+        },
       );
     },
   );

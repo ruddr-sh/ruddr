@@ -585,10 +585,17 @@ Project projectOfView(wire.ProjectView view) => Project(
     null => paletteOf(view.palette),
   },
   notes: view.notes,
-  // Its repository on GitHub, for Post as an issue (S150). Its fork and
-  // the fork's source, its head's door to the two, come with S673's
-  // `gitHubFork` (A471): until then it has none.
+  // Its repository on GitHub, for Post as an issue (S150), and your fork
+  // beside its source, the door in its PRs' head (S673).
   gitHub: view.gitHub,
+  gitHubFork: switch (view.gitHubFork) {
+    final fork? => GitHubFork(
+      source: fork.source,
+      fork: fork.fork,
+      ghDefault: fork.ghDefault,
+    ),
+    null => null,
+  },
   // Whether it's a repository, Files and Work reading it so (S212).
   repository: view.repository,
   // When a note last moved in or out, which its Notes read again on (S501).

@@ -1,14 +1,21 @@
 ### Your reply to an issue of a project's repository, written in its
 ### glance's box and kept as its one draft until Post sends it (S569;
 ### github-prs/p4 A; github.md, *What Post sends*): nothing of it reaches
-### GitHub before. By project and issue alone, whoever wrote it first.
+### GitHub before. By project, repository and issue, whoever wrote it first:
+### a project can read another repository (S673), whose issue of the same
+### number is another one. One for each, as an issue's writes go one after
+### another.
 ### Gone once Post sends it, or once you discard it.
 class: IssueReplyDraft
 serverOnly: true
 table: issue_reply_draft
 fields:
   projectId: int
-  ### The issue's number in the project's repository.
+  ### The issue's repository on GitHub, as `owner/name` in lower case. Null
+  ### for one kept before S673, until it's read: the one gh reads in the
+  ### project's folder, as every project then did.
+  repository: String?
+  ### The issue's number in it.
   number: int
   ### Its words, Markdown, as they go.
   words: String
@@ -16,5 +23,4 @@ fields:
   writtenAt: DateTime
 indexes:
   issue_reply_draft_idx:
-    fields: projectId, number
-    unique: true
+    fields: projectId, repository, number

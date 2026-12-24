@@ -326,6 +326,12 @@ abstract interface class ServerApi {
   /// `projects.setColor(projectId, color)`.
   Future<wire.ProjectView> setProjectColor(int projectId, String color);
 
+  /// `projects.openPulls(projectId)` (S673).
+  Future<List<wire.RepositoryPulls>> openPulls(int projectId);
+
+  /// `projects.pickGitHub(projectId, repository)` (S673).
+  Future<wire.ProjectView> pickGitHub(int projectId, String repository);
+
   /// `projects.rename(projectId, name)` (S129).
   Future<wire.ProjectView> renameProject(int projectId, String name);
 
@@ -2185,6 +2191,14 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ProjectView> setProjectColor(int projectId, String color) =>
       client.projects.setColor(projectId, color);
+
+  @override
+  Future<List<wire.RepositoryPulls>> openPulls(int projectId) =>
+      client.projects.openPulls(projectId);
+
+  @override
+  Future<wire.ProjectView> pickGitHub(int projectId, String repository) =>
+      client.projects.pickGitHub(projectId, repository);
 
   @override
   Future<wire.ProjectView> renameProject(int projectId, String name) =>

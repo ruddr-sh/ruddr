@@ -67,14 +67,18 @@ interface class Repositories {
 
   /// The addresses of [folder]'s repository's remotes, each as
   /// [remoteKey] reads it: none for a folder in no repository, or a
-  /// repository with no remote.
-  Future<Set<String>> remotesOf(String folder) async {
-    final read = await _git(folder, [
-      'config',
-      '--get-regexp',
-      r'^remote\..*\.url$',
-    ], quiet: true);
-    if (read == null) return const {};
+  /// repository with no remote. Null when git couldn't read them, as for a
+  /// folder that isn't there now, or a git that doesn't start, which says
+  /// nothing of what the repository holds (S673).
+  Future<Set<String>?> remotesOf(String folder) async {
+    final read = await _git(
+      folder,
+      ['config', '--get-regexp', r'^remote\..*\.url$'],
+      quiet: true,
+      // What git config exits with when nothing matches.
+      noneAt: 1,
+    );
+    if (read == null) return null;
     return {
       for (final line in read.split('\n'))
         if (line.trim().split(RegExp(r'\s+')) case [_, final url, ...])
@@ -201,11 +205,13 @@ interface class Repositories {
       : folder;
 
   /// What git printed for [args] in [folder], or null when it failed: a
-  /// failure to run git at all is logged, unless [quiet].
+  /// failure to run git at all is logged, unless [quiet]. With [noneAt], the
+  /// exit code it says it found nothing with, that's what it printed.
   Future<String?> _git(
     String folder,
     List<String> args, {
     bool quiet = false,
+    int noneAt = 0,
   }) async {
     final ProcessResult read;
     try {
@@ -218,7 +224,7 @@ interface class Repositories {
       if (!quiet) _log('could not run git in $folder: ${error.message}');
       return null;
     }
-    if (read.exitCode != 0) return null;
+    if (read.exitCode != 0 && read.exitCode != noneAt) return null;
     return read.stdout as String;
   }
 }

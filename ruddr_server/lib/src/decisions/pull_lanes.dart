@@ -55,6 +55,13 @@ part of 'decision_service.dart';
 /// server runs: a watch sends them at once, stale or none, then reads
 /// them again behind them and says `read` once done. Leaving the last
 /// watch stops its reads and keeps its rows.
+///
+/// **A move** (S673): once the project reads another repository, by your
+/// pick, GitHub's answer or its folder's remotes
+/// ([ProjectService.gitHubMoves]), the rows held go, and each watch is
+/// sent a snapshot with none at once, then the new repository's rows as
+/// they're read, and `read` once its first reading ends. Each repository
+/// keeps its own pins; the Collaborators list stays the project's.
 final class _PullLanes {
   _PullLanes(this._reviews);
 
@@ -82,13 +89,6 @@ final class _PullLanes {
   /// Each project's pins and list moves, one after another.
   final _moves = KeyedSerial<int>('PR pins and moves');
 
-  /// The PRs whose project's review holds a draft waiting for Post (S567;
-  /// github.md: "Left unposted, the row reads 'your review, pending'"),
-  /// whether a chat holds the review or not: by project, their numbers,
-  /// read from their reviews' threads at the project's first watch, then
-  /// kept as each thread moves ([draftsMoved]).
-  final _drafted = <int, Set<int>>{};
-
   /// The projects whose read waits to start: a poll while one waits asks
   /// for none more.
   final _queued = <int>{};
@@ -101,6 +101,14 @@ final class _PullLanes {
 
   /// What each project's Collaborators list's watches are told.
   final _lists = ProjectFeed<CollaboratorsEvent>();
+
+  /// The projects' moves to another repository on GitHub
+  /// ([ProjectService.gitHubMoves]), followed from the first watch.
+  StreamSubscription<({int projectId, String? gitHub})>? _repositoryMoves;
+
+  /// The watched projects that moved since their last read went through:
+  /// its end says `read` to every watch, or why GitHub refused it.
+  final _rereading = <int>{};
 
   var _closed = false;
 
@@ -115,6 +123,9 @@ final class _PullLanes {
     var watching = false;
     // Left before its snapshot, while [before] still ran: it never watches.
     var gone = false;
+    // Its project moved, and its new repository's reading is under way:
+    // the feed says `read` as it ends ([_rereading]), so [after] says none.
+    var rereads = false;
     Future<void>? reading;
     return _feed.watch(
       projectId,
@@ -125,11 +136,7 @@ final class _PullLanes {
             'the server reads no GitHub: a project\'s PRs need gh',
           );
         }
-        final repository = await _repositoryOf(projectId);
-        await _loaded(projectId, repository);
-        if (!_drafted.containsKey(projectId)) {
-          await _moves.run(projectId, () => _readDrafted(projectId));
-        }
+        await _ready(projectId);
         if (gone) return;
         watching = true;
         if ((_watchers[projectId] = (_watchers[projectId] ?? 0) + 1) == 1) {
@@ -143,15 +150,21 @@ final class _PullLanes {
         }
         reading = _readings[projectId]!.future;
       },
-      snapshot: () => PullRequestEvent(
-        kind: PullRequestEventKind.snapshot,
-        rows: [
-          for (final pull in _projects[projectId]!.pulls.values)
-            _rowOf(projectId, _projects[projectId]!, pull),
-        ],
-      ),
+      snapshot: () {
+        rereads = _rereading.contains(projectId);
+        final project = _projects[projectId]!;
+        return PullRequestEvent(
+          kind: PullRequestEventKind.snapshot,
+          repository: project.repository,
+          rows: [
+            for (final pull in project.pulls.values)
+              _rowOf(projectId, project, pull),
+          ],
+        );
+      },
       after: () async {
         await reading;
+        if (rereads) return null;
         return PullRequestEvent(kind: PullRequestEventKind.read);
       },
       left: () async {
@@ -160,10 +173,58 @@ final class _PullLanes {
         if ((_watchers[projectId] = _watchers[projectId]! - 1) == 0) {
           _watchers.remove(projectId);
           _readings.remove(projectId);
+          _rereading.remove(projectId);
           _polls.remove(projectId)?.cancel();
         }
       },
     );
+  }
+
+  /// Follows the projects' moves to another repository on GitHub, once, from
+  /// the first ask of one's ([_repositoryOf]): the PRs', the issues at a
+  /// glance ([_IssueGlances.repositoryMoved]) and the open issues'
+  /// ([_IssueLists._readsNow]; S579), whose rows name the PRs that close
+  /// each.
+  void _followMoves() {
+    if (_closed) return;
+    _repositoryMoves ??= _decisions.projects?.gitHubMoves.listen((moved) {
+      if (_closed) return;
+      final (:projectId, :gitHub) = moved;
+      if (gitHub != null) {
+        _movedTo(projectId, gitHub);
+        _reviews._glances.repositoryMoved(projectId, gitHub);
+        _reviews._issueLists._readsNow(projectId, gitHub.toLowerCase());
+      }
+      if (_watchers.containsKey(projectId) ||
+          _reviews._issueLists._watchers.containsKey(projectId)) {
+        unawaited(_read(projectId));
+      }
+    });
+  }
+
+  /// Project [projectId] reads [repository] now, another than its PRs held
+  /// (S673): they go, its watches are sent a snapshot with none, and the
+  /// next read that goes through says `read` to them, or one GitHub refused
+  /// for good ends them with its refusal ([_read]). Its rows,
+  /// its pins, its list's moves and its PRs with a draft are read again
+  /// with it ([_ready]). A read of the one it left, under way, tells none
+  /// of its rows.
+  void _movedTo(int projectId, String repository) {
+    final held = _projects[projectId];
+    if (held == null || held.repository == repository) return;
+    _projects.remove(projectId);
+    _feed.tell(
+      projectId,
+      PullRequestEvent(
+        kind: PullRequestEventKind.snapshot,
+        repository: repository,
+        rows: const [],
+      ),
+    );
+    if (_watchers.containsKey(projectId)) {
+      _rereading.add(projectId);
+      _readings[projectId] = Completer<void>()..future.ignore();
+    }
   }
 
   /// Pins project [projectId]'s open PR [number] after those pinned, or
@@ -227,7 +288,7 @@ final class _PullLanes {
     projectId,
     before: () async {
       await _decisions._read.future;
-      final project = await _loaded(projectId, await _repositoryOf(projectId));
+      final project = await _ready(projectId);
       if (!project.read && _decisions.github != null) {
         unawaited(_read(projectId));
       }
@@ -378,6 +439,7 @@ final class _PullLanes {
   /// from then on.
   Future<void> close() async {
     _closed = true;
+    await _repositoryMoves?.cancel();
     for (final poll in _polls.values) {
       poll.cancel();
     }
@@ -388,11 +450,13 @@ final class _PullLanes {
     await _lists.close();
   }
 
-  /// Project [projectId]'s repository on GitHub, as `owner/name`.
+  /// Project [projectId]'s repository on GitHub, as `owner/name`, its moves
+  /// to another followed from then on ([_followMoves]).
   ///
   /// Throws [AgentException] `invalid` for a project with none, and
   /// `notFound` for no such project.
   Future<String> _repositoryOf(int projectId) async {
+    _followMoves();
     final projects = _decisions.projects;
     final repository = projects == null
         ? null
@@ -403,6 +467,24 @@ final class _PullLanes {
       );
     }
     return repository;
+  }
+
+  /// Project [projectId]'s PRs as held of the repository it reads now, with
+  /// its pins, its list's moves and its PRs with a draft ([_readDrafted]).
+  /// One that moves meanwhile to another repository ([_movedTo]) is held
+  /// anew, so what this gives is what's held.
+  ///
+  /// Throws [AgentException] as [_repositoryOf] does.
+  Future<_ProjectPulls> _ready(int projectId) async {
+    while (true) {
+      final repository = await _repositoryOf(projectId);
+      _movedTo(projectId, repository);
+      final project = await _loaded(projectId, repository);
+      if (project.drafted == null) {
+        await _moves.run(projectId, () => _readDrafted(projectId, project));
+      }
+      if (identical(_projects[projectId], project)) return project;
+    }
   }
 
   /// Project [projectId]'s PRs as held, with its pins and its list's moves
@@ -449,16 +531,31 @@ final class _PullLanes {
       if (_closed) return;
       final first = _readings[projectId];
       try {
-        await _readAll(projectId);
-        if (first != null && !first.isCompleted) first.complete();
+        final read = await _readAll(projectId);
+        // A move meanwhile reads again ([_movedTo]): its reading waits.
+        if (!identical(_projects[projectId], read)) return;
+        final reading = _readings[projectId];
+        if (reading != null && !reading.isCompleted) reading.complete();
+        if (_rereading.remove(projectId)) {
+          _feed.tell(
+            projectId,
+            PullRequestEvent(kind: PullRequestEventKind.read),
+          );
+        }
         // The issues its PRs close, on the Issues view's rows (S579).
         _reviews._issueLists.lanesMoved(projectId);
       } on GitHubException catch (error) {
         _decisions._log('project $projectId\'s PRs: not read now: $error');
       } on Object catch (error, stack) {
         _decisions._log('project $projectId\'s PRs: not read: $error');
+        // A move meanwhile reads again ([_movedTo]): this was the one it left.
+        if (!identical(_readings[projectId], first)) return;
         if (first != null && !first.isCompleted) {
           first.completeError(error, stack);
+        }
+        // The watches a move sent a snapshot with none wait for this end.
+        if (_rereading.remove(projectId)) {
+          _feed.refuse(projectId, error, stack);
         }
       }
     });
@@ -480,21 +577,17 @@ final class _PullLanes {
   /// What a part last read well stands until it reads well again; only
   /// the list's own read stops the read.
   ///
+  /// Returns the PRs it read, as held.
+  ///
   /// Throws [AgentException] `invalid` for a project with no repository on
   /// GitHub, or as GitHub refused its list for good, gh's missing login
   /// included ([_lasting]), its words as GitHub's client said them, so a
   /// watch takes the server's refusal; and [GitHubException] for a list
   /// GitHub fails to give now, which the next read reads again.
-  Future<void> _readAll(int projectId) async {
+  Future<_ProjectPulls> _readAll(int projectId) async {
     final github = _decisions.github!;
-    final repository = await _repositoryOf(projectId);
-    final project = await _loaded(projectId, repository);
-    if (project.repository != repository) {
-      for (final number in project.pulls.keys) {
-        _tellGone(projectId, number);
-      }
-      project.moved(repository);
-    }
+    final project = await _ready(projectId);
+    final repository = project.repository;
     final GitHubPages list;
     try {
       list = await github.readPages(
@@ -543,7 +636,7 @@ final class _PullLanes {
     ];
     for (final number in gone) {
       project.pulls.remove(number);
-      _tellGone(projectId, number);
+      _tellGone(projectId, project, number);
     }
     final unpinned = [
       for (final number in project.pins.keys)
@@ -653,6 +746,7 @@ final class _PullLanes {
     await pool.close();
     project.read = true;
     _tellList(projectId);
+    return project;
   }
 
   /// You, as project [projectId]'s PRs read you: gh's login, and the name
@@ -1039,7 +1133,8 @@ final class _PullLanes {
   );
 
   /// [pull]'s row, in project [projectId]'s lanes, [project], with its pin,
-  /// and your review pending, begun on GitHub or here ([_drafted]).
+  /// and your review pending, begun on GitHub or here
+  /// ([_ProjectPulls.drafted]).
   PullRequestRow _rowOf(
     int projectId,
     _ProjectPulls project,
@@ -1077,39 +1172,38 @@ final class _PullLanes {
       pin: project.pins[pull.number],
       reviewPending:
           pull.reviewPending ||
-          (_drafted[projectId]?.contains(pull.number) ?? false),
+          (project.drafted?.contains(pull.number) ?? false),
     );
   }
 
-  /// Reads which of project [projectId]'s PRs its reviews hold a draft
-  /// for ([_drafted]), once its first watch has it held. One of its moves
+  /// Reads which PRs of [project], project [projectId]'s, its reviews hold
+  /// a draft for ([_ProjectPulls.drafted]), once. One of its moves
   /// ([_moves]), so a thread's move told meanwhile comes after it.
-  Future<void> _readDrafted(int projectId) async {
-    if (_drafted.containsKey(projectId)) return;
-    final project = _projects[projectId];
-    if (project == null) return;
+  Future<void> _readDrafted(int projectId, _ProjectPulls project) async {
+    if (project.drafted != null) return;
     final drafted = <int>{};
     for (final page in [..._decisions.pages._rows.values]) {
       if (page.projectId != projectId) continue;
       final number = _numberIn(page.id!, project.repository);
       if (number != null && await _holdsDraft(page)) drafted.add(number);
     }
-    _drafted[projectId] = drafted;
+    project.drafted = drafted;
   }
 
-  /// Review [pageId]'s thread moved (S567): once its project is watched,
+  /// Review [pageId]'s thread moved (S567): once its project's PRs are held,
   /// whether it holds a draft waiting for Post is read again, and its PR's
   /// row told again on every device when that moved, with no wait for the
   /// next read of GitHub.
   void draftsMoved(int pageId) {
     final page = _decisions.pages._rows[pageId];
-    if (page == null || !_drafted.containsKey(page.projectId)) return;
+    if (page == null || !_projects.containsKey(page.projectId)) return;
     final projectId = page.projectId;
     unawaited(
       _moves
           .run(projectId, () async {
             final project = _projects[projectId];
-            final drafted = _drafted[projectId];
+            // None before they're read, which reads this one with them.
+            final drafted = project?.drafted;
             final now = _decisions.pages._rows[pageId];
             if (project == null || drafted == null || now == null) return;
             final number = _numberIn(pageId, project.repository);
@@ -1165,19 +1259,28 @@ final class _PullLanes {
   Future<bool> _holdsDraft(Page page) async =>
       _PullGitHub.draftsIn(await _decisions.pages._threadOf(page)).isNotEmpty;
 
-  void _tellRow(int projectId, _ProjectPulls project, _PullParts pull) =>
-      _feed.tell(
-        projectId,
-        PullRequestEvent(
-          kind: PullRequestEventKind.changed,
-          row: _rowOf(projectId, project, pull),
-        ),
-      );
+  /// Tells every watch [pull]'s row of [project], unless the project moved
+  /// since to another repository ([_movedTo]).
+  void _tellRow(int projectId, _ProjectPulls project, _PullParts pull) {
+    if (!identical(_projects[projectId], project)) return;
+    _feed.tell(
+      projectId,
+      PullRequestEvent(
+        kind: PullRequestEventKind.changed,
+        row: _rowOf(projectId, project, pull),
+      ),
+    );
+  }
 
-  void _tellGone(int projectId, int number) => _feed.tell(
-    projectId,
-    PullRequestEvent(kind: PullRequestEventKind.removed, number: number),
-  );
+  /// Tells every watch that PR [number] of [project] left it, unless the
+  /// project moved since to another repository ([_movedTo]).
+  void _tellGone(int projectId, _ProjectPulls project, int number) {
+    if (!identical(_projects[projectId], project)) return;
+    _feed.tell(
+      projectId,
+      PullRequestEvent(kind: PullRequestEventKind.removed, number: number),
+    );
+  }
 }
 
 /// A PR's review load, as its row counts it ([loadOf]).
@@ -1189,14 +1292,23 @@ typedef _PullLoad = ({
 });
 
 /// A project's PRs as held: its repository on GitHub, each open PR as last
-/// read by its number, its pins' places by their PRs' numbers, and the
-/// logins its Collaborators list moved, with where.
+/// read by its number, its pins' places by their PRs' numbers, its PRs with
+/// a draft, and the logins its Collaborators list moved, with where. A
+/// project that moves to another repository is held anew
+/// ([_PullLanes._movedTo]), so what goes by a PR's number stands here.
 final class _ProjectPulls {
   _ProjectPulls(this.repository);
 
-  String repository;
+  final String repository;
   final pulls = <int, _PullParts>{};
   final pins = <int, int>{};
+
+  /// The PRs whose review holds a draft waiting for Post (S567; github.md:
+  /// "Left unposted, the row reads 'your review, pending'"), whether a chat
+  /// holds the review or not: their numbers, read from their reviews'
+  /// threads once ([_PullLanes._readDrafted]), then kept as each thread
+  /// moves ([_PullLanes.draftsMoved]). Null before that.
+  Set<int>? drafted;
 
   /// The logins its Collaborators list moved, by their logins in lower
   /// case, as GitHub compares them: each as you wrote it, where it stands
@@ -1209,14 +1321,6 @@ final class _ProjectPulls {
 
   /// Whether its PRs were read from GitHub since the server started.
   var read = false;
-
-  /// Its folder's remote names another repository: none of its PRs or
-  /// pins are held.
-  void moved(String to) {
-    repository = to;
-    pulls.clear();
-    pins.clear();
-  }
 }
 
 /// An open PR as last read: the list's [item], and what its row reads of
