@@ -1712,7 +1712,7 @@ final class AgentService {
   /// one its saved window is for (S596).
   String? _windowModelOf(Chat chat) => switch (chat.model) {
     final model? => _modelId(chat.agentKind, model),
-    null => settings[chat.agentKind]?.named.model,
+    null => settings[chat.agentKind]?.model,
   };
 
   /// Tells each live chat of [kind] that the auto-compact windows its
@@ -11207,15 +11207,25 @@ final class AgentService {
   }
 
   /// Tells the agents' own defaults (S98) what [chat]'s session names it
-  /// runs on, [model] and [effort], where its row holds none yet: its
-  /// launch named none, and this is the session's first word of it. A chat
-  /// from before the rows kept their launch's tells nothing, since nothing
-  /// says what its launch named.
+  /// runs on, [model] and [effort], where its row holds one of them not yet:
+  /// its launch named none, and this is the session's first word of it. An
+  /// effort is told with the model it's for, as Claude keeps one for each
+  /// (S716): one of a launch that named another model than its agent's own,
+  /// as an app from before S716 sends your pick, with no effort beside it,
+  /// tells nothing. A chat from before the rows kept their launch's tells
+  /// nothing, since nothing says what its launch named.
   void _toldOwn(Chat chat, {required String? model, required String? effort}) {
     if (!chat.launchKept) return;
+    final named = chat.model;
+    if (named != null && chat.effort != null) return;
+    final on = model ?? named;
+    if (on == null) return;
+    if (named != null && !(models?.isOwnModel(chat.agentKind, on) ?? false)) {
+      return;
+    }
     models?.own?.told(
       chat.agentKind,
-      model: chat.model == null ? model : null,
+      model: on,
       effort: chat.effort == null ? effort : null,
     );
   }

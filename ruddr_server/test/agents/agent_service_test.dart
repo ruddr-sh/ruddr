@@ -94,6 +94,7 @@ void main() {
                 // Claude's suggestion of your next message, which Ruddr
                 // never shows, off (S680).
                 'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION': 'false',
+                'CLAUDE_CODE_MAX_RETRIES': '10',
               },
               'labels': {
                 'app': 'ruddr',

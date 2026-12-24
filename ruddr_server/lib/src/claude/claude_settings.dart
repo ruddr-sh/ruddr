@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../agents/agent_machine.dart' show CompactWindows;
 import '../agents/settings_file.dart';
+import '../agents/versioned_commands.dart';
 
 /// Claude's own settings at [path], `~/.claude/settings.json`: its JSON
 /// object.
@@ -9,6 +10,19 @@ SettingsFile<Map<Object?, Object?>> claudeSettingsFile(
   String? path, {
   void Function(String message)? log,
 }) => SettingsFile(path: path, parse: _jsonObject, empty: const {}, log: log);
+
+/// Claude's own settings in its [home], its `settings.json`, as they are
+/// now, for a launch that reads them as it's made; none for no home.
+Map<Object?, Object?> claudeSettingsIn(String? home) =>
+    claudeSettingsFile(home == null ? null : '$home/settings.json').current;
+
+/// Whether [settings], Claude's own, name [variable] in their `env`, which
+/// every session of Claude's takes: its value is yours then.
+bool claudeEnvNames(Map<Object?, Object?> settings, String variable) =>
+    switch (settings['env']) {
+      final Map<Object?, Object?> env => env.containsKey(variable),
+      _ => false,
+    };
 
 /// The JSON object [text] holds. Throws [FormatException] for any other
 /// text.
@@ -117,20 +131,80 @@ final _windowSet = RegExp(
   r'(?:auto(?: \((\d+(?:\.\d+)?)([kKmM]) tokens\))?|(\d+(?:\.\d+)?)([kKmM]) tokens)',
 );
 
-/// Claude's own settings (S98, §22): its `model` and `effortLevel`, and
-/// its auto-compact windows ([ClaudeWindows]), in its [file],
-/// `~/.claude/settings.json`.
+/// The effort Claude's own [settings] save for a model (S98, S716), as
+/// Claude reads it (Claude Code's settings-reference page, *effortLevel*
+/// and *modelSettings*): the model's own,
+/// `modelSettings.<model>.effortLevel`, which its `/effort` and `/model`
+/// save since 2.1.251; else the top-level `effortLevel`, which they saved
+/// before, and which Claude takes for the models before those that keep
+/// their own alone ([_ownAlone]).
+final class ClaudeEfforts {
+  ClaudeEfforts({required this.settings});
+
+  /// `~/.claude/settings.json` ([claudeSettingsFile]).
+  final SettingsFile<Map<Object?, Object?>> settings;
+
+  /// The effort saved for [model], by its id, its date and its context
+  /// left out as Claude leaves them out, or by its family's word, as `opus`;
+  /// null where they save none that Claude takes for it, and for no model.
+  String? of(String? model) {
+    if (model == null) return null;
+    final id = _id.firstMatch(model);
+    if (settings.current['modelSettings']
+        case final Map<Object?, Object?> models) {
+      if (models[id?[0] ?? model] case final Map<Object?, Object?> saved) {
+        if (settingText(saved['effortLevel']) case final own?) return own;
+      }
+    }
+    return _keepsItsOwn(id)
+        ? null
+        : settingText(settings.current['effortLevel']);
+  }
+
+  /// Claude's name for a model, in any of the ways a setting names it, as
+  /// `claude-opus-5-5` in `claude-opus-5-5[1m]`: its family, then its
+  /// version, never the date after it.
+  static final _id = RegExp(r'claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})?)(?!\d)');
+
+  /// The first version of each family that Claude ignores the top-level
+  /// `effortLevel` of your settings for, as for each one newer: "Opus 5.5,
+  /// Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models".
+  static const _ownAlone = {
+    'opus': '5.5',
+    'sonnet': '5.5',
+    'haiku': '5.5',
+    'fable': '5.2',
+  };
+
+  /// Whether Claude takes only the effort saved for [model] itself, whose
+  /// name in it is [id]: one of [_ownAlone] or newer, one of a family that
+  /// came after them, or any other name, as a family's word alone, `best` or
+  /// `opusplan`, which Claude takes for its newest.
+  static bool _keepsItsOwn(RegExpMatch? id) {
+    if (id == null) return true;
+    final first = _ownAlone[id[1]];
+    return first == null ||
+        VersionedCommands.compareVersions(id[2]!, first) >= 0;
+  }
+}
+
+/// Claude's own settings (S98, §22): its `model`, the effort they save for
+/// each ([ClaudeEfforts]), and its auto-compact windows ([ClaudeWindows]),
+/// in its [file], `~/.claude/settings.json`.
 final class ClaudeSettings implements WindowSettings {
-  ClaudeSettings(this.file) : _windows = ClaudeWindows(settings: file);
+  ClaudeSettings(this.file)
+    : _efforts = ClaudeEfforts(settings: file),
+      _windows = ClaudeWindows(settings: file);
 
   final SettingsFile<Map<Object?, Object?>> file;
+  final ClaudeEfforts _efforts;
   final ClaudeWindows _windows;
 
   @override
-  ({String? model, String? effort}) get named => (
-    model: settingText(file.current['model']),
-    effort: settingText(file.current['effortLevel']),
-  );
+  String? get model => settingText(file.current['model']);
+
+  @override
+  String? effortOf(String? model) => _efforts.of(model);
 
   @override
   int? windowOf(String? model) => _windows.of(model);

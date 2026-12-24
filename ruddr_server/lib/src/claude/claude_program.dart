@@ -27,6 +27,7 @@ import 'claude_keeps.dart';
 import 'claude_left_out.dart';
 import 'claude_reads.dart';
 import 'claude_sessions.dart';
+import 'claude_retries.dart';
 import 'claude_settings.dart';
 import 'claude_suggestions.dart';
 import 'claude_shortcuts.dart';
@@ -122,10 +123,13 @@ final class ClaudeProgram extends AgentProgram {
   Map<String, String> launchEnv(LeftOut leftOut) => leftOut.env;
 
   /// Its suggestion of your next message, off unless your settings chose
-  /// it ([ClaudeSuggestions]; S680).
+  /// it ([ClaudeSuggestions]; S680), and its tries of a request that fails,
+  /// 10 unless they name how many ([ClaudeRetries]; S716).
   @override
-  Map<String, String> unshownOffIn(String? home) =>
-      ClaudeSuggestions.offIn(home);
+  Map<String, String> launchWaysIn(String? home) => {
+    ...ClaudeSuggestions.offIn(home),
+    ...ClaudeRetries.namedFor(home),
+  };
 
   @override
   ({String? model, String? effort, String? permissionMode}) choicesIn(
@@ -361,8 +365,9 @@ final class ClaudeProgram extends AgentProgram {
 
   /// Whether [screen], an agent's, shows Claude asking to confirm a switch of
   /// its model or effort (S85's second probe: "Switch model?", "Change effort
-  /// level?"), whose first choice, focused, says yes, at its foot: the last
-  /// lines, so a question answered higher up in what hc reads is none.
+  /// level?", the second asked no more by 2.1.356 and later), whose first
+  /// choice, focused, says yes, at its foot: the last lines, so a question
+  /// answered higher up in what hc reads is none.
   @override
   bool asksToSwitch(String screen) {
     final lines = screen.trimRight().split('\n');

@@ -71,13 +71,14 @@ final class GrokSettings implements AgentSettings {
   final SettingsFile<Map<String, String>> file;
 
   @override
-  ({String? model, String? effort}) get named => (
-    model: switch (settingText(file.current['default'])) {
-      final model? => GrokModels.listedIdOf(model),
-      null => null,
-    },
-    effort: settingText(file.current['default_reasoning_effort']),
-  );
+  String? get model => switch (settingText(file.current['default'])) {
+    final model? => GrokModels.listedIdOf(model),
+    null => null,
+  };
+
+  @override
+  String? effortOf(String? model) =>
+      settingText(file.current['default_reasoning_effort']);
 
   @override
   int? windowOf(String? model) => null;

@@ -528,9 +528,11 @@ void main() {
         'when the server reads Grok\'s own settings, '
         'then its default is gpt-6-luna, its settings left out, at medium.',
         () {
+          final settings = programOf(AgentKind.grok)!.settingsIn(home);
+
           expect(
-            programOf(AgentKind.grok)!.settingsIn(home).named,
-            (model: 'gpt-6-luna', effort: 'medium'),
+            (settings.model, settings.effortOf(settings.model)),
+            ('gpt-6-luna', 'medium'),
           );
         },
       );
@@ -547,9 +549,11 @@ void main() {
         '$home/config.toml',
       ).writeAsString('[cli]\nchannel = "stable"\n');
 
+      final settings = programOf(AgentKind.grok)!.settingsIn(home);
+
       expect(
-        programOf(AgentKind.grok)!.settingsIn(home).named,
-        (model: null, effort: null),
+        (settings.model, settings.effortOf(settings.model)),
+        (null, null),
       );
     },
   );

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart'
     show AgentValue, RunsOnCard;
@@ -781,4 +782,77 @@ void main() {
       );
     },
   );
+
+  group("Given Design pages open in kestrel, Claude on Opus · high by itself, and kestrel's Audit team, its auditor a scout the template names Sonnet for, with no effort, and its helper a scout it names nothing for, "
+      "and scout's file naming Claude alone,", () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = TemplatesPage.backend(
+        kestrelRoles: const [Role(name: 'scout', agent: AgentKind.claude)],
+        kestrelTeams: [
+          TeamTemplate(
+            name: 'audit',
+            coordinator: const TeamAgent(role: 'coordinator'),
+            members: const [
+              TeamAgent(name: 'auditor', role: 'scout', model: 'Sonnet'),
+              TeamAgent(name: 'helper', role: 'scout'),
+            ],
+            place: TemplatePlace.project,
+            path: '${Projects.kestrel.folder}/.agents/teams/audit.md',
+          ),
+        ],
+      ),
+    );
+
+    testWidgets(
+      "when you pick Audit in a new chat's Role and Start the team, "
+      "then auditor starts on Sonnet · high, as its row shows it, and the coordinator and helper with neither named, on its role's and Claude's own.",
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await openNewTeam(tester, 'Audit');
+        final shown = teamRowsOf(tester);
+
+        await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+        await settle(tester);
+
+        expect(
+          [shown[1], startedOf(backend)],
+          [
+            'auditor · scout · Claude · Sonnet · high',
+            [
+              'coordinator · coordinator · claude',
+              'auditor · scout · claude · Sonnet · high',
+              'helper · scout · claude',
+            ],
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      "when you pick Audit in a new chat's Role, Haiku in helper's runs-on card and Start the team, "
+      'then helper starts on Haiku · high, as its card shows it.',
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+        await openNewTeam(tester, 'Audit');
+        await tester.tap(
+          inTeamRow('helper', chipSaying('Claude · Opus · high')),
+        );
+        await settle(tester);
+        await tester.tap(inMemberCard(find.text('Haiku')));
+        await settle(tester);
+        await tester.tap(inTeamSheet(find.text('New team')));
+        await settle(tester);
+
+        await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+        await settle(tester);
+
+        expect(
+          startedOf(backend).last,
+          'helper · scout · claude · Haiku · high',
+        );
+      },
+    );
+  });
 }

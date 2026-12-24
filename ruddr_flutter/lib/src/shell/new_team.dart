@@ -164,6 +164,24 @@ Role? _roleIn(List<Role> roles, String? name) =>
   );
 }
 
+/// The effort [row]'s start names on [kind], as its card shows it
+/// ([effortToName]).
+String? effortNamedOf(
+  TeamRow row,
+  AgentKind kind,
+  List<Role> roles,
+  AgentModels? lists,
+) {
+  final file = _roleIn(roles, row.agent.role);
+  return effortToName(
+    lists,
+    file: file?.agent == kind ? file : null,
+    pickedModel: row.agent.model,
+    pickedEffort: row.agent.effort,
+    model: runsOnOf(row, kind, roles, lists).model,
+  );
+}
+
 /// A face's seed that stays the same for [text], drawn as a chat's are
 /// (`a` and three of 0-9a-z), for an agent with no chat yet whose face
 /// should hold still, as a template's in Roles and teams.
@@ -404,11 +422,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   void pickModel(int key, String model, String? effort) =>
       _change(key, (agent) {
         final kind = agentOn(agent.agent, ref.read(agentsProvider).value);
-        final lists = ref
-            .read(agentModelsProvider)
-            .value
-            ?.where((each) => each.agent == kind)
-            .firstOrNull;
+        final lists = kind == null ? null : listsNow(ref, kind);
         return agent.copyWith(
           model: lists?.pickOf(model) ?? model,
           effort: effort ?? agent.effort,
@@ -495,11 +509,24 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
 
   /// Starts [team] in [folder], each row on the agent it stands on: the one
   /// the template or its role's file names, or you picked, else the
-  /// registry's default, read once it has come ([launchAgentOf]; A147).
+  /// registry's default, read once it has come ([launchAgentOf]; A147); and
+  /// at the effort its card shows ([effortNamedOf]; S716).
   Future<ChatId> _launch(NewTeam team, String folder) async {
+    final kinds = [
+      for (final row in team.rows) await launchAgentOf(ref, row.agent.agent),
+    ];
+    final roles = team.roles ?? const <Role>[];
     final [lead, ...members] = [
-      for (final row in team.rows)
-        row.agent.copyWith(agent: await launchAgentOf(ref, row.agent.agent)),
+      for (final (at, row) in team.rows.indexed)
+        row.agent.copyWith(
+          agent: kinds[at],
+          effort: effortNamedOf(
+            row,
+            kinds[at],
+            roles,
+            listsNow(ref, kinds[at]),
+          ),
+        ),
     ];
     return ref
         .read(backendProvider)

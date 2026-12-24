@@ -1,4 +1,4 @@
-import 'claude_settings.dart' show claudeSettingsFile;
+import 'claude_settings.dart';
 
 /// Claude's suggestion of your next message (S680; Claude Code's docs,
 /// interactive-mode.md, *Prompt suggestions*): after a turn, Claude drafts
@@ -18,18 +18,16 @@ abstract final class ClaudeSuggestions {
       chosenIn(home) ? const {} : const {variable: 'false'};
 
   /// Whether your own settings in Claude's [home], its `settings.json`
-  /// ([claudeSettingsFile]), choose them in words: `promptSuggestionEnabled`
+  /// ([claudeSettingsIn]), choose them in words: `promptSuggestionEnabled`
   /// true, or their `env` naming [variable]. Read as each launch is made,
   /// so a choice reaches the next launch.
   ///
   /// `/config`'s Prompt suggestions writes no such words: on, it takes its
   /// `false` out of the file, which then reads as one that never chose, so
   /// they stay off.
-  static bool chosenIn(String? home) => switch (claudeSettingsFile(
-    home == null ? null : '$home/settings.json',
-  ).current) {
-    {'promptSuggestionEnabled': true} => true,
-    {'env': final Map<Object?, Object?> env} => env.containsKey(variable),
-    _ => false,
-  };
+  static bool chosenIn(String? home) {
+    final settings = claudeSettingsIn(home);
+    return settings['promptSuggestionEnabled'] == true ||
+        claudeEnvNames(settings, variable);
+  }
 }

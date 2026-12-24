@@ -366,6 +366,16 @@ class AgentModels {
     return own.contains(effort) ? effort : '';
   }
 
+  /// The effort a start on [model] names, a model you picked or a role's
+  /// file names with no effort beside it: [own]'s, as its card shows it
+  /// there ([effortAt]), since the agent may keep another for that model, as
+  /// Claude keeps one for each (S716). Null while [own] isn't known, where
+  /// the card shows none and the agent takes its own.
+  String? effortShownOn(String model) => switch (own) {
+    final own? => effortAt(model, own.effort),
+    null => null,
+  };
+
   /// The effort that goes with [model] once it's picked at [effort]
   /// (picker.md, *Effort*): [effort] where it takes it, else the highest
   /// it takes below it, else its lowest, as sol · max, then luna, is luna
