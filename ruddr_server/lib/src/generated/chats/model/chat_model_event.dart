@@ -83,6 +83,7 @@ abstract class ChatModelEvent
     this.goal,
     this.loop,
     this.follows,
+    this.answerKey,
     this.before,
     this.fillKey,
   });
@@ -113,6 +114,7 @@ abstract class ChatModelEvent
     _i1hs3qj5.ChatGoal? goal,
     _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
+    String? answerKey,
     String? before,
     String? fillKey,
   }) = _ChatModelEventImpl;
@@ -228,6 +230,7 @@ abstract class ChatModelEvent
           : _i9eg9cwp.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
               jsonSerialization['follows'],
             ),
+      answerKey: jsonSerialization['answerKey'] as String?,
       before: jsonSerialization['before'] as String?,
       fillKey: jsonSerialization['fillKey'] as String?,
     );
@@ -379,6 +382,14 @@ abstract class ChatModelEvent
   /// their way: none, once its records came (ChatHistory.follows).
   List<_i7pko1tr.ChatModelPart>? follows;
 
+  /// follows: the key of the answer of `chat.model`, its messages first,
+  /// that this stream's copy of the chat has now caught up with (S728;
+  /// ChatModel.answerKey): it holds every message that the answer does.
+  /// [follows] names the copy's own parts still on their way. Only on the
+  /// streams of the app that asked, which held the chat as it was
+  /// answered.
+  String? answerKey;
+
   /// follows: the cursor the page of history whose records came was
   /// read with, as `chat.history` took it.
   String? before;
@@ -425,6 +436,7 @@ abstract class ChatModelEvent
     _ih3syzvh.ChatLoop? loop = const _UndefinedChatModelEvent$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
+    String? answerKey,
     String? before,
     String? fillKey,
   });
@@ -464,6 +476,7 @@ abstract class ChatModelEvent
       if (loop != null) 'loop': loop?.toJson(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
+      if (answerKey != null) 'answerKey': answerKey,
       if (before != null) 'before': before,
       if (fillKey != null) 'fillKey': fillKey,
     };
@@ -507,6 +520,7 @@ abstract class ChatModelEvent
       if (loop != null) 'loop': loop?.toJsonForProtocol(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
+      if (answerKey != null) 'answerKey': answerKey,
       if (before != null) 'before': before,
       if (fillKey != null) 'fillKey': fillKey,
     };
@@ -602,6 +616,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
     _i1hs3qj5.ChatGoal? goal,
     _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
+    String? answerKey,
     String? before,
     String? fillKey,
   }) : super._(
@@ -630,6 +645,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
          goal: goal,
          loop: loop,
          follows: follows,
+         answerKey: answerKey,
          before: before,
          fillKey: fillKey,
        );
@@ -673,6 +689,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
     _ih3syzvh.ChatLoop? loop = const _UndefinedChatModelEvent$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _is.$UndefinedList<_i7pko1tr.ChatModelPart>(),
+    Object? answerKey = _Undefined,
     Object? before = _Undefined,
     Object? fillKey = _Undefined,
   }) {
@@ -728,6 +745,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
       follows: follows is _is.UndefinedSentinel
           ? this.follows?.map((e0) => e0).toList()
           : follows,
+      answerKey: answerKey is String? ? answerKey : this.answerKey,
       before: before is String? ? before : this.before,
       fillKey: fillKey is String? ? fillKey : this.fillKey,
     );

@@ -2346,6 +2346,7 @@ class _ChatEndpoint {
     int chatId, {
     bool? cards,
     bool? holdsNone,
+    bool? messagesFirst,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -2362,6 +2363,7 @@ class _ChatEndpoint {
             'chatId': chatId,
             'cards': cards,
             'holdsNone': holdsNone,
+            'messagesFirst': messagesFirst,
           }),
           serializationManager: _serializationManager,
         );
