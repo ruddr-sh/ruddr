@@ -774,8 +774,10 @@ abstract final class _Commands {
         return null;
       case Paused() || Ended():
         s.record = record.copyWith(archivedAt: s.now);
-        // What a restart's pause kept goes with the archive (S233).
+        // What a restart's pause kept goes with the archive (S233), and
+        // what its terminal ended (S683).
         s.closeInterruption();
+        _Rules.dropLeft(s);
         return null;
       default:
         s.record = record.copyWith(archivedAt: s.now);

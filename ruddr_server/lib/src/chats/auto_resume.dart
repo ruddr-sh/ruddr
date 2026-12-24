@@ -2660,8 +2660,9 @@ final class AutoResume {
   /// move failed after the try came back (S233). Its try comes again after
   /// the waits a lost connection's take, and its record launches its
   /// session then, or types its note into the one that came; Resume tries
-  /// it now. A restart's own, untried, goes on now, with the others of the
-  /// restart ([_restartsFirst]), once all of a snapshot's are in.
+  /// it now. A restart's own, untried, goes on now from its pause, with the
+  /// others of the restart ([_restartsFirst]), once all of a snapshot's are
+  /// in.
   void _restartMissed(int chatId) {
     if (_closed || _typing.contains(chatId)) return;
     final missed = _interruptionOf(chatId);
@@ -2685,7 +2686,7 @@ final class AutoResume {
         if (now == null || !_same(now, missed) || _typing.contains(chatId)) {
           return;
         }
-        if (_untried(now)) {
+        if (_untried(now) && _fromPause(chatId)) {
           // One snapshot's losses are timed together ([AgentService
           // .resynced]): the coordinators' first, whichever stored first.
           if (!agents.resyncing) await _restartsFirst();
@@ -2704,15 +2705,20 @@ final class AutoResume {
 
   /// Whether [record]'s latest move is a try of its open interruption that
   /// failed: one that launched its agent, whose note hc refused on the
-  /// terminal that came (S233), as its try had come back by then.
+  /// terminal that came (S233), as its try had come back by then; or your
+  /// own resume, or a relaunch, whose line of what its terminal ended hc
+  /// refused so, which opened its interruption (S683).
   static bool _noteMissed(m.AgentRecord record) {
     final open = record.openInterruption;
     final last = record.moves.lastOrNull;
-    return open != null &&
-        last != null &&
-        last.kind == m.MoveKind.tryAgain &&
-        last.phase == m.MovePhase.failed &&
-        last.id > open.id;
+    if (open == null || last == null || last.phase != m.MovePhase.failed) {
+      return false;
+    }
+    return switch (last.kind) {
+      m.MoveKind.tryAgain => last.id > open.id,
+      m.MoveKind.resume || m.MoveKind.relaunch => true,
+      _ => false,
+    };
   }
 
   /// Whether [interruption] is a restart's (S233) whose first try is yet
