@@ -163,7 +163,13 @@ case "$1 $2" in
     fi
     echo "https://github.com/owner/app/actions/runs/$(cat "$here/workflows/$3")"
     ;;
-  'run rerun' | 'run cancel') ;;
+  'run rerun')
+    if [[ -f $here/reruns-refused ]]; then
+      echo "run $3 cannot be rerun; This workflow run cannot be retried" >&2
+      exit 1
+    fi
+    ;;
+  'run cancel') ;;
   'run download')
     # One by its name straight into the folder, those of a pattern each in
     # a folder of its own there, as gh lays them.
@@ -670,6 +676,9 @@ final class StandInGh {
   /// unreachable.
   Future<void> artifactsFailOnce() =>
       File('$folder/artifacts-fail-once').create();
+
+  /// Has GitHub refuse to run a run's jobs again.
+  Future<void> refusesReruns() => File('$folder/reruns-refused').create();
 
   /// Answers `run view <run> --log-failed` with [log].
   Future<void> failedLogOf(String run, String log) async {

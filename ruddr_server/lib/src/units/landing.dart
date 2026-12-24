@@ -77,6 +77,22 @@ typedef PullRun = ({
 /// is to fetch, and when GitHub had it whole, [madeAt] (L590).
 typedef RunArtifact = ({String name, int bytes, DateTime madeAt});
 
+/// GitHub's rule for a run of ours that failed before its tests, a land's or
+/// a try's.
+extension PullRunAgain on PullRun {
+  /// Whether its failed jobs run once more by themselves (S619, S694): its
+  /// first attempt ended, and each job that failed says nothing of the
+  /// change, as one whose setup's download failed or that GitHub lost
+  /// ([Landing.runOf]).
+  bool get goesAgain =>
+      ended && first && failed.isNotEmpty && unread.length == failed.length;
+}
+
+/// Where a job of a run failed (S694; [Landing.stopsOf]): the [step], those
+/// inside it after it when it uses an action of several, whether it's its
+/// [setup]'s, as [Landing.runOf] tells one, and that step's own [lines].
+typedef JobStop = ({String step, bool setup, List<String> lines});
+
 /// What a job of a pull request's CI kept of its tests that failed, then
 /// passed as they ran once more (S619; job_flakes.dart): its [flakes], and
 /// its [firstRun]'s output.
@@ -1474,10 +1490,23 @@ final class Landing {
   ///
   /// Throws [LandException] with gh's words.
   Future<String> failedLog(String cwd, String run) async {
-    final viewed = await _gh(cwd, ['run', 'view', run, '--log-failed']);
-    if (viewed.exitCode != 0) throw LandException(_words(viewed));
+    final logs = await _failedLogs(cwd, run);
     final read = await _gh(cwd, ['run', 'view', run, '--json', 'jobs']);
     if (read.exitCode != 0) throw LandException(_words(read));
+    return _fitted([
+      for (final (:name, :conclusion) in _jobsOf(read))
+        if (name != gateJob && _failedJob.contains(conclusion))
+          _failuresOf(name, conclusion, logs[name] ?? const []),
+    ]).join('\n').trim();
+  }
+
+  /// The lines of each failed job of run [run] of [cwd]'s repository on
+  /// GitHub, by its name, as the job wrote them.
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<Map<String, List<String>>> _failedLogs(String cwd, String run) async {
+    final viewed = await _gh(cwd, ['run', 'view', run, '--log-failed']);
+    if (viewed.exitCode != 0) throw LandException(_words(viewed));
     final logs = <String, List<String>>{};
     for (final line in const LineSplitter().convert('${viewed.stdout}')) {
       // gh's job, its step, then the line as the job wrote it.
@@ -1487,12 +1516,126 @@ final class Landing {
           .putIfAbsent(fields.first, () => [])
           .add(_withoutTime(fields.skip(2).join('\t')));
     }
-    return _fitted([
-      for (final (:name, :conclusion) in _jobsOf(read))
-        if (name != gateJob && _failedJob.contains(conclusion))
-          _failuresOf(name, conclusion, logs[name] ?? const []),
-    ]).join('\n').trim();
+    return logs;
   }
+
+  /// Where each job of run [run] of [cwd]'s repository on GitHub that failed
+  /// in a step of its own did, by the job's name (S694): none for one GitHub
+  /// cancelled, as past its time, or lost, none of whose steps failed. With
+  /// no log it can read, each has its step alone.
+  ///
+  /// Throws [LandException] with gh's words for jobs it can't read.
+  Future<Map<String, JobStop>> stopsOf(String cwd, String run) async {
+    final read = await _gh(cwd, ['run', 'view', run, '--json', 'jobs']);
+    if (read.exitCode != 0) throw LandException(_words(read));
+    final Object? json;
+    try {
+      json = jsonDecode('${read.stdout}');
+    } on FormatException {
+      throw LandException(_words(read));
+    }
+    final failed = <String, ({String step, bool setup})>{};
+    if (json case {'jobs': final List<Object?> jobs}) {
+      for (final job in jobs) {
+        if (job case {
+          'name': final String name,
+          'conclusion': 'failure',
+          'steps': final List<Object?> steps,
+        }) {
+          for (final step in steps) {
+            if (step case {
+              'name': final String at,
+              'conclusion': 'failure',
+            }) {
+              failed[name] = (step: at, setup: _unread(steps));
+              break;
+            }
+          }
+        }
+      }
+    } else {
+      throw LandException(_words(read));
+    }
+    if (failed.isEmpty) return const {};
+    var logs = const <String, List<String>>{};
+    try {
+      logs = await _failedLogs(cwd, run);
+    } on LandException {
+      // As one gone, or that gh reads none of.
+    }
+    return {
+      for (final MapEntry(key: name, value: (:step, :setup)) in failed.entries)
+        name: _stopIn(step, logs[name] ?? const [], setup: setup),
+    };
+  }
+
+  /// Where in [step] a failed job stopped, as its log's [lines] tell: GitHub
+  /// writes there as each step of an action it uses starts and ends, and how,
+  /// and an error where one failed, after what that step wrote. One that
+  /// failed and was let to, as a download fetched again after it, isn't it:
+  /// it, or an action it's in, ends in success all the same. Another's
+  /// success says nothing of it, as that of an action's own clean-up, which
+  /// GitHub writes the same way once the job failed.
+  static JobStop _stopIn(
+    String step,
+    List<String> lines, {
+    required bool setup,
+  }) {
+    final within = <({String id, String words})>[];
+    ({Set<String> ids, JobStop stop})? found;
+    var from = 0;
+    for (final (at, line) in lines.indexed) {
+      if (_actionStarts.firstMatch(line) case final started?) {
+        within.add((id: started[2]!, words: started[1]!));
+      } else if (_actionEnds.firstMatch(line) case final ended?) {
+        if (within.isNotEmpty) within.removeLast();
+        if (ended[2] == 'success' &&
+            found != null &&
+            found.ids.contains(ended[1])) {
+          found = null;
+        }
+      } else if (line.startsWith('##[endgroup]')) {
+        from = at + 1;
+      } else if (line.startsWith('##[error]')) {
+        found ??= (
+          ids: {for (final each in within) each.id},
+          stop: (
+            step: within.isEmpty
+                ? _stepWords(step)
+                : [
+                    for (final each in within) _stepWords(each.words),
+                  ].join(' · '),
+            setup: setup,
+            lines: [
+              for (final line in [
+                ...lines.sublist(from, at),
+                line.substring('##[error]'.length),
+              ])
+                if (!line.startsWith('##[')) line.replaceAll(_colours, ''),
+            ],
+          ),
+        );
+      }
+    }
+    return found?.stop ??
+        (step: _stepWords(step), setup: setup, lines: const []);
+  }
+
+  /// GitHub's lines in a job's log as a step of an action it uses starts,
+  /// with what it shows it as and its id, and as it ends, with its id and
+  /// how.
+  static final _actionStarts = RegExp(
+    r'^##\[start-action display=(.*);id=([^;\]]+)',
+  );
+  static final _actionEnds = RegExp(
+    r'^##\[end-action id=([^;\]]+);.*conclusion=([a-z_]+)[;\]]',
+  );
+  static final _colours = RegExp('\x1B\\[[0-9;]*m');
+
+  /// GitHub's name [step] for a step, or, for one that uses an action with
+  /// no name of its own, that action's, without its commit.
+  static String _stepWords(String step) =>
+      RegExp(r'^Run ([^\s@]+/[^\s@]+)(@\S+)?$').firstMatch(step)?[1] ?? step;
 
   /// Run [run] of [cwd]'s repository on GitHub, as [gh] reads it now
   /// (S619). Its conclusion (S431) is `cancelled` for a run GitHub

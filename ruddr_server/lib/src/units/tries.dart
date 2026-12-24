@@ -15,6 +15,7 @@ import 'team_settings.dart' show LandTries;
 import 'try_report.dart';
 import 'units.dart';
 import 'wakes.dart';
+import 'word_list.dart';
 
 /// The members' tests on GitHub's machines before a unit is handed in
 /// (S679; team/p33 A), for a project whose settings name the workflow that
@@ -716,6 +717,26 @@ final class Tries {
       }
       return null;
     }
+    // A machine that never got to its tests, as its setup's download failed
+    // or GitHub lost it, says nothing of the change: GitHub runs those once
+    // more, as a land's, and the member hears of it only if they fail again
+    // (S694).
+    if (run.goesAgain) {
+      try {
+        await _landing.rerunFailed(row.repository, row.run!);
+        _log(
+          'try ${row.id}: ${wordList(run.failed)} failed on GitHub with '
+          'nothing of it run, so ${run.failed.length == 1 ? 'it runs' : 'they run'} '
+          'once more · ${row.url}',
+        );
+        return null;
+      } on LandException catch (error) {
+        _log(
+          'try ${row.id}: ${wordList(run.failed)} couldn\'t run once more on '
+          'GitHub: $error',
+        );
+      }
+    }
     return _ended(row, await _report(row, run));
   }
 
@@ -741,6 +762,15 @@ final class Tries {
       // Its machines are GitHub's again, and its report may take minutes.
       await _save(row.copyWith(machines: 0), (t) => [t.machines]);
       _start();
+      final stops = {
+        if (run.failed.isNotEmpty)
+          for (final MapEntry(key: job, value: stop) in (await _landing.stopsOf(
+            row.repository,
+            row.run!,
+          )).entries)
+            // Its folder in the report, as ci_flakes.dart's flakeFolder names it.
+            job.replaceAll(' ', '-'): stop,
+      };
       // Green whatever its tests say, so green too where its last job
       // ended before it left what they came to.
       final how = switch (run.conclusion) {
@@ -754,7 +784,11 @@ final class Tries {
         tryArtifact,
       );
       if (report == null) {
-        return 'ended with no report, its run $how · ${row.url}';
+        return [
+          'ended with no report, its run $how · ${row.url}',
+          for (final MapEntry(key: machine, value: stop) in stops.entries)
+            ...stopWords(machine, stop),
+        ].join('\n');
       }
       try {
         await _landing.fetchArtifact(row.repository, row.run!, report, into);
@@ -780,6 +814,7 @@ final class Tries {
               : 'its folder is gone, so its report is at ${row.url}',
           ?await trySize(into, report.bytes),
         ].join(' · '),
+        stops: stops,
       );
     } finally {
       await scratch?.delete(recursive: true);

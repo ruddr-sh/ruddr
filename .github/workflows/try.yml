@@ -95,6 +95,8 @@ jobs:
           name: try-machine-${{ matrix.job.folder }}
           path: ${{ runner.temp }}/try
           if-no-files-found: ignore
+          # A job GitHub ran again (S694) writes its own over its first's.
+          overwrite: true
           retention-days: 1
 
   result:
@@ -135,4 +137,5 @@ jobs:
         with:
           name: try-result
           path: ${{ runner.temp }}/try-result
+          overwrite: true
           retention-days: 3
