@@ -203,7 +203,7 @@ final class FileTail {
   static const _back = 64 * 1024;
 
   /// How many bytes before where a file's whole lines end [linesOf] holds
-  /// to, as its mark: what tells a file that grew from one written anew.
+  /// to, as its mark: what tells a file written on from one written anew.
   static const checked = 1024;
 
   /// Where the whole lines of the file at [path] end, as [linesOf] tells
@@ -222,15 +222,18 @@ final class FileTail {
   ///
   /// One reading of each file, whoever asks, one ask at a time: it keeps
   /// how long the file was and when it was written, and reads it again
-  /// only once that changed. A file that grew, the [checked] bytes before
-  /// where its whole lines ended standing as they were, was written on: it
-  /// is read only through what it gained, back from its end to where it
-  /// was, the same writing. One shorter, as long and written since, or
-  /// grown with those bytes changed, was written anew: it is read back
-  /// from its end as at first, another writing. What it reads counts
-  /// against [budget]: when that runs out before its lines' end is found,
-  /// null, and nothing is kept; when it runs out before its mark is read,
-  /// its end is told, another writing, and nothing is kept.
+  /// only once that changed. A file at least as long as it was, the
+  /// [checked] bytes before where its whole lines ended standing as they
+  /// were, was written on: it is read only through what it gained, back
+  /// from its end to where it was, the same writing. One as long is one an
+  /// append is being written to, as that moves the file's time just before
+  /// its length (L588). One shorter, or with those bytes changed, was
+  /// written anew: it is read back from its end as at first, another
+  /// writing. One written anew, as long or longer, with those bytes the
+  /// same goes unseen. What it reads counts against [budget]: when that
+  /// runs out before its lines' end is found, null, and nothing is kept;
+  /// when it runs out before its mark is read, its end is told, another
+  /// writing, and nothing is kept.
   ///
   /// With a [floor], where a read before found its whole lines ended, as a
   /// chat's row keeps it (S301), a file at least as long is read only past
@@ -279,22 +282,22 @@ final class FileTail {
     }
     final raf = await File(path).open();
     try {
-      final grew =
+      final wentOn =
           was != null &&
-          stat.size > was.length &&
+          stat.size >= was.length &&
           await _markOf(raf, was.lines.to, budget) == was.mark;
       final end = await _lastLineEnd(
         raf,
         stat.size,
-        after: grew ? was.length : 0,
+        after: wentOn ? was.length : 0,
         budget,
       );
       if (end == null) return null;
-      final to = end.found ?? (grew ? was.lines.to : 0);
-      final mark = grew && to == was.lines.to
+      final to = end.found ?? (wentOn ? was.lines.to : 0);
+      final mark = wentOn && to == was.lines.to
           ? was.mark
           : await _markOf(raf, to, budget, end.last, end.lastAt);
-      final lines = (to: to, writing: grew ? was.lines.writing : ++_writings);
+      final lines = (to: to, writing: wentOn ? was.lines.writing : ++_writings);
       // With no room left in [budget] for its mark, it's told, not kept.
       if (mark == null) return lines;
       _read[path] = (

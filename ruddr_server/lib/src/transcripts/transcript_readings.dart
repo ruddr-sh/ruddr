@@ -119,7 +119,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
     (_pathsOf[chatId] ??= {}).addAll(each);
     var read = false;
     for (final path in each) {
-      if (await _readNew(path, agents[path] ?? kind)) read = true;
+      if (await _readNew(chatId, path, agents[path] ?? kind)) read = true;
     }
     final keeps = this.keeps;
     // Each reading is asked, none skipped once one is kept: what it says
@@ -200,22 +200,26 @@ final class TranscriptReadings<T extends TranscriptReading> {
     }
   }
 
-  /// Reads what was added to the transcript at [path], of a [kind] agent,
-  /// since it was last read, its whole lines alone, once its reading
-  /// ([FileTail.linesOf]) tells they end past it (S194): nothing while
-  /// none was added. All of it again, from a fresh reading, once it was
-  /// written anew ([_goesOn]), or its reading is outdated
-  /// ([TranscriptReading.outdated]). One that went keeps what it told, an
-  /// outdated one too. A stretch longer than
-  /// [inlineBytes] is read apart, as a record read back whole is (S91,
-  /// S113), so the server's loop answers meanwhile. Whether it read any
-  /// line.
-  Future<bool> _readNew(String path, AgentKind kind) async {
+  /// Reads what was added to chat [chatId]'s transcript at [path], of a
+  /// [kind] agent, since it was last read, its whole lines alone, once its
+  /// reading ([FileTail.linesOf]) tells they end past it (S194): nothing
+  /// while none was added. All of it again, from a fresh reading, once it
+  /// was written anew, or its reading is outdated
+  /// ([TranscriptReading.outdated]): the log says so, and why ([_whyAnew];
+  /// L588). One that went keeps what it told, an outdated one too. A
+  /// stretch longer than [inlineBytes] is read apart, as a record read back
+  /// whole is (S91, S113), so the server's loop answers meanwhile. Whether
+  /// it read any line.
+  Future<bool> _readNew(int chatId, String path, AgentKind kind) async {
     _keptAs(path, kind);
     final lines = await FileTail.linesOf(path);
     if (lines == null) return false;
     var reading = _readings[path] ??= fresh(kind);
-    if (reading.outdated || !_goesOn(path, reading, lines)) {
+    if (_whyAnew(path, reading, lines) case final why?) {
+      _log(
+        'chat $chatId\'s $what: reading a transcript again from its first '
+        'byte, ${lines.to} bytes: $why',
+      );
       reading = _readings[path] = fresh(kind);
     }
     final end = lines.to;
@@ -239,16 +243,22 @@ final class TranscriptReadings<T extends TranscriptReading> {
     if (fromJson(value, kind) case final reading?) _readings[path] = reading;
   }
 
-  /// Whether [reading] of the transcript at [path] reads on from where it
-  /// read to, the file's whole lines now as [lines] tell (S194): one that
-  /// read nothing yet does, and one past where they end doesn't. Else one
-  /// read in this server does while the file is in the same writing, and
-  /// one kept from before it started does, as before S194.
-  bool _goesOn(String path, T reading, WholeLines lines) {
-    if (reading.readTo == 0) return true;
-    if (lines.to < reading.readTo) return false;
+  /// Why [reading] of the transcript at [path] is read anew, the file's
+  /// whole lines now as [lines] tell (S194); null when it reads on from
+  /// where it read to. One outdated is read anew. Else one that read
+  /// nothing yet reads on, and one past where they end is read anew. Else
+  /// one read in this server reads on while the file is in the same
+  /// writing, and one kept from before it started does, as before S194.
+  String? _whyAnew(String path, T reading, WholeLines lines) {
+    if (reading.outdated) return 'it was read by an earlier rule';
+    if (reading.readTo == 0) return null;
+    if (lines.to < reading.readTo) {
+      return 'it is shorter than where it was read, ${reading.readTo}';
+    }
     final writing = _writings[path];
-    return writing == null || writing == lines.writing;
+    return writing == null || writing == lines.writing
+        ? null
+        : 'its bytes before where it was read are others';
   }
 
   /// [reading] once it has read on through [path] up to [end], apart: a
