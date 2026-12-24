@@ -701,15 +701,15 @@ class ThreadReplies extends StatelessWidget {
 
 /// Reads [note]'s replies while what calls it [shows] them whole and one
 /// is a reply you haven't read, one that comes meanwhile too, as long as
-/// the pane is on show (design page 9, *At rest*, How it behaves 2; L51):
-/// their dot goes on every device. It hears the pane come on show or go off
-/// it ([useOnShow]) only while there's something to read, so that a card
-/// with nothing to read, read before or since, builds nothing as it turns
-/// (A280). Returns the replies it marks as ones you hadn't read: each that
-/// was while it showed them whole, until it no longer does. A review's
-/// card (review-threads/p1 A) reads them only once it [seesAll], each you
-/// haven't read having shown in it ([_useSeen]), so that each keeps its
-/// dot until you've seen it there.
+/// the pane is seen, on show with you in front (design page 9, *At rest*,
+/// How it behaves 2; L51; A450): their dot goes on every device. It hears
+/// the pane come to be seen or stop being ([useSeen]) only while there's
+/// something to read, so that a card with nothing to read, read before or
+/// since, builds nothing as it turns (A280). Returns the replies it marks
+/// as ones you hadn't read: each that was while it showed them whole,
+/// until it no longer does. A review's card (review-threads/p1 A) reads
+/// them only once it [seesAll], each you haven't read having shown in it
+/// ([_useSeen]), so that each keeps its dot until you've seen it there.
 Set<String> _useReplies(
   WidgetRef ref,
   PageId page,
@@ -724,7 +724,7 @@ Set<String> _useReplies(
   );
   final id = note?.id;
   final toRead = shows && seesAll && (note?.unread ?? false);
-  final reads = useOnShow(listens: toRead) && toRead;
+  final reads = useSeen(listens: toRead) && toRead;
   useEffect(() {
     if (reads && id != null) unawaited(_readIn(ref, page, id));
     return null;

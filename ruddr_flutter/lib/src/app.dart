@@ -7,6 +7,7 @@ import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
+import 'shell/on_show.dart';
 import 'shell/page_web.dart';
 import 'shell/sign_in_start.dart';
 import 'shell/theme_choice.dart';
@@ -100,7 +101,8 @@ class _Frame extends ConsumerWidget {
 /// its first frame is drawn, it makes ready what pages wait for
 /// ([PageWeb.warm]), and has the phone's web views reach localhost through
 /// the server's proxy ([PageWeb.localhost]). What it holds reads the
-/// keyboard's inset as zero at the least ([KeyboardFromZero]).
+/// keyboard's inset as zero at the least ([KeyboardFromZero]), and is seen
+/// only while you're in front ([OnShow.inSight]; A450).
 class AppRoot extends HookConsumerWidget {
   const AppRoot({super.key, required this.child});
 
@@ -117,6 +119,9 @@ class AppRoot extends HookConsumerWidget {
     final hadFocus = useRef(false);
     if (windowFocused) hadFocus.value = true;
     final lifecycle = useAppLifecycleState();
+    // Whether you're in front, by the calls' own answer: nothing under it is
+    // seen while you aren't (A450).
+    final inSight = useInSight(ref);
     // Once the first frame is drawn, the app's entry in Startup apps is
     // written again, for the distro kept, so an update's new path holds
     // (platform.md, *The app sets up its own server*); what a first page
@@ -140,41 +145,45 @@ class AppRoot extends HookConsumerWidget {
     final theme = Theme.of(context);
     // Under it, no reader of the keyboard's inset meets one under zero, as
     // iOS tells as its keyboard goes (L511).
-    return KeyboardFromZero(
-      child: WindowFocus(
-        focused: window
-            ? windowFocused || !hadFocus.value
-            : lifecycle == null || lifecycle == AppLifecycleState.resumed,
-        child: FormFactorScope(
-          formFactor: formFactor,
-          child: TouchTargets(
-            enabled: formFactor == FormFactor.phone,
-            child: AnimatedTheme(
-              data: switch (formFactor) {
-                FormFactor.desktop => theme,
-                // What sets no size of its own takes the phone's.
-                FormFactor.phone => theme.copyWith(
-                  textTheme: theme.textTheme.copyWith(
-                    bodyMedium: theme.textTheme.bodyMedium!.copyWith(
-                      fontSize: Sizes.phone.base,
+    return OnShow(
+      active: true,
+      inSight: inSight,
+      child: KeyboardFromZero(
+        child: WindowFocus(
+          focused: window
+              ? windowFocused || !hadFocus.value
+              : lifecycle == null || lifecycle == AppLifecycleState.resumed,
+          child: FormFactorScope(
+            formFactor: formFactor,
+            child: TouchTargets(
+              enabled: formFactor == FormFactor.phone,
+              child: AnimatedTheme(
+                data: switch (formFactor) {
+                  FormFactor.desktop => theme,
+                  // What sets no size of its own takes the phone's.
+                  FormFactor.phone => theme.copyWith(
+                    textTheme: theme.textTheme.copyWith(
+                      bodyMedium: theme.textTheme.bodyMedium!.copyWith(
+                        fontSize: Sizes.phone.base,
+                      ),
                     ),
                   ),
-                ),
-              },
-              duration: Motion.of(context).short,
-              curve: Motion.curve,
-              child: _WindowType(
-                // A kept page's view, back in its chat, shows what the window
-                // drew of it as it went until it paints (L195).
-                child: WindowShots(
-                  // The phone zooms its screens itself, under its title bar.
-                  child: Zoom(
-                    factor: formFactor == FormFactor.desktop && window
-                        ? Shell.zoom
-                        : 1,
-                    // The window's one tip, over every screen (A336); Escape,
-                    // one step at a time, over every screen (A79).
-                    child: TipLayer(child: EscapeKeys(child: child)),
+                },
+                duration: Motion.of(context).short,
+                curve: Motion.curve,
+                child: _WindowType(
+                  // A kept page's view, back in its chat, shows what the window
+                  // drew of it as it went until it paints (L195).
+                  child: WindowShots(
+                    // The phone zooms its screens itself, under its title bar.
+                    child: Zoom(
+                      factor: formFactor == FormFactor.desktop && window
+                          ? Shell.zoom
+                          : 1,
+                      // The window's one tip, over every screen (A336); Escape,
+                      // one step at a time, over every screen (A79).
+                      child: TipLayer(child: EscapeKeys(child: child)),
+                    ),
                   ),
                 ),
               ),

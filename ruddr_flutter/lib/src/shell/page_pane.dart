@@ -1171,13 +1171,13 @@ class _PagePaneState extends ConsumerState<PagePane>
     _toOption = null;
   }
 
-  /// Tells the server you saw what the page shows: the first version you
-  /// see as it shows, one that changed nothing you can see as well, and a
-  /// reply.
+  /// Tells the server you saw what the page shows, while it's seen, on show
+  /// with you in front ([OnShow.seenNow]; A450): the first version you see
+  /// as it shows, one that changed nothing you can see as well, and a reply.
   void _see() {
     final page = ref.read(agentPageProvider(widget.page));
     final shown = _life.shown;
-    if (!OnShow.now(context) || page == null || shown == null) return;
+    if (!OnShow.seenNow(context) || page == null || shown == null) return;
     final unseen = page.seenVersion < shown;
     final alike = _changes != null && _changes!.count == 0;
     if (unseen && (page.seenVersion == 0 || alike) && _sawVersion != shown) {
@@ -2043,10 +2043,14 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     // An @ in its notes and their threads names its chat, then its team, first,
     // beside whichever chat it shows.
-    // What it shows is seen, and Ctrl heard, while it is on show alone
-    // ([OnShow]): only this hears it turn, never what the page holds.
+    // Ctrl is heard while it is on show alone ([OnShow]), and what it shows
+    // is seen while it's seen, with you in front too: only this hears either
+    // turn, never what the page holds.
     final scoped = OnShowHeard(
       onChanged: _onShowChanged,
+      onSeen: (seen) {
+        if (seen) _scheduleSync();
+      },
       child: MentionsFor(
         chat: page?.chat,
         note: true,

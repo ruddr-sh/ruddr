@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -92,13 +93,21 @@ ProviderContainer appIn(WidgetTester tester) =>
 /// Starts the app on [backend], its pages on [web], in a window, with
 /// Design pages open and its decisions page docked in its panel, then
 /// opens Search with a click on its row, its composer taking the keys, by
-/// the mouse it gives, which stays there.
+/// the mouse it gives, which stays there; with what [overrides] give the
+/// app, as the PC's presence.
 Future<TestGesture> searchOverDesignPages(
   WidgetTester tester,
   FakeBackend backend,
-  FakePageWeb web,
-) async {
-  await startWithPage(tester, backend, web, frame: FakeFrame());
+  FakePageWeb web, {
+  List<Override> overrides = const [],
+}) async {
+  await startWithPage(
+    tester,
+    backend,
+    web,
+    frame: FakeFrame(),
+    overrides: overrides,
+  );
   await openPageIn(tester);
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   await mouse.addPointer(location: tester.getCenter(rowOf(_search)));

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
@@ -49,6 +50,7 @@ Future<void> startThreaded(
   Size size = desktopDrawing,
   WindowFrame? frame,
   bool? onPhone,
+  List<Override> overrides = const [],
 }) async {
   tester.view
     ..physicalSize = size
@@ -60,6 +62,7 @@ Future<void> startThreaded(
     clock: drawingClock(threadsTime),
     frame: frame,
     onPhone: onPhone,
+    overrides: overrides,
   );
   await readDecisions(tester);
   await showChat(tester, Threaded.chat.id);
