@@ -1096,30 +1096,56 @@ class CardOn extends StatelessWidget {
   /// time on its own line.
   final String? rest;
 
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Text.rich(
-      TextSpan(
-        children: [
-          const TextSpan(text: 'On '),
-          TextSpan(
-            text: '“$element”',
-            style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
-          ),
-          if (rest case final rest?) TextSpan(text: ' · $rest'),
-        ],
+  /// How wide it stands whole in [context]'s type, on [element] and its
+  /// [rest].
+  static double widthIn(
+    BuildContext context, {
+    required String element,
+    String? rest,
+  }) {
+    final its = CardOn(element: element, rest: rest);
+    final painter = TextPainter(
+      text: TextSpan(
+        style: DefaultTextStyle.of(context).style.merge(_styleIn(context)),
+        children: [its._wordsIn(context)],
       ),
       maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: FontSizes.xs,
-        height: 1.35,
-        color: palette.ink3,
-      ),
-    );
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
+
+  static TextStyle _styleIn(BuildContext context) => TextStyle(
+    fontSize: FontSizes.xs,
+    height: 1.35,
+    color: Palette.of(context).ink3,
+  );
+
+  TextSpan _wordsIn(BuildContext context) => TextSpan(
+    children: [
+      const TextSpan(text: 'On '),
+      TextSpan(
+        text: '“$element”',
+        style: TextStyle(
+          fontWeight: FontWeight.w500,
+          color: Palette.of(context).ink2,
+        ),
+      ),
+      if (rest case final rest?) TextSpan(text: ' · $rest'),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    _wordsIn(context),
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: _styleIn(context),
+  );
 }
 
 /// You, as your words in the thread are led (the decisions page's `.you`).

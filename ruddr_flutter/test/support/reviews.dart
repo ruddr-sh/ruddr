@@ -105,6 +105,16 @@ Future<void> openReviewOnFile(WidgetTester tester, String name) async {
   await letPageSettle(tester);
 }
 
+/// Opens the review in the side panel, docked, then the file [name] in its
+/// list, which its button shows in the code's place, and waits out what
+/// that moves.
+Future<void> openReviewDockedOnFile(WidgetTester tester, String name) async {
+  await openReviewDocked(tester);
+  await showReviewList(tester);
+  await tester.tap(inReviewList(find.text(name)).first);
+  await letPageSettle(tester);
+}
+
 /// The review's pane.
 Finder get theReview => find.byType(ReviewPane);
 

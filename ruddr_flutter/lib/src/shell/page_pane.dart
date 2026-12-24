@@ -52,7 +52,7 @@ import '../widgets/head_link.dart';
 import '../widgets/in_view.dart';
 import '../widgets/line_box.dart';
 import '../widgets/folding_row.dart';
-import '../widgets/middle_cut.dart' show EndCut;
+import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
 import '../widgets/popover.dart'
     show
         AskedFor,
