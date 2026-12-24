@@ -561,6 +561,16 @@ final class AgentService {
   /// once the transcripts are read; without it, its row stays.
   Future<void> Function(int chatId, String session)? forgetTranscript;
 
+  /// Chat `chatId`'s agent's latest title, null for none: the name a chat
+  /// you never named stands under, which it keeps as it starts fresh
+  /// (L553). Set by the rail (ChatList); without it, none is kept.
+  String? Function(int chatId)? titleOf;
+
+  /// Gives chat `chatId`'s row back the title its earlier session gave it,
+  /// as Undo of its Start fresh resumes that session, whose transcript
+  /// tells it no more (L553). Set by the rail (ChatList).
+  void Function(int chatId, String title)? titleBack;
+
   /// Lets go of chat `chatId`'s agent's own queue as its process ends with
   /// it, and answers what it held, oldest first (S204, a restart at a
   /// limit; TranscriptService.letQueueGo). Set once the transcripts are
@@ -8382,8 +8392,8 @@ final class AgentService {
     // The session it goes back to on Undo.
     await _writeRow(
       chatId,
-      (chat) => chat.copyWith(freshFrom: earlier),
-      (t) => [t.freshFrom],
+      (chat) => chat.copyWith(freshFrom: earlier, freshName: null),
+      (t) => [t.freshFrom, t.freshName],
     );
     _log('starting chat $chatId fresh, its session $earlier kept');
     // The fresh session takes the skills it waited for ([waitsForFresh]).
@@ -8431,8 +8441,8 @@ final class AgentService {
     // yours, across a restart too ([_freshNow]).
     await _writeRow(
       chatId,
-      (chat) => chat.copyWith(freshFrom: null),
-      (t) => [t.freshFrom],
+      (chat) => chat.copyWith(freshFrom: null, freshName: null),
+      (t) => [t.freshFrom, t.freshName],
     );
     _freshForSkills.remove(chatId);
     final asked = await _moves.ask(chatId, const m.StartFresh(byRole: true));
@@ -8463,7 +8473,8 @@ final class AgentService {
   /// while its toast shows): its fresh agent ends, as [startFresh] ends
   /// one, and the session it left resumes, as Resume resumes it, on the
   /// chat's model and effort; the fresh session's transcript and its line
-  /// leave the chat. Returns the agent resumed.
+  /// leave the chat, and so does the name it kept of its title
+  /// (`Chat.freshName`). Returns the agent resumed.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `invalid` for one with no Start fresh to undo, as after its
@@ -8501,12 +8512,21 @@ final class AgentService {
     };
     final live = _liveAgentOf(chatId);
     final freshSession = live == null ? chat.sessionId : sessionOf(chatId);
+    // The title it goes back to, under its own name until that goes, so its
+    // row never shows the fresh session's between them.
+    if (chat.freshName case final title?) titleBack?.call(chatId, title);
     // One Undo per Start fresh: the session it resumes is the chat's from
     // here.
     await _writeRow(
       chatId,
-      (chat) => chat.copyWith(freshFrom: null, sessionId: earlier),
-      (t) => [t.freshFrom, t.sessionId],
+      (chat) => chat.copyWith(
+        freshFrom: null,
+        sessionId: earlier,
+        // Its title names it again, unless you renamed it since (L553).
+        name: chat.name == chat.freshName ? null : chat.name,
+        freshName: null,
+      ),
+      (t) => [t.freshFrom, t.sessionId, t.name, t.freshName],
     );
     _log('undoing chat $chatId\'s Start fresh: resuming $earlier');
     if (fresh != null) await _forgetFresh(chatId, fresh);
@@ -11152,6 +11172,11 @@ final class AgentService {
       final note = held.note;
       await _hold(chatId, note, place: _takePlace(chatId, note, first: true));
     }
+    // The title it stands under, read before its new session gives one: its
+    // own name from here, where it has none (L553).
+    final title = fresh && chat.memberName == null
+        ? titleOf?.call(chatId)
+        : null;
     // What it runs on and as from here, in its terminal's own write: on
     // your pick, kept as its launch's (S85); started fresh, a Codex
     // session holds its skills (S101), an Antigravity one its role, held; what
@@ -11173,6 +11198,8 @@ final class AgentService {
             : chat.skillsHash,
         leftOutHash: leaving.leftOut.hash,
         role: taking == null ? chat.role : taking.role,
+        name: chat.name ?? title,
+        freshName: title != null && chat.name == null ? title : chat.freshName,
       ),
       columns: (t) => [
         t.model,
@@ -11185,6 +11212,7 @@ final class AgentService {
         t.skillsHash,
         t.leftOutHash,
         t.role,
+        if (title != null) ...[t.name, t.freshName],
       ],
     );
     // Ruddr's line once it's in on its tab's latest (S568), as hc's answer

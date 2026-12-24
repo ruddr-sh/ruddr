@@ -16,7 +16,8 @@ fields:
   ### Your name for it (SPEC §19, chats.rename), which the rail shows over
   ### its agent's titles; null shows the latest title. A session brought in
   ### takes the name you typed in Bring in, else none when its agent titled
-  ### it, else its first message (SPEC §8.5, S197).
+  ### it, else its first message (SPEC §8.5, S197). One with none takes its
+  ### title as it starts fresh.
   name: String?
   ### The session it brings in (SPEC §8.5), or resumes once paused (§21):
   ### Claude's session id or Codex's thread id. The chat holds it from the
@@ -200,3 +201,7 @@ fields:
   ### is in, unless its role's file names a version; null until then.
   ### Last, as a migration adds its column.
   followsKept: bool?, scope=serverOnly
+  ### The title its latest Start fresh kept as [name] (L553), which Undo
+  ### takes back while it's still its name; null where it had a name of
+  ### yours, or no title. Last, as a migration adds its column.
+  freshName: String?, scope=serverOnly
