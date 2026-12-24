@@ -516,6 +516,10 @@ final class GrokProgram extends AgentProgram {
   @override
   List<String> get signInFlags => const ['login', '--device-auth'];
 
+  /// Its sign-in asks Cursor or Grok first, its link after (A449).
+  @override
+  bool get signInAsksHow => true;
+
   /// `grok logout`, which signs the login where `GROK_AUTH_PATH` names out
   /// (S411): it says "No cached session to log out of." and ends with 0
   /// for one signed out already, and writes an empty login and its locks

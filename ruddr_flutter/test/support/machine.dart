@@ -255,8 +255,22 @@ Future<TestGesture> clickEye(WidgetTester tester, Finder name) async {
   return mouse;
 }
 
-/// Claude's + in Providers' head, Add a subscription.
+/// The + in Providers' heads, Add a subscription: Claude's where it alone
+/// shows one.
 final addSubscriptionButton = iconInProviders('Add a subscription');
+
+/// The + on [vendor]'s head in Providers, Add a subscription, where more
+/// than one agent takes subscriptions.
+Finder addOn(WidgetTester tester, String vendor) {
+  final head = tester.getRect(inProvidersPanel(find.text(vendor)));
+  return find.byElementPredicate((element) {
+    if (!addSubscriptionButton.evaluate().contains(element)) return false;
+    final y = tester
+        .getCenter(find.byElementPredicate((each) => each == element))
+        .dy;
+    return y >= head.top && y <= head.bottom;
+  });
+}
 
 /// What [finder] finds in Add a subscription.
 Finder inAdding(Finder finder) =>

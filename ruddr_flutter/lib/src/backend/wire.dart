@@ -2322,7 +2322,8 @@ Subscription? subscriptionOf(
 }
 
 /// [plan] as the server takes it (S222): Claude's, set on a token's row;
-/// Grok's, read as its tier and never set (S411), as one it doesn't know.
+/// Grok's and Codex's, read as its tier and never set (S411, A449), as one
+/// it doesn't know.
 wire.SubscriptionPlan wirePlanOf(SubscriptionPlan plan) => switch (plan) {
   SubscriptionPlan.pro => wire.SubscriptionPlan.pro,
   SubscriptionPlan.max => wire.SubscriptionPlan.max,
@@ -2330,7 +2331,11 @@ wire.SubscriptionPlan wirePlanOf(SubscriptionPlan plan) => switch (plan) {
   SubscriptionPlan.grokPlus ||
   SubscriptionPlan.grokPremium ||
   SubscriptionPlan.grokSuper ||
-  SubscriptionPlan.grokUltra => wire.SubscriptionPlan.unknown,
+  SubscriptionPlan.grokUltra ||
+  SubscriptionPlan.codexPlus ||
+  SubscriptionPlan.codexBusiness ||
+  SubscriptionPlan.codexEnterprise ||
+  SubscriptionPlan.codexEdu => wire.SubscriptionPlan.unknown,
 };
 
 /// [window] as the window shows it, whatever its agent (other-agents.md,
@@ -2400,7 +2405,8 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
 /// or doesn't read: its permission hook's asks while it works (S385), which
 /// reach it as Allow?'s cards already, and what a role leaves out on it
 /// (S386), until a page draws a role's exclusions. That it keeps a goal
-/// and a loop (S531) the box's ◎ offers by (A368).
+/// and a loop (S531) the box's ◎ offers by (A368), and that its sign-in
+/// asks how first Providers' Add says (A449).
 AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.allowHook => AgentCan.allowHook,
   wire.AgentCan.permissionHook => null,
@@ -2417,6 +2423,7 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.launchSavesDefault => AgentCan.launchSavesDefault,
   wire.AgentCan.goals => AgentCan.goals,
   wire.AgentCan.loops => AgentCan.loops,
+  wire.AgentCan.signInMenu => AgentCan.signInMenu,
   wire.AgentCan.skillsOff ||
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||

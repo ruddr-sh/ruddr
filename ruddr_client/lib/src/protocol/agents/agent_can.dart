@@ -103,6 +103,12 @@ enum AgentCan implements _isc.SerializableModel {
   /// own pace, until it's stopped (S531; goals.md), set as its `/loop`:
   /// Claude's and Grok's. Every loop takes Stop.
   loops,
+
+  /// Its sign-in asks in its terminal how you sign in before it prints its
+  /// link (AgentProgram.signInAsksHow; A449): Grok's, Cursor or Grok
+  /// (S411's probe of 2.0.21). Providers' Add says to pick there first;
+  /// without it, the link and its code come at once, as Codex's do.
+  signInMenu,
   unknown;
 
   static AgentCan fromJson(String name) {
@@ -145,6 +151,8 @@ enum AgentCan implements _isc.SerializableModel {
         return AgentCan.goals;
       case 'loops':
         return AgentCan.loops;
+      case 'signInMenu':
+        return AgentCan.signInMenu;
       case 'unknown':
         return AgentCan.unknown;
       default:

@@ -528,12 +528,15 @@ List<Object> processRow(
 }) => [pid, (memory * gib).round(), (seconds * 10000000).round(), kind];
 
 /// A Codex rollout's `token_count` line at [at], its primary window
-/// [used]% of [minutes] minutes, resetting at [resetsAt].
+/// [used]% of [minutes] minutes, resetting at [resetsAt], on [plan], its
+/// `plan_type`, none when not given, as the snapshots Codex reads from its
+/// answers' headers (0.180's `RateLimitSnapshot`).
 Map<String, Object?> tokenCount(
   DateTime at, {
   required double used,
   int minutes = 10080,
   required DateTime resetsAt,
+  String? plan,
 }) => {
   'timestamp': at.toUtc().toIso8601String(),
   'type': 'event_msg',
@@ -548,6 +551,7 @@ Map<String, Object?> tokenCount(
         'resets_at': resetsAt.millisecondsSinceEpoch ~/ 1000,
       },
       'secondary': null,
+      'plan_type': plan,
     },
   },
 };
