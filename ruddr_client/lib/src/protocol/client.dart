@@ -4249,11 +4249,15 @@ class EndpointReviews extends _isc.EndpointRef {
   /// each move of its state. With [tellsOpened] true, as the app sends it
   /// since A199, following it isn't your open: the app tells that with
   /// [opened]. An older app sends none, and its follow is your open, as
-  /// before (S130).
+  /// before (S130). With [readsMoves] true, as the app sends it since
+  /// A462, its state is told whole in its snapshot and at each new head,
+  /// and between them by what moved (S626; [ReviewEventKind.moved]); an
+  /// older app sends none, and is told its state whole at every move.
   _ida.Stream<_ishh68tx.ReviewEvent> get(
     int pageId,
-    bool? tellsOpened,
-  ) =>
+    bool? tellsOpened, {
+    bool? readsMoves,
+  }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ishh68tx.ReviewEvent>,
         _ishh68tx.ReviewEvent
@@ -4263,6 +4267,7 @@ class EndpointReviews extends _isc.EndpointRef {
         {
           'pageId': pageId,
           'tellsOpened': tellsOpened,
+          'readsMoves': readsMoves,
         },
         {},
       );

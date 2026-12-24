@@ -137,7 +137,7 @@ void main() {
           );
 
           test(
-            'then its files are lib/picker.dart in app and lib/sled.dart in app-sled, each by its path there too.',
+            'then its files are lib/picker.dart in app, by its path alone, the same there (S626), and lib/sled.dart in app-sled, by its path there too.',
             () {
               expect(
                 [
@@ -145,7 +145,7 @@ void main() {
                     (file.path, file.folder, file.folderPath, file.uncommitted),
                 ],
                 [
-                  ('lib/picker.dart', '', 'lib/picker.dart', false),
+                  ('lib/picker.dart', '', null, false),
                   (
                     '../app-sled/lib/sled.dart',
                     '../app-sled',
