@@ -968,13 +968,15 @@ Future<Serverpod> run(
     wslDistro: wslDistro,
     log: (message) => stderr.writeln('machine: $message'),
   );
-  // What's added and who's signed in, in every reading, told at once as
-  // either changes (S580).
+  // What's added, who's signed in, and why hc's core didn't start, in
+  // every reading, told at once as each changes (S580, L554).
   machine
     ..adds = adds
-    ..signIns = signIns;
+    ..signIns = signIns
+    ..core = core;
   adds.onChange = () => unawaited(machine.tellNow());
   signIns.onChange = () => unawaited(machine.tellNow());
+  core.onChange = () => unawaited(machine.tellNow());
   // Once a tool is in: hc's core started, as the server's start would
   // have (S232), or the agent's version and own login read, so its models
   // are read, and its tile says whether it's signed in.

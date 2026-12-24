@@ -717,6 +717,45 @@ void main() {
       expect(machines.said.single.coreAnswers, isFalse);
     });
 
+    test(
+      "when a reading comes saying hc's core didn't start, as no systemd user manager answers, "
+      "then the machine says why, in the server's words.",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              coreAnswers: false,
+              coreFailure: 'no systemd user manager answers',
+            ),
+          ),
+        );
+
+        expect(
+          machines.said.single.coreFailure,
+          'no systemd user manager answers',
+        );
+      },
+    );
+
+    test(
+      "when a reading comes from a server before L554, its JSON saying hc's core doesn't answer and nothing of why, "
+      "then the machine says hc's core doesn't answer, with no reason.",
+      () async {
+        await api.tellMachine(
+          wire.MachineEvent.fromJson({
+            'kind': 'reading',
+            'machine': {'coreAnswers': false},
+          }),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          (answers: machine.coreAnswers, why: machine.coreFailure),
+          (answers: false, why: null),
+        );
+      },
+    );
+
     test("when a reading comes saying Windows' figures stopped, and why, "
         "then the machine says they stopped, in the server's words.", () async {
       await api.tellMachine(

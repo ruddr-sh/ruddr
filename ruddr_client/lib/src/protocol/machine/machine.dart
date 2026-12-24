@@ -53,6 +53,7 @@ abstract class Machine
     this.vm,
     this.holders,
     this.coreAnswers,
+    this.coreFailure,
     this.wslDistro,
     this.windowsStopped,
     this.proxyPort,
@@ -84,6 +85,7 @@ abstract class Machine
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
     bool? coreAnswers,
+    String? coreFailure,
     String? wslDistro,
     String? windowsStopped,
     int? proxyPort,
@@ -152,6 +154,7 @@ abstract class Machine
       coreAnswers: jsonSerialization['coreAnswers'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['coreAnswers']),
+      coreFailure: jsonSerialization['coreFailure'] as String?,
       wslDistro: jsonSerialization['wslDistro'] as String?,
       windowsStopped: jsonSerialization['windowsStopped'] as String?,
       proxyPort: jsonSerialization['proxyPort'] as int?,
@@ -271,6 +274,13 @@ abstract class Machine
   /// before S232.
   bool? coreAnswers;
 
+  /// Why the server's last start of hc's core failed (L554; startup.md,
+  /// The first minutes), in its words, while [coreAnswers] is false: its
+  /// own at its start, one that follows hc's add, or one you asked
+  /// (`machine.startCore`). Null once the core answers, with no start that
+  /// failed, and from a server before L554.
+  String? coreFailure;
+
   /// The WSL distro the server runs in, as WSL names it (S250; startup.md,
   /// The app, on Windows): the one the Windows app starts WSL in, kept by
   /// the app for while the server is down. The server's one reading of it
@@ -330,6 +340,7 @@ abstract class Machine
     List<_ifhearcp.MachineHolder>? holders =
         const _isc.$UndefinedList<_ifhearcp.MachineHolder>(),
     bool? coreAnswers,
+    String? coreFailure,
     String? wslDistro,
     String? windowsStopped,
     int? proxyPort,
@@ -369,6 +380,7 @@ abstract class Machine
       if (holders != null)
         'holders': holders?.toJson(valueToJson: (v) => v.toJson()),
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
+      if (coreFailure != null) 'coreFailure': coreFailure,
       if (wslDistro != null) 'wslDistro': wslDistro,
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
       if (proxyPort != null) 'proxyPort': proxyPort,
@@ -416,6 +428,7 @@ abstract class Machine
       if (holders != null)
         'holders': holders?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
+      if (coreFailure != null) 'coreFailure': coreFailure,
       if (wslDistro != null) 'wslDistro': wslDistro,
       if (windowsStopped != null) 'windowsStopped': windowsStopped,
       if (proxyPort != null) 'proxyPort': proxyPort,
@@ -462,6 +475,7 @@ class _MachineImpl extends Machine {
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
     bool? coreAnswers,
+    String? coreFailure,
     String? wslDistro,
     String? windowsStopped,
     int? proxyPort,
@@ -491,6 +505,7 @@ class _MachineImpl extends Machine {
          vm: vm,
          holders: holders,
          coreAnswers: coreAnswers,
+         coreFailure: coreFailure,
          wslDistro: wslDistro,
          windowsStopped: windowsStopped,
          proxyPort: proxyPort,
@@ -532,6 +547,7 @@ class _MachineImpl extends Machine {
     List<_ifhearcp.MachineHolder>? holders =
         const _isc.$UndefinedList<_ifhearcp.MachineHolder>(),
     Object? coreAnswers = _Undefined,
+    Object? coreFailure = _Undefined,
     Object? wslDistro = _Undefined,
     Object? windowsStopped = _Undefined,
     Object? proxyPort = _Undefined,
@@ -578,6 +594,7 @@ class _MachineImpl extends Machine {
           ? this.holders?.map((e0) => e0.copyWith()).toList()
           : holders,
       coreAnswers: coreAnswers is bool? ? coreAnswers : this.coreAnswers,
+      coreFailure: coreFailure is String? ? coreFailure : this.coreFailure,
       wslDistro: wslDistro is String? ? wslDistro : this.wslDistro,
       windowsStopped: windowsStopped is String?
           ? windowsStopped
