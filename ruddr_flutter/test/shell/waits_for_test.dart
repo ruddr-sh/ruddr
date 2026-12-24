@@ -584,7 +584,7 @@ void main() {
       final said = await eachFrame(
         tester,
         const Duration(seconds: 2),
-        () => inView(find.text('Nothing waits on you.')).evaluate().length,
+        () => inView(find.text('Nothing waits on you')).evaluate().length,
       );
 
       expect(said.toSet(), {0});
@@ -682,7 +682,7 @@ void main() {
       final said = await eachFrame(
         tester,
         const Duration(seconds: 2),
-        () => inView(find.text('Nothing waits on you.')).evaluate().length,
+        () => inView(find.text('Nothing waits on you')).evaluate().length,
       );
 
       expect(said.toSet(), {0});

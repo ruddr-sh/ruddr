@@ -192,7 +192,7 @@ void main() {
               'SETTLED',
               'NOT BLOCKING',
               'BUILT',
-              'Nothing waits on you.',
+              'Nothing waits on you',
             ])
               inView(find.text(part)).evaluate().length,
           ],
@@ -475,12 +475,7 @@ void main() {
         [
           for (final part in ['WAITING ON YOU', 'ANSWERED', 'SETTLED', 'BUILT'])
             inView(find.text(part)).evaluate().length,
-          inView(
-            find.text(
-              'Nothing built yet. A settled decision moves here once one '
-              'of its commits is on main.',
-            ),
-          ).evaluate().length,
+          inView(find.text('Nothing built yet')).evaluate().length,
         ],
         [0, 0, 0, 0, 1],
       );
@@ -627,12 +622,12 @@ void main() {
         [
           for (final part in [
             'WAITING ON YOU',
-            'Nothing waits on you.',
+            'Nothing waits on you',
             'SETTLED',
             'BUILT',
           ])
             inView(find.text(part)).evaluate().length,
-          inView(find.textContaining('Nothing built yet')).evaluate().length,
+          inView(find.text('Nothing built yet')).evaluate().length,
         ],
         [0, 0, 1, 0, 0],
       );
@@ -681,8 +676,8 @@ void main() {
 
     expect(
       [
-        inView(find.text('Nothing waits on you.')).evaluate().length,
-        inView(find.textContaining('Nothing built yet')).evaluate().length,
+        inView(find.text('Nothing waits on you')).evaluate().length,
+        inView(find.text('Nothing built yet')).evaluate().length,
         for (final part in ['WAITING ON YOU', 'SETTLED', 'BUILT'])
           inView(find.text(part)).evaluate().length,
       ],

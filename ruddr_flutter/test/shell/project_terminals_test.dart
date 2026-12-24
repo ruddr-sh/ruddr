@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import '../support/app.dart' show deliver;
 import '../support/chat_menu.dart' show menuOf, rightClick;
 import '../support/chat_terminals.dart' show tabsRead;
+import '../support/wait_faces.dart' show faceRead, faceWorks;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/project_terminals.dart';
@@ -226,18 +227,19 @@ void main() {
     setUp(() => backend = FieldNotebookTerminals.backend(const []));
 
     testWidgets('when you click Terminals, '
-        'then it says none, and where one starts.', (tester) async {
+        "then Ruddr's face rests over No terminals, and where one starts.", (
+      tester,
+    ) async {
       await startOnFieldNotebook(tester, backend);
 
       await tester.tap(projectViewNamed('Terminals'));
       await waitOutMotion(tester);
 
-      expect(
-        viewReading(
-          "No terminals. New terminal in a chat's ⋯, or Ctrl+Shift+`, starts one.",
-        ),
-        findsOneWidget,
-      );
+      expect(faceRead(tester, terminalsTree), [
+        'No terminals',
+        "New terminal in a chat's ⋯, or Ctrl+Shift+`, starts one",
+      ]);
+      expect(faceWorks(tester, terminalsTree), isFalse);
     });
 
     testWidgets('when you click Terminals, '
@@ -385,9 +387,7 @@ void main() {
           expect(
             (
               face: terminalsFace.evaluate().length,
-              none: viewReading(
-                "No terminals. New terminal in a chat's ⋯, or Ctrl+Shift+`, starts one.",
-              ).evaluate().length,
+              none: onTerminalsFace('No terminals').evaluate().length,
             ),
             (face: 1, none: 0),
           );

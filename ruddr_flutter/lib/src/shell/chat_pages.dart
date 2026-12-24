@@ -1001,7 +1001,8 @@ String? _versionOf(ArtifactLink artifact) => switch (artifact.version) {
 /// ([ChatPagesList.ofProject]; L121), is the same list with the project
 /// as its scope: every page of its chats in the three groups, each naming
 /// its chat, then every chat's artifacts under its name, as the fold has
-/// them; none open, no link, and none folded after them. While its Find
+/// them; none open, no link, and none folded after them; with none at all,
+/// Ruddr's face at rest says so (A474). While its Find
 /// looks ([PagesFind]; L155), it shows what Find finds
 /// ([PagesInList.found]), each in its group, every group unfolded and the
 /// project's other pages open, a group left with none folding away; as it
@@ -1046,14 +1047,22 @@ class ChatPagesList extends HookConsumerWidget {
                 ?.projectId,
           ),
         );
-    final pagesWait = waitOf(
-      _pagesReadingOf(ref, chat: chat, project: this.project),
-      reading: 'Reading the pages',
-      failed: "Couldn't read the pages",
-      again: () {
-        if (kept != null) ref.invalidate(projectKeptProvider(kept));
-      },
-    );
+    final all = pagesIn(ref, chat: chat, project: this.project);
+    // Once read, a project's with none says so over the face at rest
+    // (github.md, *A view that holds nothing says so with its face at rest*;
+    // A474). A chat with none has no door to its list.
+    final pagesWait =
+        waitOf(
+          _pagesReadingOf(ref, chat: chat, project: this.project),
+          reading: 'Reading the pages',
+          failed: "Couldn't read the pages",
+          again: () {
+            if (kept != null) ref.invalidate(projectKeptProvider(kept));
+          },
+        ) ??
+        (chat == null && all.count == 0
+            ? const ViewNone('No pages yet')
+            : null);
     // A chat's folds stand as you left them in it (A344); a project's are
     // its list's own.
     final folds = chat == null
@@ -1066,7 +1075,6 @@ class ChatPagesList extends HookConsumerWidget {
     String? chatOf(AgentPage page) => _nameOf(chats, page.chat);
     // While Find looks, what it finds, each in its group, and every group
     // and fold open on it; as it was once Find is cleared.
-    final all = pagesIn(ref, chat: chat, project: this.project);
     final looking = ref.watch(pagesFindProvider((chat, this.project)));
     final finding = looking.trim().isNotEmpty;
     final PagesInList(

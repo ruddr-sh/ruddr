@@ -7,14 +7,14 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/live_terminal.dart';
 import '../model/project.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import 'chat_menu.dart' show ChatMenu;
 import 'chat_terminals.dart' show PrintedDot, showChatTerminals;
-import 'project_decisions.dart' show NoneLine;
-import 'on_its_way.dart' show WaitsFor, readingOf, waitOf;
+import 'on_its_way.dart' show ViewNone, WaitsFor, readingOf, waitOf;
 import 'project_view.dart'
     show ProjectTree, TreeColumns, TreeGroup, TreeRowFrame, archivedLatestFirst;
 import 'team.dart' show listedChats, sinceWhen;
@@ -181,10 +181,12 @@ DateTime? _labelsChange(ChatTerminal terminal, DateTime now) {
 /// Overview's tree ([ProjectTree]), each chat that has terminals its row, by
 /// activity, with its terminals under it, its own and its team's, and a
 /// line between chats; under them, the archived ones that have terminals,
-/// under the tree's Archived foot. With none, one muted line says where
-/// they start: a new one starts from its chat, never here. Until the
-/// server first lists them, Ruddr's face once they've been on their way a
-/// while, or why it couldn't list them (loading.md).
+/// under the tree's Archived foot. Until the server first lists them, and
+/// the chats they're under, Ruddr's face once they've been on their way a
+/// while, or why it couldn't list them (loading.md). With none, the face at
+/// rest says so, and where one starts, as it starts from its chat, never
+/// here (github.md, *A view that holds nothing says so with its face at
+/// rest*; A474): in its chat's menu, or by its key where there's one.
 class ProjectTerminals extends ConsumerWidget {
   const ProjectTerminals({super.key, required this.project});
 
@@ -195,6 +197,12 @@ class ProjectTerminals extends ConsumerWidget {
     final read = ref.watch(
       projectTerminalsProvider(project.id).select(readingOf),
     );
+    // With terminals and no chat yet to list them under, the view doesn't
+    // know that it holds none.
+    final chatsRead = ref.watch(
+      chatsProvider.select((chats) => chats.hasValue),
+    );
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final (:listed, :archived) = ref.watch(
       projectTerminalChatsProvider(project.id),
     );
@@ -213,21 +221,24 @@ class ProjectTerminals extends ConsumerWidget {
         ),
     ];
     return WaitsFor(
-      wait: waitOf(
-        read,
-        reading: 'Reading the terminals',
-        failed: "Couldn't read the terminals",
-        again: () => ref.invalidate(projectTerminalsProvider(project.id)),
-      ),
+      wait:
+          waitOf(
+            read.hasValue && !chatsRead ? const AsyncLoading<void>() : read,
+            reading: 'Reading the terminals',
+            failed: "Couldn't read the terminals",
+            again: () => ref.invalidate(projectTerminalsProvider(project.id)),
+          ) ??
+          (listed.isEmpty && archived.isEmpty
+              ? ViewNone(
+                  'No terminals',
+                  where: phone
+                      ? "New terminal in a chat's ⋮ starts one"
+                      : "New terminal in a chat's ⋯, or Ctrl+Shift+`, starts "
+                            'one',
+                )
+              : null),
       builder: (_) => ProjectTree(
         project: project.id,
-        lead: listed.isEmpty && archived.isEmpty
-            ? const NoneLine(
-                "No terminals. New terminal in a chat's ⋯, or "
-                'Ctrl+Shift+`, starts one.',
-                key: ValueKey('no terminals'),
-              )
-            : null,
         groups: groupsOf(listed),
         archived: groupsOf(archived),
       ),

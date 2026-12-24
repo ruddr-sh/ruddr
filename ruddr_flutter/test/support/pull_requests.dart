@@ -10,14 +10,12 @@ import 'package:ruddr_flutter/src/shell/collaborators_list.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/issue_view.dart' show IssueView;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
-import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitFace;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/github_face.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
@@ -29,6 +27,7 @@ import 'fixtures.dart';
 import 'motion.dart';
 import 'phone.dart' show setWindowSize;
 import 'project_terminals.dart' show waitOutMotion;
+import 'wait_faces.dart' show ruddrFaceIn;
 
 // A project's PRs view (A381; github.md, *PR lanes and a project's PRs*;
 // design page 98): harbor's open pull requests in the shapes page 98 draws
@@ -665,12 +664,7 @@ Finder get noPrs =>
     find.descendant(of: prsLane, matching: find.text('No open PRs'));
 
 /// Ruddr's face in the lane, while it waits, couldn't read or holds none.
-Finder get prsFace => find.descendant(
-  of: prsLane,
-  matching: find.byWidgetPredicate(
-    (widget) => widget is Avatar && widget.seed == WaitFace.ruddrSeed,
-  ),
-);
+Finder get prsFace => ruddrFaceIn(prsLane);
 
 /// The lane's rows and folds, in their order: a row as its number, as
 /// "#5007", a fold as its words, as "2 upgrades, by dependabot · both fail

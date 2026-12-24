@@ -609,10 +609,10 @@ List<Chat> archivedLatestFirst(Iterable<Chat> chats) => [
 typedef TreeGroup = ({ChatId chat, List<Widget> rows});
 
 /// The tree of a project's chats, the Overview's and its Terminals' (the
-/// pause sheet's, app.css's `.ptree`): [lead] first, if any, then each of
-/// [groups], a line between them, in a column that scrolls, 960 wide at
-/// the most. A row that comes opens in at its place, and one that goes
-/// folds away (motion.md). Under them, when [archived] holds any, their
+/// pause sheet's, app.css's `.ptree`): each of [groups], a line between
+/// them, in a column that scrolls, 960 wide at the most. A row that comes
+/// opens in at its place, and one that goes folds away (motion.md). Under
+/// them, when [archived] holds any, their
 /// foot, the list's own ([ArchivedFoot]), folded until you open it, which
 /// opens their rows under it, and folds them back (polish.md, *14*);
 /// another project's starts folded.
@@ -622,13 +622,11 @@ class ProjectTree extends HookWidget {
     required this.project,
     required this.groups,
     this.archived = const [],
-    this.lead,
   });
 
   final ProjectId project;
   final List<TreeGroup> groups;
   final List<TreeGroup> archived;
-  final Widget? lead;
 
   @override
   Widget build(BuildContext context) {
@@ -645,7 +643,6 @@ class ProjectTree extends HookWidget {
           constraints: const BoxConstraints(maxWidth: 960),
           child: GlideColumn(
             children: [
-              ?lead,
               for (final (index, (:chat, :rows)) in groups.indexed) ...[
                 if (index > 0)
                   PixelLine(
@@ -1341,7 +1338,9 @@ class NewNoteButton extends ConsumerWidget {
 /// where it sits as you tap it, its title and text written in place; it is
 /// saved a moment after you
 /// stop writing, and as you leave it. While Find looks, only the notes it
-/// finds show ([notesFound]). A new note opens in at its place, and one
+/// finds show ([notesFound]). With none, Ruddr's face at rest says so
+/// (github.md, *A view that holds nothing says so with its face at rest*;
+/// A474), until one comes. A new note opens in at its place, and one
 /// that goes folds away, as one Find leaves out does (motion.md). Your
 /// notes alone: the flags its chats' agents wrote are retired, and none
 /// shows (state-r3/p4 A; flags.md).
@@ -1370,7 +1369,7 @@ class ProjectNotes extends HookConsumerWidget {
         failure,
         again: ref.read(notesProvider(project.id).notifier).reread,
       ),
-      _ => null,
+      _ => const ViewNone('No notes yet'),
     };
     final scroll = useWheelGlideController();
     // A new note opens in at the top as you click +: from further down, the
@@ -1429,33 +1428,30 @@ class ProjectNotes extends HookConsumerWidget {
                       ),
                     ),
                   ),
-                  // The notes read show at once; only what changes after
-                  // them moves.
-                  if (notes.read || notes.notes.isNotEmpty)
-                    GlideList(
-                      gap: 2,
-                      // The note open stays built as it scrolls away.
-                      keepsAlive: true,
-                      selected: switch (notes.open) {
-                        final open? => ValueKey(open),
-                        null => null,
-                      },
-                      selection: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(Radii.card),
-                      ),
-                      children: [
-                        for (final note in yours)
-                          NoteCard(
-                            key: ValueKey(note.id),
-                            note: note,
-                            open: note.id == notes.open,
-                            focused:
-                                note.id == notes.added &&
-                                landedFor.value == notes.added,
-                          ),
-                      ],
+                  GlideList(
+                    gap: 2,
+                    // The note open stays built as it scrolls away.
+                    keepsAlive: true,
+                    selected: switch (notes.open) {
+                      final open? => ValueKey(open),
+                      null => null,
+                    },
+                    selection: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(Radii.card),
                     ),
+                    children: [
+                      for (final note in yours)
+                        NoteCard(
+                          key: ValueKey(note.id),
+                          note: note,
+                          open: note.id == notes.open,
+                          focused:
+                              note.id == notes.added &&
+                              landedFor.value == notes.added,
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
