@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show max;
 
-import 'landing.dart' show JobStop, Landing;
+import 'landing.dart' show JobStop, JobStopWords, Landing;
 
 /// The artifact a try's run on GitHub leaves (S675; S679;
 /// `.github/workflows/try.yml`): [tryResultFile], what it came to, or
@@ -160,7 +160,7 @@ Future<List<String>> _wordsIn(
 
 /// Where a try's job [name] failed, [stop], its step's last lines under it.
 List<String> stopWords(String name, JobStop stop) => [
-  '$name: ${stop.setup ? 'its setup' : 'it'} failed at ${stop.step}',
+  stop.wordsOf(name),
   ..._indented(
     stop.lines.skip(max(0, stop.lines.length - _machineLines)).join('\n'),
     _machineLines,

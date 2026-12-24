@@ -84,6 +84,11 @@ final class Wakes implements OwedLines {
   /// they're fired again with the agents' next move ([_restMoved]).
   var _timesFail = false;
 
+  /// Told each try ([askTests]), as its asks name it, that nobody waits for
+  /// any more, its last asker gone with its chat, or having dropped that wake
+  /// by itself (S721): the tries stop it.
+  void Function(String target)? testsLeft;
+
   final _owed = StreamController<int>.broadcast(sync: true);
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _closed = false;
@@ -167,8 +172,15 @@ final class Wakes implements OwedLines {
   Future<void> forgetChats(Iterable<int> chatIds) {
     final ids = chatIds.toSet();
     return units.locked(() async {
-      _asks.removeWhere((_, ask) => ids.contains(ask.chatId));
+      final gone = [
+        for (final ask in _asks.values)
+          if (ids.contains(ask.chatId)) ask,
+      ];
+      for (final ask in gone) {
+        _asks.remove(ask.id);
+      }
       _armTimes();
+      _leftTests(gone);
     });
   }
 
@@ -298,18 +310,29 @@ final class Wakes implements OwedLines {
   /// Asks the server to wake chat [chatId] once [target], a try of its
   /// tests on GitHub, as `try 12`, ends (S679), with what [write] writes
   /// for that ask, in one transaction, so neither is kept alone: an ask no
-  /// try ends would hold its agent's stall for good.
-  Future<void> askTests(
+  /// try ends would hold its agent's stall for good. The chat's asks for the
+  /// tries [write] returns, whose place this one takes, are dropped with it
+  /// (L595).
+  ///
+  /// With [joins], it's one others asked for (S721): each is woken by its own
+  /// ask. Returns whether the chat waits for it: false for one of those that
+  /// nobody waits for any more, as it ended or was taken back meanwhile. A
+  /// chat that waits for it already asks once.
+  Future<bool> askTests(
     int chatId,
     String target,
-    Future<Iterable<int?>> Function(
+    Future<Iterable<String>> Function(
       Session session,
       Transaction transaction,
       int askId,
     )
-    write,
-  ) => units.locked(() async {
-    var dropped = const <int?>[];
+    write, {
+    bool joins = false,
+  }) => units.locked(() async {
+    final waiting = _testsAsks(target);
+    if (joins && waiting.any((ask) => ask.chatId == chatId)) return true;
+    if (joins && waiting.isEmpty) return false;
+    var dropped = const <WakeAsk>[];
     final saved = await withSession(
       (session) => session.db.transaction((transaction) async {
         final ask = await WakeAsk.db.insertRow(
@@ -322,99 +345,158 @@ final class Wakes implements OwedLines {
           ),
           transaction: transaction,
         );
-        dropped = [...await write(session, transaction, ask.id!)];
+        dropped = [
+          for (final left in await write(session, transaction, ask.id!))
+            for (final each in _testsAsks(left))
+              if (each.chatId == chatId) each,
+        ];
         await _writeDropped(session, transaction, dropped);
         return ask;
       }),
     );
-    dropped.forEach(_asks.remove);
+    for (final ask in dropped) {
+      _asks.remove(ask.id);
+    }
     _asks[saved.id!] = saved;
     // A wait of its: its stall waits too (S297).
     units.wakesMoved([chatId]);
-  });
-
-  /// Fires ask [askId], a try's ([askTests]), with [words], what it came
-  /// to, and what [write] writes, in one transaction (S679). One dropped,
-  /// or gone with its chat, tells no one; what [write] writes is kept.
-  Future<void> fireTests(
-    int? askId,
-    String words,
-    Future<void> Function(Session session, Transaction transaction) write,
-  ) => units.locked(() async {
-    final ask = _asks[askId];
-    final woken = ask == null || ask.firedAt != null
-        ? null
-        : ask.copyWith(
-            line: 'wake ${_codeOf(ask)} · ${ask.target} $words',
-            firedAt: _now().toUtc(),
-          );
-    await withSession(
-      (session) => session.db.transaction((transaction) async {
-        if (woken != null) {
-          await WakeAsk.db.updateRow(session, woken, transaction: transaction);
-        }
-        await write(session, transaction);
-      }),
-    );
-    if (woken != null) fired([woken]);
-  });
-
-  /// Drops ask [askId], a try's its asker took back ([askTests]; L595), as
-  /// [drop] does, with what [write] writes, in one transaction: it tells no
-  /// one. Returns whether it did: one that fired already is left as it is,
-  /// and [write] isn't called.
-  Future<bool> dropTests(
-    int? askId,
-    Future<void> Function(Session session, Transaction transaction) write,
-  ) => units.locked(() async {
-    if (_asks[askId]?.firedAt != null) return false;
-    await withSession(
-      (session) => session.db.transaction((transaction) async {
-        await write(session, transaction);
-        await _writeDropped(session, transaction, [askId]);
-      }),
-    );
-    units.wakesMoved([?_asks.remove(askId)?.chatId]);
     return true;
   });
 
-  /// Writes those of [askIds] that wait still as dropped, their rows kept
-  /// as [drop] keeps one's.
-  Future<void> _writeDropped(
-    Session session,
-    Transaction transaction,
-    Iterable<int?> askIds,
-  ) async {
-    for (final id in askIds) {
-      if (_asks[id] case final ask?) {
-        await WakeAsk.db.updateRow(
-          session,
-          ask.copyWith(droppedAt: _now().toUtc()),
-          columns: (t) => [t.droppedAt],
-          transaction: transaction,
-        );
-      }
+  /// The tries chat [chatId] waits for ([askTests]), as its asks name them.
+  Set<String> testsOf(int chatId) => {
+    for (final ask in _asks.values)
+      if (ask.chatId == chatId && _waitsForTests(ask)) ask.target,
+  };
+
+  /// Whether another chat than [chatId] waits for try [target] ([askTests]).
+  bool testsAwaitedBeside(int chatId, String target) =>
+      _testsAsks(target).any((ask) => ask.chatId != chatId);
+
+  /// The asks that wait for try [target], one of each chat that asked.
+  List<WakeAsk> _testsAsks(String target) => [
+    for (final ask in _asks.values)
+      if (_waitsForTests(ask) && ask.target == target) ask,
+  ];
+
+  static bool _waitsForTests(WakeAsk ask) =>
+      ask.kind == WakeKind.tests && ask.firedAt == null;
+
+  /// Tells [testsLeft] each try of [gone], asks that wait no more, that
+  /// nobody else waits for.
+  void _leftTests(Iterable<WakeAsk> gone) {
+    final left = {
+      for (final ask in gone)
+        if (_waitsForTests(ask) && _testsAsks(ask.target).isEmpty) ask.target,
+    };
+    for (final target in left) {
+      testsLeft?.call(target);
     }
   }
 
-  /// Forgets ask [askId], a try's whose call refused it after all
-  /// ([askTests]), with what [write] writes, in one transaction (S679).
-  Future<void> unaskTests(
-    int? askId,
+  /// Fires each ask that waits for try [target] ([askTests]) with [words],
+  /// what it came to, and what [write] writes, in one transaction (S679).
+  /// One dropped, or gone with its chat, tells no one; what [write] writes
+  /// is kept.
+  Future<void> fireTests(
+    String target,
+    String words,
     Future<void> Function(Session session, Transaction transaction) write,
   ) => units.locked(() async {
+    final at = _now().toUtc();
+    final woken = [
+      for (final ask in _testsAsks(target))
+        ask.copyWith(
+          line: 'wake ${_codeOf(ask)} · ${ask.target} $words',
+          firedAt: at,
+        ),
+    ];
     await withSession(
       (session) => session.db.transaction((transaction) async {
-        await write(session, transaction);
-        await WakeAsk.db.deleteWhere(
+        // In one batch, none read back (S599).
+        await WakeAsk.db.update(
           session,
-          where: (t) => t.id.equals(askId),
+          woken,
           transaction: transaction,
+          noReturn: true,
         );
+        await write(session, transaction);
       }),
     );
-    units.wakesMoved([?_asks.remove(askId)?.chatId]);
+    fired(woken);
   });
+
+  /// Drops chat [chatId]'s ask for try [target], which it took back
+  /// ([askTests]; L595), as [drop] does: it tells that chat nothing. With
+  /// nobody else waiting for it, what [write] writes is written with it, in
+  /// one transaction (S721). Returns whether so; null for a chat that waits
+  /// for it no more, as one told, which leaves all as it is.
+  Future<bool?> dropTests(
+    int chatId,
+    String target,
+    Future<void> Function(Session session, Transaction transaction) write,
+  ) => _leaveTests(
+    chatId,
+    target,
+    write,
+    (session, transaction, ask) => _writeDropped(session, transaction, [ask]),
+  );
+
+  /// Forgets chat [chatId]'s ask for try [target], whose call refused it
+  /// after all ([askTests]; S679), with what [write] writes, as [dropTests]
+  /// drops one.
+  Future<bool?> unaskTests(
+    int chatId,
+    String target,
+    Future<void> Function(Session session, Transaction transaction) write,
+  ) => _leaveTests(
+    chatId,
+    target,
+    write,
+    (session, transaction, ask) =>
+        WakeAsk.db.deleteRow(session, ask, transaction: transaction),
+  );
+
+  /// Takes chat [chatId]'s ask for try [target] away, as [leave] writes it,
+  /// and [write] once nobody else waits for it ([dropTests]).
+  Future<bool?> _leaveTests(
+    int chatId,
+    String target,
+    Future<void> Function(Session session, Transaction transaction) write,
+    Future<void> Function(Session session, Transaction transaction, WakeAsk ask)
+    leave,
+  ) => units.locked(() async {
+    final waiting = _testsAsks(target);
+    final own = waiting.where((ask) => ask.chatId == chatId).firstOrNull;
+    if (own == null) return null;
+    final last = waiting.length == 1;
+    await withSession(
+      (session) => session.db.transaction((transaction) async {
+        if (last) await write(session, transaction);
+        await leave(session, transaction, own);
+      }),
+    );
+    _asks.remove(own.id);
+    units.wakesMoved([chatId]);
+    return last;
+  });
+
+  /// Writes [asks], which wait still, as dropped, their rows kept as [drop]
+  /// keeps one's.
+  Future<void> _writeDropped(
+    Session session,
+    Transaction transaction,
+    List<WakeAsk> asks,
+  ) async {
+    for (final ask in asks) {
+      await WakeAsk.db.updateRow(
+        session,
+        ask.copyWith(droppedAt: _now().toUtc()),
+        columns: (t) => [t.droppedAt],
+        transaction: transaction,
+      );
+    }
+  }
 
   /// A time of day, `11:00` or `9:05`.
   static final _clock = RegExp(r'^([01]?[0-9]|2[0-3]):([0-5][0-9])$');
@@ -555,6 +637,7 @@ final class Wakes implements OwedLines {
       );
       _asks.remove(ask.id);
       _armTimes();
+      _leftTests([ask]);
       // Its wait ends: its stall counts from now, if it waits on no other
       // (S297).
       units.wakesMoved([ask.chatId]);

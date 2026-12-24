@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/land_pulls.dart';
+import 'support/setup_logs.dart';
 import 'support/stand_in_gh.dart' show StandInGh;
 
 /// What a land by pull request makes of a job on GitHub that says nothing of
@@ -327,18 +328,18 @@ void main() {
               attempt: 2,
               failedSteps: {'app 3 of 19': 'Run ./.github/actions/setup'},
             );
-            await lands.gh.failedLogOf('65', _failedSetup('app 3 of 19'));
+            await lands.gh.failedLogOf('65', setupFailedLog('app 3 of 19'));
           });
 
           group('when a minute passes,', () {
             late TeamUnit unit;
+            late String findings;
 
             setUpAll(() async {
               await lands.aMinutePasses();
-              unit = await lands.pool.world.unitOf(
-                lands.pool.coordinator,
-                'S80',
-              );
+              final world = lands.pool.world;
+              unit = await world.unitOf(lands.pool.coordinator, 'S80');
+              findings = (await world.units.findingsOf(unit)).last.text!;
             });
 
             test(
@@ -348,6 +349,18 @@ void main() {
                   [unit.status, lands.gh.callsOf('run rerun')],
                   [UnitStatus.fixing, isEmpty],
                 );
+              },
+            );
+
+            test(
+              'then its findings give the step of its setup that failed, with that step\'s lines, after their first line (S721).',
+              () {
+                expect(findings.split('\n').skip(1).toList(), [
+                  'app 3 of 19: its setup failed at Flutter fetched once more '
+                      '· Set action inputs',
+                  'curl: (7) Failed to connect the second time',
+                  'Process completed with exit code 7.',
+                ]);
               },
             );
           });

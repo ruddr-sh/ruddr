@@ -342,15 +342,15 @@ Map<String, Object?> tryResult(TryDeal deal, Directory reports) {
   ];
   final outside = [
     for (final run in found.outside)
-      {
-        'machine': flakeFolder(run.job),
-        'why': switch (run.exit) {
-          _ when stoppedAtLimit(run) => 'stopped after ${run.seconds} s',
-          // dart test's exit for a run that left out each of its tests.
-          79 => 'it ran none of its tests',
-          final exit => 'it ended with exit $exit',
+      if (run.exit != _ranNone || !_isAllHcs(run, jobs))
+        {
+          'machine': flakeFolder(run.job),
+          'why': switch (run.exit) {
+            _ when stoppedAtLimit(run) => 'stopped after ${run.seconds} s',
+            _ranNone => 'it ran none of its tests',
+            final exit => 'it ended with exit $exit',
+          },
         },
-      },
   ];
   return {
     'passed':
@@ -364,6 +364,26 @@ Map<String, Object?> tryResult(TryDeal deal, Directory reports) {
     'outside': outside,
     'left': deal.left,
   };
+}
+
+/// dart test's exit for a run that left out each of its tests.
+const _ranNone = 79;
+
+/// Whether hc's machines, of [jobs], were dealt each file of [run] too: one
+/// that ran no test then has none but those that start hc's core, which its
+/// part's script leaves to them (S721). A file is dealt to both by the tags
+/// it's read to have, which can't tell whether it has any other test.
+bool _isAllHcs(FlakeRun run, List<FlakeJob> jobs) {
+  Iterable<String> filesIn(FlakeJob job, String run) => run
+      .substring(run.indexOf(':') + 1)
+      .split(',')
+      .map((file) => '${job.from}/$file');
+  final hcs = {
+    for (final job in jobs)
+      if (job.part == _hc.part)
+        for (final run in job.runs) ...filesIn(job, run),
+  };
+  return run.job.part != _hc.part && hcs.containsAll(filesIn(run.job, run.run));
 }
 
 Future<void> main(List<String> args) async {

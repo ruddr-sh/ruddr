@@ -558,6 +558,13 @@ void main() {
             test('then GitHub took one push.', () {
               expect(team.pushesOf('try/server-implementer-$number'), ['made']);
             });
+
+            test('then it waits for it once (S721).', () async {
+              expect(
+                await team.world.wakes.list(team.implementer.token),
+                matches('^w\\d+ · wakes you once try $number ends\$'),
+              );
+            });
           });
         },
       );

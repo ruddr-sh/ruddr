@@ -573,8 +573,13 @@ const commandHelps = [
       yet, as add's does, or over none with `none`: `S79 · built over S78`.''',
   ),
   CommandHelp('unit', 'drop', 'Drops a unit from its member\'s queue.', '''
-  $cliName unit drop <unit>
-      Drops a unit: it leaves its member's queue. Prints `S79 · dropped`.'''),
+  $cliName unit drop <unit> [--to <unit> | --unbuilt]
+      Drops a unit: it leaves its member's queue. One that a unit not
+      landed yet names in its `Leaves:` is refused with that line, until
+      you say what becomes of it: --to the unit that takes it over, or
+      --unbuilt, as it won't be built. That's written beside its name in
+      the line, so the unit that has it lands with no new round. Prints
+      `S79 · dropped`.'''),
   CommandHelp('unit', 'hold', 'Holds units where they are.', '''
   $cliName unit hold <unit>… [--until-land <unit>]
       Holds units where they are: a member that has one in hand keeps its
@@ -733,7 +738,8 @@ const commandHelps = [
       Takes back a try of yours: one that waits leaves the line, and one
       on GitHub is stopped, its branch gone and its machines the next's.
       Nothing of it is typed into your chat. Prints `try 12 · dropped`,
-      and whether its run is stopped or nothing was pushed.''',
+      and whether its run is stopped, nothing was pushed, or it goes on, as
+      another agent waits for it too.''',
   ),
   CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''
   $cliName unit ask <unit> [--block] <<'MD'

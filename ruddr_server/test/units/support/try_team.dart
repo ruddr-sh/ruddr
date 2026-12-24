@@ -115,13 +115,15 @@ done
     '#!/bin/sh\necho "$words" >&2\nexit 1\n',
   );
 
-  /// Holds each push of a branch as GitHub takes it, until [letPushes].
-  void holdPushes() {
+  /// Holds each push of a branch as GitHub takes it, until [letPushes],
+  /// which then refuses it, saying [refusing], when given.
+  void holdPushes({String? refusing}) {
     File('${lands.remote}/held').createSync();
     writeExecutable(
       '${lands.remote}/hooks/pre-receive',
       '#!/bin/sh\ntouch "\$GIT_DIR/coming"\n'
-          'while [ -f "\$GIT_DIR/held" ]; do sleep 0.05; done\n',
+          'while [ -f "\$GIT_DIR/held" ]; do sleep 0.05; done\n'
+          '${refusing == null ? '' : 'echo "$refusing" >&2\nexit 1\n'}',
     );
   }
 
@@ -131,7 +133,14 @@ done
     what: 'a push to be on its way',
   );
 
-  /// Lets the pushes held by [holdPushes] through.
+  /// Waits until GitHub holds [branch] no more, its push taken before.
+  Future<void> gone(String branch) => until(
+    () => pushesOf(branch).lastOrNull == 'gone',
+    what: '$branch to be gone',
+  );
+
+  /// Lets the pushes held by [holdPushes] through, or refuses
+  /// them, as it was told.
   void letPushes() => File('${lands.remote}/held').deleteSync();
 
   /// A folder of its own for a member, [name], a worktree of the project's
