@@ -27,7 +27,7 @@ class ListSpots {
       _scrolls.putIfAbsent((chat, list), ScrollSpot.new);
 
   /// Where [project]'s [list], one of its views' parts, as a tab of its
-  /// Issues, scrolls to.
+  /// Issues in one repository, scrolls to.
   ScrollSpot projectScrollOf(ProjectId project, Object list) =>
       _projectScrolls.putIfAbsent((project, list), ScrollSpot.new);
 

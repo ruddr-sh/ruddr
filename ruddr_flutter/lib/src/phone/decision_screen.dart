@@ -8,7 +8,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
-import '../shell/decision_card.dart' show pageQuestionProvider;
 import '../shell/decision_seen.dart';
 import '../shell/decision_view.dart';
 import '../shell/mentions.dart';
@@ -16,7 +15,6 @@ import '../shell/decisions_state.dart';
 import '../shell/open_item.dart';
 import '../shell/pages_state.dart' show answersWithNotes;
 import '../shell/phone_decision.dart';
-import '../shell/thread_landing.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -26,6 +24,7 @@ import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import 'app_bar.dart';
 import '../widgets/unselected.dart';
 import '../shell/read_selection.dart';
@@ -227,12 +226,14 @@ bool _passOn(
   return true;
 }
 
-/// The app bar's words (`.ab-t`): the decision's code and topic, and under
-/// them, muted, the chat that lists its agent's and where it stands, which
-/// cross-fades as that changes (motion.md, a small change of state). One
-/// waiting on you says where it comes of those waiting on you in its chat,
-/// newest first (L280), a page's questions counted once; one you answered, whom
-/// it waits on (design page 2's round 2, the phone's You answer).
+/// The app bar's words (`.ab-t`), the decision's head as the phone lays it
+/// out ([DecisionHead]; A503): its code and topic, its version and what built
+/// it; and under them, muted, the chat that lists its agent's and where it
+/// stands, which cross-fades as that changes (motion.md, a small change of
+/// state). One waiting on you says where it comes of those waiting on you in
+/// its chat, newest first (L280), a page's questions counted once; one you
+/// answered, whom it waits on (design page 2's round 2, the phone's You
+/// answer).
 class _Title extends ConsumerWidget {
   const _Title({required this.decision, required this.chat});
 
@@ -241,11 +242,13 @@ class _Title extends ConsumerWidget {
   /// The name of the chat that lists its agent's, once the window has it.
   final String? chat;
 
+  /// How much of the first line its version and what built it take at most.
+  static const _marksShare = .7;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    final agent = ref.watch(agentNameProvider(decision.chat));
     final pages = ref.watch(agentPagesProvider).value;
     final (at, of) = ref.watch(
       decisionsProvider.select((decisions) {
@@ -258,46 +261,67 @@ class _Title extends ConsumerWidget {
         return (waiting.indexOf(entryOf(decision, pages)) + 1, waiting.length);
       }),
     );
+    final head = DecisionHead.of(
+      context,
+      ref,
+      decision,
+      view: ref.watch(
+        decisionViewProvider(decision.id).select((view) => view.value),
+      ),
+    );
     // As the panel's pill says it, in the line it stands in.
     final stands = at > 0
         ? '$at of $of waiting on you'
-        : switch (standsOf(
-            decision,
-            agent: agent,
-            late: ref.watch(answerLateProvider(decision.id)),
-          ).$1.replaceAll(' · ', ', ')) {
-            final words => words[0].toLowerCase() + words.substring(1),
+        : switch (head.stands?.$1.replaceAll(' · ', ', ')) {
+            final words? => words[0].toLowerCase() + words.substring(1),
+            null => null,
           };
-    final under = [?chat, stands].join(' · ');
+    final under = [?chat, ?stands].join(' · ');
+    final named = Text(
+      '${head.code} · ${head.topic}',
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        height: 1.25,
+        color: palette.ink,
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Its code and topic go back to where it was asked: its card in the
-        // chat, or its page for a page's question (navigation.md, *A
-        // thing's head carries its links*).
-        HeadLink(
-          label: 'Where it was asked',
-          onPressed: () => ref.read(pageQuestionProvider(decision.id))
-              ? openOnPhone(ref, decision.id)
-              : landOnCard(
-                  context,
-                  ref,
-                  decision.chat,
-                  decision: decision.id,
-                  shows: DecisionShows.ownScreen,
+        // Its topic is cut first, as in the panel's head (L95); then, with the
+        // phone's text larger, what built it, so that its code stands whole.
+        LayoutBuilder(
+          builder: (context, room) => Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            spacing: DecisionHeadMarks.gap,
+            children: [
+              Flexible(
+                child: switch (head.onAsked) {
+                  // A control of touch as its version is, whose touch would
+                  // reach over its end otherwise.
+                  final asked? => TouchTarget(
+                    child: HeadLink(
+                      label: 'Where it was asked',
+                      onPressed: asked,
+                      child: named,
+                    ),
+                  ),
+                  null => named,
+                },
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: room.maxWidth * _marksShare,
                 ),
-          child: Text(
-            '${decision.codeLabel} · ${decision.topicLabel}',
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-              color: palette.ink,
-            ),
+                child: DecisionHeadMarks(head),
+              ),
+            ],
           ),
         ),
         AnimatedSwitcher(
@@ -370,14 +394,15 @@ class _Pages extends HookConsumerWidget {
       }
     }
 
-    // Asked to bring its thread's newest reply into sight (A236), it goes
-    // to the question's page, whose foot its thread holds.
+    // Asked to bring its thread's newest reply (A236) or its commits (A503)
+    // into sight, it goes to the question's page, which holds them.
+    final id = pages.decision.id;
     ref.listen(
       footAsksProvider.select(
-        (asks) => asks[decisionThread(pages.decision.id)],
+        (asks) => (asks[decisionThread(id)], asks[decisionCommits(id)]),
       ),
       (_, asked) {
-        if (asked != null) go(0);
+        if (asked != (null, null)) go(0);
       },
     );
     final at = page.value.clamp(0, options.length);

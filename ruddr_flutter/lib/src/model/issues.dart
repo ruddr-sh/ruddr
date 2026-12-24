@@ -233,8 +233,10 @@ class IssueLooks {
 
 /// A project's open issues as the server tells them: every row, in no
 /// order, your [looks], whether its first read of GitHub ended ([read]),
-/// and when its copy last matched GitHub ([readAt]), which stands while
-/// GitHub can't be reached ([reached] false).
+/// when its copy last matched GitHub ([readAt]), which stands while GitHub
+/// can't be reached ([reached] false), and the [repository] they're of,
+/// `owner/name`, since a project's moves apart from them, as your pick of
+/// its other one does (S673; A493).
 @immutable
 class ProjectIssues {
   const ProjectIssues(
@@ -243,6 +245,7 @@ class ProjectIssues {
     this.read = true,
     this.readAt,
     this.reached = true,
+    this.repository,
   });
 
   final List<ProjectIssue> rows;
@@ -251,6 +254,23 @@ class ProjectIssues {
   final DateTime? readAt;
   final bool reached;
 
+  /// Null from a server that doesn't say, or a project on none: they are
+  /// the project's then, whichever it reads.
+  final String? repository;
+
+  /// Whether they are those of a project that reads [gitHub], as its pull
+  /// requests' ([PullRequests.areOf]).
+  bool areOf(String? gitHub) => repository == null || repository == gitHub;
+
+  /// Whether a read of them from GitHub has ended. Until one has, the rows
+  /// told are those its first read has brought so far, each on its own, its
+  /// end last.
+  bool get everRead => reached || readAt != null;
+
+  /// Whether none has, the last one having failed, and there's no row yet:
+  /// nothing is known of them, not that there are none.
+  bool get neverRead => !everRead && rows.isEmpty;
+
   @override
   bool operator ==(Object other) =>
       other is ProjectIssues &&
@@ -258,11 +278,18 @@ class ProjectIssues {
       other.looks == looks &&
       other.read == read &&
       other.readAt == readAt &&
-      other.reached == reached;
+      other.reached == reached &&
+      other.repository == repository;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(rows), looks, read, readAt, reached);
+  int get hashCode => Object.hash(
+    Object.hashAll(rows),
+    looks,
+    read,
+    readAt,
+    reached,
+    repository,
+  );
 }
 
 /// Where Find matched an issue.

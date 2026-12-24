@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -17,8 +18,9 @@ import '../support/semantics.dart';
 
 // A decision has one view (the owner, 2026-12-22; A434): from the same
 // view, the side panel and the phone's own screen say the same words of it,
-// whatever state it's in, as only its layout differs. A state that's new
-// fails here until both draw it: [p8In] doesn't compile without it.
+// whatever state it's in, its head's too (A503), as only its layout differs. A
+// state that's new fails here until both draw it: [p8In] doesn't compile
+// without it.
 
 /// When each is drawn, after all that happened to it.
 final drawnAt = DateTime(2026, 11, 6, 14, 50);
@@ -85,6 +87,20 @@ const onTheDesktopAlone = {
   'pin one to an option, a capture or the question.',
 };
 
+/// Where one that waits on you comes of those of its chat that do, which the
+/// phone's head says in the place of the pill's "Waits on you" (L280).
+final whichOfThem = RegExp(r'^\d+ of \d+ waiting on you$');
+
+/// The words of [head], each of its parts apart, whatever their case, but for
+/// [chat], the decision's, which the phone's names, where the panel stands
+/// beside it. The phone joins a pill's words with a comma, as they stand in a
+/// line.
+Set<String> _headOf(WidgetTester tester, Finder head, {String? chat}) => {
+  for (final words in wordsIn(tester, head))
+    for (final part in words.split(RegExp(' · |, ')))
+      if (part != chat) part.toLowerCase(),
+};
+
 /// The words of [within] but for those of [without], each of a line's parts
 /// apart, whatever their case.
 Set<String> _shown(
@@ -118,8 +134,9 @@ List<String> _answers(WidgetTester tester) => [
     if (button.look == ButtonLook.primary) button.label,
 ];
 
-/// What a place says of a decision, by where in it: the `question`'s part,
-/// which holds all but its options, and each option's by its id.
+/// What a place says of a decision, by where in it: its `head`, the
+/// `question`'s part, which holds the rest but its options, and each option's by
+/// its id.
 typedef Said = Map<String, Set<String>>;
 
 /// What the side panel and the phone's screen each say of [stands], started
@@ -165,14 +182,29 @@ Future<({Said panel, Said phone, Said briefs, Said options})> saidOf(
     clock: drawingClock(drawnAt),
   );
   await pass();
-  final panel = said();
+  final panel = {
+    'head': _headOf(tester, find.byType(DecisionHeader)),
+    ...said(),
+  };
   panel['question']!.removeAll(onTheDesktopAlone);
   await tester.pumpWidget(const SizedBox());
 
   await showPhoneDecision(tester, backend(), decision.id, at: drawnAt);
   await pass();
   final briefs = said();
-  final phone = {'question': briefs.remove('question')!};
+  final phone = {
+    'head': {
+      for (final words in _headOf(
+        tester,
+        onDecision(find.byType(PhoneAppBar)),
+        chat: DecisionsPage.chats
+            .firstWhere((each) => each.id == decision.chat)
+            .name,
+      ))
+        whichOfThem.hasMatch(words) ? 'waits on you' : words,
+    },
+    'question': briefs.remove('question')!,
+  };
   for (final each in view.options) {
     await swipeLeft(tester);
     phone[each.id] = _shown(tester, option(each), without: [bar]);
@@ -205,6 +237,44 @@ void main() {
       expect(said.briefs, said.options, reason: state.name);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets(
+    'Given P8 built by two commits, 51f0b7d the newest, '
+    'when the side panel and the phone show it, '
+    'then both heads say the same words, its version and that commit among them.',
+    (tester) async {
+      final said = await saidOf(tester, (
+        decision: DecisionsPage.p8.copyWith(
+          state: DecisionState.built,
+          latestVersion: 2,
+        ),
+        view: DecisionsPage.p8Settled.copyWith(
+          commits: DecisionsPage.rowsCommits.sublist(0, 2),
+        ),
+      ));
+
+      expect(said.phone['head'], said.panel['head']);
+      expect(said.phone['head'], {
+        'p8',
+        'shell',
+        'v2',
+        'built in 51f0b7d',
+        'built',
+      });
+    },
+  );
+
+  testWidgets("Given P8 on a topic too long for the phone's line, "
+      'when the side panel and the phone show it, '
+      'then both heads say the same words.', (tester) async {
+    final said = await saidOf(tester, (
+      decision: DecisionsPage.p8On('the-live-app-in-a-window-of-its-own'),
+      view: DecisionsPage.p8View,
+    ));
+
+    expect(said.phone['head'], said.panel['head']);
+    expect(said.phone['head'], contains('the live app in a window of its own'));
   });
 
   testWidgets('Given P8 answered A, waiting on its agent, its options locked, '

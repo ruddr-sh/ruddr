@@ -1102,6 +1102,8 @@ abstract interface class Backend {
   /// in no order, with your last look at each tab, read as the view opens,
   /// then again as one changes, comes or goes, a look moves, or a read of
   /// GitHub ends, [ProjectIssues.reached] saying whether it reached GitHub.
+  /// They name the repository they're of ([ProjectIssues.repository]), as
+  /// the project's moves apart from them.
   /// A project with no repository on GitHub is an error on the stream.
   Stream<ProjectIssues> watchIssues(ProjectId project);
 

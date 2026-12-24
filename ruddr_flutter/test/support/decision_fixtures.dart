@@ -58,6 +58,19 @@ abstract final class DecisionsPage {
     openedAt: DateTime(2026, 11, 6, 14, 31),
   );
 
+  /// P8 on [topic], as its agent opened it.
+  static Decision p8On(String topic) => Decision(
+    id: p8.id,
+    project: p8.project,
+    topic: topic,
+    code: p8.code,
+    chat: p8.chat,
+    state: p8.state,
+    kind: p8.kind,
+    latestVersion: p8.latestVersion,
+    openedAt: p8.openedAt,
+  );
+
   /// P8's question and context.
   static const p8Question = "Where does the live app's window go?";
   static const p8Context =

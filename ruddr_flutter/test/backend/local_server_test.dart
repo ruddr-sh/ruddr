@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_address.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
@@ -217,9 +218,10 @@ void main() {
   );
 
   group(
-    'Given the app\'s machine stream, reconnecting as the app\'s does to this machine\'s server, found on the first of three scratch ports as Windows finds it, its shorter waits cut short, that server gone since, and the stream waiting its longest to open again,',
+    'Given the app\'s machine stream, reconnecting as the app\'s does to this machine\'s server, found on the first of three scratch ports as Windows finds it, its shorter waits cut short, that server gone since, and the stream waiting an hour to open again,',
     () {
       late List<int> ports;
+      late Reach reach;
       late StreamController<String> happenings;
 
       setUp(() async {
@@ -234,29 +236,32 @@ void main() {
         final api = ClientApi.local(local!);
         addTearDown(api.close);
         happenings = StreamController<String>.broadcast(sync: true);
-        final longest = Completer<void>();
+        reach = Reach();
+        addTearDown(reach.dispose);
+        final waits = Completer<void>();
         final subscription = reconnecting(
           api.watchMachine,
+          reach: reach,
           wait: (attempt) {
             happenings.add('a wait');
-            final wait = backoff(attempt);
-            if (wait < backoff(attempt + 1)) return Duration.zero;
-            if (!longest.isCompleted) longest.complete();
-            return wait;
+            if (backoff(attempt) < backoff(attempt + 1)) return Duration.zero;
+            if (!waits.isCompleted) waits.complete();
+            return const Duration(hours: 1);
           },
         ).listen((_) => happenings.add('a reading'));
         addTearDown(subscription.cancel);
         await happenings.stream.firstWhere((what) => what == 'a reading');
         await stopFirst();
-        await longest.future;
+        await waits.future.timeout(const Duration(seconds: 20));
       });
 
       test(
-        'when Ruddr\'s server comes up on the second, '
+        'when Ruddr\'s server comes up on the second, and you press Try now, '
         'then the stream\'s next is a reading there, with no wait more.',
         () async {
           final next = happenings.stream.first;
           await fakeRuddr(ports[1]);
+          reach.tryNow();
           final what = await next;
 
           expect(what, 'a reading');
@@ -264,11 +269,12 @@ void main() {
       );
 
       test(
-        'when Ruddr\'s server comes back on the first, '
+        'when Ruddr\'s server comes back on the first, and you press Try now, '
         'then the stream\'s next is a reading there, with no wait more.',
         () async {
           final next = happenings.stream.first;
           await fakeRuddr(ports[0]);
+          reach.tryNow();
           final what = await next;
 
           expect(what, 'a reading');
@@ -278,10 +284,11 @@ void main() {
   );
 
   group(
-    'Given the app\'s machine stream on Linux, reconnecting as the app\'s does to this machine\'s server, found on the first of three scratch ports as the port its scratch XDG_DATA_HOME\'s ruddr/port names, its shorter waits cut short, that server gone since with its port left in the file, and the stream waiting its longest to open again,',
+    'Given the app\'s machine stream on Linux, reconnecting as the app\'s does to this machine\'s server, found on the first of three scratch ports as the port its scratch XDG_DATA_HOME\'s ruddr/port names, its shorter waits cut short, that server gone since with its port left in the file, and the stream waiting an hour to open again,',
     () {
       late List<int> ports;
       late File portFile;
+      late Reach reach;
       late StreamController<String> happenings;
 
       setUp(() async {
@@ -301,30 +308,33 @@ void main() {
         final api = ClientApi.local(local!);
         addTearDown(api.close);
         happenings = StreamController<String>.broadcast(sync: true);
-        final longest = Completer<void>();
+        reach = Reach();
+        addTearDown(reach.dispose);
+        final waits = Completer<void>();
         final subscription = reconnecting(
           api.watchMachine,
+          reach: reach,
           wait: (attempt) {
             happenings.add('a wait');
-            final wait = backoff(attempt);
-            if (wait < backoff(attempt + 1)) return Duration.zero;
-            if (!longest.isCompleted) longest.complete();
-            return wait;
+            if (backoff(attempt) < backoff(attempt + 1)) return Duration.zero;
+            if (!waits.isCompleted) waits.complete();
+            return const Duration(hours: 1);
           },
         ).listen((_) => happenings.add('a reading'));
         addTearDown(subscription.cancel);
         await happenings.stream.firstWhere((what) => what == 'a reading');
         await stopFirst();
-        await longest.future;
+        await waits.future.timeout(const Duration(seconds: 20));
       });
 
       test(
-        'when Ruddr\'s server comes up on the second, and writes the second in the file, '
+        'when Ruddr\'s server comes up on the second, and writes the second in the file, and you press Try now, '
         'then the stream\'s next is a reading there, with no wait more.',
         () async {
           final next = happenings.stream.first;
           await fakeRuddr(ports[1]);
           await portFile.writeAsString('${ports[1]}\n');
+          reach.tryNow();
           final what = await next;
 
           expect(what, 'a reading');
@@ -332,11 +342,12 @@ void main() {
       );
 
       test(
-        'when Ruddr\'s server comes back on the first, '
+        'when Ruddr\'s server comes back on the first, and you press Try now, '
         'then the stream\'s next is a reading there, with no wait more.',
         () async {
           final next = happenings.stream.first;
           await fakeRuddr(ports[0]);
+          reach.tryNow();
           final what = await next;
 
           expect(what, 'a reading');
