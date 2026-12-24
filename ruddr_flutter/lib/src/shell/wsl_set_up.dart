@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'sign_in_start.dart';
 import 'window_place.dart';
+import 'windows_processor.dart';
 import 'wsl.dart';
 
 // WSL put in for you, on a PC that has none (startup.md, *The first
@@ -72,6 +73,16 @@ enum WslStop {
     sentence:
         "Whoever manages it can install WSL. Ruddr goes on by itself once "
         "it's there.",
+    begun: false,
+  ),
+
+  /// The PC's processor is ARM's, which Ruddr's server isn't made for yet:
+  /// nothing goes in, and nothing is pressed but the demo (A495).
+  armProcessor(
+    heading: 'This PC has an ARM processor',
+    sentence:
+        "Ruddr's server needs an Intel or AMD one for now. Its demo runs "
+        'here, and shows what an agent asks and how you answer.',
     begun: false,
   ),
 
@@ -393,6 +404,7 @@ class WslSetUp {
     required this.again,
     required this.kept,
     required this.person,
+    this.machine,
     Future<String?> Function()? named,
     Future<void> Function()? pause,
   }) : _named = named ?? _none,
@@ -406,6 +418,10 @@ class WslSetUp {
 
   /// Your name with Windows, which the Ubuntu's user takes ([linuxNameOf]).
   final String person;
+
+  /// This PC's processor ([WindowsProcessor.here]); null where Windows
+  /// doesn't say, which is taken for one the server runs on.
+  final int? machine;
 
   /// The distro a server of Ruddr's last named, of which nothing is asked;
   /// null for none.
@@ -456,8 +472,15 @@ class WslSetUp {
   /// be putting it in yourself, its distro minutes after it. Without your
   /// press, Ruddr adds none of its own, which would go in beside yours
   /// (A486).
+  ///
+  /// On an ARM PC it goes no further than to say so, whatever is there: its
+  /// WSL runs ARM's programs, and Ruddr's server would never start in it.
   Stream<WslStand> goOn() async* {
     final turn = ++_turn;
+    if (machine == WindowsProcessor.arm64) {
+      yield const WslStopped(WslStop.armProcessor);
+      return;
+    }
     var left = await kept?.read() ?? WslSetUpFile.nothing;
     if (left.process case final process?) {
       while (await installer.runs(process)) {

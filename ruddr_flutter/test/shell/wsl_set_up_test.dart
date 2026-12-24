@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show tryDemoProvider;
+import 'package:ruddr_flutter/src/shell/windows_processor.dart';
 import 'package:ruddr_flutter/src/shell/wsl_set_up.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -58,6 +60,12 @@ const notAllowed = [
       'there.',
 ];
 
+const onArm = [
+  'This PC has an ARM processor',
+  "Ruddr's server needs an Intel or AMD one for now. Its demo runs here, and "
+      'shows what an agent asks and how you answer.',
+];
+
 void main() {
   test(
     "Given startup.md's table of the first minutes, "
@@ -77,6 +85,7 @@ void main() {
           'restarting': (restartIt[0], restartIt[1], null),
           'virtualizationOff': (cannotRun[0], cannotRun[1], 'Try again'),
           'notAllowed': (notAllowed[0], notAllowed[1], null),
+          'armProcessor': (onArm[0], onArm[1], null),
           'failed': (
             'Installing WSL',
             "WSL couldn't be installed: ",
@@ -85,6 +94,121 @@ void main() {
         },
       );
     },
+  );
+
+  group('Given a PC with an ARM processor and no WSL,', () {
+    late WslPc pc;
+
+    setUp(
+      () => pc = WslPc(
+        withWsl: false,
+        defaultName: null,
+        machine: WindowsProcessor.arm64,
+      ),
+    );
+
+    testWidgets(
+      'when Ruddr opens there for the first time, '
+      "then it says that its server doesn't run there yet, with no Install WSL.",
+      (tester) async {
+        await openOn(tester, pc);
+
+        expect(firstSays(tester), onArm);
+      },
+      variant: windows,
+    );
+
+    testWidgets('when Ruddr opens there for the first time, '
+        'then its line stands at WSL, with nothing begun.', (tester) async {
+      await openOn(tester, pc);
+
+      expect(
+        (stands: lineStands(tester).first, filled: lineFilled(tester)),
+        (stands: 'WSL ●', filled: 0),
+      );
+    }, variant: windows);
+
+    testWidgets('when Ruddr opens there for the first time, '
+        'then nothing is asked of the PC, and no server is set up.', (
+      tester,
+    ) async {
+      final setup = await openOn(tester, pc);
+
+      expect([pc.asked, setup.asks], [isEmpty, isEmpty]);
+    }, variant: windows);
+
+    testWidgets('when Ruddr opens there and Try a demo is clicked, '
+        'then the demo is asked for.', (tester) async {
+      var asked = 0;
+      await openOn(
+        tester,
+        pc,
+        overrides: [tryDemoProvider.overrideWithValue(() => asked++)],
+      );
+
+      await press(tester, 'Try a demo');
+
+      expect(asked, 1);
+    }, variant: windows);
+  });
+
+  group(
+    "Given a PC with an ARM processor, WSL and an Ubuntu of yours running,",
+    () {
+      late WslPc pc;
+
+      setUp(
+        () => pc = WslPc(
+          defaultName: 'Ubuntu',
+          running: {'Ubuntu'},
+          machine: WindowsProcessor.arm64,
+        ),
+      );
+
+      testWidgets(
+        'when Ruddr opens there for the first time, '
+        "then it says that its server doesn't run there yet, and sets none up.",
+        (tester) async {
+          final setup = await openOn(tester, pc);
+
+          expect(
+            [firstSays(tester), pc.asked, setup.asks],
+            [onArm, isEmpty, isEmpty],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Ruddr opens there again, a server of its having named that Ubuntu before, '
+        "then it says that its server doesn't run there yet, and sets none up.",
+        (tester) async {
+          pc.named.distro = 'Ubuntu';
+
+          final setup = await openOn(tester, pc, later: true);
+
+          expect(
+            [firstSays(tester), pc.asked, setup.asks],
+            [onArm, isEmpty, isEmpty],
+          );
+        },
+        variant: windows,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a PC with no WSL, of whose processor Windows says nothing, "
+    'when Ruddr opens there for the first time, '
+    'then it says it needs WSL, with Install WSL.',
+    (tester) async {
+      final pc = WslPc(withWsl: false, defaultName: null, machine: null);
+
+      await openOn(tester, pc);
+
+      expect(firstSays(tester), needsWsl);
+    },
+    variant: windows,
   );
 
   group('Given a PC with no WSL,', () {

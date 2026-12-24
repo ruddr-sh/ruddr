@@ -61,6 +61,7 @@ import 'src/shell/wifi_forward.dart';
 import 'src/shell/wifi_relay.dart';
 import 'src/shell/window_place.dart';
 import 'src/shell/windows_package.dart';
+import 'src/shell/windows_processor.dart';
 import 'src/shell/windows_store.dart';
 import 'src/shell/wsl.dart';
 import 'src/shell/wsl_set_up.dart';
@@ -244,6 +245,7 @@ Future<void> main(List<String> args) async {
           again: again!,
           kept: WslSetUpFile.here(),
           person: Platform.environment['USERNAME'] ?? '',
+          machine: WindowsProcessor.here(),
           named: wslFile?.read,
         );
   // The theme this device keeps, on the desktop: the phone follows the
