@@ -3,6 +3,7 @@ import 'dart:async';
 import '../agents/agent_machine.dart' show Asker;
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
+import '../agents/enter_pressed.dart' show OwnKey;
 import '../agents/no_effort.dart';
 import '../generated/protocol.dart';
 import 'compactions.dart';
@@ -153,11 +154,12 @@ final class Picks {
   /// reads it, answered with one Enter: Claude's. A question that still
   /// shows after it proves nothing of that Enter, so none follows it until
   /// a read shows the question gone, nor does any go in while the agent is
-  /// blocked, on a permission that would take it as Yes (S653). Refused for
-  /// an agent that ended, or one that named nothing in time; not typed for
-  /// one hc didn't take. A command typed goes on to
-  /// its answer, whatever you pick meanwhile, so the next one starts from
-  /// what the session names.
+  /// blocked, on a permission that would take it as Yes (S653). An Enter hc
+  /// refused was never pressed, so it goes at the next such look (S660).
+  /// Refused for an agent that ended, or one that named nothing in time; not
+  /// typed for one hc didn't take. A command typed goes on to its answer,
+  /// whatever you pick meanwhile, so the next one starts from what the
+  /// session names.
   Future<_Typed> _command(
     int chatId,
     String agentId,
@@ -188,8 +190,8 @@ final class Picks {
         if (!asks(screen.text)) {
           answered = false;
         } else if (!answered && !await agents.blockedNow(agentId)) {
-          answered = true;
-          await agents.pressAll(agentId, const ['enter']);
+          // Refused, nothing was pressed: it goes again at a later look.
+          answered = await agents.pressOwn(agentId, 'enter') != OwnKey.refused;
         }
       } on Object catch (error) {
         _logLine('could not read chat $chatId\'s screen for its pick: $error');

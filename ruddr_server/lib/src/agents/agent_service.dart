@@ -3674,8 +3674,8 @@ final class AgentService {
   /// [_BehindLeft], `invalid`, a refusal, so nothing went: yours sent now
   /// comes back to its box, and one held lets go refused. The left one's
   /// own Send again, its [send], goes. Once a read shows the box holds it
-  /// no more, it's let go, and nothing is refused; nor is anything when hc
-  /// gives no screen.
+  /// no more, it's let go, and nothing is refused. With no screen from hc,
+  /// the left one keeps its place, and yours fails as hc did (S660).
   Future<void> _notBehindLeft(
     String agentId,
     int chatId, {
@@ -3728,14 +3728,14 @@ final class AgentService {
   }
 
   /// Whether [agentId]'s box still holds [going], as its screen reads now
-  /// (S335): its Send again presses Enter alone then. A screen hc doesn't
-  /// give holds nothing.
+  /// (S335): its Send again presses Enter alone then. With no screen from hc
+  /// it throws, a refusal, as what's to go next would join a message the box
+  /// may still hold (S660): nothing was typed, though its answer was lost.
   Future<bool> _stillInBox(String agentId, _GoingIn going) async {
     try {
       return going.heldIn((await gateway.read(agentId)).text);
-    } on Object catch (error) {
-      _log('could not read $agentId\'s box for its message: $error');
-      return false;
+    } on HcUnavailableException catch (error) {
+      throw HcUnavailableException(error.message, sent: false);
     }
   }
 
@@ -7428,8 +7428,11 @@ final class AgentService {
         onError: (Object error) {
           if (_refused(error)) {
             attempt.mayHaveGone = false;
-            // Its box holds it as before its Send again.
-            if (attempt.leftInBox && going != null) _leftIn[chatId] = going;
+            // Its box holds it as before its Send again: but where another
+            // left there since still has its place (S660).
+            if (attempt.leftInBox && going != null) {
+              _leftIn.putIfAbsent(chatId, () => going);
+            }
           }
           if (error is HcException) attempt.refusedByHc = true;
         },
@@ -8092,6 +8095,25 @@ final class AgentService {
   /// would take a key the server presses by itself (S653).
   Future<bool> blockedNow(String agentId) async =>
       EnterPressed.isBlocked(await gateway.get(agentId));
+
+  /// Presses [key], as [keys] takes it, in [agentId]'s terminal: the
+  /// server's own answer to a question on its screen, which takes it once
+  /// (S653). It says what became of it, so its caller knows whether another
+  /// may follow (S660), and logs why it didn't go in.
+  Future<OwnKey> pressOwn(String agentId, String key) async {
+    try {
+      await gateway.keys(agentId, [pressOf(key)!]);
+      return OwnKey.pressed;
+    } on Object catch (error) {
+      final refused = _refused(error);
+      _log(
+        refused
+            ? 'hc refused "$key" for $agentId: $error'
+            : 'lost hc\'s answer to "$key" for $agentId: $error',
+      );
+      return refused ? OwnKey.refused : OwnKey.unknown;
+    }
+  }
 
   /// Presses [keys], by hc's names, in [agentId]'s terminal in one
   /// `terminal.keys` call, nothing awaited between them: the server's own,

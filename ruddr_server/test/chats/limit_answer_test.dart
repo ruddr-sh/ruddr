@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
 
+import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_clock.dart';
@@ -22,16 +23,17 @@ void main() {
   /// limit question over [options] once its turn stops on its usage limit
   /// at 17:00, resetting at 19:30, as Claude Code writes it; hc says error.
   /// Claude takes its wait option's digit, as its select takes one: its
-  /// screen then shows it holds the turn, unless it isn't [drawnAgain]. With
-  /// [changesTo], its menu
-  /// changes to those options as the screen's first read is taken, while
-  /// that read's reply, [options], is on its way.
+  /// screen then shows it holds the turn, unless it isn't [drawnAgain]; hc
+  /// refuses the first key it's asked for when it [refusesFirst]. With
+  /// [changesTo], its menu changes to those options as the screen's first
+  /// read is taken, while that read's reply, [options], is on its way.
   Future<({String agentId, int chatId, String path})> stoppedAtLimit(
     ResumeWorld world,
     String session, {
     required List<String> options,
     List<String>? changesTo,
     bool drawnAgain = true,
+    bool refusesFirst = false,
   }) async {
     final agent = await world.idleAgent(session);
     final terminals = world.chats.terminals;
@@ -46,7 +48,12 @@ void main() {
     }
     final shown = changesTo ?? options;
     final waits = '${shown.indexOf(waitHere) + 1}';
+    var refuses = refusesFirst;
     terminals.onKeys = (terminal, keys) {
+      if (refuses) {
+        refuses = false;
+        throw FakeHcError('unavailable', 'the terminal is resuming');
+      }
       if (drawnAgain && terminal == agent.agentId && keys.single == waits) {
         terminals.screens[terminal] = claudeHeldScreen();
       }
@@ -358,6 +365,47 @@ void main() {
               );
             },
           );
+        },
+      );
+
+      group(
+        'Given a Claude agent whose turn stopped at 17:00 on its usage limit, which resets at 19:30, '
+        'and whose screen shows its limit question with Wait here on key 2, which hc refused as Ruddr pressed it,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(limitAt));
+            agent = await stoppedAtLimit(
+              world,
+              's660-refused',
+              options: [stopAndWait, waitHere, upgradePlan],
+              refusesFirst: true,
+            );
+            await until(
+              () => pressedOn(world, agent.agentId).isNotEmpty,
+              what: 'the key hc refused',
+            );
+          });
+
+          group('when hc reports it blocked on a question of its own,', () {
+            setUpAll(() async {
+              world.chats.terminals.status(
+                agent.agentId,
+                'blocked',
+                kind: 'question',
+              );
+              await until(
+                () => world.interruptionOf(agent.chatId)?.answeredAt != null,
+                what: 'the answer',
+              );
+            });
+
+            test('then key 2 is asked of hc again, once (S660).', () {
+              expect(pressedOn(world, agent.agentId), ['2', '2']);
+            });
+          });
         },
       );
 

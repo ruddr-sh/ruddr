@@ -34,6 +34,47 @@ Future<AtRest> claudeAtRest(
 List<String> typedAndPressed(AtRest world) =>
     world.chats.core.typedAndPressed(world.agent.id);
 
+/// Sends [text] to [world]'s agent with the id [sendId], and waits until it
+/// says Not sent, left in its box.
+Future<void> leftInItsBox(AtRest world, String text, String sendId) async {
+  await world.chats.agents.sendToChat(
+    world.agent.chatId,
+    text,
+    sendId: sendId,
+  );
+  await fateOnce(world.chats, sendId, SendFateKind.none);
+}
+
+/// What refused [text], sent to [world]'s agent with the id [sendId]; null
+/// for none.
+Future<AgentException?> refusalOf(
+  AtRest world,
+  String text,
+  String sendId,
+) async {
+  try {
+    await world.chats.agents.sendToChat(
+      world.agent.chatId,
+      text,
+      sendId: sendId,
+    );
+    return null;
+  } on AgentException catch (error) {
+    return error;
+  }
+}
+
+/// [world]'s core gives no screen and takes no words from here on, as while
+/// it starts again, until [coreBack].
+void coreAway(AtRest world) => world.chats.terminals
+  ..refuseSend = 'unavailable'
+  ..onRead = (_) => throw FakeHcError('unavailable', 'starting again');
+
+/// [world]'s core answers as before [coreAway].
+void coreBack(AtRest world) => world.chats.terminals
+  ..refuseSend = null
+  ..onRead = null;
+
 /// Claude Code 2.1.337 drops the Enter after a paste that holds a
 /// Bidi_Control character (docs/probes/s335-probe.txt).
 final bidiControl = RegExp(r'\p{Bidi_Control}', unicode: true);
@@ -507,6 +548,237 @@ void main() {
               expect(typedAndPressed(world).skip(before), isEmpty);
             });
           });
+        },
+      );
+
+      group(
+        'Given a Claude chat at rest, whose messages of yours hold its lane for 1.5 s at most, whose "Fix the parser.", sent with the id app-31, said Not sent and was cleared from its box, and whose box holds "Check the tests.", sent after it with app-32, which said Not sent too,',
+        () {
+          late AtRest world;
+          late int before;
+
+          setUpAll(() async {
+            world = await claudeAtRest(
+              sessionBuilder,
+              session: 's660-two-left',
+              pasteHold: const Duration(milliseconds: 1500),
+            );
+            final terminals = world.chats.terminals;
+            terminals.answeringSend = (terminal, text) {
+              terminals.screens[terminal] = claudeScreen(text);
+            };
+            await world.chats.agents.sendToChat(
+              world.agent.chatId,
+              'Fix the parser.',
+              sendId: 'app-31',
+            );
+            await fateOnce(world.chats, 'app-31', SendFateKind.none);
+            terminals.screens[world.agent.id] = claudeScreen('');
+            await world.chats.agents.sendToChat(
+              world.agent.chatId,
+              'Check the tests.',
+              sendId: 'app-32',
+            );
+            await fateOnce(world.chats, 'app-32', SendFateKind.none);
+            before = typedAndPressed(world).length;
+          });
+
+          group(
+            'when you send the first again with app-31, then "Review the results." with app-33,',
+            () {
+              late List<Object?> refusals;
+
+              setUpAll(() async {
+                Future<Object?> refusalOf(String text, String sendId) => world
+                    .chats
+                    .agents
+                    .sendToChat(world.agent.chatId, text, sendId: sendId)
+                    .then<Object?>(
+                      (_) => null,
+                      onError: (Object error) => error,
+                    );
+                refusals = [
+                  await refusalOf('Fix the parser.', 'app-31'),
+                  await refusalOf('Review the results.', 'app-33'),
+                ];
+              });
+
+              test(
+                'then both are refused, as Claude\'s box still holds the second (S660).',
+                () {
+                  const behind = (
+                    AgentErrorKind.invalid,
+                    'Claude\'s box still holds your message that wasn\'t '
+                        'sent: send it again, or clear it in its terminal',
+                  );
+                  expect(
+                    [
+                      for (final refusal in refusals)
+                        switch (refusal) {
+                          AgentException(:final kind, :final message) => (
+                            kind,
+                            message,
+                          ),
+                          _ => refusal,
+                        },
+                    ],
+                    [behind, behind],
+                  );
+                },
+              );
+
+              test('then nothing is typed or pressed for them (S660).', () {
+                expect(typedAndPressed(world).skip(before), isEmpty);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat at rest, whose messages of yours hold its lane for 1.5 s at most, whose box still holds "Fix the parser.", which said Not sent,',
+        () {
+          late AtRest world;
+          late String left;
+          late int before;
+          var worlds = 0;
+
+          setUp(() async {
+            // An id is taken once, whatever chat it goes to.
+            left = 'app-41-${++worlds}';
+            world = await claudeAtRest(
+              sessionBuilder,
+              session: 's660-no-screen',
+              pasteHold: const Duration(milliseconds: 1500),
+            );
+            world.chats.terminals.answeringSend = (terminal, text) {
+              world.chats.terminals.screens[terminal] = claudeScreen(text);
+            };
+            await leftInItsBox(world, 'Fix the parser.', left);
+            before = typedAndPressed(world).length;
+          });
+
+          test(
+            'when hc gives no screen and takes no words, you send "Review the results." with the id app-43, and again once hc is back, '
+            'then nothing is typed after the message its box holds (S660).',
+            () async {
+              coreAway(world);
+              final away = await refusalOf(
+                world,
+                'Review the results.',
+                'app-43',
+              );
+              coreBack(world);
+              final back = await refusalOf(
+                world,
+                'Review the results.',
+                'app-43',
+              );
+
+              expect(
+                (away?.kind, back?.kind),
+                (AgentErrorKind.failed, AgentErrorKind.invalid),
+              );
+              expect(typedAndPressed(world).skip(before), isEmpty);
+            },
+          );
+
+          test(
+            'when hc drops its connection as it reads the screen for "Review the results.", sent with the id app-44, and you send it again once hc is back, '
+            'then nothing is typed after the message its box holds (S660).',
+            () async {
+              world.chats.terminals.onRead = (_) =>
+                  world.chats.core.subscribers.single.drop();
+              final away = await refusalOf(
+                world,
+                'Review the results.',
+                'app-44',
+              );
+              coreBack(world);
+              await until(
+                () => world.chats.agents.gateway.connected,
+                what: 'hc back',
+              );
+              final back = await refusalOf(
+                world,
+                'Review the results.',
+                'app-44',
+              );
+
+              expect(
+                (away?.kind, back?.kind),
+                (AgentErrorKind.unavailable, AgentErrorKind.invalid),
+              );
+              expect(typedAndPressed(world).skip(before), isEmpty);
+            },
+          );
+
+          test(
+            'when hc gives no screen but takes words, you send the one in its box again with its id, and again once hc is back, '
+            'then it takes Enter alone, never typed after itself (S660).',
+            () async {
+              world.chats.terminals.onRead = (_) =>
+                  throw FakeHcError('unavailable', 'no screen yet');
+              final away = await refusalOf(world, 'Fix the parser.', left);
+              coreBack(world);
+              final back = await refusalOf(world, 'Fix the parser.', left);
+              await until(
+                () => typedAndPressed(world).length > before,
+                what: 'its Enter',
+              );
+
+              expect((away?.kind, back), (AgentErrorKind.failed, null));
+              expect(
+                typedAndPressed(world).skip(before),
+                everyElement('keys enter'),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat at rest, whose messages of yours hold its lane for 1.5 s at most, whose "Fix the parser.", sent with the id app-51, said Not sent and was cleared from its box, and whose box holds "Check the tests.", sent after it with app-52, which said Not sent too,',
+        () {
+          late AtRest world;
+          late int before;
+
+          setUpAll(() async {
+            world = await claudeAtRest(
+              sessionBuilder,
+              session: 's660-two-left-away',
+              pasteHold: const Duration(milliseconds: 1500),
+            );
+            final terminals = world.chats.terminals;
+            terminals.answeringSend = (terminal, text) {
+              terminals.screens[terminal] = claudeScreen(text);
+            };
+            await leftInItsBox(world, 'Fix the parser.', 'app-51');
+            terminals.screens[world.agent.id] = claudeScreen('');
+            await leftInItsBox(world, 'Check the tests.', 'app-52');
+            before = typedAndPressed(world).length;
+          });
+
+          test(
+            'when hc gives no screen and takes no words, you send the first again with app-51, then "Review the results." with app-53 once hc is back, '
+            'then nothing is typed after the second, which its box still holds (S660).',
+            () async {
+              coreAway(world);
+              final away = await refusalOf(world, 'Fix the parser.', 'app-51');
+              coreBack(world);
+              final back = await refusalOf(
+                world,
+                'Review the results.',
+                'app-53',
+              );
+
+              expect(
+                (away?.kind, back?.kind),
+                (AgentErrorKind.failed, AgentErrorKind.invalid),
+              );
+              expect(typedAndPressed(world).skip(before), isEmpty);
+            },
+          );
         },
       );
 
