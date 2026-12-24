@@ -70,8 +70,8 @@ class IssueOpenedShown extends Notifier<IssueOpened?> {
 /// closes it, its post and comments as a Conversation, and your reply
 /// waiting for Post ([IssueTalk]), then the review's box at its foot
 /// ([IssueBox]). It opens at its top the first time, then at the first
-/// words new to you, and moves your place on as what it says shows
-/// ([Backend.seenIssue]). Escape, with no box's caret to leave first, goes
+/// words new to you, and moves your place on as what it says shows, with
+/// you in front ([Backend.seenIssue]; L562). Escape, with no box's caret to leave first, goes
 /// back ([EscapeOrder]).
 class IssueView extends HookConsumerWidget {
   const IssueView({super.key, required this.project, required this.opened});
