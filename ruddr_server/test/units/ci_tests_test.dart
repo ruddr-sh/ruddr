@@ -11,6 +11,8 @@ import 'support/job_checkout.dart';
 /// again, it fails, its log's end saying both runs; and a test file the
 /// pull request changes, or more than three failing files, run once.
 void main() {
+  setUpAll(compileJobTools);
+
   group(
     'Given a pull request that changes notes.txt, '
     'and a client whose a_test.dart fails its first run, saying "no count yet", and whose b_test.dart passes,',

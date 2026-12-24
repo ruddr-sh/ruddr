@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/units/job_flakes.dart';
 import '../../chats/support/chat_world.dart' show scratchGit;
 import '../../projects/support/folders.dart' show scratchFolder;
 import '../../support/executables.dart';
+import '../../support/kernel_programs.dart';
 import '../../team/support/team_support.dart' show gitInit;
 import 'app_suite.dart' show AppSuite;
 
@@ -57,11 +58,25 @@ typedef JobRan = ({
   String summary,
 });
 
+/// The folder of this package's tools that a job's scripts run, compiled
+/// ([compileJobTools]).
+late final String _tools;
+
+/// Compiles this package's tools that a job's scripts run, once, for a test
+/// file's setUpAll: each job runs three of them or more, and a run from its
+/// source compiles it first, test_batches.dart's analyzer whole (L548).
+Future<void> compileJobTools() async => _tools = await kernelTools([
+  'tool/ci_tests.dart',
+  'tool/ci_touched.dart',
+  'tool/test_batches.dart',
+]);
+
 /// A pull request's checkout as a job on GitHub has it (S619; mechanics
 /// only): this repository's scripts of tool/ci and the tools they run of
 /// ruddr_server's, a commit of [make]'s tests, then the pull request's. On
 /// its PATH, a `dart` whose `pub` passes, which runs the tools with this
-/// package's packages, and whose `test` runs the files it's given from
+/// package's packages, as [compileJobTools] compiled them, and whose `test`
+/// runs the files it's given from
 /// this package's folder, for its packages, each call's noted
 /// ([testCalls]).
 final class JobCheckout {
@@ -127,6 +142,7 @@ final class JobCheckout {
       '../tool/ci/server.sh',
       '../tool/ci/hc.sh',
       '../tool/ci/units.sh',
+      '../tool/ci/seconds.py',
       '../tool/ci/fetch.sh',
       '../tool/ci/flakes.sh',
     ]) {
@@ -169,6 +185,7 @@ final class JobCheckout {
             '$_aside/bin:${environment['PATH'] ?? Platform.environment['PATH']}',
         'REAL_DART': Platform.resolvedExecutable,
         'PACKAGES': '${Directory.current.path}/.dart_tool/package_config.json',
+        'TOOLS': _tools,
         'SERVER': Directory.current.path,
         'TEST_CALLS': '$_aside/calls',
         'RUDDR_TEST_JOBS': '1',
@@ -212,6 +229,7 @@ final class JobCheckout {
         'PATH': '$_aside/bin:${Platform.environment['PATH']}',
         'REAL_DART': Platform.resolvedExecutable,
         'PACKAGES': '${Directory.current.path}/.dart_tool/package_config.json',
+        'TOOLS': _tools,
         'SERVER': Directory.current.path,
         'TEST_CALLS': '$_aside/calls',
         'RUDDR_TEST_JOBS': '1',
@@ -255,13 +273,14 @@ const _dart = r'''#!/usr/bin/env bash
 set -euo pipefail
 case $1 in
   pub) exit 0 ;;
-  --packages=*)
-    shift
-    exec "$REAL_DART" --packages="$PACKAGES" "$@"
-    ;;
-  run)
+  --packages=* | run)
     shift
     [ "$1" != .dart_tool/ci_hooks.dart ] || exit 0
+    tool=$TOOLS/$(basename "$1" .dart).dill
+    if [ -f "$tool" ]; then
+      shift
+      set -- "$tool" "$@"
+    fi
     exec "$REAL_DART" --packages="$PACKAGES" "$@"
     ;;
   test) shift ;;

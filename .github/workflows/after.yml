@@ -3,10 +3,11 @@
 # pull request's run writes is its own, and main's is every run's, so what
 # they share is made here.
 #
-# The seconds: each app test file's, the median of the last checks' that
-# kept them (tool/ci/seconds.sh), which the app's jobs deal their files by.
-# A run that can't make the table keeps none, and the checks go on by the
-# last one there is.
+# The seconds: each test file's of the app's and of the units part, the median
+# of the last checks' that kept them (tool/ci/seconds.sh), which their jobs
+# deal their files by. A part whose table a run can't make keeps the last one
+# made of it; a run that makes neither keeps nothing, and the checks go on by
+# the last ones there are.
 #
 # The packages (A468): every folder's, once for each change of the locks,
 # for each run's setup to find (.github/actions/setup).
@@ -39,13 +40,23 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The app's files' seconds
+      # The last ones made, which a part whose table isn't made now goes on by.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/seconds
+          key: seconds-${{ github.sha }}
+          restore-keys: seconds-
+      - name: The app's and the units' files' seconds
         id: table
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tool/ci/seconds.sh app "$RUNNER_TEMP/seconds/app.txt"
-          if [ -s "$RUNNER_TEMP/seconds/app.txt" ]; then
+          for part in app units; do
+            tool/ci/seconds.sh "$part" "$RUNNER_TEMP/made/$part.txt"
+          done
+          if [ -d "$RUNNER_TEMP/made" ]; then
+            mkdir -p "$RUNNER_TEMP/seconds"
+            mv "$RUNNER_TEMP"/made/* "$RUNNER_TEMP/seconds"
             echo "made=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
