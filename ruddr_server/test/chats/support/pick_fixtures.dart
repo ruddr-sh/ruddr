@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentMachine;
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -16,6 +17,14 @@ import 'pause_world.dart';
 const picking = (
   compactionLimit: Duration(milliseconds: 300),
   takeWithin: Duration(milliseconds: 300),
+);
+
+/// The waits of a pick whose compaction is proven and whose commands are
+/// taken: none runs out, however slow the machine, so the pick goes on by
+/// what its agent does alone (S695).
+const unhurried = (
+  compactionLimit: AgentMachine.notSeenWithin,
+  takeWithin: Duration(minutes: 10),
 );
 
 /// The server's lists, [text], in a scratch file of their own, beside what

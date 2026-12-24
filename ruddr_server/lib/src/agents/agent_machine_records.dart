@@ -253,9 +253,28 @@ final class TerminalRec extends AgentRec {
     this.owesGoal = false,
     this.windows,
     this.owesLine,
+    this.holdsFrom,
+    this.turnedBefore = false,
   });
 
   final String address;
+
+  /// From where its session holds what a compaction would take (S695;
+  /// compaction.md, Each compactor), where no compaction of Ruddr's says it:
+  /// a session Start fresh or a handover began holds nothing before its
+  /// launch, and one its transcript shows compacted at rest, by your own
+  /// `/compact` in it, nothing before that line. Its place by the record's
+  /// counter, and when. A resume keeps it while no turn came after it; null
+  /// for none known.
+  final ({int seq, DateTime at})? holdsFrom;
+
+  /// Whether its session had a turn between the record's latest compaction
+  /// and this terminal, as its launch found it (S695;
+  /// [AgentRecord.turnedSinceCompaction]): what began it stays with the
+  /// terminal before. Or may have had one: a session that wasn't that
+  /// terminal's, as the one Undo or a chat's first agent goes back to, or
+  /// one that ran outside Ruddr till it was brought in.
+  final bool turnedBefore;
 
   /// The auto-compact windows its session compacts at (S596;
   /// docs/probes/s596-probe.md), for an agent whose session takes them
@@ -571,8 +590,11 @@ final class TerminalRec extends AgentRec {
     bool? owesGoal,
     CompactWindows? windows,
     Object? owesLine = _keep,
+    ({int seq, DateTime at})? holdsFrom,
   }) => TerminalRec(
     id,
+    holdsFrom: holdsFrom ?? this.holdsFrom,
+    turnedBefore: turnedBefore,
     resumedAt: resumedAt ?? this.resumedAt,
     owesLoop: owesLoop ?? this.owesLoop,
     owesGoal: owesGoal ?? this.owesGoal,
@@ -670,6 +692,9 @@ final class TerminalRec extends AgentRec {
     if (owesGoal) 'owesGoal': true,
     'windows': ?windows?.toJson(),
     'owesLine': ?owesLine?.toJson(),
+    if (holdsFrom case (:final seq, :final at))
+      'holdsFrom': {'seq': seq, 'at': at.toUtc().toIso8601String()},
+    if (turnedBefore) 'turnedBefore': true,
   };
 
   /// With hc's word too.
@@ -732,6 +757,14 @@ final class TerminalRec extends AgentRec {
     owesGoal: json['owesGoal'] == true,
     windows: CompactWindows.fromJson(json['windows']),
     owesLine: EndedWork.fromJson(json['owesLine']),
+    holdsFrom: switch (json['holdsFrom']) {
+      {'seq': final int seq, 'at': final String at} => (
+        seq: seq,
+        at: DateTime.parse(at),
+      ),
+      _ => null,
+    },
+    turnedBefore: json['turnedBefore'] == true,
   );
 }
 

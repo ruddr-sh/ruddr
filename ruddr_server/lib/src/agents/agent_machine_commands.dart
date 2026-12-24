@@ -155,8 +155,10 @@ abstract final class _Commands {
   /// `/compact` answers them all; else it opens one, owed until its rest,
   /// at work or at rest alike. One a pause or a relaunch meets is kept
   /// through it, and goes first once the agent is back (compaction-path/p4
-  /// A). The switch off refuses the idle rule's and a unit's (p3 A), and a
-  /// turn typed since its stretch began the idle rule's: its stretch ended.
+  /// A). The switch off refuses the idle rule's and a unit's (p3 A), as no
+  /// turn since it last compacted does (S695; [_Rules._compactedAlready]),
+  /// and a turn typed since its stretch began the idle rule's: its stretch
+  /// ended.
   static Refused? _compact(_Step s, CompactionAsk ask) {
     final record = s.record;
     if (!s.world.compacts &&
@@ -174,6 +176,12 @@ abstract final class _Commands {
     if (open != null) {
       s.compaction(open.copyWith(asks: [...open.asks, ask]));
       return null;
+    }
+    // What its row last read of its context may still be from before its
+    // compaction, or from the session before a fresh one (S695).
+    if ((ask.cause == CompactionFor.idle || ask.cause == CompactionFor.unit) &&
+        _Rules._compactedAlready(s)) {
+      return const Refused('it had no turn since it last compacted');
     }
     final live = record.liveTerminal;
     void owe({String? terminal, bool back = false}) {
@@ -1509,6 +1517,8 @@ abstract final class _Commands {
         status: move.status,
         firstStatus: known,
         readies: ready ? 1 : 0,
+        // It ran outside Ruddr, which read no turn of it there (S695).
+        turnedBefore: true,
       ),
     );
     s.record = s.record.copyWith(endedAt: null);
