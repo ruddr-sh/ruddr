@@ -48,9 +48,20 @@ import 'time.dart' show clockProvider, tryLabel;
 /// from its next turn · Opus · max until then`, or from its resume, paused.
 /// A role that waits says itself the same way, before what it runs on when
 /// both wait (L215): `reviewer · Opus · high from its next turn ·
-/// coordinator · Opus · max until then`, no role as `no role`.
-String agentTip(Chat chat, AgentDescriptor agent) {
+/// coordinator · Opus · max until then`, no role as `no role`. While
+/// another agent, [next], waits to take it over (A458; design page 112),
+/// that agent and what it runs on, then when, its role first where it runs
+/// in another: `Codex · sol, high with your next message`.
+String agentTip(Chat chat, AgentDescriptor agent, {AgentDescriptor? next}) {
   final runsOn = chat.runsOn;
+  if ((chat.nextAgent, next) case (final waits?, final next?)) {
+    final comes = [
+      if (waits.role != chat.role) waits.role ?? 'no role',
+      next.name,
+      ?waits.runsOn?.words,
+    ];
+    return '${comes.join(' · ')} with your next message';
+  }
   if (chat.pickWaits) {
     final from = chat.paused ? 'from its resume' : 'from its next turn';
     final taken = chat.takesRole;
@@ -70,6 +81,13 @@ String agentTip(Chat chat, AgentDescriptor agent) {
   }
   return [?chat.role, agent.name, if (runsOn != null) runsOn.label].join(' · ');
 }
+
+/// What a running chat's card's foot says while [next] waits to take it
+/// over from [own] (A458; design page 112's `#chat-picked`), on the phone
+/// as on the desktop.
+String takesOverFoot(AgentDescriptor next, AgentDescriptor own) =>
+    '${next.name} takes this chat over with your next message. '
+    "${own.name}'s session stays, for when you go back.";
 
 /// The agent's models and efforts the server lists for [chat]'s agent, if
 /// any.
@@ -226,7 +244,14 @@ class AgentAvatar extends ConsumerWidget {
     ref.watch(rolesToTakeProvider(chat.projectId));
     _listsOf(ref, chat.kind);
     return CardDoor(
-      label: agentTip(chat, ref.watch(agentProvider(chat.kind))),
+      label: agentTip(
+        chat,
+        ref.watch(agentProvider(chat.kind)),
+        next: switch (chat.nextAgent) {
+          final next? => ref.watch(agentProvider(next.kind)),
+          null => null,
+        },
+      ),
       openOn: ref.watch(agentCardAsksProvider.select((asks) => asks[chat.id])),
       // Its models read again as it opens, as its agent's list may have
       // moved a tab on to a newer model since (L428), what it showed
@@ -310,12 +335,22 @@ RunsOn? _refusedOn(Chat? row, AgentModels? lists) => switch (row?.interrupted) {
 };
 
 /// [chat]'s agent's card ([RunsOnCard]): who it is, in its project, then
-/// its role, its agent, locked with its version, its models and its
-/// efforts, and with two subscriptions or more its subscription; the ones
-/// it runs on marked, or the pick that waits. A click on any picks it, and
-/// the card stays open for the others (picker.md). Its foot says when a
-/// pick counts. Roles and teams… leaves it: it [close]s, then the view
-/// opens (L374).
+/// its role, its agent with its version, its models and its efforts, and
+/// with two subscriptions or more its subscription; the ones it runs on
+/// marked, or the pick that waits. A click on any picks it, and the card
+/// stays open for the others (picker.md). Its foot says when a pick
+/// counts. Roles and teams… leaves it: it [close]s, then the view opens
+/// (L374).
+///
+/// Its Agent row offers the agents installed that take a chat over while
+/// its own does (A458; other-agents.md, *A chat moves to another agent*;
+/// design page 112): another picked turns its rows to that agent's at the
+/// press, marked as the server names what it runs on, what it kept where
+/// the chat had it before, else what a new chat of it starts on in its
+/// role, each yours to change, and its foot says it takes the chat over
+/// with your next message; its own again puts them back. A role whose
+/// file names another such agent picks that agent with it. On a server
+/// that can't move it, its agent stays locked, as before S650.
 class AgentCard extends ConsumerWidget {
   const AgentCard({super.key, required this.chat, required this.close});
 
@@ -331,21 +366,78 @@ class AgentCard extends ConsumerWidget {
         (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
       ),
     );
-    final lists = row == null ? null : _listsOf(ref, row.kind);
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
+    // The agent that takes it over with your next message (A458), as its
+    // row carries it, your pick from the frame you pick it
+    // ([pickingAgent]; A426); none for its own, which takes one waiting
+    // back.
+    final waiting = row?.nextAgent;
+    final next = waiting != null && waiting.kind != row?.kind ? waiting : null;
+    final own = row?.kind ?? AgentKind.unknown;
+    final kind = next?.kind ?? own;
+    // Whether its server can move it (S650): its own agent takes a chat
+    // over and gives one up, and so does each agent its row offers.
+    bool takesOver(AgentDescriptor agent) =>
+        agent.can.contains(AgentCan.takesOver);
+    final moves = row != null && takesOver(agents.of(own));
+    final lists = row == null ? null : _listsOf(ref, kind);
     final actions = ref.read(chatActionsProvider);
     // What it runs on, or the model its plan left out, before its session
     // named what it runs on (A348): your pick on its way waits on its row
-    // from the frame you pick it ([picking]; A426).
-    final shown = row?.pick ?? row?.runsOn ?? _refusedOn(row, lists);
+    // from the frame you pick it ([picking]; A426); what the next agent
+    // starts on.
+    final shown = next != null
+        ? next.runsOn
+        : row?.pick ?? row?.runsOn ?? _refusedOn(row, lists);
     // The roles it can be given, null while they're read, and the one
-    // marked: what you picked, or what waits, else its own (L215).
+    // marked: what you picked, or what waits, else its own (L215); the one
+    // the next agent runs in.
     final roles = row == null
         ? null
         : ref.watch(rolesToTakeProvider(row.projectId)).value;
-    final role = switch (row?.takesRole) {
-      final taken? => taken.role,
-      null => row?.role,
-    };
+    final role = next != null
+        ? next.role
+        : switch (row?.takesRole) {
+            final taken? => taken.role,
+            null => row?.role,
+          };
+    // [to] picked to take it over in [inRole], that agent alone: the
+    // server fills in its model, its effort and its subscription, what it
+    // kept where the chat had it before, else what a new chat of it starts
+    // on (S650), and the rows say them once it answers, never a guess. Its
+    // own takes the waiting one back.
+    void pickAgent(AgentKind to, String? inRole) =>
+        actions.pickAgent(chat, NextAgent(to, runsOn: null, role: inRole));
+
+    // A role picked: one whose file names another agent that takes a chat
+    // over picks that agent in it, as a new chat's role brings its agent
+    // (A458); else the chat's own agent takes it, as before, one waiting
+    // taken back first.
+    void pickRole(String? picked) {
+      final file = roles?.where((each) => each.name == picked).firstOrNull;
+      final to = file?.agent;
+      if (moves && to != null && to != own && takesOver(agents.of(to))) {
+        pickAgent(to, picked);
+        return;
+      }
+      if (next != null) {
+        if (picked == null) {
+          actions.pickAgent(
+            chat,
+            NextAgent(
+              next.kind,
+              runsOn: next.runsOn,
+              role: null,
+              subscription: next.subscription,
+            ),
+          );
+          return;
+        }
+        pickAgent(own, row?.role);
+      }
+      actions.giveRole(chat, picked);
+    }
+
     // When a pick counts (picker.md, When a pick applies), and whether it
     // becomes your default as it goes in: a paused chat's at its resume's
     // launch, a running one's by a switch (L446).
@@ -353,7 +445,7 @@ class AgentCard extends ConsumerWidget {
     final when = paused ? 'its resume' : 'its next turn';
     final sheet = Popover.inSheet(context);
     final picked = pickFoot(
-      ref.watch(agentProvider(row?.kind ?? AgentKind.unknown)),
+      ref.watch(agentProvider(own)),
       from: sheet ? 'A tap picks from $when' : 'From $when',
       launch: paused,
     );
@@ -362,28 +454,30 @@ class AgentCard extends ConsumerWidget {
     // (the limits page's `#pin`, pin 1; S383): the one you picked marked
     // while it waits, and its pin, as you clicked them until the server
     // answers. One out of the window the server names, its week or Grok's
-    // month, says so (S421).
-    final kind = row?.kind;
+    // month, says so (S421). The next agent's, where it starts, with no
+    // pin, as no session of it runs yet (A458).
     final subscriptions = ref
         .watch(
           machineProvider.select(
             (machine) => _Subscriptions(
-              kind == null
+              row == null
                   ? const []
                   : machine.value?.subscriptionsOf(kind) ?? const [],
             ),
           ),
         )
         .all;
-    final runsOnSubscription = row?.subscription;
+    final runsOnSubscription = next != null
+        ? next.subscription
+        : row?.subscription;
     final movesTo = switch (row?.subscriptionPick) {
-      final to? when to != runsOnSubscription => to,
+      final to? when next == null && to != runsOnSubscription => to,
       _ => null,
     };
     final pinned = row?.pinned ?? false;
     final subscriptionRow =
         row != null && runsOnSubscription != null && subscriptions.length > 1;
-    final subscriptionWords = subscriptionRow
+    final subscriptionWords = subscriptionRow && next == null
         ? subscriptionFoot(
             runsOn: runsOnSubscription,
             movesTo: movesTo,
@@ -394,9 +488,11 @@ class AgentCard extends ConsumerWidget {
           )
         : null;
     return RunsOnCard(
-      kind: row?.kind ?? AgentKind.unknown,
-      // A running chat keeps its agent (other-agents.md, *The contract*).
-      version: row?.agentVersion?.runs,
+      kind: kind,
+      // Its agent's version, the one that runs, none for the next.
+      version: next == null ? row?.agentVersion?.runs : null,
+      onKind: moves ? (to) => pickAgent(to, role) : null,
+      offersKind: takesOver,
       title: row == null ? null : CardTitle.ofChat(row.role ?? row.name, row),
       // Its Role row stands while its roles are read, its dropdown showing
       // still bars where they will be (A345).
@@ -405,7 +501,7 @@ class AgentCard extends ConsumerWidget {
           : RoleChoice(
               roles: roles,
               chosen: role,
-              onChosen: (picked) => actions.giveRole(chat, picked),
+              onChosen: pickRole,
               // At the chat's project, whose roles these are, the card
               // folding away as the view comes (L374); on the phone a new
               // chat's Role alone offers it (agents.md, *On the phone*).
@@ -417,18 +513,33 @@ class AgentCard extends ConsumerWidget {
                     },
             ),
       // Its models and efforts while it runs on one the server names, the
-      // one marked by its id (L428).
-      lists: shown == null ? null : lists,
+      // one marked by its id (L428); the next agent's from the press, none
+      // marked until the server names them (A458).
+      lists: shown == null && next == null ? null : lists,
       model: shown == null ? null : lists?.nameOf(shown) ?? shown.model,
       effort: shown?.effort,
       // A model that takes no effort is picked with none (S324). A pick
-      // carries the id its tab showed (L428).
-      onModel: (model, effort) => actions.pick(
-        chat,
-        RunsOn(model, effort ?? '', id: lists?.idOf(model)),
-      ),
-      onEffort: (effort) =>
-          actions.pick(chat, RunsOn(shown!.model, effort, id: shown.id)),
+      // carries the id its tab showed (L428); the next agent's goes with
+      // it (A458).
+      onModel: (model, effort) {
+        final runsOn = RunsOn(model, effort ?? '', id: lists?.idOf(model));
+        if (next != null) {
+          actions.pickAgent(chat, next.on(runsOn));
+        } else {
+          actions.pick(chat, runsOn);
+        }
+      },
+      onEffort: (effort) {
+        // The next agent's effort waits for its model, which the server
+        // names as it answers.
+        if (shown == null) return;
+        final runsOn = RunsOn(shown.model, effort, id: shown.id);
+        if (next != null) {
+          actions.pickAgent(chat, next.on(runsOn));
+        } else {
+          actions.pick(chat, runsOn);
+        }
+      },
       // It opens in place as a second subscription comes, and folds as it
       // goes (motion.md, fold in place).
       subscription: subscriptionRow
@@ -438,12 +549,18 @@ class AgentCard extends ConsumerWidget {
               runsOn: runsOnSubscription,
               pinned: pinned,
               now: ref.watch(clockProvider).now(),
-              onChosen: (picked) => actions.moveTo(chat, picked),
-              onPin: (pin) => actions.pin(chat, pinned: pin),
+              onChosen: (picked) => next != null
+                  ? actions.pickAgent(chat, next.onSubscription(picked.name))
+                  : actions.moveTo(chat, picked),
+              onPin: next != null
+                  ? null
+                  : (pin) => actions.pin(chat, pinned: pin),
             )
           : null,
       foot: TextSpan(
-        text: subscriptionWords ?? '$picked Other chats keep theirs.',
+        text: next != null
+            ? takesOverFoot(agents.of(next.kind), agents.of(own))
+            : subscriptionWords ?? '$picked Other chats keep theirs.',
       ),
     );
   }
@@ -542,10 +659,11 @@ class CardTitle {
 ///   card, which is the role, nor on a member's from New team's row on the
 ///   desktop, where its role is the row's own chip, before Runs on
 ///   (agents.md, *Templates*).
-/// - **Agent:** [kind], by its mark and its name; locked with its
-///   [version] when known while [onKind] is null, as a running chat's;
-///   else a dropdown of the agents installed, and choosing one redraws the
-///   rows with its models and efforts.
+/// - **Agent:** [kind], by its mark and its name, with its [version] when
+///   known; locked while [onKind] is null, as a running chat's on a server
+///   that can't move it; else a dropdown of the agents installed that
+///   [offersKind] keeps, and choosing one redraws the rows with its models
+///   and efforts (A458).
 /// - **Model:** tabs for [lists]' models, [model] marked, among them where
 ///   none is it, and ⋯ for the rest, which turns them into a search
 ///   ([_ModelRow]).
@@ -567,6 +685,7 @@ class RunsOnCard extends ConsumerWidget {
     required this.kind,
     this.standing = false,
     this.onKind,
+    this.offersKind,
     this.version,
     this.title,
     this.role,
@@ -587,10 +706,15 @@ class RunsOnCard extends ConsumerWidget {
   final bool standing;
 
   /// Takes another agent, chosen from its dropdown; null for one locked, as
-  /// a running chat keeps its own.
+  /// a running chat keeps its own on a server that can't move it (A458).
   final ValueChanged<AgentKind>? onKind;
 
-  /// The version its locked agent runs, as `2.1.330`; none while unknown.
+  /// Whether its dropdown offers an agent, all those installed for none
+  /// ([AgentValue.offers]).
+  final bool Function(AgentDescriptor agent)? offersKind;
+
+  /// The version its agent runs, as `2.1.330`; none while unknown, and
+  /// for one that runs nowhere yet.
   final String? version;
 
   /// Who it is, as its title says it: a chat's, by its name, in its
@@ -782,7 +906,12 @@ class RunsOnCard extends ConsumerWidget {
                   row('Role', RoleValue(role: role), words: true),
                 row(
                   'Agent',
-                  AgentValue(agent: agent, version: version, onKind: onKind),
+                  AgentValue(
+                    agent: agent,
+                    version: version,
+                    onKind: onKind,
+                    offers: offersKind,
+                  ),
                   words: true,
                 ),
                 if (lists != null && offersModels)
@@ -1301,21 +1430,28 @@ class _CardValueState extends State<_CardValue> {
 }
 
 /// A card's Agent row (`.val`, page 28's pin 2): [agent] by its mark and
-/// its name, locked with its [version] while [onKind] is null, as a
-/// running chat keeps its own; else a dropdown of the agents installed,
-/// each by its mark, the one chosen checked, a pick of another telling
-/// [onKind] and closing the dropdown.
+/// its name, with its [version] where known; locked while [onKind] is null,
+/// as a running chat keeps its own on a server that can't move it (A458);
+/// else a dropdown of the agents installed, those [offers] keeps, each by
+/// its mark, the one chosen checked, a pick of another telling [onKind]
+/// and closing the dropdown. With one alone to offer, the one it is, there's
+/// nothing to open, and no chevron.
 class AgentValue extends ConsumerStatefulWidget {
   const AgentValue({
     super.key,
     required this.agent,
     required this.version,
     required this.onKind,
+    this.offers,
   });
 
   final AgentDescriptor agent;
   final String? version;
   final ValueChanged<AgentKind>? onKind;
+
+  /// Whether its dropdown offers an agent, all those installed for none,
+  /// as a new chat's: a running chat's, those that take a chat over (A458).
+  final bool Function(AgentDescriptor agent)? offers;
 
   @override
   ConsumerState<AgentValue> createState() => _AgentValueState();
@@ -1338,6 +1474,18 @@ class _AgentValueState extends ConsumerState<AgentValue> {
       );
     }
     final agents = ref.watch(agentsProvider).value ?? Agents.none;
+    final offers = widget.offers;
+    final kinds = [
+      for (final kind in agents.kinds)
+        if (offers == null || offers(agents.of(kind))) kind,
+    ];
+    if (kinds.every((kind) => kind == agent.kind)) {
+      return _CardValue(
+        label: agent.name,
+        lead: agentMarkOf(agent),
+        detail: widget.version,
+      );
+    }
     return Popover(
       gap: 2,
       outdent: -12,
@@ -1345,13 +1493,14 @@ class _AgentValueState extends ConsumerState<AgentValue> {
       anchor: (context, toggle) => _CardValue(
         label: agent.name,
         lead: agentMarkOf(agent),
+        detail: widget.version,
         trailing: Glyphs.chevronDown,
         open: _open,
         onTap: toggle,
       ),
       panel: (context, close) => MenuPanel(
         children: [
-          for (final kind in agents.kinds)
+          for (final kind in kinds)
             MenuItem(
               label: agents.of(kind).name,
               lead: (size) => Glyph(
@@ -1467,7 +1616,10 @@ class SubscriptionRow extends StatelessWidget {
   final bool pinned;
   final DateTime now;
   final ValueChanged<Subscription> onChosen;
-  final ValueChanged<bool> onPin;
+
+  /// Pins or unpins it; null for no pin, as the next agent's row has, no
+  /// session of it running yet (A458).
+  final ValueChanged<bool>? onPin;
 
   @override
   Widget build(BuildContext context) {
@@ -1510,13 +1662,14 @@ class SubscriptionRow extends StatelessWidget {
               height: sheet ? SheetSizes.tabs : 24,
             ),
           ),
-          IconButtonGhost(
-            glyph: Glyphs.pinTo,
-            label: pin,
-            small: false,
-            on: pinned,
-            onPressed: () => onPin(!pinned),
-          ),
+          if (onPin case final onPin?)
+            IconButtonGhost(
+              glyph: Glyphs.pinTo,
+              label: pin,
+              small: false,
+              on: pinned,
+              onPressed: () => onPin(!pinned),
+            ),
         ],
       ),
     );

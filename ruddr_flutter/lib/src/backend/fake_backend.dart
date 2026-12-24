@@ -2557,6 +2557,8 @@ class FakeBackend implements Backend {
     }
     sent.add((chat, text));
     if (sendId != null) _sentIds.add(sendId);
+    // Another agent that waits takes the chat over with it (A458).
+    _moveToNext(chat);
     // The thread has it as its agent got it, each chip in its own form.
     text = _inAgentsForm(chat, text, chips);
     // Your `/goal` or `/loop` to an agent that keeps them comes back as
@@ -3794,6 +3796,108 @@ class FakeBackend implements Backend {
     // its session named one, the one its plan refused (A348).
     final ranOn = row.runsOn?.model ?? row.interruption?.model;
     if (_refused(row) && runsOn.model != ranOn) _resumeOn(chat);
+  }
+
+  /// Each agent picked to take a chat over, as asked (A458).
+  final agentPicks = <(ChatId, NextAgent)>[];
+
+  /// What the server says to each next pick of an agent, refusing it, in
+  /// order.
+  final agentPickRefusals = <String>[];
+
+  /// Holds each pick of an agent on its way, as over a slow connection,
+  /// until it completes; none while null.
+  Completer<void>? agentPickHeld;
+
+  /// What each agent a chat had kept as it gave the chat up, by the chat
+  /// and the agent: its model, its effort and its subscription (S650).
+  final _keptOn = <(ChatId, AgentKind), ({RunsOn? runsOn, String? on})>{};
+
+  /// Has [next] take [chat] over with its next message, as S650's server
+  /// does (A458): the chat's own agent takes one waiting back; another
+  /// waits on its row until the next message moves it ([send]), on the
+  /// model, the effort and the subscription the pick names, and what it
+  /// leaves out filled in: what that agent kept where the chat had it
+  /// before, else what a new chat of it starts on in its role, its role's
+  /// file's model and effort for it, else its own, on the subscription its
+  /// new chats start on ([Machine.startsNewOf]), Main where none is, none
+  /// for an agent that takes none. One refused changes nothing.
+  @override
+  Future<void> pickAgent(ChatId chat, NextAgent next) async {
+    agentPicks.add((chat, next));
+    await agentPickHeld?.future;
+    if (agentPickRefusals.isNotEmpty) {
+      throw Refused(agentPickRefusals.removeAt(0));
+    }
+    final kept = _keptOn[(chat, next.kind)];
+    final lists = models.where((each) => each.agent == next.kind).firstOrNull;
+    final file = roleFiles
+        .where((each) => each.name == next.role && each.agent == next.kind)
+        .firstOrNull;
+    final model = file?.model ?? lists?.own?.model;
+    final startsOn = lists == null || model == null
+        ? null
+        : RunsOn(
+            model,
+            lists.effortAt(model, file?.effort ?? lists.own?.effort) ?? '',
+            id: lists.idOf(model),
+          );
+    final subscriptions = _machine.subscriptionsOf(next.kind);
+    final startsNew = _machine.startsNewOf(next.kind);
+    final filled = NextAgent(
+      next.kind,
+      runsOn: next.runsOn ?? kept?.runsOn ?? startsOn,
+      role: next.role,
+      subscription:
+          next.subscription ??
+          kept?.on ??
+          subscriptions
+              .where((each) => each.id == startsNew)
+              .followedBy(subscriptions)
+              .firstOrNull
+              ?.name,
+    );
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(nextAgent: next.kind == each.kind ? null : filled)
+            : each,
+    ];
+  }
+
+  /// Moves [chat] to the agent that waits on its row, as your message does
+  /// on S650's server (A458): its line parts what each agent wrote, and the
+  /// next agent runs in its role, on its model, its effort and its
+  /// subscription, the version of the one before going with it.
+  void _moveToNext(ChatId chat) {
+    final row = _chats.where((each) => each.id == chat).firstOrNull;
+    final next = row?.nextAgent;
+    if (row == null || next == null) return;
+    _keptOn[(chat, row.kind)] = (runsOn: row.runsOn, on: row.subscription);
+    final at = _clock.now();
+    write(chat, [
+      AgentSwitch(
+        id: 'agent-switch:${at.microsecondsSinceEpoch}',
+        at: at,
+        from: row.kind,
+        to: next.kind,
+        runsOn: next.runsOn,
+      ),
+    ]);
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                kind: next.kind,
+                runsOn: next.runsOn,
+                role: next.role,
+                subscription: next.subscription,
+                nextAgent: null,
+                pick: null,
+                agentVersion: null,
+              )
+            : each,
+    ];
   }
 
   /// Ruddr's resume of [chat], "Continue where you stopped.", once you
@@ -11634,6 +11738,7 @@ class FakeSession {
       runsOn: chat.runsOn,
       pick: chat.pick,
       takesRole: chat.takesRole,
+      nextAgent: chat.nextAgent,
       pickStep: chat.pickStep,
       newsThread: chat.newsThread,
       answeredThreads: chat.answeredThreads,

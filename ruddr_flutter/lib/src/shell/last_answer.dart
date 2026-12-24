@@ -114,7 +114,9 @@ QuotedAnswer? quotedAnswerOf(Ref ref, AnswerShown shown) {
   final blocks = [for (final index in at) items[index] as AgentMessage];
   return QuotedAnswer(
     text: [for (final block in blocks) block.text].join('\n\n'),
-    agent: chat.kind,
+    // The agent that wrote it, the one a move's line below it parted the
+    // chat from too (A458).
+    agent: writersOf(items, chat.kind)(blocks.first.id),
     runsOn: _runsOnFor(chat.runsOn, items, at.first, at.last),
     at: blocks.first.at,
   );
@@ -127,8 +129,10 @@ QuotedAnswer? quotedAnswerOf(Ref ref, AnswerShown shown) {
 /// label: a tab's label is its family's latest, as "Opus", which names
 /// another version once the lists move on, and a pick's line carries the
 /// label alone; so a pick since with no id leaves the model unsaid, as a
-/// wrong model is worse than none (the coordinator on A403, 4).
+/// wrong model is worse than none (the coordinator on A403, 4). A move to
+/// another agent since leaves it unsaid too: [now] is that agent's (A458).
 RunsOn? _runsOnFor(RunsOn? now, List<ThreadItem> items, int first, int last) {
+  if (items.skip(last + 1).any((item) => item is AgentSwitch)) return null;
   final pickedSince = items.skip(last + 1).any((item) => item is RunsOnChange);
   if (!pickedSince || now == null) return now;
   final before = items

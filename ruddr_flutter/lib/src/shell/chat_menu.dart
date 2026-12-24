@@ -343,6 +343,36 @@ class ChatActions {
     toasts: false,
   );
 
+  /// The last agent pick of each chat, sent in turn, which the next one
+  /// waits for.
+  final _agentPicks = <ChatId, Future<void>>{};
+
+  /// Has [next] take [chat] over with its next message ([pickingAgent];
+  /// [Backend.pickAgent]), each pick sent after the one before it, so that
+  /// the last one stands, however the server's answers come.
+  void pickAgent(ChatId chat, NextAgent next) {
+    final before = _agentPicks[chat] ?? Future<void>.value();
+    final sent = before.then(
+      (_) => _ref.read(backendProvider).pickAgent(chat, next),
+    );
+    final turn = _agentPicks[chat] = sent.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    unawaited(
+      turn.whenComplete(() {
+        if (identical(_agentPicks[chat], turn)) _agentPicks.remove(chat);
+      }),
+    );
+    _act(
+      chat,
+      [pickingAgent(chat, next)],
+      (_) => sent,
+      'while picking the agent that takes a chat over',
+      toasts: false,
+    );
+  }
+
   /// Answers [chat]'s Allow? [approval], [allow] or not (SPEC §10): it
   /// leaves from the frame you answer it, every count with it
   /// ([answeringAllow]); one answer, however often Allow and Deny are

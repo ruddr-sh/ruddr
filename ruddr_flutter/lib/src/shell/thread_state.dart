@@ -2031,6 +2031,15 @@ class ThreadNotifier extends Notifier<Thread> {
         // time (threads.md, *The chat shows its line alone*), and a page's
         // move to another chat where its card stood (S114).
         lines.add(item);
+      } else if (item is AgentSwitch) {
+        // A move to another agent stands just before the first message of
+        // yours that waits to go in, which moved the chat and is typed
+        // after it, live as in its history (A458): what's above gives way,
+        // and your message stays where it is.
+        final first = next.indexWhere(
+          (old) => (_stageOf(old) ?? 3) < 3 && !_gone.contains(old.id),
+        );
+        first < 0 ? next.add(item) : next.insert(first, item);
       } else {
         next.add(item);
       }

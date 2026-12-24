@@ -66,6 +66,7 @@ import 'staged.dart';
 import 'staged_tab.dart';
 import 'thread_state.dart';
 import 'whole_chat.dart';
+import 'written_by.dart';
 import 'time.dart';
 import 'window_keys.dart' show Keys;
 
@@ -240,6 +241,12 @@ class ThreadView extends HookConsumerWidget {
     // its next step, as the thread tells of it (chat.md, *Its next step*,
     // 3; S321). A session
     // brought in reads as yours up to when it came in (quiet.md).
+    // Which agent wrote each piece (A458): above a move's line, the one it
+    // moved from, as the line says.
+    final writerOf = useMemoized(() => writersOf(thread.items, chat.kind), [
+      thread.items,
+      chat.kind,
+    ]);
     final entries = entriesOf(
       drawnItems,
       working: working.value && !farHere,
@@ -1268,6 +1275,10 @@ class ThreadView extends HookConsumerWidget {
                                 arrivals: thread.arrived,
                                 drawnAs: thread.fromQueue,
                                 chat: chat,
+                                writer: switch (entry.items.firstOrNull) {
+                                  final item? => writerOf(item.id),
+                                  null => chat.kind,
+                                },
                                 onInterrupt: () => pressStopKey(ref, chat.id),
                                 onEditQueued: () =>
                                     unawaited(editQueued(ref, chat.id)),
@@ -1476,12 +1487,18 @@ class _Entry extends StatefulWidget {
     required this.arrivals,
     required this.drawnAs,
     required this.chat,
+    required this.writer,
     this.onInterrupt,
     this.onEditQueued,
     this.onLeft,
   });
 
   final ThreadEntry entry;
+
+  /// The agent that wrote it ([writersOf]; A458): the chat's, or, above a
+  /// move's line, the one it moved from, which its words and its lines
+  /// name, and whose marks and lists read your words in it ([WrittenBy]).
+  final AgentKind writer;
 
   /// How it rises in under the history's face, as what came while it stood
   /// ([RisesIn]); null for a piece that was there.
@@ -1625,190 +1642,213 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         padding: EdgeInsets.only(
           top: widget.entry is Run || widget.entry is ThreadLinePiece ? 0 : gap,
         ),
-        child: switch (widget.entry) {
-          final Bubble bubble => BubbleView(
-            chat: widget.chat.id,
-            bubble: bubble,
-            now: widget.now,
-            arrivals: widget.arrivals,
-            drawnAs: widget.drawnAs,
-            onInterrupt: widget.onInterrupt,
-            onEditQueued: widget.onEditQueued,
-            line: switch (bubble) {
-              Bubble(held: final message?) => HeldLine(
-                chat: widget.chat.id,
-                message: message,
-              ),
-              Bubble(
-                sending: Sending(notSent: true),
-                blocks: [final YourMessage message],
-              ) =>
-                NotSentLine(chat: widget.chat.id, message: message),
-              _ => null,
-            },
-          ),
-          final Run run => InfoRun(
-            run: run,
-            chat: widget.chat,
-            live: widget.live,
-            toggle: widget.live ? widget.liveClicks : null,
-            gap: gap,
-          ),
-          Attention(:final item) => AttentionPiece(
-            item: item,
-            chat: widget.chat,
-            now: widget.now,
-          ),
-          CompactionLine(:final item) => CompactionMarker(
-            compaction: item,
-            now: widget.now,
-          ),
-          // As it folds away, it keeps what it said, but a call it named,
-          // which has joined its run or which the line opening in under a
-          // message you queued names now, and its avatar rests once the
-          // agent does; and it opens and stops nothing.
-          NowLine(
-            :final thinking,
-            :final call,
-            :final waitsOn,
-            :final waitsOnCode,
-            :final words,
-            :final left,
-            :final leftCode,
-            :final leftSince,
-          ) =>
-            LiveLine(
-              chat: widget.leaving
-                  ? _chat.copyWith(
-                      state: widget.chat.state,
-                      running: widget.chat.running,
-                    )
-                  : widget.chat,
-              thinking: thinking,
-              call: widget.leaving ? null : call,
-              waitsOn: widget.leaving ? null : waitsOn,
-              waitsOnCode: waitsOnCode,
-              words: words,
-              left: widget.leaving ? null : left,
-              leftCode: leftCode,
-              leftSince: leftSince,
-              // As it folds away, it says what it said: the step of the
-              // agent as it was, or nothing, as at rest.
-              stepping: widget.leaving ? _chat.atWork : null,
-              onTap: widget.opensRun && !widget.leaving
-                  ? () => widget.liveClicks.value++
-                  : null,
-              onStop: widget.leaving ? null : widget.onInterrupt,
-            ),
-          // The decision its agent opened here, kept current.
-          DecisionCardPiece(:final item) => DecisionCardView(
-            card: item,
-            chat: widget.chat.id,
-            now: widget.now,
-            ringed: widget.ringed,
-          ),
-          // A thread's line, under what it started from (threads.md).
-          ThreadLinePiece(:final item) => ChatThreadLine(
-            line: item,
-            chat: widget.chat,
-            now: widget.now,
-            gap: gap,
-          ),
-          // The page its agent put here, kept current.
-          PageCardPiece(:final item) => PageCardView(
-            card: item,
-            chat: widget.chat.id,
-            now: widget.now,
-            ringed: widget.ringed,
-          ),
-          // What its agent runs on from here, with when (picker.md).
-          RunsOnLine(:final item) => InfoLineRow(
-            glyph: Glyphs.tune,
-            what: runsOnLabel(item.runsOn),
-            detail: InfoDetail.plain(stampLabel(item.at, widget.now)),
-          ),
-          // A line of its subscription (S204, S221; design page 32, the
-          // switch; the limits page, A165, A166): which subscription ran
-          // out, which window and when it resets; where it was pinned or
-          // picked, by whom and when; what a limit's hold waited for, and
-          // when it went on; and where it went on, on what; its agent by its
-          // descriptor's name (A147).
-          SwitchLine(:final item) => Consumer(
-            builder: (context, ref, _) {
-              final agent = ref.watch(agentProvider(widget.chat.kind));
-              // A member's coordinator by its chat's name (L539).
-              final coordinator = ref.watch(
-                chatsProvider.select(
-                  (chats) => chats.value
-                      ?.where((each) => each.id == widget.chat.coordinator)
-                      .firstOrNull
-                      ?.agentName,
+        child: WrittenBy(
+          agent: widget.writer,
+          child: switch (widget.entry) {
+            final Bubble bubble => BubbleView(
+              chat: widget.chat.id,
+              bubble: bubble,
+              now: widget.now,
+              arrivals: widget.arrivals,
+              drawnAs: widget.drawnAs,
+              onInterrupt: widget.onInterrupt,
+              onEditQueued: widget.onEditQueued,
+              line: switch (bubble) {
+                Bubble(held: final message?) => HeldLine(
+                  chat: widget.chat.id,
+                  message: message,
                 ),
-              );
-              return InfoLineRow(
-                glyph: subscriptionGlyph(item, agent),
-                what: subscriptionLabel(item, agent.name),
-                // The subscription, as code (page 32).
-                code: subscriptionCode(item),
-                detail: switch (subscriptionDetail(
-                  item,
-                  widget.now,
-                  coordinator: coordinator,
-                )) {
-                  final detail? => InfoDetail.plain(detail),
-                  null => null,
-                },
-              );
-            },
-          ),
-          // Where it moved onto a newer Claude Code or Codex, Ruddr's line,
-          // or why it couldn't (S147).
-          NewVersionLine(:final item) => InfoLineRow(
-            glyph: item.failure == null ? Glyphs.reload : Glyphs.alert,
-            what: newVersionLabel(item),
-            detail: InfoDetail.plain(newVersionDetail(item, widget.now)),
-            warn: item.failure != null,
-          ),
-          // A lost connection's or capacity's run of Ruddr's tries, its one
-          // line where the turn stopped, told again in place (S244; design
-          // page 43): its tip the agent's own words, on a hover, and on the
-          // phone on a long press, as a tip does there.
-          LostConnectionPiece(:final item) => Consumer(
-            builder: (context, ref, _) {
-              final agent = ref.watch(agentProvider(widget.chat.kind));
-              final (:what, :detail) = lostConnectionWords(item, agent);
-              final line = InfoLineRow(
-                glyph: Glyphs.lostConnection,
-                what: what,
-                detail: switch (detail) {
-                  final detail? => InfoDetail.plain(detail),
-                  null => null,
-                },
-                strong: true,
-              );
-              return switch (lostConnectionTip(item, agent)) {
-                final tip? => Tip(tip: tip, onPhone: true, child: line),
-                null => line,
-              };
-            },
-          ),
-          // Where it started fresh, across the chat: what's above it the
-          // new session doesn't have (design page 17, Started fresh).
-          PauseLine(:final item) when item.fresh => AcrossMarker(
-            words: freshLabel(item, widget.now),
-            solid: true,
-          ),
-          // When it paused or resumed, or which member did, with when after
-          // it (the shell page, pauseone).
-          PauseLine(:final item) => InfoLineRow(
-            glyph: item.resumed ? Glyphs.resume : Glyphs.pause,
-            what: pauseLabel(item, widget.now),
-            detail: switch (pauseDetail(item, widget.now)) {
-              final at? => InfoDetail.plain(at),
-              null => null,
-            },
-          ),
-        },
+                Bubble(
+                  sending: Sending(notSent: true),
+                  blocks: [final YourMessage message],
+                ) =>
+                  NotSentLine(chat: widget.chat.id, message: message),
+                _ => null,
+              },
+            ),
+            final Run run => InfoRun(
+              run: run,
+              chat: widget.chat,
+              live: widget.live,
+              toggle: widget.live ? widget.liveClicks : null,
+              gap: gap,
+            ),
+            Attention(:final item) => AttentionPiece(
+              item: item,
+              chat: widget.chat,
+              now: widget.now,
+            ),
+            CompactionLine(:final item) => CompactionMarker(
+              compaction: item,
+              now: widget.now,
+            ),
+            // As it folds away, it keeps what it said, but a call it named,
+            // which has joined its run or which the line opening in under a
+            // message you queued names now, and its avatar rests once the
+            // agent does; and it opens and stops nothing.
+            NowLine(
+              :final thinking,
+              :final call,
+              :final waitsOn,
+              :final waitsOnCode,
+              :final words,
+              :final left,
+              :final leftCode,
+              :final leftSince,
+            ) =>
+              LiveLine(
+                chat: widget.leaving
+                    ? _chat.copyWith(
+                        state: widget.chat.state,
+                        running: widget.chat.running,
+                      )
+                    : widget.chat,
+                thinking: thinking,
+                call: widget.leaving ? null : call,
+                waitsOn: widget.leaving ? null : waitsOn,
+                waitsOnCode: waitsOnCode,
+                words: words,
+                left: widget.leaving ? null : left,
+                leftCode: leftCode,
+                leftSince: leftSince,
+                // As it folds away, it says what it said: the step of the
+                // agent as it was, or nothing, as at rest.
+                stepping: widget.leaving ? _chat.atWork : null,
+                onTap: widget.opensRun && !widget.leaving
+                    ? () => widget.liveClicks.value++
+                    : null,
+                onStop: widget.leaving ? null : widget.onInterrupt,
+              ),
+            // The decision its agent opened here, kept current.
+            DecisionCardPiece(:final item) => DecisionCardView(
+              card: item,
+              chat: widget.chat.id,
+              now: widget.now,
+              ringed: widget.ringed,
+            ),
+            // A thread's line, under what it started from (threads.md).
+            ThreadLinePiece(:final item) => ChatThreadLine(
+              line: item,
+              chat: widget.chat,
+              now: widget.now,
+              gap: gap,
+            ),
+            // The page its agent put here, kept current.
+            PageCardPiece(:final item) => PageCardView(
+              card: item,
+              chat: widget.chat.id,
+              now: widget.now,
+              ringed: widget.ringed,
+            ),
+            // What its agent runs on from here, with when (picker.md).
+            RunsOnLine(:final item) => InfoLineRow(
+              glyph: Glyphs.tune,
+              what: runsOnLabel(item.runsOn),
+              detail: InfoDetail.plain(stampLabel(item.at, widget.now)),
+            ),
+            // Where it moved to another agent (A458; design page 112's
+            // `#chat-sent`): who wrote what's above it, who what's below, and
+            // what that one runs on, each agent by its descriptor's name.
+            AgentSwitchLine(:final item) => Consumer(
+              builder: (context, ref, _) {
+                final to = ref.watch(agentProvider(item.to)).name;
+                return InfoLineRow(
+                  glyph: Glyphs.swap,
+                  what: agentSwitchLabel(
+                    ref.watch(agentProvider(item.from)).name,
+                    to,
+                  ),
+                  code: to,
+                  detail: switch (agentSwitchDetail(item)) {
+                    final detail? => InfoDetail.plain(detail),
+                    null => null,
+                  },
+                );
+              },
+            ),
+            // A line of its subscription (S204, S221; design page 32, the
+            // switch; the limits page, A165, A166): which subscription ran
+            // out, which window and when it resets; where it was pinned or
+            // picked, by whom and when; what a limit's hold waited for, and
+            // when it went on; and where it went on, on what; its agent by its
+            // descriptor's name (A147).
+            SwitchLine(:final item) => Consumer(
+              builder: (context, ref, _) {
+                final agent = ref.watch(agentProvider(widget.writer));
+                // A member's coordinator by its chat's name (L539).
+                final coordinator = ref.watch(
+                  chatsProvider.select(
+                    (chats) => chats.value
+                        ?.where((each) => each.id == widget.chat.coordinator)
+                        .firstOrNull
+                        ?.agentName,
+                  ),
+                );
+                return InfoLineRow(
+                  glyph: subscriptionGlyph(item, agent),
+                  what: subscriptionLabel(item, agent.name),
+                  // The subscription, as code (page 32).
+                  code: subscriptionCode(item),
+                  detail: switch (subscriptionDetail(
+                    item,
+                    widget.now,
+                    coordinator: coordinator,
+                  )) {
+                    final detail? => InfoDetail.plain(detail),
+                    null => null,
+                  },
+                );
+              },
+            ),
+            // Where it moved onto a newer Claude Code or Codex, Ruddr's line,
+            // or why it couldn't (S147).
+            NewVersionLine(:final item) => InfoLineRow(
+              glyph: item.failure == null ? Glyphs.reload : Glyphs.alert,
+              what: newVersionLabel(item),
+              detail: InfoDetail.plain(newVersionDetail(item, widget.now)),
+              warn: item.failure != null,
+            ),
+            // A lost connection's or capacity's run of Ruddr's tries, its one
+            // line where the turn stopped, told again in place (S244; design
+            // page 43): its tip the agent's own words, on a hover, and on the
+            // phone on a long press, as a tip does there.
+            LostConnectionPiece(:final item) => Consumer(
+              builder: (context, ref, _) {
+                final agent = ref.watch(agentProvider(widget.writer));
+                final (:what, :detail) = lostConnectionWords(item, agent);
+                final line = InfoLineRow(
+                  glyph: Glyphs.lostConnection,
+                  what: what,
+                  detail: switch (detail) {
+                    final detail? => InfoDetail.plain(detail),
+                    null => null,
+                  },
+                  strong: true,
+                );
+                return switch (lostConnectionTip(item, agent)) {
+                  final tip? => Tip(tip: tip, onPhone: true, child: line),
+                  null => line,
+                };
+              },
+            ),
+            // Where it started fresh, across the chat: what's above it the
+            // new session doesn't have (design page 17, Started fresh).
+            PauseLine(:final item) when item.fresh => AcrossMarker(
+              words: freshLabel(item, widget.now),
+              solid: true,
+            ),
+            // When it paused or resumed, or which member did, with when after
+            // it (the shell page, pauseone).
+            PauseLine(:final item) => InfoLineRow(
+              glyph: item.resumed ? Glyphs.resume : Glyphs.pause,
+              what: pauseLabel(item, widget.now),
+              detail: switch (pauseDetail(item, widget.now)) {
+                final at? => InfoDetail.plain(at),
+                null => null,
+              },
+            ),
+          },
+        ),
       ),
     );
     // What it holds of a selection is copied apart from the next piece's,
