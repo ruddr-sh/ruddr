@@ -143,6 +143,7 @@ import '../widgets/primary_key.dart';
 import 'composer.dart'
     show
         BoxLook,
+        BoxInRoom,
         BoxPlace,
         BoxRoomsShort,
         BoxSend,

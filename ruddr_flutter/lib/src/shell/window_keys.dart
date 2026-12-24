@@ -351,7 +351,7 @@ void renameWhatsOpen(WidgetRef ref) {
 /// nothing while a box has the cursor, whose own the key is, nor while the
 /// panel shows neither, or none of its notes waits.
 void sendNotesHere(WidgetRef ref) {
-  if (_boxHasCursor()) return;
+  if (boxHasCursor()) return;
   final panel = ref.read(sidePanelProvider);
   if (panel.pageShown ?? panel.reviewPageShown case final page?) {
     sendNotesOf(ref, page);
@@ -374,7 +374,7 @@ void sendNotesOf(WidgetRef ref, PageId page) {
 }
 
 /// Whether a box has the cursor: the focus is in a field you write in.
-bool _boxHasCursor() =>
+bool boxHasCursor() =>
     FocusManager.instance.primaryFocus?.context
         ?.findAncestorWidgetOfExactType<EditableText>() !=
     null;
