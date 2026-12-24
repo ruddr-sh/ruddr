@@ -2149,6 +2149,7 @@ void main() {
 
       expect(wordsIn(tester, find.byType(DecisionScreen)), [
         'P13 · Shell',
+        'v1',
         'Design pages · settled',
         'Settled on A at 14:34, as you answered',
         'How does the phone navigate?',

@@ -111,10 +111,9 @@ class DecisionHistory extends HookConsumerWidget {
           children: [
             if (bar)
               DecisionHeader(
-                decision: decision,
+                head: DecisionHead.history(ref, decision),
                 expanded: expanded,
                 back: decisionBackOf(ref, owner),
-                title: 'History',
               ),
             Expanded(
               child: GlideScrollView(

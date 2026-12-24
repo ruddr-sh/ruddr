@@ -22,15 +22,20 @@ Widget foldAround(Animation<double> opening, {required EdgeInsets past}) =>
     );
 
 /// A [Fold] that cuts what it shows once open or not, as [cutsOpen] says,
-/// opening [line] as it comes, or folding it away as it goes for null.
-Widget foldOf(Widget? line, {required bool cutsOpen}) => Directionality(
+/// opening [line] as it comes, or folding it away as it goes for null, down or
+/// across a row, as [axis] says.
+Widget foldOf(
+  Widget? line, {
+  required bool cutsOpen,
+  Axis axis = Axis.vertical,
+}) => Directionality(
   textDirection: TextDirection.ltr,
   child: MediaQuery(
     data: const MediaQueryData(),
     child: Center(
       child: SizedBox(
         width: 200,
-        child: Fold(cutsOpen: cutsOpen, child: line),
+        child: Fold(axis: axis, cutsOpen: cutsOpen, child: line),
       ),
     ),
   ),
@@ -53,6 +58,29 @@ void main() {
     final ground = tester.getRect(find.byKey(groundKey));
     expect(uncutOf(tester, find.byKey(groundKey)).intersect(ground), ground);
   });
+
+  testWidgets(
+    "Given an empty fold across a row that doesn't cut what it shows once open, "
+    'when it opens a line whose ground reaches 6 px past its sides and 2 px above and below it, '
+    'then once open, the ground shows whole.',
+    (tester) async {
+      await tester.pumpWidget(
+        foldOf(null, cutsOpen: false, axis: Axis.horizontal),
+      );
+
+      await tester.pumpWidget(
+        foldOf(
+          lineReaching(const EdgeInsets.symmetric(horizontal: 6, vertical: 2)),
+          cutsOpen: false,
+          axis: Axis.horizontal,
+        ),
+      );
+      await tester.pump(motionLimit);
+
+      final ground = tester.getRect(find.byKey(groundKey));
+      expect(uncutOf(tester, find.byKey(groundKey)).intersect(ground), ground);
+    },
+  );
 
   testWidgets('Given an open fold around a line whose ground reaches 6 px '
       'past its sides and 2 px above and below it, '

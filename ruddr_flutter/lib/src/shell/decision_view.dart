@@ -26,6 +26,7 @@ import '../widgets/flash.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
@@ -39,7 +40,7 @@ import 'message_text.dart';
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
-import 'phone_decision.dart' show phoneTicksProvider;
+import 'phone_decision.dart' show phoneHistoryProvider, phoneTicksProvider;
 import 'side_panel.dart';
 import 'thread_landing.dart';
 import 'time.dart';
@@ -433,10 +434,6 @@ class _Decision extends HookConsumerWidget {
       replied: replied,
     );
     final sides = expanded ? 28.0 : 16.0;
-    // Where the window shows decisions, for its head's way back to its
-    // card; and its commits, which Built in goes down to.
-    final shows = DecisionShows.of(context, ref);
-    final commitsKey = useMemoized(GlobalKey.new);
     // Over its own band, what you answered as the panel passed on to it
     // (design page 2's round 2).
     final passed = ref.watch(passedOnProvider);
@@ -529,7 +526,7 @@ class _Decision extends HookConsumerWidget {
         if (!readOnly && _settled(decision))
           KeyedSubtree(
             key: const ValueKey('commits'),
-            child: _Commits(view.commits, key: commitsKey),
+            child: _Commits(id, view.commits),
           ),
         if (!readOnly)
           KeyedSubtree(key: const ValueKey('thread'), child: thread),
@@ -596,54 +593,23 @@ class _Decision extends HookConsumerWidget {
         ? const SizedBox.shrink()
         : readOnly
         ? DecisionHeader(
-            decision: decision,
+            head: DecisionHead.older(decision, version),
             expanded: expanded,
             back: decisionBackOf(ref, owner),
-            version: version,
-            stands: false,
           )
         : DecisionHeader(
-            decision: decision,
+            head: DecisionHead.of(
+              context,
+              ref,
+              decision,
+              view: view,
+              onPage: onPage,
+            ),
             expanded: expanded,
             // It goes back to where it was opened (navigation.md, *‹ goes
             // up one level*; A79, L175); on its page, the margin's head
             // goes back (A78).
             back: onPage ? null : decisionBackOf(ref, owner),
-            // Its head's links (navigation.md, *A thing's head carries
-            // its links*): its code and topic go back to where it was
-            // asked, its card in the chat, or its page for a page's
-            // question; its version opens its history, as History does;
-            // and once built, Built in goes down to its commits. On its
-            // page, it is where it was asked, and has no History.
-            onAsked: onPage
-                ? null
-                : () => ref.read(pageQuestionProvider(id))
-                      ? ref.read(sidePanelProvider.notifier).open(id)
-                      : landOnCard(
-                          context,
-                          ref,
-                          decision.chat,
-                          decision: id,
-                          shows: shows,
-                        ),
-            onVersion: onPage
-                ? null
-                : ref.read(sidePanelProvider.notifier).history,
-            builtIn:
-                decision.state == DecisionState.built && view.commits.isNotEmpty
-                ? view.commits.last.short
-                : null,
-            onBuiltIn: () {
-              final commits = commitsKey.currentContext;
-              if (commits == null) return;
-              unawaited(
-                Scrollable.ensureVisible(
-                  commits,
-                  duration: Motion.of(context).medium,
-                  curve: Motion.curve,
-                ),
-              );
-            },
             actions: [
               if (expanded && !onPage)
                 Button(
@@ -699,7 +665,6 @@ class _Decision extends HookConsumerWidget {
                                     band: band,
                                     parts: parts,
                                     sides: sides,
-                                    commitsKey: commitsKey,
                                   ),
                                 ),
                               ),
@@ -862,16 +827,12 @@ class _Sides extends StatelessWidget {
     required this.band,
     required this.parts,
     required this.sides,
-    required this.commitsKey,
   });
 
   final _Look look;
   final Widget? band;
   final CaptureParts parts;
   final double sides;
-
-  /// What its commits are known by, for Built in to go down to.
-  final GlobalKey commitsKey;
 
   @override
   Widget build(BuildContext context) {
@@ -942,7 +903,7 @@ class _Sides extends StatelessWidget {
           child: !look.readOnly && _settled(decision)
               ? Padding(
                   padding: EdgeInsets.fromLTRB(sides, 0, sides, 18),
-                  child: _Commits(view.commits, key: commitsKey),
+                  child: _Commits(decision.id, view.commits),
                 )
               : null,
         ),
@@ -1058,77 +1019,221 @@ class _Look {
       .length;
 }
 
-/// The decision's header (the decisions page's `.dec-h`): [back] first,
-/// when given; its code, its topic, or [title] in its place, and its
-/// version, or [version]; then where it stands, as a pill, unless it
-/// [stands] not; and its [actions], such as Thread, expanded, which opens
-/// its thread's column, History and Copy.
-class DecisionHeader extends ConsumerWidget {
-  const DecisionHeader({
-    super.key,
-    required this.decision,
-    required this.expanded,
-    this.back,
-    this.title,
-    this.version,
-    this.stands = true,
-    this.actions = const [],
+/// What a decision's head says and where its links go, the same wherever its
+/// head stands (A503): the panel's header ([DecisionHeader]) and the phone's
+/// app bar each lay it out.
+@immutable
+class DecisionHead {
+  const DecisionHead._({
+    required this.code,
+    required this.topic,
+    required this.version,
+    required this.stands,
+    this.builtIn,
     this.onAsked,
     this.onVersion,
-    this.builtIn,
     this.onBuiltIn,
   });
 
-  final Decision decision;
-  final bool expanded;
+  /// [decision]'s, with what [view], once it's read, says built it. Its links
+  /// (navigation.md, *A thing's head carries its links*): its code and topic
+  /// go back to where it was asked, its card in the chat, or its page for a
+  /// page's question; its version opens its history, as History does; and
+  /// once built, Built in goes down to its commits. [onPage], it is where it
+  /// was asked, and has no History.
+  factory DecisionHead.of(
+    BuildContext context,
+    WidgetRef ref,
+    Decision decision, {
+    DecisionView? view,
+    bool onPage = false,
+  }) {
+    final id = decision.id;
+    final shows = DecisionShows.of(context, ref);
+    final phone = shows == DecisionShows.ownScreen;
+    final commits = view?.commits ?? const <DecisionCommit>[];
+    return DecisionHead._(
+      code: decision.codeLabel,
+      topic: decision.topicLabel,
+      version: 'v${decision.latestVersion}',
+      stands: _standsNow(ref, decision),
+      builtIn: decision.state == DecisionState.built && commits.isNotEmpty
+          ? 'Built in ${commits.last.short}'
+          : null,
+      onAsked: onPage
+          ? null
+          : () => switch (ref.read(pageQuestionProvider(id))) {
+              true when phone => openOnPhone(ref, id),
+              true => ref.read(sidePanelProvider.notifier).open(id),
+              false => landOnCard(
+                context,
+                ref,
+                decision.chat,
+                decision: id,
+                shows: shows,
+              ),
+            },
+      onVersion: onPage
+          ? null
+          : phone
+          ? () => ref.read(phoneHistoryProvider.notifier).open(id)
+          : ref.read(sidePanelProvider.notifier).history,
+      onBuiltIn: () =>
+          ref.read(footAsksProvider.notifier).ask(decisionCommits(id)),
+    );
+  }
 
-  /// What its code and topic do, as one link: go back to where it was
-  /// asked (navigation.md, *A thing's head carries its links*); null for
-  /// plain words.
+  /// [decision]'s in its history, which its topic's place says: nothing in it
+  /// is a link there.
+  factory DecisionHead.history(WidgetRef ref, Decision decision) =>
+      DecisionHead._(
+        code: decision.codeLabel,
+        topic: 'History',
+        version: 'v${decision.latestVersion}',
+        stands: _standsNow(ref, decision),
+      );
+
+  /// [decision]'s as its older [version] has it, which stands nowhere: nothing
+  /// in it is a link either.
+  factory DecisionHead.older(Decision decision, int version) => DecisionHead._(
+    code: decision.codeLabel,
+    topic: decision.topicLabel,
+    version: 'v$version',
+    stands: null,
+  );
+
+  static (String, DecisionStands) _standsNow(
+    WidgetRef ref,
+    Decision decision,
+  ) => standsOf(
+    decision,
+    agent: ref.watch(agentNameProvider(decision.chat)),
+    late: ref.watch(answerLateProvider(decision.id)),
+  );
+
+  /// Its code, as `P8`; and its topic, or History in its history.
+  final String code;
+  final String topic;
+
+  /// Its version, as `v2`.
+  final String version;
+
+  /// Where it stands, and how the pill that says it looks ([standsOf]); null
+  /// for an older version.
+  final (String, DecisionStands)? stands;
+
+  /// The newest commit that built it, as `Built in e2a7c13`; null until its
+  /// code landed.
+  final String? builtIn;
+
+  /// What its code and topic do, as one link; null for plain words.
   final VoidCallback? onAsked;
 
-  /// What its version does, as a link: open its history; null for plain
-  /// words.
+  /// What its version does; null for plain words.
   final VoidCallback? onVersion;
 
-  /// The short sha of the newest commit that built it, Built in after its
-  /// version once its code landed, and what that link does.
-  final String? builtIn;
+  /// What Built in does.
   final VoidCallback? onBuiltIn;
+}
+
+/// The end of what a decision's [head] calls it by, wherever it stands: its
+/// version, then what it was built in, each dotted under where it's a link
+/// (design page 14's `.dec-h a.up`). Built in opens in after its version as
+/// its code lands (motion.md), and is cut short where it has less room than
+/// it takes.
+class DecisionHeadMarks extends StatelessWidget {
+  const DecisionHeadMarks(this.head, {super.key});
+
+  final DecisionHead head;
+
+  /// The room between one and the next.
+  static const gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final DecisionHead(:version, :builtIn, :onVersion, :onBuiltIn) = head;
+    final style = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      height: 1,
+      color: Palette.of(context).ink3,
+    );
+    Widget mark(String words, {required String goes, VoidCallback? go}) {
+      final text = Text(
+        words,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+      if (go == null) return text;
+      return TouchTarget(
+        child: HeadLink(
+          label: goes,
+          onPressed: go,
+          child: DottedUnder(child: text),
+        ),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mark(version, goes: 'Its history', go: onVersion),
+        Flexible(
+          child: Fold(
+            axis: Axis.horizontal,
+            fades: true,
+            // Its ground under the pointer reaches past it.
+            cutsOpen: false,
+            child: builtIn == null
+                ? null
+                : Padding(
+                    // Room for its dots as it opens.
+                    padding: const EdgeInsets.fromLTRB(gap, 3, 0, 3),
+                    child: mark(builtIn, goes: 'Its commits', go: onBuiltIn),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The decision's header (the decisions page's `.dec-h`): [back] first,
+/// when given; its [head]'s code, topic, version and what built it; then
+/// where it stands, as a pill, unless the head has it stand nowhere; and its
+/// [actions], such as Thread, expanded, which opens its thread's column,
+/// History and Copy.
+class DecisionHeader extends StatelessWidget {
+  const DecisionHeader({
+    super.key,
+    required this.head,
+    required this.expanded,
+    this.back,
+    this.actions = const [],
+  });
+
+  final DecisionHead head;
+  final bool expanded;
 
   /// What goes back to where it came from, before its code.
   final Widget? back;
-
-  /// What it shows in place of its topic, as History.
-  final String? title;
-
-  /// The version it shows, in place of its latest.
-  final int? version;
-
-  /// Whether its pill shows where it stands.
-  final bool stands;
 
   /// What follows its pill.
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (words, look) = standsOf(
-      decision,
-      agent: ref.watch(agentNameProvider(decision.chat)),
-      late: ref.watch(answerLateProvider(decision.id)),
-    );
     // Back stands in the room before the code, as the page's `.dec-h`
     // draws it.
     final back = this.back;
     final start = expanded ? 26.0 : 16.0;
-    final onAsked = this.onAsked;
-    final onVersion = this.onVersion;
-    final builtIn = this.builtIn;
-    final onBuiltIn = this.onBuiltIn;
+    final DecisionHead(:stands, :onAsked) = head;
     final codeText = Text(
-      decision.codeLabel,
+      head.code,
       style: TextStyle(
         fontFamily: Fonts.mono,
         fontSize: 12,
@@ -1138,21 +1243,10 @@ class DecisionHeader extends ConsumerWidget {
       ),
     );
     final topicText = Text(
-      title ?? decision.topicLabel,
+      head.topic,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-    );
-    final versionStyle = TextStyle(
-      fontFamily: Fonts.mono,
-      fontSize: 11,
-      fontWeight: FontWeight.w500,
-      height: 1,
-      color: palette.ink3,
-    );
-    final versionText = Text(
-      'v${version ?? decision.latestVersion}',
-      style: versionStyle,
     );
     return PanelBar(
       height: 40,
@@ -1172,7 +1266,7 @@ class DecisionHeader extends ConsumerWidget {
         // its dot (L95).
         child: _HeadRow(
           gap: 8,
-          pill: stands,
+          pill: stands != null,
           children: [
             Row(
               spacing: 8,
@@ -1204,25 +1298,11 @@ class DecisionHeader extends ConsumerWidget {
                   codeText,
                   Flexible(child: _CutsFirst(child: topicText)),
                 ],
-                if (onVersion != null)
-                  HeadLink(
-                    label: 'Its history',
-                    onPressed: onVersion,
-                    child: DottedUnder(child: versionText),
-                  )
-                else
-                  versionText,
-                if (builtIn != null && onBuiltIn != null)
-                  HeadLink(
-                    label: 'Its commits',
-                    onPressed: onBuiltIn,
-                    child: DottedUnder(
-                      child: Text('Built in $builtIn', style: versionStyle),
-                    ),
-                  ),
+                DecisionHeadMarks(head),
               ],
             ),
-            if (stands) DecisionPill(words: words, look: look, folds: true),
+            if (stands case (final words, final look))
+              DecisionPill(words: words, look: look, folds: true),
             ...actions,
           ],
         ),
@@ -3396,14 +3476,35 @@ class CaptureWell extends StatelessWidget {
 /// `.dcom`), the newest linked first (decisions-app.md, A36's answer 3):
 /// each one's short sha, its subject and the day it was written; one the
 /// repository doesn't hold, its sha alone. None yet says so.
-class _Commits extends StatelessWidget {
-  const _Commits(this.commits, {super.key});
+class _Commits extends HookConsumerWidget {
+  const _Commits(this.id, this.commits);
+
+  final DecisionId id;
 
   /// In the order they were linked.
   final List<DecisionCommit> commits;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final asked = ref.watch(
+      footAsksProvider.select((asks) => asks[decisionCommits(id)]),
+    );
+    useEffect(() {
+      if (asked == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        ref.read(footAsksProvider.notifier).served(decisionCommits(id), asked);
+        // Its own view alone: the phone's pages come to it themselves.
+        unawaited(
+          Scrollable.of(context).position.ensureVisible(
+            context.findRenderObject()!,
+            duration: Motion.of(context).medium,
+            curve: Motion.curve,
+          ),
+        );
+      });
+      return null;
+    }, [asked]);
     final palette = Palette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
