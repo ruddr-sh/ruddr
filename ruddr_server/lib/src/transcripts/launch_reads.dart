@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import '../generated/protocol.dart';
 import '../agents/agent_programs.dart';
+import '../timing/call_timing.dart';
 import 'file_tail.dart';
 import 'line_machine.dart';
 import 'pager.dart';
@@ -363,14 +364,15 @@ final _waiting = Queue<Completer<void>>();
 /// What [read] gives, run in an isolate of its own after the reads apart
 /// before it, [readsApart] at once at most (S91): what it reads with goes
 /// there as a copy, and what it gives comes back. A transcript's background
-/// commands read so (S58), and its links and artifacts (S103, S113).
+/// commands read so (S58), and its links and artifacts (S103, S113). Its
+/// wait for them counts for the call running now ([CallPart.longRead]).
 Future<T> readApart<T>(FutureOr<T> Function() read) async {
   if (_apart < readsApart) {
     _apart++;
   } else {
     final turn = Completer<void>();
     _waiting.add(turn);
-    await turn.future;
+    await CallTiming.timed(CallPart.longRead, () => turn.future);
   }
   try {
     return await Isolate.run(read);

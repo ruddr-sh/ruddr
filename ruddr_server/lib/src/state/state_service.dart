@@ -1430,7 +1430,9 @@ final class StateService {
   /// went (S367). Each latest version's detail goes under its line. `no
   /// state` for none.
   ///
-  /// Read in its own time, as [stateOf] is (S349).
+  /// Read in its own time, as [stateOf] is (S349), its blocks' files
+  /// together, within the server's bound on the files read at once
+  /// ([_files]; L589).
   ///
   /// Throws [AgentException]: as [set] for the caller.
   Future<String> show(String token) async {
@@ -1444,8 +1446,12 @@ final class StateService {
       final next = <String>[];
       final done = <String>[];
       final facts = <String>[];
-      for (final row in rows) {
-        final markdown = await _markdownOf(row, row.latestVersion);
+      final markdowns = await Future.wait([
+        for (final row in rows)
+          _files.withResource(() => _markdownOf(row, row.latestVersion)),
+      ]);
+      for (final (index, row) in rows.indexed) {
+        final markdown = markdowns[index];
         final line = _lineOf(markdown);
         final detail = _detailOf(markdown);
         if (row.block == headline) {

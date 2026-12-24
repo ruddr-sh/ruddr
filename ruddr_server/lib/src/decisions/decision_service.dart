@@ -431,7 +431,8 @@ final class DecisionService {
 
   /// The writes of the decisions', the pages' and the reviews' records, one
   /// at a time, in the order the server took them. None of them waits for
-  /// git, for an agent's typing, or for a file but its own record's (S600):
+  /// git, for an agent's typing, for a file but its own record's (S600), or
+  /// for another service's lock, as the units' ([_linesGiven]; L589):
   /// what a write needs of those is read, or made, before it, so your
   /// answer waits for no publish and no agent's `decision show`.
   final _writes = Serial(lockName);
@@ -439,6 +440,12 @@ final class DecisionService {
   /// What its writes' lock is called in a call's record ([Serial.name]), by
   /// which a model's build tells its wait for it (BuildPart.lock).
   static const lockName = 'decisions';
+
+  /// What keeps that the lines of others typed into the agents went in
+  /// ([_lineSources], [runs]), one chat's after another's: each source
+  /// writes it under its own lock, as the units', which the writes never
+  /// wait for (L589).
+  final _linesGiven = Serial('lines given');
 
   /// The files made for a page or a decision before the write that names
   /// them (S600), one piece of work at a time for each, by its folder: a
@@ -645,6 +652,7 @@ final class DecisionService {
     await _mainReads.idle;
     await _making.idle;
     await _writes.idle;
+    await _linesGiven.idle;
     await pages._close();
     await _changes.close();
     await _views.close();
@@ -1980,37 +1988,42 @@ final class DecisionService {
       return;
     }
     try {
-      final going =
-          await _write<({String text, Future<void> Function() given})?>(
-            () async {
-              if (!_free(chatId) ||
-                  _waitsReady.contains(chatId) ||
-                  _asking.containsKey(chatId)) {
-                return null;
-              }
-              // One moving to another agent takes it once that one is in,
-              // and the one it leaves none (S650).
-              if (!agents.takesTyping(chatId)) {
-                _waitsReady.add(chatId);
-                return null;
-              }
-              final owed = await _owedTo(chatId);
-              final run = owed.lines.isEmpty ? _runFor(chatId) : null;
-              if (owed.lines.isEmpty) {
-                // Only the server's own Done is past what went in, its notes
-                // before it given: given now, typed into no agent (S236).
-                await _given(owed.upTo, const {}, const {});
-                if (run == null) return null;
-              }
-              _typing.add(chatId);
-              _readyMeanwhile.remove(chatId);
-              return run ??
-                  (
-                    text: typedNote(owed.lines),
-                    given: () => _given(owed.upTo, owed.pagesUpTo, owed.asked),
-                  );
-            },
-          );
+      final going = await _write<_Going?>(
+        () async {
+          if (!_free(chatId) ||
+              _waitsReady.contains(chatId) ||
+              _asking.containsKey(chatId)) {
+            return null;
+          }
+          // One moving to another agent takes it once that one is in,
+          // and the one it leaves none (S650).
+          if (!agents.takesTyping(chatId)) {
+            _waitsReady.add(chatId);
+            return null;
+          }
+          final owed = await _owedTo(chatId);
+          final run = owed.lines.isEmpty ? _runFor(chatId) : null;
+          if (owed.lines.isEmpty) {
+            // Only the server's own Done is past what went in, its notes
+            // before it given: given now, typed into no agent (S236).
+            await _given(owed.upTo, const {});
+            if (run == null) return null;
+          }
+          _typing.add(chatId);
+          _readyMeanwhile.remove(chatId);
+          return run ??
+              (
+                text: typedNote(owed.lines),
+                given: () => _given(owed.upTo, owed.pagesUpTo),
+                linesGiven: () async {
+                  for (final MapEntry(key: source, value: ids)
+                      in owed.asked.entries) {
+                    await source.given(ids);
+                  }
+                },
+              );
+        },
+      );
       if (going == null) return;
       var taken = false;
       try {
@@ -2018,14 +2031,22 @@ final class DecisionService {
       } on Object catch (error) {
         _log('chat $chatId\'s agent didn\'t take its notes: $error');
       }
-      await _write(() async {
-        try {
-          if (taken) await going.given();
-        } finally {
-          _typing.remove(chatId);
-          if (!_typingEnded.isClosed) _typingEnded.add(chatId);
+      try {
+        if (taken) {
+          Future<void>? linesGiven;
+          await _write(() async {
+            await going.given();
+            linesGiven = _linesGiven.run(going.linesGiven);
+          });
+          // Beside the writes, which wait for no other lock (L589): until
+          // it's kept, the chat is typed nothing more, so no line goes
+          // twice.
+          await linesGiven;
         }
-      });
+      } finally {
+        _typing.remove(chatId);
+        if (!_typingEnded.isClosed) _typingEnded.add(chatId);
+      }
       // What came while they went in goes next; what hc didn't take, once
       // the agent is ready again, as it may have been meanwhile.
       if (_readyMeanwhile.remove(chatId) || taken) await _typeOwed(chatId);
@@ -2036,10 +2057,14 @@ final class DecisionService {
 
   /// The run chat [chatId]'s agent is owed next ([runs]), the message it's
   /// typed as and what keeps that it went in; none for none owed.
-  ({String text, Future<void> Function() given})? _runFor(int chatId) {
+  _Going? _runFor(int chatId) {
     final next = runs?.owedTo(chatId).firstOrNull;
     if (next == null) return null;
-    return (text: next.line, given: () => runs!.given([next.id]));
+    return (
+      text: next.line,
+      given: () async {},
+      linesGiven: () => runs!.given([next.id]),
+    );
   }
 
   /// Whether nothing stands before typing chat [chatId]'s notes: none of
@@ -3205,8 +3230,8 @@ final class DecisionService {
   /// and writes on the pages it holds, none typed in yet, with its
   /// members' asks (S55), its units' lines (S79) and its wakes' (S157) it
   /// wasn't given: their lines, as they're typed in, oldest first, by
-  /// decision and by page the latest of them, and by source the ids of the
-  /// asks' and the units' lines. Read in the write that types them, so it
+  /// decision and by page the latest of them, and by source the ids of
+  /// its lines, for those with any. Read in the write that types them, so it
   /// reads the threads of only those rows whose latest of yours is past
   /// what their agent was given ([_lastNoted], [PageService._lastYours];
   /// S491): any other has none, and a chat of hundreds held every write
@@ -3280,20 +3305,15 @@ final class DecisionService {
       pagesUpTo: onPages.upTo,
       asked: {
         for (final MapEntry(key: source, value: lines) in asked.entries)
-          source: [for (final line in lines) line.id],
+          if (lines.isNotEmpty) source: [for (final line in lines) line.id],
       },
     );
   }
 
   /// Keeps in each row [upTo] names the latest of your notes and answers
-  /// its agent had, by its id, in each page's row [pagesUpTo] names, the
-  /// latest of your notes and writes, and that the asks' and the units'
-  /// lines [asked] went in.
-  Future<void> _given(
-    Map<int, int> upTo,
-    Map<int, int> pagesUpTo,
-    Map<OwedLines, List<int>> asked,
-  ) async {
+  /// its agent had, by its id, and in each page's row [pagesUpTo] names,
+  /// the latest of your notes and writes.
+  Future<void> _given(Map<int, int> upTo, Map<int, int> pagesUpTo) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
       final row = _rows[id]!;
       if (last > row.watchedUpTo) {
@@ -3301,9 +3321,6 @@ final class DecisionService {
       }
     }
     await pages._given(pagesUpTo);
-    for (final MapEntry(key: source, value: ids) in asked.entries) {
-      await source.given(ids);
-    }
   }
 
   /// The number of the latest of your notes and answers in [thread], the
@@ -4958,6 +4975,16 @@ typedef ServerAnswer = ({int id, List<String> options});
 /// ([DecisionService._closingIn]): its agent's settle or withdrawal, or
 /// your note that reopened it (A383).
 enum _Closing { settle, withdraw, reopen }
+
+/// What goes into a chat's agent ([DecisionService._typeOwed]): its [text];
+/// once hc took it, what the decisions' and the pages' rows keep of it,
+/// [given], in one of their writes; and what the sources of its other
+/// lines keep, [linesGiven], under locks of their own, beside the writes.
+typedef _Going = ({
+  String text,
+  Future<void> Function() given,
+  Future<void> Function() linesGiven,
+});
 
 /// A caller of the CLI: its chat; its project, none for a chat in no
 /// project; its place, where what it opens is kept ([ChatPlace.place]);
