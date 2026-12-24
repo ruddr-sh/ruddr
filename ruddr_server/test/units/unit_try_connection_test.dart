@@ -326,7 +326,7 @@ void main() {
 
       group(
         'Given a try of server-implementer\'s on GitHub, '
-        'and its run 86 ended green with no report, as its last job failed before it left one,',
+        'and its run 86 ended green with no report, as its last job failed at "What it came to", with no log to read,',
         () {
           late TryTeam team;
 
@@ -337,6 +337,7 @@ void main() {
               run: '86',
               jobs: {'deal': 'pass', 'app 1': 'pass', 'result': 'fail'},
               conclusion: 'success',
+              failedSteps: {'result': 'What it came to'},
             );
           });
 
@@ -348,14 +349,18 @@ void main() {
               told = await team.told(team.implementer);
             });
 
-            test('then its member is told so, with its run\'s page.', () {
-              expect(told, [
-                endsWith(
-                  ' ended with no report, its run green all the same · '
-                  'https://github.com/owner/app/actions/runs/86',
-                ),
-              ]);
-            });
+            test(
+              'then its member is told so, with its run\'s page and that step (S694).',
+              () {
+                expect(told, [
+                  endsWith(
+                    ' ended with no report, its run green all the same · '
+                    'https://github.com/owner/app/actions/runs/86\n'
+                    'result: it failed at What it came to',
+                  ),
+                ]);
+              },
+            );
 
             test('then its branch is gone.', () async {
               expect(await team.branches(), isEmpty);
