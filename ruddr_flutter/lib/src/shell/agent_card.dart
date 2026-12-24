@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -696,6 +697,8 @@ class RunsOnCard extends ConsumerWidget {
     required this.onEffort,
     this.subscription,
     required this.foot,
+    this.action,
+    this.outlined = true,
   });
 
   final AgentKind kind;
@@ -744,6 +747,13 @@ class RunsOnCard extends ConsumerWidget {
 
   final Widget? subscription;
   final InlineSpan foot;
+
+  /// What its foot holds at its end, as New reviewer's Start reviewer
+  /// (A392); none for none.
+  final Widget? action;
+
+  /// Whether it stands outlined on its own ground ([MenuPanel.outlined]).
+  final bool outlined;
 
   /// How wide it is (`.ag3`).
   static const width = 376.0;
@@ -839,6 +849,7 @@ class RunsOnCard extends ConsumerWidget {
           ? double.infinity
           : width - 2,
       raised: !standing,
+      outlined: outlined,
       sheetTitle: title == null
           ? null
           : SheetTitle(
@@ -965,7 +976,10 @@ class RunsOnCard extends ConsumerWidget {
             ),
           ),
         ),
-        GlideSize(alignment: Alignment.topLeft, child: RunsOnFoot(foot)),
+        GlideSize(
+          alignment: Alignment.topLeft,
+          child: RunsOnFoot(foot, action: action),
+        ),
       ],
     );
   }
@@ -1679,9 +1693,12 @@ class SubscriptionRow extends StatelessWidget {
 /// An agent card's foot (`.pk-f`): when a pick counts, under a line,
 /// [text]'s bold in ink.
 class RunsOnFoot extends StatelessWidget {
-  const RunsOnFoot(this.text, {super.key});
+  const RunsOnFoot(this.text, {super.key, this.action});
 
   final InlineSpan text;
+
+  /// What stands at its end, beside its words (A392); none for none.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -1700,14 +1717,26 @@ class RunsOnFoot extends StatelessWidget {
       decoration: BoxDecoration(
         border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
-      child: Text.rich(
-        text,
-        style: TextStyle(
-          fontSize: sheet ? FontSizes.m : FontSizes.xs,
-          height: 1.4,
-          color: palette.ink3,
+      child: switch ((
+        Text.rich(
+          text,
+          style: TextStyle(
+            fontSize: sheet ? FontSizes.m : FontSizes.xs,
+            height: 1.4,
+            color: palette.ink3,
+          ),
         ),
-      ),
+        action,
+      )) {
+        (final words, final action?) => Row(
+          spacing: 8,
+          children: [
+            Expanded(child: words),
+            action,
+          ],
+        ),
+        (final words, null) => words,
+      },
     );
   }
 }
@@ -1737,7 +1766,35 @@ AgentKind _standsOn(WidgetRef ref, NewChat draft) =>
 /// that started. Roles and teams… leaves it standing where it is, under
 /// the view that takes the chat area or the screen over it (L374).
 class NewChatCard extends ConsumerStatefulWidget {
-  const NewChatCard({super.key});
+  const NewChatCard({
+    super.key,
+    this.draftOf,
+    this.picksOf,
+    this.teams = true,
+    this.action,
+    this.whenCounts = true,
+    this.outlined = true,
+  });
+
+  /// The draft it picks on, and what takes its picks: the new chat's
+  /// ([newChatProvider]) unless given, as New reviewer's in Ask an agent's
+  /// sheet (A392).
+  final ProviderListenable<NewChat?>? draftOf;
+  final ProviderListenable<NewChatPicks>? picksOf;
+
+  /// Whether its Role offers your team templates under the roles, as a new
+  /// chat's does; New reviewer's starts a chat alone.
+  final bool teams;
+
+  /// What its foot holds at its end ([RunsOnCard.action]).
+  final Widget? action;
+
+  /// Whether its foot says from when its picks count, as a new chat's
+  /// does: from your first message.
+  final bool whenCounts;
+
+  /// Whether it stands outlined on its own ground ([MenuPanel.outlined]).
+  final bool outlined;
 
   @override
   ConsumerState<NewChatCard> createState() => _NewChatCardState();
@@ -1757,9 +1814,10 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
 
   @override
   Widget build(BuildContext context) {
-    final draft = _draft = ref.watch(newChatProvider) ?? _draft;
+    final draft = _draft =
+        ref.watch(widget.draftOf ?? newChatProvider) ?? _draft;
     if (draft == null) return const MenuPanel(width: 298, children: []);
-    final notifier = ref.read(newChatProvider.notifier);
+    final notifier = ref.read(widget.picksOf ?? newChatProvider.notifier);
     final kind = _standsOn(ref, draft);
     final lists = _listsOf(ref, kind);
     final roles = draft.roles;
@@ -1772,7 +1830,7 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     final teamsRead = project == null
         ? null
         : ref.watch(teamsToStartProvider(project.id)).value;
-    final teams = roles == null ? null : teamsRead;
+    final teams = roles == null || !widget.teams ? null : teamsRead;
     final card = RunsOnCard(
       kind: kind,
       standing: true,
@@ -1812,7 +1870,14 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
         }
       },
       onEffort: notifier.pickEffort,
-      foot: _whose(draft, ref.watch(agentProvider(kind)), Palette.of(context)),
+      foot: _whose(
+        draft,
+        ref.watch(agentProvider(kind)),
+        Palette.of(context),
+        whenCounts: widget.whenCounts,
+      ),
+      action: widget.action,
+      outlined: widget.outlined,
     );
     // New team's sheet stands in the card, so that it closes no more than
     // itself, and takes no room in it.
@@ -1834,15 +1899,16 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
   static InlineSpan _whose(
     NewChat draft,
     AgentDescriptor agent,
-    Palette palette,
-  ) {
-    const first = 'From your first message.';
+    Palette palette, {
+    bool whenCounts = true,
+  }) {
+    // Without [whenCounts], whose they are alone, as New reviewer's foot
+    // says it beside Start reviewer (design page 98 v8).
+    final first = whenCounts ? ' From your first message.' : '';
     final name = agent.name;
-    final named = pickFoot(
-      agent,
-      from: 'From your first message',
-      launch: true,
-    );
+    final named = whenCounts
+        ? ' ${pickFoot(agent, from: 'From your first message', launch: true)}'
+        : '';
     if (draft.roleFile case final role?
         when role.model != null || role.effort != null) {
       return TextSpan(
@@ -1852,20 +1918,20 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
             text: _labelOf(agent, role.model, role.effort),
             style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
           ),
-          TextSpan(text: '. $named'),
+          TextSpan(text: '.$named'),
         ],
       );
     }
     if (draft.role != null) {
       return TextSpan(
         text: draft.picked
-            ? 'The role names no $name model. $named'
+            ? 'The role names no $name model.$named'
             : 'The role names no $name model, so it starts on '
-                  "$name's own. Each model at its latest only. $first",
+                  "$name's own. Each model at its latest only.$first",
       );
     }
     return TextSpan(
-      text: draft.picked ? named : "No role: $name's own. $first",
+      text: draft.picked ? named.trimLeft() : "No role: $name's own.$first",
     );
   }
 }

@@ -138,6 +138,10 @@ abstract interface class Backend {
   /// [YourMessage.images] names it.
   Future<Uint8List> image(ChatId chat, String id);
 
+  /// The bytes of image [id] of a note on page [page], wherever they're
+  /// kept: its chat's, or the review's own while no chat holds it (S567).
+  Future<Uint8List> pageImage(PageId page, String id);
+
   /// Presses [chat]'s agent's stop key, which ends its turn: what you queued
   /// goes in as its next one (SPEC §9.4).
   Future<void> interrupt(ChatId chat);
@@ -958,6 +962,45 @@ abstract interface class Backend {
     int number, {
     required bool pinned,
   });
+
+  /// Opens project [project]'s review of its pull request [number], from
+  /// its row (github-prs/p3 A; S567): the one it has, as it stands, or one
+  /// no chat holds, yours alone, which starts nothing. One closed opens
+  /// again.
+  Future<AgentPage> openPull(ProjectId project, int number);
+
+  /// Keeps [ask] as review [page]'s ask, Ask an agent's box's words, and
+  /// tells every device following it ([ReviewState.ask]).
+  Future<void> setReviewAsk(PageId page, String ask);
+
+  /// Ask an agent, given to chat [chat] (S567): one message as yours, [ask]
+  /// as the box has it, kept as [setReviewAsk] keeps it, then the PR, your
+  /// notes no agent was given yet, and when they go with it, the line that
+  /// says what to do with them. The review becomes that chat's page, its
+  /// notes and marks kept, and later notes go to it. One another chat holds
+  /// is [Refused].
+  Future<AgentPage> giveReview(PageId page, ChatId chat, String ask);
+
+  /// New reviewer's Start reviewer (S567): a new chat in the review's
+  /// project, named after its PR, its agent started on [kind] in [role],
+  /// on [model] and [effort] as [launch] takes them, the message
+  /// [giveReview] sends, made from [ask], its first, its avatar drawn from
+  /// [seed]. The review goes to it. Returns the new chat.
+  Future<ChatId> startReviewer(
+    PageId page, {
+    required AgentKind kind,
+    required String ask,
+    required String seed,
+    String? role,
+    String? model,
+    String? effort,
+  });
+
+  /// Undo of [giveReview] or [startReviewer] (S567): review [page] is
+  /// yours again, no chat holding it, its notes and marks kept, the message
+  /// sent staying sent; a reviewer [startReviewer] started for it is
+  /// stopped and its chat removed.
+  Future<AgentPage> takeReviewBack(PageId page);
 
   /// Project [project]'s Collaborators list (the GitHub page's
   /// Collaborators; design page 98's sheet): each login on it and where it

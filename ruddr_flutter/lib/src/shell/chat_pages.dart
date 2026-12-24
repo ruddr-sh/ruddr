@@ -132,7 +132,11 @@ ListedPage _listedOf(
     page: page,
     at: made?.at ?? page.openedAt,
     standing: standing,
-    agent: ref.watch(agentNameProvider(page.chat)),
+    // A review no chat holds is never listed as a page: no agent's.
+    agent: switch (page.chat) {
+      final chat? => ref.watch(agentNameProvider(chat)),
+      null => '',
+    },
   );
 }
 
@@ -960,7 +964,7 @@ class PagesFind extends ConsumerWidget {
 
 /// The name of [chats]' chat [id], as a page's row names the chat that
 /// holds it.
-String? _nameOf(List<Chat> chats, ChatId id) =>
+String? _nameOf(List<Chat> chats, ChatId? id) =>
     chats.where((each) => each.id == id).firstOrNull?.name;
 
 /// [artifact]'s version, as its row says it.
@@ -1988,8 +1992,11 @@ List<_ChatPart> _byChat(List<ListedPage> pages, List<ArtifactLink> artifacts) {
 
   final pagesOf = <ChatId, List<ListedPage>>{};
   for (final listed in _latestFirst(pages)) {
-    saw(listed.page.chat, listed.at);
-    (pagesOf[listed.page.chat] ??= []).add(listed);
+    // A review no chat holds is in no chat's group (S567).
+    final chat = listed.page.chat;
+    if (chat == null) continue;
+    saw(chat, listed.at);
+    (pagesOf[chat] ??= []).add(listed);
   }
   final artifactsOf = <ChatId, List<ArtifactLink>>{};
   final latest = artifacts.indexed.toList()

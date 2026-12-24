@@ -85,6 +85,10 @@ abstract interface class ServerApi {
   /// `chat.image(chatId, imageId)`.
   Future<ByteData> chatImage(int chatId, String imageId);
 
+  /// `pages.image(pageId, imageId)` (S567): a page's note's image, wherever
+  /// it's kept.
+  Future<ByteData> pageImage(int pageId, String imageId);
+
   /// `agents.cancel(chatId, messageId)`.
   Future<void> cancel(int chatId, String messageId);
 
@@ -513,6 +517,21 @@ abstract interface class ServerApi {
 
   /// `pullRequests.pin(projectId, number, pinned)` (S556).
   Future<void> pinPullRequest(int projectId, int number, bool pinned);
+
+  /// `reviews.openPull(projectId, number)` (S567).
+  Future<wire.Page> openPull(int projectId, int number);
+
+  /// `reviews.setAsk(pageId, ask)` (S567).
+  Future<void> setReviewAsk(int pageId, String ask);
+
+  /// `reviews.giveTo(pageId, chatId, ask)` (S567).
+  Future<wire.Page> giveReview(int pageId, int chatId, String ask);
+
+  /// `reviews.startReviewer(pageId, request)` (S567).
+  Future<wire.AgentView> startReviewer(int pageId, wire.LaunchRequest request);
+
+  /// `reviews.takeBack(pageId)` (S567).
+  Future<wire.Page> takeReviewBack(int pageId);
 
   /// `pullRequests.collaborators(projectId)` (S556): the project's
   /// Collaborators list, whole, then again each time it moves.
@@ -1720,22 +1739,26 @@ class ClientApi implements ServerApi {
   Stream<wire.ChatModelEvent> watchModels(
     wire.ChatView? view, {
     bool cards = false,
-  }) => _watched(() => streams.chats.watchModels(view, cards: cards));
+  }) => _watched(
+    // A review no chat holds too (S567): a chat's model tells one it gave
+    // back, as it tells one another chat takes.
+    () => streams.chats.watchModels(view, cards: cards, holdsNone: true),
+  );
 
   @override
   Future<wire.ChatModel> model(int chatId) =>
-      client.chat.model(chatId, cards: true);
+      client.chat.model(chatId, cards: true, holdsNone: true);
 
   @override
   Future<wire.ChatHistory> history(
     int chatId,
     String before, {
     bool pieces = false,
-  }) => client.chat.history(chatId, before, pieces: pieces);
+  }) => client.chat.history(chatId, before, pieces: pieces, holdsNone: true);
 
   @override
   Future<wire.ChatHistory> fill(int chatId, String key) =>
-      client.chat.fill(chatId, key);
+      client.chat.fill(chatId, key, holdsNone: true);
 
   @override
   Future<wire.ChatItem> item(int chatId, String wholeAt) =>
@@ -1789,6 +1812,10 @@ class ClientApi implements ServerApi {
   @override
   Future<ByteData> chatImage(int chatId, String imageId) =>
       client.chat.image(chatId, imageId);
+
+  @override
+  Future<ByteData> pageImage(int pageId, String imageId) =>
+      client.pages.image(pageId, imageId);
 
   @override
   Future<void> cancel(int chatId, String messageId) =>
@@ -2173,7 +2200,10 @@ class ClientApi implements ServerApi {
       client.chats.seen(chatId, shows: shows);
 
   @override
-  Stream<wire.PageEvent> watchPages() => _watched(() => streams.pages.watch());
+  Stream<wire.PageEvent> watchPages() =>
+      // A review no chat holds too (S567), as one given back on another
+      // device is told.
+      _watched(() => streams.pages.watch(holdsNone: true));
 
   @override
   Stream<wire.PageViewEvent> watchPage(int pageId, {int? version}) =>
@@ -2308,6 +2338,28 @@ class ClientApi implements ServerApi {
   @override
   Future<void> pinPullRequest(int projectId, int number, bool pinned) =>
       client.pullRequests.pin(projectId, number, pinned);
+
+  @override
+  Future<wire.Page> openPull(int projectId, int number) =>
+      client.reviews.openPull(projectId, number);
+
+  @override
+  Future<void> setReviewAsk(int pageId, String ask) =>
+      client.reviews.setAsk(pageId, ask);
+
+  @override
+  Future<wire.Page> giveReview(int pageId, int chatId, String ask) =>
+      client.reviews.giveTo(pageId, chatId, ask);
+
+  @override
+  Future<wire.AgentView> startReviewer(
+    int pageId,
+    wire.LaunchRequest request,
+  ) => client.reviews.startReviewer(pageId, request);
+
+  @override
+  Future<wire.Page> takeReviewBack(int pageId) =>
+      client.reviews.takeBack(pageId);
 
   @override
   Stream<wire.CollaboratorsEvent> watchCollaborators(int projectId) =>

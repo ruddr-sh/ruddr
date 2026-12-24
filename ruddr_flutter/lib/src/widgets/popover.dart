@@ -1935,6 +1935,7 @@ class MenuPanel extends StatelessWidget {
     this.least = 216,
     this.sheetTitle,
     this.raised = true,
+    this.outlined = true,
     required this.children,
   });
 
@@ -1959,6 +1960,11 @@ class MenuPanel extends StatelessWidget {
   final Widget? sheetTitle;
 
   final List<Widget> children;
+
+  /// Whether it stands on its own ground, outlined; else bare, its items on
+  /// what holds it, as New reviewer's card in Ask an agent's sheet, whose
+  /// box above and line below frame it (page 98's n35; A392).
+  final bool outlined;
 
   /// How thick its line is.
   static const _line = 1.0;
@@ -2039,16 +2045,18 @@ class MenuPanel extends StatelessWidget {
             )
           : const EdgeInsets.all(_room),
       decoration: BoxDecoration(
-        color: palette.surface,
+        color: outlined ? palette.surface : null,
         borderRadius: sheet != null
             ? const BorderRadius.vertical(top: Radius.circular(Radii.sheet))
             : BorderRadius.circular(Radii.float),
         // In the phone's sheet, raised on its shadow alone, as every sheet is
         // (page 21's `.sh`), its words [SheetSizes.side] from its edge.
-        border: sheet != null
+        border: sheet != null || !outlined
             ? null
             : PixelBorder.allOf(context, color: palette.line, width: _line),
-        boxShadow: raised ? Shadows.float(Theme.of(context).brightness) : null,
+        boxShadow: raised && outlined
+            ? Shadows.float(Theme.of(context).brightness)
+            : null,
       ),
       child: DefaultTextStyle.merge(
         style: TextStyle(

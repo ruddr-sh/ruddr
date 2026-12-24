@@ -757,9 +757,19 @@ class MentionRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.onRest,
+    this.face,
+    this.trailing,
   });
 
   final Found found;
+
+  /// What stands at its end after what it [Mentionable.stands] for, as New
+  /// reviewer's ⌃ while its card is open (A392).
+  final Widget? trailing;
+
+  /// What stands in its avatar's place, as New reviewer's + (A392); its
+  /// chat's avatar unless given.
+  final Widget? face;
 
   /// Its corners: its holder's less how far in it stands (look.md,
   /// *Corners*).
@@ -768,6 +778,9 @@ class MentionRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onRest;
+
+  /// How big its face is.
+  static const faceSize = 22.0;
 
   @override
   Widget build(BuildContext context) =>
@@ -817,12 +830,13 @@ class MentionRow extends StatelessWidget {
             child: Row(
               spacing: 10,
               children: [
-                Avatar(
-                  seed: row.chat.avatarSeed,
-                  colors: AvatarPalettes.of(row.chat.palette),
-                  size: 22,
-                  ring: palette.page,
-                ),
+                face ??
+                    Avatar(
+                      seed: row.chat.avatarSeed,
+                      colors: AvatarPalettes.of(row.chat.palette),
+                      size: MentionRow.faceSize,
+                      ring: palette.page,
+                    ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -851,6 +865,7 @@ class MentionRow extends StatelessWidget {
                   ),
                 ),
                 if (row.stands.isNotEmpty) Text(row.stands, style: small),
+                ?trailing,
               ],
             ),
           ),

@@ -1453,7 +1453,7 @@ void anotherAgentOpens(
       PageCard(id: id, at: at, page: page.id),
       PageLine(id: '$id:move', at: at, page: page.id, entry: entry),
     ])
-    ..write(page.chat, [
+    ..write(page.chat!, [
       PageLine(id: '$id:move', at: held, page: page.id, entry: entry),
     ]);
 }

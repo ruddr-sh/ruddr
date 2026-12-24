@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/page.dart' show PageId;
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -26,6 +27,34 @@ final chatImageBytesProvider = FutureProvider.autoDispose
       retry: (_, _) => null,
     );
 
+/// The bytes of an image of a note on page [key].$1, by its id, [key].$2,
+/// wherever the server keeps it: its chat's, or the review's own while no
+/// chat holds it, so that a picture on screen stays as its review is given
+/// (S567; A392).
+final pageImageBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List, (PageId, String)>(
+      (ref, key) => ref.watch(backendProvider).pageImage(key.$1, key.$2),
+      retry: (_, _) => null,
+    );
+
+/// Where the images of the messages under it are a page's notes': page
+/// [page]'s, which the server reads wherever it keeps them
+/// ([pageImageBytesProvider]), never by its chat, which can change, or be
+/// none, as a PR's review's before an agent joins (S567; A392). A page's
+/// pane and its card stand under it.
+class PageImages extends InheritedWidget {
+  const PageImages({super.key, required this.page, required super.child});
+
+  final PageId page;
+
+  /// The page whose notes' images [context] draws, if any.
+  static PageId? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageImages>()?.page;
+
+  @override
+  bool updateShouldNotify(PageImages old) => old.page != page;
+}
+
 /// The images a message of yours carried, under its words (the shell page's
 /// chat drawing, its `.shot`): each in a box as the drawing's, which its
 /// image covers, in a row that wraps. One on its way shows its own; one the
@@ -36,9 +65,9 @@ class MessageImages extends StatelessWidget {
   const MessageImages({super.key, required this.chat, required this.message});
 
   /// The chat whose message it is, which keeps its images: null while
-  /// its place doesn't know it yet, as a page's note before its page's
-  /// row comes, when the boxes of those the server keeps stand empty
-  /// until it does, as until their bytes come.
+  /// its place doesn't know it yet, when the boxes of those the server
+  /// keeps stand empty until it does, as until their bytes come. A page's
+  /// note's read by its page instead ([PageImages]).
   final ChatId? chat;
 
   final YourMessage message;
@@ -147,9 +176,11 @@ class _KeptShot extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => MessageShot(
-    bytes: switch (chat) {
-      final chat? => ref.watch(chatImageBytesProvider((chat, id))).value,
-      null => null,
+    bytes: switch ((PageImages.of(context), chat)) {
+      (final page?, _) => ref.watch(pageImageBytesProvider((page, id))).value,
+      (null, final chat?) =>
+        ref.watch(chatImageBytesProvider((chat, id))).value,
+      (null, null) => null,
     },
     label: imageNameOf(id),
     number: number,

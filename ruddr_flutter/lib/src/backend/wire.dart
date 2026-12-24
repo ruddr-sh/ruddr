@@ -800,7 +800,9 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     id: PageId(id),
     project: ProjectId(row.projectId),
     topic: row.topic,
-    chat: ChatId(row.chatId),
+    // 0 while no chat holds it, a review yours alone (S567): a field on the
+    // wire can't become nullable, so the app reads it here, once.
+    chat: row.chatId == 0 ? null : ChatId(row.chatId),
     file: row.file,
     latestVersion: row.latestVersion,
     // A kind the app doesn't know yet is a file's, as before S115.
@@ -1681,6 +1683,8 @@ ReviewState reviewStateOf(wire.ReviewState state) {
       wire.ReviewBox.comment => ReviewBox.comment,
       _ => ReviewBox.note,
     },
+    // Ask an agent's box (S567): none from a server before it.
+    ask: state.ask,
   );
 }
 

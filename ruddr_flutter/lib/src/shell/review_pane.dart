@@ -37,6 +37,7 @@ import 'files_state.dart' show FilesTree;
 import 'list_groups.dart' show ChangedLines;
 import 'margin.dart' show CardShift, ThreadCardLook;
 import 'mentions.dart';
+import 'message_images.dart' show PageImages;
 import 'message_text.dart'
     show SuggestedLines, launchLinkProvider, suggestionOf;
 import 'on_show.dart';
@@ -4191,7 +4192,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // Its coming on show is told alone: its code and its threads stand
     // as they were (A280).
     onChanged: (_) => _tellShown(),
-    child: ReviewPostSheetHost(page: widget.page, child: _paneOf(context)),
+    // Its notes' images read by its page, whichever chat holds it, or none
+    // (S567).
+    child: PageImages(
+      page: widget.page,
+      child: ReviewPostSheetHost(page: widget.page, child: _paneOf(context)),
+    ),
   );
 
   /// The pane, given the window or docked, or on the phone.

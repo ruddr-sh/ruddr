@@ -388,8 +388,10 @@ String _sinceYouLooked(int count) =>
 /// width needs, in one order: Note, Send notes, Seen, the notes' switch,
 /// then Threads, which you open most ([FoldingRow]). Each is its item
 /// there by its name, the switch with its check while notes go together,
-/// Threads with its count. ⋯ stands only while it holds one.
-class _PageButtons extends ConsumerWidget {
+/// Threads with its count. ⋯ stands only while it holds one. On a review no
+/// chat holds, Ask an agent stands in Send notes' place, and folds there
+/// too: its item opens its sheet under ⋯ (S567).
+class _PageButtons extends HookConsumerWidget {
   const _PageButtons({
     required this.page,
     required this.expanded,
@@ -438,9 +440,25 @@ class _PageButtons extends ConsumerWidget {
     final onSeen = this.onSeen;
     final onNoting = this.onNoting;
     final folds = this.folds ?? RowFolds();
+    // With no agent in a PR's review, Ask an agent stands in Send notes'
+    // place ([_SendNotes]); its item in ⋯ asks for its sheet there.
+    final asks = page != null && page.chat == null;
+    // Ask an agent's sheet, asked for by its item in ⋯ or by Ctrl+Enter:
+    // under ⋯ once the bar folded it, else under it in Send notes' place.
+    final askedFor = useState(0);
+    final askedInPlace = useState(0);
+    if (page != null) {
+      ref.listen(askAgentKeyProvider(page.id), (_, _) {
+        if (folds.folded.contains(_sendFolds)) {
+          askedFor.value++;
+        } else {
+          askedInPlace.value++;
+        }
+      });
+    }
     // Send notes stands while notes wait to go together (S81).
     final sends =
-        page != null && page.notes == PageNotes.together && toSend > 0;
+        !asks && page != null && page.notes == PageNotes.together && toSend > 0;
     final headFolds = this.headFolds;
     return FoldingRow(
       folds: folds,
@@ -474,6 +492,7 @@ class _PageButtons extends ConsumerWidget {
               count: toSend,
               shows: expanded,
               gap: 8,
+              asked: askedInPlace.value,
             ),
           ),
         ],
@@ -502,66 +521,101 @@ class _PageButtons extends ConsumerWidget {
           ),
         ?post,
         Folds.more(
-          child: Popover(
-            toEnd: true,
-            anchor: (context, toggle) => IconButtonGhost(
-              glyph: Glyphs.more,
-              label: 'More',
-              onPressed: toggle,
-            ),
-            panel: (context, close) {
-              VoidCallback? then(VoidCallback? does) => does == null
-                  ? null
-                  : () {
-                      close();
-                      does();
-                    };
-              final folded = folds.folded;
-              return MenuPanel(
-                children: [
-                  if (headFolds != null) ...[
-                    ...headFolds(close),
-                    if (folded.isNotEmpty) const MenuDivider(),
-                  ],
-                  if (canSee && folded.contains(_seenFolds))
-                    MenuItem(
-                      glyph: Glyphs.check,
-                      label: 'Seen',
-                      onTap: then(onSeen),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Ask an agent's sheet, once its item asked for it, under ⋯,
+              // built as it's asked for (A318).
+              if (asks)
+                Positioned.fill(
+                  child: AskedFor(
+                    asked: askedFor.value,
+                    builder: (context, asked) => AskAgentButton(
+                      page: page.id,
+                      project: page.project,
+                      number: pullNumberOf(
+                        ref.watch(
+                          reviewShownProvider(
+                            page.id,
+                          ).select((review) => review.value?.url),
+                        ),
+                      ),
+                      openOn: asked,
+                      button: (_) =>
+                          const IgnorePointer(child: SizedBox.expand()),
                     ),
-                  if (page != null && folded.contains(_notesFolds))
-                    MenuItem(
-                      label: 'Notes go together',
-                      chosen: page.notes == PageNotes.together,
-                      onTap: then(() => unawaited(_turnNotes(ref, page))),
-                    ),
-                  if (sends && folded.contains(_sendFolds))
-                    MenuItem(
-                      glyph: Glyphs.send,
-                      label: 'Send notes',
-                      keys: Keys.sendNotes,
-                      gold: true,
-                      onTap: then(() => unawaited(sendNotesOn(ref, page.id))),
-                    ),
-                  if (onList != null && folded.contains(_threadsFolds))
-                    MenuItem(
-                      glyph: Glyphs.thread,
-                      label: 'Threads',
-                      trailing: threads == 0
-                          ? null
-                          : BarCount(threads, you: true, on: false),
-                      onTap: then(onList),
-                    ),
-                  if (onNoting != null && folded.contains(_noteFolds))
-                    MenuItem(
-                      glyph: Glyphs.notePlus,
-                      label: 'Note',
-                      chosen: noting,
-                      onTap: then(onNoting),
-                    ),
-                ],
-              );
-            },
+                  ),
+                ),
+              Popover(
+                toEnd: true,
+                anchor: (context, toggle) => IconButtonGhost(
+                  glyph: Glyphs.more,
+                  label: 'More',
+                  onPressed: toggle,
+                ),
+                panel: (context, close) {
+                  VoidCallback? then(VoidCallback? does) => does == null
+                      ? null
+                      : () {
+                          close();
+                          does();
+                        };
+                  final folded = folds.folded;
+                  return MenuPanel(
+                    children: [
+                      if (headFolds != null) ...[
+                        ...headFolds(close),
+                        if (folded.isNotEmpty) const MenuDivider(),
+                      ],
+                      if (canSee && folded.contains(_seenFolds))
+                        MenuItem(
+                          glyph: Glyphs.check,
+                          label: 'Seen',
+                          onTap: then(onSeen),
+                        ),
+                      if (page != null && folded.contains(_notesFolds))
+                        MenuItem(
+                          label: 'Notes go together',
+                          chosen: page.notes == PageNotes.together,
+                          onTap: then(() => unawaited(_turnNotes(ref, page))),
+                        ),
+                      if (asks && folded.contains(_sendFolds))
+                        MenuItem(
+                          glyph: Glyphs.agent,
+                          label: AskAgentSheet.title,
+                          onTap: then(() => askedFor.value++),
+                        ),
+                      if (sends && folded.contains(_sendFolds))
+                        MenuItem(
+                          glyph: Glyphs.send,
+                          label: 'Send notes',
+                          keys: Keys.sendNotes,
+                          gold: true,
+                          onTap: then(
+                            () => unawaited(sendNotesOn(ref, page.id)),
+                          ),
+                        ),
+                      if (onList != null && folded.contains(_threadsFolds))
+                        MenuItem(
+                          glyph: Glyphs.thread,
+                          label: 'Threads',
+                          trailing: threads == 0
+                              ? null
+                              : BarCount(threads, you: true, on: false),
+                          onTap: then(onList),
+                        ),
+                      if (onNoting != null && folded.contains(_noteFolds))
+                        MenuItem(
+                          glyph: Glyphs.notePlus,
+                          label: 'Note',
+                          chosen: noting,
+                          onTap: then(onNoting),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ],
@@ -768,15 +822,12 @@ class PageHeadTitle extends HookConsumerWidget {
           // Its title goes back to the message that brought it, its
           // newest card in the chat it belongs to, while it shows
           // (navigation.md, *A thing's head carries its links*).
-          onTitle: onShow != null || row == null
-              ? null
-              : () => landOnCard(
-                  context,
-                  ref,
-                  row.chat,
-                  page: row.id,
-                  shows: shows,
-                ),
+          // A review no chat holds has no card to go back to (S567).
+          onTitle: switch (row) {
+            AgentPage(:final chat?, :final id) when onShow == null =>
+              () => landOnCard(context, ref, chat, page: id, shows: shows),
+            _ => null,
+          },
         );
         Widget part = Container(
           height: 30,

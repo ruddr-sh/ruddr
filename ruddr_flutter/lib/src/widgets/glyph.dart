@@ -401,6 +401,16 @@ abstract final class Glyphs {
     PathMark('M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7', stroke: 1.3),
   ]);
 
+  /// `#i-agent` (design page 98's Ask an agent): a four-pointed spark, in
+  /// outline.
+  static const agent = GlyphData([
+    PathMark(
+      'M8 1.8l1.5 4.1 4.2 1.6-4.2 1.6L8 13.2 6.5 9.1 2.3 7.5l4.2-1.6z',
+      stroke: 1.2,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(

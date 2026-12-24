@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -5,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/project.dart';
@@ -28,6 +30,9 @@ import 'chat_area.dart' show viewRise;
 import 'issue_glance.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
+import 'message_text.dart' show launchLinkProvider;
+import 'ask_agent.dart' show AskAgentButton;
+import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'project_work.dart' show WorkChip;
 import 'time.dart';
@@ -519,6 +524,25 @@ class _Lane extends HookConsumerWidget {
       columns: columns,
       now: now,
       onPin: () => pin(row),
+      // Its page on GitHub, in the browser, as a posted note's opens.
+      onGitHub: switch (project.gitHub) {
+        final repository? => () => unawaited(
+          ref.read(launchLinkProvider)(
+            pullOnGitHub(repository, row.number),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+        null => null,
+      },
+      // Its review where the lane was, yours alone until an agent joins
+      // (github-prs/p3 A).
+      onOpen: () =>
+          ref.read(chatActionsProvider).reviewPull(project.id, row.number),
+      ask: (onOpen) => AskAgentButton(
+        project: project.id,
+        number: row.number,
+        onOpen: onOpen,
+      ),
     );
     Widget fold(
       String key, {
@@ -646,8 +670,11 @@ class _ColumnsHead extends StatelessWidget {
 /// where GitHub left some uncounted, and its files with its generated
 /// lines apart; its CI, Passed with its checks, the first that failed with
 /// how many of how many, or No checks; and how many days it's been open,
-/// in its lane's [columns]. Its hover shows Pin, or Unpin once pinned, over
-/// its end (p1 A). A click on it opens nothing yet (github-prs/p3).
+/// in its lane's [columns]. Its hover shows Ask an agent, [ask], then Pin,
+/// or Unpin once pinned, then GitHub's door, [onGitHub], over its end (p1
+/// A; github.md, *The row's hover holds Ask an agent*), standing while Ask
+/// an agent's sheet is open. A
+/// click on it opens its review, [onOpen] (github-prs/p3 A).
 class PullRequestTile extends HookWidget {
   const PullRequestTile({
     super.key,
@@ -655,12 +682,22 @@ class PullRequestTile extends HookWidget {
     required this.columns,
     required this.now,
     required this.onPin,
+    this.onGitHub,
+    this.onOpen,
+    this.ask,
   });
 
   final PullRequest row;
   final LaneColumns columns;
   final DateTime now;
   final VoidCallback onPin;
+  final VoidCallback? onOpen;
+
+  /// Opens it on GitHub; null where its project names no repository.
+  final VoidCallback? onGitHub;
+
+  /// Its Ask an agent, given what to tell as its sheet opens and closes.
+  final Widget Function(ValueChanged<bool> onOpen)? ask;
 
   /// Its review load's lines' type, and its files'.
   static TextStyle _linesStyle(Palette palette) => TextStyle(
@@ -712,6 +749,7 @@ class PullRequestTile extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
+    final asking = useState(false);
     final pinned = row.pin != null;
     final mono = TextStyle(
       fontFamily: Fonts.mono,
@@ -725,8 +763,7 @@ class PullRequestTile extends HookWidget {
       ),
       minHeight: 48,
       onHover: (over) => hovered.value = over,
-      // Its review opens from it with github-prs/p3.
-      onTap: () {},
+      onTap: onOpen ?? () {},
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -771,7 +808,10 @@ class PullRequestTile extends HookWidget {
             bottom: 0,
             right: _actionsEnd - LaneColumns.side,
             child: ShownFade(
-              shown: hovered.value,
+              shown: hovered.value || asking.value,
+              // Hidden, built as nothing: the lane narrows to nothing as a
+              // review takes the window (github-prs/p3 A).
+              rest: const SizedBox.shrink(),
               child: Container(
                 // Over the whole of its age and the room before it, so
                 // that none of its figures shows from under it.
@@ -785,10 +825,31 @@ class PullRequestTile extends HookWidget {
                 padding: const EdgeInsets.only(left: _actionsRoom),
                 alignment: Alignment.centerRight,
                 color: Color.alphaBlend(palette.hover, palette.page),
-                child: IconButtonGhost(
-                  glyph: Glyphs.pin,
-                  label: pinned ? 'Unpin' : 'Pin',
-                  onPressed: onPin,
+                // Cut at the row's start while the lane narrows under a
+                // review taking the window, as they fade, never pressed
+                // into less room than they take.
+                child: UnconstrainedBox(
+                  alignment: Alignment.centerRight,
+                  constrainedAxis: Axis.vertical,
+                  clipBehavior: Clip.hardEdge,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      ?ask?.call((open) => asking.value = open),
+                      IconButtonGhost(
+                        glyph: Glyphs.pin,
+                        label: pinned ? 'Unpin' : 'Pin',
+                        onPressed: onPin,
+                      ),
+                      if (onGitHub case final open?)
+                        IconButtonGhost(
+                          glyph: Glyphs.external,
+                          label: 'Open on GitHub',
+                          onPressed: open,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

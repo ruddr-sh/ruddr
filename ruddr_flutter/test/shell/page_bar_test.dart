@@ -2,11 +2,13 @@ import 'dart:ui' show Rect;
 
 import 'package:flutter/material.dart' show Text;
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart'
     show AgentPage, AgentPageView, PageNotes;
 import 'package:ruddr_flutter/src/phone/app_bar.dart' show PhoneAppBar;
+import 'package:ruddr_flutter/src/shell/ask_agent.dart' show AskAgentSheet;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show PageBar, PageHeadButtons, PageHeadTitle;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
@@ -25,8 +27,10 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
 import '../support/review_fixtures.dart' show ReviewPage;
-import '../support/reviews.dart' show openReviewExpanded, startWithReview;
+import '../support/reviews.dart'
+    show openReviewExpanded, startWithReview, theReview;
 import '../support/semantics.dart';
+import '../support/pull_asks.dart' show HarborAsk, askSheet;
 import '../support/state_strip.dart' show restMouseOn;
 import 'icon_tips_test.dart' show keyBeside;
 import 'head_beside_page_test.dart'
@@ -42,7 +46,7 @@ import 'head_beside_page_test.dart'
 import 'new_page_test.dart' show drift, testing;
 import 'page_holder_test.dart' show barWords;
 import 'page_title_test.dart' show markdownBackend, openOnPhone, phoneBarWords;
-import '../support/keys.dart' show findTip;
+import '../support/keys.dart' show findTip, pressKey;
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 // A page's bar names it once (pages.md, *A page's bar names it once*;
@@ -988,6 +992,35 @@ void main() {
       await letPageSettle(tester);
 
       expect(siteRowsInMenu(tester), [drift]);
+    },
+  );
+  testWidgets(
+    "Given PR #5602's review no chat holds, with none of GitHub's threads on its lines, your note on them waiting to go, docked in Design pages, "
+    'when Ctrl+Enter is pressed, '
+    "then Ask an agent's sheet opens under Ask an agent in Send notes' place, as a click on it does (A392's answer).",
+    (tester) async {
+      final backend = HarborAsk.backend(
+        thread: [HarborAsk.note],
+        review: HarborAsk.reviewWithNoThreads,
+      )..agentPages = [HarborAsk.row];
+      await startWithReview(tester, backend);
+      await openPageIn(tester, id: HarborAsk.page);
+
+      await pressKey(tester, LogicalKeyboardKey.enter, ctrl: true);
+      await letPageSettle(tester);
+
+      final button = find.descendant(
+        of: theReview,
+        matching: findTip(AskAgentSheet.title),
+      );
+      expect(
+        (
+          sheet: askSheet.evaluate().length,
+          under:
+              tester.getTopLeft(askSheet).dy >= tester.getBottomLeft(button).dy,
+        ),
+        (sheet: 1, under: true),
+      );
     },
   );
 }

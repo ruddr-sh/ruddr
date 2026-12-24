@@ -288,7 +288,9 @@ final class PageQuestionShows extends PageShows {
 final class ReviewAsked {
   ReviewAsked(this.chat);
 
-  final ChatId chat;
+  /// The chat whose review it is; none for a PR's, which a row opens with
+  /// no chat (S567).
+  final ChatId? chat;
 }
 
 /// What Code holds in a side panel (A156; review.md, *Round 4*, Where a
@@ -794,9 +796,11 @@ ChatId? sitesChatOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
 /// Whether a page in [owner]'s panel goes back to what the chat area shows
 /// under it, the panel closing, rather than to a chat's pages: a review a
 /// row of a project's Code opened, whose ‹ returns to Code (A115), once it
-/// has given the panel its width back (L167).
+/// has given the panel its width back (L167), or a PR's row in its PRs,
+/// whose ‹ returns to the lane where you left it (github-prs/p3 A).
 bool pagesBackToView(Object? owner) =>
-    owner is (Object?, ProjectPage) && owner.$2 == ProjectPage.code;
+    owner is (Object?, ProjectPage) &&
+    (owner.$2 == ProjectPage.code || owner.$2 == ProjectPage.pullRequests);
 
 /// The chat whose decisions the decision in [panel] goes back to, by its ‹
 /// or Escape: the list it was picked from, or passed on from one picked
@@ -948,9 +952,12 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   SidePanel _asCode(Object? owner, SidePanel panel) {
     final page = panel.agentPage;
     if (page == null) return panel;
-    final row = ref.read(agentPageProvider(page));
-    if (row == null || !row.review) return panel;
-    return panel._reviewToCode(owner, row.chat);
+    // A review no chat holds stands where its PR's row opened it, in no
+    // chat's panel (S567).
+    return switch (ref.read(agentPageProvider(page))) {
+      AgentPage(review: true, :final chat?) => panel._reviewToCode(owner, chat),
+      _ => panel,
+    };
   }
 
   /// Lets go of [chat]'s terminals in [owner]'s panel, their last one gone
@@ -1830,7 +1837,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// the opening's read, keyed by the panel it was asked in, which a new
   /// one supersedes and closing ends: only the latest of a panel's lands
   /// ([reviewLands]).
-  KeyedRead<Object?> reviewOnItsWay(ChatId chat, {bool expand = false}) {
+  KeyedRead<Object?> reviewOnItsWay(ChatId? chat, {bool expand = false}) {
     final held = state.code;
     final of = _codeOf(state, chat);
     _panel = state._showing(

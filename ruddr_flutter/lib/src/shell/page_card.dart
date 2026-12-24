@@ -502,6 +502,13 @@ class PageLineView extends ConsumerWidget {
       ),
       // Another chat's agent opened it, which moved it there (S114): in the
       // chat it left, where it went; in the one it came to, from where.
+      // Undo of Ask an agent (S567): a review given back to you, no chat
+      // holding it.
+      PageEntryKind.move when entry.fromChat == chat && entry.toChat == null =>
+        InfoLineRow(
+          glyph: resting ? Glyphs.chevronRight : Glyphs.messageOut,
+          what: '$label given back to you',
+        ),
       PageEntryKind.move when entry.fromChat == chat => InfoLineRow(
         glyph: resting ? Glyphs.chevronRight : Glyphs.messageOut,
         what: '$label moved to ${_chatNameOf(ref, entry.toChat)}',
@@ -571,13 +578,17 @@ class PageLineView extends ConsumerWidget {
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             widthFactor: 1,
-            child: MessageImages(
-              chat: page?.chat,
-              message: YourMessage(
-                id: entry.id ?? line.id,
-                at: entry.at,
-                text: entry.words ?? '',
-                images: entry.images,
+            // Read by its page, wherever the server keeps them (S567).
+            child: PageImages(
+              page: line.page,
+              child: MessageImages(
+                chat: page?.chat,
+                message: YourMessage(
+                  id: entry.id ?? line.id,
+                  at: entry.at,
+                  text: entry.words ?? '',
+                  images: entry.images,
+                ),
               ),
             ),
           ),

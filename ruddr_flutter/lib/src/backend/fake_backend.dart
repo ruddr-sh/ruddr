@@ -112,6 +112,7 @@ class FakeBackend implements Backend {
     this.kit = kitStyle,
     Map<PageId, Review> reviews = const {},
     Map<ChatId, AgentPage> reviewOpens = const {},
+    Map<(ProjectId, int), AgentPage> pullOpens = const {},
     Map<ProjectId, List<WorkRow>> work = const {},
     Map<ProjectId, List<PullRequest>> pullRequests = const {},
     Map<ProjectId, List<Collaborator>> collaborators = const {},
@@ -177,6 +178,7 @@ class FakeBackend implements Backend {
        _pageFiles = {...pageFiles},
        _reviews = {...reviews},
        _reviewOpens = {...reviewOpens},
+       _pullOpens = {...pullOpens},
        _work = {
          for (final MapEntry(:key, :value) in work.entries)
            key: List.unmodifiable(value),
@@ -6652,7 +6654,52 @@ class FakeBackend implements Backend {
   /// Keeps [images], your words' on page [id], with its chat's, as the
   /// server does (S84), and returns their ids, in order.
   List<String> _keptOnPage(PageId id, List<YourImage> images) =>
-      _keepImages(_pages.firstWhere((each) => each.id == id).chat, images);
+      switch (_pages.firstWhere((each) => each.id == id).chat) {
+        final chat? => _keepImages(chat, images),
+        // A review no chat holds keeps them in its own folder (S567).
+        null => _keepPageImages(id, images),
+      };
+
+  /// Keeps [images] in review [page]'s own folder, as [_keepImages] keeps a
+  /// chat's, and returns their ids, in order.
+  List<String> _keepPageImages(PageId page, List<YourImage> images) {
+    var at = _clock.now().toUtc();
+    final ids = <String>[];
+    for (final image in images) {
+      while (_pageImages.containsKey((page, _imageIdOf(at, image.name)))) {
+        at = at.add(const Duration(milliseconds: 1));
+      }
+      final id = _imageIdOf(at, image.name);
+      _pageImages[(page, id)] = image.bytes;
+      ids.add(id);
+      at = at.add(const Duration(milliseconds: 1));
+    }
+    return List.unmodifiable(ids);
+  }
+
+  /// The images of notes on a review no chat holds, by the review and
+  /// their ids, as its own folder keeps them (S567).
+  final _pageImages = <(PageId, String), Uint8List>{};
+
+  /// The server reads the page's chat itself, whatever its rows' list
+  /// says: while the rows it lists don't hold the page yet, as on their
+  /// way, it waits for the one that does.
+  @override
+  Future<Uint8List> pageImage(PageId page, String id) async {
+    AgentPage? rowIn(List<AgentPage> pages) =>
+        pages.where((each) => each.id == page).firstOrNull;
+    final row = _pageImages.containsKey((page, id))
+        ? null
+        : rowIn(_pages) ??
+              await _pageChanges.stream
+                  .map(rowIn)
+                  .firstWhere((row) => row != null);
+    return _pageImages[(page, id)] ??
+        switch (row?.chat) {
+          final chat? => await image(chat, id),
+          null => throw StateError('no image $id on page ${page.value}'),
+        };
+  }
 
   /// Each note you resolved from its card's head, by its page, in order.
   final pageNotesResolved = <(PageId, String)>[];
@@ -6764,9 +6811,11 @@ class FakeBackend implements Backend {
     final entry = made(number);
     pageNotes.add((id, entry));
     _heardOnPage(id, view.gained(entry));
-    if (!page.waits(number)) {
-      write(page.chat, [_lineOf(page, entry, entry.at)]);
-      _giveOwed(page.chat);
+    // One on a review no chat holds waits, given to no agent, until a chat
+    // takes it (S567).
+    if (page.chat case final chat? when !page.waits(number)) {
+      write(chat, [_lineOf(page, entry, entry.at)]);
+      _giveOwed(chat);
     }
     return entry;
   }
@@ -6850,11 +6899,15 @@ class FakeBackend implements Backend {
   /// the page's sentUpTo moves to the latest of yours, and each question's
   /// to its latest note.
   void _letGo(AgentPage page, {PageNotes? notes}) {
+    // A review no chat holds lets go of none: Ask an agent gives them
+    // (S567).
+    final chat = page.chat;
+    if (chat == null) return;
     final view = _pageViews[page.id];
     final together = page.notes == PageNotes.together;
     if (together && view != null) {
       final now = _clock.now();
-      write(page.chat, [
+      write(chat, [
         for (final entry in view.waitingOn(page)) _lineOf(page, entry, now),
       ]);
     }
@@ -6893,7 +6946,7 @@ class FakeBackend implements Backend {
         ];
       }
     }
-    _giveOwed(page.chat);
+    _giveOwed(chat);
   }
 
   /// The chats whose agents take none of your notes yet, as one whose hc
@@ -7232,6 +7285,207 @@ class FakeBackend implements Backend {
   /// What the next opens of a chat's review wait for before the server
   /// answers them, in order, as from a slow server.
   final reviewOpensWait = <Future<void>>[];
+
+  /// The review each PR's row opens, by its project and its number
+  /// (S567): one no chat holds, yours alone, unless the test gives it one.
+  final Map<(ProjectId, int), AgentPage> _pullOpens;
+
+  /// Each PR's row opened, by its project and number, in order.
+  final pullsOpened = <(ProjectId, int)>[];
+
+  /// What opening a PR's review waits for, when set, as a slow server's
+  /// does.
+  Future<void>? pullOpensAfter;
+
+  /// Whether a PR's review opens with the list of pages left as it was,
+  /// as a server whose answer comes before its stream lists it.
+  bool pullOpensUnlisted = false;
+
+  @override
+  Future<AgentPage> openPull(ProjectId project, int number) async {
+    pullsOpened.add((project, number));
+    await pullOpensAfter;
+    final row =
+        _pullOpens[(project, number)] ??
+        (throw Refused('no review of #$number'));
+    final listed = _pages.where((page) => page.id == row.id).firstOrNull;
+    if (listed != null) return listed;
+    _pageViews[row.id] ??= AgentPageView(page: row.id, version: 0, file: '');
+    if (!pullOpensUnlisted) agentPages = [..._pages, row];
+    return row;
+  }
+
+  /// Each ask kept on a review, by its page, in order.
+  final reviewAsksSet = <(PageId, String)>[];
+
+  @override
+  Future<void> setReviewAsk(PageId page, String ask) async {
+    reviewAsksSet.add((page, ask));
+    final review = _reviews[page];
+    if (review == null || review.state.ask == ask) return;
+    final state = review.state;
+    tellReview(
+      review.standing(
+        ReviewState(
+          head: state.head,
+          seenHead: state.seenHead,
+          seenAt: state.seenAt,
+          seen: state.seen,
+          marked: state.marked,
+          parts: state.parts,
+          since: state.since,
+          files: state.files,
+          commits: state.commits,
+          changed: state.changed,
+          places: state.places,
+          resolvedBases: state.resolvedBases,
+          box: state.box,
+          ask: ask,
+        ),
+      ),
+    );
+  }
+
+  /// Each review given to a chat, by its page, the chat and the ask, in
+  /// order.
+  final reviewsGiven = <(PageId, ChatId, String)>[];
+
+  /// What a give refuses with, once, as from a server that refused it.
+  Object? reviewGiveRefusal;
+
+  /// What a give waits for before the server takes it, when set, as a
+  /// slow server's does.
+  Future<void>? givesAfter;
+
+  /// What the server's answer to a give waits for once it told the review
+  /// given, when set: the stream ahead of the answer.
+  Future<void>? givenAnswerAfter;
+
+  @override
+  Future<AgentPage> giveReview(PageId page, ChatId chat, String ask) async {
+    reviewsGiven.add((page, chat, ask));
+    await givesAfter;
+    if (reviewGiveRefusal case final refusal?) {
+      reviewGiveRefusal = null;
+      throw refusal;
+    }
+    final message = _givingOf(page, ask);
+    await send(chat, message);
+    final given = _given(page, chat);
+    await givenAnswerAfter;
+    return given;
+  }
+
+  /// Each reviewer Start reviewer started, by its review and its chat.
+  final reviewersStarted = <(PageId, ChatId)>[];
+
+  @override
+  Future<ChatId> startReviewer(
+    PageId page, {
+    required AgentKind kind,
+    required String ask,
+    required String seed,
+    String? role,
+    String? model,
+    String? effort,
+  }) async {
+    final row = _pages.firstWhere((each) => each.id == page);
+    final project = _projects.firstWhere((each) => each.id == row.project);
+    final chat = await launch(
+      kind: kind,
+      folder: project.folder,
+      task: _givingOf(page, ask),
+      seed: seed,
+      role: role,
+      model: model,
+      effort: effort,
+      name: row.title,
+    );
+    reviewersStarted.add((page, chat));
+    _given(page, chat);
+    return chat;
+  }
+
+  /// Each review taken back, in order.
+  final reviewsTakenBack = <PageId>[];
+
+  @override
+  Future<AgentPage> takeReviewBack(PageId page) async {
+    reviewsTakenBack.add(page);
+    final row = _pages.firstWhere((each) => each.id == page);
+    final from = row.chat;
+    final back = row.heldBy(null);
+    agentPages = [for (final each in _pages) each.id == page ? back : each];
+    // A reviewer started for it is stopped and goes; a chat of yours keeps
+    // a line where its card stood.
+    final started = reviewersStarted
+        .where((each) => each.$1 == page && each.$2 == from)
+        .lastOrNull;
+    if (started != null) {
+      await deleteChat(started.$2);
+    } else if (from != null) {
+      final at = _clock.now();
+      write(from, [
+        PageLine(
+          id: 'page:${page.value}:back:${at.microsecondsSinceEpoch}',
+          at: at,
+          page: page,
+          entry: PageEntry(kind: PageEntryKind.move, at: at, fromChat: from),
+        ),
+      ]);
+    }
+    return back;
+  }
+
+  /// The one message a give sends (S567): [ask], the PR's address, each of
+  /// your notes no agent was given, then, with notes, [notesGoLine].
+  String _givingOf(PageId page, String ask) {
+    final row = _pages.firstWhere((each) => each.id == page);
+    final project = _projects
+        .where((each) => each.id == row.project)
+        .firstOrNull;
+    final number = _pullOpens.entries
+        .where((each) => each.value.id == page)
+        .firstOrNull
+        ?.key
+        .$2;
+    final view = _pageViews[page];
+    final notes = [
+      for (final entry in view?.thread ?? const <PageEntry>[])
+        if (entry.kind == PageEntryKind.note &&
+            entryNumberOf(entry.id) > row.watchedUpTo)
+          entry.words ?? '',
+    ];
+    return [
+      ask,
+      if (project?.gitHub case final repository? when number != null)
+        'https://github.com/$repository/pull/$number',
+      ...notes,
+      if (notes.isNotEmpty) notesGoLine,
+    ].join('\n\n');
+  }
+
+  /// Review [page] as chat [chat]'s page, its notes given.
+  AgentPage _given(PageId page, ChatId chat) {
+    final view = _pageViews[page];
+    final last = [
+      for (final entry in view?.thread ?? const <PageEntry>[])
+        if (entry.kind == PageEntryKind.note) entryNumberOf(entry.id),
+    ].fold(0, math.max);
+    late AgentPage given;
+    agentPages = [
+      for (final each in _pages)
+        if (each.id == page)
+          given = each.copyWith(
+            chat: chat,
+            sentUpTo: last > each.sentUpTo ? last : each.sentUpTo,
+            watchedUpTo: last > each.watchedUpTo ? last : each.watchedUpTo,
+          )
+        else
+          each,
+    ];
+    return given;
+  }
 
   @override
   Future<PageId> openReview(ChatId chat) async {
@@ -7653,6 +7907,7 @@ class FakeBackend implements Backend {
         places: state.places,
         resolvedBases: state.resolvedBases,
         box: state.box,
+        ask: state.ask,
       ),
       code: review.code,
       texts: review.texts,
@@ -8493,6 +8748,7 @@ class FakeBackend implements Backend {
               counted(row, review.commitOf(row.key)?.changes ?? const []),
           ],
           box: state.box,
+          ask: state.ask,
         ),
       ),
     );
@@ -8572,6 +8828,7 @@ class FakeBackend implements Backend {
             places: state.places,
             resolvedBases: state.resolvedBases,
             box: state.box,
+            ask: state.ask,
           ),
         ),
       );
@@ -8589,6 +8846,7 @@ class FakeBackend implements Backend {
           changed: state.changed,
           places: state.places,
           box: state.box,
+          ask: state.ask,
         ),
       ),
     );
@@ -9419,6 +9677,7 @@ class FakeBackend implements Backend {
           places: state.places,
           resolvedBases: state.resolvedBases,
           box: box,
+          ask: state.ask,
         ),
       ),
     );

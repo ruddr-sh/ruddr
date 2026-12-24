@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/phone_platform.dart';
+import '../model/page.dart' show PageId;
 import '../model/project.dart';
 import '../model/thread.dart';
 import 'composer_images.dart';
@@ -942,6 +943,7 @@ typedef NoteToastShown = ({
   String line,
   String? sentTo,
   PostedIssue? posted,
+  PageId? review,
   int shown,
 });
 
@@ -972,9 +974,50 @@ class NoteToast extends Notifier<NoteToastShown?> {
       line: _lineOf(lineOf),
       sentTo: sentTo,
       posted: null,
+      review: null,
       shown: ++_shown,
     );
     _went(before, note);
+  }
+
+  /// Shows the toast of review [review], of [project]'s, given by Ask an
+  /// agent to the chat named [sentTo], new or one of the project's, with
+  /// the ask it went with, [line], and Undo, which gives it back to you
+  /// ([takeBack]; github.md, *Either way, you stay where you were*; A392).
+  void reviewSent(
+    ProjectId project,
+    PageId review, {
+    required String sentTo,
+    required String line,
+  }) {
+    final before = state;
+    state = (
+      project: project,
+      note: '',
+      line: line.trim().split('\n').first,
+      sentTo: sentTo,
+      posted: null,
+      review: review,
+      shown: ++_shown,
+    );
+    _went(before, '');
+  }
+
+  /// Undo of Ask an agent: review [review] is yours again, a reviewer it
+  /// started stopped and gone (S567).
+  void takeBack(PageId review) {
+    if (state?.review != review) return;
+    state = null;
+    unawaited(
+      ref
+          .read(backendProvider)
+          .takeReviewBack(review)
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) =>
+                _report(error, stack, 'while giving a review back'),
+          ),
+    );
   }
 
   /// Shows the toast of [project]'s note [note] posted as [issue], titled
@@ -987,6 +1030,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       line: title.trim(),
       sentTo: null,
       posted: issue,
+      review: null,
       shown: ++_shown,
     );
     _went(before, note);
@@ -995,7 +1039,8 @@ class NoteToast extends Notifier<NoteToastShown?> {
   /// The toast [before] went for another's, that of note [note]: the server
   /// forgets its note.
   void _went(NoteToastShown? before, String note) {
-    if (before != null && before.note != note) {
+    // A review's toast has no note for the server to forget.
+    if (before != null && before.review == null && before.note != note) {
       ref
           .read(notesProvider(before.project).notifier)
           .forgetDeleted(before.note);
@@ -1007,6 +1052,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
     final shown = state;
     if (shown == null || shown.note != note) return;
     state = null;
+    if (shown.review != null) return;
     ref.read(notesProvider(shown.project).notifier).forgetDeleted(note);
   }
 

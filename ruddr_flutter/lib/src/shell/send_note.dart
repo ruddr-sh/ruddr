@@ -34,11 +34,9 @@ List<Chat> noteChatsOf(ProjectId project, List<Chat> chats) => [
 
 /// Send to an agent's sheet over the window, the phone's sheet on the phone
 /// (L153): its head, then the project's chats a note goes to
-/// ([noteChatsOf]), each the @ list's row (design page 16's `.ml-r`), its
-/// face and name; a click or a tap on one sends [note] to it
-/// ([NotesNotifier.sendTo]), and closes it. With none, it says so. It reads
-/// the chats itself, as the phone's sheet asks.
-class SendNoteSheet extends HookConsumerWidget {
+/// ([ChatsToSendTo]); a click or a tap on one sends [note] to it
+/// ([NotesNotifier.sendTo]), and closes it.
+class SendNoteSheet extends ConsumerWidget {
   const SendNoteSheet({super.key, required this.note, required this.close});
 
   final Note note;
@@ -50,90 +48,126 @@ class SendNoteSheet extends HookConsumerWidget {
   /// Its head, and the tip and the label of what opens it.
   static const title = 'Send to an agent';
 
+  /// The room around what it holds, inside its line, as Ask an agent's
+  /// sheet keeps it too (A392).
+  static const padding = EdgeInsets.fromLTRB(6, 14, 6, 6);
+
+  /// How far in from the panel's sides its words stand, as its rows' do.
+  static EdgeInsets insetIn(BuildContext context) =>
+      EdgeInsets.symmetric(horizontal: Popover.inSheet(context) ? 0 : 8);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SheetPanel(
+    width: width,
+    padding: padding,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Padding(
+          padding: insetIn(context),
+          child: const SheetHead(glyph: Glyphs.message, title: title),
+        ),
+        Flexible(
+          child: ChatsToSendTo(
+            project: note.project,
+            onChat: (chat) {
+              final notes = ref.read(notesProvider(note.project).notifier);
+              close();
+              notes.sendTo(note.id, chat: chat.id, name: chat.name);
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The project [project]'s chats a note or an ask goes to ([noteChatsOf]),
+/// in Send to an agent's sheet and Ask an agent's (L153; A392), each the @
+/// list's row (design page 16's `.ml-r`), its face and name, the one the
+/// pointer rests on on the hover's ground; a click or a tap on one gives
+/// it to [onChat]. With none, it says so. It reads the chats itself, as
+/// the phone's sheet asks.
+class ChatsToSendTo extends HookConsumerWidget {
+  const ChatsToSendTo({
+    super.key,
+    required this.project,
+    this.only,
+    required this.onChat,
+  });
+
+  final ProjectId project;
+
+  /// The one chat it offers, when one alone may take it, as a review its
+  /// chat holds (S567); null for each of the project's.
+  final ChatId? only;
+
+  final ValueChanged<Chat> onChat;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final chats = noteChatsOf(
-      note.project,
-      ref.watch(chatsProvider).value ?? const [],
-    );
-    final project = ref.watch(
+    final chats = [
+      for (final chat in noteChatsOf(
+        project,
+        ref.watch(chatsProvider).value ?? const [],
+      ))
+        if (only == null || chat.id == only) chat,
+    ];
+    final name = ref.watch(
       projectsProvider.select(
-        (all) => all.value
-            ?.where((project) => project.id == note.project)
-            .firstOrNull
-            ?.name,
+        (all) =>
+            all.value?.where((each) => each.id == project).firstOrNull?.name,
       ),
     );
     // The row the pointer rests on, on the hover's ground.
     final resting = useState<ChatId?>(null);
-    final phone = Popover.inSheet(context);
-    // Words in from the panel's sides as the rows' are.
-    final inset = EdgeInsets.symmetric(horizontal: phone ? 0 : 8);
-    const padding = EdgeInsets.fromLTRB(6, 14, 6, 6);
-    final corner = SheetPanel.rowCorner(context, padding: padding);
-    return SheetPanel(
-      width: width,
-      padding: padding,
+    final inset = SendNoteSheet.insetIn(context);
+    final corner = SheetPanel.rowCorner(
+      context,
+      padding: SendNoteSheet.padding,
+    );
+    if (chats.isEmpty) {
+      return Padding(
+        padding: inset.copyWith(bottom: 8),
+        child: Text(
+          'No chat in ${name ?? 'this project'} to send it to.',
+          style: TextStyle(
+            fontSize: FontSizes.s,
+            height: 1.5,
+            color: palette.ink3,
+          ),
+        ),
+      );
+    }
+    return GlideScrollView(
+      bars: BarsAt.head,
+      controller: Popover.scrollOf(context),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
+        spacing: 1,
         children: [
-          Padding(
-            padding: inset,
-            child: const SheetHead(glyph: Glyphs.message, title: title),
-          ),
-          if (chats.isEmpty)
-            Padding(
-              padding: inset.copyWith(bottom: 8),
-              child: Text(
-                'No chat in ${project ?? 'this project'} to send it to.',
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  height: 1.5,
-                  color: palette.ink3,
+          for (final chat in chats)
+            MentionRow(
+              key: ValueKey(chat.id),
+              corner: corner,
+              found: (
+                row: Mentionable(
+                  chat: chat,
+                  mention: Mention(chat.id, chat.name),
+                  about: '',
+                  stands: '',
+                  team: false,
                 ),
+                inName: TextRange.empty,
+                inAbout: TextRange.empty,
               ),
-            )
-          else
-            Flexible(
-              child: GlideScrollView(
-                bars: BarsAt.head,
-                controller: Popover.scrollOf(context),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 1,
-                  children: [
-                    for (final chat in chats)
-                      MentionRow(
-                        key: ValueKey(chat.id),
-                        corner: corner,
-                        found: (
-                          row: Mentionable(
-                            chat: chat,
-                            mention: Mention(chat.id, chat.name),
-                            about: '',
-                            stands: '',
-                            team: false,
-                          ),
-                          inName: TextRange.empty,
-                          inAbout: TextRange.empty,
-                        ),
-                        selected: resting.value == chat.id,
-                        onRest: () => resting.value = chat.id,
-                        onTap: () {
-                          final notes = ref.read(
-                            notesProvider(note.project).notifier,
-                          );
-                          close();
-                          notes.sendTo(note.id, chat: chat.id, name: chat.name);
-                        },
-                      ),
-                  ],
-                ),
-              ),
+              selected: resting.value == chat.id,
+              onRest: () => resting.value = chat.id,
+              onTap: () => onChat(chat),
             ),
         ],
       ),
