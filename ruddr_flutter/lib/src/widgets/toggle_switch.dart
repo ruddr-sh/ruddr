@@ -10,6 +10,9 @@ import 'touch_target.dart';
 /// its ground fades, as a value that changes (motion.md). [wordsFirst],
 /// its words come first and it ends the room it's given, as Group by
 /// project in the list's filter (design page 1, *Filter and group*).
+/// [bare], it stands alone, what it's for beside it already, as in a
+/// routine's row (design page 117), and only a screen reader hears its
+/// words.
 class ToggleSwitch extends StatelessWidget {
   const ToggleSwitch({
     super.key,
@@ -17,6 +20,7 @@ class ToggleSwitch extends StatelessWidget {
     required this.label,
     required this.onChanged,
     this.wordsFirst = false,
+    this.bare = false,
   });
 
   final bool on;
@@ -29,6 +33,9 @@ class ToggleSwitch extends StatelessWidget {
 
   /// Whether its words come first, it at the end of the room it's given.
   final bool wordsFirst;
+
+  /// Whether it stands alone, its words a screen reader's.
+  final bool bare;
 
   /// Its track, and the knob on it (`input.ui.switch`).
   static const _width = 30.0;
@@ -75,7 +82,9 @@ class ToggleSwitch extends StatelessWidget {
             onTap: () => onChanged(!on),
             child: Row(
               mainAxisSize: wordsFirst ? MainAxisSize.max : MainAxisSize.min,
-              children: wordsFirst
+              children: bare
+                  ? [track]
+                  : wordsFirst
                   ? [Expanded(child: words), const SizedBox(width: 8), track]
                   : [track, const SizedBox(width: 8), Flexible(child: words)],
             ),

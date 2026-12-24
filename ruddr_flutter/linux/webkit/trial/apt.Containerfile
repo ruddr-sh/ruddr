@@ -1,5 +1,5 @@
 # A desktop of Ubuntu or Debian with GTK 3 and no WebKit (../try.sh). The
-# first lines of apt.txt are what the app takes from it; the last three open
+# first lines of apt.txt are what the app takes from it; the last five open
 # it here.
 ARG SYSTEM
 FROM docker.io/library/${SYSTEM}

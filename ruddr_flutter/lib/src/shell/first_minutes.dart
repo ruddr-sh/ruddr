@@ -42,9 +42,9 @@ import 'wsl_set_up.dart';
 // tiles, then signs in in your browser; then a new chat on it opens by
 // itself, or your running agents, as a first start shows them. What's there
 // already is passed by itself, and an agent found signed out is a start,
-// not a rule: Another agent brings the four tiles (L559). On a Mac, opened from anywhere but
-// Applications, Ruddr offers to install itself there before any of it (A408;
-// page 107, *A Mac's first open*).
+// not a rule: Another agent brings the four tiles (L559). On a Mac, opened
+// from anywhere but Applications, Ruddr offers to install itself there before
+// any of it (A408; page 107, *A Mac's first open*).
 
 /// A stop on the line, in its words.
 enum FirstStop {

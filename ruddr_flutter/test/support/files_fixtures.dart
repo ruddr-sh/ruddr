@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -302,8 +303,15 @@ Future<void> showFilesOn(
   FakeBackend backend,
   FakePageWeb web, {
   WindowFrame? frame,
+  List<Override> overrides = const [],
 }) async {
-  await startOnKestrel(tester, backend, web: web, frame: frame);
+  await startOnKestrel(
+    tester,
+    backend,
+    web: web,
+    frame: frame,
+    overrides: overrides,
+  );
   await showProject(tester, Projects.kestrel.id, page: ProjectPage.code);
   await showFiles(tester);
 }

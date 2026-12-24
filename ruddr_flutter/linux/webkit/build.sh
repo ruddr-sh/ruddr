@@ -1,30 +1,25 @@
 #!/usr/bin/env bash
-# Builds the WPE WebKit that Ruddr's app on Linux would carry in its own
-# folder, and tries it on six distributions, each in a container with no
-# WebKit of its own. The app doesn't use it yet. By hand, or through the
-# Look workflow (.github/workflows/look.yml), on ubuntu-24.04, given 330
-# minutes:
+# Builds the WPE WebKit that Ruddr's app on Linux carries, which draws its
+# pages and sites (platform.md, How people get it). It takes 1.5 hours or more on
+# GitHub's runner, so the release keeps what it made for as long as nothing it's
+# made from changes (.github/workflows/release.yml), and try.sh runs it when
+# it's given none.
 #
 #   ruddr_flutter/linux/webkit/build.sh <folder>
 #
 # <folder>, new or empty, gets:
 #
-#   webkit-<version>-dev.tar.xz   the build: its headers and library, which
-#                                 the app is built against, and its programs
-#   webkit-<version>.tar.xz       what the app carries (try.sh): WebKit, its
-#                                 helper programs, and the libraries that a
-#                                 desktop with GTK 3 may lack, without the
-#                                 page its inspector opens
-#   report.md                     its size, its time, and where it ran
-#   build.log                     what the build said
-#   systems/                      what each system said, and a picture of the
-#                                 page it drew (try.sh)
+#   webkit-dev.tar.xz   the build: its headers and library, which the app is
+#                       built against, its programs, and the licences of what
+#                       it's compiled from
+#   report.md           its version and how long it took
+#   build.log           what the build said
 #
-# It builds in Ubuntu 22.04's container, the oldest of the six, so that each
-# of the others has a C library new enough for it. It needs podman, flutter
-# on PATH, 10 GB of disk, and up to 4 GB of memory for each of JOBS, which are
-# as many as the machine's CPUs unless you say. The compiler stops after
-# MINUTES, 285 unless you say, so that a run of 330 still hands its log over.
+# It builds in Ubuntu 22.04's container, the oldest Linux Ruddr runs on, so
+# that every later one has a C library new enough for it. It needs podman,
+# 10 GB of disk, and up to 4 GB of memory for each of JOBS, which are as many
+# as the machine's CPUs unless you say. The compiler stops after MINUTES, 285
+# unless you say, so that a job of 330 still hands its log over.
 #
 # It works in a new temporary folder, which it names and leaves there.
 set -euo pipefail
@@ -40,7 +35,7 @@ if [ "$(uname -sm)" != 'Linux x86_64' ]; then
   echo "build.sh: it builds for x64, on Linux on x64; nothing started." >&2
   exit 1
 fi
-for tool in podman flutter curl patch python3; do
+for tool in podman curl patch; do
   if ! command -v "$tool" > /dev/null; then
     echo "build.sh: it needs $tool on PATH; nothing started." >&2
     exit 1
@@ -89,5 +84,3 @@ if ! podman run --rm --cgroups=disabled --network none \
   tail -n 5 "$folder/build.log" >&2
   exit 1
 fi
-
-bash "$here/try.sh" "$folder"

@@ -15,6 +15,7 @@ import '../model/machine.dart' show Subscription;
 import '../model/page.dart' show PageId;
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
+import '../model/routine.dart';
 import '../phone/phone_shell.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -36,6 +37,7 @@ import 'chat_acts.dart';
 import 'chat_list.dart';
 import 'chat_models.dart' show chatModelsProvider;
 import 'chat_threads.dart' show newThreadAskProvider;
+import 'composer.dart' show composerDraftsProvider;
 import 'chat_terminals.dart'
     show
         chatTerminalsProvider,
@@ -49,11 +51,13 @@ import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
 import 'pause.dart';
 import 'menu_toast.dart';
-import 'new_chat.dart' show NewChat, newChatDraftsProvider;
+import 'new_chat.dart' show NewChat, chatKeysProvider, newChatDraftsProvider;
 import 'review_state.dart' show reviewPlaceProvider;
 import 'roles_view.dart';
+import 'routines_state.dart';
 import 'status_bar.dart';
 import 'team.dart';
+import 'thread_state.dart' show boxOf;
 import 'time.dart';
 import 'web_page_pane.dart' show LiveNewPage, liveNewPageProvider;
 import 'warm_chat.dart' show OverList;
@@ -520,6 +524,91 @@ class ChatActions {
         if (shown) picks.show(chat, terminal.address);
       },
     );
+  }
+
+  /// A routine's switch (routines.md, *In its chat*): turns [routine], its
+  /// chat's, on or off, from the click. One the server refuses goes back,
+  /// and says why in the chat's toast.
+  void turnRoutine(Routine routine, {required bool active}) => _askRoutine(
+    routine,
+    (project) => RoutineAsk(project: project, active: active),
+    (backend) => backend.setRoutineActive(routine.id, active: active),
+    'while turning a routine on or off',
+  );
+
+  /// Delete on a routine (routines.md, *In its chat*): [routine] goes at
+  /// once, and the toast says so, its Undo bringing it back once the server
+  /// has deleted it. One the server refuses comes back, and says why.
+  void deleteRoutine(Routine routine) {
+    final deleted = _askRoutine(
+      routine,
+      (project) => RoutineAsk(project: project, gone: true),
+      (backend) => backend.deleteRoutine(routine.id),
+      'while deleting a routine',
+    );
+    _ref
+        .read(menuToastProvider.notifier)
+        .show(
+          'Routine deleted',
+          line: routine.name,
+          action: (
+            label: 'Undo',
+            onTap: () => _ask(routine.chat, (backend) async {
+              if (await deleted) await backend.undeleteRoutine(routine.id);
+            }, 'while bringing a routine back'),
+          ),
+        );
+  }
+
+  /// Asks the server for what [ask] says of [routine], in the project
+  /// whose routines hold it, shown from now until the server says it, by
+  /// [call]; whether it took it.
+  Future<bool> _askRoutine(
+    Routine routine,
+    RoutineAsk Function(ProjectId? project) ask,
+    Future<void> Function(Backend backend) call,
+    String doing,
+  ) {
+    final asks = _ref.read(routineAsksProvider.notifier);
+    final project = _chatIn(
+      _ref.read(chatsProvider).value,
+      routine.chat,
+    )?.projectId;
+    final asked = ask(project);
+    final took = Completer<bool>();
+    asks.ask(routine.id, asked);
+    _ask(
+      routine.chat,
+      call,
+      doing,
+      then: () {
+        asks.took(routine.id, asked);
+        took.complete(true);
+      },
+      failed: () {
+        asks.drop(routine.id, asked);
+        took.complete(false);
+      },
+    );
+    return took.future;
+  }
+
+  /// Edit on a routine (routines.md, *In its chat*): starts your message to
+  /// [routine]'s agent in its chat's own box, the routine already named in
+  /// it, after what you had written there, and puts you after it. Nothing
+  /// goes until you send it.
+  void editRoutine(Routine routine) {
+    final box = boxOf(routine.chat, null, _ref.read(chatKeysProvider));
+    final drafts = _ref.read(composerDraftsProvider.notifier);
+    final written = _ref.read(composerDraftsProvider)[box] ?? '';
+    final lead = 'Change your routine “${routine.name}”: ';
+    if (!written.endsWith(lead)) {
+      drafts.write(
+        box,
+        written.trim().isEmpty ? lead : '${written.trimRight()}\n\n$lead',
+      );
+    }
+    _ref.read(typeInProvider.notifier).ask(routine.chat);
   }
 
   /// Agent's terminal (A124; shell.md, *The agent's live terminal*): shows

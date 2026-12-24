@@ -1,8 +1,9 @@
-"""Makes a PNG of a screen that Xvfb kept, and says whether it holds page.html:
+"""Makes a PNG of a screen that Xvfb kept, and says whether it holds the site
+of integration_test/linux_pages.dart:
 
     picture.py <screen.xwd> <picture.png>
 
-It exits 1 when one of the page's three colours isn't there, or no screen was
+It exits 1 when one of the site's three colours isn't there, or no screen was
 kept.
 """
 
@@ -11,7 +12,7 @@ import struct
 import sys
 import zlib
 
-PAGE = {'page': (0x0A, 0x7D, 0x3C), 'box': (0xE8, 0xA4, 0x00), 'canvas': (0xC2, 0x18, 0x5B)}
+SITE = {'link': (0x0A, 0x7D, 0x3C), 'button': (0xE8, 0xA4, 0x00), 'field': (0xC2, 0x18, 0x5B)}
 
 
 def main(screen, picture):
@@ -46,7 +47,7 @@ def main(screen, picture):
     seen = [row[i:i + 3] for row in rows for i in range(0, len(row), 21)]
     shares = {
         name: 100 * sum(all(abs(a - b) < 6 for a, b in zip(pixel, colour)) for pixel in seen) / len(seen)
-        for name, colour in PAGE.items()
+        for name, colour in SITE.items()
     }
     lost = [name for name, share in shares.items() if share < 0.1]
     if lost:

@@ -466,4 +466,54 @@ void main() {
 
     expect(changes, isNull);
   });
+
+  test("Given a routine's next run later today, "
+      'when its row says it, '
+      'then it gives the time.', () {
+    final now = DateTime(2026, 11, 6, 14, 31);
+
+    final label = nextRunLabel(DateTime(2026, 11, 6, 18), now);
+
+    expect(label, 'today at 18:00');
+  });
+
+  test("Given a routine's next run tomorrow, "
+      'when its row says it, '
+      'then it says tomorrow.', () {
+    final now = DateTime(2026, 11, 6, 14, 31);
+
+    final label = nextRunLabel(DateTime(2026, 11, 7, 8), now);
+
+    expect(label, 'tomorrow');
+  });
+
+  test("Given a routine's next run in the new year, "
+      'when its row says it, '
+      'then it gives the date alone (schedules/p2 A).', () {
+    final now = DateTime(2026, 12, 27, 10, 16);
+
+    final label = nextRunLabel(DateTime(2027, 1, 3, 10), now);
+
+    expect(label, 'on 3 January');
+  });
+
+  test("Given a routine's next run more than a year away, "
+      'when the routine opened says it, '
+      'then its date has the year.', () {
+    final now = DateTime(2026, 11, 6, 14, 31);
+
+    final label = nextRunTimeLabel(DateTime(2027, 11, 8, 9), now);
+
+    expect(label, '8 November 2027, 09:00');
+  });
+
+  test('Given a routine that ran more than a week ago, '
+      'when its line says when, '
+      'then it gives its date.', () {
+    final now = DateTime(2026, 11, 6, 14, 31);
+
+    final label = ranAtLabel(DateTime(2026, 10, 18, 10), now);
+
+    expect(label, '18 October 10:00');
+  });
 }

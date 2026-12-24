@@ -2053,6 +2053,35 @@ class FakeApi implements ServerApi {
     return _pullPageOr('takeReviewBack');
   }
 
+  /// Each opening of each project's routines' stream, by its id, none for
+  /// the chats in no project, in order (S682).
+  final routineStreams = <int?, List<StreamController<wire.RoutinesEvent>>>{};
+
+  /// What the server throws at a call on a routine, when it refuses it.
+  Object? routineRefusal;
+
+  @override
+  Stream<wire.RoutinesEvent> watchRoutines(int? projectId) {
+    final stream = StreamController<wire.RoutinesEvent>();
+    (routineStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Future<void> setRoutineActive(int id, bool active) =>
+      _routineCall(['setRoutineActive', id, active]);
+
+  @override
+  Future<void> deleteRoutine(int id) => _routineCall(['deleteRoutine', id]);
+
+  @override
+  Future<void> undeleteRoutine(int id) => _routineCall(['undeleteRoutine', id]);
+
+  Future<void> _routineCall(List<Object?> call) async {
+    calls.add(call);
+    if (routineRefusal case final refusal?) throw refusal;
+  }
+
   /// Each opening of each project's Collaborators list's stream, by its
   /// id, in order (S556).
   final collaboratorStreams =

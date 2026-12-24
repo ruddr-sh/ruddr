@@ -50,6 +50,7 @@ import 'code_peek.dart';
 import 'box_lists.dart';
 import 'composer.dart';
 import 'files_state.dart';
+import 'linux_web_kit.dart' show pagesRefusedProvider;
 import 'list_spots.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
@@ -92,6 +93,7 @@ import 'page_web.dart'
         PagePlaces,
         PageSaveKey;
 import 'window_keys.dart' show windowKey, windowKeysWork;
+import 'pages_elsewhere.dart';
 import 'path_tree.dart';
 import 'project_work.dart';
 import 'decisions_state.dart' show sidePanelProvider;
@@ -1087,21 +1089,24 @@ String? fileHeadOf(FilesFile file) => switch (file.text) {
 /// phone (A269, A302; docs.md, *A Markdown file in Files*): its view as its
 /// life has it, at 100% as a browser draws it, in the page view a page's
 /// pane shows; until its page shows, Ruddr's face saying it reads [name],
-/// or why it couldn't, with Try again where trying again can help.
-class FilesPageView extends StatelessWidget {
+/// or why it couldn't, with Try again where trying again can help. On a
+/// Linux that has the app draw none, it says so, and opens in your browser
+/// as you click it there, its Markdown a click away as ever (A485).
+class FilesPageView extends ConsumerWidget {
   const FilesPageView({super.key, required this.page, required this.name});
 
   final FilesPage page;
   final String name;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context, WidgetRef ref) => ListenableBuilder(
     listenable: Listenable.merge([page, page.life]),
     builder: (context, _) {
       final palette = Palette.of(context);
       final life = page.life;
       // Its text not drawn, or its drawing not shown.
       final failure = page.failure ?? life.failure;
+      final elsewhere = ref.watch(pagesRefusedProvider) != null;
       final wait = switch (failure) {
         final failure? => ViewFailed(
           "Couldn't read $name",
@@ -1114,7 +1119,7 @@ class FilesPageView extends StatelessWidget {
               : life.again,
         ),
         null =>
-          life.opening || page.version == null
+          page.version == null || life.opening && !elsewhere
               ? ViewReading('Reading $name')
               : null,
       };
@@ -1133,6 +1138,14 @@ class FilesPageView extends StatelessWidget {
                 ),
               ),
             ),
+            if (wait == null)
+              Positioned.fill(
+                child: PagesElsewhere(
+                  open: () => openElsewhere(ref.read, () => page.address),
+                  words: PagesElsewhere.opens,
+                  ground: palette.well,
+                ),
+              ),
           ],
         ),
       );

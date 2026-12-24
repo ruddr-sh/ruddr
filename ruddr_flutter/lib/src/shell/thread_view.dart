@@ -64,6 +64,7 @@ import 'thread_landing.dart';
 import 'read_selection.dart';
 import 'staged.dart';
 import 'staged_tab.dart';
+import 'routines.dart' show RoutineLineView;
 import 'thread_state.dart';
 import 'whole_chat.dart';
 import 'written_by.dart';
@@ -1799,6 +1800,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                   },
                 );
               },
+            ),
+            // A step of one of its routines, or a run of one, which opens its
+            // turn (A477).
+            RoutinePiece(:final item) => RoutineLineView(
+              item: item,
+              chat: widget.chat.id,
+              now: widget.now,
             ),
             // Where it moved onto a newer Claude Code or Codex, Ruddr's line,
             // or why it couldn't (S147).
