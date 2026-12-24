@@ -434,7 +434,9 @@ class _PinnedEnd extends StatelessWidget {
 /// downward from it and folding them back (motion.md, *Lists*). A row
 /// pinned or unpinned glides to its place, and a hairline parts the pinned
 /// rows from what follows them, none when every row or none is pinned
-/// (page 98's n11), opening in and folding away as pins come and go.
+/// (page 98's n11), opening in and folding away as pins come and go. Once its
+/// reading ended with none in the lane, the face that waited rests over No
+/// open PRs and the repository it read, until one comes (page 115; A470).
 class _Lane extends HookConsumerWidget {
   const _Lane({super.key, required this.project, required this.lane});
 
@@ -475,15 +477,19 @@ class _Lane extends HookConsumerWidget {
       }
       return soonest;
     });
+    final held = rows.length + upgrades.length + drafts.length;
+    // Whether a reading ended with none in the lane. One read again, as when
+    // the view opens again, says so still until a pull request comes or the
+    // reading fails (loading.md: a view opened before shows what it had).
+    final none = useRef(false);
+    none.value = pulls != null && held == 0 && (pulls.read || none.value);
     // Nothing in the lane yet, and the reading not ended: no empty lane
     // before the server knows, but the view's wait in its place, as Work's
     // (loading.md, *No empty state before the view knows*; S159).
-    final wait =
-        rows.isNotEmpty ||
-            upgrades.isNotEmpty ||
-            drafts.isNotEmpty ||
-            pulls?.read == true
+    final wait = held > 0
         ? null
+        : none.value
+        ? ViewNone('No open PRs', where: project.gitHub)
         : waitOf(
             pulls == null ? read : const AsyncLoading<PullRequests>(),
             reading: "Reading ${project.name}'s PRs",
@@ -496,7 +502,6 @@ class _Lane extends HookConsumerWidget {
         .pinPullRequest(project.id, row.number, pinned: row.pin == null);
     // Its pinned rows stand first ([laneRows]).
     final pinned = rows.where((row) => row.pin != null).length;
-    final held = rows.length + upgrades.length + drafts.length;
     Widget tile(PullRequest row, LaneColumns columns) => PullRequestTile(
       key: ValueKey(('pr', row.number)),
       row: row,
