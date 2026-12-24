@@ -7,6 +7,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
+import 'support/land_gates.dart' show say;
 import 'support/unit_world.dart';
 
 /// A unit's land (S80; design page 10, The land; S227): `ruddr unit land`
@@ -354,12 +355,12 @@ projects:
                 await world.git(repository, ['add', 'other.txt']);
                 await world.git(repository, ['commit', '-q', '-m', 'Other']);
                 yours = await world.git(repository, ['rev-parse', 'main']);
-                await File('$scripts/gate').writeAsString('go\n');
+                await say(scripts, 'go');
                 await until(
                   () => File('$scripts/started').readAsLinesSync().length == 2,
                   what: 'its check again',
                 );
-                await File('$scripts/gate').writeAsString('go\n');
+                await say(scripts, 'go');
                 await world.units.lands;
                 checks = File('$scripts/started').readAsLinesSync().length;
                 since = (await world.git(repository, [
@@ -449,7 +450,7 @@ projects:
                   () => File('$scripts/started').existsSync(),
                 );
                 busy.add(work.busyIn(repository));
-                await File('$scripts/gate').writeAsString('go\n');
+                await say(scripts, 'go');
                 await world.units.lands;
                 busy.add(work.busyIn(repository));
               });
@@ -899,7 +900,7 @@ projects:
                 );
                 landed = await world.unitOf(coordinator, 'S80');
                 next = await world.unitOf(coordinator, 'S81');
-                await File('$scripts/gate').writeAsString('go\n');
+                await say(scripts, 'go');
                 await world.units.lands;
               });
 
@@ -978,7 +979,7 @@ projects:
             late TeamUnit next;
 
             setUpAll(() async {
-              await File('$scripts/gate').writeAsString('go\n');
+              await say(scripts, 'go');
               await world.units.lands;
               told = await world.lineIn(implementer, 'unit S81 is yours');
               next = await world.unitOf(coordinator, 'S81');

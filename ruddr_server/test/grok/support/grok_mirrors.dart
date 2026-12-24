@@ -108,10 +108,11 @@ exec "$0.real" "$@" < <(
     Future<void> letGo() async {
       if (open) return;
       open = true;
-      // Read and write, so it never waits for the script to take it.
+      // Read and write, so it never waits for the script to take it, and
+      // open till the test's end, so a script that comes later finds it.
       final opening = await File(gate).open(mode: FileMode.write);
+      addTearDown(opening.close);
       await opening.writeString('go\n');
-      await opening.close();
     }
 
     addTearDown(letGo);

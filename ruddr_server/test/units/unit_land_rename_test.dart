@@ -11,6 +11,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
+import 'support/land_gates.dart' show say;
 import 'support/unit_world.dart';
 
 /// A project's land after its rename (S129; agents.md, Rename): the team's
@@ -260,7 +261,7 @@ projects:
                   what: 'the rename\'s wait',
                 );
                 first = waitsFor();
-                await File('$scripts/gate').writeAsString('go\n');
+                await say(scripts, 'go');
                 await until(
                   () =>
                       latest()?.renaming?.waitsFor?.units.contains('S81') ??
@@ -273,7 +274,7 @@ projects:
                   () => started() == 2,
                   what: 'S81\'s check at the gate',
                 );
-                await File('$scripts/gate').writeAsString('go\n');
+                await say(scripts, 'go');
                 answer = await renaming;
                 await world.units.lands;
                 await until(
