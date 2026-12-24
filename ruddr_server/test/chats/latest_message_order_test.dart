@@ -34,12 +34,12 @@ void main() {
           });
 
           group(
-            'when its tail tells a line after it written at 14:00:02, and after that one written at 14:00:04,',
+            'when its tail tells a line after it dated 14:00:02, the clock stepped back, and after that one dated 14:00:04,',
             () {
               late List<String?> shown;
 
               setUpAll(() async {
-                final changes = <String?>[];
+                final changes = [row().latestMessage];
                 final watching = world.list.changes.listen((event) {
                   if (event.row case final changed?
                       when changed.chatId == agent.chatId) {
@@ -65,13 +65,20 @@ void main() {
                   _user('newest', 'Written at 14:00:04', '14:00:04'),
                 ]);
                 await until(() => row().latestMessage == 'Written at 14:00:04');
-                shown = List.of(changes);
+                shown = [
+                  for (final (nth, words) in changes.indexed)
+                    if (nth == 0 || changes[nth - 1] != words) words,
+                ];
               });
 
               test(
-                'then the row never shows the line written at 14:00:02 as its latest.',
+                'then the row shows each as its latest as it comes, in their order (S674).',
                 () {
-                  expect(shown, isNot(contains('Written at 14:00:02')));
+                  expect(shown, [
+                    'Written at 14:00:03',
+                    'Written at 14:00:02',
+                    'Written at 14:00:04',
+                  ]);
                 },
               );
             },

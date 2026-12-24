@@ -309,6 +309,11 @@ final class UnitWorld {
   /// The state now, whose items show the units: the latest [restart]'s.
   late StateService state;
 
+  /// The clock its agents date their lines by, the computer's: one behind
+  /// the server's is a computer whose clock stepped back once the server did
+  /// what they answer (S674).
+  DateTime Function() agentClock = DateTime.now;
+
   /// The units now: the latest [restart]'s.
   late Units units;
 
@@ -975,7 +980,7 @@ final class UnitWorld {
     final folder = await Directory('/dev/shm').createTemp('session.');
     addTearDown(() => folder.delete(recursive: true));
     final path = '${folder.path}/session.jsonl';
-    final took = DateTime.now().toUtc();
+    final took = agentClock().toUtc();
     // Its end comes after the line of what it took, as Claude writes them.
     final at = took.add(const Duration(milliseconds: 1));
     final first = typedInto(teammate).firstOrNull;
@@ -1019,7 +1024,7 @@ final class UnitWorld {
       'on-session-start.sh',
       environment: {'RUDDR_AGENT': '1', 'HC_TERMINAL_ID': teammate.agent.id},
       input: input,
-      now: DateTime.now().millisecondsSinceEpoch,
+      now: agentClock().millisecondsSinceEpoch,
     );
     final record = chats.terminals.records[teammate.agent.id]!;
     final labels = {...(record['labels'] as Map).cast<String, String>()};
@@ -1072,13 +1077,13 @@ final class UnitWorld {
   /// Writes the takes for what [teammate] was typed, leaving its turn open.
   Future<void> takeTyped(Teammate teammate) => appendLines(
     _transcripts[teammate.chatId]!,
-    _typedLines(teammate, ++_turns, DateTime.now().toUtc()),
+    _typedLines(teammate, ++_turns, agentClock().toUtc()),
   );
 
   /// Writes [teammate]'s turn's end in its transcript as [endTurn] does,
   /// reading nothing, as while the server is down; returns when it ended.
   Future<DateTime> turnEnds(Teammate teammate, {int tokens = 20000}) async {
-    final took = DateTime.now().toUtc();
+    final took = agentClock().toUtc();
     final at = took.add(const Duration(milliseconds: 1));
     final n = ++_turns;
     await appendLines(_transcripts[teammate.chatId]!, [
@@ -1121,7 +1126,7 @@ final class UnitWorld {
     required String command,
     String? description,
   }) {
-    final at = DateTime.now().toUtc();
+    final at = agentClock().toUtc();
     return appendLines(_transcripts[teammate.chatId]!, [
       claudeBackgroundCall(id, command, at, description: description),
       claudeTaskStarted(id, at),
@@ -1131,7 +1136,7 @@ final class UnitWorld {
   /// Writes [lines] in [teammate]'s transcript, as its agent's kit
   /// recorded them, each dated now, reading nothing (mechanics only).
   Future<void> recordedLines(Teammate teammate, List<String> lines) {
-    final at = DateTime.now().toUtc().toIso8601String();
+    final at = agentClock().toUtc().toIso8601String();
     return appendLines(_transcripts[teammate.chatId]!, [
       for (final line in lines)
         jsonEncode({
@@ -1145,7 +1150,7 @@ final class UnitWorld {
   /// taken at rest, and the end of the turn it begins, now, reading
   /// nothing, as while the server is down.
   Future<void> taskEnds(Teammate teammate, String id) async {
-    final at = DateTime.now().toUtc();
+    final at = agentClock().toUtc();
     await appendLines(_transcripts[teammate.chatId]!, [
       claudeTaskNotice(id, 'Sleep completed', at),
       claudeTurnEnd('end-$id', at.add(const Duration(milliseconds: 1))),
@@ -1161,7 +1166,7 @@ final class UnitWorld {
     required int after,
   }) async {
     final n = ++_turns;
-    final at = DateTime.now().toUtc();
+    final at = agentClock().toUtc();
     await appendLines(_transcripts[teammate.chatId]!, [
       if (_codex(teammate)) ...[
         codexCompaction('compaction-$n', at),

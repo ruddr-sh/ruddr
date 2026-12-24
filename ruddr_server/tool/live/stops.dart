@@ -214,6 +214,7 @@ Future<void> _throughProxy(
     exports: {
       'HTTPS_PROXY': 'http://127.0.0.1:${proxy.port}',
       'https_proxy': 'http://127.0.0.1:${proxy.port}',
+      ...agent.stopsSooner,
     },
   );
   try {

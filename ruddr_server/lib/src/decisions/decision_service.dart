@@ -54,6 +54,7 @@ import '../reviews/review_test_files.dart';
 import '../reviews/review_tokens.dart';
 import '../reviews/test_outline.dart';
 import '../languages/language_servers.dart';
+import '../server_clock.dart';
 import '../units/review_worktrees.dart';
 import '../units/team_units.dart';
 import '../team/member_asks.dart';
@@ -158,7 +159,7 @@ final class DecisionService {
        mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
        _files = files ?? filesBound(),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}),
        _starts = starts ?? Starts.here;
@@ -847,6 +848,7 @@ final class DecisionService {
     return (
       draft: asked.draft.copyWith(
         openedAt: _now().toUtc(),
+        openedIn: agents?.placeNow(asked.draft.chatId).toString(),
         fromNote: copied?['id'] as String?,
       ),
       copied: copied,
@@ -971,6 +973,7 @@ final class DecisionService {
           latestVersion: 1,
           folder: '',
           openedAt: _now().toUtc(),
+          openedIn: agents?.placeNow(chatId).toString(),
           byServer: true,
         ),
         markdown,

@@ -211,7 +211,7 @@ final class HeadlessChromium {
     await socket?.close();
     // Its other processes may still write there for a moment as they end,
     // even make it again: removed until it stays gone, for up to 3 s.
-    final until = DateTime.now().add(const Duration(seconds: 3));
+    final waited = Stopwatch()..start();
     while (true) {
       try {
         if (await _profile.exists()) await _profile.delete(recursive: true);
@@ -219,7 +219,10 @@ final class HeadlessChromium {
         // Written as it went: once more.
       }
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      if (!await _profile.exists() || DateTime.now().isAfter(until)) return;
+      if (!await _profile.exists() ||
+          waited.elapsed > const Duration(seconds: 3)) {
+        return;
+      }
     }
   }
 

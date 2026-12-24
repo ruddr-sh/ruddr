@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../agents/taught_skills.dart';
 import '../decisions/owed_lines.dart';
+import '../server_clock.dart';
 import '../transcripts/launch_reads.dart' show SkillsHeld;
 
 /// A running Claude told that a skill of Ruddr's changed since it loaded it
@@ -36,7 +37,7 @@ final class SkillLines implements OwedLines {
     required this.hooksDirectory,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The hooks' folder, whose plugins' skills are Ruddr's.

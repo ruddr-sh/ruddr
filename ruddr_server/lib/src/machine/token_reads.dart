@@ -9,6 +9,7 @@ import '../agents/credential_files.dart';
 import '../agents/launch_recipe.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import '../team/tokens.dart';
 import 'machine_service.dart' show MachineService;
 import 'subscriptions.dart';
@@ -75,7 +76,7 @@ final class TokenReads {
        stopWait = stopWait ?? const Duration(seconds: 5),
        again = again ?? const Duration(minutes: 1),
        _random = random ?? Random.secure(),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The hc the reads' terminals run in, the chats' own.
@@ -118,7 +119,7 @@ final class TokenReads {
 
   /// This run's part of each read's key: the time it was made, so no
   /// read of a server before shares one.
-  final _run = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+  final _run = serverNow().microsecondsSinceEpoch.toRadixString(36);
 
   /// How many reads this run started, the last part of each one's key.
   var _count = 0;

@@ -905,6 +905,7 @@ void main() {
               timeout: absentFor,
             );
             await appendLines(path, [
+              claudePrompt('p2', 'Start the next task.', now),
               claudeReply('r2', 'Done.', now, tokens: 170000),
               claudeTurnEnd('e2', now),
             ]);
@@ -949,7 +950,8 @@ void main() {
             claudeTaskNotice('n1', 'The shell is done.', notice),
           ]);
           await until(
-            () => world.list.wroteAfter(agent.chatId, ended),
+            () => world.list.wroteSinceEnd(agent.chatId),
+            what: 'its row to read the notice after its turn\'s end',
           );
           await world.status(agent.id, 'working');
         });

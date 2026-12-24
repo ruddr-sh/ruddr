@@ -1,6 +1,7 @@
 import '../agents/agent_service.dart' show WithSession;
 import '../agents/owner_voice.dart' show OwnerVoice;
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 
 /// The phones a call is pushed to (SPEC §11, §24; S51), one `device` row per
 /// FCM token, kept until FCM says the token is unregistered.
@@ -37,7 +38,7 @@ final class Devices {
         message: 'name the device\'s FCM token',
       );
     }
-    final now = DateTime.now().toUtc();
+    final now = serverNow().toUtc();
     await withSession(
       (session) => session.db.transaction((transaction) async {
         if (pairedDeviceId != null &&

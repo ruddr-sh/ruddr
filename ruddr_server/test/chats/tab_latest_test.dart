@@ -125,8 +125,8 @@ void main() {
       };
 
       group(
-        'Given a server reading Claude\'s own list, which names Opus 5.5 its latest Opus, models.yaml naming the tab Opus, and Claude\'s own default opus at xhigh, '
-        'and the roles opus-coder, naming opus, and pinned, naming claude-opus-5-5, '
+        'Given a server reading Claude\'s own list, which names Opus 5.6 its latest Opus, models.yaml naming the tab Opus, and Claude\'s own default opus at xhigh, '
+        'and the roles opus-coder, naming opus, and pinned, naming claude-opus-5-6, '
         'and resting Claude chats: one from the tab Opus at xhigh, reporting session "s568-tab", one picked on Opus 5 by its id, one from the tab whose /model claude-opus-4-8 was typed in its terminal, one from the tab you then picked on Opus 5 by its id, '
         'and one in opus-coder, one in pinned, one started on Claude\'s own default, one paused and one archived, both from the tab,',
         () {
@@ -151,7 +151,7 @@ void main() {
               '---\nagent: claude\nmodel: opus\n---\nYou code.\n',
             );
             await File('${roles.path}/pinned.md').writeAsString(
-              '---\nagent: claude\nmodel: claude-opus-5-5\n---\nYou hold.\n',
+              '---\nagent: claude\nmodel: claude-opus-5-6\n---\nYou hold.\n',
             );
             final settings = await fileOf(
               'settings.json',
@@ -165,7 +165,7 @@ void main() {
               models: ModelLists(
                 path: await fileOf(
                   'models.yaml',
-                  'claude:\n  models:\n    Opus: claude-opus-5-5\n',
+                  'claude:\n  models:\n    Opus: claude-opus-5-6\n',
                 ),
                 reads: listing.reads,
                 own: OwnDefaults(
@@ -187,7 +187,7 @@ void main() {
               model: model,
               effort: 'xhigh',
               role: role,
-              replyModel: 'claude-opus-5-5',
+              replyModel: 'claude-opus-5-6',
               state: 'idle',
             );
             tab = await resting('s568-tab', model: 'Opus');
@@ -203,7 +203,7 @@ void main() {
             await statusLine(
               world,
               repicked,
-              model: 'claude-opus-5-5',
+              model: 'claude-opus-5-6',
               effort: 'xhigh',
             );
             takesPicks(world, repicked);
@@ -230,7 +230,7 @@ void main() {
           });
 
           group(
-            'when Claude lists Opus 5.6, taking low, medium and high, as its next version does, '
+            'when Claude lists Opus 5.7, taking low, medium and high, as its next version does, '
             'and hc holds its answer to the first chat\'s new terminal a while,',
             () {
               late List<List<String>> runs;
@@ -246,8 +246,8 @@ void main() {
                 final held = holdNextRun(world.core, answering.future);
                 await listing.names([
                   (
-                    id: 'claude-opus-5-6',
-                    name: 'Opus 5.6',
+                    id: 'claude-opus-5-7',
+                    name: 'Opus 5.7',
                     efforts: ['low', 'medium', 'high'],
                   ),
                 ]);
@@ -294,13 +294,13 @@ void main() {
               });
 
               test(
-                'then the chat from the tab comes back on its session, on claude-opus-5-6 at high, the effort nearest its xhigh that Opus 5.6 takes.',
+                'then the chat from the tab comes back on its session, on claude-opus-5-7 at high, the effort nearest its xhigh that Opus 5.7 takes.',
                 () {
                   expect(
                     runs.first,
                     containsAllInOrder([
                       '--model',
-                      'claude-opus-5-6',
+                      'claude-opus-5-7',
                       '--effort',
                       'high',
                       '--resume',
@@ -317,16 +317,16 @@ void main() {
                 },
               );
 
-              test('then its chat shows Ruddr\'s line "Now on Opus 5.6".', () {
-                expect(lines, [(ChatItemKind.newVersion, 'Opus 5.6')]);
+              test('then its chat shows Ruddr\'s line "Now on Opus 5.7".', () {
+                expect(lines, [(ChatItemKind.newVersion, 'Opus 5.7')]);
               });
 
               test(
-                'then the chat in opus-coder, and the one on Claude\'s own default, come back on claude-opus-5-6 too.',
+                'then the chat in opus-coder, and the one on Claude\'s own default, come back on claude-opus-5-7 too.',
                 () {
                   expect(
                     [for (final run in runs.skip(1)) modelIn(run)],
-                    ['claude-opus-5-6', 'claude-opus-5-6'],
+                    ['claude-opus-5-7', 'claude-opus-5-7'],
                   );
                 },
               );
@@ -394,19 +394,19 @@ void main() {
                 });
 
                 test(
-                  'then it comes back on claude-opus-5-6 at high, with its line "Now on Opus 5.6".',
+                  'then it comes back on claude-opus-5-7 at high, with its line "Now on Opus 5.7".',
                   () {
                     expect(
                       resumed,
                       containsAllInOrder([
                         '--model',
-                        'claude-opus-5-6',
+                        'claude-opus-5-7',
                         '--effort',
                         'high',
                       ]),
                     );
                     expect(pausedLines, [
-                      (ChatItemKind.newVersion, 'Opus 5.6'),
+                      (ChatItemKind.newVersion, 'Opus 5.7'),
                     ]);
                   },
                 );

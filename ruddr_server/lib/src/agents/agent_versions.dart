@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../machine/login_shell.dart';
+import '../server_clock.dart';
 import 'agent_machine.dart' show olderVersion;
 import 'agent_programs.dart';
 
@@ -45,7 +46,7 @@ final class AgentVersions {
     void Function(String message)? log,
   }) : shell = shell ?? LoginShell.bash.exec,
        group = group ?? groupOn(macOS: Platform.isMacOS),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

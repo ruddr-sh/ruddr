@@ -39,7 +39,7 @@ void main() {
             adapter: adapter,
             key: 'probe',
             path: path,
-            since: DateTime.utc(2026),
+            after: -1,
             to: await File(path).length(),
           );
         });

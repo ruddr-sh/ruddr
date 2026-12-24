@@ -5,7 +5,7 @@
 agent: claude
 # The CLI version of the kit's last live run: a newer one installed makes
 # the live run due.
-cli: 2.1.332
+cli: 2.1.358
 # How the installed CLI says its version.
 version: [claude, --version]
 # The way the agent does what agents do in more than one way, and the
@@ -27,43 +27,46 @@ unrecorded:
   capacity: "a live run can't meet a full service on demand"
   limit_question: "a live run can't hit a usage limit on demand: S182's tests build its screen from Claude Code 2.1.331's own strings, until an agent's screen read through hc replaces it"
 recordings:
-  events/deny.jsonl: {cli: 2.1.332, sha256: 1eab807f9ae3f5ca90686dcbc5e16c07c1e7549e0d779a2bc1f662345e9e8d76}
-  events/image.jsonl: {cli: 2.1.332, sha256: 96739d4f49672971fab2125f61bb45420b749581d6c9b31fe98c94b181039444}
-  events/launch.jsonl: {cli: 2.1.332, sha256: 504f5e41523e1aee83fa05ded1b85fd00d6de44e302d37cd5d32fc114e4a1d97}
-  events/permission.jsonl: {cli: 2.1.332, sha256: 9ca661d694fb53f247cb111d89ca462eb6f8533aed072183d8799204a430fc2b}
-  events/pick-1.jsonl: {cli: 2.1.332, sha256: ea29e7738aa41451240b052d1039219c717c8f196deaf6bd76a6a73de3364523}
-  events/pick-2.jsonl: {cli: 2.1.332, sha256: 339482bc45e8510560cd39a4a9875983a34c0c430e06f29472b740ecf427583c}
-  events/pick-3.jsonl: {cli: 2.1.332, sha256: 010cb6d2e44aa259da9e5064bec5449777c91f2c0ebc805dd3b3bc92b45c40f4}
-  events/question.jsonl: {cli: 2.1.332, sha256: d0bd1a6d2f403a262b84d74937c8f9340e89d35261c284f916aafe04e55c7044}
-  events/resume.jsonl: {cli: 2.1.332, sha256: 3d6adab8e664cefdf24803e482e1c98d0ca34c31dda5374cb69bbbb22108be52}
-  events/turn.jsonl: {cli: 2.1.332, sha256: 764e4b0c23625ef7370ceb0f5ebeae389e5d42ea1bd34e8965a95de76f659912}
-  hooks/deny.json: {cli: 2.1.332, sha256: fc423f772c9f8a7088ae2a6ada78e3a26d48b47262ba95e21827efd817c08ca7}
-  hooks/permission.json: {cli: 2.1.332, sha256: 5f020404dbc3741b8f6d17171fefd2d4b688bf099fd43285e04786f0da822533}
-  hooks/question.json: {cli: 2.1.332, sha256: 4f5f2e839056361d7f9497d40409443ad75f85ec6f3a7187de12dd6a3b9c90ee}
-  keys/trust_allow.json: {cli: 2.1.332, sha256: 08bc0a81896e9a213e6950cfb767f0ceb35d297ea3e475ec9cd2ab8f3c31768d}
-  keys/trust_deny.json: {cli: 2.1.332, sha256: 65083c05c5356f68ffcd2f552482cb35fef63779f98b8de6cf1998f7fdf76f34}
-  launch.json: {cli: 2.1.332, sha256: 73334c3dfbf7eee5df6d6bd387ee53162049fa37bc816243652cb3e129f1fac7}
-  models.jsonl: {cli: 2.1.334, sha256: ad9b49224f88494cfe82c3f25c631ae52c27c93ff0180c582e42bf5e9f91e54d}
-  pick.json: {cli: 2.1.332, sha256: 8db1e1dccb59b469aee06bedfd27dbbd89f7a19a82b4dea151643d73b5ca094b}
-  resume.json: {cli: 2.1.332, sha256: 6ec5bb1a82bbec3321b9d6702806bd5e8a75a0d87d794cadbae94217e71554f7}
+  events/deny.jsonl: {cli: 2.1.358, sha256: f98632788202f5428e6baedaf213504ffc8c6e57531016e65a9d83a19fb13053}
+  events/image.jsonl: {cli: 2.1.358, sha256: fb0dab0224e44f160bc20ebcd678374749063c430407d6132cab468a0df60b4b}
+  events/launch.jsonl: {cli: 2.1.358, sha256: 24b84eaa1f317217a0164e609af2ee91e10fa9d13620e6594978b3c43c15d4ad}
+  events/permission.jsonl: {cli: 2.1.358, sha256: af4a729e328e20c7b21140e93c2611f3767a5944788bacd18d13b378a52bcfae}
+  events/pick-1.jsonl: {cli: 2.1.358, sha256: 92f052a914c1a1a0c1b7b63ca8aa582476103cff7f19a23685a6e4c196e44f80}
+  events/pick-2.jsonl: {cli: 2.1.358, sha256: 16a800f7b84eb55e8f372b6543efeda8e8cb4eeec25b7f2027df00c5545e9138}
+  events/pick-3.jsonl: {cli: 2.1.358, sha256: 2bb38d89477662a81df27ad4512fe361d14b207d6dca9dfd7dbd50cf008959b2}
+  events/question.jsonl: {cli: 2.1.358, sha256: ef27c752c5590d69ead720ff2e5dc89b885324d9f8077d88a09bd55f853ca390}
+  events/resume.jsonl: {cli: 2.1.358, sha256: 2274f82e8a2fa595e8c31d795fe80256f5fdc6a976dee1184d5b2b547af71afe}
+  events/turn.jsonl: {cli: 2.1.358, sha256: 00090a2030778085102166bd7d4ce5cd8fb165b92c5edc4e43a6eb56e4ee646e}
+  hooks/deny.json: {cli: 2.1.358, sha256: 2bb0e7aa5f43aaadf273a1e22fef140c0159a94e735240ee556e34217956102a}
+  hooks/permission.json: {cli: 2.1.358, sha256: efef1c9bede92eb15fc957025503dfe06124940b10bb2d06bf81d08fad19309e}
+  hooks/question.json: {cli: 2.1.358, sha256: 4f5f2e839056361d7f9497d40409443ad75f85ec6f3a7187de12dd6a3b9c90ee}
+  keys/trust_allow.json: {cli: 2.1.358, sha256: 08bc0a81896e9a213e6950cfb767f0ceb35d297ea3e475ec9cd2ab8f3c31768d}
+  keys/trust_deny.json: {cli: 2.1.358, sha256: 65083c05c5356f68ffcd2f552482cb35fef63779f98b8de6cf1998f7fdf76f34}
+  launch.json: {cli: 2.1.358, sha256: ab771136d543d56df139d625b99ab108ee03560333fc3f7dff67cb77ca8a3cca}
+  login/logged_in.jsonl: {cli: 2.1.358, sha256: 41ba096c8d8652c2c58b2e07524f752433566f0c932b17ce52fb243ecc628982}
+  login/logged_out.jsonl: {cli: 2.1.358, sha256: 69869e68b8ced2a2c59dba7404ecdbd787ca5bdaac696a9a5e4a1cceac7ab07b}
+  models.jsonl: {cli: 2.1.358, sha256: 0ff5f8b0e028e4de2913c8ef3715bfe73eaf34fb2f3f8b095ed1b15305ae902a}
+  pick.json: {cli: 2.1.358, sha256: 8db1e1dccb59b469aee06bedfd27dbbd89f7a19a82b4dea151643d73b5ca094b}
+  resume.json: {cli: 2.1.358, sha256: c9b833f7cdcef459b5ba9956c22b7704466b07c8e8ecd05d6179c6b094537835}
   screens/permission.json: {cli: 2.1.332, sha256: c7da2c92036dbb3e0cfc7c2b0abe762bea267fc05b32bb84cbd5b39a2950b719}
-  screens/question.json: {cli: 2.1.332, sha256: 691a121795fa2f846293a5e1d533b5189786b76266e957993b07564e2fec2d30}
-  screens/switch_model.json: {cli: 2.1.332, sha256: 2f61fdc10a16ce2606b80819cb02d5745d73461ba28508a5c91fb550cbbc878e}
-  screens/trust.json: {cli: 2.1.332, sha256: 82f1df7efdd4e015bacf626c3dad019dbe271b005d076baa998c596939793a29}
-  shortcuts.jsonl: {cli: 2.1.332, sha256: c8d0cdbe81f1c99ec286ed43d7bc67780d31f3d58c6c580f1c1cd6f33954dfd2}
-  terminal/allow.jsonl: {cli: 2.1.332, sha256: c107f0d229c807d36ad13dcf2fc156fa56394305a5968cbec3836f98645d662e}
-  terminal/deny.jsonl: {cli: 2.1.332, sha256: d9cc9c325837afba43996612abcb3fad145538478dec8dd8deadaa6ec2c7891b}
-  terminal/deny_why.jsonl: {cli: 2.1.332, sha256: dd15210ec44c3e73b1890f1fbd4d20bb5f6c47b6869282bc00e8b4d7eb11143a}
-  terminal/dialog.jsonl: {cli: 2.1.332, sha256: fa917549e8cf675221b6c0cedd6d95730a6a43e323c6259d8d5ca30d4b83e001}
-  terminal/launch.jsonl: {cli: 2.1.332, sha256: 188773ad2d973883f3850c3fe189fd0a72a4bf384613bdf37458fb316bc456ae}
+  screens/question.json: {cli: 2.1.358, sha256: 208c152eb7c73d9171a8926d7aa3cf5e1a6c2d44334c10b996df4c3cf0273de9}
+  screens/switch_model.json: {cli: 2.1.358, sha256: 76ed9cb29f9dbd61fccd421d26e8223b2bfb558fe0948b7c1bb6dc35c7cff52c}
+  screens/trust.json: {cli: 2.1.358, sha256: 9febcfb75038ec0cbf8f10fa68e598d4604ff6409f2980ceb8ab15d25c6a80f3}
+  shortcuts.jsonl: {cli: 2.1.358, sha256: 6d6eba37abf1ecf8cded83e76eedcfba22be5dcffc7a5d49d85a336c72f9310d}
+  terminal/allow.jsonl: {cli: 2.1.358, sha256: 098d4f4c70ddfb987550ca0a696f24771a22be25db9ae7355c334e6918c00771}
+  terminal/deny.jsonl: {cli: 2.1.358, sha256: bbfe81257e1f46971fad11d013e139495e0862384ed8baec5d2e6c93580108c1}
+  terminal/deny_why.jsonl: {cli: 2.1.358, sha256: 2220b581ac5ff67be00f98153298996277eb0b1b661f779ba12ab7039ded6ff1}
+  terminal/dialog.jsonl: {cli: 2.1.358, sha256: 0c0bc81eed9e8848e2a7c946a5f0f8c86d2fbf55e1eabcea0216ef3e321d45e5}
+  terminal/launch.jsonl: {cli: 2.1.358, sha256: 07510c4208c6cdef5d54fb8f4904bce68932bbf0a34bb5fa394821a39eecc590}
   transcripts/background_tasks.jsonl: {cli: 2.1.322, sha256: 222a461f61e93fbab31b335975b365b5736e7cdcebc0e15482f2cd9e5281e9f1}
   transcripts/cleared.jsonl: {cli: 2.1.319, sha256: 1297f1e3072f7aa30a0f8170f1ac12bc051225aa6a7848b17f49ea7af1bfadfa}
   transcripts/compacted.jsonl: {cli: 2.1.319, sha256: 7688fe05a31def905d0453a960145be2d55e0abecd25ff82613d125342c25e3c}
-  transcripts/connection.jsonl: {cli: 2.1.332, sha256: 0c6425a68a9ea59c394224928721b9a87b5eb5b148171a66e38579051f4fa103}
+  transcripts/connection.jsonl: {cli: 2.1.358, sha256: c373e858ff006beb7915876b3d17c6d3f8f8982b3ab2ce793fc7e61209878a1d}
   transcripts/connection_lost.jsonl: {cli: 2.1.330, sha256: a382c1e35c3c7a5b8e0d919aefe60774cc68e4441ee705d89f5edc699c4535cb}
+  transcripts/first_turn.jsonl: {cli: 2.1.332, sha256: ec9e63e4f1fd1880ada59884438971674f2fd26779b06b5fd7063b37dad2ed21}
   transcripts/from_agents.jsonl: {cli: 2.1.319, sha256: f2f562416f1ff144d17e56e414bf58b1ff232ec93be3e37c8f8eb89e112cd5ba}
   transcripts/goal.jsonl: {cli: 2.1.329, sha256: 3af23649333b59f2b26e383be866d2e36fd14478314c4f38d4d250608a4e6aa2}
-  transcripts/image.jsonl: {cli: 2.1.332, sha256: 3c71ae35c975f65530abee9a852a0a05a99cfdaa6d74002beae7f6b4ca31304a}
+  transcripts/image.jsonl: {cli: 2.1.358, sha256: 302da68eca75a41edb915b6bca0f5d9890fa655e906b2b4b09db43e0dfe2af2e}
   transcripts/image_blank_lines.jsonl: {cli: 2.1.339, sha256: db112667bc71790f108333a3cda08fa8f2e7a9ece36092c612ae074f4cc67e10}
   transcripts/image_paragraphs.jsonl: {cli: 2.1.322, sha256: 85c1569709210104f06f3979e6231ed959b328bafb51bf4410bc0534471be2cc}
   transcripts/image_paths.jsonl: {cli: 2.1.322, sha256: ed8bc9940f4db8b41df97193308911f4769bc064be3154040937093b367fe2f4}
@@ -71,7 +74,7 @@ recordings:
   transcripts/image_typings.jsonl: {cli: 2.1.322, sha256: d95027720d374680f66ab0616e5bd54c533e62758eb90bb323e6a8e070ab267b}
   transcripts/kinds.jsonl: {cli: 2.1.341, sha256: be0edc71812318b05125647d797a1ab7de0edfd9bdb093479025eb59b81bbb60}
   transcripts/left_running_resumed.jsonl: {cli: 2.1.358, sha256: b354963baeb3ba678a27f48586af07c3c953c85cfa7f31dcee1a2142ed2381fd}
-  transcripts/login.jsonl: {cli: 2.1.332, sha256: bbebbaee133a84f1213b6a4afa28fe7085e07b5eba1a21118954f699aa83f843}
+  transcripts/login.jsonl: {cli: 2.1.358, sha256: 58683f3d5f0a96c674813d20f3ab511bc7011df591c6c5c3b3e726c137f842f7}
   transcripts/login_refused.jsonl: {cli: 2.1.330, sha256: 65d0ef1875a42eb1416d2aa5abee9bc35235524825bba9372f574c29dc7a9d81}
   transcripts/loop.jsonl: {cli: 2.1.353, sha256: 25bc8d7ca8d7945ac7f29c3be9a82ac0be340292dacc247bb6e8ba3054807867}
   transcripts/loop_cleared.jsonl: {cli: 2.1.353, sha256: d8030ef1dd050403980b2a6b3fcd2da9ff48abd6e728f64b67c49ec8190729f8}
@@ -82,22 +85,22 @@ recordings:
   transcripts/peer_midturn_receiver.jsonl: {cli: 2.1.322, sha256: 5f0c9be116714d991d16a929a4423715df6c578574210151fc1073e8c86b6741}
   transcripts/peer_receiver.jsonl: {cli: 2.1.322, sha256: 951ea60863335eeb11d465ab909eab3c9f79bb2dddd5a7318289aa2ba9c38a06}
   transcripts/peer_sender.jsonl: {cli: 2.1.322, sha256: 462270f49376923c4331bd27f01c34a89813c1bc70d8244cc2eeb4e6bf869386}
-  transcripts/permission.jsonl: {cli: 2.1.332, sha256: 13a191f565e78c5a86550d36a92c7c6e1d20b976446fd5adb68395f8a34e9541}
-  transcripts/pick-1.jsonl: {cli: 2.1.332, sha256: f353db58162dfd922e48b8cacc369cd1b29bf9cc023eb94485e91a690d6379c2}
-  transcripts/pick-2.jsonl: {cli: 2.1.332, sha256: a059ef3ba766542d1e5cfc55baa7bb1c0feb9c6d01105dff3f8a27480c1ee0df}
-  transcripts/pick-3.jsonl: {cli: 2.1.332, sha256: 104418ad336768aac5617903e2ba0314a171f5b5334847acb76664fdef8c421c}
+  transcripts/permission.jsonl: {cli: 2.1.358, sha256: 74f517c5503afa780370bd8d201456cad9e834f94faa3cdbb4b3325c72b4a4a9}
+  transcripts/pick-1.jsonl: {cli: 2.1.358, sha256: 3dea8ce7ccf3b9b3474db6a0d3f73b51ad2d9b6fcc4f39e7f0123bb4c1f41a0b}
+  transcripts/pick-2.jsonl: {cli: 2.1.358, sha256: 4730dd4baa30df12ea34d84e6c20c1021b75bce3be9c005c1381b309e6cdcb80}
+  transcripts/pick-3.jsonl: {cli: 2.1.358, sha256: 98a6adb9e912ff93ebd600b7b77edf7e6c570fcbb0fc1d56996fc9692cbe3e8e}
   transcripts/progress_notes.jsonl: {cli: 2.1.332, sha256: 37785aded267aeae7fc65b6c20d0f22f42e9377bc47d4b29aa3bb8a71e46b73c}
   transcripts/queue_edit.jsonl: {cli: 2.1.322, sha256: 6f3d9b5c128bc2c55bcc728a08529cb76161e293523ca8db761153a1d04c2f2e}
   transcripts/queue_pull_back.jsonl: {cli: 2.1.322, sha256: bf3c85b47ea331a78885770462295c693f621ee74c9a0683de9924e0cfda7d5c}
   transcripts/queue_slash_command.jsonl: {cli: 2.1.322, sha256: fe21bd28faef7e26e0814c17719e49486aff52141407457ee66a4809f2258071}
-  transcripts/resume.jsonl: {cli: 2.1.332, sha256: 06dad1a08bd5d924cd35dc0f4d0d5e8028d5a101cde6a6f6128c90205f1ba62b}
+  transcripts/resume.jsonl: {cli: 2.1.358, sha256: fdc6e9d9be25779fa930cbdba70dd2ae80bb5a81cf9d4dae38c3b44fcd1f94ea}
   transcripts/scheduled_task.jsonl: {cli: 2.1.332, sha256: 452ec84f3fc59aacc43b9b68ff865de29702daba91f6457903fdad493721851a}
   transcripts/subagent_handback.jsonl: {cli: 2.1.329, sha256: 7843662b9fa256e26b55b2791ba8688be9d11a50b60b470e2fad0c2ef41dd913}
   transcripts/task_stop.jsonl: {cli: 2.1.321, sha256: 73bdc9379890aab980e69370d4f97651d7bfa1bf3b7cff50550308117117d49a}
-  transcripts/turn.jsonl: {cli: 2.1.332, sha256: ec9e63e4f1fd1880ada59884438971674f2fd26779b06b5fd7063b37dad2ed21}
+  transcripts/turn.jsonl: {cli: 2.1.358, sha256: b3b9aab6dd4779a51bcbef929f1bcbbc5c11c14242db277ac9501d1b6ffc7730}
   transcripts/typed_note_image_places.jsonl: {cli: 2.1.323, sha256: 5111df0908da525066217314f1567876eb129bac45f98140740aa403673fa773}
   transcripts/typed_note_images.jsonl: {cli: 2.1.323, sha256: 0629b05ec36dedab0fec81299a3acc248732e3993d7fb2ebb05a83b0e4cdb0aa}
-  usage/logged_in.jsonl: {cli: 2.1.332, sha256: 18fa9b9467557b18157ef6a3d71fbc9ffe9e9e8bf8ffc480d3f594b91f5c0e2d}
-  usage/logged_out.jsonl: {cli: 2.1.332, sha256: 35a12b0b4dbeff712ddc30f5cdcb14fc6f38b74d5695a8cc90856d6e16ca5d9f}
-  usage/token_refused.jsonl: {cli: 2.1.332, sha256: 078cd6abf56189cf5b43384cd56f06919e9df5a5d3c5cb0a9e562180b0725435}
-  usage/token_taken.jsonl: {cli: 2.1.332, sha256: fa94375600909260da32bbc73528f5085ef8eb62e4e4f773c8d3ebda0886b78f}
+  usage/logged_in.jsonl: {cli: 2.1.358, sha256: 69421e0840663acbd29180c10f2dc3b129fa1776276697cf96ee160db6c09d84}
+  usage/logged_out.jsonl: {cli: 2.1.358, sha256: 3538e03a7f2bcb6a853756613a9815910d5eb5b85579b6e3abbfa1fc3ebd0409}
+  usage/token_refused.jsonl: {cli: 2.1.358, sha256: 078cd6abf56189cf5b43384cd56f06919e9df5a5d3c5cb0a9e562180b0725435}
+  usage/token_taken.jsonl: {cli: 2.1.358, sha256: fa94375600909260da32bbc73528f5085ef8eb62e4e4f773c8d3ebda0886b78f}

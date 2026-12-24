@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../agents/launch_recipe.dart';
 import '../agents/no_effort.dart';
+import '../server_clock.dart';
 import 'machine_service.dart';
 
 /// Claude's status line as its hook sends each line it draws (S268; SPEC
@@ -36,7 +37,7 @@ final class StatusLines {
     required this.labelsOf,
     required this.label,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : _now = now ?? serverNow;
 
   /// The labels terminal `terminal` has now; null for one hc doesn't know.
   final Map<String, String>? Function(String terminal) labelsOf;

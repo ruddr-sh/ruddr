@@ -4,6 +4,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 
 /// One of a member's items as the calls see it (S51's key): an Allow?, by
 /// its id, or a stop, by its episode, with what its line says it asks.
@@ -30,7 +31,7 @@ final class MemberAsks implements OwedLines {
     required this.agents,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   final WithSession withSession;

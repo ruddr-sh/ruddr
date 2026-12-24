@@ -7,10 +7,16 @@ import 'dart:async';
 /// call's own work runs in its zone, so whatever it awaits counts for it;
 /// work it hands on after its reply doesn't.
 final class CallTiming {
+  CallTiming([this.call]);
+
+  /// The call's name, as `decisions.answer`, when it's told.
+  final String? call;
+
   static const _key = #ruddr.callTiming;
 
   final _parts = <CallPart, Duration>{};
   final _locks = <String, Duration>{};
+  final _holds = <String, WriterHold>{};
 
   /// The timing of the call running now; null outside one, as for the
   /// server's own work.
@@ -23,6 +29,13 @@ final class CallTiming {
   /// ([waiting]): one with none works.
   static final _running = <CallTiming, int>{};
   static Completer<void>? _moved;
+
+  /// The name of the call running now (L598): null outside one, and once it
+  /// replied, as what it handed on is the server's own work.
+  static String? get running => switch (current) {
+    final timing? when _running.containsKey(timing) => timing.call,
+    _ => null,
+  };
 
   /// Done once no call works (S155): each call running now waits on
   /// something outside the server's work ([waiting]), as an approval
@@ -79,6 +92,17 @@ final class CallTiming {
   /// How long it waited so far for the lock [name].
   Duration lock(String name) => _locks[name] ?? Duration.zero;
 
+  /// Who held the database's writer in this call's long waits for it so far,
+  /// by name (L598; WriterTurns).
+  Map<String, WriterHold> get holds => Map.unmodifiable(_holds);
+
+  /// Counts [holds], a long wait's for the writer.
+  void countHolds(Map<String, WriterHold> holds) {
+    for (final MapEntry(key: name, value: hold) in holds.entries) {
+      _holds[name] = (_holds[name] ?? WriterHold.none) + hold;
+    }
+  }
+
   /// Counts [took] for [part] in the call running now, if any.
   static void add(CallPart part, Duration took) => current?.count(part, took);
 
@@ -102,6 +126,21 @@ final class CallTiming {
       add(part, watch.elapsed);
     }
   }
+}
+
+/// How long a call waited behind one name's writes (L598): what they [held]
+/// the database's writer of its waits, and how long the event loop was held
+/// in that time ([loop]).
+final class WriterHold {
+  const WriterHold(this.held, {this.loop = Duration.zero});
+
+  final Duration held;
+  final Duration loop;
+
+  static const none = WriterHold(Duration.zero);
+
+  WriterHold operator +(WriterHold other) =>
+      WriterHold(held + other.held, loop: loop + other.loop);
 }
 
 /// What a call's time goes to, its waits for locks aside

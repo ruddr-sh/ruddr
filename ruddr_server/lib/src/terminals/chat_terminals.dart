@@ -12,6 +12,7 @@ import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import '../machine/login_shell.dart';
 import '../projects/repositories.dart';
+import '../server_clock.dart';
 
 /// A chat's own terminals (S378; terminal.md, *A chat's own terminals*,
 /// terminal/p5 D, p7 B, p8 A): login shells of yours in hc, started from a
@@ -52,7 +53,7 @@ final class ChatTerminals {
     DateTime Function()? now,
     void Function(String message)? log,
   }) : stopWait = stopWait ?? const Duration(seconds: 5),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The chats, their teams and folders, and the hc they run in, the
@@ -356,7 +357,6 @@ final class ChatTerminals {
       await gateway.closeTerminal(
         address,
         within: stopWait,
-        now: _now,
         leftovers: agents.leftovers,
       );
     } on Object catch (error) {
@@ -610,7 +610,6 @@ final class ChatTerminals {
         await gateway.closeTerminal(
           address,
           within: stopWait,
-          now: _now,
           leftovers: agents.leftovers,
         );
         _log('ended $address: chat $chatId was $why');

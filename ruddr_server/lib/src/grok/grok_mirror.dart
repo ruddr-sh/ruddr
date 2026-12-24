@@ -247,6 +247,27 @@ final class GrokMirror implements TranscriptMirror {
           DateTime.parse(at).toUtc(),
   ];
 
+  /// A turn's end follows as many messages as it says, `sent`: written once
+  /// more have come, as Ruddr types the next at the rest it's read at, it
+  /// says how many it stands before, `before`, as it did when first written.
+  @override
+  Map<String, Object?> placed(
+    Map<String, Object?> line, {
+    required String? held,
+    required Iterable<String> written,
+  }) {
+    if (line case {'grok': 'turn', 'sent': final int sent}) {
+      final before = held == null
+          ? sentIn([...written]).length - sent
+          : switch (_json(held)) {
+              {'before': final int before} => before,
+              _ => 0,
+            };
+      if (before > 0) return {...line, 'before': before};
+    }
+    return line;
+  }
+
   /// Its reader's newest `runsOn` line's model and context: the model its
   /// turns take, as its store's `agentHost:turnModel` names it, and the
   /// value of its `context` setting there (S348).

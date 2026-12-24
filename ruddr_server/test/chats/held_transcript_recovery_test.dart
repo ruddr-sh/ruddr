@@ -66,14 +66,14 @@ void main() {
                   ),
                 );
                 await until(() => gate.pending);
-                final read = after.agents.readTranscript!;
+                final read = after.agents.readSince!;
                 final readDone = Completer<void>();
-                after.agents.readTranscript = (chatId, {before}) async {
-                  final page = await read(chatId, before: before);
+                after.agents.readSince = (chatId, {required after}) async {
+                  final told = await read(chatId, after: after);
                   if (chatId == resumed.chatId && !readDone.isCompleted) {
                     readDone.complete();
                   }
-                  return page;
+                  return told;
                 };
                 gate.fire();
                 await readDone.future;

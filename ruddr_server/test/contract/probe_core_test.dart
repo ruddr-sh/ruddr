@@ -10,6 +10,7 @@ import '../../tool/live/probe_core.dart';
 import '../../tool/live/session.dart';
 import '../../tool/live/shape.dart';
 import '../support/executables.dart' show writeExecutable;
+import '../support/process_runs.dart' show endStillRunning, runs;
 import '../support/scratch_files.dart' show takeAway;
 import 'support/kit.dart';
 import 'support/trust_claude.dart';
@@ -245,6 +246,47 @@ void main() {
             () {
               expect(answered, 'Yes, I trust this folder');
             },
+          );
+        },
+      );
+    },
+    tags: ['hc'],
+  );
+
+  group(
+    'Given a program that runs two scratch cores of its own, as a live run a signal ends may,',
+    () {
+      late Directory scratch;
+      late List<ProbeCore> probes;
+
+      setUp(() async {
+        scratch = await Directory.systemTemp.createTemp('probe-all.');
+        addTearDown(() => scratch.delete(recursive: true));
+        probes = [
+          for (final name in ['first', 'second'])
+            await ProbeCore.startIn(
+              owner: '${scratch.path}/$name',
+              cli: '/bin/cat',
+            ),
+        ];
+        final pids = [for (final probe in probes) probe.core.pid!];
+        addTearDown(() => endStillRunning(pids));
+      });
+
+      test(
+        'when it ends all it runs, '
+        'then neither core runs, and each one\'s folder is gone (S710).',
+        () async {
+          final pids = [for (final probe in probes) probe.core.pid!];
+
+          await ProbeCore.stopAll();
+
+          expect(
+            [
+              for (final pid in pids) runs(pid),
+              for (final probe in probes) Directory(probe.root).existsSync(),
+            ],
+            [false, false, false, false],
           );
         },
       );

@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/agents/queue_pulls.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart' show claudePrompt;
@@ -28,7 +29,13 @@ final class PullWorld {
     Duration accountWait = const Duration(seconds: 2),
     ChatImages? images,
     Duration pasteHold = const Duration(seconds: 10),
-    bool Function(int chatId, String words, DateTime at)? typedByRuddr,
+    bool Function(
+      int chatId,
+      String words,
+      DateTime at,
+      TranscriptPlace place,
+    )?
+    typedByRuddr,
     DateTime Function()? now,
   }) async {
     final chats = await ChatWorld.start(

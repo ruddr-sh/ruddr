@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../machine/provider_accounts.dart' show AccountTalk;
+import '../server_clock.dart';
 
 /// The command Codex's `SessionStart` entry runs (SPEC §8.2): the hook in
 /// `$RUDDR_HOOKS`, the folder the server sets at each launch, so it follows
@@ -136,7 +137,7 @@ Future<CodexHookInstall> installCodexSessionStartHook({
   required String codexHome,
   required String command,
   List<String> replaces = const [],
-  DateTime Function() now = DateTime.now,
+  DateTime Function() now = serverNow,
 }) async => (await installCodexHooks(
   codexHome: codexHome,
   entries: [
@@ -164,7 +165,7 @@ Future<CodexHookInstall> installCodexSessionStartHook({
 Future<List<CodexHookInstall>> installCodexHooks({
   required String codexHome,
   required List<CodexHookEntry> entries,
-  DateTime Function() now = DateTime.now,
+  DateTime Function() now = serverNow,
 }) async {
   final file = File('$codexHome/hooks.json');
   final existing = file.existsSync() ? await file.readAsString() : null;

@@ -4,11 +4,16 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../tool/live/owner_settings.dart';
+import '../hc/support/waits.dart';
+import '../support/kernel_programs.dart';
+import '../support/scratch_files.dart' show newScratch;
 
 /// What a live run puts back of the owner's Claude settings (S183;
-/// tool/live/owner_settings.dart): only the key each of its picks names,
-/// and only while it still holds what the pick picked (S390), back to what
-/// it held just before the run's latest pick of it (S402).
+/// tool/live/owner_settings.dart): only the settings each of its picks
+/// writes, an `/effort` the one saved for its session's model too (S710),
+/// and only while they still hold what the pick picked (S390), back to what
+/// they held just before the run's latest pick of them (S402), whatever
+/// ends the run (S710).
 void main() {
   /// A scratch home, gone after the test, whose Claude settings are
   /// [settings].
@@ -421,4 +426,254 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given the owner\'s Claude settings on opus, with an effort saved for Opus 5.6 alone, and a run\'s "/model claude-sonnet-5-5" and "/effort medium", which wrote claude-sonnet-5-5 in them and medium for Sonnet 5.5, '
+    'when the run puts back what its picks wrote, '
+    'then they are on opus again, with nothing saved for Sonnet 5.5 (S710).',
+    () {
+      final owners = {
+        'model': 'opus',
+        'effortLevel': 'xhigh',
+        'modelSettings': {
+          'claude-opus-5-6': {'effortLevel': 'xhigh'},
+        },
+      };
+      final file = settingsIn(owners);
+      final settings = OwnerSettings.keep(homeOf(file))
+        ..typing('/model claude-sonnet-5-5')
+        ..typing('/effort medium');
+      file.writeAsStringSync(
+        '${jsonEncode({
+          'model': 'claude-sonnet-5-5',
+          'effortLevel': 'xhigh',
+          'modelSettings': {
+            'claude-opus-5-6': {'effortLevel': 'xhigh'},
+            'claude-sonnet-5-5': {'effortLevel': 'medium'},
+          },
+        })}\n',
+      );
+
+      settings.restore();
+
+      expect(read(file), owners);
+    },
+  );
+
+  test(
+    'Given the owner\'s Claude settings with nothing saved for any model, and a run\'s "/effort low" typed into Claude on Haiku 5.5, which wrote low for Haiku 5.5 in them, '
+    'when the run puts back what its picks wrote, '
+    'then they hold nothing for any model again (S710).',
+    () {
+      final file = settingsIn({'theme': 'dark'});
+      final settings = OwnerSettings.keep(homeOf(file))
+        ..runs('claude-haiku-5-5')
+        ..typing('/effort low');
+      file.writeAsStringSync(
+        '${jsonEncode({
+          'theme': 'dark',
+          'modelSettings': {
+            'claude-haiku-5-5': {'effortLevel': 'low'},
+          },
+        })}\n',
+      );
+
+      settings.restore();
+
+      expect(read(file), {'theme': 'dark'});
+    },
+  );
+
+  test(
+    'Given the owner\'s Claude settings with high effort saved for Haiku 5.5, and a run\'s "/effort low" typed into Claude on Haiku 5.5, which wrote low for it in them, '
+    'when the owner saves an auto-compact window for Haiku 5.5 in another session, and the run puts back what its picks wrote, '
+    'then Haiku 5.5 is at high again, and the owner\'s window stays (S710).',
+    () {
+      final file = settingsIn({
+        'modelSettings': {
+          'claude-haiku-5-5': {'effortLevel': 'high'},
+        },
+      });
+      final settings = OwnerSettings.keep(homeOf(file))
+        ..runs('claude-haiku-5-5')
+        ..typing('/effort low');
+
+      file.writeAsStringSync(
+        '${jsonEncode({
+          'modelSettings': {
+            'claude-haiku-5-5': {'effortLevel': 'low', 'autoCompactWindow': 300000},
+          },
+        })}\n',
+      );
+      settings.restore();
+
+      expect(read(file), {
+        'modelSettings': {
+          'claude-haiku-5-5': {
+            'effortLevel': 'high',
+            'autoCompactWindow': 300000,
+          },
+        },
+      });
+    },
+  );
+
+  test(
+    'Given the owner\'s Claude settings with nothing saved for any model, and a run\'s "/effort low" typed into Claude on Haiku 5.5, which wrote low for it in them, '
+    'when the owner picks max effort on Haiku 5.5 in another session, and the run puts back what its picks wrote, '
+    'then the owner\'s max stays (S710).',
+    () {
+      final file = settingsIn({'theme': 'dark'});
+      final settings = OwnerSettings.keep(homeOf(file))
+        ..runs('claude-haiku-5-5')
+        ..typing('/effort low');
+      final owners = {
+        'theme': 'dark',
+        'modelSettings': {
+          'claude-haiku-5-5': {'effortLevel': 'max'},
+        },
+      };
+
+      file.writeAsStringSync('${jsonEncode(owners)}\n');
+      settings.restore();
+
+      expect(read(file), owners);
+    },
+  );
+
+  test(
+    'Given the owner\'s Claude settings on opus, and a run whose "/model claude-sonnet-5-5" wrote claude-sonnet-5-5 in them, '
+    'when the run fails, '
+    'then they are on opus again, and its failure is told (S710).',
+    () async {
+      final file = settingsIn({'model': 'opus'});
+      final settings = OwnerSettings.keep(homeOf(file));
+      Object? failed;
+
+      try {
+        await settings.around(
+          () async {
+            settings.typing('/model claude-sonnet-5-5');
+            file.writeAsStringSync(
+              '${jsonEncode({'model': 'claude-sonnet-5-5'})}\n',
+            );
+            throw StateError('never came: its rest');
+          },
+          stop: () async {},
+          note: (_) {},
+        );
+      } on StateError catch (error) {
+        failed = error.message;
+      }
+
+      expect(
+        [read(file), failed],
+        [
+          {'model': 'opus'},
+          'never came: its rest',
+        ],
+      );
+    },
+  );
+
+  group(
+    'Given the owner\'s Claude settings on opus, and a run going on whose "/model claude-sonnet-5-5" wrote claude-sonnet-5-5 in them, which its Claude writes again as it is ended,',
+    () {
+      late String program;
+      late File file;
+      late Process run;
+
+      setUpAll(() async {
+        final folder = await newScratch('keeps');
+        final script = File('$folder/run.dart');
+        await script.writeAsString(_run);
+        program = await kernelProgram(
+          script.path,
+          packages: '.dart_tool/package_config.json',
+          folder: folder,
+        );
+      });
+
+      setUp(() async {
+        file = settingsIn({'model': 'opus', 'theme': 'dark'});
+        run = await Process.start(Platform.resolvedExecutable, [
+          program,
+          homeOf(file),
+          jsonEncode({'model': 'claude-sonnet-5-5', 'theme': 'dark'}),
+        ]);
+        addTearDown(() => run.kill(ProcessSignal.sigkill));
+        final said = run.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .asBroadcastStream();
+        await untilDone(
+          said.firstWhere((line) => line == 'picked'),
+          'the run\'s pick to be written',
+        );
+      });
+
+      test(
+        'when Ctrl-C ends it, '
+        'then they are on opus again, and it ended as Ctrl-C ends a program (S710).',
+        () async {
+          run.kill(ProcessSignal.sigint);
+          final code = await untilDone(run.exitCode, 'the run to end');
+
+          expect(
+            [read(file), code],
+            [
+              {'model': 'opus', 'theme': 'dark'},
+              130,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a stop ends it, '
+        'then they are on opus again, and it ended as a stop ends a program (S710).',
+        () async {
+          run.kill(ProcessSignal.sigterm);
+          final code = await untilDone(run.exitCode, 'the run to end');
+
+          expect(
+            [read(file), code],
+            [
+              {'model': 'opus', 'theme': 'dark'},
+              143,
+            ],
+          );
+        },
+      );
+    },
+  );
 }
+
+/// A run of one pick, "/model claude-sonnet-5-5", as a program: in the
+/// home its first argument names, whose settings its Claude writes as its
+/// second does, once it picks, and once more as it is ended (mechanics
+/// only).
+final _run =
+    '''
+import 'dart:async';
+import 'dart:io';
+
+import '${Directory.current.path}/tool/live/owner_settings.dart';
+
+Future<void> main(List<String> args) async {
+  final [home, written] = args;
+  Future<void> writes() =>
+      File('\$home/.claude/settings.json').writeAsString('\$written\\n');
+  final settings = OwnerSettings.keep(home);
+  await settings.around(
+    () async {
+      settings.typing('/model claude-sonnet-5-5');
+      await writes();
+      stdout.writeln('picked');
+      await Completer<void>().future;
+    },
+    stop: writes,
+    note: stderr.writeln,
+  );
+}
+''';

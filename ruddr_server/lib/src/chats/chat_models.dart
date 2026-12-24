@@ -7,6 +7,7 @@ import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import '../state/state_service.dart';
 import '../threads/thread_service.dart';
 import '../timing/call_times.dart';
@@ -3321,8 +3322,7 @@ final class _ModelReads {
       turn: turn.value.turn,
       decisions: const [],
       pages: const [],
-      draft:
-          draft ?? ChatDraft(text: '', at: DateTime.now().toUtc(), version: 0),
+      draft: draft ?? ChatDraft(text: '', at: serverNow().toUtc(), version: 0),
       map: ChatMap(first: 0, stretches: const [], days: const []),
       state: ChatState(blocks: const [], units: const []),
       threads: const [],

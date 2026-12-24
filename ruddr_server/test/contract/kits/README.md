@@ -78,7 +78,8 @@ named after its agent, `claude/`, `codex/`, `antigravity/` and `grok/`:
   usage` records them alone, with `login/`.
 - `login/logged_in.jsonl`, `login/logged_out.jsonl`: for an agent whose
   program reads whether its login works (`AccountPart.loginFlags`), as
-  Grok's `whoami` (S318), that read, the two ways `usage/`'s are.
+  Grok's `whoami` (S318) and Claude's `auth status` (S710), that read, the
+  two ways `usage/`'s are, the time a login runs out made up.
 - `usage/token_refused.jsonl`, `usage/token_taken.jsonl`: for an agent
   that takes a subscription's credential by process (S203), the server's
   check of a token its login refuses, and of one it takes, whose turn
@@ -253,9 +254,10 @@ a clean environment and stopped after, with the owner's HOME and
 XDG_DATA_HOME in its login shell (AGENTS.md, hc) and a BROWSER that opens
 nothing. What each of the run's picks writes into
 `~/.claude/settings.json`, from just before it goes in to just after, goes
-back once its session ends, where it still holds what the pick wrote, so a
-session you start meanwhile starts on your defaults, and what you change
-stays. Claude's status line, from which the server labels its terminal
+back once its session ends, and whatever ends the run, Ctrl-C or a stop too,
+where it still holds what the pick wrote, the effort Claude saves for its
+model among it (S710), so a session you start meanwhile starts on your
+defaults, and what you change stays. Claude's status line, from which the server labels its terminal
 with the model and effort it runs on (`StatusLines`, S268), the run reads
 itself, as its hook carries no token and so sends no server anything: each
 line it draws, kept by the run's copy of `statusline.sh`, goes through the
@@ -289,7 +291,8 @@ call, which comes before you. Its recordings, each by its live run
   made-up key, or of no login, ended once it waits for one;
 - a lost connection, where its kit supports the check: its HTTPS through a
   proxy of the run's that dies after a first turn, then a second turn,
-  until the agent stops it.
+  until the agent stops it, Claude after the 10 tries the run allows it
+  (`LiveAgent.stopsSooner`, S710).
 
 Each goes through the sanitizers into its kit's path, then holds to its
 kit's shape (`tool/live/shape.dart`): each line's kind and the fields it
@@ -431,6 +434,55 @@ Its lists' talk (`shortcuts.jsonl`) names a skill Codex 0.179.0 brings,
 didn't stall at the Recap card (SPEC §8.2): its first turn went in 7 s
 after its launch, and no recording shows the card.
 
+## Claude's live run of 2026-12-24 (S710)
+
+Claude Code 2.1.358 recorded Claude's live recordings afresh, by
+`tool/contract_live.dart claude`, on `haiku`, its scratch cores on hc
+0.1.23 (`config/hc.txt`). Its shape differed from the 2.1.332 kit's in
+these, each taken as the kit's:
+
+- the labels Ruddr's hooks set, in the `events/` recordings, hold each
+  hook's input as Claude gave it, its `session_id`, `transcript_path` and
+  `source`, and its `tool_name` and `tool_input`, which the hooks write
+  since S268 and the server reads (`session_starts.dart`,
+  `pending_approvals.dart`), where the 2.1.332 kit's held the hooks' own
+  `{path, source, at}` and `{tool, what}` of before. A resume's names how
+  long its session rested and its context too (`seconds_since_last_response`,
+  `context_tokens`), which Ruddr reads none of;
+- hc 0.1.23's status events hold `status_ms`, when the status began, which
+  the server reads (`agent_views.dart`);
+- each model Claude lists names the one it resolves to (`resolvedModel`),
+  which the sanitizer keeps since L274 and Ruddr reads, in
+  `shortcuts.jsonl`, `usage/logged_in.jsonl` and `usage/logged_out.jsonl`.
+  `models.jsonl`'s list begins at Opus 5.6, its default, and holds Sonnet
+  5.6, and Sonnet 4.6 no longer: the tests that read the list name these;
+- before it answers for its lists, Claude says `system/ui_invalidate`, a
+  line the sanitizer empties and Ruddr skips (`shortcuts.jsonl`);
+- its transcripts hold kinds of line Ruddr skips: `api-request-route`, a
+  `call-started` as a call you allowed begins, and the attachments
+  `auto_mode_rules` and `auto_mode`, of the mode the owner's settings start
+  it in;
+- `transcripts/permission.jsonl` holds none of the lines of the `/model`
+  typed last, as the run ended Claude before it wrote them.
+
+With no number of tries named, 2.1.358 stops a turn that lost its connection
+only after 22, 61 minutes after it went, in the same words, where 2.1.332
+stopped after 10, in 3 minutes: its screen alone says so meanwhile, "retrying
+in 4m 55s · attempt 22/22". With `CLAUDE_CODE_MAX_RETRIES=10`, which the run
+exports for that step since, it stops in 3 minutes again:
+`transcripts/connection.jsonl` is of that.
+
+Its `login/` recordings are new: `claude auth status --json`, logged in and
+out, whether it's logged in and a made-up time it runs out alone, which
+`test/machine/claude_login_status_test.dart` plays to the server's read.
+
+Its dialogs name their keys in lower case, "enter to confirm · esc to
+cancel", where 2.1.332's said "Enter to confirm · Esc to cancel", and its
+trust dialog asks "Trust this folder?". Ruddr's reader of a tool prompt
+finds its Esc by the older words alone (`claude_dialog.dart`), so a Deny
+there presses nothing: `screens/permission.json` stays 2.1.332's until that
+reader takes both (S716).
+
 ## The folders under the home (S441)
 
 The recordings made before S441 named the folders under the home that held
@@ -544,6 +596,13 @@ went in by `hc send` from a shell, or by `terminal.send` with t2 as
    wrapper and `\n</pasted_content id="…">\n` after it; Codex as sent.
 7. From t2 through the API, `Reply with one word:\nzeta.`: wrapped, both
    lines kept.
+
+### claude/first_turn.jsonl (Claude Code 2.1.332, `haiku`, in a scratch folder)
+
+The first turn of Claude's live run of 2026-11-30 (S246), its `turn.jsonl`
+then, kept under a name of its own as the next live run records that one
+afresh: `agent_transcripts_test.dart` and `said_files_test.dart` name its
+times, its call and its words.
 
 ### claude/pastes.jsonl (Claude Code 2.1.319, `haiku`, in a scratch folder)
 

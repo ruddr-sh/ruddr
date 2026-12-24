@@ -21,7 +21,8 @@
 //    cheapest model and neutral prompts, in scratch folders, each on a
 //    scratch hc core of its own, never the owner's; what each of the run's
 //    picks wrote into `~/.claude/settings.json` is put back once its
-//    session ends, where it still holds what the pick wrote;
+//    session ends, and whatever ends the run, a signal too, where it still
+//    holds what the pick wrote;
 // 3. sanitizes each into its kit's path, with stand-ins of their length for
 //    the owner's home, git name and email, the account's email,
 //    organisation and plan, and each `--hide`, none of it written in the
@@ -73,6 +74,7 @@ import 'live/hooks.dart' show statusLineInput;
 import 'live/into_kit.dart';
 import 'live/models.dart';
 import 'live/owner_settings.dart';
+import 'live/probe_core.dart' show ProbeCore;
 import 'live/session.dart';
 import 'live/shape.dart';
 import 'live/shortcuts.dart';
@@ -472,7 +474,7 @@ Future<bool> _record(
   final settings = OwnerSettings.keep(home);
   // Every error of the recording's, a stray one of a stream's too, fails
   // it; it ends once each probe has stopped its core, and the owner's
-  // settings are put back either way.
+  // settings are put back whatever ends it (OwnerSettings.around).
   var failed = false;
   void failure(Object error, StackTrace stack) {
     failed = true;
@@ -584,9 +586,14 @@ Future<bool> _record(
     }
   }
 
-  runZonedGuarded<void>(() => unawaited(recordAll()), failure);
-  await ended.future;
-  settings.restore().forEach(note);
+  await settings.around(
+    () async {
+      runZonedGuarded<void>(() => unawaited(recordAll()), failure);
+      await ended.future;
+    },
+    stop: ProbeCore.stopAll,
+    note: note,
+  );
   if (failed) return false;
   final written = await intoKit(
     live.kind,

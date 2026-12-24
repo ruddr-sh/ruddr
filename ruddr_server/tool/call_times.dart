@@ -5,7 +5,10 @@
 // call's (L589), each lock it waited for, by name, its wait for a long
 // read's turn, its files, its wait for the database's writer, its own
 // statements, what none of them took, and how long the event loop was held
-// meanwhile. Then the 20 longest times the event loop was held: a call that came meanwhile
+// meanwhile. Then who held that writer in the calls' waits of 100 ms or
+// more (L598), the longest first: a call by its name, or the server's own
+// work by its own, how many calls waited behind it, the most one of them
+// did, how much of that the event loop was held, and when. Then the 20 longest times the event loop was held: a call that came meanwhile
 // began only after, its own time short. Then the chats' models its devices'
 // streams built (S342; ModelBuild), the 20 slowest first, each with its
 // chat, its device and stream, its place in that stream, how its map's
@@ -19,6 +22,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
+import 'package:ruddr_server/src/timing/call_timing.dart' show WriterHold;
 import 'package:ruddr_server/src/timing/model_build.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart' show MapRead;
 
@@ -83,6 +87,41 @@ Future<void> main(List<String> args) async {
         '${timeOf(at)}  ${call.call.padRight(width)}  '
         '${'${call.took.inMilliseconds}'.padLeft(7)}  '
         '${call.chat == null ? '' : 'chat ${call.chat} · '}${call.words}',
+      );
+    }
+  }
+  final holders = <String, ({int calls, WriterHold longest, DateTime at})>{};
+  for (final (:at, :call) in calls) {
+    for (final MapEntry(key: name, value: hold) in call.holds.entries) {
+      final before = holders[name];
+      final longer = before == null || hold.held > before.longest.held;
+      holders[name] = (
+        calls: (before?.calls ?? 0) + 1,
+        longest: longer ? hold : before.longest,
+        at: longer ? at : before.at,
+      );
+    }
+  }
+  if (holders.isNotEmpty) {
+    final longest = holders.entries.toList()
+      ..sort((a, b) => b.value.longest.held.compareTo(a.value.longest.held));
+    final width = longest.fold(
+      4,
+      (most, each) => each.key.length > most ? each.key.length : most,
+    );
+    stdout
+      ..writeln()
+      ..writeln('who held the database\'s writer as calls waited for it')
+      ..writeln(
+        '${'who'.padRight(width)}  ${'calls'.padLeft(6)}  '
+        '${'longest'.padLeft(7)}  ${'loop'.padLeft(7)}  at',
+      );
+    for (final MapEntry(key: name, :value) in longest) {
+      stdout.writeln(
+        '${name.padRight(width)}  ${'${value.calls}'.padLeft(6)}  '
+        '${'${value.longest.held.inMilliseconds}'.padLeft(7)}  '
+        '${'${value.longest.loop.inMilliseconds}'.padLeft(7)}  '
+        '${timeOf(value.at)}',
       );
     }
   }

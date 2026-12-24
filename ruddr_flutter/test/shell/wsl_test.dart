@@ -33,8 +33,12 @@ Future<WslExe> wslExeIn(Directory folder, String script) async {
 }
 
 /// WSL's entries in the registry, as `reg.exe` writes them: Debian, opened
-/// long ago, and Ubuntu as [state] and [runOobe] have it.
-String _entries({required int state, required int runOobe}) =>
+/// long ago, and Ubuntu as [state] and [runOobe] have it, starting as [uid].
+String _entries({
+  required int state,
+  required int runOobe,
+  String uid = '0x0',
+}) =>
     r'''
 
 HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Lxss
@@ -53,11 +57,12 @@ HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Lxss\{c2f7a9d4-88b3-
     '    State    REG_DWORD    0x$state\n'
     '    DistributionName    REG_SZ    Ubuntu\n'
     '    Version    REG_DWORD    0x2\n'
-    '    DefaultUid    REG_DWORD    0x0\n'
+    '    DefaultUid    REG_DWORD    $uid\n'
     '    RunOOBE    REG_DWORD    0x$runOobe\n';
 
 final _ubuntuGoingIn = _entries(state: 3, runOobe: 1);
 final _ubuntuUnopened = _entries(state: 1, runOobe: 1);
+final _ubuntuWithItsPerson = _entries(state: 1, runOobe: 1, uid: '0x3e8');
 
 void main() {
   test(
@@ -465,6 +470,18 @@ void main() {
         final stands = await wsl.standOf('Ubuntu');
 
         expect(stands, DistroStand.unopened);
+      },
+    );
+
+    test(
+      "when it's asked how Ubuntu stands, its questions never asked and a person of its own named, "
+      "then it's there to go on in (A506).",
+      () async {
+        await pc.put('reg.exe', "cat <<'E'\n$_ubuntuWithItsPerson\nE");
+
+        final stands = await wsl.standOf('Ubuntu');
+
+        expect(stands, DistroStand.opened);
       },
     );
 

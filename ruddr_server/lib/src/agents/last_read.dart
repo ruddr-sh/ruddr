@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../kept_then_told.dart';
+import '../server_clock.dart';
 
 /// A value as last read, for a read too slow to wait on (S123, S126), as
 /// Orca's worktrees and New project's folders are: [now] answers at once
@@ -19,7 +20,7 @@ final class LastRead<T extends Object> {
     DateTime Function()? clock,
     this.same,
   }) : _value = initial,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? serverNow;
 
   final Future<T?> Function() _read;
   final Duration maxAge;

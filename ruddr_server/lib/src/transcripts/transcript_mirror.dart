@@ -57,6 +57,17 @@ abstract interface class TranscriptMirror {
   /// its store (S499); null where they tell none.
   MirrorRunsOn? runsOnIn(List<String> transcript);
 
+  /// [line] as it's written after the lines [written] so far, or over
+  /// [held], the line of its id among them (S674): a transcript only grows,
+  /// so a line read late stands after ones it comes before, and says so, as
+  /// the end of a turn of Grok's does once the next message is written.
+  /// [line] itself for one that stands where it comes.
+  Map<String, Object?> placed(
+    Map<String, Object?> line, {
+    required String? held,
+    required Iterable<String> written,
+  });
+
   /// The lines [line] adds before it as it's written over [held], the
   /// line of its id its transcript holds, at [at] (S531): the steps its
   /// change tells that no line of the agent's own does, each with an `id`

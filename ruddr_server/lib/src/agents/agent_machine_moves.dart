@@ -139,6 +139,11 @@ sealed class TerminalMove extends AgentMove {
   /// The hc address of the terminal it's about.
   final String terminal;
 
+  /// Where the line of its transcript that tells it stands (S674); null for
+  /// one no line tells, which stands where its transcript was read to
+  /// ([AgentWorld.readTo]).
+  TranscriptPlace? get place => null;
+
   @override
   bool get turn => true;
 }
@@ -193,14 +198,17 @@ final class Reported extends TerminalMove {
 /// terminal or a background task's notice Claude took at its prompt
 /// ([at]). A turn begins; with no [ask], it resolves no ask.
 final class Typed extends TerminalMove {
-  const Typed(super.terminal, {this.ask, this.at});
+  const Typed(super.terminal, {this.ask, this.at, this.place});
 
   /// The ask it resolves, as its [TypeIn] named it.
   final int? ask;
 
   /// When its transcript began the turn, for one it tells (TailTurnStarted):
-  /// a turn's end it marked before is an earlier turn's.
+  /// a turn's end from before that line is an earlier turn's.
   final DateTime? at;
+
+  @override
+  final TranscriptPlace? place;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'typed');
@@ -304,7 +312,11 @@ final class Took extends TerminalMove {
     this.queued = false,
     this.line,
     this.whole = false,
+    this.place,
   });
+
+  @override
+  final TranscriptPlace? place;
 
   final String form;
 
@@ -341,7 +353,13 @@ final class Pulled extends TerminalMove {
     this.formBefore,
     this.at,
     this.line,
+    this.place,
   });
+
+  /// Its enqueue's, never the line's that pulled it: no ask asked after it
+  /// is its own.
+  @override
+  final TranscriptPlace? place;
 
   final String form;
 
@@ -362,9 +380,12 @@ final class Pulled extends TerminalMove {
 /// job's notice. Its newest is kept, which at work reads against its
 /// newest end ([TerminalRec.endedAt]).
 final class TurnBegan extends TerminalMove {
-  const TurnBegan(super.terminal, {required this.at});
+  const TurnBegan(super.terminal, {required this.at, this.place});
 
   final DateTime at;
+
+  @override
+  final TranscriptPlace? place;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'turn began');
@@ -413,11 +434,14 @@ final class BlockLooked extends TerminalMove {
 
 /// The transcript marked a turn's end, one that didn't fail.
 final class TurnEnded extends TerminalMove {
-  const TurnEnded(super.terminal, {this.at, this.read = false});
+  const TurnEnded(super.terminal, {this.at, this.read = false, this.place});
 
-  /// When its transcript marked it, when it did: a turn's end after a
-  /// typing was asked, before hc answered it, ends the turn it began too.
+  /// When its transcript marked it, when it did: null for one hc's word or
+  /// the lane tells, which ends whatever runs.
   final DateTime? at;
+
+  @override
+  final TranscriptPlace? place;
 
   /// Whether it was read with its transcript's history, as a restart's
   /// first read finds it, rather than as it came: it ends only the turns
@@ -435,9 +459,14 @@ final class TurnEnded extends TerminalMove {
 /// The transcript marked a turn ended short on a cause Ruddr resumes, with
 /// the interruption auto resume keeps for it.
 final class TurnFailed extends TerminalMove {
-  const TurnFailed(super.terminal, this.interruption);
+  const TurnFailed(super.terminal, this.interruption, {this.place});
 
   final Interruption interruption;
+
+  /// The failure's line's; null for one hc told, as a limit's question on
+  /// its screen, which each typing asked by then met.
+  @override
+  final TranscriptPlace? place;
 
   @override
   Cause get cause =>
@@ -449,12 +478,15 @@ final class TurnFailed extends TerminalMove {
 
 /// Its compaction's line, from the transcript.
 final class Compacted extends TerminalMove {
-  const Compacted(super.terminal, {this.at});
+  const Compacted(super.terminal, {this.at, this.place});
 
-  /// When its transcript wrote the line, when known: one older than the
-  /// latest `/compact`'s handoff is an earlier compaction's, and ends
-  /// nothing (S165, as before).
+  /// When its transcript wrote the line, when known.
   final DateTime? at;
+
+  /// Its line's: one from before the latest `/compact`'s handoff is an
+  /// earlier compaction's, and ends nothing (S165, as before).
+  @override
+  final TranscriptPlace? place;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'compacted');
@@ -485,9 +517,13 @@ final class TurnsRead extends TerminalMove {
 /// queue's, however many turns run before it ([TerminalRec.readTo]). It is never carried forward to keep its agent
 /// at work.
 final class AsksRead extends TerminalMove {
-  const AsksRead(super.terminal, {required this.endedAt});
+  const AsksRead(super.terminal, {required this.endedAt, this.place});
 
   final DateTime endedAt;
+
+  /// That end's.
+  @override
+  final TranscriptPlace? place;
 
   @override
   Cause get cause => const Cause(Asker.server, 'asks read at its start');
@@ -500,13 +536,22 @@ final class AsksRead extends TerminalMove {
 /// second look (S165): its compaction is dated from here, as its line and
 /// its row read it.
 final class Handed extends TerminalMove {
-  const Handed(super.terminal, {required this.ask, required this.at});
+  const Handed(
+    super.terminal, {
+    required this.ask,
+    required this.at,
+    this.place,
+  });
 
   final int ask;
 
-  /// When it was handed: a line can't come before, however late its
-  /// record takes this.
+  /// When it was handed.
   final DateTime at;
+
+  /// Where its transcript was read to as it was handed: its line can't
+  /// come before, however late its record takes this.
+  @override
+  final TranscriptPlace? place;
 
   @override
   Cause get cause => const Cause(Asker.server, 'handed to hc');

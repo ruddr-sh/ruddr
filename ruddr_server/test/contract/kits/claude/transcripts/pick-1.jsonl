@@ -1,28 +1,32 @@
 {"type":"file-history-snapshot"}
+{"type":"data-flow-records"}
 {"type":"last-prompt"}
-{"type":"ai-title","aiTitle":"Bash ls entry count"}
+{"type":"ai-title","aiTitle":"Counting ls entries"}
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
 {"type":"atis-latch"}
 {"type":"derived-from"}
+{"type":"api-request-route"}
+{"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":37283,"postTokens":11540},"uuid":"b872c6e5-a7f2-435b-be52-4a515fcb9018","timestamp":"2026-12-24T17:20:32.031Z"}
 {"type":"data-flow-records"}
-{"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":42644,"postTokens":9169},"uuid":"e1145e2c-9908-43f0-81fe-27c54c4d4b2d","timestamp":"2026-11-30T15:08:32.368Z"}
-{"type":"data-flow-records"}
-{"isSidechain":false,"type":"user","isCompactSummary":true,"uuid":"2bf7a917-6e81-4e55-b6be-bbeea5e040fc","timestamp":"2026-11-30T15:08:32.211Z","message":{"content":"[summary removed by the sanitizer]"}}
-{"isSidechain":false,"type":"user","isMeta":true,"uuid":"6c21ad12-344d-4db5-bbaa-e3e93c736d77","timestamp":"2026-11-30T15:08:29.520Z"}
-{"isSidechain":false,"type":"user","uuid":"5699a118-79d3-4f09-bd13-9023bb03d43e","timestamp":"2026-11-30T15:08:29.520Z"}
-{"isSidechain":false,"type":"user","uuid":"95441f55-4098-453c-89d6-eec90151d387","timestamp":"2026-11-30T15:08:32.455Z"}
-{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"a595d91d-b011-408b-bbbd-d058d650b11c","timestamp":"2026-11-30T15:08:32.234Z"}
-{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"a6e828b7-4c16-4398-88ca-97d6f1c8bd3f","timestamp":"2026-11-30T15:08:32.234Z"}
-{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"60b40b35-3dca-4dcc-86fc-571ddc653aaf","timestamp":"2026-11-30T15:08:32.234Z"}
-{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"d01d9698-ae9f-48fc-84c4-fcb89f71f29c","timestamp":"2026-11-30T15:08:32.234Z"}
-{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"c3e90a08-66f9-47cc-b582-c6c19ffca05f","timestamp":"2026-11-30T15:08:32.234Z"}
-{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"a900aefc-7c38-41de-8411-a09602cdfcd7","timestamp":"2026-11-30T15:08:32.234Z"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"653daed6-5ba8-4086-9458-a86d7aa664b8","timestamp":"2026-11-30T15:08:32.245Z"}
+{"isSidechain":false,"type":"user","isCompactSummary":true,"uuid":"645b7353-2972-447f-b4a9-c7f8f201d491","timestamp":"2026-12-24T17:20:31.750Z","message":{"content":"[summary removed by the sanitizer]"}}
+{"isSidechain":false,"type":"user","isMeta":true,"uuid":"610e9739-05ce-42cc-9c12-afaa85a98530","timestamp":"2026-12-24T17:20:28.367Z"}
+{"isSidechain":false,"type":"user","uuid":"2ce26b2d-3ccd-4fcd-82fa-45360d69a4b0","timestamp":"2026-12-24T17:20:28.367Z"}
+{"isSidechain":false,"type":"user","uuid":"7a4d4318-4e25-43c1-a7bc-7325f21b59cd","timestamp":"2026-12-24T17:20:32.127Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"02929666-2e4f-4ad6-a0b5-11d1ba94c57c","timestamp":"2026-12-24T17:20:31.777Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"c965f431-3e77-4632-8431-c580dc0dbcf8","timestamp":"2026-12-24T17:20:31.777Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"19d4f6c5-aec6-4fb4-b3ef-3a382d4dfc06","timestamp":"2026-12-24T17:20:31.777Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"c7bd9dbb-3104-4c32-b4cf-f2896ab2e651","timestamp":"2026-12-24T17:20:31.777Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode_rules"},"type":"attachment","uuid":"21a713f6-90eb-479f-b677-dc20945f8633","timestamp":"2026-12-24T17:20:31.777Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"86bbe2c1-0d64-4e6d-8302-9f9c6d75d87c","timestamp":"2026-12-24T17:20:31.777Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"893ce5f6-6c24-47e1-937a-9672598c0b29","timestamp":"2026-12-24T17:20:31.778Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode"},"type":"attachment","uuid":"541c28a8-27c1-44ec-82a3-07f75ccf7409","timestamp":"2026-12-24T17:20:31.997Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"2e97234e-e313-4230-8f41-e179d210405a","timestamp":"2026-12-24T17:20:31.801Z"}
 {"type":"last-prompt"}
-{"type":"ai-title","aiTitle":"Bash ls entry count"}
+{"type":"ai-title","aiTitle":"Counting ls entries"}
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
 {"type":"atis-latch"}
+{"type":"api-request-route"}

@@ -14,6 +14,7 @@ import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
 import '../loopback.dart' show fromThisMachine;
 import '../serial.dart';
+import '../server_clock.dart';
 import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 
 /// Answering as you takes the app's own token, given at pairing (S269;
@@ -66,7 +67,7 @@ final class Pairing {
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _random = random ?? Random.secure(),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The scope a paired app's calls carry: what [OwnerVoice] takes.

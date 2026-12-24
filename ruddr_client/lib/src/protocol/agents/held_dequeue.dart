@@ -14,7 +14,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// A message of yours or another agent's that Claude's queue took (SPEC
 /// §21): its enqueue let its held message go, so the line its dequeue
-/// records, no earlier than [at], lets none go. Kept on its chat, so a
+/// records, past its own, lets none go. Kept on its chat, so a
 /// restart between the two keeps it.
 abstract class HeldDequeue
     implements _isc.SerializableModel, _isc.ProtocolSerialization {

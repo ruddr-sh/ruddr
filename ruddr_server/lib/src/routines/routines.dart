@@ -9,6 +9,7 @@ import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show routineNote;
 import 'routine_words.dart';
@@ -62,7 +63,7 @@ final class Routines implements OwedRuns {
     this.offsetAt = localOffsetAt,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   final WithSession withSession;

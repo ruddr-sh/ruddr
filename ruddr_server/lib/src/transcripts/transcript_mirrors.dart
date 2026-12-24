@@ -7,6 +7,7 @@ import 'package:hc_client/hc_client.dart';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import 'session_starts.dart';
 import 'transcript_mirror.dart';
 
@@ -37,7 +38,7 @@ final class TranscriptMirrors {
     this.onRead,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   final HcGateway gateway;
@@ -647,10 +648,11 @@ final class TranscriptMirrors {
   ) async {
     final given = await _givenOf(session);
     final out = StringBuffer();
-    for (final (:line, :by, :between) in lines) {
-      final id = line['id'];
+    for (final (line: read, :by, :between) in lines) {
+      final id = read['id'];
       if (id is! String) continue;
       final held = given[id];
+      final line = mirror.placed(read, held: held, written: given.values);
       final text = _textOver(held, line);
       if (text == null) continue;
       if (held != null) {

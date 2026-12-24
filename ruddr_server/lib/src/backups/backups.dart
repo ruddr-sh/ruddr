@@ -4,6 +4,8 @@ import 'dart:isolate';
 
 import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
+import '../server_clock.dart';
+
 /// Ruddr's own data, backed up every hour while the installed server runs
 /// (S176; backup/p1 A), outside WSL's disk.
 ///
@@ -47,7 +49,7 @@ final class Backups {
     void Function(String message)? log,
   }) : dataFolder = Directory(dataFolder).absolute.path,
        database = File(database).absolute.path,
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The server's data folder.

@@ -9,6 +9,7 @@ import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../keyed_reads.dart';
 import '../routines/routines.dart';
+import '../server_clock.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
@@ -19,6 +20,8 @@ import '../transcripts/launch_reads.dart' show BackgroundCommand;
 import '../transcripts/pager.dart';
 import '../transcripts/session_titles.dart';
 import '../transcripts/summary.dart';
+import '../transcripts/transcript_order.dart';
+import '../transcripts/transcript_place.dart';
 import '../transcripts/transcript_service.dart';
 import '../transcripts/turn_failures.dart' show TurnFailure;
 import '../units/units.dart' show Units;
@@ -87,7 +90,7 @@ final class ChatList {
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}) {
     startReads = StartReads(
@@ -101,6 +104,12 @@ final class ChatList {
     // What its rules read of a session's turns (S85, S133): one that has
     // had none has nothing to compact, as its transcripts, once read, tell.
     agents
+      // Where what the server does stands among each chat's lines (S674),
+      // and what they tell past there, which what was left going or typed
+      // settles against (§21).
+      ..placeOf = transcripts.placeOf
+      ..readSince = transcripts.readSince
+      ..comesAfter = transcripts.comesAfter
       ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
       ..titleOf = ((chatId) => _title[chatId])
       ..titleBack = _titleBack
@@ -193,6 +202,40 @@ final class ChatList {
   /// When each chat's newest turn ended short, as its tail or its read
   /// last told.
   final _failedAt = <int, DateTime>{};
+
+  /// Where the newest line read of each chat's transcripts of each kind its
+  /// row keeps stands (S674): what its tail tells and what a read of their
+  /// end finds come in either order, and the later by its place stands,
+  /// whatever its date. None of a kind it read none of.
+  final _newest = <int, Map<SummaryPart, PlacedLine>>{};
+
+  /// Takes chat [chatId]'s line at [place], dated [at], as its newest of
+  /// [part], unless one it took comes after it, each in its stretch of the
+  /// chat's transcripts ([TranscriptService.comesAfter]). Returns whether it
+  /// stands, as one read again does.
+  bool _takes(
+    int chatId,
+    SummaryPart part,
+    TranscriptPlace place,
+    DateTime at,
+  ) {
+    final newest = _newest[chatId] ??= {};
+    final line = (place: place, at: at);
+    if (newest[part] case final kept?
+        when transcripts.comesAfter(chatId, kept, line)) {
+      return false;
+    }
+    newest[part] = line;
+    return true;
+  }
+
+  /// Whether chat [chatId]'s newest turn's end comes after [done], what was
+  /// done among its transcripts' lines (S674); null while none is known.
+  bool? endedPast(int chatId, PlacedLine done) =>
+      switch (_newest[chatId]?[SummaryPart.ended]) {
+        final ended? => transcripts.comesAfter(chatId, ended, done),
+        null => null,
+      };
 
   /// The transcript each row's session began in (S95), whose start its
   /// time was read from.
@@ -382,7 +425,34 @@ final class ChatList {
       final chatId = read.chatId;
       if (agents.chat(chatId) == null) continue;
       _restored[chatId] = read;
-      _marks[chatId] = read.readFrom;
+      // One kept before S674 tells no places: its start reads whole.
+      final placed = read.lineAt == null || read.lineIn != null;
+      final marks = _marks[chatId] = placed ? read.readFrom : const [];
+      if (marks.lastOrNull case final last?) {
+        // What it holds stands by where that read reached.
+        final reached = (
+          place: TranscriptPlace.readTo(last.path, last.readTo),
+          at: read.lineAt ?? read.at,
+        );
+        _newest[chatId] = {
+          for (final part in [
+            SummaryPart.message,
+            SummaryPart.words,
+            SummaryPart.context,
+            SummaryPart.answered,
+          ])
+            part: reached,
+          SummaryPart.line: ?_placed(read.lineIn, read.lineAt),
+          SummaryPart.ended: ?_placed(
+            read.lastTurnEndedIn,
+            read.lastTurnEndedAt,
+          ),
+          SummaryPart.failed: ?_placed(
+            read.lastTurnFailedIn,
+            read.lastTurnFailedAt,
+          ),
+        };
+      }
       if (read.latestWords case final words?) _words[chatId] = words;
       if (read.title case final title?) _title[chatId] = title;
       _context[chatId] = _Context()
@@ -405,6 +475,14 @@ final class ChatList {
       _kept[chatId] = _encoded(read);
     }
   }
+
+  /// The line dated [at] that a kept read says stands in [kept]
+  /// ([TranscriptPlace.toString]); null for none.
+  static PlacedLine? _placed(String? kept, DateTime? at) =>
+      switch ((TranscriptPlace.parse(kept), at)) {
+        (final place?, final at?) => (place: place, at: at),
+        _ => null,
+      };
 
   /// Keeps [chatId]'s row's read once [keepAfter] passed since the first
   /// change not kept yet.
@@ -471,6 +549,9 @@ final class ChatList {
       lastTurnEndedAt: context?.lastTurnEndedAt,
       lineAt: context?.lineAt,
       lastTurnFailedAt: _failedAt[chatId],
+      lastTurnEndedIn: _newest[chatId]?[SummaryPart.ended]?.place.toString(),
+      lastTurnFailedIn: _newest[chatId]?[SummaryPart.failed]?.place.toString(),
+      lineIn: _newest[chatId]?[SummaryPart.line]?.place.toString(),
       atRest: rest?.atRest,
       restOf: rest?.of,
       running: [...?_running[chatId]?.values],
@@ -1213,7 +1294,7 @@ final class ChatList {
     if (_rows[chatId]?.status?.state == AgentState.blocked &&
         agent?.status?.state == AgentState.working) {
       _tails[chatId]?.wentToWork(
-        agent!.status!.since ?? DateTime.now().toUtc(),
+        agent!.status!.since ?? serverNow().toUtc(),
       );
     }
     final row = _rows[chatId]!;
@@ -1519,7 +1600,7 @@ final class ChatList {
   Future<TurnFailure?> _failedTurnBack(int chatId) async {
     final chat = agents.chat(chatId);
     if (chat == null) return null;
-    final files = transcripts.chatFiles(
+    final files = transcripts.partFiles(
       chatId,
       await transcripts.transcriptsOf(chatId),
     );
@@ -1530,11 +1611,13 @@ final class ChatList {
       adapterOf: eachOnce(adapterFor),
       titled: false,
     );
-    final failure = summary.lastTurnFailure;
-    final ended = summary.lastTurnEndedAt;
-    return failure != null && (ended == null || !ended.isAfter(failure.at))
-        ? failure
-        : null;
+    final ended = summary.places[SummaryPart.ended];
+    final failed = summary.places[SummaryPart.failed];
+    final since =
+        ended != null &&
+        failed != null &&
+        transcripts.comesAfter(chatId, ended, failed);
+    return since ? null : summary.lastTurnFailure;
   }
 
   /// [row]'s stop when it's one that needs you (S51's calls, S211's event),
@@ -1647,8 +1730,8 @@ final class ChatList {
         // What its agent took or had pulled back before the tail started,
         // as while the server was down: its record's open asks proved
         // against those lines as the tail proves them (S207).
-        if (agents.proofSince(chatId) case final since?) {
-          unawaited(_proveBack(chatId, tail, since));
+        if (agents.proofFrom(chatId) case final from?) {
+          unawaited(_proveBack(chatId, tail, from));
         }
       } finally {
         _opening.remove(chatId);
@@ -1663,7 +1746,7 @@ final class ChatList {
   }
 
   /// Proves chat [chatId]'s record's open asks against its transcript's
-  /// lines dated [since] or later that came before [tail] started (S207):
+  /// lines past [from] that came before [tail] started (S207, S674):
   /// the messages its agent took or queued, the server's typed notes among
   /// them (S296), and those pulled back, told as the tail tells them
   /// ([_tellRecord]), and the turns that began and ended among them, each
@@ -1675,61 +1758,91 @@ final class ChatList {
   /// Read so, its newest turn's end among them tells its record which of
   /// its open asks none of these lines can prove any more: those asked by
   /// then, which it carries forward no more (S296, R4; [m.AsksRead]).
-  Future<void> _proveBack(int chatId, ChatTail tail, DateTime since) async {
+  Future<void> _proveBack(
+    int chatId,
+    ChatTail tail,
+    TranscriptPlace from,
+  ) async {
     try {
-      final events = await transcripts.replay(chatId, tail, since: since);
+      final events = await transcripts.replay(chatId, tail, after: from);
       // The newest turn's end read.
-      DateTime? endedAt;
+      ({DateTime at, TranscriptPlace? place})? ended;
       for (final event in events) {
         switch (event) {
-          case TailItems(:final items):
-            agents.transcriptTakes(chatId, items);
+          case TailItems(:final items, :final places):
+            agents.transcriptTakes(chatId, items, places: places);
           case TailDequeued(pulled: true, :final message, :final line):
             agents.transcriptPulls(chatId, message, line: line);
-          case TailNoteIn(:final text, :final at, :final line, :final queued):
-            agents.noteTaken(chatId, text, at: at, line: line, queued: queued);
-          case TailTurnBegan(:final at):
-            agents.tellTurn(
+          case TailNoteIn(
+            :final text,
+            :final at,
+            :final line,
+            :final place,
+            :final queued,
+          ):
+            agents.noteTaken(
               chatId,
-              (terminal) => m.TurnBegan(terminal, at: at),
+              text,
+              at: at,
+              line: line,
+              place: place,
+              queued: queued,
             );
-          case TailTurnFinished(failed: false, :final at):
+          case TailTurnBegan(:final at, :final place):
             agents.tellTurn(
               chatId,
-              (terminal) => m.TurnEnded(terminal, at: at, read: true),
+              (terminal) => m.TurnBegan(terminal, at: at, place: place),
+            );
+          case TailTurnFinished(failed: false, :final at, :final place):
+            agents.tellTurn(
+              chatId,
+              (terminal) =>
+                  m.TurnEnded(terminal, at: at, place: place, read: true),
             );
           default:
         }
-        if (_turnEndOf(event) case TurnEnding(:final at)) {
-          agents.logUntakenBy(chatId, at);
-          endedAt = at;
+        if (_turnEndOf(event) case (:final ending, :final place)) {
+          agents.logUntakenBy(chatId, ending.at, place: place);
+          ended = (at: ending.at, place: place);
         }
       }
-      if (endedAt != null) agents.asksRead(chatId, endedAt: endedAt);
+      if (ended case (:final at, :final place)?) {
+        agents.asksRead(chatId, endedAt: at, place: place);
+      }
     } on Object catch (error) {
       _log('could not read chat $chatId\'s transcript for its asks: $error');
     }
   }
 
-  /// When [event] ends its turn, and how (S346; [endingOf]): its end, an
+  /// When [event] ends its turn, how, and where its line stands, none for a
+  /// failure hc told (S346, S674; [endingOf]): its end, an
   /// interrupt's, Claude's line or Codex's, or the failure that ends it,
   /// whose turn is AutoResume's to tell (S146). Each is logged with the
   /// asks it leaves typed, read live or back alike, after the lines before
   /// it (S225, [AgentService.logUntakenBy]), and kept as its newest
   /// ending ([lastTurnEndingOf]).
-  static TurnEnding? _turnEndOf(TailEvent event) => switch (event) {
-    TailTurnFinished(failed: false, :final at) => TurnEnding(
-      at,
-      TurnEndKind.through,
+  static ({TurnEnding ending, TranscriptPlace? place})? _turnEndOf(
+    TailEvent event,
+  ) => switch (event) {
+    TailTurnFinished(failed: false, :final at, :final place) => (
+      ending: TurnEnding(at, TurnEndKind.through),
+      place: place,
     ),
-    TailTurnInterrupted(:final at) => TurnEnding(at, TurnEndKind.interrupted),
-    TailTurnFailed(:final failure) => TurnEnding(
-      failure.at,
-      TurnEndKind.failed,
-      failure: failure,
+    TailTurnInterrupted(:final at, :final place) => (
+      ending: TurnEnding(at, TurnEndKind.interrupted),
+      place: place,
     ),
-    TailItems(:final items) => switch (items.where(isInterrupt).lastOrNull) {
-      final line? => TurnEnding(line.at, TurnEndKind.interrupted),
+    TailTurnFailed(:final failure, :final place) => (
+      ending: TurnEnding(failure.at, TurnEndKind.failed, failure: failure),
+      place: place,
+    ),
+    TailItems(:final items, :final places) => switch (items
+        .where(isInterrupt)
+        .lastOrNull) {
+      final line? => (
+        ending: TurnEnding(line.at, TurnEndKind.interrupted),
+        place: places[line.id],
+      ),
       null => null,
     },
     _ => null,
@@ -1758,9 +1871,12 @@ final class ChatList {
       switch (event) {
         case TailTurnFinished(failed: false) || TailTurnInterrupted():
           _atRest[chatId] = (atRest: true, of: session);
-        case TailTurnFailed(:final failure):
+        case TailTurnFailed(:final failure, :final place):
           _atRest[chatId] = (atRest: false, of: session);
-          _failedAt[chatId] = failure.at;
+          if (place == null ||
+              _takes(chatId, SummaryPart.failed, place, failure.at)) {
+            _failedAt[chatId] = failure.at;
+          }
         case TailTurnFinished() || TailTurnStarted() || TailTurnBegan():
           _atRest[chatId] = (atRest: false, of: session);
         default:
@@ -1769,8 +1885,14 @@ final class ChatList {
     }
     // How its newest turn ended, kept before its followers hear it, for
     // a run of tries that ends at it (S346; AutoResume).
-    if (_turnEndOf(event) case final ending?) {
-      (_context[chatId] ??= _Context()).endedAs(ending);
+    if (_turnEndOf(event)
+        case (
+          :final ending,
+          :final place,
+        )
+        when place == null ||
+            _takes(chatId, SummaryPart.ending, place, ending.at)) {
+      (_context[chatId] ??= _Context()).ending = ending;
     }
     if (!_tailEvents.isClosed) {
       _tailEvents.add((chatId: chatId, event: event));
@@ -1791,10 +1913,11 @@ final class ChatList {
         :final removedIds,
         :final pulledIds,
         :final ended,
+        :final places,
       ):
         // What the server held for the agent goes once its transcript
         // holds it (§21).
-        agents.transcriptHolds(chatId, items);
+        agents.transcriptHolds(chatId, items, places: places);
         for (final item in items) {
           if (item.failureCause != null) {
             (_tries[chatId] ??= []).add(item);
@@ -1805,29 +1928,31 @@ final class ChatList {
         var next = row;
         final context = _context[chatId] ??= _Context();
         for (final item in items) {
-          context.wrote(item.at);
+          // None for one sent again, which stands where it stood.
+          final place = places[item.id];
+          bool stands(SummaryPart part) =>
+              place != null && _takes(chatId, part, place, item.at);
+          if (stands(SummaryPart.line)) context.lineAt = item.at;
           // Never words older than those it has, as a read of the chat's
           // end may have told later ones first (S96, S380).
           if (isRowWords(item) &&
-              (_words[chatId] == null ||
-                  !item.at.isBefore(_words[chatId]!.at))) {
+              (stands(SummaryPart.words) || _words[chatId]?.id == item.id)) {
             _words[chatId] = item;
           }
           switch (item.kind) {
             case ChatItemKind.compaction:
               // What it left, which a later reading tells again (§22).
-              context.take(
-                tokens: item.contextAfter,
-                at: item.at,
-              );
-              next = _withContext(chatId, next);
+              if (stands(SummaryPart.context)) {
+                context.take(tokens: item.contextAfter, at: item.at);
+                next = _withContext(chatId, next);
+              }
             // Never one older than the row's, as a read of the chat's end
             // may have told a later one first (S96), nor a thread's (S94).
             case ChatItemKind.userText || ChatItemKind.assistantText
                 when !item.queued &&
                     item.threadId == null &&
-                    (next.latestMessageAt == null ||
-                        !item.at.isBefore(next.latestMessageAt!)):
+                    (stands(SummaryPart.message) ||
+                        (place == null && item.at == next.latestMessageAt)):
               next = next.copyWith(
                 latestMessage: item.text,
                 latestMessageAt: item.at,
@@ -1868,18 +1993,20 @@ final class ChatList {
           for (final call in calls) call.toolCallId ?? call.id: call,
         };
         _setRunning(chatId);
-      case TailTurnFinished(:final at, :final answered):
-        (_context[chatId] ??= _Context()).ended(at);
+      case TailTurnFinished(:final at, :final place, :final answered):
+        final newest = _takes(chatId, SummaryPart.ended, place, at);
+        if (newest) (_context[chatId] ??= _Context()).lastTurnEndedAt = at;
+        final answers =
+            answered && _takes(chatId, SummaryPart.answered, place, at);
         _update(
           chatId,
-          _withContext(
-            chatId,
-            answered
-                ? row.copyWith(answeredAt: _later(row.answeredAt, at))
-                : row,
-          ),
+          _withContext(chatId, answers ? row.copyWith(answeredAt: at) : row),
         );
-        _answersRead(chatId, readTo: at, answeredAt: answered ? at : null);
+        _answersRead(
+          chatId,
+          readTo: newest ? at : null,
+          answeredAt: answers ? at : null,
+        );
         _setRunning(chatId);
       case TailSwitched(:final key, :final fromEnd):
         // Its first transcript named, as its terminal names it late: the
@@ -1912,13 +2039,19 @@ final class ChatList {
         if (agents.chat(chatId) case final chat? when fromEnd) {
           unawaited(_summarize(chat, unlessUnchanged: true));
         }
-      case TailContext(:final reading):
-        (_context[chatId] ??= _Context()).take(
-          tokens: reading.tokens,
-          at: reading.at,
-          model: reading.model,
-          window: reading.window,
-        );
+      case TailContext(:final reading, :final place):
+        final context = _context[chatId] ??= _Context();
+        if (_takes(chatId, SummaryPart.line, place, reading.at)) {
+          context.lineAt = reading.at;
+        }
+        if (_takes(chatId, SummaryPart.context, place, reading.at)) {
+          context.take(
+            tokens: reading.tokens,
+            at: reading.at,
+            model: reading.model,
+            window: reading.window,
+          );
+        }
         _update(chatId, _withContext(chatId, row));
         _contextRead(chatId);
       case TailTitle(:final title):
@@ -1995,20 +2128,24 @@ final class ChatList {
   /// failed one's AutoResume's, and its queue as Claude's transcript has
   /// it.
   void _tellRecord(int chatId, TailEvent event) {
-    if (event case TailItems(:final items)) {
-      agents.transcriptTakes(chatId, items);
+    if (event case TailItems(:final items, :final places)) {
+      agents.transcriptTakes(chatId, items, places: places);
     }
     switch (event) {
-      case TailItems(:final items):
+      case TailItems(:final items, :final places):
         if (items
                 .where((item) => item.kind == ChatItemKind.compaction)
                 .lastOrNull
             case final line?) {
-          // Dated by its line: one older than the latest `/compact` is an
+          // By its line's place: one before the latest `/compact` is an
           // earlier compaction's.
           agents.tellTurn(
             chatId,
-            (terminal) => m.Compacted(terminal, at: line.at),
+            (terminal) => m.Compacted(
+              terminal,
+              at: line.at,
+              place: places[line.id],
+            ),
           );
         }
         // Claude's interrupt line: its turn ends there, with no end of its
@@ -2016,37 +2153,59 @@ final class ChatList {
         if (items.where(isInterrupt).lastOrNull case final line?) {
           agents.tellTurn(
             chatId,
-            (terminal) => m.TurnEnded(terminal, at: line.at),
+            (terminal) =>
+                m.TurnEnded(terminal, at: line.at, place: places[line.id]),
           );
         }
       // A turn nothing typed, as a background task's notice begins: it
       // holds rest until its end, its shells running or not (compaction.md,
       // At rest).
-      case TailTurnStarted(:final at):
-        agents.tellTurn(chatId, (terminal) => m.Typed(terminal, at: at));
+      case TailTurnStarted(:final at, :final place):
+        agents.tellTurn(
+          chatId,
+          (terminal) => m.Typed(terminal, at: at, place: place),
+        );
       // A line that starts its turn, as at work reads it (S211).
-      case TailTurnBegan(:final at):
-        agents.tellTurn(chatId, (terminal) => m.TurnBegan(terminal, at: at));
-      case TailTurnFinished(failed: false, :final at):
-        agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
-      case TailTurnInterrupted(:final at):
-        agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
+      case TailTurnBegan(:final at, :final place):
+        agents.tellTurn(
+          chatId,
+          (terminal) => m.TurnBegan(terminal, at: at, place: place),
+        );
+      case TailTurnFinished(failed: false, :final at, :final place) ||
+          TailTurnInterrupted(:final at, :final place):
+        agents.tellTurn(
+          chatId,
+          (terminal) => m.TurnEnded(terminal, at: at, place: place),
+        );
       // Pulled back by Up, untaken: no turn of it will come (S207).
       case TailDequeued(pulled: true, :final message, :final line):
         agents.transcriptPulls(chatId, message, line: line);
       // The server's typed note, taken or queued, is in, what it held for
       // it let go as a drawn message's line lets it go ([_onTail]), and
       // proves its ask (S296).
-      case TailNoteIn(:final text, :final at, :final line, :final queued):
-        agents.noteHolds(chatId, text, at: at);
-        agents.noteTaken(chatId, text, at: at, line: line, queued: queued);
+      case TailNoteIn(
+        :final text,
+        :final at,
+        :final line,
+        :final place,
+        :final queued,
+      ):
+        agents.noteHolds(chatId, text, at: at, place: place);
+        agents.noteTaken(
+          chatId,
+          text,
+          at: at,
+          line: line,
+          place: place,
+          queued: queued,
+        );
       // The version its program's newest line names (S147).
       case TailVersion(:final named):
         agents.tellVersion(chatId, named.version, at: named.at);
       default:
     }
-    if (_turnEndOf(event) case TurnEnding(:final at)) {
-      agents.logUntakenBy(chatId, at);
+    if (_turnEndOf(event) case (:final ending, :final place)) {
+      agents.logUntakenBy(chatId, ending.at, place: place);
     }
     if (transcripts.queueEmpty(chatId) case final empty?) {
       agents.tellQueue(chatId, queued: !empty);
@@ -2080,11 +2239,27 @@ final class ChatList {
   }
 
   /// When [chatId]'s agent's newest turn was over, however it ended (A480):
-  /// the later of its last own end, as its transcripts told it, and the end
-  /// its record knows, an interrupt's or a failure's too, which a terminal
-  /// it just came back on has none of yet.
-  DateTime? _turnOverOf(int chatId) =>
-      _later(_context[chatId]?.lastTurnEndedAt, agents.turnOverOf(chatId));
+  /// the later, by their places (S674), of its last own end, as its
+  /// transcripts told it, and the end its record knows, an interrupt's or a
+  /// failure's too, which a terminal it just came back on has none of yet.
+  DateTime? _turnOverOf(int chatId) {
+    final own = _context[chatId]?.lastTurnEndedAt;
+    final over = agents.turnOverOf(chatId);
+    if (own == null || over == null) return own ?? over;
+    final terminal = agents.recordOf(chatId)!.latestTerminal!;
+    final ownIsLater = switch ((
+      _newest[chatId]?[SummaryPart.ended],
+      terminal.placeAt(terminal.endedIn),
+    )) {
+      (final end?, final place?) => transcripts.comesAfter(
+        chatId,
+        end,
+        (place: place, at: over),
+      ),
+      _ => own.isAfter(over),
+    };
+    return ownIsLater ? own : over;
+  }
 
   /// The window [chatId]'s context is measured against (§22): for an agent
   /// whose settings give it, as Claude's, the auto-compact window its live
@@ -2113,11 +2288,13 @@ final class ChatList {
     }
   }
 
-  /// Whether [chatId]'s transcripts told a line written after [at], an
-  /// item or a reading of its context: a turn under way, after a turn's
-  /// end at [at] (S152; Compactor).
-  bool wroteAfter(int chatId, DateTime at) =>
-      _context[chatId]?.lineAt?.isAfter(at) ?? false;
+  /// Whether [chatId]'s transcripts told a line past its newest turn's end,
+  /// an item or a reading of its context: a turn under way (S152; Compactor).
+  bool wroteSinceEnd(int chatId) => switch (_newest[chatId]) {
+    {SummaryPart.line: final line, SummaryPart.ended: final ended} =>
+      transcripts.comesAfter(chatId, line, ended),
+    _ => false,
+  };
 
   /// Shows the newest call running in [chatId], or none: one in its turn,
   /// or a command its agent left running in the background (S58).
@@ -2323,10 +2500,8 @@ final class ChatList {
         await catchUp?.call(chat.agentKind, held);
       }
       // Its threads' lines are theirs (S94): its latest message is its own.
-      final files = transcripts.chatFiles(
-        chat.id!,
-        await transcripts.transcriptsOf(chat.id!),
-      );
+      final rows = await transcripts.transcriptsOf(chat.id!);
+      final files = transcripts.chatFiles(chat.id!, rows);
       final stats = await _statsOf(files);
       final mark = _markOf(stats);
       if (unlessUnchanged && _readFrom[chat.id] == mark) return;
@@ -2334,6 +2509,10 @@ final class ChatList {
       // kept read reached, which stands for the rest (S301).
       final firstRead = !_readFrom.containsKey(chat.id);
       final floors = _floorsOf(chat.id!, stats);
+      final anew = {
+        for (final mark in _marks[chat.id!] ?? const <TranscriptMark>[])
+          if (!floors.containsKey(mark.path)) mark.path,
+      };
       final sessionId = agents.chat(chat.id!)?.sessionId;
       // The index its agent keeps its titles in, read for the rows; an
       // agent with none tells them in its transcripts (S197).
@@ -2345,7 +2524,8 @@ final class ChatList {
       final adapterOf = eachOnce(adapterFor);
       final adapter = adapterOf(chat.agentKind);
       final summary = await summarize(
-        files,
+        // Each part of each in its place, as its pages show them (S648).
+        transcripts.partFiles(chat.id!, rows),
         adapter,
         adapterOf: adapterOf,
         answersReadTo: agents.chat(chat.id!)?.answersReadTo,
@@ -2433,6 +2613,17 @@ final class ChatList {
       // that it names, when its agent keeps one (S197). One its tail told
       // since its transcripts were read stays, the newest.
       final read = [for (final file in files) file.key];
+      // A transcript written anew, which this read took whole, holds none of
+      // what was read of it before.
+      _newest[chat.id]?.removeWhere(
+        (_, line) => anew.contains(line.place.path),
+      );
+      // Whether what this read found of [part] stands, its tail telling no
+      // later one while it read.
+      bool stands(SummaryPart part) => switch (summary.places[part]) {
+        (:final place, :final at) => _takes(chat.id!, part, place, at),
+        null => false,
+      };
       _sessions[chat.id!] = [
         ...read,
         for (final told in _sessions[chat.id] ?? const <String>[])
@@ -2440,20 +2631,16 @@ final class ChatList {
       ];
       _indexTitle(chat.id!);
       final message = summary.latestMessage;
-      final newer =
-          message != null &&
-          (row.latestMessageAt == null ||
-              message.at.isAfter(row.latestMessageAt!));
+      final newer = message != null && stands(SummaryPart.message);
       // Its words, unless its tail told newer while its transcripts were
       // read (S380).
       if (summary.latestWords case final words?
-          when _words[chat.id] == null ||
-              words.at.isAfter(_words[chat.id]!.at)) {
+          when stands(SummaryPart.words)) {
         _words[chat.id!] = words;
       }
       final lineAt = summary.latestLineAt;
       final context = _context[chat.id!] ??= _Context();
-      if (summary.contextRead) {
+      if (summary.contextRead && stands(SummaryPart.context)) {
         context.take(
           tokens: summary.contextTokens,
           at: summary.contextAt,
@@ -2466,10 +2653,14 @@ final class ChatList {
       if (summary.runsWithRead && (_windows[chat.id] ?? 0) == windows) {
         context.window = summary.runsWith;
       }
-      if (summary.lastTurnEndedAt case final at?) context.ended(at);
-      if (summary.lastTurnEnding case final ending?) context.endedAs(ending);
+      final ended = stands(SummaryPart.ended);
+      if (ended) context.lastTurnEndedAt = summary.lastTurnEndedAt;
+      if (stands(SummaryPart.ending)) context.ending = summary.lastTurnEnding;
       // A turn under way, as the tail tells only the lines after (S152).
-      if (summary.latestItemAt case final at?) context.wrote(at);
+      if (stands(SummaryPart.line)) {
+        context.lineAt = summary.writtenAt;
+      }
+      final answers = stands(SummaryPart.answered);
       _update(
         chat.id!,
         _withContext(chat.id!, row).copyWith(
@@ -2482,7 +2673,7 @@ final class ChatList {
                       lineAt.isAfter(row.latestLineAt!))
               ? lineAt
               : row.latestLineAt,
-          answeredAt: _later(row.answeredAt, summary.answeredAt),
+          answeredAt: answers ? summary.answeredAt : row.answeredAt,
         ),
       );
       // Its first read tells its record the context its kept read holds
@@ -2491,25 +2682,34 @@ final class ChatList {
           (firstRead && _context[chat.id]?.tokens != null)) {
         _contextRead(chat.id!);
       }
-      if (summary.lastTurnFailedAt case final at?) {
-        _failedAt[chat.id!] = _later(_failedAt[chat.id], at)!;
+      if (summary.lastTurnFailedAt case final at?
+          when stands(SummaryPart.failed)) {
+        _failedAt[chat.id!] = at;
       }
       // Its turn's end, read here as the tail reads it later (S168): one
       // its tail began after, as at a restart, ends what was typed before.
       // A failure's line ends its turn too, with no end of its own (S207).
       // The first read takes its kept read's where what it read past that
       // tells none (S301).
-      if (_later(summary.lastTurnEndedAt, summary.lastTurnFailedAt) ??
+      if (_laterEnd(
+                chat.id!,
+                (at: summary.lastTurnEndedAt, places: summary.places),
+                (at: summary.lastTurnFailedAt, places: summary.places),
+              ) ??
               (firstRead
-                  ? _later(
-                      _context[chat.id]?.lastTurnEndedAt,
-                      _failedAt[chat.id],
+                  ? _laterEnd(
+                      chat.id!,
+                      (
+                        at: _context[chat.id]?.lastTurnEndedAt,
+                        places: _newest[chat.id],
+                      ),
+                      (at: _failedAt[chat.id], places: _newest[chat.id]),
                     )
                   : null)
-          case final at?) {
+          case (:final at, :final place)?) {
         agents.tellTurn(
           chat.id!,
-          (terminal) => m.TurnEnded(terminal, at: at, read: true),
+          (terminal) => m.TurnEnded(terminal, at: at, place: place, read: true),
         );
       }
       // Its record takes what they told of its turns (S133), as one whose
@@ -2533,8 +2733,8 @@ final class ChatList {
       );
       _answersRead(
         chat.id!,
-        readTo: summary.answersReadTo,
-        answeredAt: summary.answeredAt,
+        readTo: ended ? summary.answersReadTo : null,
+        answeredAt: answers ? summary.answeredAt : null,
       );
       // What runs, its live tail tells, its read back seeding it (S279):
       // never a read of its end, which a newer line or transcript may have
@@ -2608,10 +2808,37 @@ final class ChatList {
     );
   }
 
-  /// The later of [known] and [read], either of which may be none: a time
-  /// the tail told stays when a summary read across it tells an older one.
-  static DateTime? _later(DateTime? known, DateTime? read) =>
-      known == null || (read != null && read.isAfter(known)) ? read : known;
+  /// The later by its place of chat [chatId]'s newest turn's end [ended]
+  /// and its newest line that ends one short, [failed], each with where it
+  /// stands among its places; null for neither.
+  ({DateTime at, TranscriptPlace? place})? _laterEnd(
+    int chatId,
+    ({DateTime? at, Map<SummaryPart, PlacedLine>? places}) ended,
+    ({DateTime? at, Map<SummaryPart, PlacedLine>? places}) failed,
+  ) {
+    final end = switch (ended.at) {
+      final at? => (at: at, place: ended.places?[SummaryPart.ended]?.place),
+      null => null,
+    };
+    final short = switch (failed.at) {
+      final at? => (at: at, place: failed.places?[SummaryPart.failed]?.place),
+      null => null,
+    };
+    return switch ((end, short)) {
+      (
+        (at: final endAt, place: final endIn?),
+        (at: final shortAt, place: final shortIn?),
+      ) =>
+        transcripts.comesAfter(
+              chatId,
+              (place: shortIn, at: shortAt),
+              (place: endIn, at: endAt),
+            )
+            ? short
+            : end,
+      _ => end ?? short,
+    };
+  }
 
   /// What [files] are now, as far as their stats tell, without reading
   /// them: each one's size and when it was last written, none for one
@@ -2856,6 +3083,7 @@ final class ChatList {
       _marks.remove(chatId);
       _atRest.remove(chatId);
       _failedAt.remove(chatId);
+      _newest.remove(chatId);
       _tries.remove(chatId);
       _sinceOf.remove(chatId);
       _signInRead.remove(chatId);
@@ -2917,7 +3145,8 @@ final class ChatList {
 }
 
 /// What a chat's transcripts told of its agent's context (§22), the newest
-/// winning: a summary read while the tail told newer keeps the tail's. Its
+/// winning by its place (ChatList's own): a summary read while the tail told
+/// newer keeps the tail's. Its
 /// window is the newest reading's that names one (Codex's), or the one its
 /// session runs with, as its newest line apart tells it (Grok's; S348).
 final class _Context {
@@ -2937,32 +3166,14 @@ final class _Context {
     String? model,
     int? window,
   }) {
-    if (at != null) wrote(at);
-    final known = this.at;
-    if (known != null && at != null && at.isBefore(known)) return;
     this.tokens = tokens;
     this.at = at;
     if (model != null) this.model = model;
     if (window != null) this.window = window;
   }
 
-  void ended(DateTime at) {
-    final known = lastTurnEndedAt;
-    if (known == null || at.isAfter(known)) lastTurnEndedAt = at;
-  }
-
   /// The newest line its transcripts told that ends a turn, and how it
   /// ended (S346): its end, unfailed or failed, a failure's line, or an
   /// interrupt, which [lastTurnEndedAt] leaves out.
   TurnEnding? ending;
-
-  void endedAs(TurnEnding ending) {
-    final known = this.ending;
-    if (known == null || !ending.at.isBefore(known.at)) this.ending = ending;
-  }
-
-  void wrote(DateTime at) {
-    final known = lineAt;
-    if (known == null || at.isAfter(known)) lineAt = at;
-  }
 }

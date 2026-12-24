@@ -2,53 +2,64 @@
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
-{"type":"atis-latch"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"d01d2754-7fa6-4f3c-acb8-fc8908fa3324","timestamp":"2026-11-30T15:08:10.034Z"}
+{"type":"api-request-route"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"ddef3f2c-5983-4174-81d8-6d4b9d41aade","timestamp":"2026-12-24T17:20:07.820Z"}
 {"type":"file-history-snapshot"}
-{"isSidechain":false,"promptId":"1ce81928-1b0a-408f-9a8a-4785d23df85e","type":"user","message":{"content":"Run `ls` with the Bash tool, then reply with how many entries it lists."},"uuid":"bed32d48-9d26-46fc-ad96-a63d593b0662","timestamp":"2026-11-30T15:08:16.171Z","origin":{"kind":"human"}}
-{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"54a0ae6b-f48a-40db-84c6-290f521fbadb","timestamp":"2026-11-30T15:08:16.169Z"}
-{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"05cdd968-c75c-466f-8da5-479e4d693462","timestamp":"2026-11-30T15:08:16.169Z"}
-{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"c38f0640-79aa-421e-bbcd-d555ec3f7f9a","timestamp":"2026-11-30T15:08:16.169Z"}
-{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"f8723129-0d56-4ea4-960b-4e39a57b7037","timestamp":"2026-11-30T15:08:16.170Z"}
-{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"aaa144d7-41c0-4051-baad-3bd54bc3187e","timestamp":"2026-11-30T15:08:16.170Z"}
-{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"44ecd4b8-b427-43e3-bc9e-8b0e0c4e8410","timestamp":"2026-11-30T15:08:16.170Z"}
-{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"d6c76bc9-478d-42fa-9059-cc5cd03320ea","timestamp":"2026-11-30T15:08:16.170Z"}
-{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"49c55d9c-c164-4e89-851d-530c588be34e","timestamp":"2026-11-30T15:08:16.279Z"}
-{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"fc7ea40b-d96a-48d2-9139-76b1b2ce2ae1","timestamp":"2026-11-30T15:08:16.279Z"}
-{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"8b2b07a8-8e02-4330-820b-3986b0324efe","timestamp":"2026-11-30T15:08:16.279Z"}
-{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"dd57f6a8-3f4e-48d5-b5db-7a6a01ca6c5b","timestamp":"2026-11-30T15:08:16.289Z"}
-{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"ffbb0186-e9e4-4a5b-ab20-a021bd96c9dc","timestamp":"2026-11-30T15:08:16.293Z"}
-{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"2330fc65-0442-486d-97e9-814cc36ff92e","timestamp":"2026-11-30T15:08:16.300Z"}
+{"isSidechain":false,"promptId":"8a1d34b6-1a14-4a68-9280-f5eb9c0009bc","type":"user","message":{"content":"Run `ls` with the Bash tool, then reply with how many entries it lists."},"uuid":"d1b93a63-2f9a-4984-8c33-16a7f7120e08","timestamp":"2026-12-24T17:20:14.411Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"auto_mode_rules"},"type":"attachment","uuid":"2828bde2-3dcc-4c38-9df5-96763ad97a74","timestamp":"2026-12-24T17:20:14.409Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"bf8ad2cd-b842-450c-abf8-327252f760d0","timestamp":"2026-12-24T17:20:14.409Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"11267844-3a4a-42fe-95ac-3920f8300284","timestamp":"2026-12-24T17:20:14.410Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"31ab8d1a-3551-4f31-af79-72125063b9a5","timestamp":"2026-12-24T17:20:14.410Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"727810bd-6db1-4563-8b66-e114d4a88039","timestamp":"2026-12-24T17:20:14.410Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"995fc865-89d1-406d-a3ca-ea0b05c99390","timestamp":"2026-12-24T17:20:14.410Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"bded7884-c2ee-4ee1-8f85-d398dc0ed1b9","timestamp":"2026-12-24T17:20:14.410Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode"},"type":"attachment","uuid":"1411cefe-bf69-463f-9ccb-b85c24ae0723","timestamp":"2026-12-24T17:20:14.410Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"dac4f3b2-a0c0-4ef0-96c1-d29fa393bb2b","timestamp":"2026-12-24T17:20:14.410Z"}
 {"type":"data-flow-records"}
-{"type":"api-request-shape","timestamp":"2026-11-30T15:08:16.419Z"}
-{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
-{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
-{"type":"api-request","timestamp":"2026-11-30T15:08:16.419Z"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"7d2c4389-0a16-4efd-b569-8d717a7a2e20","timestamp":"2026-12-24T17:20:14.638Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"88e5fc83-cb5b-4206-84e2-86f6e5e89af0","timestamp":"2026-12-24T17:20:14.643Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"8155b89c-a518-458f-95aa-cefb41d22bb8","timestamp":"2026-12-24T17:20:14.645Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"b5f7023a-bdaa-49fb-981b-5b78eef17512","timestamp":"2026-12-24T17:20:14.656Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"89f0e417-f281-49f0-8dd6-e98b1b6a8da2","timestamp":"2026-12-24T17:20:14.658Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"573e7516-8170-4a2b-84d5-028fb7f43ba2","timestamp":"2026-12-24T17:20:14.662Z"}
 {"type":"last-prompt"}
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
 {"type":"atis-latch"}
-{"type":"ai-title","aiTitle":"Bash ls entry count"}
+{"type":"api-request-route"}
+{"type":"api-request-shape","timestamp":"2026-12-24T17:20:14.793Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-12-24T17:20:14.793Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"ai-title","aiTitle":"Counting ls entries"}
 {"type":"tools-used"}
 {"type":"data-flow-records"}
-{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChZKgHtNo7dYXTJ8Cdh1c","content":[{"type":"tool_use","id":"toolu_01K2gygY5PBoftGwgmTcj2gv","name":"Bash","input":{"command":"ls","description":"List entries in working directory"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":12924,"cache_read_input_tokens":29504}},"type":"assistant","uuid":"1f7c1e33-51f5-4767-a6c1-3f58e4912234","timestamp":"2026-11-30T15:08:17.692Z"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b23d9724-193b-482a-be5b-9f3b15c5714a","timestamp":"2026-11-30T15:08:17.727Z"}
-{"isSidechain":false,"promptId":"1ce81928-1b0a-408f-9a8a-4785d23df85e","type":"user","message":{"content":[{"tool_use_id":"toolu_01K2gygY5PBoftGwgmTcj2gv","type":"tool_result","content":"(Bash completed with no output)","is_error":false}]},"uuid":"3969ab00-75ee-4ba8-a448-05f3629eeae8","timestamp":"2026-11-30T15:08:18.425Z"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"2cd57aff-f0f6-4a5f-a1c3-23d5d4dd27bf","timestamp":"2026-11-30T15:08:18.423Z"}
-{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"3c45114b-19c1-44e6-9acb-9fdecf924698","timestamp":"2026-11-30T15:08:18.436Z"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"21cde4d3-a3bf-4a82-9fd8-0673aa12472b","timestamp":"2026-11-30T15:08:18.467Z"}
-{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
-{"type":"api-request","timestamp":"2026-11-30T15:08:18.567Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiLw9yxPKmFfAWbxoAo6v","content":[{"type":"tool_use","id":"toolu_01U5VU4qZsrGNJLUX9Gg6Yi1","name":"Bash","input":{"command":"ls","description":"List entries in working directory"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":20241,"cache_read_input_tokens":16826}},"type":"assistant","uuid":"a2178290-8fc5-449b-980c-27088cdd7d51","timestamp":"2026-12-24T17:20:15.775Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"190af131-d8cc-42b8-8c96-3755ca9399ba","timestamp":"2026-12-24T17:20:15.805Z"}
+{"isSidechain":false,"promptId":"8a1d34b6-1a14-4a68-9280-f5eb9c0009bc","type":"user","message":{"content":[{"tool_use_id":"toolu_01U5VU4qZsrGNJLUX9Gg6Yi1","type":"tool_result","content":"(Bash completed with no output)","is_error":false}]},"uuid":"e6382942-74c6-4151-9977-81f5aeb5cdc6","timestamp":"2026-12-24T17:20:16.499Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"eb20def3-ec81-4f77-8372-141823547278","timestamp":"2026-12-24T17:20:16.497Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"dc9cb779-af2b-4bb1-9570-3d6b9516c5bf","timestamp":"2026-12-24T17:20:16.505Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"44c1adfb-9940-4bd2-81b1-96cd967e84de","timestamp":"2026-12-24T17:20:16.534Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"611c926c-0613-447b-9e52-179f4773cf4b","timestamp":"2026-12-24T17:20:16.547Z"}
 {"type":"last-prompt"}
-{"type":"ai-title","aiTitle":"Bash ls entry count"}
+{"type":"ai-title","aiTitle":"Counting ls entries"}
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
 {"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-24T17:20:16.639Z"}
 {"type":"data-flow-records"}
-{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"23f45788-cc76-4bf5-a210-ed1dbb146244","timestamp":"2026-11-30T15:08:18.486Z"}
-{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChZKgTDCe9AQvNCeZsGfm","content":[{"type":"text","text":"0"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":114,"cache_read_input_tokens":42428}},"type":"assistant","uuid":"73feb596-49ca-4973-b444-bd327e047724","timestamp":"2026-11-30T15:08:19.546Z"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"a87222ce-d865-4f4b-8128-fec8a8292cb0","timestamp":"2026-11-30T15:08:19.602Z"}
-{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-30T15:08:19.606Z","uuid":"b6489189-b5e5-4437-b4cf-e78f8e54fcc8"}
-{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":3505,"timestamp":"2026-11-30T15:08:19.615Z","uuid":"c4ba6680-b313-4276-ac7e-7ebac182361f","isMeta":false}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiLwA7mC7UyNDL57XRRKz","content":[{"type":"text","text":"0"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":114,"cache_read_input_tokens":37067}},"type":"assistant","uuid":"d47bd343-c487-4de4-9a48-02c2e66523e9","timestamp":"2026-12-24T17:20:17.317Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"027eefda-5a78-4811-91a6-c4bf0640a38d","timestamp":"2026-12-24T17:20:17.424Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-24T17:20:17.438Z","uuid":"3e34d2da-bd14-4b70-8fd2-76d74f4a2fc5"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":3160,"timestamp":"2026-12-24T17:20:17.451Z","uuid":"26a26d8b-3179-4aec-b66e-56b497548664","isMeta":false}

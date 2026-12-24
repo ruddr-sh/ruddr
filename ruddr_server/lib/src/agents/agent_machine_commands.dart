@@ -1163,6 +1163,7 @@ abstract final class _Commands {
     ({String? model, int tokens})? window,
     int? readies,
   }) {
+    final from = s.place();
     final ask = s.id();
     s.effect(TypeIn(terminal, what, attempt: attempt, ask: ask, batch: batch));
     s.ask(
@@ -1176,6 +1177,7 @@ abstract final class _Commands {
         at: s.now,
         window: window,
         readies: readies,
+        from: from,
       ),
     );
     return ask;
