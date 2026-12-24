@@ -2098,6 +2098,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Whether the sheet holds the threads, or the one picked: once Threads
   /// brings it, a thread is picked, or a tap on its lines opens it.
   bool _listOpen = false;
+
+  /// Where the phone's sheet's top stands, for the code to keep the lines
+  /// you write on above it ([ReviewPhoneCode.sheetTop]).
+  final _sheetTop = ValueNotifier<double?>(null);
   bool _listOpenSet = false;
 
   /// Threads, on the phone: brings the sheet with the threads, or puts it
@@ -2263,6 +2267,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _listWidth.dispose();
     _scroll.dispose();
     _phoneAcross.dispose();
+    _sheetTop.dispose();
     for (final (scroll, layout) in _scrolls) {
       scroll.dispose();
       layout.dispose();
@@ -5478,6 +5483,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       written: _writtenOf(review),
                       notes: noted,
                       taken: _composing ? _new : null,
+                      sheetTop: _sheetTop,
+                      replyOn: switch (widget.shows) {
+                        PageNoteShows(:final note)
+                            when _listOpen && review != null =>
+                          switch (_threadNamed(note)) {
+                            final thread? => reviewThreadLinesOf(
+                              thread,
+                              review,
+                            ),
+                            null => null,
+                          },
+                        _ => null,
+                      },
                       takenKind: _kindOf(review),
                       onMark: (change, marked) =>
                           unawaited(_mark([change.id], marked)),
@@ -5612,7 +5630,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       Positioned.fill(
                         child: PageSheet(
                           onClose: _putSheetAway,
-                          line: (_, _) => const SizedBox.shrink(),
+                          line: (sheet, moving) => SheetTop(
+                            sheet: sheet,
+                            moving: moving,
+                            onTop: (top) {
+                              if (mounted) _sheetTop.value = top;
+                            },
+                          ),
                           child: switch (heldInSheet(sheet)) {
                             final held? => ReadSelection(child: held),
                             null => null,

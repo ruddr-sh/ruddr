@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, clampDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
@@ -52,7 +52,7 @@ import 'on_its_way.dart'
         ViewWait,
         useOnItsWay;
 import 'review_state.dart';
-import 'window_keys.dart' show Keys;
+import 'window_keys.dart' show Keys, boxHasCursor;
 import '../widgets/primary_key.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_bars.dart';
@@ -948,6 +948,58 @@ class ReviewThreadInline extends StatelessWidget {
       },
     );
   }
+}
+
+/// [child], a thread inline or a new note's box, kept in sight over what
+/// [covered] says stands over the code while your cursor is in its box
+/// ([KeptInSight]; L617), so that you see all of what you write in, and its
+/// buttons, on a file's last lines too.
+class _WrittenInSight extends StatefulWidget {
+  const _WrittenInSight({required this.covered, required this.child});
+
+  final EdgeInsets Function() covered;
+  final Widget child;
+
+  @override
+  State<_WrittenInSight> createState() => _WrittenInSightState();
+}
+
+class _WrittenInSightState extends State<_WrittenInSight> {
+  final _node = FocusNode(
+    debugLabel: 'A thread in the code',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+  var _written = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_focusMoved);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_focusMoved);
+    _node.dispose();
+    super.dispose();
+  }
+
+  void _focusMoved() {
+    final written = _node.hasFocus && boxHasCursor();
+    if (written != _written) setState(() => _written = written);
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: _node,
+    includeSemantics: false,
+    child: KeptInSight(
+      kept: _written,
+      covered: widget.covered,
+      child: widget.child,
+    ),
+  );
 }
 
 /// The peek's room above and under it (`.peek`'s margin), its head
@@ -3057,11 +3109,14 @@ class CodeRowHold {
 /// clamping of its landings to its own end. None where the code's rows
 /// stand among others' ([ReviewCode.around]), nor where the code, its rows
 /// and their room over and under them, fits its view whole: every row of a
-/// short file in sight, no landing moves it.
+/// short file in sight, no landing moves it; but as much as brings its end
+/// over what covers its view's foot, [covered] tall, as the phone's sheet
+/// does (L617).
 class CodeRoomPast extends StatelessWidget {
-  const CodeRoomPast(this.layout, {super.key});
+  const CodeRoomPast(this.layout, {super.key, this.covered = 0});
 
   final CodeLayout layout;
+  final double covered;
 
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
@@ -3070,7 +3125,7 @@ class CodeRoomPast extends StatelessWidget {
       return SliverToBoxAdapter(
         child: SizedBox(
           height: constraints.precedingScrollExtent <= view
-              ? 0
+              ? covered
               : math.max(0, view - layout.fromLastRow),
         ),
       );
@@ -4380,25 +4435,31 @@ class _ReviewCodeState extends State<ReviewCode>
       key: ValueKey<Object>(row.id),
       child: switch (row) {
         // As tall as it has grown, its card measured as it's laid out.
-        final CodeThread thread => CodeThreadBox(
-          layout: widget.layout,
-          id: row.id,
-          room: math.max(
-            threadFoldHeight,
-            _paneHeight -
-                widget.metrics.top -
-                widget.metrics.foot -
-                2 * threadFoldHeight,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
-            // As tall as what it shows, never the room it's given.
-            child: Align(
-              alignment: Alignment.topLeft,
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: threadWidest),
-                child: widget.threadOf?.call(thread) ?? const SizedBox.shrink(),
+        // Its box kept in sight over the pill while it has your cursor.
+        final CodeThread thread => _WrittenInSight(
+          covered: () =>
+              EdgeInsets.only(top: _rowsUnder + _keptHeight, bottom: codeFoot),
+          child: CodeThreadBox(
+            layout: widget.layout,
+            id: row.id,
+            room: math.max(
+              threadFoldHeight,
+              _paneHeight -
+                  widget.metrics.top -
+                  widget.metrics.foot -
+                  2 * threadFoldHeight,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+              // As tall as what it shows, never the room it's given.
+              child: Align(
+                alignment: Alignment.topLeft,
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: threadWidest),
+                  child:
+                      widget.threadOf?.call(thread) ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
@@ -8598,7 +8659,20 @@ class ReviewPhoneCode extends StatefulWidget {
     this.around,
     this.indent = EdgeInsets.zero,
     this.foot = roomUnder,
+    this.sheetTop,
+    this.replyOn,
   });
+
+  /// Where the top of the sheet that comes up over it stands on the screen,
+  /// as it moves ([SheetTop]), none while there's none: the code keeps the
+  /// lines a new note takes in sight above it, as it comes up, as it stands
+  /// on the keyboard and as it grows with your words, until your hand
+  /// scrolls the code (L617).
+  final ValueListenable<double?>? sheetTop;
+
+  /// The lines of the thread the sheet holds, which it keeps so while the
+  /// keyboard is up for its reply.
+  final CodeLines? replyOn;
 
   /// The room under its last row, [codeFoot] where a pill stands over it as
   /// on the desktop.
@@ -8737,11 +8811,21 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     _came = WrittenCame(this);
     widget.layout.addListener(_laid);
     widget.scroll.addListener(viewed);
+    widget.sheetTop?.addListener(_sheetMoved);
   }
 
   @override
   void didUpdateWidget(ReviewPhoneCode oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.sheetTop, widget.sheetTop)) {
+      oldWidget.sheetTop?.removeListener(_sheetMoved);
+      widget.sheetTop?.addListener(_sheetMoved);
+    }
+    if (oldWidget.taken != widget.taken ||
+        oldWidget.replyOn != widget.replyOn) {
+      _scrolledOff = false;
+      _keepSheetOn();
+    }
     _came.moved(oldWidget.written, widget.written, Motion.of(context));
     if (!identical(oldWidget.layout, widget.layout)) {
       oldWidget.layout.removeListener(_laid);
@@ -8757,8 +8841,76 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   void dispose() {
     widget.layout.removeListener(_laid);
     widget.scroll.removeListener(viewed);
+    widget.sheetTop?.removeListener(_sheetMoved);
     _came.dispose();
     super.dispose();
+  }
+
+  /// How much of its view's foot the sheet covers.
+  var _covered = 0.0;
+
+  /// Whether your hand scrolled it since the sheet's lines are the ones
+  /// they are, or since the keyboard came up: it stays where you left it.
+  var _scrolledOff = false;
+  var _keyboardUp = false;
+
+  void _sheetMoved() {
+    if (!mounted || !widget.scroll.hasClients) return;
+    final view = widget.scroll.position.context.storageContext
+        .findRenderObject();
+    if (view is! RenderBox || !view.hasSize) return;
+    final top = widget.sheetTop?.value;
+    final tall = view.size.height;
+    final covered = top == null
+        ? 0.0
+        : clampDouble(tall - view.globalToLocal(Offset(0, top)).dy, 0, tall);
+    final keyboard = View.of(context).viewInsets.bottom > 0;
+    if (keyboard && !_keyboardUp) _scrolledOff = false;
+    _keyboardUp = keyboard;
+    if (covered == _covered) return;
+    setState(() => _covered = covered);
+    _keepSheetOn();
+  }
+
+  /// The lines you write on in the sheet: a new note's, or its thread's
+  /// while the keyboard is up.
+  CodeLines? get _writtenOn => widget.sheetTop == null
+      ? null
+      : widget.taken ?? (_keyboardUp ? widget.replyOn : null);
+
+  /// Once it's laid out, the least scroll that has the last of the lines you
+  /// write on over the sheet: none where they're out of its view, or
+  /// while the code goes elsewhere.
+  void _keepSheetOn() {
+    if (_writtenOn == null) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        final lines = _writtenOn;
+        if (!mounted || lines == null || _scrolledOff) return;
+        if (!widget.scroll.hasClients) return;
+        final position = widget.scroll.position;
+        if (position.isScrollingNotifier.value) return;
+        final layout = widget.layout;
+        final at = layout.rows.lastIndexWhere((row) => isIn(row, lines));
+        if (at < 0) return;
+        final top = layout.inView(at, position.pixels);
+        final room = position.viewportDimension;
+        if (top < 0 || top >= room) return;
+        // Its foot over the sheet's top, never its top over the view's.
+        final by = math.min(top, top + layout.heightAt(at) + _covered - room);
+        if (by <= 0) return;
+        position.jumpTo(
+          math.min(position.pixels + by, position.maxScrollExtent),
+        );
+      })
+      ..ensureVisualUpdate();
+  }
+
+  bool _userScrolled(UserScrollNotification scrolled) {
+    if (scrolled.depth == 0 && scrolled.direction != ScrollDirection.idle) {
+      _scrolledOff = true;
+    }
+    return false;
   }
 
   /// Its rows stood anew, whoever laid them out: the place it stands in,
@@ -8951,15 +9103,20 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                 // Each row where the layout places it (A367), among what
                 // its place sets around it, as the desktop's
                 // ([ReviewPhoneCode.around]).
-                child: CustomScrollView(
-                  controller: widget.scroll,
-                  semanticChildCount: rows.length,
-                  slivers:
-                      widget.around?.call(_rowsSliver(rows, column, palette)) ??
-                      [
-                        _rowsSliver(rows, column, palette),
-                        CodeRoomPast(layout),
-                      ],
+                child: NotificationListener<UserScrollNotification>(
+                  onNotification: _userScrolled,
+                  child: CustomScrollView(
+                    controller: widget.scroll,
+                    semanticChildCount: rows.length,
+                    slivers:
+                        widget.around?.call(
+                          _rowsSliver(rows, column, palette),
+                        ) ??
+                        [
+                          _rowsSliver(rows, column, palette),
+                          CodeRoomPast(layout, covered: _covered),
+                        ],
+                  ),
                 ),
               );
             },

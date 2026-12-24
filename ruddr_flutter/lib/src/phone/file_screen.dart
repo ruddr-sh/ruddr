@@ -18,7 +18,13 @@ import '../shell/files_state.dart';
 import '../shell/files_view.dart';
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
 import '../shell/page_pane.dart'
-    show PagePhoneBar, PageSheet, heldInSheet, pageLayerColors, sheetShareIn;
+    show
+        PagePhoneBar,
+        PageSheet,
+        SheetTop,
+        heldInSheet,
+        pageLayerColors,
+        sheetShareIn;
 import '../shell/page_web.dart' show BlockLines, PageLayer, PageNoteClick;
 import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
@@ -59,6 +65,9 @@ class FilesFileScreen extends HookConsumerWidget {
     final place = ref.watch(filesPlaceProvider(files));
     final places = ref.read(filesPlaceProvider(files).notifier);
     final scroll = useScrollController();
+    // Where the sheet's top stands, for the code to keep the lines you
+    // write on above it ([ReviewPhoneCode.sheetTop]).
+    final sheetTop = useValueNotifier<double?>(null);
     // What scrolls its lines sideways while they don't wrap.
     final across = useScrollController();
     // Its rows laid out, where each stands and how tall as its lines wrap,
@@ -343,6 +352,10 @@ class FilesFileScreen extends HookConsumerWidget {
                                     (note: '${thread.id.value}', lines: lines),
                               ],
                               taken: lines,
+                              sheetTop: sheetTop,
+                              replyOn: listOpen.value && focused != null
+                                  ? fileLinesOf(focused)
+                                  : null,
                               onMark: (_, _) {},
                               onNote: startNote,
                               onThread: (note) {
@@ -355,7 +368,13 @@ class FilesFileScreen extends HookConsumerWidget {
                     Positioned.fill(
                       child: PageSheet(
                         onClose: closeSheet,
-                        line: (_, _) => const SizedBox.shrink(),
+                        line: (sheet, moving) => SheetTop(
+                          sheet: sheet,
+                          moving: moving,
+                          onTop: (top) {
+                            if (context.mounted) sheetTop.value = top;
+                          },
+                        ),
                         child: switch (heldInSheet(sheet)) {
                           final held? => ReadSelection(child: held),
                           null => null,

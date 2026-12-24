@@ -709,10 +709,22 @@ class _Glide extends ScrollActivity {
 /// that what opens comes into sight as it opens (L362); and so is one whose
 /// view gives way as it turns on, as a decision's option to the foot that
 /// grows as you pick it (L607).
+///
+/// With [covered], what stands over the scroll's view at its ends, as the
+/// pill over a review's code, it's kept over that by its foot, as a box you
+/// write in is (L617): as it opens, as it grows while its foot is in sight,
+/// and as its field brings its caret into sight, the box's foot with it.
+/// Where it stood out of sight as it turned on, it glides in.
 class KeptInSight extends StatefulWidget {
-  const KeptInSight({super.key, required this.kept, required this.child});
+  const KeptInSight({
+    super.key,
+    required this.kept,
+    this.covered,
+    required this.child,
+  });
 
   final bool kept;
+  final EdgeInsets Function()? covered;
   final Widget child;
 
   @override
@@ -720,10 +732,21 @@ class KeptInSight extends StatefulWidget {
 }
 
 class _KeptInSightState extends State<KeptInSight> {
+  /// Whether it's followed now.
+  var _following = false;
+
+  /// Its glide in over what covers its view, as it turned on: from when,
+  /// and how far off it stood then; none once it's in.
+  ({Duration from, double off})? _glide;
+  var _turnedOn = false;
+
   @override
   void didUpdateWidget(KeptInSight oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.kept && !oldWidget.kept) _keepAfterFrame(stood: null);
+    if (widget.kept && !oldWidget.kept) {
+      _turnedOn = true;
+      _keepAfterFrame(stood: null);
+    }
   }
 
   /// After the next frame, while it's still kept and its size and its
@@ -737,30 +760,215 @@ class _KeptInSightState extends State<KeptInSight> {
     required (Size?, double?)? stood,
     Duration since = Duration.zero,
   }) {
+    _following = true;
     final binding = WidgetsBinding.instance
-      ..addPostFrameCallback((at) {
-        if (!mounted || !widget.kept) return;
-        final stands = (
-          context.size,
-          Scrollable.maybeOf(context)?.position.viewportDimension,
-        );
-        if (stands == stood) {
-          if (at - since < Motion.full.long) {
-            _keepAfterFrame(stood: stood, since: since);
-          }
-          return;
-        }
-        for (final policy in [
-          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-        ]) {
-          Scrollable.ensureVisible(context, alignmentPolicy: policy);
-        }
-        _keepAfterFrame(stood: stands, since: at);
-      });
-    if (stood == null) binding.ensureVisualUpdate();
+      ..addPostFrameCallback((at) => _keep(at, stood: stood, since: since));
+    if (stood == null || _glide != null) binding.ensureVisualUpdate();
+  }
+
+  void _keep(
+    Duration at, {
+    required (Size?, double?)? stood,
+    required Duration since,
+  }) {
+    _following = false;
+    if (!mounted || !widget.kept) return;
+    // As it was last laid out: a callback before this one can have what it
+    // holds laid out again in the frame to come, as words sent clear a box.
+    final box = context.findRenderObject();
+    final stands = (
+      box is _RenderSight ? box.stood : context.size,
+      Scrollable.maybeOf(context)?.position.viewportDimension,
+    );
+    if (stands == stood && _glide == null) {
+      if (at - since < Motion.full.long) {
+        _keepAfterFrame(stood: stood, since: since);
+      }
+      return;
+    }
+    _show(at);
+    _keepAfterFrame(stood: stands, since: at);
+  }
+
+  void _show(Duration at) {
+    final box = context.findRenderObject();
+    if (box is _RenderSight) return _showOver(box, at);
+    for (final policy in [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      Scrollable.ensureVisible(context, alignmentPolicy: policy);
+    }
+  }
+
+  /// The least scroll that has [box]'s foot over what covers its view, at
+  /// once as it grows; as it turned on, what it stood off by glides away.
+  void _showOver(_RenderSight box, Duration at) {
+    final position = Scrollable.maybeOf(context)?.position;
+    final to = box.leastShown;
+    if (position == null || to == null) return;
+    if (_turnedOn) {
+      _turnedOn = false;
+      _glide = (from: at, off: to - position.pixels);
+    }
+    var left = 0.0;
+    if (_glide case (:final from, :final off)) {
+      final over = Motion.of(context).medium.inMicroseconds;
+      final gone = (at - from).inMicroseconds;
+      if (off == 0 || gone >= over) {
+        _glide = null;
+      } else {
+        left = off * (1 - Motion.curve.transform(gone / over));
+      }
+    }
+    if (to - left != position.pixels) position.jumpTo(to - left);
+  }
+
+  /// It's laid out taller than [was] while kept: followed as it grows,
+  /// where its foot stood in sight, over what covers it.
+  void _grown(Size was) {
+    if (_following) return;
+    _following = true;
+    WidgetsBinding.instance.addPostFrameCallback((at) {
+      _following = false;
+      if (!mounted || !widget.kept) return;
+      final box = context.findRenderObject();
+      if (box is! _RenderSight || !box.footStoodInSight(was)) return;
+      _keep(at, stood: null, since: at);
+    });
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) => switch (widget.covered) {
+    final covered? => _Sight(
+      kept: widget.kept,
+      covered: covered,
+      onGrown: _grown,
+      child: widget.child,
+    ),
+    null => widget.child,
+  };
+}
+
+/// What [KeptInSight] keeps over what covers its scroll's view.
+class _Sight extends SingleChildRenderObjectWidget {
+  const _Sight({
+    required this.kept,
+    required this.covered,
+    required this.onGrown,
+    required super.child,
+  });
+
+  final bool kept;
+  final EdgeInsets Function() covered;
+  final ValueChanged<Size> onGrown;
+
+  @override
+  _RenderSight createRenderObject(BuildContext context) =>
+      _RenderSight(kept, covered, onGrown);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSight renderObject) =>
+      renderObject
+        ..kept = kept
+        ..covered = covered
+        ..onGrown = onGrown;
+}
+
+class _RenderSight extends RenderProxyBox {
+  _RenderSight(this.kept, this.covered, this.onGrown);
+
+  bool kept;
+  EdgeInsets Function() covered;
+
+  /// Told as it's laid out taller while [kept], with the size it stood at.
+  ValueChanged<Size> onGrown;
+
+  /// The size it was last laid out at.
+  Size? stood;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final was = stood;
+    stood = size;
+    if (kept && was != null && size.height > was.height) onGrown(was);
+  }
+
+  /// How far down its scroll stands at the least, and at the most, with its
+  /// foot in sight, clear of what covers its view, [tall] tall; none in no
+  /// scroll.
+  ({double least, double most})? _footIn(double tall) {
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    if (viewport == null) return null;
+    final foot = Rect.fromLTWH(0, tall, size.width, 0);
+    final over = covered();
+    return (
+      least:
+          viewport.getOffsetToReveal(this, 1, rect: foot).offset + over.bottom,
+      most: viewport.getOffsetToReveal(this, 0, rect: foot).offset - over.top,
+    );
+  }
+
+  /// How far down its scroll stands with its foot in sight, the least way
+  /// from where it stands now.
+  double? get leastShown {
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    final foot = _footIn(size.height);
+    if (viewport is! RenderViewportBase || foot == null) return null;
+    final offset = viewport.offset;
+    final pixels = offset.pixels;
+    final to = pixels < foot.least
+        ? foot.least
+        : math.max(foot.least, math.min(pixels, foot.most));
+    return offset is ScrollPosition
+        ? to.clamp(offset.minScrollExtent, offset.maxScrollExtent)
+        : to;
+  }
+
+  /// Whether its foot stood in sight as tall as it [was].
+  bool footStoodInSight(Size was) {
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    final foot = _footIn(was.height);
+    if (viewport is! RenderViewportBase || foot == null) return false;
+    final pixels = viewport.offset.pixels;
+    return foot.least <= pixels + precisionErrorTolerance &&
+        pixels <= foot.most + precisionErrorTolerance;
+  }
+
+  /// Shows its foot, over what covers its view, with what of it asks to be
+  /// shown, as its field's caret does.
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    if (!kept) {
+      return super.showOnScreen(
+        descendant: descendant,
+        rect: rect,
+        duration: duration,
+        curve: curve,
+      );
+    }
+    final over = covered();
+    final asked = descendant == null || descendant == this
+        ? rect
+        : MatrixUtils.transformRect(
+            descendant.getTransformTo(this),
+            rect ?? descendant.paintBounds,
+          );
+    super.showOnScreen(
+      rect: Rect.fromLTRB(
+        asked?.left ?? 0,
+        asked == null ? size.height : asked.top - over.top,
+        asked?.right ?? size.width,
+        math.max(size.height, asked?.bottom ?? 0) + over.bottom,
+      ),
+      duration: duration,
+      curve: curve,
+    );
+  }
 }
