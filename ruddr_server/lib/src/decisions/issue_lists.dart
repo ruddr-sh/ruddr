@@ -287,8 +287,9 @@ final class _IssueLists {
 
   /// Start: gives project [projectId]'s issue [number] to chat [chatId],
   /// one of its chats, as one message of yours ([_messageOf]): [ask], the
-  /// issue's number and title, its address and its opening post as the
-  /// copy holds it, and your notes on it no agent was given (S591). The
+  /// issue's number and title, its address, the words by which its pull
+  /// request closes it (L593), its opening post as the copy holds it, and
+  /// your notes on it no agent was given (S591). The
   /// issue is linked to that chat, which its row and the chat's head show,
   /// and its page is that chat's ([_IssuePages]). A message that doesn't go
   /// takes both back. Nothing is written to GitHub.
@@ -362,7 +363,12 @@ final class _IssueLists {
     }
     await _decisions.agents!.sendToChat(
       link.chatId,
-      _messageOf(issue, ask, notes: [...?given?.lines]),
+      _messageOf(
+        issue,
+        ask,
+        closes: await _closesOf(link.projectId, issue.row),
+        notes: [...?given?.lines],
+      ),
       keepsDraft: true,
       sendId: sendId,
     );
@@ -1364,20 +1370,36 @@ final class _IssueLists {
     }
   }
 
+  /// How a pull request from project [projectId]'s folder names [issue] to
+  /// close it (L593): its number alone where gh opens it on the issue's
+  /// own repository, else with that repository, as `owner/name#5`, since
+  /// GitHub reads a bare number as one of the repository the pull request
+  /// is on. gh keeps its own default (github.md, Which repository a project
+  /// reads), which may be the other of your fork and its source.
+  Future<String> _closesOf(int projectId, IssueCopy issue) async {
+    final opensOn = await _decisions.projects!.ghDefaultOf(projectId);
+    return opensOn?.toLowerCase() == issue.repository.toLowerCase()
+        ? '#${issue.number}'
+        : '${issue.repository}#${issue.number}';
+  }
+
   /// The message Start sends with [issue]: [ask], then its number and
-  /// title, its address, and its opening post as the copy holds it, then
-  /// your [notes] on it that go with it (S591), as a review's give has them
+  /// title, its address, that its pull request closes it, by [closes]
+  /// ([_closesOf]), and its opening post as the copy holds it, then your
+  /// [notes] on it that go with it (S591), as a review's give has them
   /// ([_ReviewGives.giveTo]).
   String _messageOf(
     _CopiedIssue issue,
     String ask, {
+    required String closes,
     List<String> notes = const [],
   }) {
     final row = issue.row;
     return [
       if (ask.trim().isNotEmpty) ask.trim(),
       '#${row.number} · ${row.title}\n'
-          'https://github.com/${row.repository}/issues/${row.number}',
+          'https://github.com/${row.repository}/issues/${row.number}\n'
+          'Its pull request says Closes $closes.',
       if (row.body.trim().isNotEmpty) row.body.trim(),
       if (notes.isNotEmpty) ...[notes.join('\n'), _ReviewGives.changesLine],
     ].join('\n\n');
