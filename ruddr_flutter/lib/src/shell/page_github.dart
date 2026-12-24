@@ -1390,7 +1390,7 @@ class SheetGitHubThread extends HookConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SheetNav(
+          SheetNav(
             onBack: () => panel.showOnPage(const PageList()),
             at: at < 0 ? null : (at, listed.length),
             resolved: open ? null : 'Resolved',
@@ -1398,7 +1398,7 @@ class SheetGitHubThread extends HookConsumerWidget {
               PageNoteShows(sheetKeyOf(listed[(at + by) % listed.length])),
             ),
           ),
-          const SizedBox(height: _sheetGap),
+          const SizedBox(height: sheetGap),
           Flexible(
             child: FollowsFoot(
               entries: entries.length,
@@ -1411,12 +1411,7 @@ class SheetGitHubThread extends HookConsumerWidget {
                   ('github', comment.id),
                 if (note != null) ..._callsIn(note),
               },
-              padding: const EdgeInsets.fromLTRB(
-                _onSheetSide,
-                _onSheetTop,
-                _onSheetSide,
-                0,
-              ),
+              padding: ThreadCardBody.sheetPadding,
               child: Semantics(
                 container: true,
                 label: gitHubThreadLabelOf(thread),
@@ -1426,7 +1421,7 @@ class SheetGitHubThread extends HookConsumerWidget {
           ),
           const SizedBox(height: 8),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+            padding: const EdgeInsets.symmetric(horizontal: onSheetSide),
             child: _NoteField(
               page: page,
               box: threadBoxOf(page, thread),

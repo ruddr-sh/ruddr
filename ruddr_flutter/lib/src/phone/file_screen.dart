@@ -9,15 +9,13 @@ import '../model/chat_thread.dart';
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
-import '../widgets/glide_column.dart';
-import '../shell/chat_threads.dart';
 import '../shell/code_layout.dart';
 import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
+import '../shell/file_threads.dart';
 import '../shell/files_page.dart';
 import '../shell/files_state.dart';
 import '../shell/files_view.dart';
-import '../shell/mentions.dart';
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
 import '../shell/page_pane.dart'
     show PagePhoneBar, PageSheet, heldInSheet, pageLayerColors, sheetShareIn;
@@ -33,15 +31,15 @@ import '../shell/review_code.dart';
 /// threads' lines ringed. A long press on a line starts a note on it in
 /// the page's sheet, which holds its thread once it's sent; a tap on
 /// ringed lines brings their thread up there, and Threads the file's
-/// threads. A found line opens it there, a third down. Hover,
-/// definitions and an edit stay on the desk. Back steps down the sheet
-/// first, then leaves for the tree.
+/// threads, as a page's stand there (A498). A found line opens it there, a
+/// third down. Hover, definitions and an edit stay on the desk. Back steps
+/// down the sheet first, then leaves for the tree.
 ///
 /// A Markdown file reads as its page draws it, alone, as a phone's page
 /// does: no switch and no Save (A302; docs.md, *A Markdown file in Files*,
 /// *Read, Edit, Markdown*). A found line's go shows its lines at that line
 /// instead, as for any file (A302's answer); a thread's go, from the chat's
-/// Threads or a pick of its card in the sheet, takes the drawn page to the
+/// Threads or a pick of its row in the sheet, takes the drawn page to the
 /// block that holds its lines, ringed, as the desktop's Files does (A340).
 /// A file read as code takes a go from the chat's Threads to its lines, as
 /// before, and a pick in the sheet leaves the code where it is.
@@ -167,15 +165,12 @@ class FilesFileScreen extends HookConsumerWidget {
         });
       }
     }
+    final notesAt = (project: project, worktree: worktree.path);
     final notes = notesOnFile(
-      ref
-              .watch(
-                filesNotesProvider((project: project, worktree: worktree.path)),
-              )
-              .value ??
-          const <ChatThread>[],
+      ref.watch(filesThreadsProvider(notesAt)).value ?? const <ChatThread>[],
       path,
     );
+    final notesWait = filesThreadsWaitOf(ref, notesAt);
     final folder = path.contains('/')
         ? path.substring(0, path.lastIndexOf('/'))
         : null;
@@ -186,28 +181,13 @@ class FilesFileScreen extends HookConsumerWidget {
       places.focus(null);
     }
 
-    // Keyed by its thread, as GlideColumn keys each of its children.
-    Widget cardOf(ChatThread thread, {required bool whole}) => MentionsFor(
-      key: ValueKey(thread.id),
-      chat: thread.chat,
-      note: true,
-      child: ThreadCard(
-        chat: thread.chat,
-        thread: thread,
-        look: whole ? ThreadCardLook.whole : ThreadCardLook.line,
-        focused: whole,
-        onFocus: () {
-          if (!whole) picks.value++;
-          places.focus(thread.id);
-        },
-        onUnfocus: () => places.focus(null),
-        under: FilesOnLines(path: path, lines: thread.lines),
-        foot: AnswersLine(
-          chat: thread.chat,
-          own: thread.chat == worktree.answers,
-        ),
-      ),
-    );
+    // Shows [thread] in the sheet, or its list, a drawn page going to its
+    // block.
+    void show(ChatThread? thread) {
+      if (thread != null) picks.value++;
+      places.focus(thread?.id);
+    }
+
     // A long press on lines, or on a drawn block, opens a note on them in
     // the sheet (A302's round 1 answer).
     void startNote(CodeLines lines) {
@@ -222,13 +202,14 @@ class FilesFileScreen extends HookConsumerWidget {
     final name = path.split('/').last;
     final lines = writing.value;
     final Widget? sheet = switch ((lines, listOpen.value, focused)) {
-      (final lines?, _, _) => FileNoteCard(
+      (final lines?, _, _) => NewFileNote(
         key: const ValueKey('note'),
         project: project,
         worktree: worktree,
         path: path,
         lines: lines,
         focus: noteFocus,
+        boxed: false,
         onClose: () => writing.value = null,
         onSent: (thread) {
           writing.value = null;
@@ -237,14 +218,21 @@ class FilesFileScreen extends HookConsumerWidget {
         },
       ),
       (null, false, _) => null,
-      (null, true, final thread?) => KeyedSubtree(
+      (null, true, final thread?) => FileThreadInSheet(
         key: ValueKey(thread.id),
-        child: cardOf(thread, whole: true),
+        worktree: worktree,
+        path: path,
+        threads: notes,
+        thread: thread,
+        onShow: show,
       ),
-      (null, true, null) => GlideColumn(
+      (null, true, null) => FileThreadList(
         key: const ValueKey('threads'),
-        gap: 8,
-        children: [for (final thread in notes) cardOf(thread, whole: false)],
+        path: path,
+        threads: notes,
+        wait: notesWait,
+        none: noFileThreadsOnPhone(drawn: asPage),
+        onPick: show,
       ),
     };
     return PopScope(
