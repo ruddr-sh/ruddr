@@ -271,6 +271,13 @@ abstract final class _Reports {
       // may not have it yet (S175).
       ContextDropped() when !(record.typedCompaction?.handed ?? false) =>
         _Own.none,
+      // One no `/compact` of Ruddr's waits for, at its rest: yours, typed in
+      // it, or one proven late. One its agent made in a turn goes on with
+      // that turn, which it holds (S695; [TerminalRec.holdsFrom]).
+      Compacted(:final at?) when record.typedCompaction == null => _Own(
+        [t],
+        (o) => [t.turnOpen ? t : t.copyWith(holdsFrom: (seq: o.id(), at: at))],
+      ),
       Compacted() || ContextDropped() => _maybe(
         record.typedCompaction,
         (it, _) => _Handle.compacted(it),
@@ -866,6 +873,8 @@ abstract final class _Reports {
             owesLoop: _owesLoop(record, launch),
             owesGoal: _owesGoal(record, launch),
             owesLine: _owesLine(record, launch),
+            holdsFrom: _holdsFrom(record, launch, o.now),
+            turnedBefore: _turnedBefore(record, launch),
           ),
         ],
       );
@@ -893,10 +902,44 @@ abstract final class _Reports {
           owesLoop: _owesLoop(record, launch),
           owesGoal: _owesGoal(record, launch),
           owesLine: _owesLine(record, launch),
+          holdsFrom: _holdsFrom(record, launch, o.now),
+          turnedBefore: _turnedBefore(record, launch),
         ),
       ],
     );
   }
+
+  /// From where [launch]'s session holds what a compaction would take, its
+  /// terminal in at [now] (S695; [TerminalRec.holdsFrom]): from here, for
+  /// one that begins it in a chat that had another; as [record]'s latest
+  /// terminal had it, for one that resumes that session with no turn since;
+  /// and unknown for any other, as Undo's, which goes back to the session
+  /// before it.
+  static ({int seq, DateTime at})? _holdsFrom(
+    AgentRecord record,
+    LaunchRec launch,
+    DateTime now,
+  ) => switch (launch.kind) {
+    LaunchKind.fresh ||
+    LaunchKind.handover when !launch.session => (seq: launch.id, at: now),
+    LaunchKind.resume => switch (record.latestTerminal?.holdsFrom) {
+      final from? when !record.turnedSince(from.seq, from.at) => from,
+      _ => null,
+    },
+    _ => null,
+  };
+
+  /// Whether [launch]'s session comes in with a turn since [record]'s
+  /// latest compaction, or may (S695; [TerminalRec.turnedBefore]).
+  static bool _turnedBefore(AgentRecord record, LaunchRec launch) =>
+      switch (launch.kind) {
+        LaunchKind.first => false,
+        // One of its own, which begins here.
+        LaunchKind.fresh || LaunchKind.handover when !launch.session => false,
+        // Its latest terminal's.
+        LaunchKind.resume => record.turnedSinceCompaction,
+        _ => true,
+      };
 
   /// What [launch]'s terminal owes its agent the line of (S683;
   /// [TerminalRec.owesLine]): a launch that resumes its session, whose
@@ -1469,6 +1512,8 @@ abstract final class _Handle {
     bool owesLoop = false,
     bool owesGoal = false,
     EndedWork? owesLine,
+    ({int seq, DateTime at})? holdsFrom,
+    bool turnedBefore = false,
   }) {
     opens.open(
       TerminalRec(
@@ -1482,6 +1527,8 @@ abstract final class _Handle {
         // Its session takes them from its settings as it starts (S596).
         windows: opens.windows,
         owesLine: owesLine,
+        holdsFrom: holdsFrom,
+        turnedBefore: turnedBefore,
       ),
     );
     return launch.copyWith(
