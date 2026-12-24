@@ -23,6 +23,7 @@ import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
+import '../model/routine.dart';
 import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
@@ -202,6 +203,27 @@ abstract interface class Backend {
   /// again from the server's after a drop of its connection. A chat with
   /// none has none listed. One the server refuses ends it as [Refused].
   Stream<List<ChatTerminal>> watchProjectTerminals(ProjectId project);
+
+  /// Project [project]'s routines, every chat's of it, on and off (S682;
+  /// routines.md): the list now, then again each time one is set, changes,
+  /// runs or goes, and again from the server's after a drop of its
+  /// connection. With no [project], those of the chats in none. An archived
+  /// chat's aren't listed, as they're stopped until it's reopened. One the
+  /// server refuses ends it as [Refused].
+  Stream<List<Routine>> watchRoutines(ProjectId? project);
+
+  /// The switch of the routine [routine]: turned on, [active], it runs from
+  /// its next time on; off, it doesn't, and keeps its times. One the server
+  /// refuses is [Refused].
+  Future<void> setRoutineActive(RoutineId routine, {required bool active});
+
+  /// Deletes the routine [routine], which runs no more. One the server
+  /// refuses is [Refused].
+  Future<void> deleteRoutine(RoutineId routine);
+
+  /// Undo of [deleteRoutine]: the routine [routine] comes back as it was,
+  /// running from its next time on. One the server refuses is [Refused].
+  Future<void> undeleteRoutine(RoutineId routine);
 
   /// Starts a terminal of yours from chat [chat]: your login shell, its
   /// team's, in the team's chat's folder, and answers with it as hc started

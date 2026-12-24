@@ -27,6 +27,7 @@ import 'live_pages.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
 import 'project_work.dart' show projectWorkProvider;
+import 'routines.dart' show RoutinesSheet;
 import 'window_keys.dart' show Keys;
 
 // A chat's doors in its header (navigation.md, *One door per kind*; design
@@ -54,7 +55,10 @@ import 'window_keys.dart' show Keys;
 /// Work lists them, once it has a row there (A156). Terminals, once the
 /// chat has terminals of yours, its own or its team's: 1 while one printed
 /// since you last looked at it, which its door's dot says, else 0 (A257;
-/// terminal.md, *A chat's own terminals*).
+/// terminal.md, *A chat's own terminals*). Routines, once the chat has one,
+/// on or off, as its row says: always 0, since a routine doesn't wait on you
+/// (routines.md, *In its chat*); none in an archived chat, whose routines
+/// are stopped.
 final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
   (ref, of) {
     final (chat, kind) = of;
@@ -133,14 +137,27 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
             return terminals.any((each) => each.unseen) ? 1 : 0;
           }),
         );
+      case PanelKind.routines:
+        return ref.watch(
+              chatsProvider.select(
+                (chats) => switch (chats.value
+                    ?.where((each) => each.id == chat)
+                    .firstOrNull) {
+                  final row? => row.hasRoutines && !row.archived,
+                  null => false,
+                },
+              ),
+            )
+            ? 0
+            : null;
     }
   },
 );
 
 /// Chat [chat]'s doors, as its header ends in them, and with [phone] the
 /// phone's doors row: one for each kind the chat has, Pages, Decisions,
-/// Threads, Code and Terminals, on both devices (navigation.md, *Doors,
-/// menus and keys*, rule 6; A257).
+/// Threads, Code, Terminals and Routines, on both devices (navigation.md,
+/// *Doors, menus and keys*, rule 6; A257; A477).
 List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
   for (final kind in PanelKind.values)
     if (ref.watch(chatDoorProvider((chat, kind))) case final waiting?)
@@ -165,8 +182,9 @@ List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
 ///
 /// Terminals' door says with a dot, not a count, that one printed while
 /// hidden. On the phone it raises the chat's terminals as a sheet from the
-/// foot ([TerminalsSheet]), as long as the side panel's state shows them,
-/// and closing the sheet closes them there (A257).
+/// foot ([TerminalsSheet]), and Routines' its routines ([RoutinesSheet]), as
+/// long as the side panel's state shows them, and closing the sheet closes
+/// them there (A257; A477).
 class ChatDoor extends HookConsumerWidget {
   const ChatDoor({
     super.key,
@@ -187,9 +205,10 @@ class ChatDoor extends HookConsumerWidget {
     final within = ref.watch(
       sidePanelProvider.select((panel) => panel.open && panel.shows == kind),
     );
-    if (phone && kind == PanelKind.terminals) {
-      return _TerminalsDoor(
+    if (phone && (kind == PanelKind.terminals || kind == PanelKind.routines)) {
+      return _SheetDoor(
         chat: chat,
+        kind: kind,
         door: (onTap) => _door(context, ref, hovered, within, onTap),
       );
     }
@@ -217,7 +236,7 @@ class ChatDoor extends HookConsumerWidget {
           PanelKind.decisions => Keys.decisions,
           PanelKind.threads => Keys.threads,
           PanelKind.code => Keys.code,
-          PanelKind.terminals => null,
+          PanelKind.terminals || PanelKind.routines => null,
         },
         // On the phone too, where it is its icon alone (L270; L436).
         onPhone: true,
@@ -260,46 +279,52 @@ class ChatDoor extends HookConsumerWidget {
   }
 }
 
-/// Terminals' door on the phone (A257; design page 38, section 7's C),
-/// drawn by [door] given what a tap does: a tap shows chat [chat]'s
-/// terminals in its side panel's state, as on the desktop, and while that
-/// shows them they rise as the phone's sheet from the foot
-/// ([TerminalsSheet]), as a door opened elsewhere does too, as New terminal
-/// in its menu. The sheet going back down, by a swipe down, Back or a tap
-/// outside it, closes them there.
-class _TerminalsDoor extends HookConsumerWidget {
-  const _TerminalsDoor({required this.chat, required this.door});
+/// A door on the phone that raises a sheet from the foot, Terminals' (A257;
+/// design page 38, section 7's C) or Routines' (A477; design page 117's
+/// `#phone`), drawn by [door] given what a tap does: a tap shows what chat
+/// [chat]'s [kind] holds in its side panel's state, as on the desktop, and
+/// while that shows it, it rises as the phone's sheet ([TerminalsSheet],
+/// [RoutinesSheet]), as one opened elsewhere does too, as New terminal in
+/// its menu, or a routine's line in the thread. The sheet going back down,
+/// by a swipe down, Back or a tap outside it, closes it there.
+class _SheetDoor extends HookConsumerWidget {
+  const _SheetDoor({
+    required this.chat,
+    required this.kind,
+    required this.door,
+  });
 
   final ChatId chat;
+  final PanelKind kind;
   final Widget Function(VoidCallback onTap) door;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asks = useMemoized(PopoverAsks.new);
     useEffect(() => asks.dispose, [asks]);
-    final shows = ref.watch(
-      sidePanelProvider.select((panel) => panel.terminalsShown == chat),
-    );
-    ref.listen(
-      sidePanelProvider.select((panel) => panel.terminalsShown == chat),
-      (_, shows) {
-        if (shows) asks.ask();
-      },
-    );
+    bool showsIn(SidePanel panel) =>
+        chat ==
+        (kind == PanelKind.terminals
+            ? panel.terminalsShown
+            : panel.routinesShown);
+    final shows = ref.watch(sidePanelProvider.select(showsIn));
+    ref.listen(sidePanelProvider.select(showsIn), (_, shows) {
+      if (shows) asks.ask();
+    });
     return Popover(
       asks: asks,
       openAtStart: shows,
       onOpen: (open) {
-        if (open || ref.read(sidePanelProvider).terminalsShown != chat) {
-          return;
-        }
+        if (open || !showsIn(ref.read(sidePanelProvider))) return;
         ref.read(sidePanelProvider.notifier).close();
       },
       anchor: (context, _) => door(() {
-        ref.read(sidePanelProvider.notifier).door(chat, PanelKind.terminals);
+        ref.read(sidePanelProvider.notifier).door(chat, kind);
         asks.ask();
       }),
-      panel: (context, close) => TerminalsSheet(chat: chat, onClose: close),
+      panel: (context, close) => kind == PanelKind.terminals
+          ? TerminalsSheet(chat: chat, onClose: close)
+          : RoutinesSheet(chat: chat, onClose: close),
     );
   }
 }
@@ -353,6 +378,7 @@ class DoorFace extends StatelessWidget {
       PanelKind.threads => Glyphs.thread,
       PanelKind.code => Glyphs.code,
       PanelKind.terminals => Glyphs.terminal,
+      PanelKind.routines => Glyphs.clock,
     };
     // Terminals' says with a dot that one printed while hidden (A257).
     final dot = kind == PanelKind.terminals;

@@ -1405,8 +1405,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     final SubscriptionChange change => subscriptionLabel(change, agent),
     NewVersion() => newVersionLabel(item),
-    // Its piece draws its own line (S244), as a move's does (A458).
-    LostConnection() || AgentSwitch() => '',
+    // Its piece draws its own line (S244), as a move's does (A458) and a
+    // routine's (A477).
+    LostConnection() || AgentSwitch() || RoutineLine() || RoutineRun() => '',
     // Each draws its own line.
     RunRest() ||
     // Each draws its own line.
@@ -1789,6 +1790,7 @@ class InfoLineRow extends StatelessWidget {
     this.link,
     this.onLink,
     this.code,
+    this.inInk,
   });
 
   /// How tall a line is, as a multiple of its font's size.
@@ -1845,6 +1847,11 @@ class InfoLineRow extends StatelessWidget {
   /// The part of [what] drawn as code, its first, as a subscription's name
   /// is in its switch's line (app.css's `.info b code`); none for null.
   final String? code;
+
+  /// The part of [what] in ink, its first, the rest as the detail's words
+  /// are, as a routine's name is in its line (design page 117's `.rt-l`);
+  /// none for null.
+  final String? inInk;
 
   /// The style of quoted words: Literata, italic (app.css's `.info q`).
   static TextStyle quoted(BuildContext context) => TextStyle(
@@ -1913,8 +1920,11 @@ class InfoLineRow extends StatelessWidget {
                     link: link,
                     onLink: onLink,
                     code: code,
+                    inInk: inInk,
                     style: TextStyle(
-                      fontWeight: FontWeight.w500,
+                      fontWeight: inInk == null
+                          ? FontWeight.w500
+                          : FontWeight.w400,
                       color: warn || strong ? palette.ink2 : null,
                     ),
                   ),
@@ -1986,12 +1996,20 @@ class InfoLineOpens extends StatelessWidget {
 /// What happened on an information line, [text], its [link] opening what
 /// it names on a click or a tap ([InfoLineRow.link]).
 class _What extends StatefulWidget {
-  const _What(this.text, {this.link, this.onLink, this.code, this.style});
+  const _What(
+    this.text, {
+    this.link,
+    this.onLink,
+    this.code,
+    this.inInk,
+    this.style,
+  });
 
   final String text;
   final String? link;
   final VoidCallback? onLink;
   final String? code;
+  final String? inInk;
   final TextStyle? style;
 
   @override
@@ -2014,15 +2032,23 @@ class _WhatState extends State<_What> {
     final onLink = widget.onLink;
     final at = link == null || link.isEmpty ? -1 : text.indexOf(link);
     if (onLink == null || at < 0) {
-      final code = widget.code;
-      final from = code == null || code.isEmpty ? -1 : text.indexOf(code);
+      final apart = widget.code ?? widget.inInk;
+      final from = apart == null || apart.isEmpty ? -1 : text.indexOf(apart);
       if (from < 0) return Text(text, style: widget.style);
       return Text.rich(
         TextSpan(
           children: [
             TextSpan(text: text.substring(0, from)),
-            TextSpan(text: code, style: _code),
-            TextSpan(text: text.substring(from + code!.length)),
+            TextSpan(
+              text: apart,
+              style: widget.code != null
+                  ? _code
+                  : TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Palette.of(context).ink,
+                    ),
+            ),
+            TextSpan(text: text.substring(from + apart!.length)),
           ],
         ),
         style: widget.style,

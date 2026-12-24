@@ -29,6 +29,7 @@ import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
+import 'routines_state.dart' show chatRoutinesProvider;
 import 'sent_once.dart';
 
 // What the window keeps of the decisions (decisions.md): each one's view,
@@ -175,7 +176,11 @@ enum PanelKind {
 
   /// A chat's terminals of yours, its team's (S378; terminal.md, *A chat's
   /// own terminals*): its door stands last, before ⋯.
-  terminals('Terminals');
+  terminals('Terminals'),
+
+  /// What a chat's agent does by itself (S682; routines.md, *In its chat*):
+  /// its door, the clock, stands after the others.
+  routines('Routines');
 
   const PanelKind(this.label);
 
@@ -464,6 +469,7 @@ class SidePanel {
     this.threadsOpen = const {},
     this.code = const CodeHeld(),
     this.terminalsOf,
+    this.routines,
   });
 
   /// The decision it holds, or null while it holds none.
@@ -562,6 +568,11 @@ class SidePanel {
   /// as [shownTerminalsProvider] keeps it; null for none.
   final ChatId? terminalsOf;
 
+  /// The chat whose routines Routines holds, and the one of them opened, by
+  /// its name, which is its own there; none for what its door opens on, its
+  /// list, or its only one (routines.md, *In its chat*). Null for no chat.
+  final ({ChatId of, String? name})? routines;
+
   /// The review on its way, while Code shows, a chat's or a PR's, which no
   /// chat holds ([ReviewAsked.chat]).
   ReviewAsked? get reviewAsked =>
@@ -636,24 +647,39 @@ class SidePanel {
   /// Whether Terminals has something: a chat's terminals.
   bool get hasTerminals => terminalsOf != null;
 
+  /// Whether Routines has something: a chat's routines.
+  bool get hasRoutines => routines != null;
+
+  /// The kinds it has something for.
+  Set<PanelKind> get held => {
+    if (hasPages) PanelKind.pages,
+    if (hasDecisions) PanelKind.decisions,
+    if (hasThreads) PanelKind.threads,
+    if (hasCode) PanelKind.code,
+    if (hasTerminals) PanelKind.terminals,
+    if (hasRoutines) PanelKind.routines,
+  };
+
   /// Whether it is open: it holds a decision, a chat's decisions, a page, a
   /// web page, a chat's pages, a chat's threads, what Code holds, or a
-  /// chat's terminals.
-  bool get open =>
-      hasDecisions || hasPages || hasThreads || hasCode || hasTerminals;
+  /// chat's terminals or routines.
+  bool get open => held.isNotEmpty;
 
   /// The kind that shows: the one gone to, while it has something, else
-  /// another that has: Pages, Decisions, Threads, Code, then Terminals.
+  /// another that has: Pages, Decisions, Threads, Code, Terminals, then
+  /// Routines.
   PanelKind get shows => switch (kind) {
     PanelKind.pages when hasPages => PanelKind.pages,
     PanelKind.decisions when hasDecisions => PanelKind.decisions,
     PanelKind.threads when hasThreads => PanelKind.threads,
     PanelKind.code when hasCode => PanelKind.code,
     PanelKind.terminals when hasTerminals => PanelKind.terminals,
+    PanelKind.routines when hasRoutines => PanelKind.routines,
     _ when hasPages => PanelKind.pages,
     _ when hasThreads && !hasDecisions => PanelKind.threads,
     _ when hasCode && !hasDecisions => PanelKind.code,
     _ when hasTerminals && !hasDecisions => PanelKind.terminals,
+    _ when hasRoutines && !hasDecisions => PanelKind.routines,
     _ => PanelKind.decisions,
   };
 
@@ -663,6 +689,10 @@ class SidePanel {
   /// The chat whose terminals show, while Terminals does.
   ChatId? get terminalsShown =>
       shows == PanelKind.terminals ? terminalsOf : null;
+
+  /// The chat whose routines show, while Routines does.
+  ChatId? get routinesShown =>
+      shows == PanelKind.routines ? routines?.of : null;
 
   /// The page on screen, while Pages shows it rather than a site.
   PageId? get pageShown =>
@@ -717,6 +747,7 @@ class SidePanel {
     },
     code: code,
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   @override
@@ -742,7 +773,8 @@ class SidePanel {
       other.threadShows == threadShows &&
       setEquals(other.threadsOpen, threadsOpen) &&
       other.code == code &&
-      other.terminalsOf == terminalsOf;
+      other.terminalsOf == terminalsOf &&
+      other.routines == routines;
 
   @override
   int get hashCode => Object.hash(
@@ -768,6 +800,7 @@ class SidePanel {
       Object.hashAllUnordered(threadsOpen),
       code,
       terminalsOf,
+      routines,
     ),
   );
 }
@@ -980,6 +1013,39 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     );
   }
 
+  /// Lets go of [chat]'s routines in [owner]'s panel, its last one gone, as
+  /// [dropTerminals] does of its terminals.
+  void dropRoutines(Object? owner, ChatId chat) {
+    final panel = state[owner];
+    if (panel == null || panel.routines?.of != chat) return;
+    _put(
+      owner,
+      panel.shows == PanelKind.routines
+          ? const SidePanel()
+          : panel._withoutRoutines(),
+    );
+  }
+
+  /// Keeps the one of [chat]'s routines that [owner]'s panel shows opened,
+  /// [name], or none for their list, as the panel's own: a chat with one
+  /// alone opens it, and goes on showing it as another is set.
+  void settleRoutine(Object? owner, ChatId chat, String? name) {
+    final panel = state[owner];
+    if (panel?.routines case (
+      :final of,
+      name: final was,
+    ) when of == chat && was != name) {
+      _put(
+        owner,
+        panel!._holdingRoutines(
+          (of: chat, name: name),
+          kind: panel.kind,
+          expanded: panel.expanded,
+        ),
+      );
+    }
+  }
+
   /// Keeps where the page in [owner]'s panel stands as the chat area leaves
   /// it, as its pane last heard it, for the page to open there as you come
   /// back: its state, as far down, and its threads open or not. Its cards in
@@ -1115,6 +1181,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       threadShows: state.threadShows,
       code: state.code,
       terminalsOf: state.terminalsOf,
+      routines: state.routines,
     );
   }
 
@@ -1288,6 +1355,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           threadShows: state.threadShows,
           code: state.code,
           terminalsOf: state.terminalsOf,
+          routines: state.routines,
         );
 
   /// Keeps [url] as where the web page it holds is, as its own links took
@@ -1347,6 +1415,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           PanelKind.threads => shown.threadsOf == chat,
           PanelKind.code => shown.code.of == chat,
           PanelKind.terminals => shown.terminalsOf == chat,
+          PanelKind.routines => shown.routines?.of == chat,
         };
     if (kept) return choose(kind);
     switch (kind) {
@@ -1360,6 +1429,23 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         listCode(chat);
       case PanelKind.terminals:
         showTerminals(chat);
+      case PanelKind.routines:
+        showRoutines(chat);
+    }
+  }
+
+  /// Shows [chat]'s routines under Routines, docked beside the chat, the one
+  /// named [name] opened when given, as its line in the thread opens it;
+  /// else what its door opens on, its list, or its only one (routines.md,
+  /// *In its chat*).
+  void showRoutines(ChatId chat, {String? name}) =>
+      _panel = state._routining(chat, name);
+
+  /// Opens the routine named [name] of those Routines shows, or, with none,
+  /// goes back to their list, the panel as wide as it is.
+  void openRoutine(String? name) {
+    if (state.routines case (:final of, name: _)) {
+      _panel = state._routining(of, name, stays: true);
     }
   }
 
@@ -1673,6 +1759,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         if (!backToPages()) close();
       case PanelKind.threads when shown.threadShows is! ThreadList:
         showThreads(const ThreadList());
+      case PanelKind.routines when _listsRoutines(shown):
+        openRoutine(null);
       case _:
         close();
     }
@@ -1748,10 +1836,21 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           case ThreadList():
             collapseOr(close);
         }
+      // A routine opened goes back to their list, where there is one.
+      case PanelKind.routines when _listsRoutines(shown):
+        openRoutine(null);
       case _:
         collapseOr(close);
     }
   }
+
+  /// Whether the routine [shown] has open came from a list to go back to: a
+  /// chat with one alone has none.
+  bool _listsRoutines(SidePanel shown) => switch (shown.routines) {
+    (:final of, name: _?) =>
+      (ref.read(chatRoutinesProvider(of)).value?.length ?? 0) > 1,
+    _ => false,
+  };
 
   /// Shows what [shows] names beside the page: the page's list, or a note
   /// or a question, which takes the page to its element, docked or with the
@@ -2048,6 +2147,7 @@ extension _Changes on SidePanel {
       reviewThreads: pageThreads,
     ),
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// It showing [page] under Pages, at what [shows] names, going back to
@@ -2077,6 +2177,7 @@ extension _Changes on SidePanel {
     threadShows: threadShows,
     code: code,
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// It under Pages showing the site at [url] from [from], its tab beside
@@ -2102,6 +2203,7 @@ extension _Changes on SidePanel {
     threadShows: threadShows,
     code: code,
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// It without the page of Ruddr's it held, the site at [url] from
@@ -2124,6 +2226,7 @@ extension _Changes on SidePanel {
     threadShows: threadShows,
     code: code,
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// It showing chat [chat]'s threads as [shows] says, the one you were in
@@ -2149,6 +2252,7 @@ extension _Changes on SidePanel {
     threadsOpen: _leftOpen(chat, shows),
     code: code,
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// Which of chat [chat]'s threads stand open beside what [shows] names, as
@@ -2207,6 +2311,7 @@ extension _Changes on SidePanel {
           (kind == null || kind == this.kind ? this.threadsOpen : const {}),
       code: code ?? this.code,
       terminalsOf: terminalsOf,
+      routines: routines,
     );
   }
 
@@ -2231,6 +2336,49 @@ extension _Changes on SidePanel {
     threadShows: threadShows,
     code: code,
     terminalsOf: chat,
+    routines: routines,
+  );
+
+  /// It showing chat [chat]'s routines under Routines, the one named [name]
+  /// opened when given, docked beside the chat, or as wide as it is when
+  /// [stays], the rest as it was.
+  SidePanel _routining(ChatId chat, String? name, {bool stays = false}) =>
+      _holdingRoutines(
+        (of: chat, name: name),
+        kind: PanelKind.routines,
+        expanded: stays && expanded,
+      );
+
+  /// It without its chat's routines, the rest as it was.
+  SidePanel _withoutRoutines() =>
+      _holdingRoutines(null, kind: kind, expanded: expanded);
+
+  SidePanel _holdingRoutines(
+    ({ChatId of, String? name})? routines, {
+    required PanelKind kind,
+    required bool expanded,
+  }) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    agentPage: agentPage,
+    kind: kind,
+    pageShows: pageShows,
+    pageGoes: pageGoes,
+    pageThreads: pageThreads,
+    pagesOf: pagesOf,
+    webPage: webPage,
+    webFrom: webFrom,
+    spot: spot,
+    decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
+    code: code,
+    terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// It without its chat's terminals, the rest as it was.
@@ -2254,6 +2402,7 @@ extension _Changes on SidePanel {
     threadsOf: threadsOf,
     threadShows: threadShows,
     code: code,
+    routines: routines,
   );
 
   /// It listing [chat]'s pages under Pages, in place of the page it held,
@@ -2273,6 +2422,7 @@ extension _Changes on SidePanel {
     threadShows: threadShows,
     code: code,
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// It listing [chat]'s decisions under Decisions, in place of the
@@ -2291,6 +2441,7 @@ extension _Changes on SidePanel {
     threadShows: threadShows,
     code: code,
     terminalsOf: terminalsOf,
+    routines: routines,
   );
 
   /// It without its page, which has gone, as [owner]'s: the site on screen
@@ -2304,7 +2455,7 @@ extension _Changes on SidePanel {
     if (pagesBackOf(this, owner) case final chat?) {
       return _listing(chat, expanded: expanded);
     }
-    if (!hasDecisions && !hasThreads && !hasCode && !hasTerminals) {
+    if (held.every((kind) => kind == PanelKind.pages)) {
       return const SidePanel();
     }
     return SidePanel(
@@ -2320,13 +2471,16 @@ extension _Changes on SidePanel {
           ? PanelKind.threads
           : hasCode
           ? PanelKind.code
-          : PanelKind.terminals,
+          : hasTerminals
+          ? PanelKind.terminals
+          : PanelKind.routines,
       pageGoes: pageGoes,
       decisionsOf: decisionsOf,
       threadsOf: threadsOf,
       threadShows: threadShows,
       code: code,
       terminalsOf: terminalsOf,
+      routines: routines,
     );
   }
 
@@ -2334,11 +2488,8 @@ extension _Changes on SidePanel {
   /// picked from, in its place, else its page, a web page or the chat's
   /// pages, else nothing.
   SidePanel _withoutDecision() {
-    if (!hasPages &&
-        decisionsOf == null &&
-        !hasThreads &&
-        !hasCode &&
-        !hasTerminals) {
+    if (decisionsOf == null &&
+        held.every((kind) => kind == PanelKind.decisions)) {
       return const SidePanel();
     }
     return SidePanel(
@@ -2352,7 +2503,9 @@ extension _Changes on SidePanel {
           ? PanelKind.threads
           : hasCode
           ? PanelKind.code
-          : PanelKind.terminals,
+          : hasTerminals
+          ? PanelKind.terminals
+          : PanelKind.routines,
       pageShows: pageShows,
       pageGoes: pageGoes,
       pageThreads: pageThreads,
@@ -2364,6 +2517,7 @@ extension _Changes on SidePanel {
       threadShows: threadShows,
       code: code,
       terminalsOf: terminalsOf,
+      routines: routines,
     );
   }
 }

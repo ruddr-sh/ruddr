@@ -25,11 +25,14 @@ import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'on_its_way.dart' show FacePlace, ViewReading, WaitsFor;
 import 'chat_area.dart';
 import 'chat_pages.dart';
 import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
+import 'routines.dart' show RoutinesShows;
+import 'routines_state.dart' show chatRoutinesProvider;
 import 'chat_threads.dart';
 import 'decision_history.dart';
 import 'decision_seen.dart';
@@ -1785,6 +1788,7 @@ class SidePanelView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final kind = shown.shows;
+    final held = shown.held;
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -1818,44 +1822,28 @@ class SidePanelView extends HookConsumerWidget {
                       _KindShows(
                         key: const ValueKey(PanelKind.pages),
                         on: kind == PanelKind.pages,
-                        fadesIn:
-                            shown.hasDecisions ||
-                            shown.hasThreads ||
-                            shown.hasCode ||
-                            shown.hasTerminals,
+                        fadesIn: held.length > 1,
                         child: const _PagesShows(),
                       ),
                     if (shown.hasDecisions)
                       _KindShows(
                         key: const ValueKey(PanelKind.decisions),
                         on: kind == PanelKind.decisions,
-                        fadesIn:
-                            shown.hasPages ||
-                            shown.hasThreads ||
-                            shown.hasCode ||
-                            shown.hasTerminals,
+                        fadesIn: held.length > 1,
                         child: const _DecisionsShows(),
                       ),
                     if (shown.hasThreads)
                       _KindShows(
                         key: const ValueKey(PanelKind.threads),
                         on: kind == PanelKind.threads,
-                        fadesIn:
-                            shown.hasPages ||
-                            shown.hasDecisions ||
-                            shown.hasCode ||
-                            shown.hasTerminals,
+                        fadesIn: held.length > 1,
                         child: const _ThreadsShows(),
                       ),
                     if (shown.hasCode)
                       _KindShows(
                         key: const ValueKey(PanelKind.code),
                         on: kind == PanelKind.code,
-                        fadesIn:
-                            shown.hasPages ||
-                            shown.hasDecisions ||
-                            shown.hasThreads ||
-                            shown.hasTerminals,
+                        fadesIn: held.length > 1,
                         child: const _CodeShows(),
                       ),
                     // A chat's terminals of yours (A257): only the one that
@@ -1866,12 +1854,15 @@ class SidePanelView extends HookConsumerWidget {
                       _KindShows(
                         key: const ValueKey(PanelKind.terminals),
                         on: kind == PanelKind.terminals,
-                        fadesIn:
-                            shown.hasPages ||
-                            shown.hasDecisions ||
-                            shown.hasThreads ||
-                            shown.hasCode,
+                        fadesIn: held.length > 1,
                         child: const _TerminalsShows(),
+                      ),
+                    if (shown.hasRoutines)
+                      _KindShows(
+                        key: const ValueKey(PanelKind.routines),
+                        on: kind == PanelKind.routines,
+                        fadesIn: held.length > 1,
+                        child: const _RoutinesShows(),
                       ),
                   ],
                 ),
@@ -2328,6 +2319,28 @@ class _TerminalsShows extends StatelessWidget {
   }
 }
 
+/// A chat's routines in the panel (A477; routines.md, *In its chat*), as
+/// its part of what the panel shows names their chat and the one opened.
+class _RoutinesShows extends StatelessWidget {
+  const _RoutinesShows();
+
+  @override
+  Widget build(BuildContext context) {
+    final _PanelShown(:shown, :owner) = _PanelShown.of(
+      context,
+      PanelKind.routines,
+    );
+    return switch (shown.routines) {
+      (:final of, :final name) => RoutinesShows(
+        chat: of,
+        name: name,
+        owner: owner,
+      ),
+      null => const SizedBox.shrink(),
+    };
+  }
+}
+
 /// What a panel's view shows, [shown], belonging to [owner], for each of
 /// its kinds' content to take its own part of ([of]): each builds again
 /// only as its own part changes, never as another kind's does, nor as the
@@ -2374,6 +2387,7 @@ class _PanelShown extends InheritedModel<PanelKind> {
     PanelKind.threads => shown.threadsOf,
     PanelKind.code => (shown.code, shown.whole),
     PanelKind.terminals => shown.terminalsOf,
+    PanelKind.routines => shown.routines,
   };
 
   @override
@@ -2429,9 +2443,22 @@ class _PanelHead extends ConsumerWidget {
       )) {
         (final review?, _) => ref.watch(_pageFromProvider(review)),
         (_, final chat?) => ref.watch(_chatFromProvider(chat)),
-        _ => '',
+        _ => switch (shown.routinesShown) {
+          final chat? => ref.watch(_chatFromProvider(chat)),
+          null => '',
+        },
       },
     };
+    // A routine opened names the head, ‹ before it back to the chat's list
+    // where there is one (design page 117's `#chat-open`).
+    final routine = kind == PanelKind.routines ? shown.routines?.name : null;
+    final backToRoutines =
+        routine != null &&
+        ref.watch(
+          chatRoutinesProvider(
+            shown.routines!.of,
+          ).select((listed) => (listed.value?.length ?? 0) > 1),
+        );
     final ends = [
       if (shown.whole)
         IconButtonGhost(
@@ -2543,33 +2570,70 @@ class _PanelHead extends ConsumerWidget {
                   : CutRow(
                       spacing: 8,
                       children: [
-                        AnimatedSwitcher(
-                          duration: motion.medium,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          layoutBuilder: (current, previous) => Stack(
-                            alignment: AlignmentDirectional.centerStart,
-                            children: [...previous, ?current],
-                          ),
-                          child: Text(
-                            kind.label,
-                            key: ValueKey(kind),
-                            maxLines: 1,
-                            softWrap: false,
-                            style: TextStyle(
-                              fontSize: FontSizes.m,
-                              fontWeight: FontWeight.w600,
-                              color: palette.ink,
-                            ),
-                          ),
-                        ),
+                        // The name before where it's from, in what the panel's
+                        // buttons leave: a long one, as an agent gives its
+                        // routine, is cut there, and never moves them.
                         Expanded(
-                          child: Text(
-                            from,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: TextStyle(fontSize: 12, color: palette.ink3),
+                          child: WidthBuilder(
+                            builder: (context, room) => Row(
+                              spacing: 8,
+                              children: [
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: math.max(0, room - 8),
+                                  ),
+                                  child: AnimatedSwitcher(
+                                    duration: motion.medium,
+                                    switchInCurve: Motion.curve,
+                                    switchOutCurve: Motion.reverseCurve,
+                                    layoutBuilder: (current, previous) => Stack(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      children: [...previous, ?current],
+                                    ),
+                                    child: Row(
+                                      key: ValueKey((kind, routine)),
+                                      mainAxisSize: MainAxisSize.min,
+                                      spacing: 4,
+                                      children: [
+                                        if (backToRoutines)
+                                          IconButtonGhost(
+                                            glyph: Glyphs.back,
+                                            label: 'Back to ${kind.label}',
+                                            onPressed: () =>
+                                                panel.openRoutine(null),
+                                          ),
+                                        Flexible(
+                                          child: Text(
+                                            routine ?? kind.label,
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: FontSizes.m,
+                                              fontWeight: FontWeight.w600,
+                                              color: palette.ink,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    from,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.end,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: palette.ink3,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                         Row(
