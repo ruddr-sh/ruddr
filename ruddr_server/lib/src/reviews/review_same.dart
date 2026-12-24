@@ -5,6 +5,7 @@ import 'package:ruddr_client/word_edits.dart';
 
 import '../generated/protocol.dart';
 import '../languages/languages.dart';
+import 'review_diff.dart' show DiffLine;
 
 // The same change in several places (S201; review.md, Round 4: "The same change
 // in several places counts as one"), at the token level of the review's first
@@ -67,7 +68,28 @@ List<ReviewFile> withSameOf(
 /// the file's ([sameChangeLanguageOf]). Null for a change with no edit, as
 /// one of no lines, and for one whose edits are punctuation alone, none of
 /// their words holding a letter, a digit or `_`.
-String? sameChangeKeyOf(String path, List<ReviewLine> lines) {
+String? sameChangeKeyOf(String path, List<ReviewLine> lines) => _keyOf(path, [
+  for (final line in lines) (kind: line.kind, text: line.text),
+]);
+
+/// What the change of [lines], a hunk's of the file at [path] as a diff
+/// reads them, changes, as [sameChangeKeyOf] keys it, hashed as same
+/// changes are told ([sameChangesIn]): what a review's list reads of a
+/// change as its lines are read, before they go (S606). Null as
+/// [sameChangeKeyOf] is.
+String? sameChangeOfDiff(String path, List<DiffLine> lines) =>
+    switch (_keyOf(path, [
+      for (final line in lines) (kind: line.kind, text: line.text),
+    ])) {
+      final key? => _hashOf(key),
+      null => null,
+    };
+
+/// [sameChangeKeyOf]'s key of [lines], each a line's kind and its text.
+String? _keyOf(
+  String path,
+  List<({ReviewLineKind kind, String text})> lines,
+) {
   final texts = [for (final line in lines) line.text];
   final edits = wordEditsOf([
     for (final line in lines)

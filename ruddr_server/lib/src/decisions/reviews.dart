@@ -146,6 +146,10 @@ final class ReviewService {
   /// read again as they're asked next.
   final _fileReads = KeptBySize<String, _FileRead>(most: _fileReadsMost);
 
+  /// The workers that read the reviews' lists' lines, [_listsAtOnce] at a
+  /// time across the reviews (S606; [_listIn]).
+  final _lists = Pool(_listsAtOnce);
+
   /// The most characters of the files' lines [_fileReads] keeps, as
   /// [BlobTexts] keeps of their texts.
   static const _fileReadsMost = 32 << 20;
@@ -679,6 +683,8 @@ final class ReviewService {
         '--branch <name> or --repo <path>',
       );
     }
+    // Its ask written as the review is, waiting for none of its reads
+    // (S606; [_openOn]).
     final opened = local
         ? await _openLocal(
             caller,
@@ -686,24 +692,12 @@ final class ReviewService {
             branch: branch,
             repo: repo,
             base: base,
+            asks: true,
           )
         : pull.isEmpty
-        ? await _openBranch(caller)
-        : await _openPull(caller, pull);
+        ? await _openBranch(caller, asks: true)
+        : await _openPull(caller, pull, asks: true);
     final pageId = _pages._pageOf(caller.place, opened.topic)?.id;
-    if (pageId != null) {
-      await _inReview(pageId, () async {
-        final row = _rows[pageId];
-        if (row == null) return;
-        final now = _decisions._now().toUtc();
-        final open = (_openedBy[pageId] ?? 0) > 0;
-        _rows[pageId] = await _updated(
-          row.copyWith(askedAt: now, openedAt: open ? now : row.openedAt),
-          (t) => [t.askedAt, t.openedAt],
-        );
-        _workMoved(pageId);
-      });
-    }
     if (_rows[pageId]?.source case ReviewSource.branch || ReviewSource.local) {
       return '${opened.line} · close it with ruddr review close '
           '${opened.topic} once its work is done';
@@ -715,11 +709,14 @@ final class ReviewService {
   /// brought back, else a new one of its folders now, under
   /// `review-<branch>` of its first, numbered past the topics other pages
   /// hold, as each chat's work is its own.
-  Future<({String topic, String line})> _openBranch(_Caller caller) async {
+  Future<({String topic, String line})> _openBranch(
+    _Caller caller, {
+    bool asks = false,
+  }) async {
     await _decisions._read.future;
     // A coordinator's work is its team's (S131).
     if (!caller.member && await _leadsTeam(caller.chatId)) {
-      return _openTeam(caller);
+      return _openTeam(caller, asks: asks);
     }
     final anchor = await _git.topOf(caller.folder) ?? caller.folder;
     final held = _workOf(caller.chatId);
@@ -756,6 +753,7 @@ final class ReviewService {
       topic,
       review,
       folders: folders,
+      asks: asks,
       same: (kept) async => kept.pageId == held,
     );
   }
@@ -787,7 +785,10 @@ final class ReviewService {
   ///
   /// Throws [AgentException] `invalid` for a folder on no branch of a
   /// repository.
-  Future<({String topic, String line})> _openTeam(_Caller caller) async {
+  Future<({String topic, String line})> _openTeam(
+    _Caller caller, {
+    bool asks = false,
+  }) async {
     final held = _teamOf(caller.chatId);
     final Review review;
     final String topic;
@@ -827,6 +828,7 @@ final class ReviewService {
       caller,
       topic,
       review,
+      asks: asks,
       same: (kept) async => kept.pageId == held,
     );
   }
@@ -874,8 +876,9 @@ final class ReviewService {
   /// ([_pullReview]).
   Future<({String topic, String line})> _openPull(
     _Caller caller,
-    String url,
-  ) async {
+    String url, {
+    bool asks = false,
+  }) async {
     final address = _addressOf(url);
     if (address == null) {
       throw DecisionService._invalid(
@@ -888,6 +891,7 @@ final class ReviewService {
       caller,
       topic,
       await _pullReview(address, topic),
+      asks: asks,
       same: (held) async => held.url == address.url,
     );
   }
@@ -960,6 +964,7 @@ final class ReviewService {
     String? branch,
     String? repo,
     String? base,
+    bool asks = false,
   }) async {
     await _decisions._read.future;
     final folder = switch (repo) {
@@ -1005,6 +1010,7 @@ final class ReviewService {
         caller,
         _pages._rows[held]!.topic,
         _rows[held]!,
+        asks: asks,
         same: (kept) async => kept.pageId == held,
       );
     }
@@ -1028,6 +1034,7 @@ final class ReviewService {
       caller,
       topic,
       review,
+      asks: asks,
       same: (kept) async =>
           kept.source == ReviewSource.local &&
           kept.repository == common &&
@@ -1196,12 +1203,18 @@ final class ReviewService {
   /// brought back, dropped or closed, is open again (S291), and takes its
   /// PR's close as [review] read it, so a PR closed already closes it no
   /// more, in the write that brings it back ([_openRow]), then is read
-  /// live again ([_readOpen]). Its head is followed, and read once more.
+  /// live again ([_readOpenQueued]). Its head is followed, and read once
+  /// more. The open waits for no read (S606), so it answers once the review
+  /// is written. With [asks], as its agent's `ruddr review open` asks you
+  /// to look at it (S130; [openFor]), its ask is written once the reads it
+  /// starts are queued, beside its review's work, never behind them, and
+  /// Code's Work counts it from what they read.
   Future<({String topic, String line})> _openOn(
     _Caller caller,
     String topic,
     Review review, {
     List<ReviewFolder> folders = const [],
+    bool asks = false,
     required Future<bool> Function(Review held) same,
   }) async {
     await _decisions._read.future;
@@ -1269,9 +1282,28 @@ final class ReviewService {
     );
     final page = _pages._pageOf(caller.place, topic)!;
     final pageId = page.id!;
-    if (back) await _inReview(pageId, () => _readOpen(pageId));
+    if (back) _readOpenQueued(pageId);
     _follow(pageId);
+    // Once its reads are queued: Code's Work counts it again after them,
+    // from what they read (S606).
+    if (asks) await _askedNow(pageId);
     return (topic: topic, line: line);
+  }
+
+  /// Its agent asked you to look at review [pageId] (S130), now: its row
+  /// keeps when, your open's too while a device has it open, and Code's
+  /// Work is told. Beside its review's work, as a write of a row gives the
+  /// row as it's stored, the columns its work wrote meanwhile with it.
+  Future<void> _askedNow(int pageId) async {
+    final row = _rows[pageId];
+    if (row == null) return;
+    final now = _decisions._now().toUtc();
+    final open = (_openedBy[pageId] ?? 0) > 0;
+    _rows[pageId] = await _updated(
+      row.copyWith(askedAt: now, openedAt: open ? now : row.openedAt),
+      (t) => [t.askedAt, t.openedAt],
+    );
+    _workMoved(pageId);
   }
 
   /// Reopen, on a closed review in the app (S334; review.md, A PR's review
@@ -1306,7 +1338,8 @@ final class ReviewService {
   /// a dropped page does"): in one decisions' write, its page comes back,
   /// with its thread's entry ([PageService._bringBack]), and its close is
   /// cleared, the PR's close it took kept ([_openRow]); then it's read
-  /// live again ([_readOpen]) and followed. An open one stays as it is.
+  /// live again ([_readOpenQueued]), never waited for, as its agent's open
+  /// isn't (S606), and followed. An open one stays as it is.
   Future<void> _broughtBack(int pageId) async {
     final back = await _decisions._write(() async {
       final page = _pages._rows[pageId];
@@ -1321,7 +1354,7 @@ final class ReviewService {
       return true;
     });
     if (back) {
-      await _inReview(pageId, () => _readOpen(pageId));
+      _readOpenQueued(pageId);
       _follow(pageId);
     }
   }
@@ -1335,6 +1368,16 @@ final class ReviewService {
         named.owner.toLowerCase() == address.owner.toLowerCase() &&
         named.repository.toLowerCase() == address.repository.toLowerCase();
   }
+
+  /// Review [pageId], open again, read live again ([_readOpen]), queued in
+  /// its review's work and never waited for (S606): whatever reads it next,
+  /// a device's follow or Work's, comes after it. One that fails is logged,
+  /// and the next read reads it anew.
+  void _readOpenQueued(int pageId) => unawaited(
+    _inReview(pageId, () => _readOpen(pageId)).catchError((Object error) {
+      _decisions._log('could not read review $pageId again: $error');
+    }),
+  );
 
   /// Review [pageId]'s row open again, brought back as it was dropped or
   /// closed (S291): its close cleared, with [pullClosedAt] as the PR's
@@ -3579,7 +3622,6 @@ final class ReviewService {
         childOf: read.childOf,
         sources: read.sources,
         generated: read.generated,
-        diffs: read.diffs,
         touching: read.touching,
         blaming: read.blaming,
         lenses: read.lenses,
@@ -5160,7 +5202,7 @@ final class ReviewService {
   Future<ReviewChangeCommits?> changeCommits(int pageId, String path) =>
       _readOfChanges(pageId, path, (read, source, file) async {
         final changes = await _changesRead(read, source, file);
-        if (_readOfFile(read, source, file).refused) {
+        if (_readOfFile(source, file).refused) {
           throw DecisionService._invalid('git can\'t blame $path');
         }
         return ReviewChangeCommits(
@@ -5427,17 +5469,18 @@ final class ReviewService {
         }
       }();
 
-  /// [file]'s read in [source], review [read]'s folder it's in (S224):
-  /// kept in [_fileReads] by its folder, the ends it was read at and its
-  /// path, its diff the list's, held in [read], or for a folded file read
-  /// now ([_foldedDiffOf]), and its blame once asked ([_changesRead]).
-  _FileRead _readOfFile(_ReadReview read, _Source source, ReviewFile file) =>
-      _diffReadOf(
-        file.folded ? null : read.diffs[file.path],
-        source,
-        path: file.path,
-        from: file.from,
-      );
+  /// [file]'s read in [source], a review's folder it's in (S224): kept in
+  /// [_fileReads] by its folder, the ends it was read at and its path, its
+  /// diff read for it alone as it's first asked ([_foldedDiffOf]), as the
+  /// review's list keeps none (S606), folded as its list tells it, and its
+  /// blame once asked ([_changesRead]).
+  _FileRead _readOfFile(_Source source, ReviewFile file) => _diffReadOf(
+    null,
+    source,
+    path: file.path,
+    from: file.from,
+    folded: file.folded,
+  );
 
   /// The key [_fileReads] keeps the read of the file at [path], a path
   /// carrying [source]'s key, by: its folder, [source]'s ends and its path.
@@ -5447,8 +5490,9 @@ final class ReviewService {
   /// The read of the file at [path], a path carrying [source]'s key, once
   /// [from], between [source]'s ends: kept in [_fileReads] by its folder,
   /// those ends and its path, its diff [held] when given, as a list's read
-  /// gave it, else read now for it alone ([_foldedDiffOf]). A review's
-  /// file's ([_readOfFile]), and a commit's as History opens it (S410;
+  /// gave it, else read now for it alone ([_foldedDiffOf]); [folded] as
+  /// its list tells it, else whether none was [held]. A review's file's
+  /// ([_readOfFile]), and a commit's as History opens it (S410;
   /// [commitDiff]): its list's read keeps each of its files' diffs, so its
   /// file and its code read none again.
   _FileRead _diffReadOf(
@@ -5456,13 +5500,14 @@ final class ReviewService {
     _Source source, {
     required String path,
     String? from,
+    bool? folded,
   }) {
     final key = _fileReadKey(source, path);
     if (_fileReads.asked(key) case final kept?) return kept;
     final diff = held != null
         ? Future.value(held)
         : _foldedDiffOf(source, path: path, from: from);
-    final made = _FileRead(diff, folded: held == null);
+    final made = _FileRead(diff, folded: folded ?? held == null);
     _fileReads.keep(
       key,
       made,
@@ -5491,7 +5536,7 @@ final class ReviewService {
     ReviewFile file,
   ) async => _changesWith(
     file,
-    await _readOfFile(read, source, file).diff,
+    await _readOfFile(source, file).diff,
     blame: null,
     order: const [],
     touching: read.touching[file.path] ?? const [],
@@ -5513,7 +5558,7 @@ final class ReviewService {
     _Source source,
     ReviewFile file,
   ) {
-    final kept = _readOfFile(read, source, file);
+    final kept = _readOfFile(source, file);
     return kept.changes ??= () async {
       try {
         final diff = await kept.diff;
@@ -5750,11 +5795,10 @@ final class ReviewService {
       dir.isEmpty ? name : '$dir/$name';
 
   /// The diff of the file at [path], a path carrying [source]'s key, once
-  /// [from], folded in [source] ([ReviewFile.folded]), or one no list's
-  /// read holds, at [source]'s ends (S160, S202): read now, for it alone,
-  /// its hunks with the three lines around each, as the list's diff leaves
-  /// a folded file's unread. What its read takes ([_diffReadOf]). Null for
-  /// one git no longer gives.
+  /// [from], at [source]'s ends (S160, S202): read now, for it alone, its
+  /// hunks with the three lines around each, as the list's read keeps none
+  /// of its files' lines (S606), a folded file's never read. What its read
+  /// takes ([_diffReadOf]). Null for one git no longer gives.
   ///
   /// Throws [ReviewGitException] when git can't read it.
   Future<DiffFile?> _foldedDiffOf(
@@ -6600,7 +6644,9 @@ final class ReviewService {
   /// them; S160, S202), binary or a bare rename, with one change with no
   /// lines, whose commits are [touching], those that changed it; whether
   /// it's generated code ([generated]; S160), and whether what isn't
-  /// committed changed it ([uncommitted]; S130).
+  /// committed changed it ([uncommitted]; S130). With [lines] false, as a
+  /// review's list makes it (S606), its changes hold none of their lines
+  /// nor their commits ([_listedChangeOf]).
   static ReviewFile _reviewFileOf(
     _Source source,
     DiffFile file, {
@@ -6611,6 +6657,7 @@ final class ReviewService {
     required ({int added, int removed})? folded,
     required bool generated,
     required bool uncommitted,
+    bool lines = true,
   }) {
     final changes = <ReviewChange>[
       // A folded file's one change, marked whole, holds the lines it
@@ -6623,12 +6670,14 @@ final class ReviewService {
           newStart: 0,
           newCount: folded?.added ?? 0,
           lines: const [],
-          commits: touching,
+          commits: lines ? touching : const [],
           removed: folded?.removed ?? 0,
           added: folded?.added ?? 0,
         ),
       for (final (at, hunk) in file.hunks.indexed)
-        _changeOfHunk(hunk, id: ids[at], blame: blame, order: commits),
+        lines
+            ? _changeOfHunk(hunk, id: ids[at], blame: blame, order: commits)
+            : _listedChangeOf(hunk, id: ids[at]),
     ];
     final ends = (
       base: _noBlob.hasMatch(file.oldBlob) ? null : file.oldBlob,
@@ -6648,6 +6697,29 @@ final class ReviewService {
       oldBlob: file.binary ? null : ends.base,
       newBlob: file.binary ? null : ends.head,
       changes: changes,
+    );
+  }
+
+  /// [hunk] as a change of a review's list (S606): by [id], what it removes
+  /// and adds, and none of its lines nor their commits, as [_changeOfHunk]
+  /// makes it but for them.
+  static ReviewChange _listedChangeOf(DiffHunk hunk, {required String id}) {
+    var removed = 0;
+    var added = 0;
+    for (final line in hunk.lines) {
+      if (line.kind == ReviewLineKind.removed) removed++;
+      if (line.kind == ReviewLineKind.added) added++;
+    }
+    return ReviewChange(
+      id: id,
+      oldStart: hunk.oldStart,
+      oldCount: hunk.oldCount,
+      newStart: hunk.newStart,
+      newCount: hunk.newCount,
+      lines: const [],
+      commits: const [],
+      removed: removed,
+      added: added,
     );
   }
 
@@ -7498,7 +7570,6 @@ final class ReviewService {
     final pathOf = <String, String>{};
     final childOf = <String, Map<String, String>>{};
     final generated = <String, GeneratedCode>{};
-    final diffs = <String, DiffFile>{};
     final touching = <String, List<String>>{};
     final blaming = <String, ({Set<String> shas, List<String> order})>{};
     // Its sources in one batch, never one after another (chat-open/p1 A).
@@ -7534,7 +7605,6 @@ final class ReviewService {
       pathOf.addAll(part.pathOf);
       childOf[source.key] = part.childOf;
       generated[source.key] = part.generated;
-      diffs.addAll(part.diffs);
       touching.addAll(part.touching);
       blaming[source.key] = (shas: part.order.toSet(), order: part.order);
     }
@@ -7594,7 +7664,6 @@ final class ReviewService {
       childOf: childOf,
       sources: sources,
       generated: generated,
-      diffs: diffs,
       touching: touching,
       blaming: blaming,
       // A team's alone is read again in part ([_readTeam]); another's
@@ -7644,45 +7713,29 @@ final class ReviewService {
   }
 
   /// [source]'s part of review [pageId], [row], as its list (S224;
-  /// review.md, Code first): its files and their changes, each with its
-  /// lines, which [_compute] tells the same changes by and leaves out, and
-  /// none of their commits, never blamed; its diff of each file, by its
-  /// path in the review, for its read as it's asked ([_readOfFile]); its
-  /// commits, what isn't committed last as its own (S130), each keyed by
-  /// [source]'s key, oldest first, their shas in [order], with the files
-  /// each changed, by every name each had, as one `git log` lists them
-  /// ([ReviewGit.changedIn]), and none of their lenses; each file's commits
-  /// that changed it, by its path in the review; and what its repository
-  /// sets apart as generated code (S160), each file's
+  /// review.md, Code first): its files and their changes, with none of
+  /// their lines nor their commits, which are read for each file alone as
+  /// it's asked ([_readOfFile]), and what each change changes, by which its
+  /// same changes are told over all the review's parts (S201, S605), as
+  /// one read of its diff, off the main isolate, makes them ([_listIn];
+  /// S606); its commits, what isn't committed last as its own (S130), each
+  /// keyed by [source]'s key, oldest first, their shas in [order], with
+  /// the files each changed, by every name each had, as one `git log` lists
+  /// them ([ReviewGit.changedIn]), and none of their lenses; each file's
+  /// commits that changed it, by its path in the review; and what its
+  /// repository sets apart as generated code (S160), each file's
   /// [ReviewFile.generated], and the files that come folded
   /// ([ReviewFile.folded]; S202). A chat's work leaves out the files another
   /// chat's tools wrote there ([_leftOutIn]), and then the commits that
   /// changed none of the others.
   Future<_PartRead> _computeIn(int pageId, Review row, _Source source) async {
     final folder = source.folder;
-    final List<DiffFile> files;
     final List<GitCommit> commits;
-    final Set<String> leftOut;
-    final GeneratedCode generated;
-    final Set<String> apart;
-    // The files that come folded, by their paths in [folder], none of their
-    // lines kept (S160, S202): how many each adds and removes.
-    final Map<String, ({int added, int removed})> foldedFiles;
-    // What each commit changed, by its paths in [folder], and the renames
-    // it made, by which a file's names over the range are known (S224).
-    final ({
-      Map<String, List<String>> touched,
-      List<(String, String)> renamed,
-    })
-    changed;
+    final _Listed listed;
     try {
-      final diffs = await _diffIn(pageId, row, source);
-      files = diffs.files;
-      leftOut = diffs.leftOut;
-      generated = diffs.generated;
-      apart = {for (final file in diffs.apart) file.path};
-      foldedFiles = diffs.folded;
-      changed = await _git.changedIn(folder, source.range);
+      // What each commit changed, by its paths in [folder], and the renames
+      // it made, by which a file's names over the range are known (S224).
+      final changed = await _git.changedIn(folder, source.range);
       // A PR's as gh lists them, with its authors' names there, those
       // base..head holds alone: a list from before its base moved keeps
       // commits the base took.
@@ -7709,6 +7762,13 @@ final class ReviewService {
             message: '',
           ),
       ];
+      listed = await _listIn(
+        pageId,
+        row,
+        source,
+        changed: changed,
+        order: [for (final commit in commits) commit.sha],
+      );
     } on ReviewGitException catch (error) {
       throw DecisionService._invalid('the review can\'t be read: $error');
     }
@@ -7720,48 +7780,20 @@ final class ReviewService {
         childOf.putIfAbsent(parent, () => commit.sha);
       }
     }
-    final reviewFiles = <ReviewFile>[];
-    final pathOf = <String, String>{};
-    final diffsOf = <String, DiffFile>{};
-    final touching = <String, List<String>>{};
-    final changersOf = _changersIn(changed);
-    for (final file in files) {
-      final by = changersOf(file);
-      final changedBy = [
-        for (final sha in order)
-          if (by.contains(sha)) sha,
-      ];
-      final listed = _reviewFileOf(
-        source,
-        file,
-        ids: await _changeIdsIn(source, file),
-        blame: null,
-        commits: order,
-        touching: changedBy,
-        folded: foldedFiles[file.path],
-        generated: apart.contains(file.path),
-        uncommitted:
-            source.uncommitted != null &&
-            changedBy.contains(source.uncommitted),
-      );
-      for (final change in listed.changes) {
-        pathOf[change.id] = listed.path;
-      }
-      reviewFiles.add(listed);
-      diffsOf[listed.path] = file;
-      touching[listed.path] = changedBy;
-    }
+    final touching = listed.touching;
     return (
-      files: reviewFiles,
+      files: listed.files,
+      same: listed.same,
       // Where another chat's files are left out, so are the commits that
       // changed none of this one's.
       commits: [
         for (final commit in commits)
           if ([
-                for (final file in reviewFiles)
+                for (final file in listed.files)
                   if (touching[file.path]!.contains(commit.sha)) file.path,
               ]
-              case final changed when leftOut.isEmpty || changed.isNotEmpty)
+              case final changed
+              when listed.leftOut.isEmpty || changed.isNotEmpty)
             ReviewCommit(
               sha: commit.sha,
               key: source.commitKey(commit.sha),
@@ -7778,14 +7810,324 @@ final class ReviewService {
               message: commit.sha == source.uncommitted ? null : commit.message,
             ),
       ],
-      pathOf: pathOf,
+      pathOf: listed.pathOf,
       childOf: childOf,
-      generated: generated,
-      diffs: diffsOf,
+      generated: listed.generated,
       touching: touching,
       order: order,
       emails: {for (final commit in commits) commit.sha: commit.email},
     );
+  }
+
+  /// [source]'s files in review [pageId], [row], as its list reads them
+  /// (S606): one `git diff` of its range, its files and their counts first
+  /// ([ReviewGit.listedPatch]), what its repository sets apart as generated
+  /// code told from them as its patch begins ([_apartIn]), then its patch,
+  /// its files' lines read off the main isolate, by workers that each take
+  /// a run of its files of about [_listPartMost] bytes of patch as it comes,
+  /// [_listsAtOnce] at a time, git waiting while they're all at work
+  /// ([_listPart]): each file's changes by their ids, their counts and what
+  /// each changes, none of their lines kept. A chat's work leaves out
+  /// another chat's files ([_leftOutOf]). Those that come folded are
+  /// generated code's and those whose change is too long to show whole,
+  /// past [foldPastLines] changed lines or [foldPastBytes] bytes of its
+  /// lines' text, with the lines each adds and removes, as numstat counts
+  /// them (S160, S202), their patch never read. Each file's commits that
+  /// changed it are those of [order] that [changed] names, by every name it
+  /// had (S224), none without [changed]. A file whose two changes are alike
+  /// reads its lines at its end for their ids ([_changeIdsIn]), on the
+  /// main isolate, as few do.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<_Listed> _listIn(
+    int pageId,
+    Review row,
+    _Source source, {
+    ({Map<String, List<String>> touched, List<(String, String)> renamed})?
+    changed,
+    List<String> order = const [],
+  }) async {
+    final folder = source.folder;
+    final leftOut = await _leftOutOf(pageId, row, source);
+    bool kept(DiffFile file) =>
+        !leftOut.contains(file.path) &&
+        (file.from == null || !leftOut.contains(file.from));
+    final changersOf = changed == null ? null : _changersIn(changed);
+    final indexOf = {for (final (at, sha) in order.indexed) sha: at};
+    // Its files as git lists them, with their counts, before their patch.
+    var listed = const <DiffFile>[];
+    var counted = const <String, ({int added, int removed})>{};
+    // What sets generated code apart, told from the files as git lists
+    // them: its failure the list's, kept for it, as one that fails first is
+    // never left with nothing listening.
+    late final Future<
+      ({
+        ({GeneratedCode generated, Set<String> apart})? told,
+        (Object, StackTrace)? failed,
+      })
+    >
+    apartRead;
+    ({GeneratedCode generated, Set<String> apart})? apart;
+    Future<({GeneratedCode generated, Set<String> apart})> apartOf() async =>
+        apart ??= switch (await apartRead) {
+          (told: final told?, failed: _) => told,
+          (told: _, failed: (final error, final stack)?) =>
+            Error.throwWithStackTrace(error, stack),
+          _ => throw StateError('no generated code told'),
+        };
+    // Each file's commits, by its path in the review.
+    final touching = <String, List<String>>{};
+    // The run of files a worker takes next, and the workers' reads, in
+    // order, none failing: the first one's failure is kept for the list,
+    // as one that fails while git still streams is never left with nothing
+    // listening, and it stops git, whose rest no list needs.
+    var part = _ListPartMade();
+    final reads = <Future<_PartListed?>>[];
+    (Object, StackTrace)? failed;
+    final stop = Completer<void>();
+    Future<void> send() async {
+      if (part.files.isEmpty) return;
+      final taken = part;
+      part = _ListPartMade();
+      final worker = await _lists.request();
+      reads.add(
+        _listOff((
+              source: source,
+              files: taken.files,
+              blocks: taken.blocks,
+              counted: taken.counted,
+              apart: taken.apart,
+              uncommitted: taken.uncommitted,
+            ))
+            .whenComplete(worker.release)
+            .then<_PartListed?>(
+              (listed) => listed,
+              onError: (Object error, StackTrace stack) {
+                failed ??= (error, stack);
+                if (!stop.isCompleted) stop.complete();
+                return null;
+              },
+            ),
+      );
+    }
+
+    // The next listed file whose blocks come, and the blocks of it come so
+    // far: a type change's two.
+    var fileAt = 0;
+    final blocksOf = <Uint8List?>[];
+    Future<void> add(DiffFile file, List<Uint8List?> blocks) async {
+      if (!kept(file)) return;
+      final told = await apartOf();
+      final count = counted[file.path] ?? (added: 0, removed: 0);
+      // Generated code's, and a change past [foldPastLines], are never
+      // read.
+      final unread =
+          told.apart.contains(file.path) ||
+          count.added + count.removed > foldPastLines;
+      final path = source.pathOf(file.path);
+      final by = changersOf?.call(file.path, file.from) ?? const <String>{};
+      touching[path] = [
+        for (final sha in by)
+          if (indexOf.containsKey(sha)) sha,
+      ]..sort((a, b) => indexOf[a]!.compareTo(indexOf[b]!));
+      part.files.add(file);
+      for (final block in blocks) {
+        part.blocks.add(unread ? null : block);
+        part.bytes += unread ? 0 : block?.length ?? 0;
+      }
+      if (counted[file.path] case final count?) part.counted[file.path] = count;
+      if (told.apart.contains(file.path)) part.apart.add(file.path);
+      if (source.uncommitted case final uncommitted?
+          when touching[path]!.contains(uncommitted)) {
+        part.uncommitted.add(file.path);
+      }
+      if (part.bytes >= _listPartMost) await send();
+    }
+
+    try {
+      await _git.listedPatch(
+        folder,
+        source.base,
+        source.at,
+        fileMost: foldPastBytes,
+        stop: stop.future,
+        onListed: (files, counts) {
+          listed = files;
+          counted = counts;
+          apartRead =
+              _apartIn(
+                folder,
+                base: source.base,
+                at: source.at,
+                paths: [
+                  for (final file in files)
+                    if (kept(file)) file.path,
+                ],
+                // Every file the whole diff lists switches its adapters
+                // on, a removed schema's too.
+                others: [
+                  for (final file in files)
+                    if (kept(file)) ?file.from,
+                ],
+              ).then(
+                (told) => (told: told, failed: null),
+                onError: (Object error, StackTrace stack) =>
+                    (told: null, failed: (error, stack)),
+              );
+        },
+        onBlocks: (blocks) async {
+          for (final block in blocks) {
+            if (fileAt >= listed.length) break;
+            blocksOf.add(block);
+            final file = listed[fileAt];
+            if (blocksOf.length < (file.status == 'T' ? 2 : 1)) continue;
+            fileAt++;
+            final taken = [...blocksOf];
+            blocksOf.clear();
+            await add(file, taken);
+          }
+        },
+      );
+      // Those whose patch git gave none of.
+      for (; fileAt < listed.length; fileAt++) {
+        await add(listed[fileAt], [...blocksOf]);
+        blocksOf.clear();
+      }
+      await send();
+    } on ReviewGitStopped {
+      // Stopped by a worker's failure, which is the list's, below.
+      if (failed == null) rethrow;
+    }
+    final listedParts = await Future.wait(reads);
+    if (failed case (final error, final stack)?) {
+      Error.throwWithStackTrace(error, stack);
+    }
+    final told = await apartOf();
+    final listedFiles = <ReviewFile>[];
+    final same = <String, String>{};
+    final pathOf = <String, String>{};
+    for (final (:entries, same: kept) in listedParts.nonNulls) {
+      same.addAll(kept);
+      for (final (:file, :alike) in entries) {
+        var listedFile = file;
+        if (alike != null) {
+          // Its changes alike, their ids take its lines at its end.
+          final path = source.pathOf(alike.path);
+          final withLines = _reviewFileOf(
+            source,
+            alike,
+            ids: await _changeIdsIn(source, alike),
+            blame: null,
+            commits: order,
+            touching: touching[path]!,
+            folded: null,
+            generated: told.apart.contains(alike.path),
+            uncommitted:
+                source.uncommitted != null &&
+                touching[path]!.contains(source.uncommitted),
+          );
+          same.addAll(sameChangesIn([withLines]));
+          listedFile = withLines.copyWith(
+            changes: [
+              for (final change in withLines.changes)
+                change.copyWith(lines: const [], commits: const []),
+            ],
+          );
+        }
+        for (final change in listedFile!.changes) {
+          pathOf[change.id] = listedFile.path;
+        }
+        listedFiles.add(listedFile);
+      }
+    }
+    return (
+      files: listedFiles,
+      same: same,
+      pathOf: pathOf,
+      touching: touching,
+      generated: told.generated,
+      leftOut: leftOut,
+    );
+  }
+
+  /// How many workers read review files' lines at once ([_listIn]), as
+  /// many as blames run.
+  static const _listsAtOnce = 4;
+
+  /// About how many bytes of patch a worker of [_listIn] takes: a small
+  /// review's are read by one, a large one's by many, each one's lines
+  /// held by one worker at a time.
+  static const _listPartMost = 4 << 20;
+
+  /// [part], read by a worker of its own ([_listPart]). A static's, so the
+  /// worker takes [part] alone.
+  static Future<_PartListed> _listOff(_ListPart part) =>
+      Isolate.run(() => _listPart(part));
+
+  /// [part]'s files, as a worker of [_listIn] reads them, in order: each
+  /// with its changes, none of their lines nor their commits, by their
+  /// ids, and the lines each adds and removes, or one whose two changes are
+  /// alike with its diff instead, its lines kept, as its ids take its lines
+  /// at its end, which git reads on the main isolate; and what each change
+  /// changes, by its id ([sameChangeOfDiff]). Each file's lines are read
+  /// from its blocks as it's reached, and gone once it's past
+  /// ([diffFilesOf]).
+  static _PartListed _listPart(_ListPart part) {
+    final source = part.source;
+    ({int added, int removed}) countOf(DiffFile file) =>
+        part.counted[file.path] ?? (added: 0, removed: 0);
+    // Generated code's, and a change past [foldPastLines], are never read.
+    bool unreadAt(DiffFile file) =>
+        part.apart.contains(file.path) ||
+        countOf(file).added + countOf(file).removed > foldPastLines;
+    final entries = <({ReviewFile? file, DiffFile? alike})>[];
+    final same = <String, String>{};
+    for (final file in diffFilesOf(
+      part.files,
+      part.blocks,
+      read: (file) => !unreadAt(file),
+    )) {
+      // Its patch past [foldPastBytes], cut as it was read, comes folded
+      // too.
+      final folded = unreadAt(file) || file.cut;
+      final path = source.pathOf(file.path);
+      final ids = changeIdsUnlessAlike(
+        DiffFile(
+          status: file.status,
+          path: path,
+          from: file.from == null ? null : source.pathOf(file.from!),
+          oldBlob: file.oldBlob,
+          newBlob: file.newBlob,
+          binary: file.binary,
+          hunks: file.hunks,
+        ),
+      );
+      if (ids == null) {
+        entries.add((file: null, alike: file));
+        continue;
+      }
+      entries.add((
+        file: _reviewFileOf(
+          source,
+          file,
+          ids: ids,
+          blame: null,
+          commits: const [],
+          touching: const [],
+          folded: folded ? countOf(file) : null,
+          generated: part.apart.contains(file.path),
+          uncommitted: part.uncommitted.contains(file.path),
+          lines: false,
+        ),
+        alike: null,
+      ));
+      for (final (at, hunk) in file.hunks.indexed) {
+        if (sameChangeOfDiff(path, hunk.lines) case final key?) {
+          same[ids[at]] = key;
+        }
+      }
+    }
+    return (entries: entries, same: same);
   }
 
   /// The commits of [reads], each a part of a review read from its
@@ -7850,30 +8192,21 @@ final class ReviewService {
   /// review keeps it (S605; [_Part]): its [commits], with the units of
   /// Ruddr's team that landed them ([_withLanded]); what each of its
   /// changes changes, by which its same changes are told over all the
-  /// review's parts ([sameChangesIn]; S201); and its files' changes with
-  /// none of their lines nor their commits, which are read for each file
-  /// alone as it's asked.
+  /// review's parts (S201); and its files' changes, with none of their
+  /// lines nor their commits, which are read for each file alone as it's
+  /// asked (S606).
   _Part _partOf(
     _Source source,
     _PartRead read,
     List<ReviewCommit> commits,
   ) => (
     source: source,
-    files: [
-      for (final file in read.files)
-        file.copyWith(
-          changes: [
-            for (final change in file.changes)
-              change.copyWith(lines: const [], commits: const []),
-          ],
-        ),
-    ],
-    same: sameChangesIn(read.files),
+    files: read.files,
+    same: read.same,
     commits: commits,
     pathOf: read.pathOf,
     childOf: read.childOf,
     generated: read.generated,
-    diffs: read.diffs,
     touching: read.touching,
     order: read.order,
   );
@@ -7900,17 +8233,15 @@ final class ReviewService {
   /// The commits of [changed], one `git log`'s of a range
   /// ([ReviewGit.changedIn]), that changed each file, by every name it had
   /// over the range, as blame follows a rename (S224): one read of a
-  /// range's commits for a review's list and Code's Work count alike.
-  static Set<String> Function(DiffFile file) _changersIn(
+  /// range's commits for a review's list and Code's Work count alike: of
+  /// the file at a path in the range's folder, once renamed from another.
+  static Set<String> Function(String path, String? from) _changersIn(
     ({Map<String, List<String>> touched, List<(String, String)> renamed})
     changed,
   ) {
     final namesOf = _namesOver(changed.renamed);
-    return (file) => {
-      for (final name in {
-        ...namesOf(file.path),
-        if (file.from case final from?) ...namesOf(from),
-      })
+    return (path, from) => {
+      for (final name in {...namesOf(path), if (from != null) ...namesOf(from)})
         ...?changed.touched[name],
     };
   }
@@ -7976,26 +8307,7 @@ final class ReviewService {
     bool keepsFiles = false,
   }) async {
     final folder = source.folder;
-    // Only a chat's work leaves another's files out, those written since
-    // its base was committed: as read with its folders, when they were
-    // read at that base.
-    final since = source.leftOutBase ?? source.base;
-    final cached = _leftOut[pageId]?[folder];
-    final leftOut = row.source != ReviewSource.branch
-        ? const <String>{}
-        : cached != null && cached.base == since
-        ? cached.files
-        : await _leftOutIn(
-            _pages._rows[pageId]!.chatId,
-            (await _decisions.withSession(
-              (session) =>
-                  Chat.db.findById(session, _pages._rows[pageId]!.chatId),
-            ))?.projectId,
-            folder,
-            since,
-            await _decisions.chatWork?.call(_pages._rows[pageId]!.chatId) ??
-                ChatWork.none(),
-          );
+    final leftOut = await _leftOutOf(pageId, row, source);
     bool kept(DiffFile file) =>
         !leftOut.contains(file.path) &&
         (file.from == null || !leftOut.contains(file.from));
@@ -8119,6 +8431,28 @@ final class ReviewService {
     );
   }
 
+  /// The files of [source], review [pageId]'s, [row], that another chat's
+  /// tools wrote ([_leftOutIn]), by their paths in its folder: only a
+  /// chat's work leaves another's files out, those written since its base
+  /// was committed, as read with its folders, when they were read at that
+  /// base; none for another review's.
+  Future<Set<String>> _leftOutOf(int pageId, Review row, _Source source) async {
+    if (row.source != ReviewSource.branch) return const <String>{};
+    final since = source.leftOutBase ?? source.base;
+    final cached = _leftOut[pageId]?[source.folder];
+    if (cached != null && cached.base == since) return cached.files;
+    final chatId = _pages._rows[pageId]!.chatId;
+    return _leftOutIn(
+      chatId,
+      (await _decisions.withSession(
+        (session) => Chat.db.findById(session, chatId),
+      ))?.projectId,
+      source.folder,
+      since,
+      await _decisions.chatWork?.call(chatId) ?? ChatWork.none(),
+    );
+  }
+
   /// Which of [paths], changed in [folder] from [base] to [at], are
   /// generated code (S160): by the adapters the files at [at] switch on,
   /// what every repository sets apart, its `.review.yaml` there and what
@@ -8213,14 +8547,6 @@ final class ReviewService {
     var files = 0;
     var added = 0;
     var removed = 0;
-    void count(List<ReviewLineKind> kinds) {
-      files++;
-      for (final kind in kinds) {
-        if (kind == ReviewLineKind.added) added++;
-        if (kind == ReviewLineKind.removed) removed++;
-      }
-    }
-
     // A file by the lines it adds and removes: a folded file's one change,
     // which holds none of its lines, and any file of the review's list
     // (S224).
@@ -8268,23 +8594,19 @@ final class ReviewService {
     try {
       for (final source in _sourcesOf(pageId)) {
         if (!source.shown) continue;
-        final diffs = await _diffIn(pageId, row, source);
-        final apart = {for (final file in diffs.apart) file.path};
-        for (final file in diffs.files) {
-          if (apart.contains(file.path)) continue;
-          if (diffs.folded[file.path] case final counted?) {
-            countLines(counted);
-          } else {
-            count([
-              for (final hunk in file.hunks)
-                for (final line in hunk.lines) line.kind,
-            ]);
-          }
-          if (!left &&
-              (await _changeIdsIn(
-                source,
-                file,
-              )).any((id) => !marked.contains(id))) {
+        // Its list as the review's read reads it, off the main isolate,
+        // keeping none of its lines (S606).
+        final listed = await _listIn(pageId, row, source);
+        for (final file in listed.files) {
+          if (file.generated) continue;
+          countLines((
+            added: file.changes.fold(0, (all, change) => all + change.added),
+            removed: file.changes.fold(
+              0,
+              (all, change) => all + change.removed,
+            ),
+          ));
+          if (file.changes.any((change) => !marked.contains(change.id))) {
             left = true;
           }
         }
@@ -8301,13 +8623,20 @@ final class ReviewService {
         ];
         // Where another chat's files are left out, so are the commits
         // that changed none of its own.
-        if (diffs.leftOut.isNotEmpty) {
+        if (listed.leftOut.isNotEmpty) {
           // By the same read of the range as its review's (S224).
           final changersOf = _changersIn(
             await _git.changedIn(source.folder, source.range),
           );
           final own = {
-            for (final file in diffs.files) ...changersOf(file),
+            for (final file in listed.files)
+              ...changersOf(
+                _localIn(source, file.path),
+                switch (file.from) {
+                  final from? => _localIn(source, from),
+                  null => null,
+                },
+              ),
           };
           shas = [
             for (final sha in shas)
@@ -9611,7 +9940,6 @@ final class _ReadReview {
     required this.childOf,
     required this.sources,
     required this.generated,
-    required this.diffs,
     required this.touching,
     required this.blaming,
     required this.lenses,
@@ -9634,10 +9962,6 @@ final class _ReadReview {
   /// What each folder's repository sets apart as generated code (S160), by
   /// the folder's key.
   final Map<String, GeneratedCode> generated;
-
-  /// Each file's diff, as the list read it, by its path in the review: its
-  /// hunks with their lines, a folded file's none.
-  final Map<String, DiffFile> diffs;
 
   /// The commits that changed each file, oldest first, by its path in the
   /// review, by every name it had over the range, as `git log` lists them
@@ -9680,8 +10004,8 @@ final class _FileRead {
   /// git no longer gives.
   final Future<DiffFile?> diff;
 
-  /// Whether [diff] is a folded file's, read whole for it alone
-  /// ([ReviewService._foldedDiffOf]) as no list's read holds it: one its
+  /// Whether its file is folded, as its list tells it ([ReviewFile.folded]),
+  /// [diff] read whole for it alone ([ReviewService._foldedDiffOf]): one its
   /// list tells folded stays so (S410).
   final bool folded;
 
@@ -9802,20 +10126,68 @@ final class _Source {
 typedef _Folders = ({String head, String base});
 
 /// [ReviewService._computeIn]'s read of a part of a review: its files,
-/// their changes with their lines; its commits; each change's file; each
-/// commit's child; its generated code; each file's diff and the commits
-/// that touched it; its commits' shas, oldest first; and each commit's
-/// author's email.
+/// their changes with none of their lines; what each change changes, by
+/// its id, as same changes are told; its commits; each change's file; each
+/// commit's child; its generated code; the commits that touched each file;
+/// its commits' shas, oldest first; and each commit's author's email.
 typedef _PartRead = ({
   List<ReviewFile> files,
+  Map<String, String> same,
   List<ReviewCommit> commits,
   Map<String, String> pathOf,
   Map<String, String> childOf,
   GeneratedCode generated,
-  Map<String, DiffFile> diffs,
   Map<String, List<String>> touching,
   List<String> order,
   Map<String, String> emails,
+});
+
+/// A part of a review's files as its list reads them ([ReviewService._listIn];
+/// S606): its files, their changes with none of their lines; what each
+/// change changes, by its id ([sameChangeOfDiff]); each change's file;
+/// the commits that touched each file; its generated code; and those
+/// another chat's tools wrote, left out.
+typedef _Listed = ({
+  List<ReviewFile> files,
+  Map<String, String> same,
+  Map<String, String> pathOf,
+  Map<String, List<String>> touching,
+  GeneratedCode generated,
+  Set<String> leftOut,
+});
+
+/// What a worker of [ReviewService._listIn] reads ([ReviewService._listPart]):
+/// [files], a run of a diff's as git lists them, those left out gone, with
+/// their [blocks] of its patch, none for those never read; the lines each
+/// adds and removes; those that are generated code; and those what isn't
+/// committed changed.
+typedef _ListPart = ({
+  _Source source,
+  List<DiffFile> files,
+  List<Uint8List?> blocks,
+  Map<String, ({int added, int removed})> counted,
+  Set<String> apart,
+  Set<String> uncommitted,
+});
+
+/// A run of files [ReviewService._listIn] makes for a worker
+/// ([_ListPart]), as their blocks come, and how many bytes of patch it
+/// holds.
+final class _ListPartMade {
+  final files = <DiffFile>[];
+  final blocks = <Uint8List?>[];
+  final counted = <String, ({int added, int removed})>{};
+  final apart = <String>{};
+  final uncommitted = <String>{};
+  var bytes = 0;
+}
+
+/// A worker's read of [_ListPart]'s files ([ReviewService._listPart]): each
+/// file listed, or its diff with its lines when its ids take its lines at
+/// its end; and what each change changes, by its id.
+typedef _PartListed = ({
+  List<({ReviewFile? file, DiffFile? alike})> entries,
+  Map<String, String> same,
 });
 
 /// A part of a review as its read keeps it (S605;
@@ -9824,8 +10196,8 @@ typedef _PartRead = ({
 /// files, their changes with none of their lines; what each change
 /// changes, as its same changes are told; its commits, with the units
 /// that landed them; each change's file; each commit's child; its
-/// generated code; each file's diff and the commits that touched it; and
-/// its commits' shas, oldest first.
+/// generated code; the commits that touched each file; and its commits'
+/// shas, oldest first.
 typedef _Part = ({
   _Source source,
   List<ReviewFile> files,
@@ -9834,7 +10206,6 @@ typedef _Part = ({
   Map<String, String> pathOf,
   Map<String, String> childOf,
   GeneratedCode generated,
-  Map<String, DiffFile> diffs,
   Map<String, List<String>> touching,
   List<String> order,
 });
