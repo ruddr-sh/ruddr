@@ -8,6 +8,8 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/first_minutes.dart';
+import 'package:ruddr_flutter/src/shell/startup.dart'
+    show serverFoundAtStartProvider;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -66,12 +68,16 @@ const grokWays = [
   AgentSignInWay(agent: grok, id: 'grok', name: 'Grok account'),
 ];
 
-/// A server the registry's four agents run on, holding no chat, that
-/// reads no machine until the test reads it ([answerWith]), as a first
-/// start's isn't up yet.
-FakeBackend notAnsweringYet() =>
-    FakeBackend(described: FakeAgents.registry)
+/// A server the registry's four agents run on, holding [chats], none
+/// unless given, that lists them and reads its machine only once the test
+/// has it answer ([answerWith]), as a first start's isn't up yet.
+FakeBackend notAnsweringYet({List<Chat> chats = const []}) =>
+    FakeBackend(chats: chats, described: FakeAgents.registry)
+      ..holdsChats = true
       ..firstReading = Completer<void>().future;
+
+/// The app's look for its server as the window started, which found none.
+final noServerFound = serverFoundAtStartProvider.overrideWithValue(false);
 
 /// Starts the window on [backend] at a desktop drawing's size, or
 /// [window]'s: where no build of Ruddr ran before, unless [later], with any
@@ -92,13 +98,20 @@ Future<void> startFirst(
   ],
 );
 
-/// The server reads its machine as [machine], and the window takes it.
+/// The server answers: it lists its chats and reads its machine as
+/// [machine], for the frames after to take both.
+void answers(FakeBackend backend, Machine machine) {
+  if (backend.holdsChats) backend.listChats();
+  backend.machine = machine;
+}
+
+/// The server answers as [answers] has it, and the window takes it.
 Future<void> answerWith(
   WidgetTester tester,
   FakeBackend backend,
   Machine machine,
 ) async {
-  backend.machine = machine;
+  answers(backend, machine);
   await deliver(tester);
 }
 

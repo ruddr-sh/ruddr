@@ -45,7 +45,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final backend = notAnsweringYet();
-      await startFirst(tester, backend);
+      await startFirst(tester, backend, overrides: [noServerFound]);
       await letItMove(tester);
 
       final size = await captureWindow(tester, 'first-ruddr.windows');
@@ -62,7 +62,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       final backend = notAnsweringYet();
-      await startFirst(tester, backend);
+      await startFirst(tester, backend, overrides: [noServerFound]);
       await letItMove(tester);
 
       final size = await captureWindow(tester, 'first-ruddr.windows.dark');
@@ -173,7 +173,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final backend = notAnsweringYet();
-      await startFirst(tester, backend);
+      await startFirst(tester, backend, overrides: [noServerFound]);
       await letItMove(tester);
 
       final size = await captureWindow(tester, 'first-ruddr.mac');
@@ -190,7 +190,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       final backend = notAnsweringYet();
-      await startFirst(tester, backend);
+      await startFirst(tester, backend, overrides: [noServerFound]);
       await letItMove(tester);
 
       final size = await captureWindow(tester, 'first-ruddr.mac.dark');
@@ -356,7 +356,12 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final backend = notAnsweringYet();
-      await startFirst(tester, backend, window: narrow);
+      await startFirst(
+        tester,
+        backend,
+        window: narrow,
+        overrides: [noServerFound],
+      );
       await letItMove(tester);
 
       final size = await captureWindow(tester, 'first-ruddr.narrow');
@@ -373,7 +378,12 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       final backend = notAnsweringYet();
-      await startFirst(tester, backend, window: narrow);
+      await startFirst(
+        tester,
+        backend,
+        window: narrow,
+        overrides: [noServerFound],
+      );
       await letItMove(tester);
 
       final size = await captureWindow(tester, 'first-ruddr.narrow.dark');
@@ -542,7 +552,10 @@ void main() {
       await startFirstRoots(
         tester,
         notAnsweringYet(),
-        overrides: [installOfferProvider.overrideWithValue(offer)],
+        overrides: [
+          noServerFound,
+          installOfferProvider.overrideWithValue(offer),
+        ],
       );
       await letItMove(tester);
 
@@ -563,7 +576,10 @@ void main() {
       await startFirstRoots(
         tester,
         notAnsweringYet(),
-        overrides: [installOfferProvider.overrideWithValue(offer)],
+        overrides: [
+          noServerFound,
+          installOfferProvider.overrideWithValue(offer),
+        ],
       );
       await letItMove(tester);
 
@@ -584,7 +600,10 @@ void main() {
       await startFirstRoots(
         tester,
         notAnsweringYet(),
-        overrides: [installOfferProvider.overrideWithValue(offer)],
+        overrides: [
+          noServerFound,
+          installOfferProvider.overrideWithValue(offer),
+        ],
       );
       await tester.tap(firstButton('Install'));
       await letItMove(tester);
@@ -606,7 +625,10 @@ void main() {
       await startFirstRoots(
         tester,
         notAnsweringYet(),
-        overrides: [installOfferProvider.overrideWithValue(offer)],
+        overrides: [
+          noServerFound,
+          installOfferProvider.overrideWithValue(offer),
+        ],
       );
       await tester.tap(firstButton('Install'));
       await letItMove(tester);
@@ -628,7 +650,10 @@ void main() {
       await startFirstRoots(
         tester,
         notAnsweringYet(),
-        overrides: [installOfferProvider.overrideWithValue(offer)],
+        overrides: [
+          noServerFound,
+          installOfferProvider.overrideWithValue(offer),
+        ],
       );
       await tester.tap(firstButton('Install'));
       offer.installs.single.completeError(
@@ -653,7 +678,10 @@ void main() {
       await startFirstRoots(
         tester,
         notAnsweringYet(),
-        overrides: [installOfferProvider.overrideWithValue(offer)],
+        overrides: [
+          noServerFound,
+          installOfferProvider.overrideWithValue(offer),
+        ],
       );
       await tester.tap(firstButton('Install'));
       offer.installs.single.completeError(
