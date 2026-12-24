@@ -467,14 +467,16 @@ abstract class ChatItem
   List<String>? images;
 
   /// A message from another agent ([ChatItemKind.fromAgent]): the hc
-  /// terminal that sent it, as hc wraps it (`t7`).
+  /// terminal that sent it, as its wrapper names it (`t7`), or its
+  /// sender's chat, for one with no terminal as it went in (`chat:7`).
   String? fromTerminal;
 
-  /// That terminal's hc name, when it has one.
+  /// Its sender's name, as the wrapper gives it: its chat's, or its
+  /// terminal's in hc.
   String? fromName;
 
-  /// The chat whose agent ran in that terminal, when it was one of the
-  /// app's.
+  /// The chat whose agent ran in that terminal, or that address names,
+  /// when it is one of the app's.
   int? fromChatId;
 
   /// A team line ([ChatItemKind.startedAgent], [ChatItemKind.toAgent]):

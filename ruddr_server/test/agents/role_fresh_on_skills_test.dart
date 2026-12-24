@@ -680,6 +680,7 @@ void main() {
         'Given a coordinator\'s Codex member in the role reviewer, whose file starts its agents fresh on a skills change, started with its task "Review the change" before its server had skills, reporting thread "s125-h",',
         () {
           late PauseWorld world;
+          late AgentView coordinator;
           late AgentView agent;
 
           setUpAll(() async {
@@ -691,7 +692,7 @@ void main() {
               ),
               relaunching: true,
             );
-            final coordinator = await world.launch();
+            coordinator = await world.launch();
             await world.status(coordinator.id, 'idle');
             final name = await world.team.start(
               tokenOf(world.core, coordinator.chatId),
@@ -726,7 +727,7 @@ void main() {
                   world.agents.agentOf(agent.chatId)?.id,
                 ],
                 [
-                  ['Review the change'],
+                  ['<hc from="${coordinator.id}">Review the change</hc>'],
                   1,
                   agent.id,
                 ],

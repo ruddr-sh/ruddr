@@ -93,6 +93,7 @@ void main() {
         late PauseWorld world;
         late AgentView agent;
         late String path;
+        late AgentView other;
 
         setUpAll(() async {
           world = await PauseWorld.start(builder);
@@ -102,7 +103,7 @@ void main() {
             tokens: 120000,
             state: 'working',
           );
-          final other = await world.launch();
+          other = await world.launch();
           await world.compactor.compactMember(
             agent.chatId,
             focus: 'Keep the plan.',
@@ -112,9 +113,16 @@ void main() {
             'Mail.',
             caller: other.id,
           );
-          await until(() => world.typedInto(agent.id).contains('Mail.'));
+          await until(
+            () => world.typedInto(agent.id).isNotEmpty,
+            what: 'the mail typed',
+          );
           await appendLines(path, [
-            claudePrompt('mail', 'Mail.', DateTime.now().toUtc()),
+            claudePrompt(
+              'mail',
+              world.typedInto(agent.id).single,
+              DateTime.now().toUtc(),
+            ),
           ]);
         });
 
@@ -137,7 +145,9 @@ void main() {
           });
 
           test('then only the mail was typed before it paused.', () {
-            expect(typedAsItPaused, ['Mail.']);
+            expect(typedAsItPaused, [
+              '<hc from="${other.id}">Mail.</hc>',
+            ]);
           });
 
           test(

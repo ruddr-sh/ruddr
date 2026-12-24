@@ -325,6 +325,7 @@ void main() {
         late CompactionWorld world;
         late AgentView agent;
         late List<ChatEvent> events;
+        late AgentView other;
 
         setUpAll(() async {
           world = await CompactionWorld.start(
@@ -338,7 +339,7 @@ void main() {
             claudeReply('r1', 'Written.', at, tokens: 40000),
             claudeTurnEnd('e1', at),
           ]);
-          final other = await world.launch();
+          other = await world.launch();
           events = [];
           final watching = world.streams.watch(agent.chatId).listen(events.add);
           addTearDown(watching.cancel);
@@ -403,7 +404,11 @@ void main() {
           });
 
           test('then the held mail goes in, in order.', () {
-            expect(typed, ['/compact', 'Mail one.', 'Mail two.']);
+            expect(typed, [
+              '/compact',
+              '<hc from="${other.id}">Mail one.</hc>',
+              '<hc from="${other.id}">Mail two.</hc>',
+            ]);
           });
 
           test('then its row stops saying it compacts.', () {
@@ -588,6 +593,7 @@ void main() {
       () {
         late CompactionWorld world;
         late AgentView agent;
+        late AgentView other;
 
         setUpAll(() async {
           world = await CompactionWorld.start(builder);
@@ -598,14 +604,17 @@ void main() {
             claudeReply('r1', 'Written.', at, tokens: 40000),
             claudeTurnEnd('e1', at),
           ], state: 'working');
-          final other = await world.launch();
+          other = await world.launch();
           await world.compactor.compactMember(agent.chatId);
           await world.agents.sendToChat(
             agent.chatId,
             'Mail.',
             caller: other.id,
           );
-          await until(() => world.typedInto(agent.id).contains('Mail.'));
+          await until(
+            () => world.typedInto(agent.id).isNotEmpty,
+            what: 'the mail typed',
+          );
         });
 
         group('when its agent is stopped for good,', () {
@@ -629,7 +638,7 @@ void main() {
               [phase, typed],
               [
                 m.CompactionPhase.refused,
-                ['Mail.'],
+                ['<hc from="${other.id}">Mail.</hc>'],
               ],
             );
           });
