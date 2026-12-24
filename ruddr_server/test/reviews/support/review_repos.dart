@@ -77,6 +77,61 @@ Future<String> commitChanges(
   return gitIn(repository, ['rev-parse', 'HEAD']);
 }
 
+/// Commits [message] on [branch] of [repository] as a push to it does,
+/// checked out nowhere, at [at]: each of [files] written with its text in
+/// an index of its own, so no folder's work moves as it's made, and the
+/// branch moved to it at once (S665). Returns the commit's hash.
+Future<String> commitOn(
+  String repository,
+  String message, {
+  required String branch,
+  required String at,
+  required Map<String, String> files,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('index.');
+  try {
+    final index = {'GIT_INDEX_FILE': '${folder.path}/index'};
+    Future<String> git(List<String> args) async {
+      final result = await Process.run(
+        'git',
+        [
+          '-C',
+          repository,
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          ...args,
+        ],
+        environment: {
+          ...scratchGit,
+          ...index,
+          'GIT_AUTHOR_DATE': at,
+          'GIT_COMMITTER_DATE': at,
+        },
+      );
+      if (result.exitCode != 0) {
+        throw StateError('git ${args.join(' ')}: ${result.stderr}');
+      }
+      return '${result.stdout}'.trim();
+    }
+
+    final was = await git(['rev-parse', branch]);
+    await git(['read-tree', was]);
+    for (final MapEntry(key: path, value: text) in files.entries) {
+      final written = File('${folder.path}/text')..writeAsStringSync(text);
+      final blob = await git(['hash-object', '-w', written.path]);
+      await git(['update-index', '--add', '--cacheinfo', '100644,$blob,$path']);
+    }
+    final tree = await git(['write-tree']);
+    final commit = await git(['commit-tree', tree, '-p', was, '-m', message]);
+    await git(['update-ref', 'refs/heads/$branch', commit, was]);
+    return commit;
+  } finally {
+    await takeAway(folder);
+  }
+}
+
 /// [count] numbered lines, as `line 1` to `line 5`, each ended by a
 /// newline, with [replaced] in place of the lines it numbers.
 String numberedLines(int count, {Map<int, String> replaced = const {}}) => [

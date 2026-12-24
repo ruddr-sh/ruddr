@@ -18,6 +18,7 @@ import '../reviews/review_github.dart' as _i297h423;
 import '../reviews/review_state.dart' as _in6lh1ju;
 import '../reviews/review_state_move.dart' as _in19jhtl;
 import '../reviews/review_view.dart' as _ir7wrehd;
+import '../reviews/review_view_move.dart' as _iy1glb7i;
 
 /// What `reviews.get` streams of a review (S115).
 abstract class ReviewEvent
@@ -27,6 +28,7 @@ abstract class ReviewEvent
     this.view,
     this.state,
     this.move,
+    this.viewMove,
     this.code,
     this.github,
   });
@@ -36,6 +38,7 @@ abstract class ReviewEvent
     _ir7wrehd.ReviewView? view,
     _in6lh1ju.ReviewState? state,
     _in19jhtl.ReviewStateMove? move,
+    _iy1glb7i.ReviewViewMove? viewMove,
     _iunitmmt.ReviewCode? code,
     _i297h423.ReviewGitHub? github,
   }) = _ReviewEventImpl;
@@ -60,6 +63,11 @@ abstract class ReviewEvent
           : _iiuo4gst.Protocol().deserialize<_in19jhtl.ReviewStateMove>(
               jsonSerialization['move'],
             ),
+      viewMove: jsonSerialization['viewMove'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_iy1glb7i.ReviewViewMove>(
+              jsonSerialization['viewMove'],
+            ),
       code: jsonSerialization['code'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<_iunitmmt.ReviewCode>(
@@ -81,8 +89,13 @@ abstract class ReviewEvent
   /// A snapshot's, a new head's and a state's.
   _in6lh1ju.ReviewState? state;
 
-  /// A move's (S626): what moved of its state since the one told before.
+  /// A move's (S626): what moved of its state since the one told before;
+  /// a moved head's (S665), over its view's new rows.
   _in19jhtl.ReviewStateMove? move;
+
+  /// A moved head's (S665): what moved of its view since the one told
+  /// before.
+  _iy1glb7i.ReviewViewMove? viewMove;
 
   /// A file's code (S116).
   _iunitmmt.ReviewCode? code;
@@ -99,6 +112,7 @@ abstract class ReviewEvent
     _ir7wrehd.ReviewView? view = const _UndefinedReviewEvent$view(),
     _in6lh1ju.ReviewState? state = const _UndefinedReviewEvent$state(),
     _in19jhtl.ReviewStateMove? move = const _UndefinedReviewEvent$move(),
+    _iy1glb7i.ReviewViewMove? viewMove = const _UndefinedReviewEvent$viewMove(),
     _iunitmmt.ReviewCode? code = const _UndefinedReviewEvent$code(),
     _i297h423.ReviewGitHub? github = const _UndefinedReviewEvent$github(),
   });
@@ -110,6 +124,7 @@ abstract class ReviewEvent
       if (view != null) 'view': view?.toJson(),
       if (state != null) 'state': state?.toJson(),
       if (move != null) 'move': move?.toJson(),
+      if (viewMove != null) 'viewMove': viewMove?.toJson(),
       if (code != null) 'code': code?.toJson(),
       if (github != null) 'github': github?.toJson(),
     };
@@ -123,6 +138,7 @@ abstract class ReviewEvent
       if (view != null) 'view': view?.toJsonForProtocol(),
       if (state != null) 'state': state?.toJsonForProtocol(),
       if (move != null) 'move': move?.toJsonForProtocol(),
+      if (viewMove != null) 'viewMove': viewMove?.toJsonForProtocol(),
       if (code != null) 'code': code?.toJsonForProtocol(),
       if (github != null) 'github': github?.toJsonForProtocol(),
     };
@@ -149,6 +165,11 @@ class _UndefinedReviewEvent$move extends _isc.UndefinedSentinel
   const _UndefinedReviewEvent$move();
 }
 
+class _UndefinedReviewEvent$viewMove extends _isc.UndefinedSentinel
+    implements _iy1glb7i.ReviewViewMove {
+  const _UndefinedReviewEvent$viewMove();
+}
+
 class _UndefinedReviewEvent$code extends _isc.UndefinedSentinel
     implements _iunitmmt.ReviewCode {
   const _UndefinedReviewEvent$code();
@@ -165,6 +186,7 @@ class _ReviewEventImpl extends ReviewEvent {
     _ir7wrehd.ReviewView? view,
     _in6lh1ju.ReviewState? state,
     _in19jhtl.ReviewStateMove? move,
+    _iy1glb7i.ReviewViewMove? viewMove,
     _iunitmmt.ReviewCode? code,
     _i297h423.ReviewGitHub? github,
   }) : super._(
@@ -172,6 +194,7 @@ class _ReviewEventImpl extends ReviewEvent {
          view: view,
          state: state,
          move: move,
+         viewMove: viewMove,
          code: code,
          github: github,
        );
@@ -185,6 +208,7 @@ class _ReviewEventImpl extends ReviewEvent {
     _ir7wrehd.ReviewView? view = const _UndefinedReviewEvent$view(),
     _in6lh1ju.ReviewState? state = const _UndefinedReviewEvent$state(),
     _in19jhtl.ReviewStateMove? move = const _UndefinedReviewEvent$move(),
+    _iy1glb7i.ReviewViewMove? viewMove = const _UndefinedReviewEvent$viewMove(),
     _iunitmmt.ReviewCode? code = const _UndefinedReviewEvent$code(),
     _i297h423.ReviewGitHub? github = const _UndefinedReviewEvent$github(),
   }) {
@@ -193,6 +217,9 @@ class _ReviewEventImpl extends ReviewEvent {
       view: view is _isc.UndefinedSentinel ? this.view?.copyWith() : view,
       state: state is _isc.UndefinedSentinel ? this.state?.copyWith() : state,
       move: move is _isc.UndefinedSentinel ? this.move?.copyWith() : move,
+      viewMove: viewMove is _isc.UndefinedSentinel
+          ? this.viewMove?.copyWith()
+          : viewMove,
       code: code is _isc.UndefinedSentinel ? this.code?.copyWith() : code,
       github: github is _isc.UndefinedSentinel
           ? this.github?.copyWith()

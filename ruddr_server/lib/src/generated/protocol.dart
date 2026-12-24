@@ -365,6 +365,7 @@ import 'reviews/review_unit.dart' as _i4zj4y19;
 import 'reviews/review_unit_view.dart' as _if1pg745;
 import 'reviews/review_verdict.dart' as _ig2kz3v8;
 import 'reviews/review_view.dart' as _i5q8ky6w;
+import 'reviews/review_view_move.dart' as _ivdy8d6a;
 import 'reviews/reviewed_commit.dart' as _ikmk48kv;
 import 'reviews/work_event.dart' as _i2sw5gxi;
 import 'reviews/work_event_kind.dart' as _ipltfs0v;
@@ -767,6 +768,7 @@ export 'reviews/review_unit.dart';
 export 'reviews/review_unit_view.dart';
 export 'reviews/review_verdict.dart';
 export 'reviews/review_view.dart';
+export 'reviews/review_view_move.dart';
 export 'reviews/reviewed_commit.dart';
 export 'reviews/work_event.dart';
 export 'reviews/work_event_kind.dart';
@@ -1183,6 +1185,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_if1pg745.ReviewUnitView>,
           _is.getType<_ig2kz3v8.ReviewVerdict>,
           _is.getType<_i5q8ky6w.ReviewView>,
+          _is.getType<_ivdy8d6a.ReviewViewMove>,
           _is.getType<_ikmk48kv.ReviewedCommit>,
           _is.getType<_i2sw5gxi.WorkEvent>,
           _is.getType<_ipltfs0v.WorkEventKind>,
@@ -1585,6 +1588,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_if1pg745.ReviewUnitView?>,
           _is.getType<_ig2kz3v8.ReviewVerdict?>,
           _is.getType<_i5q8ky6w.ReviewView?>,
+          _is.getType<_ivdy8d6a.ReviewViewMove?>,
           _is.getType<_ikmk48kv.ReviewedCommit?>,
           _is.getType<_i2sw5gxi.WorkEvent?>,
           _is.getType<_ipltfs0v.WorkEventKind?>,
@@ -2209,6 +2213,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewUnitView',
           'ReviewVerdict',
           'ReviewView',
+          'ReviewViewMove',
           'ReviewedCommit',
           'WorkEvent',
           'WorkEventKind',
@@ -9491,6 +9496,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i5q8ky6w.ReviewView) {
       return _i5q8ky6w.ReviewView.fromJson(data) as T;
     }
+    if (t == _ivdy8d6a.ReviewViewMove) {
+      return _ivdy8d6a.ReviewViewMove.fromJson(data) as T;
+    }
     if (t == _ikmk48kv.ReviewedCommit) {
       return _ikmk48kv.ReviewedCommit.fromJson(data) as T;
     }
@@ -10876,6 +10884,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i5q8ky6w.ReviewView?>()) {
       return (data != null ? _i5q8ky6w.ReviewView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ivdy8d6a.ReviewViewMove?>()) {
+      return (data != null ? _ivdy8d6a.ReviewViewMove.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ikmk48kv.ReviewedCommit?>()) {
       return (data != null ? _ikmk48kv.ReviewedCommit.fromJson(data) : null)
@@ -12930,6 +12942,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _if1pg745.ReviewUnitView => 'ReviewUnitView',
       _ig2kz3v8.ReviewVerdict => 'ReviewVerdict',
       _i5q8ky6w.ReviewView => 'ReviewView',
+      _ivdy8d6a.ReviewViewMove => 'ReviewViewMove',
       _ikmk48kv.ReviewedCommit => 'ReviewedCommit',
       _i2sw5gxi.WorkEvent => 'WorkEvent',
       _ipltfs0v.WorkEventKind => 'WorkEventKind',
@@ -13662,6 +13675,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ReviewVerdict';
       case _i5q8ky6w.ReviewView():
         return 'ReviewView';
+      case _ivdy8d6a.ReviewViewMove():
+        return 'ReviewViewMove';
       case _ikmk48kv.ReviewedCommit():
         return 'ReviewedCommit';
       case _i2sw5gxi.WorkEvent():
@@ -14799,6 +14814,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ReviewView') {
       return deserialize<_i5q8ky6w.ReviewView>(data['data']);
+    }
+    if (dataClassName == 'ReviewViewMove') {
+      return deserialize<_ivdy8d6a.ReviewViewMove>(data['data']);
     }
     if (dataClassName == 'ReviewedCommit') {
       return deserialize<_ikmk48kv.ReviewedCommit>(data['data']);

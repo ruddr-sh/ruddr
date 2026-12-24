@@ -13,6 +13,14 @@ ReviewStateMove? stateMoveOf(ReviewState before, ReviewState after) {
       !_sameKeys(before.commits, after.commits)) {
     return null;
   }
+  return headStateMoveOf(before, after);
+}
+
+/// What moved of a review's state from [before] to [after] at a new head
+/// told by what moved of its view (S665; [ReviewViewMove]): as
+/// [stateMoveOf] tells it, its rows by their keys over the view's new
+/// ones, each that moved or came whole, those of what went gone with it.
+ReviewStateMove headStateMoveOf(ReviewState before, ReviewState after) {
   final wasMarked = before.marked.toSet();
   final isMarked = after.marked.toSet();
   final wereParts = {...?before.parts};
@@ -80,13 +88,19 @@ bool _sameKeys(List<ReviewRow> before, List<ReviewRow> after) {
 }
 
 /// The rows of [after] that moved from [before]'s of their keys, in their
-/// order: their group, or how many changes they count or you marked.
-List<ReviewRow> _movedRows(List<ReviewRow> before, List<ReviewRow> after) => [
-  for (var at = 0; at < after.length; at++)
-    if ((before[at].group, before[at].changes, before[at].marked) !=
-        (after[at].group, after[at].changes, after[at].marked))
-      after[at],
-];
+/// order: their group, or how many changes they count or you marked; or
+/// that came, as a new head's may (S665).
+List<ReviewRow> _movedRows(List<ReviewRow> before, List<ReviewRow> after) {
+  final was = {for (final row in before) row.key: row};
+  return [
+    for (final row in after)
+      if (was[row.key] case final old
+          when old == null ||
+              (old.group, old.changes, old.marked) !=
+                  (row.group, row.changes, row.marked))
+        row,
+  ];
+}
 
 /// [after], where it isn't [before]: null where it is. A list a server
 /// before it left out reads as none, as the app reads it.

@@ -23,6 +23,9 @@ import '../reviews/review_seen.dart' as _ihazdymi;
 /// where its rows' keys moved. That state with this applied, marks and
 /// parts as sets, each row in place of its key's, a list that's null
 /// kept, is the whole state an app before it is told at that moment.
+/// At a new head told by what moved (S665; [ReviewEventKind.headMoved]),
+/// its rows are its view's new ones, in their order: each row here is
+/// that one, and every other the one told before of its key.
 abstract class ReviewStateMove
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ReviewStateMove._({
@@ -148,7 +151,7 @@ abstract class ReviewStateMove
   List<String> partsGone;
 
   /// The rows of its files and of its commits that moved, each whole, in
-  /// place of the row of its key.
+  /// place of the row of its key; at a moved head, those that came too.
   List<_ioryf38l.ReviewRow> files;
 
   List<_ioryf38l.ReviewRow> commits;

@@ -338,6 +338,7 @@ import 'reviews/review_token_kind.dart' as _iqz0giyj;
 import 'reviews/review_unit_view.dart' as _if1pg745;
 import 'reviews/review_verdict.dart' as _ig2kz3v8;
 import 'reviews/review_view.dart' as _i5q8ky6w;
+import 'reviews/review_view_move.dart' as _ivdy8d6a;
 import 'reviews/work_event.dart' as _i2sw5gxi;
 import 'reviews/work_event_kind.dart' as _ipltfs0v;
 import 'reviews/work_folder.dart' as _i0cgvr4e;
@@ -688,6 +689,7 @@ export 'reviews/review_token_kind.dart';
 export 'reviews/review_unit_view.dart';
 export 'reviews/review_verdict.dart';
 export 'reviews/review_view.dart';
+export 'reviews/review_view_move.dart';
 export 'reviews/work_event.dart';
 export 'reviews/work_event_kind.dart';
 export 'reviews/work_folder.dart';
@@ -1053,6 +1055,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_if1pg745.ReviewUnitView>,
           _isc.getType<_ig2kz3v8.ReviewVerdict>,
           _isc.getType<_i5q8ky6w.ReviewView>,
+          _isc.getType<_ivdy8d6a.ReviewViewMove>,
           _isc.getType<_i2sw5gxi.WorkEvent>,
           _isc.getType<_ipltfs0v.WorkEventKind>,
           _isc.getType<_i0cgvr4e.WorkFolder>,
@@ -1403,6 +1406,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_if1pg745.ReviewUnitView?>,
           _isc.getType<_ig2kz3v8.ReviewVerdict?>,
           _isc.getType<_i5q8ky6w.ReviewView?>,
+          _isc.getType<_ivdy8d6a.ReviewViewMove?>,
           _isc.getType<_i2sw5gxi.WorkEvent?>,
           _isc.getType<_ipltfs0v.WorkEventKind?>,
           _isc.getType<_i0cgvr4e.WorkFolder?>,
@@ -1952,6 +1956,7 @@ class Protocol extends _isc.SerializationManager
           'ReviewUnitView',
           'ReviewVerdict',
           'ReviewView',
+          'ReviewViewMove',
           'WorkEvent',
           'WorkEventKind',
           'WorkFolder',
@@ -2894,6 +2899,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i5q8ky6w.ReviewView) {
       return _i5q8ky6w.ReviewView.fromJson(data) as T;
+    }
+    if (t == _ivdy8d6a.ReviewViewMove) {
+      return _ivdy8d6a.ReviewViewMove.fromJson(data) as T;
     }
     if (t == _i2sw5gxi.WorkEvent) {
       return _i2sw5gxi.WorkEvent.fromJson(data) as T;
@@ -4109,6 +4117,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i5q8ky6w.ReviewView?>()) {
       return (data != null ? _i5q8ky6w.ReviewView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ivdy8d6a.ReviewViewMove?>()) {
+      return (data != null ? _ivdy8d6a.ReviewViewMove.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_i2sw5gxi.WorkEvent?>()) {
       return (data != null ? _i2sw5gxi.WorkEvent.fromJson(data) : null) as T;
@@ -5864,6 +5876,7 @@ class Protocol extends _isc.SerializationManager
       _if1pg745.ReviewUnitView => 'ReviewUnitView',
       _ig2kz3v8.ReviewVerdict => 'ReviewVerdict',
       _i5q8ky6w.ReviewView => 'ReviewView',
+      _ivdy8d6a.ReviewViewMove => 'ReviewViewMove',
       _i2sw5gxi.WorkEvent => 'WorkEvent',
       _ipltfs0v.WorkEventKind => 'WorkEventKind',
       _i0cgvr4e.WorkFolder => 'WorkFolder',
@@ -6519,6 +6532,8 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewVerdict';
       case _i5q8ky6w.ReviewView():
         return 'ReviewView';
+      case _ivdy8d6a.ReviewViewMove():
+        return 'ReviewViewMove';
       case _i2sw5gxi.WorkEvent():
         return 'WorkEvent';
       case _ipltfs0v.WorkEventKind():
@@ -7523,6 +7538,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewView') {
       return deserialize<_i5q8ky6w.ReviewView>(data['data']);
+    }
+    if (dataClassName == 'ReviewViewMove') {
+      return deserialize<_ivdy8d6a.ReviewViewMove>(data['data']);
     }
     if (dataClassName == 'WorkEvent') {
       return deserialize<_i2sw5gxi.WorkEvent>(data['data']);
