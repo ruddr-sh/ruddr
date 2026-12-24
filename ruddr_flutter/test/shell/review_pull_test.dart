@@ -8,8 +8,9 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
-    show YourReviewCard;
+    show DraftedBy, YourReviewCard;
 import 'package:ruddr_flutter/src/shell/review_history.dart'
     show HistoryMark, HistoryMarkKind;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
@@ -592,6 +593,34 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'when Conversation is clicked in its list, '
+      "then your review says drafted by Design pages, with Design pages' face (A432; n33).",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openConversation(tester);
+
+        final by = yourReviewCard(find.byType(DraftedBy));
+        expect(
+          (
+            name: find
+                .descendant(of: by, matching: find.text('Design pages'))
+                .evaluate()
+                .length,
+            face: tester
+                .widget<ChatAvatar>(
+                  find.descendant(of: by, matching: find.byType(ChatAvatar)),
+                )
+                .chat
+                .id,
+          ),
+          (name: 1, face: ReviewPage.chat.id),
+        );
+      },
+    );
 
     testWidgets(
       'when Post review on its head is clicked and the first frame after draws, '
