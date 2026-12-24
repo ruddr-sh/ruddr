@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/chat_doors.dart' show DoorsRow;
 import '../support/app.dart';
 import '../support/chat_menu.dart' show inMenuToast;
 import '../support/fixtures.dart';
+import '../support/motion.dart' show untilGoingDown;
 import '../support/routines.dart';
 
 // A chat's routines on the phone (A477; routines.md, *In its chat*; design
@@ -163,6 +164,21 @@ void main() {
       },
     );
 
+    testWidgets('when you tap Delete, '
+        'then the sheet still reads the routine as it goes down.', (
+      tester,
+    ) async {
+      await startPhoneOnRoutines(tester, backend, chat: ChatState.search.id);
+      await openRoutines(tester);
+      final stood = textsIn(tester, routinesSheet);
+
+      await tester.tap(routineButton('Delete'));
+      await untilGoingDown(tester, routinesSheet);
+
+      expect(stood.first, "The week's posts");
+      expect(textsIn(tester, routinesSheet), stood);
+    });
+
     testWidgets('when you delete it, then tap Undo, '
         'then its clock is back.', (tester) async {
       await startPhoneOnRoutines(tester, backend, chat: ChatState.search.id);
@@ -239,6 +255,45 @@ void main() {
 
         expect(textsIn(tester, routinesSheet).first, 'Routines');
         expect(routineOpened, findsNothing);
+      });
+
+      testWidgets('when you tap one, then outside the sheet, '
+          'then the sheet still reads that one alone as it goes down.', (
+        tester,
+      ) async {
+        await startPhoneOnRoutines(tester, backend, chat: ChatState.search.id);
+        await openRoutines(tester);
+        await clickRoutines(tester, routineNamed('Stars and visits'));
+        final stood = textsIn(tester, routinesSheet);
+
+        await tester.tapAt(const Offset(200, 20));
+        await untilGoingDown(tester, routinesSheet);
+
+        expect(stood.first, 'Stars and visits');
+        expect(textsIn(tester, routinesSheet), stood);
+      });
+
+      testWidgets('when you tap one, then swipe the sheet down by its name, '
+          'then the sheet still reads that one alone as it goes down.', (
+        tester,
+      ) async {
+        await startPhoneOnRoutines(tester, backend, chat: ChatState.search.id);
+        await openRoutines(tester);
+        await clickRoutines(tester, routineNamed('Stars and visits'));
+        final stood = textsIn(tester, routinesSheet);
+
+        await tester.fling(
+          find.descendant(
+            of: routinesSheet,
+            matching: find.text('Stars and visits'),
+          ),
+          const Offset(0, 60),
+          1000,
+        );
+        await untilGoingDown(tester, routinesSheet);
+
+        expect(stood.first, 'Stars and visits');
+        expect(textsIn(tester, routinesSheet), stood);
       });
 
       testWidgets("when you turn The week's posts off, "
