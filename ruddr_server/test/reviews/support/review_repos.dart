@@ -345,6 +345,90 @@ final class HeldGit {
   }
 }
 
+/// A hook in a repository, git's `reference-transaction`, that holds its
+/// next move of a ref to a commit once git has prepared it, until
+/// [release]d (S691): as `git reset --hard` has written the files and the
+/// index of where it goes, and not yet moved the branch there.
+final class HeldRefMove {
+  HeldRefMove._(this._folder);
+
+  final String _folder;
+
+  /// Holds [repository]'s next move of [ref], in full, to [to]; released,
+  /// its hook's folder gone, after the test or group that made it.
+  static Future<HeldRefMove> make(
+    String repository, {
+    required String ref,
+    required String to,
+  }) async {
+    final folder = await Directory('/dev/shm').createTemp('held-ref.');
+    final held = HeldRefMove._(folder.path);
+    addTearDown(() async {
+      await held.release();
+      await takeAway(folder);
+    });
+    await File('${folder.path}/armed').writeAsString('$to $ref');
+    final hooks = await Directory(
+      '$repository/.git/hooks',
+    ).create(recursive: true);
+    writeExecutable(
+      '${hooks.path}/reference-transaction',
+      '#!/bin/sh\n'
+          'hold=${folder.path}\n'
+          r'''
+# The move "armed" names, as "<commit> <ref>", waits for "go" once git
+# prepared it, the files and the index it wrote before it already there.
+[ "$1" = prepared ] || exit 0
+while read -r old new ref; do
+  if [ "$new $ref" = "$(cat "$hold/armed" 2>/dev/null)" ] &&
+      mv "$hold/armed" "$hold/taken" 2>/dev/null; then
+    while [ -d "$hold" ] && [ ! -e "$hold/go" ]; do
+      sleep 0.01
+    done
+  fi
+done
+exit 0
+''',
+    );
+    return held;
+  }
+
+  /// Lets the move held go on, and none after it hold.
+  Future<void> release() async {
+    if (await Directory(_folder).exists()) {
+      await File('$_folder/go').writeAsString('');
+    }
+  }
+}
+
+/// Moves [branch], checked out in [repository], to a new commit of
+/// [message] at [at] over [parent], holding the files of [like], a commit:
+/// the branch first, then, once [read] waited for a read of it there, its
+/// files and its index (S691). So no read finds them over [parent], as one
+/// that began before the branch moved would. Returns the commit's hash.
+Future<String> commitBranchFirst(
+  String repository,
+  String message, {
+  required String branch,
+  required String at,
+  required String parent,
+  required String like,
+  required Future<void> Function() read,
+}) async {
+  final commit = await gitIn(repository, [
+    'commit-tree',
+    '$like^{tree}',
+    '-p',
+    parent,
+    '-m',
+    message,
+  ], at: at);
+  await gitIn(repository, ['update-ref', 'refs/heads/$branch', commit]);
+  await read();
+  await gitIn(repository, ['reset', '-q', '--hard']);
+  return commit;
+}
+
 /// The folders' watches the decisions' follows make (S130), each the
 /// folder's own [Directory.watch], counted as they start and end, the next
 /// end held when armed: a test's stop of the server can come while one

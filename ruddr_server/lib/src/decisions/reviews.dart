@@ -662,8 +662,8 @@ final class ReviewService {
     }
   }
 
-  /// Opens the review of chat [chatId]'s work on it, as Review its work in
-  /// its menu does (`reviews.open`; S130): every folder its agent worked
+  /// Opens the review of chat [chatId]'s work on it, as its row in Code and
+  /// its team's cards do (`reviews.open`; S130): every folder its agent worked
   /// in that holds changes of its own ([_foldersOf]), its branch's commits
   /// beyond its base and what isn't committed yet; a coordinator's with a
   /// team, its team's (S131; [_openTeam]). Its own, open already, is
@@ -3484,11 +3484,13 @@ final class ReviewService {
   /// joins, with its line in the chat, `Folder <name> · <branch>`; one with
   /// none left goes; one whose head, base or what isn't committed moved
   /// takes them, a new head with its line, `Commit <sha> <subject>`, as a
-  /// branch's did. Then, as for a new head ([_headIs]), the review is read
-  /// again in place, the marks of changes it no longer has go, and every
-  /// device is told. Its row takes its first folder's branch and ends,
-  /// which title it; with no folder left, those of the folder the chat
-  /// started in as they are now, which its code is read in then.
+  /// branch's did; one away whose branch's head moved stands where it's
+  /// read, a force push it took kept then (S691). Then, as for a new head
+  /// ([_headIs]), the review is read again in place, the marks of changes
+  /// it no longer has go, and every device is told. Its row takes its
+  /// first folder's branch and ends, which title it; with no folder left,
+  /// those of the folder the chat started in as they are now, which its
+  /// code is read in then.
   Future<void> _readFolders(int pageId) async {
     final row = _rows[pageId]!;
     final page = _pages._rows[pageId]!;
@@ -3532,6 +3534,22 @@ final class ReviewService {
       for (final folder in joined)
         if (!away.containsKey(folder.folder)) folder,
     ];
+    // Those that stay away, at where their branch stands now once its head
+    // moved (S691): a reset writes its files and its index before it moves
+    // the branch, so a folder read between the two left at the head it had.
+    // One on another branch stays where it stood, for its return.
+    final shifted = [
+      for (final MapEntry(key: path, value: folder) in away.entries)
+        if (!now.containsKey(path))
+          if (seen.folders[path] case final at?
+              when at.branch == folder.branch && at.head != folder.head)
+            at.copyWith(
+              id: folder.id,
+              seenHead: folder.seenHead,
+              seenAt: folder.seenAt,
+              away: true,
+            ),
+    ];
     final moved = [
       for (final folder in read)
         if (was[folder.folder] case final old? when _differs(old, folder))
@@ -3547,11 +3565,13 @@ final class ReviewService {
     if (joined.isEmpty &&
         gone.isEmpty &&
         moved.isEmpty &&
+        shifted.isEmpty &&
         (bare == null || !_mirrorMoves(row, bare))) {
       return _followFolders(pageId);
     }
     final inserted = await _decisions.withSession((session) async {
-      if ([...left, ...moved, ...back] case final kept when kept.isNotEmpty) {
+      if ([...left, ...moved, ...back, ...shifted] case final kept
+          when kept.isNotEmpty) {
         await ReviewFolder.db.update(session, kept);
       }
       return fresh.isEmpty
@@ -3565,9 +3585,10 @@ final class ReviewService {
       ...back,
       ...inserted,
     ]);
+    final standing = {for (final folder in shifted) folder.folder: folder};
     _away[pageId] = {
       for (final MapEntry(key: path, value: folder) in away.entries)
-        if (!now.containsKey(path)) path: folder,
+        if (!now.containsKey(path)) path: standing[path] ?? folder,
       for (final folder in left) folder.folder: folder,
     };
     final first = _folders[pageId]!.firstOrNull ?? bare;
@@ -3584,15 +3605,19 @@ final class ReviewService {
       );
     }
     _keepHead(pageId);
-    // A folder that came back, from where it stood as it left; one that
-    // left, at where it stands now.
+    // A folder that came back, or one away that moved, from where it
+    // stood as last read; one that left, or moved away, at where it stands
+    // now: so the head it's told at is the one it keeps (S691).
     await _keepPushes(
       pageId,
       [
         ...sourcesBefore,
-        for (final folder in back) _sourceOf(row, away[folder.folder]!),
+        for (final folder in [...back, ...shifted])
+          _sourceOf(row, away[folder.folder]!),
       ],
-      left: [for (final folder in left) _sourceOf(row, folder)],
+      left: [
+        for (final folder in [...left, ...shifted]) _sourceOf(row, folder),
+      ],
     );
     final lines = <(String, String?)>[
       for (final folder in moved)
