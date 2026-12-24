@@ -20,7 +20,9 @@ import '../widgets/fold.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/still_list.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import 'attention.dart';
@@ -669,6 +671,10 @@ TeamRows useTeamRows(
 /// that stands before its coordinator's state comes (state.md, *The team's
 /// strip*; design page 8, A dot a unit), and says what waits on you; a click
 /// on a dot opens its unit's item in the state, its history showing.
+///
+/// Given less room than its rows take, it scrolls them, from its first ones:
+/// what you scrolled to stays where it stands as rows come and go above it,
+/// and it fades at its foot while more of them follow (L599).
 class TeamStrip extends HookConsumerWidget {
   const TeamStrip({
     super.key,
@@ -678,6 +684,9 @@ class TeamStrip extends HookConsumerWidget {
 
   final Chat coordinator;
   final List<Chat> members;
+
+  /// The room around its rows, which scrolls with them.
+  static const _around = EdgeInsets.fromLTRB(20, 6, 20, 8);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -696,23 +705,16 @@ class TeamStrip extends HookConsumerWidget {
       ref.read(openStateProvider.notifier).openAt(coordinator.id, block.id);
     }
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, member) in members.indexed)
-            Padding(
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, member) in members.indexed)
+          StillItem(
+            key: ValueKey(member.id),
+            id: ValueKey(member.id),
+            child: Padding(
               padding: EdgeInsets.only(top: index == 0 ? 0 : 1),
               child: StripRow(
-                key: ValueKey(member.id),
                 member: member,
                 name: teamNameOf(member, coordinator),
                 ground: palette.surface,
@@ -733,7 +735,34 @@ class TeamStrip extends HookConsumerWidget {
                 ),
               ),
             ),
-        ],
+          ),
+      ],
+    );
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      // The header's line and its own stand at its ends, so its scroll draws
+      // none (polish.md, *13*).
+      child: LayoutBuilder(
+        builder: (context, room) => SheetFade(
+          child: GlideScrollView(
+            padding: _around,
+            child: StillList(
+              open: null,
+              whole: const {},
+              cards: {for (final member in members) ValueKey(member.id)},
+              of: ValueKey(coordinator.id),
+              view: room.maxHeight,
+              padding: _around,
+              child: rows,
+            ),
+          ),
+        ),
       ),
     );
   }
