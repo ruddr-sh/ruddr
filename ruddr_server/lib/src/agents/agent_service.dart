@@ -63,6 +63,7 @@ import 'settings_file.dart' show AgentSettings, WindowSettings;
 import 'agent_moves.dart';
 import 'agent_rows.dart';
 import 'agent_views.dart';
+import 'hc_word.dart';
 import 'chat_rows.dart';
 import 'taught_skills.dart';
 import 'compaction_log.dart';
@@ -135,6 +136,7 @@ final class AgentService {
     required this.gateway,
     required this.hooksDirectory,
     required this.withSession,
+    this.startLimit = m.AgentMachine.noStatusAfter,
     this.attentionAfter = const Duration(seconds: 20),
     this.stopWait = const Duration(seconds: 10),
     this.blockReads = 4,
@@ -196,7 +198,14 @@ final class AgentService {
   /// The hook scripts' folder, an absolute path (SPEC §8.4).
   final String hooksDirectory;
 
-  /// With no status this long after launch, an agent has stopped (§8.3).
+  /// How long a start that hc tells nothing of is given before it's called
+  /// (§8.3; S677): its one limit. An agent that ends as it starts, or asks
+  /// something, says so at once.
+  final Duration startLimit;
+
+  /// How long a launch whose answer hc lost waits for its terminal, and how
+  /// long a held message is typed again while hc says the launch is still
+  /// starting ([firstTaskRetry]).
   final Duration attentionAfter;
 
   /// How long Stop waits for the program to end before removing it, and
@@ -406,7 +415,6 @@ final class AgentService {
   }
 
   final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
-  final _readiness = <String, Timer>{};
   final _dialogs = <String, ({DateTime at, Timer timer})>{};
 
   /// The dialogs whose screen is being read for what they ask
@@ -1355,7 +1363,7 @@ final class AgentService {
   /// How long the machine's waits are: the server's own, and the pauses'
   /// ([pausesWait]).
   late var _waits = m.AgentWaits(
-    noStatus: attentionAfter,
+    noStatus: startLimit,
     noTerminal: attentionAfter,
     notSeen: compactionLimit,
   );
@@ -1364,7 +1372,7 @@ final class AgentService {
   /// Pauses). Its compaction waits as every compaction does.
   void pausesWait({required Duration session}) {
     _waits = m.AgentWaits(
-      noStatus: attentionAfter,
+      noStatus: startLimit,
       noTerminal: attentionAfter,
       noSession: session,
       notSeen: compactionLimit,
@@ -3008,10 +3016,6 @@ final class AgentService {
       await subscription.cancel();
     }
     _beforeWhole.clear();
-    for (final timer in _readiness.values) {
-      timer.cancel();
-    }
-    _readiness.clear();
     for (final retry in _askRetries.values) {
       retry.cancel();
     }
@@ -4954,6 +4958,18 @@ final class AgentService {
   /// none read, or with no record.
   DateTime? turnOverOf(int chatId) => _moves.recordOf(chatId)?.turnOverAt;
 
+  /// Since when chat [chatId]'s agent starts, as its machine knows it
+  /// ([m.AgentRecord.startingSince]; S677); null while it doesn't, or with no
+  /// record.
+  DateTime? startingSinceOf(int chatId) =>
+      _moves.recordOf(chatId)?.startingSince;
+
+  /// How long chat [chatId]'s agent has been starting ([startingSinceOf]).
+  Duration? startingForOf(int chatId) => switch (startingSinceOf(chatId)) {
+    final since? => _now().difference(since),
+    null => null,
+  };
+
   /// Moves chat [chatId]'s own newsAt to [at] (S89; ChatListRow.newsAt),
   /// with no event for you, and its wroteAt (S292; ChatListRow.wroteAt):
   /// you sent it a message, typed, queued or held, which the server took
@@ -6598,7 +6614,6 @@ final class AgentService {
         terminal,
         chatId: chatId,
         now: _now(),
-        attentionAfter: attentionAfter,
         dialogAfter: dialogAfter,
         movedPastAfter: movedPastAfter,
       );
@@ -8342,6 +8357,8 @@ final class AgentService {
       return record.stand is m.Interrupted;
     }
     final typing = switch (record.stand) {
+      // Never into what its agent asks as it starts (S677).
+      m.Stopped(why: m.StopWhy.asks) => false,
       m.Running() || m.Stopped() => true,
       m.Interrupted() => resumes,
       // Its first launch in, before its first report, as its agent in the
@@ -13586,7 +13603,7 @@ final class AgentService {
 
   /// What hc says [terminal] is blocked on, its block's kind, as `auth`;
   /// null while it isn't blocked.
-  static String? _blockOf(HcTerminal terminal) => switch (terminal.status) {
+  static String? _blockOf(HcTerminal terminal) => switch (terminal.word) {
     HcStatus(state: 'blocked', :final kind) => kind,
     _ => null,
   };
@@ -13745,7 +13762,7 @@ final class AgentService {
       ownBlock: terminal.live && blockedOnItsOwn(terminal),
       since: terminal.live ? statusSince(terminal) : null,
       status: terminal.live
-          ? AgentState.fromJson(terminal.status?.state ?? 'unknown')
+          ? AgentState.fromJson(terminal.word?.state ?? 'unknown')
           : AgentState.unknown,
       asks: view?.pendingApprovals.isNotEmpty ?? false,
       shells: terminal.live && shellsRunning(terminal.status?.msg),
@@ -13881,9 +13898,6 @@ final class AgentService {
     _ownEnds.removeWhere((address, _) => unlisted(address));
     _approvals.removeWhere((address, _) => unlisted(address));
     _answered.removeWhere((address, _) => unlisted(address));
-    for (final address in _readiness.keys.where(unlisted).toList()) {
-      _readiness.remove(address)?.cancel();
-    }
     for (final address in _dialogs.keys.where(unlisted).toList()) {
       _dialogs.remove(address)?.timer.cancel();
     }
@@ -15596,7 +15610,6 @@ final class AgentService {
 
   /// Takes [address] out of the fleet, telling the apps if it was in it.
   void _drop(String address) {
-    _readiness.remove(address)?.cancel();
     _worked.remove(address);
     _dialogs.remove(address)?.timer.cancel();
     _approvals.remove(address);
@@ -15691,14 +15704,12 @@ final class AgentService {
     unawaited(_adopt(terminal));
     _keepChoicesOf(terminal, chatId);
     _keepLabelled(terminal, chatId);
-    _watchReadiness(terminal);
     _watchDialog(terminal);
     _readDialogAsk(terminal);
     final view = agentViewOf(
       terminal,
       chatId: chatId,
       now: _now(),
-      attentionAfter: attentionAfter,
       dialogAfter: dialogAfter,
       movedPastAfter: movedPastAfter,
       approvalsBefore: _approvals[terminal.address] ?? const [],
@@ -15791,23 +15802,6 @@ final class AgentService {
         _askReads.remove('$address $key');
       }
     }());
-  }
-
-  /// Rechecks [terminal] when its time to report a status runs out (§8.3).
-  void _watchReadiness(HcTerminal terminal) {
-    if (_closed) return;
-    final address = terminal.address;
-    final due = readyBy(terminal, attentionAfter).difference(_now());
-    if (!terminal.live || terminal.reported || due.isNegative) {
-      _readiness.remove(address)?.cancel();
-      return;
-    }
-    if (_readiness.containsKey(address)) return;
-    _readiness[address] = Timer(due + const Duration(milliseconds: 1), () {
-      _readiness.remove(address);
-      final now = gateway.terminals[address];
-      if (now != null) _update(now);
-    });
   }
 
   /// The session of [chatId]'s newest transcript, or null for none, or

@@ -12,10 +12,11 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// Why an agent stopped (shell page, failed): an error, an exit, no status
-/// 20 s after launch, or its own dialog: a block no Allow? answers, as its
-/// own question, a sign-in or Codex's permission (S213), or Claude's own
-/// dialog after an Allow? went unanswered.
+/// Why an agent stopped (shell page, failed): an error, an exit, a start
+/// that told nothing for as long as one is given (S677), or its own dialog:
+/// a block no Allow? answers, as its own question, one it starts with too, a
+/// sign-in or Codex's permission (S213), or Claude's own dialog after an
+/// Allow? went unanswered.
 enum AgentStop implements _is.SerializableModel {
   error,
   exited,

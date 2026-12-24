@@ -177,8 +177,12 @@ enum StopWhy {
   /// hc says it's in error.
   error,
 
-  /// It reported no status 20 s after its terminal ran.
+  /// hc told nothing of its start for as long as one is given
+  /// ([AgentWaits.noStatus]; S677).
   noStatus,
+
+  /// It asks something as it starts ([TerminalRec.asksFirst]; S677).
+  asks,
 
   /// Six hours of its interruption without getting through.
   gaveUp,
@@ -1018,22 +1022,30 @@ final class AgentRecord {
     if (first == null) return null;
     return switch (first.phase) {
       LaunchPhase.sent || LaunchPhase.lost when !first.over => first,
-      // Expired, it's no longer starting: its expiry is.
+      // Expired, or at a question of its own, it's no longer starting: its
+      // expiry is, or its question.
       LaunchPhase.launched
-          when terminalAt(first.terminal)?.firstStatus != true =>
+          when switch (terminalAt(first.terminal)) {
+            final t? => !t.firstStatus && !t.asksFirst,
+            null => true,
+          } =>
         first,
       _ => null,
     };
   }
 
-  /// Its open move whose agent reported nothing in 20 s, as one at a
-  /// question of its own at its start, until it reports or another
-  /// operation takes over (S604): it's on its way no more, and stands
-  /// Stopped by its launch's expiry, as a first launch does.
+  /// Its open move whose agent asks something as it starts, or whose start
+  /// hc told nothing of for as long as one is given, until it reports or
+  /// another operation takes over (S604, S677): it's on its way no more, and
+  /// stands Stopped by its launch, as a first launch does.
   MoveRec? get silentMove => switch (openMove) {
     final move?
-        when liveTerminal != null &&
-            launchOf(move.attempt)?.phase == LaunchPhase.expired =>
+        when switch ((launchOf(move.attempt), liveTerminal)) {
+          (LaunchRec(phase: LaunchPhase.expired), _?) => true,
+          (LaunchRec(:final terminal), final live?) =>
+            live.address == terminal && live.asksFirst,
+          _ => false,
+        } =>
       move,
     _ => null,
   };
@@ -1203,6 +1215,12 @@ final class AgentRecord {
     for (final it in liveTurns) {
       consider(it.id, const Running());
     }
+    // Its question as it starts comes before any work of its own: what was
+    // typed there meanwhile, as by hand, waits behind it (S677).
+    if (live.asksFirst) {
+      at = live.id;
+      newest = const Stopped(StopWhy.asks);
+    }
     if (interruption != null) consider(interruption.id, interrupted);
     if (live.errorSeq case final seq?) {
       // hc's error on the terminal an open interruption came on tells that
@@ -1220,6 +1238,7 @@ final class AgentRecord {
     }
     for (final it in launches) {
       if (it.terminal == live.address &&
+          it.phase == LaunchPhase.expired &&
           it.expiredSeq != null &&
           !live.firstStatus) {
         consider(it.expiredSeq!, const Stopped(StopWhy.noStatus));
@@ -1234,6 +1253,7 @@ final class AgentRecord {
     Running() => _turnOf(live),
     Compacting() => AgentPhase.compacting,
     Interrupted() => AgentPhase.interrupted,
+    Stopped(why: StopWhy.asks) => AgentPhase.blocked,
     Stopped() => AgentPhase.stopped,
     Moving() => AgentPhase.moving,
     Pausing() => AgentPhase.pausing,
@@ -1292,11 +1312,38 @@ final class AgentRecord {
   Interruption? get interruption => openInterruption?.interruption;
 
   /// Its interruption as its chat's row holds it: none while its launch
-  /// stands stopped with no status, a stop its row holds alone, so that no
-  /// reader of the row chooses between the two (S604). The record keeps it,
-  /// for the next try, whose row holds it again.
-  Interruption? get shownInterruption =>
-      stand == const Stopped(StopWhy.noStatus) ? null : interruption;
+  /// stands stopped with no status, or at a question of its own as it
+  /// starts, a stop its row holds alone, so that no reader of the row
+  /// chooses between the two (S604, S677). The record keeps it, for the next
+  /// try, whose row holds it again.
+  Interruption? get shownInterruption => switch (stand) {
+    Stopped(why: StopWhy.noStatus) => null,
+    Stopped(why: StopWhy.asks)
+        when liveTerminal?.blockedAt != null && blockIsLooked =>
+      null,
+    _ => interruption,
+  };
+
+  /// Whether its live terminal's block may be read as a stop: its screen was
+  /// looked at for its agent's limit question, or its agent has none (S219;
+  /// [TerminalRec.blockLooked]).
+  bool get blockIsLooked => switch (liveTerminal) {
+    final live? => live.blockLooked || programOf(kind)?.limitQuestion == null,
+    null => false,
+  };
+
+  /// Since when its agent starts, whichever launch it's on, a first one, a
+  /// resume or a fresh start (S677): from the launch until its agent is in,
+  /// asks something, ends, or is called for telling nothing. Null otherwise,
+  /// as while a session waits to come in where it runs.
+  DateTime? get startingSince => switch (stand) {
+    Starting(comingIn: null) => starting?.at,
+    Moving(step: MoveStep.launching || MoveStep.joining) => switch (openMove) {
+      final move? => launchOf(move.attempt)?.at,
+      null => null,
+    },
+    _ => null,
+  };
 
   /// Whether its open interruption is a model its plan doesn't include
   /// (S506): interrupted or stopped on it, its live terminal shows its
@@ -1685,6 +1732,7 @@ final class AgentWire {
     this.interruption,
     this.pick,
     this.pickStep,
+    this.startingSince,
   });
 
   final bool hadTerminal;
@@ -1698,6 +1746,7 @@ final class AgentWire {
   final Interruption? interruption;
   final RunsOn? pick;
   final PickPhase? pickStep;
+  final DateTime? startingSince;
 
   Map<String, Object?> toJson() => {
     'hadTerminal': hadTerminal,
@@ -1711,6 +1760,7 @@ final class AgentWire {
     'interruption': interruption?.toJson(),
     'pick': pick?.toJson(),
     'pickStep': pickStep?.name,
+    'startingSince': startingSince?.toIso8601String(),
   };
 
   @override

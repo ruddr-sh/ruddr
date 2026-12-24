@@ -21,7 +21,8 @@ fields:
   hadTerminal: bool?
   status: AgentStatusView?
   ### Why its agent stopped, as its machine has it (S213; AgentMachine.stopOf),
-  ### never guessed from hc's word: an error, no status after its launch, an
+  ### never guessed from hc's word: an error, a start that told nothing for
+  ### as long as one is given (startLimitSeconds), an
   ### exit its program made itself, or a block no Allow? answers (ownDialog)
   ### until it goes on. Any other end reads exited while hc lists its terminal:
   ### it has none to watch. Null while it runs, pauses or moves.
@@ -281,6 +282,17 @@ fields:
   ### transcript ends it, as a pause waits on, keeps its count. Null while
   ### no turn is open, and from a server before it.
   turnSince: DateTime?
+  ### Since when its agent starts, whichever launch it's on, a first one, a
+  ### resume or a fresh start (S677; SPEC §8.3): until it's in, asks
+  ### something, ends, or is called for telling nothing. Null otherwise, as
+  ### while a session waits to come in where it runs (comingIn), and from a
+  ### server before it.
+  startingSince: DateTime?
+  ### How long a start that tells nothing is given before it's called, in
+  ### seconds, while it starts (startingSince) and once it stopped so
+  ### (stopped, noStatus); null otherwise, and from a server before it,
+  ### whose limit was 20 s.
+  startLimitSeconds: int?
   ### The subscription its agent's process runs on, by its name (S221;
   ### subscriptions.md, Pin a subscription): its card's Subscription row.
   ### Null for an agent that takes no subscription, and from a server

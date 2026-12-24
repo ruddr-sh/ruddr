@@ -669,7 +669,8 @@ void main() {
           (agent, _) = await chatIn(world, [
             claudeReply('r1', 'Ready.', ended, tokens: 160000),
             claudeTurnEnd('e1', ended),
-          ], state: 'blocked');
+          ]);
+          await world.status(agent.id, 'blocked');
           await world.askAllow(agent.id, 'a1');
           await idleRuleIn(world);
           await world.agents.until(

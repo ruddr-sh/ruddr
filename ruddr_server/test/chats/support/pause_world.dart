@@ -134,10 +134,10 @@ final class PauseWorld {
   /// chat in no project has its folder (S353), the user's unless given.
   /// hc's gateway subscribes again, a snapshot squaring every record, each
   /// time nothing comes for [heartbeatTimeout], hc's own wait unless given
-  /// (S474). An agent with no status [attentionAfter] its launch has
-  /// stopped. With [routines], what makes them of the world's team, the
-  /// routines its agents set run as the server's do (S682), the decisions'
-  /// service with them, which types them in. Its chats' pages are read by
+  /// (S474). A start that tells nothing is called after [startLimit]. With
+  /// [routines], what makes them of the world's team, the routines its
+  /// agents set run as the server's do (S682), the decisions' service with
+  /// them, which types them in. Its chats' pages are read by
   /// [pager] when given. With [said], a move to another agent writes what
   /// was said in its chat, a file in a scratch folder ([saidFiles]), and its
   /// next agent is told where it is, as the server's is (S656); without, as
@@ -180,7 +180,7 @@ final class PauseWorld {
     String? rulesFolders,
     String? home,
     Duration? heartbeatTimeout,
-    Duration attentionAfter = const Duration(seconds: 20),
+    Duration startLimit = AgentMachine.noStatusAfter,
     String? claudeSettings,
     Routines Function(TeamService team, WithSession withSession)? routines,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
@@ -221,7 +221,7 @@ final class PauseWorld {
       hooksDirectory: hooksDirectory,
       withSession: agentSessions ?? withSession,
       settleAfter: settleAfter,
-      attentionAfter: attentionAfter,
+      startLimit: startLimit,
       compactionLimit: picking?.compactionLimit ?? AgentMachine.notSeenWithin,
       roles: roles,
       outside: outside,

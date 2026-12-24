@@ -4,10 +4,10 @@ import 'package:test/test.dart';
 
 import 'support/agent_run.dart';
 
-/// Any launch whose agent reports nothing in 20 s stopped, as a first one
-/// does (SPEC §8.3; S604): a fresh start's and a resume's too, which stood on
-/// their way for good, as at an agent's own question about its folder. It
-/// comes in once its agent reports, and Resume starts it again.
+/// Any launch hc tells nothing of for 5 minutes is called, as a first one is
+/// (SPEC §8.3; S604, S677): a fresh start's and a resume's too, which stood
+/// on their way for good. It comes in once its agent reports, and Resume
+/// starts it again.
 void main() {
   /// Why [run]'s agent stopped, on which terminal, and whether its row says
   /// it comes back.
@@ -29,17 +29,18 @@ void main() {
       run.ask(Launched(run.attempt, 't2'));
     });
 
-    test('when 19 s pass, '
+    // As the slowest of the starts measured did (S677).
+    test('when 70 s pass, '
         'then its row says it comes back, and no stop.', () {
-      run.pass(const Duration(seconds: 19));
+      run.pass(const Duration(seconds: 70));
 
       expect(rowOf(run), (stop: null, terminal: null, comesBack: true));
     });
 
-    test('when its 20 s end, '
+    test('when its 5 minutes end, '
         'then it stopped on "t2" with no status, and comes back no more.', () {
       run
-        ..pass(const Duration(seconds: 20))
+        ..pass(const Duration(minutes: 5))
         ..ask(NoStatus(run.attempt));
 
       expect(
@@ -48,11 +49,11 @@ void main() {
       );
     });
 
-    test('when it reports idle in time and its 20 s end, '
+    test('when it reports idle in time and its 5 minutes end, '
         'then it rests, with no stop.', () {
       run
         ..ask(const Reported('t2', AgentState.idle))
-        ..pass(const Duration(seconds: 20))
+        ..pass(const Duration(minutes: 5))
         ..ask(NoStatus(run.attempt));
 
       expect(
@@ -64,10 +65,10 @@ void main() {
       );
     });
 
-    test('when the server restarts 10 s on, '
-        'then it waits 10 s more for its status.', () {
+    test('when the server restarts 2 minutes on, '
+        'then it waits 3 minutes more for its status.', () {
       run
-        ..pass(const Duration(seconds: 10))
+        ..pass(const Duration(minutes: 2))
         ..effects.clear()
         ..restart([
           HcTerminal('t2', createdAt: machineEpoch, attempt: run.attempt),
@@ -75,13 +76,13 @@ void main() {
 
       expect(
         run.effects,
-        contains(After(const Duration(seconds: 10), NoStatus(run.attempt))),
+        contains(After(const Duration(minutes: 3), NoStatus(run.attempt))),
       );
     });
   });
 
   group('Given a Codex agent started fresh on "t2", '
-      'and stopped there with no status in 20 s,', () {
+      'and stopped there with no status in 5 minutes,', () {
     late AgentRun run;
 
     setUp(() {
@@ -89,12 +90,24 @@ void main() {
         ..askAll([const StartFresh(), const ProcessEnded('t1')]);
       run
         ..ask(Launched(run.attempt, 't2'))
-        ..pass(const Duration(seconds: 20))
+        ..pass(const Duration(minutes: 5))
         ..ask(NoStatus(run.attempt))
         ..effects.clear();
     });
 
-    test('when it reports idle, as once its question is answered, '
+    // The machine's generated runs found it (S677).
+    test('when you stop it, and it asks something that goes before it ends, '
+        'then no limit is set for its start again.', () {
+      run
+        ..ask(const Stop())
+        ..ask(const Reported('t2', AgentState.blocked, ownBlock: true))
+        ..effects.clear()
+        ..ask(const Reported('t2', AgentState.unknown));
+
+      expect(run.effects, isEmpty);
+    });
+
+    test('when it reports idle late, '
         'then it rests, with no stop.', () {
       run.ask(const Reported('t2', AgentState.idle));
 
@@ -158,14 +171,14 @@ void main() {
     });
 
     test('when you send it a message, '
-        'then it is held, and nothing is typed at its question.', () {
+        'then it is held, and nothing is typed into it.', () {
       run.ask(const YourMessage());
 
       expect(run.effects, [const Hold()]);
     });
 
     test('when another agent sends it a message, '
-        'then it is held, and nothing is typed at its question.', () {
+        'then it is held, and nothing is typed into it.', () {
       run.ask(const TheirMessage());
 
       expect(run.effects, [const Hold()]);
@@ -181,12 +194,12 @@ void main() {
       );
     });
 
-    test('when it is started again and reports nothing in 20 s more, '
+    test('when it is started again and reports nothing in 5 minutes more, '
         'then it stopped on its new terminal, "t3".', () {
       run.askAll([const Resume(), const ProcessEnded('t2')]);
       run
         ..ask(Launched(run.attempt, 't3'))
-        ..pass(const Duration(seconds: 20))
+        ..pass(const Duration(minutes: 5))
         ..ask(NoStatus(run.attempt));
 
       expect(
@@ -196,7 +209,7 @@ void main() {
     });
   });
 
-  group('Given a Codex agent started fresh on "t2" 30 s ago, '
+  group('Given a Codex agent started fresh on "t2" 6 minutes ago, '
       'and no wait for its status, as before S604,', () {
     late AgentRun run;
 
@@ -206,7 +219,7 @@ void main() {
       run
         ..ask(Launched(run.attempt, 't2'))
         ..record = _withNoWait(run.record)
-        ..pass(const Duration(seconds: 30))
+        ..pass(const Duration(minutes: 6))
         ..effects.clear();
     });
 
@@ -241,7 +254,7 @@ void main() {
   });
 
   group('Given a paused Claude agent resumed on "t2" with Opus picked, '
-      'and stopped there with no status in 20 s,', () {
+      'and stopped there with no status in 5 minutes,', () {
     final opus = RunsOn(model: 'opus', effort: 'max');
     late AgentRun run;
 
@@ -253,7 +266,7 @@ void main() {
         ]);
       run
         ..ask(Launched(run.attempt, 't2'))
-        ..pass(const Duration(seconds: 20))
+        ..pass(const Duration(minutes: 5))
         ..ask(NoStatus(run.attempt))
         ..effects.clear();
     });
@@ -321,7 +334,7 @@ void main() {
   });
 
   group('Given a Claude agent whose limit had it try again on "t2", '
-      'and stopped there with no status in 20 s,', () {
+      'and stopped there with no status in 5 minutes,', () {
     late AgentRun run;
 
     setUp(() {
@@ -337,7 +350,7 @@ void main() {
       )..askAll([const NextTry(restart: true), const ProcessEnded('t1')]);
       run
         ..ask(Launched(run.attempt, 't2'))
-        ..pass(const Duration(seconds: 20))
+        ..pass(const Duration(minutes: 5))
         ..ask(NoStatus(run.attempt))
         ..effects.clear();
     });

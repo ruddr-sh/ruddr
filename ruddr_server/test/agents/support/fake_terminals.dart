@@ -209,6 +209,18 @@ final class FakeTerminals {
     });
   }
 
+  /// Pushes a status event for [terminal] whose program took back every record
+  /// of its own, and gave no status yet, as Codex does once a question it
+  /// starts with is answered.
+  void recordsGone(String terminal) {
+    records[terminal]!['records'] = <String, Object?>{};
+    push(terminal, 'status', {
+      'status': null,
+      'records': <String, Object?>{},
+      'reported': true,
+    });
+  }
+
   /// Sets [labels] on [terminal] as `hc label` does, an empty value removing
   /// one, and pushes the `labels` event.
   void label(String terminal, Map<String, String> labels) {

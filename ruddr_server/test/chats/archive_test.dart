@@ -97,7 +97,7 @@ void main() {
           world = await PauseWorld.start(
             builder,
             roles: await teamRoles(),
-            attentionAfter: const Duration(milliseconds: 500),
+            startLimit: const Duration(milliseconds: 500),
           );
           coordinator = await coordinatorIn(world, session: 's604-lead');
           member = await memberIn(

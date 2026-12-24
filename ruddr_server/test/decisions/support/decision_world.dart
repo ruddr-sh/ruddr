@@ -78,8 +78,8 @@ final class DecisionWorld {
   /// they type your notes into the agents, and tell the chats their news
   /// (S89), as the server does ([nextWatch] reads what they typed); else
   /// none is typed, and none is told. Its chats start in [roles], read the
-  /// time from [chatsNow] when given, and an agent with no status
-  /// [attentionAfter] after launch has stopped. The pages are pictured by
+  /// time from [chatsNow] when given, and a start that tells nothing is
+  /// called after [startLimit]. The pages are pictured by
   /// what [pictures] makes at each start (S93); with none, as by default,
   /// a page has no pictures. A PR's review reads [github] (S115), its PR
   /// read again every [pullEvery] when given; with none, there are no PR
@@ -120,7 +120,7 @@ final class DecisionWorld {
     bool typesNotes = false,
     Duration? mainEvery,
     Roles? roles,
-    Duration attentionAfter = const Duration(seconds: 20),
+    Duration startLimit = m.AgentMachine.noStatusAfter,
     DateTime Function()? chatsNow,
     PagePictures Function()? pictures,
     GitHubClient? github,
@@ -179,7 +179,7 @@ final class DecisionWorld {
       now: chatsNow,
       projects: projects,
       roles: roles,
-      attentionAfter: attentionAfter,
+      startLimit: startLimit,
       images: images,
       links: links,
       work: work,
