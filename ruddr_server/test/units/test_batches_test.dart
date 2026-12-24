@@ -9,6 +9,7 @@ import '../../tool/test_batches.dart'
         batchesFolder,
         batchesHolding,
         testFilesOn,
+        testFilesTagged,
         writeTestBatches;
 import '../projects/support/folders.dart';
 
@@ -699,6 +700,53 @@ ${passing(name)}''';
       final listed = testFilesOn(package, ['test']);
 
       expect(listed, ['test/vm_test.dart']);
+    },
+  );
+
+  test(
+    "Given a package whose folder test holds test/file_test.dart, whose library is tagged here, test/group_test.dart, one of whose groups is tagged slow and here, test/one_test.dart, one of whose tests is tagged here, test/slow_test.dart, tagged slow, and test/words_test.dart, which has a test named 'here', "
+    'when the tool lists the files with a test tagged here, '
+    'then it gives test/file_test.dart, test/group_test.dart and test/one_test.dart (S635).',
+    () async {
+      final package = await scratchFolder('package');
+      writeFile(
+        package,
+        'test/file_test.dart',
+        "@Tags(['here'])\nlibrary;\n\n${passing('file')}",
+      );
+      writeFile(package, 'test/group_test.dart', """
+import 'package:test/test.dart';
+
+void main() {
+  group('a group', () {
+    test('a test', () {});
+  }, tags: ['slow', 'here']);
+}
+""");
+      writeFile(package, 'test/one_test.dart', """
+import 'package:test/test.dart';
+
+void main() {
+  group('a group', () {
+    test('a test', () {});
+    test('another', () {}, tags: 'here');
+  });
+}
+""");
+      writeFile(
+        package,
+        'test/slow_test.dart',
+        "@Tags(['slow'])\nlibrary;\n\n${passing('here')}",
+      );
+      writeFile(package, 'test/words_test.dart', passing('here'));
+
+      final listed = testFilesTagged(package, ['test'], 'here');
+
+      expect(listed, [
+        'test/file_test.dart',
+        'test/group_test.dart',
+        'test/one_test.dart',
+      ]);
     },
   );
 }

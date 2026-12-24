@@ -1,13 +1,10 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/units/land_steps.dart';
-import 'package:ruddr_server/src/shell_word.dart';
 import 'package:test/test.dart';
 
-import '../chats/support/chat_world.dart' show scratchGit;
-import '../support/executables.dart';
-import '../support/kernel_programs.dart';
-import '../team/support/team_support.dart' show gitRepository;
+import '../projects/support/folders.dart';
+import 'support/night_checkout.dart';
 
 /// tool/ci/nightly.sh, the nightly's tests (S473; lands-speed/p5 C), as a
 /// nightly's check runs them, each failing file again by itself: its files
@@ -18,33 +15,23 @@ import '../team/support/team_support.dart' show gitRepository;
 /// it stops, leaves its files unrun, and the night fails though a server
 /// file that flaked passes alone: server-reviewer's three repros.
 void main() {
-  setUpAll(() async {
-    final folder = await Directory.systemTemp.createTemp('atlas-listing.');
-    addTearDown(() => folder.delete(recursive: true));
-    // The files line's tool, compiled once, as the tests that run the CLI
-    // compile it (S486).
-    _listing = await kernelProgram(
-      'tool/test_batches.dart',
-      packages: '.dart_tool/package_config.json',
-      folder: folder.path,
-    );
-  });
+  setUpAll(compileNightTools);
 
   test(
     'Given a checkout whose ruddr_server holds test/notes/a_test.dart, test/b_test.dart at the top and test/units/c_test.dart, '
     'when nightly.sh lists its files, '
     'then it prints each of the three from ruddr_server, sorted (S473).',
     () async {
-      final (:checkout, :bin) = await _checkout(
+      final checkout = await nightCheckout(
         files: [
           'test/notes/a_test.dart',
           'test/b_test.dart',
           'test/units/c_test.dart',
         ],
-        dart: _dart(''),
+        dart: standInDart(''),
       );
 
-      final listed = await _listed(checkout, bin);
+      final listed = await filesListed(checkout, 'tool/ci/nightly.sh');
 
       expect(listed.stdout, '''
 test/b_test.dart
@@ -59,7 +46,7 @@ test/units/c_test.dart
     'when nightly.sh lists its files on Linux, '
     'then it prints test/notes/a_test.dart and test/units/c_test.dart alone, as test/machine/mac_test.dart runs no test here (L449).',
     () async {
-      final (:checkout, :bin) = await _checkout(
+      final checkout = await nightCheckout(
         files: ['test/notes/a_test.dart', 'test/units/c_test.dart'],
         texts: {
           'test/machine/mac_test.dart': """
@@ -73,10 +60,10 @@ void main() {
 }
 """,
         },
-        dart: _dart(''),
+        dart: standInDart(''),
       );
 
-      final listed = await _listed(checkout, bin);
+      final listed = await filesListed(checkout, 'tool/ci/nightly.sh');
 
       expect(listed.stdout, '''
 test/notes/a_test.dart
@@ -87,14 +74,64 @@ test/units/c_test.dart
   );
 
   group(
+    'Given a checkout whose server tests are test/notes/a_test.dart and test/b_test.dart, at the top, and whose units test is test/units/c_test.dart,',
+    () {
+      late NightCheckout checkout;
+      late String ran;
+
+      setUp(() async {
+        ran = '${await scratchFolder('ran')}/words';
+        checkout = await nightCheckout(
+          files: [
+            'test/notes/a_test.dart',
+            'test/b_test.dart',
+            'test/units/c_test.dart',
+          ],
+          dart: standInDart('*) echo "dart \$*" >> "$ran"; exit 0 ;;\n'),
+          units: '#!/bin/bash\necho "units.sh \$*" >> "$ran"\n',
+        );
+      });
+
+      test(
+        "when nightly.sh runs GitHub's job 3 of 8, away from this machine, "
+        'then dart test runs that job of the batches and of test/b_test.dart, each dealt whole, without the tests that need this machine, and no units test runs (S635).',
+        () async {
+          await _run(checkout, ['--away', '--shard', '3', '8']);
+
+          expect(File(ran).readAsLinesSync(), [
+            'dart test -x here -j 1 --total-shards 8 --shard-index 2 --shard-by-suite .dart_tool/test_batches/batch_000_test.dart test/b_test.dart',
+          ]);
+        },
+      );
+
+      test(
+        'when nightly.sh runs test/notes/a_test.dart and test/units/c_test.dart away from this machine, '
+        'then each runs by itself, without the tests that need this machine (S635).',
+        () async {
+          await _run(checkout, [
+            '--away',
+            'test/notes/a_test.dart',
+            'test/units/c_test.dart',
+          ]);
+
+          expect(File(ran).readAsLinesSync(), [
+            'dart test -x here -j 1 test/notes/a_test.dart',
+            'units.sh 1 1 test/units/c_test.dart',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
     'Given a checkout whose server test test/notes/a_test.dart fails in its batch, then fails again alone, and whose units.sh runs no file, passing,',
     () {
-      late ({String checkout, String bin}) checkout;
+      late NightCheckout checkout;
 
       setUpAll(() async {
-        checkout = await _checkout(
+        checkout = await nightCheckout(
           files: ['test/notes/a_test.dart'],
-          dart: _dart('''
+          dart: standInDart('''
       *.dart_tool/test_batches/*)
         echo '+0 -1: .dart_tool/test_batches/batch_000_test.dart: test/notes/a_test.dart a note [E]'
         exit 1 ;;
@@ -110,7 +147,7 @@ test/units/c_test.dart
         "when its nightly's check runs, "
         "then test/notes/a_test.dart is said failing, so the night didn't pass whole (L449).",
         () async {
-          final steps = await _night(checkout);
+          final steps = (await _night(checkout)).steps;
 
           expect(
             [steps.notWhole, steps.passedWhole],
@@ -128,12 +165,12 @@ test/units/c_test.dart
     'Given a checkout whose server test test/notes/a_test.dart flakes in its batch, failing, then passing alone, '
     'and whose units.sh fails in its setup with exit 70 before any units test runs,',
     () {
-      late ({String checkout, String bin}) checkout;
+      late NightCheckout checkout;
 
       setUpAll(() async {
-        checkout = await _checkout(
+        checkout = await nightCheckout(
           files: ['test/notes/a_test.dart', 'test/units/c_test.dart'],
-          dart: _dart('''
+          dart: standInDart('''
       *.dart_tool/test_batches/*)
         echo '+0 -1: .dart_tool/test_batches/batch_000_test.dart: test/notes/a_test.dart a note [E]'
         exit 1 ;;
@@ -149,7 +186,7 @@ test/units/c_test.dart
         late LandStepsRan steps;
 
         setUpAll(() async {
-          steps = await _night(checkout);
+          steps = (await _night(checkout)).steps;
         });
 
         test(
@@ -189,12 +226,12 @@ test/units/c_test.dart
     'Given a checkout whose server test test/notes/a_test.dart flakes in its batch, failing, then passing alone, '
     'and whose units file test/units/c_test.dart\'s dart test exits 70 before running any test, under the real units.sh,',
     () {
-      late ({String checkout, String bin}) checkout;
+      late NightCheckout checkout;
 
       setUpAll(() async {
-        checkout = await _checkout(
+        checkout = await nightCheckout(
           files: ['test/notes/a_test.dart', 'test/units/c_test.dart'],
-          dart: _dart('''
+          dart: standInDart('''
       *test/units/c_test.dart*)
         echo 'Unhandled exception: the test runner failed to start' >&2
         exit 70 ;;
@@ -212,7 +249,7 @@ test/units/c_test.dart
         'when its nightly\'s check runs, '
         'then test/units/c_test.dart is said not run, so the night didn\'t pass whole, though test/notes/a_test.dart passed alone (S473; the ruling on its round 3).',
         () async {
-          final steps = await _night(checkout);
+          final steps = (await _night(checkout)).steps;
 
           expect(
             [
@@ -235,12 +272,12 @@ test/units/c_test.dart
     'Given a checkout whose server test test/grok/reader_test.dart fails in its batch as Cursor\'s SDK doesn\'t come from npm, then passes alone, '
     'and whose units\' packages don\'t come from pub.dev, under the real units.sh,',
     () {
-      late ({String checkout, String bin}) checkout;
+      late NightCheckout checkout;
 
       setUpAll(() async {
-        checkout = await _checkout(
+        checkout = await nightCheckout(
           files: ['test/grok/reader_test.dart', 'test/units/c_test.dart'],
-          dart: _dart('''
+          dart: standInDart('''
       *.dart_tool/test_batches/*)
         echo 'registry.npmjs.org answered 503 for @cursor/sdk' >&2
         echo '+0 -1: .dart_tool/test_batches/batch_000_test.dart: test/grok/reader_test.dart the SDK reader [E]'
@@ -265,7 +302,7 @@ exit 69
         late String log;
 
         setUpAll(() async {
-          final ran = await _nightWith(checkout, const {});
+          final ran = await _night(checkout);
           steps = ran.steps;
           log = ran.log;
         });
@@ -309,16 +346,16 @@ exit 69
     'Given a checkout whose server tests test/notes/a_test.dart and test/notes/b_test.dart pass in their batch, '
     'and whose units test test/units/c_test.dart passes, writing a report of a job of its own where the report it\'s given goes, as ci_jobs_test runs tool/ci/app.sh, under the real units.sh,',
     () {
-      late ({String checkout, String bin}) checkout;
+      late NightCheckout checkout;
 
       setUpAll(() async {
-        checkout = await _checkout(
+        checkout = await nightCheckout(
           files: [
             'test/notes/a_test.dart',
             'test/notes/b_test.dart',
             'test/units/c_test.dart',
           ],
-          dart: _dart('''
+          dart: standInDart('''
       *test/units/c_test.dart*)
         $_writesOverItsReport
         passed "\$@"
@@ -334,7 +371,7 @@ exit 69
         'when its nightly\'s check runs, '
         'then it counts each of the three whole, the batch\'s two among them, so the night passed whole (L486).',
         () async {
-          final steps = await _night(checkout);
+          final steps = (await _night(checkout)).steps;
 
           expect(
             [steps.whole, steps.notWhole, steps.passedWhole],
@@ -349,16 +386,16 @@ exit 69
     'Given a checkout whose server test test/notes/a_test.dart fails in its batch, then passes alone, and test/notes/b_test.dart passes in that batch, '
     'and whose units test test/units/c_test.dart passes, writing a report of a job of its own where the report it\'s given goes, as ci_jobs_test runs tool/ci/app.sh, under the real units.sh,',
     () {
-      late ({String checkout, String bin}) checkout;
+      late NightCheckout checkout;
 
       setUpAll(() async {
-        checkout = await _checkout(
+        checkout = await nightCheckout(
           files: [
             'test/notes/a_test.dart',
             'test/notes/b_test.dart',
             'test/units/c_test.dart',
           ],
-          dart: _dart('''
+          dart: standInDart('''
       *test/units/c_test.dart*)
         $_writesOverItsReport
         passed "\$@"
@@ -378,7 +415,7 @@ exit 69
         late LandStepsRan steps;
 
         setUpAll(() async {
-          steps = await _night(checkout);
+          steps = (await _night(checkout)).steps;
         });
 
         test('then test/notes/a_test.dart passed alone, a flake (L486).', () {
@@ -416,162 +453,20 @@ exit 69
 const _writesOverItsReport =
     r'''if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then echo '{"type":"start","time":0}' > "$RUDDR_TESTS_REPORT"; fi''';
 
-/// A checkout holding this repository's nightly.sh, units.sh and fetch.sh,
-/// with an empty ruddr_client and a ruddr_server whose test folder holds
-/// [files], empty, as paths from it, and [texts], each holding its text.
-/// [units], when given, stands in for units.sh, and [fetch] for fetch.sh;
-/// [dart] for dart, in a bin folder beside it, first on its PATH, where
-/// nothing the check puts back reaches (mechanics only).
-Future<({String checkout, String bin})> _checkout({
-  required List<String> files,
-  Map<String, String> texts = const {},
-  required String dart,
-  String? units,
-  String? fetch,
-}) async {
-  final checkout = await gitRepository(name: 'atlas');
-  // Each by its path, which the units part's paths hold (S466).
-  copyExecutable('../tool/ci/nightly.sh', '$checkout/tool/ci/nightly.sh');
-  copyExecutable('../tool/ci/units.sh', '$checkout/tool/ci/units.sh');
-  copyExecutable('../tool/ci/fetch.sh', '$checkout/tool/ci/fetch.sh');
-  if (units != null) writeExecutable('$checkout/tool/ci/units.sh', units);
-  if (fetch != null) writeExecutable('$checkout/tool/ci/fetch.sh', fetch);
-  await Directory('$checkout/ruddr_client').create();
-  for (final file in files) {
-    await File('$checkout/ruddr_server/$file').create(recursive: true);
-  }
-  for (final MapEntry(key: file, value: text) in texts.entries) {
-    final at = File('$checkout/ruddr_server/$file');
-    await at.create(recursive: true);
-    await at.writeAsString(text);
-  }
-  final bin = await Directory.systemTemp.createTemp('atlas-bin.');
-  addTearDown(() => bin.delete(recursive: true));
-  writeExecutable('${bin.path}/dart', dart);
-  return (checkout: checkout, bin: bin.path);
-}
-
-/// This package's tool/test_batches.dart, compiled once.
-late final String _listing;
-
-/// A stand-in dart (mechanics only): `pub` passes; `run`, as test_batches
-/// is run, prints one batch, or with `--here`, as the files line lists the
-/// files, runs this package's own tool/test_batches.dart, the real one,
-/// compiled once, there; `test` runs [cases], a case statement's
-/// branches on its words, and exits 71 on any other. `passed` writes each
-/// test file of its words into the json report its `--file-reporter`
-/// names, as passing whole, its one test done, as dart test writes it.
-/// `batched`, given dart test's words, `--`, then a batch's files, each
-/// with its one test's result after a colon, as `test/a_test.dart:success`,
-/// writes them into that report as a batch's groups, by their paths, as
-/// dart test writes tool/test_batches.dart's batch.
-String _dart(String cases) =>
-    '''#!/bin/bash
-batched() {
-  local out= id=2 held file
-  while [ "\$1" != -- ]; do
-    case \$1 in json:*) out=\${1#json:} ;; esac
-    shift
-  done
-  shift
-  [ -n "\$out" ] || return 0
-  {
-    echo '{"protocolVersion":"0.1.2","type":"start","time":0}'
-    echo '{"suite":{"id":0,"platform":"vm","path":".dart_tool/test_batches/batch_000_test.dart"},"type":"suite","time":0}'
-    echo "{\\"group\\":{\\"id\\":1,\\"suiteID\\":0,\\"parentID\\":null,\\"name\\":\\"\\",\\"testCount\\":\$#},\\"type\\":\\"group\\",\\"time\\":0}"
-    for held; do
-      file=\${held%:*}
-      echo "{\\"group\\":{\\"id\\":\$id,\\"suiteID\\":0,\\"parentID\\":1,\\"name\\":\\"\$file\\",\\"testCount\\":1},\\"type\\":\\"group\\",\\"time\\":0}"
-      echo "{\\"test\\":{\\"id\\":\$((id + 1)),\\"name\\":\\"\$file a note\\",\\"suiteID\\":0,\\"groupIDs\\":[1,\$id]},\\"type\\":\\"testStart\\",\\"time\\":0}"
-      echo "{\\"testID\\":\$((id + 1)),\\"result\\":\\"\${held##*:}\\",\\"skipped\\":false,\\"hidden\\":false,\\"type\\":\\"testDone\\",\\"time\\":0}"
-      id=\$((id + 2))
-    done
-  } >> "\$out"
-}
-passed() {
-  local out= id=0 arg
-  for arg; do
-    case \$arg in json:*) out=\${arg#json:} ;; esac
-  done
-  [ -n "\$out" ] || return 0
-  echo '{"protocolVersion":"0.1.2","type":"start","time":0}' >> "\$out"
-  for arg; do
-    case \$arg in
-      *_test.dart)
-        {
-          echo "{\\"suite\\":{\\"id\\":\$id,\\"platform\\":\\"vm\\",\\"path\\":\\"\$arg\\"},\\"type\\":\\"suite\\",\\"time\\":0}"
-          echo "{\\"group\\":{\\"id\\":\$((id + 1)),\\"suiteID\\":\$id,\\"parentID\\":null,\\"name\\":\\"\\",\\"testCount\\":1},\\"type\\":\\"group\\",\\"time\\":0}"
-          echo "{\\"test\\":{\\"id\\":\$((id + 2)),\\"name\\":\\"a test\\",\\"suiteID\\":\$id,\\"groupIDs\\":[\$((id + 1))]},\\"type\\":\\"testStart\\",\\"time\\":0}"
-          echo "{\\"testID\\":\$((id + 2)),\\"result\\":\\"success\\",\\"skipped\\":false,\\"hidden\\":false,\\"type\\":\\"testDone\\",\\"time\\":0}"
-        } >> "\$out"
-        id=\$((id + 3)) ;;
-    esac
-  done
-}
-case "\$1" in
-  pub) exit 0 ;;
-  run)
-    case "\$*" in
-      *--here*)
-        shift 2
-        exec ${shellWord(Platform.resolvedExecutable)} ${shellWord('--packages=${Directory.current.path}/.dart_tool/package_config.json')} ${shellWord(_listing)} "\$@" ;;
-      *) echo .dart_tool/test_batches/batch_000_test.dart ;;
-    esac
-    exit 0 ;;
-  test)
-    case "\$*" in
-$cases    esac ;;
-esac
-exit 71
-''';
-
-/// What nightly.sh's files line prints in [checkout], its stand-ins in
-/// [bin] first on its PATH (mechanics only).
-Future<ProcessResult> _listed(String checkout, String bin) => Process.run(
-  '/bin/bash',
-  ['-c', 'cd ruddr_server && ../tool/ci/nightly.sh --files'],
-  workingDirectory: checkout,
-  environment: {'PATH': '$bin:${Platform.environment['PATH']}'},
+/// Runs [checkout]'s nightly.sh with [args] (mechanics only).
+Future<void> _run(NightCheckout checkout, List<String> args) => Process.run(
+  'tool/ci/nightly.sh',
+  args,
+  workingDirectory: checkout.checkout,
+  environment: {
+    'PATH': '${checkout.bin}:${Platform.environment['PATH']}',
+    'RUDDR_TEST_JOBS': '1',
+  },
 );
 
-/// How [checkout]'s nightly ran, as its check runs it, each failing file
-/// again by itself, as its log says (mechanics only).
-Future<LandStepsRan> _night(({String checkout, String bin}) checkout) async =>
-    (await _nightWith(checkout, const {})).steps;
-
-/// How [checkout]'s nightly ran, its stand-ins first on its PATH, with
-/// [environment] added: its steps as its log says them, and its output
-/// (mechanics only).
-Future<({LandStepsRan steps, String log})> _nightWith(
-  ({String checkout, String bin}) checkout,
-  Map<String, String> environment,
-) async {
-  final ran = await Process.run(
-    '/bin/bash',
-    [
-      '-c',
-      landStepsScript('qa', [
-        (
-          part: 'nightly',
-          tests: true,
-          command: 'tool/ci/nightly.sh',
-          rerun: r'tool/ci/nightly.sh "$@"',
-          files: 'cd ruddr_server && ../tool/ci/nightly.sh --files',
-          changed: const [],
-          guard: null,
-        ),
-      ], alone: true),
-    ],
-    workingDirectory: checkout.checkout,
-    environment: {
-      ...scratchGit,
-      'PATH': '${checkout.bin}:${Platform.environment['PATH']}',
-      'RUDDR_TEST_JOBS': '1',
-      ...environment,
-    },
-  );
-  return (
-    steps: LandStepsRan.read(ran.stdout as String, 'qa'),
-    log: '${ran.stdout}\n${ran.stderr}',
-  );
-}
+/// How [checkout]'s nightly.sh ran, with [environment] added (mechanics
+/// only).
+Future<({LandStepsRan steps, String log})> _night(
+  NightCheckout checkout, [
+  Map<String, String> environment = const {},
+]) => nightRan(checkout, 'tool/ci/nightly.sh', environment: environment);

@@ -5,12 +5,13 @@ import 'dart:io';
 import 'package:ruddr_server/src/units/job_flakes.dart'
     show jobFlakesPrefix, jobStepsEnvironment;
 import 'package:test/test.dart';
-import 'package:yaml/yaml.dart';
+import 'package:yaml/yaml.dart' show YamlList, YamlMap;
 
 import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart';
 import 'support/app_suite.dart';
+import 'support/workflow_steps.dart';
 
 /// The CI's jobs (S399; .github/workflows/ci.yml, tool/ci/): each runs its
 /// part's check as team.yaml has it, and fails rather than leave a part or
@@ -185,30 +186,16 @@ esac
         '$folder/tool/ci/parts.sh',
         '#!/bin/sh\necho server=true\nexit 1\n',
       );
-      final workflow =
-          loadYaml(
-                File(
-                  inRepository('.github/workflows/ci.yml'),
-                ).readAsStringSync(),
-              )
-              as YamlMap;
-      final step = (workflow['jobs']['project']['steps'] as YamlList)
-          .singleWhere((step) => (step as YamlMap)['id'] == 'parts');
-      final script = File('$folder/step.sh')
-        ..writeAsStringSync(step['run'] as String);
-      final output = '$folder/github-output';
 
-      final ran = await Process.run(
-        'bash',
-        ['--noprofile', '--norc', '-eo', 'pipefail', script.path],
-        workingDirectory: folder,
-        environment: {
-          'GITHUB_EVENT_NAME': 'pull_request',
-          'GITHUB_OUTPUT': output,
-        },
+      final ran = await stepRun(
+        workflowAt(inRepository('.github/workflows/ci.yml')),
+        'project',
+        'parts',
+        folder: folder,
+        environment: {'GITHUB_EVENT_NAME': 'pull_request'},
       );
 
-      expect((ran.exitCode != 0, File(output).existsSync()), (true, false));
+      expect((ran.exit != 0, ran.outputs), (true, ''));
     },
   );
 
@@ -216,13 +203,7 @@ esac
     late Map<String, List<YamlMap>> steps;
 
     setUpAll(() {
-      final workflow =
-          loadYaml(
-                File(
-                  inRepository('.github/workflows/ci.yml'),
-                ).readAsStringSync(),
-              )
-              as YamlMap;
+      final workflow = workflowAt(inRepository('.github/workflows/ci.yml'));
       steps = {
         for (final MapEntry(key: job, value: each)
             in (workflow['jobs'] as YamlMap).entries)

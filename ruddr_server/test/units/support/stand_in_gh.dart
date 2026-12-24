@@ -29,9 +29,11 @@ import '../../support/executables.dart' show writeExecutable;
 /// a merge of that pull request runs just before and just after GitHub
 /// merges it, before its answer (S687); and `checks-held/<number>`, a
 /// script the next `pr checks` of that pull request runs first, its lock
-/// let go, as GitHub slow to answer. The runs a push of a commit started are in
-/// `started/<commit>.json`, none until it's there (S679); and `offline`
-/// makes each call fail, as with the connection lost.
+/// let go, as GitHub slow to answer. The runs a push of a commit started
+/// are in `started/<commit>.json`, none until it's there (S679); the run
+/// `workflow run` starts of a workflow is the one `workflows/<workflow>`
+/// names (S635); and `offline` makes each call fail, as with the connection
+/// lost.
 const _standInGh = r'''#!/bin/bash
 here=$(cd "$(dirname "$0")" && pwd)
 exec 9> "$here/lock"
@@ -150,15 +152,30 @@ case "$1 $2" in
     fi
     cat "$here/runs/$3.log"
     ;;
+  'workflow run')
+    if [[ ! -f $here/workflows/$3 ]]; then
+      echo "HTTP 404: workflow $3 not found on the default branch" >&2
+      exit 1
+    fi
+    echo "https://github.com/owner/app/actions/runs/$(cat "$here/workflows/$3")"
+    ;;
   'run rerun' | 'run cancel') ;;
   'run download')
+    # One by its name straight into the folder, those of a pattern each in
+    # a folder of its own there, as gh lays them.
+    name=$(option --name "$@")
     pattern=$(option --pattern "$@")
     folder=$(option --dir "$@")
-    for artifact in "$here/artifacts/$3"/$pattern; do
-      cp -R "$artifact" "$folder/"
-    done
+    mkdir -p "$folder"
+    if [[ -n $name ]]; then
+      cp -R "$here/artifacts/$3/$name/." "$folder/"
+    else
+      for artifact in "$here/artifacts/$3"/$pattern; do
+        cp -R "$artifact" "$folder/"
+      done
+    fi
     ;;
-  'api repos/{owner}/{repo}/actions/runs/'*'/artifacts?per_page=100')
+  'api repos/{owner}/{repo}/actions/runs/'*'/artifacts?'*)
     if [[ -f $here/artifacts-fail-once ]]; then
       rm "$here/artifacts-fail-once"
       echo 'HTTP 502: Bad Gateway (https://api.github.com/)' >&2
@@ -166,9 +183,12 @@ case "$1 $2" in
     fi
     run=${2#*/runs/}
     run=${run%%/*}
+    name=
+    [[ $2 == *'?name='* ]] && name=${2##*'?name='}
     listed=
     for artifact in "$here/artifacts/$run"/*; do
       [[ -d $artifact ]] || continue
+      [[ -z $name || ${artifact##*/} == "$name" ]] || continue
       listed+="${listed:+,}{\"name\":\"${artifact##*/}\",\"expired\":false}"
     done
     printf '{"artifacts":[%s]}\n' "$listed"
@@ -474,25 +494,51 @@ final class StandInGh {
     );
   }
 
+  /// Has `workflow run [workflow]` start run [run], which has ended as
+  /// [conclusion], its artifact `finding` holding [finding] as its
+  /// finding.json, or, with none, no artifact.
+  Future<void> startsRun(
+    String workflow, {
+    required String run,
+    required String conclusion,
+    Object? finding,
+  }) async {
+    for (final MapEntry(key: path, value: text) in {
+      'workflows/$workflow': run,
+      'runs/$run.json': jsonEncode({
+        'status': 'completed',
+        'conclusion': conclusion,
+      }),
+    }.entries) {
+      await File('$folder/$path').create(recursive: true);
+      await File('$folder/$path').writeAsString(text);
+    }
+    if (finding != null) {
+      await artifactOf(run, 'finding', {'finding.json': jsonEncode(finding)});
+    }
+  }
+
   /// A repository whose `origin` is a GitHub repository's, where the
   /// stand-in reads a run, as gh reads one of the repository it runs in.
   static Future<String> repository() async {
     final repository = await scratchFolder('app');
-    for (final args in [
-      ['init', '-q', repository],
-      [
-        '-C',
-        repository,
-        'remote',
-        'add',
-        'origin',
-        'https://github.com/owner/app.git',
-      ],
-    ]) {
-      final done = await Process.run('git', args);
-      if (done.exitCode != 0) throw StateError('${done.stderr}');
-    }
+    final made = await Process.run('git', ['init', '-q', repository]);
+    if (made.exitCode != 0) throw StateError('${made.stderr}');
+    await onGitHub(repository);
     return repository;
+  }
+
+  /// Makes [repository]'s `origin` that GitHub repository.
+  static Future<void> onGitHub(String repository) async {
+    final done = await Process.run('git', [
+      '-C',
+      repository,
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/owner/app.git',
+    ]);
+    if (done.exitCode != 0) throw StateError('${done.stderr}');
   }
 
   /// A line of job [job]'s log, of its step [step], as `run view

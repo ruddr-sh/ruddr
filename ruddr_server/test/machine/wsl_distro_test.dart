@@ -117,6 +117,7 @@ void main() {
 
       expect(folder, '${named.stdout}'.trim());
     },
+    tags: 'here',
     skip: wslPaths ? false : 'no wslpath here',
   );
 }

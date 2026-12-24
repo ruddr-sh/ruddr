@@ -1,0 +1,159 @@
+# The night (S635): every server test on GitHub's runners, the files no
+# check's part runs among them, as tool/ci/nightly.sh runs them, but the
+# tests that need a machine of ours (tagged `here`, dart_test.yaml). A
+# script on one starts it each night, at the commit its night is of, and
+# reads what it found the next morning (tool/ci/github_night.sh):
+#
+#   gh workflow run night.yml --ref main -f commit=<commit>
+#   gh run download <id> --name finding
+#
+# Its last job runs each file that failed once more, by itself, so a flake
+# is told from what's broken, and leaves the artifact `finding`
+# (ruddr_server/tool/ci_finding.dart), as a release's rehearsal does.
+#
+# It takes 12 of the 60 machines GitHub gives at once, and a check 40, so
+# one started meanwhile runs beside it. It ends green whatever it finds,
+# as GitHub writes to the account that started it about each run that
+# fails.
+name: Night
+
+run-name: The night at ${{ inputs.commit || github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit its tests run at; the branch's own with none.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# Bash with -e and pipefail, as GitHub runs a step whose shell is named.
+defaults:
+  run:
+    shell: bash
+
+# A second night waits for the first.
+concurrency:
+  group: night
+
+jobs:
+  server:
+    name: server ${{ matrix.shard }} of 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: ./.github/actions/setup
+        with:
+          needs: hc grok shells user chromium page
+          packages: ruddr_client ruddr_server
+      - name: Its tests
+        env:
+          RUDDR_TEST_JOBS: 2
+          RUDDR_TESTS_REPORT: ${{ runner.temp }}/night/server-${{ matrix.shard }}.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/night"
+          tool/ci/nightly.sh --away --shard ${{ matrix.shard }} 8
+      - name: Its report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: night-server-${{ matrix.shard }}
+          path: ${{ runner.temp }}/night
+          if-no-files-found: ignore
+          retention-days: 7
+
+  units:
+    name: units ${{ matrix.shard }} of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: ./.github/actions/setup
+        with:
+          needs: grok shells user
+          packages: ruddr_client ruddr_server
+      - name: Its tests
+        env:
+          RUDDR_TESTS_REPORT: ${{ runner.temp }}/night/units-${{ matrix.shard }}.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/night"
+          tool/ci/units.sh ${{ matrix.shard }} 4
+      - name: Its report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: night-units-${{ matrix.shard }}
+          path: ${{ runner.temp }}/night
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # What a machine that was lost, or whose setup failed, was to run has no
+  # finding, which the script says as not run.
+  finding:
+    name: finding
+    needs: [server, units]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: ./.github/actions/setup
+        with:
+          needs: hc grok shells user chromium page
+          packages: ruddr_client ruddr_server
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: night-*
+          path: ${{ runner.temp }}/night
+          merge-multiple: true
+      # One that has no time left stays as failed.
+      - name: Each file that failed, by itself
+        id: again
+        timeout-minutes: 60
+        continue-on-error: true
+        env:
+          RUDDR_TESTS_REPORT: ${{ runner.temp }}/again.json
+        run: |
+          (cd ruddr_server &&
+            dart run tool/ci_finding.dart failed "$RUNNER_TEMP"/night/*.json) \
+            > "$RUNNER_TEMP/failed"
+          mapfile -t failed < "$RUNNER_TEMP/failed"
+          if [ "${#failed[@]}" != 0 ]; then
+            tool/ci/nightly.sh --away "${failed[@]}"
+          fi
+      - name: What the night found
+        if: ${{ !cancelled() }}
+        run: |
+          cd ruddr_server
+          dart run tool/ci_finding.dart write "$RUNNER_TEMP/finding" \
+            "$RUNNER_TEMP/again.json" "$RUNNER_TEMP"/night/*.json
+          cat "$RUNNER_TEMP/finding/finding.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep it
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finding
+          path: ${{ runner.temp }}/finding
+          if-no-files-found: error
+          retention-days: 7

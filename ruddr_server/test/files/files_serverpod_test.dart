@@ -96,6 +96,7 @@ void main() {
               ('packages/sled_server/lib/src/models/rider.spy.yaml', 1, 7),
             ]);
           },
+          tags: 'here',
           skip: noServerpodHere,
         );
 
@@ -116,6 +117,7 @@ void main() {
               ('packages/sled_server/lib/src/models/sled.spy.yaml', 3, 9),
             ]);
           },
+          tags: 'here',
           skip: noServerpodHere,
         );
       },
