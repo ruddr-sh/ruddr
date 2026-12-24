@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-40
+<!-- at f0b826fd -->
+
+- fix: Post and your reviews no longer wait when Ruddr has used up only the other of GitHub's two hourly limits. <!-- 20261224190745-S724.md -->
+- fix: A decision's Built in names the newest commit that built it. <!-- 20261224213303-L611.md -->
+
 ## 1.1.0-39
 <!-- at a043349e -->
 
