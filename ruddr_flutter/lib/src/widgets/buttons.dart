@@ -8,6 +8,7 @@ import 'glyph.dart';
 import 'tip.dart';
 import 'touch_target.dart' show minTouch;
 import 'turning.dart';
+import 'whole_pixels.dart' show PixelBorder;
 
 /// An icon alone in ink with round ends, a circle, its [glyph] in the
 /// page's colour (the chat page's `.btn.primary.send`): what you do on your
@@ -282,6 +283,10 @@ enum ButtonLook {
   /// On no ground until hovered, muted.
   ghost,
 
+  /// On the page's ground, within a line: Start on an issue, and the chat
+  /// that works on it in its place (design page 106's `.sbtn`).
+  edged,
+
   /// As [plain], in the negative's ink: what can't be undone.
   danger,
 
@@ -303,6 +308,7 @@ class Button extends StatelessWidget {
     super.key,
     required this.label,
     this.glyph,
+    this.face,
     this.after,
     this.look = ButtonLook.plain,
     this.small = false,
@@ -321,6 +327,9 @@ class Button extends StatelessWidget {
 
   final String label;
   final GlyphData? glyph;
+
+  /// A chat's face before its words, in its [glyph]'s place.
+  final Widget? face;
 
   /// Whether its words end in … where its place, which must have a width, is
   /// narrower than they are, as many options' do under a decision's box. A
@@ -467,6 +476,7 @@ class Button extends StatelessWidget {
         palette.hoverRaised,
         palette.ink2,
       ),
+      ButtonLook.edged => (palette.page, palette.hoverRaised, palette.ink),
       ButtonLook.danger => (
         palette.hoverRaised,
         palette.accentSoft,
@@ -552,6 +562,9 @@ class Button extends StatelessWidget {
             decoration: BoxDecoration(
               color: fill > 0 ? null : Color.lerp(ground, hover, fade.hover),
               gradient: fill > 0 ? filled(fade.hover) : null,
+              border: look == ButtonLook.edged
+                  ? PixelBorder.allOf(context, color: palette.line2)
+                  : null,
               // Every look's corners its height's (look.md, *Corners*).
               borderRadius: BorderRadius.circular(Radii.control(height)),
             ),
@@ -569,7 +582,10 @@ class Button extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (glyph case final glyph?) ...[
+          if (face case final face?) ...[
+            face,
+            const SizedBox(width: 6),
+          ] else if (glyph case final glyph?) ...[
             Glyph(glyph, size: large ? 18 : 14, color: ink),
             SizedBox(width: large ? Button._largeGap : 6),
           ],

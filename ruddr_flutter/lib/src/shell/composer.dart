@@ -1012,6 +1012,17 @@ abstract interface class BoxWords {
   ProviderListenable<String> get kept;
 }
 
+/// Whether the box known by [draft] holds words or images, as it stands
+/// ([BoxTools.written]).
+bool boxHolds(WidgetRef ref, Object draft) {
+  final words = ref.read(composerDraftsProvider)[draft] ?? '';
+  return withoutImageMarks(words).trim().isNotEmpty ||
+      ref
+          .read(composerImagesProvider.notifier)
+          .waiting(draft, words)
+          .isNotEmpty;
+}
+
 /// What a box known by [key] holds, among the chats' composers' drafts.
 class DraftWords implements BoxWords {
   const DraftWords(this.key);

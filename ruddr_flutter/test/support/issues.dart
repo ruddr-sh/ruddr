@@ -377,6 +377,16 @@ int firstIssueInView(WidgetTester tester) {
   return rows.firstWhere((row) => row.$1 >= top).$2;
 }
 
+/// The number of the lowest row the list shows whole.
+int lastIssueInView(WidgetTester tester) {
+  final foot = tester.getRect(issuesList).bottom;
+  final rows = [
+    for (final row in tester.widgetList<IssueTile>(find.byType(IssueTile)))
+      (tester.getRect(find.byWidget(row)).bottom, row.row.number),
+  ]..sort((a, b) => b.$1.compareTo(a.$1));
+  return rows.firstWhere((row) => row.$1 <= foot).$2;
+}
+
 /// Shows [tab] of the Issues view, by its tab in the head.
 Future<void> showIssueTab(WidgetTester tester, IssueTab tab) async {
   await tester.tap(

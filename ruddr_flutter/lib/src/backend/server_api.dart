@@ -427,7 +427,8 @@ abstract interface class ServerApi {
   /// `chats.seen(chatId, shows:)`.
   Future<void> seenChat(int chatId, {bool? shows});
 
-  /// `pages.watch()`: every page's row, then each change.
+  /// `pages.watch()`: every page's row, an issue's too (S591), then each
+  /// change.
   Stream<wire.PageEvent> watchPages();
 
   /// `pages.get(pageId, version)`: [version], else its latest, and its
@@ -629,15 +630,66 @@ abstract interface class ServerApi {
     String words,
   );
 
-  /// `issues.giveTo(projectId, number, chatId, ask)` (S579).
-  Future<void> giveIssue(int projectId, int number, int chatId, String ask);
+  /// `issues.giveTo(projectId, number, chatId, ask, sendId:)` (S579, S591).
+  Future<void> giveIssue(
+    int projectId,
+    int number,
+    int chatId,
+    String ask, {
+    String? sendId,
+  });
 
-  /// `issues.startCoordinator(projectId, number, request)` (S579).
+  /// `issues.startCoordinator(projectId, number, request, element:, text:,
+  /// words:, images:, chips:, draft:, sendId:)` (S579, S591).
   Future<void> startIssueCoordinator(
     int projectId,
     int number,
-    wire.LaunchRequest request,
-  );
+    wire.LaunchRequest request, {
+    String? element,
+    String? text,
+    wire.QuotedWords? words,
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  });
+
+  /// `issues.open(projectId, number)` (S591): the issue's page.
+  Future<wire.Page> openIssue(int projectId, int number);
+
+  /// `issues.noteTo(projectId, number, chatId, element, text, words:,
+  /// images:, chips:, draft:, sendId:)` (S591): the note's entry.
+  Future<wire.PageEntry> noteToIssue(
+    int projectId,
+    int number,
+    int chatId,
+    String element,
+    String text, {
+    wire.QuotedWords? words,
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  });
+
+  /// `issues.askDraft(projectId, number, note, text, sendId:)` (S591): the
+  /// ask's entry.
+  Future<wire.PageEntry> askIssueDraft(
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  });
+
+  /// `issues.setDraft(projectId, number, text, note:)` (S591): the draft
+  /// stored, with its number.
+  Future<wire.ChatDraft> setIssueDraft(
+    int projectId,
+    int number,
+    String text, {
+    required bool note,
+  });
 
   /// `issues.takeBack(projectId, number)` (S579).
   Future<void> takeIssueBack(int projectId, int number);
@@ -2349,8 +2401,8 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.PageEvent> watchPages() =>
       // A review no chat holds too (S567), as one given back on another
-      // device is told.
-      _watched(() => streams.pages.watch(holdsNone: true));
+      // device is told, and the issues' pages (S591).
+      _watched(() => streams.pages.watch(holdsNone: true, issues: true));
 
   @override
   Stream<wire.PageViewEvent> watchPage(int pageId, {int? version}) =>
@@ -2597,15 +2649,84 @@ class ClientApi implements ServerApi {
   ) => client.issues.find(projectId, tab, words);
 
   @override
-  Future<void> giveIssue(int projectId, int number, int chatId, String ask) =>
-      client.issues.giveTo(projectId, number, chatId, ask);
+  Future<void> giveIssue(
+    int projectId,
+    int number,
+    int chatId,
+    String ask, {
+    String? sendId,
+  }) => client.issues.giveTo(projectId, number, chatId, ask, sendId: sendId);
 
   @override
   Future<void> startIssueCoordinator(
     int projectId,
     int number,
-    wire.LaunchRequest request,
-  ) => client.issues.startCoordinator(projectId, number, request);
+    wire.LaunchRequest request, {
+    String? element,
+    String? text,
+    wire.QuotedWords? words,
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) => client.issues.startCoordinator(
+    projectId,
+    number,
+    request,
+    element: element,
+    text: text,
+    words: words,
+    images: images,
+    chips: chips,
+    draft: draft,
+    sendId: sendId,
+  );
+
+  @override
+  Future<wire.Page> openIssue(int projectId, int number) =>
+      client.issues.open(projectId, number);
+
+  @override
+  Future<wire.PageEntry> noteToIssue(
+    int projectId,
+    int number,
+    int chatId,
+    String element,
+    String text, {
+    wire.QuotedWords? words,
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) => client.issues.noteTo(
+    projectId,
+    number,
+    chatId,
+    element,
+    text,
+    words: words,
+    images: images,
+    chips: chips,
+    draft: draft,
+    sendId: sendId,
+  );
+
+  @override
+  Future<wire.PageEntry> askIssueDraft(
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  }) => client.issues.askDraft(projectId, number, note, text, sendId: sendId);
+
+  @override
+  Future<wire.ChatDraft> setIssueDraft(
+    int projectId,
+    int number,
+    String text, {
+    required bool note,
+  }) => client.issues.setDraft(projectId, number, text, note: note);
 
   @override
   Future<void> takeIssueBack(int projectId, int number) =>

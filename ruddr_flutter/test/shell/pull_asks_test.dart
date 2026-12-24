@@ -66,6 +66,36 @@ String topRow(WidgetTester tester) => tester
     .$1;
 
 void main() {
+  testWidgets("Given PR #6128's row at the foot of its lane, "
+      "when Ask an agent on it is clicked, "
+      'then its sheet stands whole over the button.', (tester) async {
+    await startOnHarbor(tester, HarborAsk.backend(alsoFrom: 6128));
+
+    await askFromRow(tester, 6128);
+
+    final sheet = tester.getRect(askSheet);
+    final row = tester.getRect(prRow(6128));
+    expect(
+      (over: sheet.bottom < row.center.dy, inWindow: sheet.top >= 0),
+      (over: true, inWindow: true),
+    );
+  });
+
+  testWidgets(
+    "Given Ask an agent's sheet open from PR #4882's row, halfway down its lane, "
+    'when New reviewer is clicked, '
+    "then the sheet's foot stays where it stood.",
+    (tester) async {
+      await startOnHarbor(tester, HarborAsk.backend(alsoFrom: 4882));
+      await askFromRow(tester, 4882);
+      final stood = tester.getRect(askSheet).bottom;
+
+      await clickInSheet(tester, 'New reviewer');
+
+      expect(tester.getRect(askSheet).bottom, moreOrLessEquals(stood));
+    },
+  );
+
   group("Given harbor's PRs, PR #5602's review yet to open, on the desktop,", () {
     late FakeBackend backend;
 

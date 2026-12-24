@@ -649,13 +649,24 @@ class QuotableWords extends HookConsumerWidget {
   final String item;
   final Widget child;
 
+  /// What quotes a selection's words in it, in the selection's bar, menu
+  /// and toolbar.
+  static const startThreadLabel = 'Start a thread';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final held = useMemoized(SelectionHeld.new);
     final messages = ReadSelection.quotablesOf(context);
     useEffect(() {
-      final message = (chat: chat, item: item, held: held);
+      final message = Quotable(
+        held: held,
+        label: startThreadLabel,
+        glyph: Glyphs.thread,
+        onQuote: (words) => ref
+            .read(sidePanelProvider.notifier)
+            .replyInThread(chat, item, words: words),
+      );
       messages?.add(message);
       return () => messages?.remove(message);
     }, [messages, chat, item, held]);

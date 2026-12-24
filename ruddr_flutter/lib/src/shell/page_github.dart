@@ -713,6 +713,7 @@ List<Widget> _hereOnlyOf(
           now: ref.watch(clockProvider).now(),
         )
       : _usePageEntries(
+          context,
           ref,
           page,
           note,
@@ -950,18 +951,24 @@ class DraftCommentChip extends StatelessWidget {
     super.key,
     required this.drafted,
     required this.onAsk,
+    this.asks = label,
   });
 
   final bool drafted;
-  final VoidCallback onAsk;
+  final VoidCallback? onAsk;
+
+  /// What it says before a draft stands: [label], or an issue's box's
+  /// [replyLabel] (A429).
+  final String asks;
 
   /// What it says, before a draft stands and after.
   static const label = 'Draft comment';
+  static const replyLabel = 'Draft reply';
   static const draftedLabel = 'Drafted';
 
   @override
   Widget build(BuildContext context) => Button(
-    label: drafted ? draftedLabel : label,
+    label: drafted ? draftedLabel : asks,
     small: true,
     onPressed: onAsk,
   );
@@ -1112,11 +1119,23 @@ class PendingReplyNote extends StatelessWidget {
 /// mark, as [Tabs] are, where the review's boxes write raised
 /// ([reviewBoxProvider]), a click choosing it for each of them. Their tips
 /// say where each goes. No key turns it. A closed review shows no GitHub
-/// thread, so none of it stands there (S291).
+/// thread, so none of it stands there (S291). An issue's box keeps its own
+/// choice, [chosen], which a click tells [onChosen] (A429).
 class BoxSwitch extends ConsumerWidget {
-  const BoxSwitch({super.key, required this.page});
+  const BoxSwitch({
+    super.key,
+    required this.page,
+    this.agent,
+    this.chosen,
+    this.onChosen,
+  });
 
-  final PageId page;
+  /// The review whose choice it is, whose agent its Note's tip names; none
+  /// for an issue's box, given its [agent]'s name and its choice.
+  final PageId? page;
+  final String? agent;
+  final ReviewBox? chosen;
+  final ValueChanged<ReviewBox>? onChosen;
 
   /// What each says.
   static const noteLabel = 'Note';
@@ -1165,14 +1184,20 @@ class BoxSwitch extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final page = this.page;
+    final chat = page == null
+        ? null
+        : ref.watch(agentPageProvider(page).select((row) => row?.chat));
     return OwnClick(
       child: _tabs(
         context,
-        ref.watch(reviewBoxProvider(page)),
-        agent: chat == null ? null : ref.watch(agentNameProvider(chat)),
-        onChosen: (box) =>
-            unawaited(ref.read(reviewBoxProvider(page).notifier).choose(box)),
+        chosen ?? ref.watch(reviewBoxProvider(page!)),
+        agent: chat == null ? agent : ref.watch(agentNameProvider(chat)),
+        onChosen:
+            onChosen ??
+            (box) => unawaited(
+              ref.read(reviewBoxProvider(page!).notifier).choose(box),
+            ),
       ),
     );
   }

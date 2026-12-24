@@ -93,11 +93,17 @@ List<Rect> selectionPaintedBy(RenderBox box, Color selection) {
 }
 
 /// Where [words] stand in the paragraph [text] finds, their first time
-/// there, in the window: a box for each line they run over.
-List<Rect> wordsLinesIn(WidgetTester tester, Finder text, String words) {
+/// there, or the one after [after] others, in the window: a box for each
+/// line they run over.
+List<Rect> wordsLinesIn(
+  WidgetTester tester,
+  Finder text,
+  String words, {
+  int after = 0,
+}) {
   final paragraph = paragraphOf(tester, text);
   final plain = paragraph.text.toPlainText(includeSemanticsLabels: false);
-  final start = plain.indexOf(words);
+  final start = words.allMatches(plain).elementAt(after).start;
   return [
     for (final box in paragraph.getBoxesForSelection(
       TextSelection(baseOffset: start, extentOffset: start + words.length),
@@ -110,24 +116,32 @@ List<Rect> wordsLinesIn(WidgetTester tester, Finder text, String words) {
 }
 
 /// Where [words] stand in the paragraph [text] finds, their first time
-/// there, in the window: the box around their lines.
-Rect wordsRectIn(WidgetTester tester, Finder text, String words) =>
-    wordsLinesIn(
-      tester,
-      text,
-      words,
-    ).reduce((all, line) => all.expandToInclude(line));
+/// there, or the one after [after] others, in the window: the box around
+/// their lines.
+Rect wordsRectIn(
+  WidgetTester tester,
+  Finder text,
+  String words, {
+  int after = 0,
+}) => wordsLinesIn(
+  tester,
+  text,
+  words,
+  after: after,
+).reduce((all, line) => all.expandToInclude(line));
 
-/// Selects [words] in the paragraph [text] finds by a drag of the mouse
+/// Selects [words] in the paragraph [text] finds, their first time there,
+/// or the one after [after] others, by a drag of the mouse
 /// from just inside their start to just inside their end, lets go there,
 /// or at [lands] in the window when given, and says where.
 Future<Offset> dragOver(
   WidgetTester tester,
   Finder text,
   String words, {
+  int after = 0,
   Offset? lands,
 }) async {
-  final lines = wordsLinesIn(tester, text, words);
+  final lines = wordsLinesIn(tester, text, words, after: after);
   final end = lands ?? lines.last.centerRight - const Offset(1, 0);
   final mouse = await tester.startGesture(
     lines.first.centerLeft + const Offset(1, 0),

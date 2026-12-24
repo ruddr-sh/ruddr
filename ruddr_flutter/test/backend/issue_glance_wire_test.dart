@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
-import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatDraft, ChatId;
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 
@@ -35,7 +35,7 @@ void main() {
     });
 
     test(
-      "when it comes with mira's post, tove's comment, the reply chat 4's agent drafted, chat 4 working on it, and your place at tove's comment, "
+      "when it comes with mira's post, tove's comment, the reply chat 4's agent drafted, chat 4 working on it, your place at tove's comment, and Ask for a log left on its box's Note, "
       "then the app has it as the glance draws it, every field the server's.",
       () async {
         api.issueStreams[(harbor, 7)]!.last.add(
@@ -72,6 +72,12 @@ void main() {
             chatId: 4,
             seenUpTo: 7002,
             seenAt: DateTime.utc(2026, 12, 2, 8),
+            draft: wire.ChatDraft(
+              text: 'Ask for a log',
+              at: DateTime.utc(2026, 12, 3, 8),
+              version: 4,
+            ),
+            draftNote: true,
           ),
         );
         final read = await glance.next;
@@ -110,6 +116,8 @@ void main() {
             chat: const ChatId(4),
             seenUpTo: 7002,
             seenAt: DateTime.utc(2026, 12, 2, 8),
+            draft: ChatDraft(text: 'Ask for a log', version: 4),
+            draftNote: true,
           ),
         );
       },

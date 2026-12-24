@@ -6,11 +6,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueButton;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/issue_view.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show IssuePageTools;
+
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy, TalkCard;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -36,12 +39,20 @@ Future<void> clickBack(WidgetTester tester) async {
   await waitOutMotion(tester);
 }
 
-/// What the issue's bar reads after its ‹, each run of its words.
+/// What the issue's bar names after its ‹, each run of its words: its name
+/// and what follows it, before Start and its page's tools (A429).
 List<String> barRead(WidgetTester tester) => [
-  for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byType(IssueBar), matching: find.byType(Text)),
-  ))
-    text.data ?? text.textSpan!.toPlainText(),
+  for (final element
+      in find
+          .descendant(of: find.byType(IssueBar), matching: find.byType(Text))
+          .evaluate())
+    if (element.findAncestorWidgetOfExactType<StartIssueButton>() == null &&
+        element.findAncestorWidgetOfExactType<IssueChatButton>() == null &&
+        element.findAncestorWidgetOfExactType<IssuePageTools>() == null)
+      switch (element.widget) {
+        final Text text => text.data ?? text.textSpan!.toPlainText(),
+        _ => '',
+      },
 ];
 
 /// What the issue opened's Conversation reads ([talkRead]).
@@ -59,11 +70,11 @@ Rect viewOf(WidgetTester tester) =>
 /// Harbor's #3410 with [count] comments by ferrylane after its post, a day
 /// apart, the n-th reading "A thought on the schema draft, number n." and
 /// numbered 78000 + n on GitHub.
-IssueGlance withComments(int count) {
+IssueGlance withComments(int count, {String? title}) {
   final base = HarborPulls.glances[3410]!;
   return IssueGlance(
     number: base.number,
-    title: base.title,
+    title: title ?? base.title,
     labels: base.labels,
     url: base.url,
     post: base.post,
@@ -636,6 +647,25 @@ void main() {
   );
 
   testWidgets(
+    'Given #3410 titled Run `db migrate` for each harbor, with twenty comments, your place at its last, '
+    "when it opens in the PRs' place, at its foot, "
+    'then its bar names it with its code as code, without the backticks, as its card does (L583).',
+    (tester) async {
+      final seen = withComments(20, title: 'Run `db migrate` for each harbor');
+      final backend = backendWith([seen.seenTo(seen.comments.last)]);
+      await startOnHarbor(tester, backend);
+      await clickBadge(tester, 3410);
+
+      await clickInPlace(tester);
+
+      expect(
+        barRead(tester).join(' / '),
+        'Run db migrate for each harbor / #3410',
+      );
+    },
+  );
+
+  testWidgets(
     'Given #3410 with twenty comments, your place at its last, '
     "when it opens in the PRs' place, at its foot, "
     'then its title stands whole in its bar, with the room the bar has for it.',
@@ -654,6 +684,7 @@ void main() {
                 of: find.byType(IssueBar),
                 matching: find.text(
                   'Configure a database schema for each harbor',
+                  findRichText: true,
                 ),
               ),
             )

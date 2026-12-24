@@ -447,8 +447,9 @@ class _PageButtons extends HookConsumerWidget {
     final onNoting = this.onNoting;
     final folds = this.folds ?? RowFolds();
     // With no agent in a PR's review, Ask an agent stands in Send notes'
-    // place ([_SendNotes]); its item in ⋯ asks for its sheet there.
-    final asks = page != null && page.chat == null;
+    // place ([_SendNotes]); its item in ⋯ asks for its sheet there. An
+    // issue's has Start in its head instead (A429).
+    final asks = page != null && page.review && page.chat == null;
     // Ask an agent's sheet, asked for by its item in ⋯ or by Ctrl+Enter:
     // under ⋯ once the bar folded it, else under it in Send notes' place.
     final askedFor = useState(0);

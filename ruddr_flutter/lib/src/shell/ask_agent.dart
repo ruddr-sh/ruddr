@@ -11,6 +11,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/quoted_words.dart' show QuotedWords;
 import '../model/role.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -22,10 +23,15 @@ import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'composer.dart';
+import 'composer_images.dart' show composerImagesProvider;
+import 'draft_sync.dart' show draftSyncProvider, newSendId;
+import 'image_marks.dart' show MarkedImage, sentForm;
+import 'issue_glance.dart' show issueBoxSideProvider;
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
 import 'on_its_way.dart' show OnItsWayLine, ViewFailed;
+import 'page_pane.dart' show boxPreviewsProvider;
 import 'pages_state.dart';
 import '../model/review.dart' show notesGoLine;
 import 'review_state.dart';
@@ -89,7 +95,15 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
 
   /// Starts its chat on [kind], from [draft]'s picks, [ask] the message it
   /// makes its first, as the server makes it.
-  Future<void> launched(AgentKind kind, String ask, NewChat draft);
+  ///
+  /// With [sendId], the app's id for it, it starts once (S591): a try
+  /// again under it answers as the first did and starts nothing.
+  Future<void> launched(
+    AgentKind kind,
+    String ask,
+    NewChat draft, {
+    String? sendId,
+  });
 
   /// The roles' reading its picks wait for ([start]), as a new chat's
   /// launch waits for its own.
@@ -126,14 +140,19 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   /// first message as the server makes it. Pressed while the roles are
   /// read, it starts once they are, on what its role names. Whether it
   /// started one.
-  Future<bool> start(String ask) async {
+  Future<bool> start(String ask, {String? sendId}) async {
     if (state == null) return false;
     // On the role's agent, model and effort, once its roles are read.
     await _rolesRead;
     if (!ref.mounted) return false;
     final draft = state;
     if (draft == null) return false;
-    await launched(await launchAgentOf(ref, draft.kind), ask, draft);
+    await launched(
+      await launchAgentOf(ref, draft.kind),
+      ask,
+      draft,
+      sendId: sendId,
+    );
     return true;
   }
 
@@ -179,9 +198,15 @@ class ReviewerDraft extends AskDraft {
       ref.watch(agentPageProvider(key.page).select((row) => row?.project));
 
   /// Start reviewer: a new chat named after the PR, the review going to it
-  /// (S567). One about a check leaves the review the ask it had (A488).
+  /// (S567). One about a check leaves the review the ask it had (A488). Its
+  /// send id comes with A445.
   @override
-  Future<void> launched(AgentKind kind, String ask, NewChat draft) => ref
+  Future<void> launched(
+    AgentKind kind,
+    String ask,
+    NewChat draft, {
+    String? sendId,
+  }) => ref
       .read(backendProvider)
       .startReviewer(
         key.page,
@@ -292,6 +317,10 @@ Object askDraftOf(PageId page, [AskAbout? about]) =>
 /// naming where it went, as its toast does. One the server refuses says why
 /// under the box, the sheet open; one that goes elsewhere is reported too.
 /// With [only], it offers that chat alone, with no New chat.
+///
+/// From a row near the window's foot, with less room under its button than
+/// it takes with its card open, it stands over the button, where there's
+/// more ([Popover.needs], [needs]).
 class AskSheet extends HookConsumerWidget {
   const AskSheet({
     super.key,
@@ -343,7 +372,9 @@ class AskSheet extends HookConsumerWidget {
   final String started;
 
   /// Gives the ask, [words], to [chat].
-  final Future<void> Function(Chat chat, String words) give;
+  /// With its [sendId], made as the sheet first gives to that chat, and
+  /// kept for a try again of the same give (S591).
+  final Future<void> Function(Chat chat, String words, {String? sendId}) give;
 
   /// Tells where the ask went, the chat named [to], with [words].
   final void Function(String to, String words) sent;
@@ -353,10 +384,15 @@ class AskSheet extends HookConsumerWidget {
   /// How wide it is over the window, as Send to an agent's.
   static const width = SendNoteSheet.width;
 
+  /// As tall as it stands with its New chat's card open, by which it takes
+  /// its side of the button ([Popover.needs]).
+  static const needs = 410.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final newOpen = useState(false);
+    final sendIds = useRef(<Object, String>{});
     // An ask on its way: the sheet takes no other until the server answers
     // it, as the server would take a second.
     final asking = useState(false);
@@ -364,6 +400,17 @@ class AskSheet extends HookConsumerWidget {
     final draft = ref.watch(draftOf);
     final inset = SendNoteSheet.insetIn(context);
     final sheet = Popover.inSheet(context);
+    // You write in it as it opens, wherever the keys were, as in the note
+    // whose answer it asks for, which has them back once it closes; an
+    // autofocus takes them from no field. Not in the phone's sheet, whose
+    // keyboard would cover the chats under it (design page 116).
+    useEffect(() {
+      if (sheet) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) focus.requestFocus();
+      });
+      return null;
+    }, const []);
 
     // Gives the ask as [send] does, the one ask on its way: once the server
     // takes it, the sheet closes and [sent] names where it went, read from
@@ -404,9 +451,14 @@ class AskSheet extends HookConsumerWidget {
       if (to != null) sent(to, said);
     }
 
+    // Each give's and the start's id, made as its call is first made and
+    // kept for a try again of the same one, so that a lost answer never
+    // gives or starts twice (S591).
+    String idOf(Object to) => sendIds.value.putIfAbsent(to, newSendId);
+
     void giveTo(Chat chat) => unawaited(
       ask((words) async {
-        await give(chat, words);
+        await give(chat, words, sendId: idOf(('chat', chat.id.value)));
         return chat.name;
       }),
     );
@@ -414,7 +466,11 @@ class AskSheet extends HookConsumerWidget {
     void start() => unawaited(
       ask(
         (words) async =>
-            await ref.read(draftOf.notifier).start(words) ? started : null,
+            await ref
+                .read(draftOf.notifier)
+                .start(words, sendId: idOf(#newChat))
+            ? started
+            : null,
       ),
     );
 
@@ -496,9 +552,6 @@ class AskSheet extends HookConsumerWidget {
                   onNotSent: notSent,
                   ground: palette.page,
                   focus: focus,
-                  // Not in the phone's sheet, whose keyboard would cover
-                  // the chats under it (design page 116).
-                  autofocus: !sheet,
                   footAtRest: true,
                   foot: switch (line) {
                     final line? => (_) => Padding(
@@ -696,7 +749,8 @@ class _AskSheetBody extends HookConsumerWidget {
         final title? => startedNameOf(title),
         null => reviewAskOf(number),
       },
-      give: (chat, words) =>
+      // Its send id comes with A445.
+      give: (chat, words, {sendId}) =>
           backend.giveReview(page, chat.id, words, keepAsk: keeps),
       sent: (to, words) {
         box.went();
@@ -763,8 +817,11 @@ class AskAgentButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Popover(
-    // Under its button, at the end of the row or the head it stands at.
+    // Under its button, at the end of the row or the head it stands at, or
+    // over it from a low row.
     toEnd: true,
+    orAbove: true,
+    needs: AskSheet.needs,
     onOpen: onOpen,
     openOn: openOn,
     anchor: (context, toggle) =>
@@ -1034,7 +1091,12 @@ class CoordinatorDraft extends AskDraft {
   /// Start coordinator: a new chat named after the issue, the issue linked
   /// to it (S579).
   @override
-  Future<void> launched(AgentKind kind, String ask, NewChat draft) => ref
+  Future<void> launched(
+    AgentKind kind,
+    String ask,
+    NewChat draft, {
+    String? sendId,
+  }) => ref
       .read(backendProvider)
       .startIssueCoordinator(
         key.$1,
@@ -1045,14 +1107,107 @@ class CoordinatorDraft extends AskDraft {
         role: draft.role,
         model: draft.pickedModel,
         effort: draft.pickedEffort,
+        sendId: sendId,
       );
+}
+
+/// Your first note on an issue while no chat holds it (A429; S591's
+/// `noteTo`), as Start's sheet asks who answers it: the box its words stand
+/// in, [draft] ([MessageBox.draft]), which keeps them until the note goes
+/// and which the sheet's box writes in too; the [path] and the words it's
+/// on; and whether it asks for your reply on GitHub ([drafts]).
+typedef FirstNoteOn = ({
+  Object draft,
+  String path,
+  QuotedWords? quoted,
+  bool drafts,
+});
+
+/// [first] as it goes, with [words], its box's as they stand, and those of
+/// [images] they hold ([sentForm]).
+IssueFirstNote _firstNoteOf(
+  FirstNoteOn first,
+  String words,
+  Map<Object?, List<MarkedImage>> images,
+) {
+  final sent = sentForm(words, images[first.draft] ?? const []);
+  return (
+    path: first.path,
+    words: sent.text.trim(),
+    quoted: first.quoted,
+    images: sent.images,
+    // No agent's lists stand in a box before one is chosen.
+    chips: const [],
+    drafts: first.drafts,
+  );
+}
+
+/// New coordinator's draft in Start's sheet as it asks who answers your
+/// first note, [key].$3, on project [key].$1's issue [key].$2 ([AskDraft];
+/// A429): the
+/// coordinator starts on the issue's own ask with the note in it, the note
+/// kept with the chat in one step (S591).
+final firstNoteDraftProvider = NotifierProvider.autoDispose
+    .family<FirstNoteDraft, NewChat?, (ProjectId, int, FirstNoteOn)>(
+      FirstNoteDraft.new,
+    );
+
+class FirstNoteDraft extends AskDraft {
+  FirstNoteDraft(this.key);
+
+  final (ProjectId, int, FirstNoteOn) key;
+
+  @override
+  String get role => coordinatorRole;
+
+  @override
+  Object get draftKey => (#firstNote, key.$1.value, key.$2);
+
+  @override
+  ProjectId? projectOf() => key.$1;
+
+  /// [ask] is the note's words, as the box holds them.
+  @override
+  Future<void> launched(
+    AgentKind kind,
+    String ask,
+    NewChat draft, {
+    String? sendId,
+  }) {
+    final backend = ref.read(backendProvider);
+    final issueAsk = ref.read(issueAskProvider((key.$1, key.$2)));
+    final note = _firstNoteOf(key.$3, ask, ref.read(composerImagesProvider));
+    return ref
+        .read(draftSyncProvider)
+        .sendFrom(
+          key.$3.draft,
+          () => backend.startIssueCoordinator(
+            key.$1,
+            key.$2,
+            kind: kind,
+            ask: issueAsk,
+            seed: draft.seed,
+            role: draft.role,
+            model: draft.pickedModel,
+            effort: draft.pickedEffort,
+            sendId: sendId,
+            note: note,
+          ),
+        );
+  }
 }
 
 /// Start's sheet for project [project]'s issue [number], titled [title]
 /// ([AskSheet]): its ask starts from [issueAskOf], yours to change; New
 /// coordinator starts a chat named after the issue; a chat's click gives
 /// it the issue; and the toast names where it went, with Undo
-/// ([NoteToast.issueSent]). Nothing is written on GitHub.
+/// ([NoteToast.issueSent]). Nothing is written on GitHub. With [first], it
+/// asks who answers your first note on the issue (A429): its box is the
+/// note's own, a chat's click gives it the issue with the note
+/// ([Backend.noteToIssue]), and New coordinator starts on the issue's ask
+/// with the note in it ([FirstNoteDraft]). Closed with none chosen, the
+/// note's words stand where you wrote them, as you last had them; once it
+/// goes, they leave there.
 class StartIssueSheet extends ConsumerWidget {
   const StartIssueSheet({
     super.key,
@@ -1060,12 +1215,14 @@ class StartIssueSheet extends ConsumerWidget {
     required this.number,
     required this.title,
     required this.close,
+    this.first,
   });
 
   final ProjectId project;
   final int number;
   final String title;
   final VoidCallback close;
+  final FirstNoteOn? first;
 
   /// Its head, and the label of what opens it.
   static const head = 'Start';
@@ -1076,19 +1233,70 @@ class StartIssueSheet extends ConsumerWidget {
     final backend = ref.read(backendProvider);
     // Read as you click, as the sheet may be gone once the server answers.
     final toasts = ref.read(noteToastProvider.notifier);
+    final first = this.first;
+    final drafts = ref.read(composerDraftsProvider.notifier);
+    final images = ref.read(composerImagesProvider.notifier);
+    final previews = ref.read(boxPreviewsProvider.notifier);
+    final sync = ref.read(draftSyncProvider);
+    final side = first == null
+        ? null
+        : ref.read(issueBoxSideProvider(first.draft).notifier);
     return AskSheet(
       title: head,
       glyph: Glyphs.start,
-      draftKey: (#issueAsk, project.value, number),
-      words: IssueAskWords(key),
+      draftKey: first == null
+          ? (#issueAsk, project.value, number)
+          : (#issueNote, project.value, number),
+      words: first == null ? IssueAskWords(key) : DraftWords(first.draft),
       newLabel: 'New coordinator',
       startLabel: 'Start coordinator',
-      draftOf: coordinatorDraftProvider(key),
+      draftOf: first == null
+          ? coordinatorDraftProvider(key)
+          : firstNoteDraftProvider((project, number, first)),
       project: project,
       started: startedNameOf(title),
-      give: (chat, words) => backend.giveIssue(project, number, chat.id, words),
-      sent: (to, words) =>
-          toasts.issueSent(project, number, sentTo: to, line: words),
+      give: (chat, words, {sendId}) {
+        if (first == null) {
+          return backend.giveIssue(
+            project,
+            number,
+            chat.id,
+            words,
+            sendId: sendId,
+          );
+        }
+        final note = _firstNoteOf(
+          first,
+          words,
+          ref.read(composerImagesProvider),
+        );
+        return sync.sendFrom(
+          first.draft,
+          () => backend.noteToIssue(
+            project,
+            number,
+            chat.id,
+            path: note.path,
+            words: note.words,
+            quoted: note.quoted,
+            images: note.images,
+            chips: note.chips,
+            drafts: note.drafts,
+            sendId: sendId,
+          ),
+        );
+      },
+      sent: (to, words) {
+        FirstNoteSent? went;
+        if (first != null) {
+          final sent = images.take(first.draft, words);
+          went = (box: first.draft, words: sent.text, images: sent.images);
+          drafts.sent(first.draft);
+          previews.done(first.draft);
+          side?.reset();
+        }
+        toasts.issueSent(project, number, sentTo: to, line: words, first: went);
+      },
       close: close,
     );
   }
@@ -1104,6 +1312,9 @@ class StartIssueButton extends StatelessWidget {
     required this.number,
     required this.title,
     this.onOpen,
+    this.openOn,
+    this.first,
+    this.onGone,
   });
 
   final ProjectId project;
@@ -1111,15 +1322,30 @@ class StartIssueButton extends StatelessWidget {
   final String title;
   final ValueChanged<bool>? onOpen;
 
+  /// The ask that opens its sheet as it's built, or as it changes, as your
+  /// first note on the issue asks who answers it ([Popover.openOn]).
+  final Object? openOn;
+
+  /// Your first note, which its sheet asks who answers
+  /// ([StartIssueSheet.first]); none for the issue's own ask.
+  final FirstNoteOn? first;
+
+  /// Told once its sheet has closed whole ([Popover.onGone]).
+  final VoidCallback? onGone;
+
   @override
   Widget build(BuildContext context) => Popover(
     toEnd: true,
+    orAbove: true,
+    needs: AskSheet.needs,
     onOpen: onOpen,
+    onGone: onGone,
+    openOn: openOn,
     anchor: (context, toggle) => Button(
       label: StartIssueSheet.head,
       glyph: Glyphs.start,
       small: true,
-      look: ButtonLook.ghost,
+      look: ButtonLook.edged,
       onPressed: toggle,
     ),
     panel: (context, close) => StartIssueSheet(
@@ -1127,6 +1353,7 @@ class StartIssueButton extends StatelessWidget {
       number: number,
       title: title,
       close: close,
+      first: first,
     ),
   );
 }
