@@ -132,6 +132,18 @@ void main() {
     await untilDone(process.exitCode, 'the status line');
   }
 
+  /// Waits for the second after [time]'s, so that a line drawn from then on
+  /// tells a later time than a limit at [time], and than any line drawn
+  /// before it: a line tells its own in whole seconds (StatusLines), so one
+  /// drawn in the limit's second reads as before it, and one drawn in
+  /// another line's as no newer (S671; mechanics only).
+  Future<void> secondAfter(DateTime time) => until(
+    () =>
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 >
+        time.millisecondsSinceEpoch ~/ 1000,
+    what: 'the second after $time',
+  );
+
   /// Second as Providers shows it in [app], once [holds] is true of it.
   Future<ProviderSubscription> secondOnce(
     Client app,
@@ -314,11 +326,12 @@ void main() {
         );
         chat = agent.id;
         await before.agents.pinSubscription(agent.chatId, true);
+        final stoppedAt = DateTime.now().toUtc();
         await _stopsOnItsWeek(
           terminals,
           chat,
           transcript: '${folder.path}/s664.jsonl',
-          at: DateTime.now().toUtc(),
+          at: stoppedAt,
           resetsAt: reset,
         );
         await _rowsOf(before)
@@ -334,6 +347,7 @@ void main() {
           app,
           (each) => each.chats == 1 && each.outUntil != null,
         );
+        await secondAfter(stoppedAt);
       });
 
       group(
