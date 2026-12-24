@@ -192,6 +192,17 @@ abstract interface class SubscriptionRoom {
   /// none is, or none is known.
   DateTime? resetOf(int? id, {String? model});
 
+  /// Until when subscription [id] holds a chat of [model] out (S640): the
+  /// latest of [resetOf] and of what the limits its chats met keep, by the
+  /// one rule room has, those of [guesses] aside: a limit that named no
+  /// reset is held until Ruddr's own guess, which is that limit's chat's
+  /// alone. Null while none holds it.
+  DateTime? heldUntil(
+    int? id, {
+    String? model,
+    Set<LimitReport> guesses = const {},
+  });
+
   /// The reset of subscription [id]'s [window] as its windows read it, at
   /// whatever share used; null for none read.
   DateTime? windowResetOf(int? id, UsageWindowKind window);
@@ -212,34 +223,42 @@ abstract interface class SubscriptionRoom {
   /// Subscription [id]'s room now for a chat of [model] (S500), as kept
   /// and read so far; Main's for null.
   Room roomOf(int? id, {String? model});
+
+  /// Whether subscription [id], Main's for null, has room again for a
+  /// chat of [model] since a usage limit at [since] on its [window] by
+  /// Ruddr's own read of its account after it (S539, round 6's rule; S640:
+  /// every agent's): each of its windows that counts below 100%, its week
+  /// and its five hours, or one that holds all of it out, as Grok's, and
+  /// [model]'s own week too where that read gives one (S500). A limit on
+  /// [model]'s own week ends only on a read that gives that week: a read
+  /// without it, as a status line of Claude's, says nothing of it. It ends
+  /// a limit's wait before its forecast, whatever a chat's status line or a
+  /// session file shows after that read: neither ever ends one, nor holds
+  /// one out once that read has. False while no such read holds one of
+  /// them.
+  bool roomAgain(
+    int? id, {
+    required UsageWindowKind? window,
+    required DateTime since,
+    String? model,
+  });
 }
 
 /// Each agent's subscriptions' room (S319): one [SubscriptionRoom] for each
-/// agent whose program takes a subscription (AgentProgram.credentialVariable),
-/// read by one rule, its agent's windows its own.
+/// agent whose windows the machine reads (AgentProgram.account), read by
+/// one rule, its agent's windows its own. An agent that takes no
+/// subscription, as Antigravity, is one with Main alone (S640;
+/// other-agents.md, *The contract*): its limits go as Claude's do.
 abstract interface class SubscriptionRooms {
-  /// [kind]'s subscriptions' room; null for an agent that takes none, and
-  /// for one whose chats don't go through it yet, as Codex's with Main
-  /// alone (S572's answer A; S640 makes the two paths one).
+  /// [kind]'s subscriptions' room, Main's alone for an agent that takes
+  /// none (S640); null for an agent whose windows the machine reads none
+  /// of.
   SubscriptionRoom? of(AgentKind kind);
-
-  /// Whether [vendor]'s [window], for an agent that takes no subscription,
-  /// as Codex and Antigravity, reads back since its usage limit at [since]
-  /// (S539, round 6's rule): Ruddr's own read of its account after it,
-  /// each window that holds it out below 100%, by the one test a
-  /// subscription's limit gives way to as well, in its room. A [window] of
-  /// null is all of it.
-  bool roomAgain(
-    AgentKind vendor,
-    UsageWindowKind? window, {
-    required DateTime since,
-  });
 
   /// Tells that any agent's room may have changed: a limit kept, a
   /// subscription added or removed, a newer reading, or the order chats
-  /// take them in ([SubscriptionRoom.rooms]; limits/p2 A); and, for an
-  /// agent that takes none, each newer reading of its windows; and each
-  /// of Ruddr's own reads of an account that changes what [roomAgain]
-  /// reads (S539).
+  /// take them in ([SubscriptionRoom.rooms]; limits/p2 A); and each of
+  /// Ruddr's own reads of an account, which changes what
+  /// [SubscriptionRoom.roomAgain] reads (S539).
   Stream<void> get changes;
 }

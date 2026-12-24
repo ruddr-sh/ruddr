@@ -4,6 +4,8 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../machine/support/given_accounts.dart';
+import '../machine/support/machine_world.dart';
 import 'support/compaction_world.dart' show claudePrompt;
 import 'support/fake_clock.dart';
 import 'support/resume_world.dart';
@@ -169,19 +171,26 @@ void main() {
     );
 
     group(
-      'Given a Codex agent whose turn ended at 17:00 on its usage limit, and the Providers panel reading Codex\'s week full, resetting at 20:00,',
+      'Given a Codex agent whose turn ended at 17:00 on its usage limit, and the machine reading Codex\'s account, its week full, resetting at 20:00,',
       () {
         late ResumeWorld world;
         late ({String agentId, int chatId, String path}) agent;
         late Interruption? told;
 
         setUpAll(() async {
+          final clock = FakeClock(DateTime.utc(2026, 11, 20, 17));
+          final machine = await MachineWorld.start(
+            now: clock.now,
+            accounts: GivenAccounts(at: clock.now)
+              ..codex = [
+                weekWindow(used: 100, resetsAt: DateTime.utc(2026, 11, 20, 20)),
+              ],
+          );
+          await machine.machine.readProviders();
           world = await ResumeWorld.start(
             builder,
-            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
-            resetOf: (vendor) => vendor == AgentKind.codex
-                ? DateTime.utc(2026, 11, 20, 20)
-                : null,
+            clock: clock,
+            rooms: machine.machine,
           );
           agent = await world.idleAgent('codex-limit', kind: AgentKind.codex);
           await world.writes(agent.path, [

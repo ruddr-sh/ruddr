@@ -8,6 +8,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/fake_accounts.dart';
 import '../machine/support/machine_world.dart';
+import 'support/compaction_world.dart' show codexPrompt;
 import 'support/fake_clock.dart';
 import 'support/resume_world.dart';
 
@@ -74,11 +75,9 @@ void main() {
           world = await ResumeWorld.start(
             builder,
             clock: clock,
-            resetOf: (vendor) => vendor == AgentKind.codex
-                ? DateTime.utc(2026, 12, 10, 4, 50)
-                : null,
             rooms: machine.machine,
           );
+          await machine.machine.readProviders();
           first = await codexStopped(
             world,
             'reset-first',
@@ -118,7 +117,11 @@ void main() {
               world.clock.moveTo(DateTime.utc(2026, 12, 8, 9, 1));
               await until(() => world.typedInto(second.agentId).isNotEmpty);
               world.clock.moveTo(DateTime.utc(2026, 12, 8, 9, 2));
+              // Codex records a turn's prompt before its model call
+              // (codex-rs core/src/session/turn_recording.rs, 0.180): the
+              // try's turn begins in its rollout before its limit stops it.
               await world.writes(first.path, [
+                codexPrompt('again', resumeNote, DateTime.utc(2026, 12, 8, 9)),
                 codexFailedEnd(
                   DateTime.utc(2026, 12, 8, 9, 2),
                   'usage_limit_exceeded',
@@ -155,13 +158,13 @@ void main() {
             );
 
             test(
-              'then at 09:02 the first waits for its limit again, its next try at 04:51 on Dec 10, a minute past the reset the Providers panel reads.',
+              'then at 09:02 the first waits for its limit again, its next try at 09:17, as no reset of Codex\'s is known since its reset (S640).',
               () {
                 expect(
                   (firstAgain?.cause, firstAgain?.nextTryAt),
                   (
                     InterruptionCause.usageLimit,
-                    DateTime.utc(2026, 12, 10, 4, 51),
+                    DateTime.utc(2026, 12, 8, 9, 17),
                   ),
                 );
               },
@@ -172,7 +175,7 @@ void main() {
     );
 
     group(
-      'Given two Codex chats its usage limit stopped at 00:38 and 01:01, their next tries at 04:51 and 04:52 on Dec 10, a third whose connection Codex lost at 09:00, its next try at 09:01, and Codex\'s app server ending before it answers,',
+      'Given two Codex chats its usage limit stopped at 00:38 and 01:01, their next tries at 04:51 and 04:52 on Dec 10, a minute past the week\'s reset a Codex session\'s file reads, a third whose connection Codex lost at 09:00, its next try at 09:01, and Codex\'s app server ending before it answers,',
       () {
         late ResumeWorld world;
         late List<({String agentId, int chatId, String path})> held;
@@ -184,12 +187,29 @@ void main() {
           final accounts = await FakeAccounts.start();
           await accounts.codexFails('exit');
           machine = await machineOn(accounts, clock);
+          final readAt = DateTime.utc(2026, 12, 8, 0, 30);
+          await machine.rollout(
+            '2026/12/08',
+            'rollout-2026-12-08T00-30-00-harbor.jsonl',
+            [
+              tokenCount(
+                readAt,
+                used: 100,
+                resetsAt: DateTime.utc(2026, 12, 10, 4, 50),
+              ),
+            ],
+            modified: readAt,
+          );
+          await until(
+            () => machine.machine.machine.remaining!.any(
+              (window) =>
+                  window.vendor == AgentKind.codex && window.readAt == readAt,
+            ),
+            what: 'the week the file reads',
+          );
           world = await ResumeWorld.start(
             builder,
             clock: clock,
-            resetOf: (vendor) => vendor == AgentKind.codex
-                ? DateTime.utc(2026, 12, 10, 4, 50)
-                : null,
             rooms: machine.machine,
           );
           held = [
@@ -302,11 +322,9 @@ void main() {
           world = await ResumeWorld.start(
             builder,
             clock: clock,
-            resetOf: (vendor) => vendor == AgentKind.codex
-                ? DateTime.utc(2026, 12, 10, 4, 50)
-                : null,
             rooms: machine.machine,
           );
+          await machine.machine.readProviders();
           held = [
             await codexStopped(
               world,
@@ -504,11 +522,9 @@ void main() {
           world = await ResumeWorld.start(
             builder,
             clock: clock,
-            resetOf: (vendor) => vendor == AgentKind.codex
-                ? DateTime.utc(2026, 12, 10, 4, 50)
-                : null,
             rooms: machine.machine,
           );
+          await machine.machine.readProviders();
           held = [
             await codexStopped(
               world,
@@ -622,11 +638,9 @@ void main() {
           world = await ResumeWorld.start(
             builder,
             clock: clock,
-            resetOf: (vendor) => vendor == AgentKind.codex
-                ? DateTime.utc(2026, 12, 10, 4, 50)
-                : null,
             rooms: machine.machine,
           );
+          await machine.machine.readProviders();
           paused = await codexStopped(
             world,
             'others-paused',

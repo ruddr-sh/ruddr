@@ -810,14 +810,6 @@ abstract base class AgentProgram {
   /// signs none out.
   List<String>? get signOutFlags => null;
 
-  /// Whether its limits go through its subscriptions' room while it has
-  /// Main alone (S572's answer A): every agent's that takes a credential,
-  /// but one whose limits went as an agent's that takes none before it
-  /// took subscriptions, as Codex's, which go so until it has, or has had,
-  /// a login besides Main (Subscriptions.hadBesidesMain). S640 makes the
-  /// two paths one, and removes this.
-  bool get roomsWithMainAlone => true;
-
   /// The plan of its stored login (S222; subscriptions.md, A subscription's
   /// plan), as its own files under [home], the user's, or where
   /// [environment] moves them, name it: Claude's Main's; null for an agent

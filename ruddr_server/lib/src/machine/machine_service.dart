@@ -894,7 +894,7 @@ $out.Flush()
     }
     try {
       for (final kept in await limits?.load(_now()) ?? <SubscriptionLimit>[]) {
-        if (!LaunchRecipe.takesCredential(kept.vendor)) continue;
+        if (!_hasRoom(kept.vendor)) continue;
         _keepOut(kept.id!, kept);
       }
     } on Object catch (error) {
@@ -1267,12 +1267,14 @@ $out.Flush()
   }
 
   /// Takes [reading], Ruddr's own read of [key]'s account, as the newest
-  /// such read ([_ownReads]) unless a later one is kept.
-  void _ownReadOf((AgentKind, int?) key, UsageReading reading) {
+  /// such read ([_ownReads]) unless a later one is kept. Returns whether
+  /// it's a later one than that kept.
+  bool _ownReadOf((AgentKind, int?) key, UsageReading reading) {
     final kept = _ownReads[key];
     if (kept == null || !kept.at.isAfter(reading.at)) {
       _ownReads[key] = reading;
     }
+    return kept == null || reading.at.isAfter(kept.at);
   }
 
   /// Takes [reading]'s resets as [vendor]'s ([_keptResets]) when it tells a
@@ -1705,25 +1707,19 @@ $out.Flush()
   }
 
   /// [vendor]'s subscriptions' room, one [SubscriptionRoom] for each agent
-  /// that takes one and [_roomsYet]; null for one that takes none.
+  /// whose windows it reads ([_hasRoom]), Main's alone for one that takes
+  /// no subscription, as Antigravity (S640); null for one it reads none of.
   @override
   SubscriptionRoom? of(AgentKind vendor) =>
-      LaunchRecipe.takesCredential(vendor) && _roomsYet(vendor)
-      ? _rooms[vendor] ??= _AgentRoom(this, vendor)
-      : null;
+      _hasRoom(vendor) ? _rooms[vendor] ??= _AgentRoom(this, vendor) : null;
   final _rooms = <AgentKind, _AgentRoom>{};
 
-  /// Whether [vendor]'s chats go through its subscriptions' room yet, the
-  /// one place that picks their limits' path (S572's answer A), which [of]
-  /// and [_tellRoom] read: an agent's whose program keeps its limits off
-  /// the room with Main alone (AgentProgram.roomsWithMainAlone), as
-  /// Codex's, go as they did before it took subscriptions, as an agent's
-  /// that takes none (S539), until it has, or has had, a login besides
-  /// Main ([Subscriptions.hadBesidesMain]); every other agent's always do.
-  /// S640 makes the two paths one, and removes this.
-  bool _roomsYet(AgentKind vendor) =>
-      (programOf(vendor)?.roomsWithMainAlone ?? true) ||
-      (subscriptions?.hadBesidesMain(vendor) ?? false);
+  /// Whether [vendor]'s limits go through its subscriptions' room: an
+  /// agent whose windows the machine reads, by its account
+  /// (AgentProgram.account), whatever subscriptions it takes, one with
+  /// Main alone as one with several (S640; other-agents.md, *The
+  /// contract*).
+  static bool _hasRoom(AgentKind vendor) => programOf(vendor)?.account != null;
 
   /// [vendor]'s subscription a chat on [id] launches on: the one that
   /// stands for it (Subscriptions.standingFor; S391).
@@ -1793,21 +1789,27 @@ $out.Flush()
       ..[report] = limit;
   }
 
-  DateTime? _resetOf(AgentKind vendor, int? id, {String? model}) {
+  /// Until when [vendor]'s subscription [id] holds a chat of [model] out
+  /// now, all of it, its week, its five hours and [model]'s own week
+  /// ([_outOf]): as its windows read it alone, or, with [kept], as the
+  /// limits its chats met keep it too, but those of [except], each by its
+  /// report (S640); null while none does.
+  DateTime? _resetOf(
+    AgentKind vendor,
+    int? id, {
+    String? model,
+    bool kept = false,
+    Set<LimitReport> except = const {},
+  }) {
     final now = _now().toUtc();
     return [
-      _outOf(vendor, id, UsageWindowKind.week, now, kept: false),
-      _outOf(vendor, id, UsageWindowKind.fiveHours, now, kept: false),
-      _outOf(vendor, id, null, now, kept: false),
-      if (model != null)
-        _outOf(
-          vendor,
-          id,
-          UsageWindowKind.model,
-          now,
-          kept: false,
-          model: model,
-        ),
+      for (final kind in [
+        UsageWindowKind.week,
+        UsageWindowKind.fiveHours,
+        null,
+        if (model != null) UsageWindowKind.model,
+      ])
+        _outOf(vendor, id, kind, now, kept: kept, model: model, except: except),
     ].nonNulls.fold<DateTime?>(
       null,
       (latest, at) => latest == null || at.isAfter(latest) ? at : latest,
@@ -1916,7 +1918,8 @@ $out.Flush()
   /// of no known window, and a window its account says holds all of it out
   /// once used up, as Grok's one window (S319; AccountPart.holdsAllOut). A
   /// [kind] of `model` is [model]'s own week alone, by the name it goes
-  /// by, as Fable (S500): another model's own week stands apart.
+  /// by, as Fable (S500): another model's own week stands apart. The
+  /// limits of [except], by their reports, hold nothing (S640).
   DateTime? _outOf(
     AgentKind vendor,
     int? id,
@@ -1924,11 +1927,16 @@ $out.Flush()
     DateTime now, {
     bool kept = true,
     String? model,
+    Set<LimitReport> except = const {},
   }) {
     DateTime? until;
-    for (final report in kept ? _reports.values : const <SubscriptionLimit>[]) {
+    for (final MapEntry(key: key, value: report)
+        in kept
+            ? _reports.entries
+            : const <MapEntry<int, SubscriptionLimit>>[]) {
       final at = report.until;
-      if (report.vendor == vendor &&
+      if (!except.contains(key) &&
+          report.vendor == vendor &&
           report.subscriptionId == id &&
           report.window == kind &&
           (kind != UsageWindowKind.model || report.model == model) &&
@@ -2002,12 +2010,33 @@ $out.Flush()
         holding.every((each) => (each.usedPercent ?? 0) < 100);
   }
 
-  @override
-  bool roomAgain(
+  /// [SubscriptionRoom.roomAgain] for [vendor]'s subscription [id] (S640):
+  /// all of it read back since [since] ([_roomAgain]), and [model]'s own
+  /// week too where Ruddr's own read gives one (S500). A limit on
+  /// [model]'s own week, its [window], ends only on a read that gives that
+  /// week: one without it says nothing of it, as Claude's status line
+  /// gives no model's week.
+  bool _hasRoomAgain(
     AgentKind vendor,
-    UsageWindowKind? window, {
+    int? id, {
+    required UsageWindowKind? window,
     required DateTime since,
-  }) => _roomAgain(vendor, null, window, since: since);
+    String? model,
+  }) {
+    if (!_roomAgain(vendor, id, null, since: since)) return false;
+    final read = _ownReads[(vendor, id)];
+    final ownWeek =
+        model != null &&
+        (read?.windows.any((each) => _ownWeekOf(each, model)) ?? false);
+    if (!ownWeek) return window != UsageWindowKind.model;
+    return _roomAgain(
+      vendor,
+      id,
+      UsageWindowKind.model,
+      since: since,
+      model: model,
+    );
+  }
 
   @override
   Stream<void> get changes => _roomChanges.stream;
@@ -2029,23 +2058,19 @@ $out.Flush()
   /// limits/p2 A): a wait for one of them is decided by that order too, so
   /// a week's reset read that puts another first decides it again. Each
   /// model's room counts too, for each model whose own week its readings
-  /// or its limits name (S500). An agent whose chats don't go through its
-  /// subscriptions' room, as Antigravity's, which takes none, and Codex's
-  /// with Main alone ([_roomsYet]; S572), tells each newer reading of its
-  /// windows (S539; [roomAgain]); and each of Ruddr's own reads of an account tells
-  /// itself, whatever reading its windows are kept from ([_ownReads]): a
-  /// limit's wait reads it ([_roomAgain]), so a read of Codex's account
-  /// begun before a session file's newer line still ends its wait at once.
+  /// or its limits name (S500). Each of Ruddr's own reads of an account
+  /// tells itself, whatever reading its windows are kept from
+  /// ([_ownReads]): a limit's wait reads it (SubscriptionRoom.roomAgain;
+  /// S539), so a read of Codex's account begun before a session file's
+  /// newer line still ends its wait at once.
   void _tellRoom() {
     if (_roomChanges.isClosed) return;
     final now = _now().toUtc();
     final sign = [
       for (final AgentProgram(:kind) in agentPrograms)
-        if (LaunchRecipe.takesCredential(kind) && _roomsYet(kind))
+        if (_hasRoom(kind))
           for (final model in [null, ..._ownWeeksOf(kind)])
-            ..._roomsAt(kind, now, model: model)
-        else if (_subscribedOf(kind, null) case final reading?)
-          '${kind.name} ${_encoded(reading)}',
+            ..._roomsAt(kind, now, model: model),
       for (final MapEntry(key: (kind, id), value: read) in _ownReads.entries)
         '${kind.name} ${id ?? 'main'} read ${_encoded(read)}',
     ].join(';');
@@ -2387,7 +2412,7 @@ $out.Flush()
   /// ([_windowsRead]) when they are newer than its terminals' last
   /// (S203), a chat's or a read's with no message (S223), and tells
   /// [subscriptionReads] of one other than Main's (S222). Returns whether
-  /// they were.
+  /// they were, or were a newer read of Ruddr's own ([_ownReads]).
   bool _takeLimits(HcTerminal terminal) {
     final program = programLabelled(terminal.labels);
     final reading = program?.usageOfLimits(terminal.labels[limitsLabel]);
@@ -2395,14 +2420,16 @@ $out.Flush()
     final on = int.tryParse(
       terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
     );
-    final kept = _labelled[program.kind]?[on];
-    if (kept != null && !reading.at.isAfter(kept.at)) return false;
-    (_labelled[program.kind] ??= {})[on] = reading;
     // A subscription's read with no message is Ruddr's own read of its
-    // account (S223, S539): its terminal runs for that read alone.
-    if (terminal.labels[LaunchRecipe.readLabel] != null) {
-      _ownReadOf((program.kind, on), reading);
-    }
+    // account (S223, S539): its terminal runs for that read alone. It's
+    // kept as that though a chat's status line drew later figures since
+    // it began, as an account's read is (S640): a limit's wait reads it.
+    final own =
+        terminal.labels[LaunchRecipe.readLabel] != null &&
+        _ownReadOf((program.kind, on), reading);
+    final kept = _labelled[program.kind]?[on];
+    if (kept != null && !reading.at.isAfter(kept.at)) return own;
+    (_labelled[program.kind] ??= {})[on] = reading;
     _windowsRead(program.kind, on, reading);
     if (on != null &&
         program.kind == tokenAgent &&
@@ -2653,4 +2680,31 @@ final class _AgentRoom implements SubscriptionRoom {
   @override
   Room roomOf(int? id, {String? model}) =>
       machine._roomAt(vendor, id, machine._now().toUtc(), model: model);
+
+  @override
+  DateTime? heldUntil(
+    int? id, {
+    String? model,
+    Set<LimitReport> guesses = const {},
+  }) => machine._resetOf(
+    vendor,
+    id,
+    model: model,
+    kept: true,
+    except: guesses,
+  );
+
+  @override
+  bool roomAgain(
+    int? id, {
+    required UsageWindowKind? window,
+    required DateTime since,
+    String? model,
+  }) => machine._hasRoomAgain(
+    vendor,
+    id,
+    window: window,
+    since: since,
+    model: model,
+  );
 }

@@ -15,6 +15,7 @@ import '../machine/support/machine_world.dart';
 import 'support/fake_clock.dart';
 import 'support/limit_screens.dart';
 import 'support/limit_world.dart';
+import 'support/pick_fixtures.dart' show listing;
 import 'support/resume_world.dart';
 
 /// A usage limit's wait ends once the window that ran out reads back,
@@ -25,14 +26,18 @@ import 'support/resume_world.dart';
 /// from. It sends each chat it holds on at once, in the order a start
 /// takes them up, the earliest try first, a minute apart; the limit's
 /// forecast, the reset it named or the fallback's time, is when Ruddr
-/// tries if no such read comes first. A share a chat's status line or a
-/// session file carries never ends a wait, however new its line: given
-/// again, as Codex sends its last figures again, drawn by another chat's
-/// terminal, changed back to room, or a new week. A reading that still
-/// shows the window out leaves the wait. Codex reads its windows from its account, Claude's Main from its
-/// own, another subscription from its read with no message; a held chat's
-/// agent is read on the machine's timer though none of its processes
-/// runs. A chat started fresh under the limit waits on it as
+/// tries if no such read comes first, with no minute past the hold a
+/// limit of no reset known is given (S640). A share a chat's status line
+/// or a session file carries never ends a wait, however new its line:
+/// given again, as Codex sends its last figures again, drawn by another
+/// chat's terminal, changed back to room, or a new week; nor does it hold
+/// one once Ruddr's own read after the limit has room (S640). A reading
+/// that still shows the window out leaves the wait. Codex reads its
+/// windows from its account, Claude's Main from its own, another
+/// subscription from its read with no message; a held chat's agent is
+/// read on the machine's timer though none of its processes runs. Every
+/// agent's limit goes by the one path, Main's alone for Codex with no
+/// other login (S640). A chat started fresh under the limit waits on it as
 /// before, and runs at once once its window has read room again (S539,
 /// the coordinator's case of 2026-12-20: two members started fresh after
 /// Codex's account read room stayed interrupted till nudged).
@@ -66,14 +71,9 @@ void main() {
     );
 
     /// The chats on [clock] following [machine]'s room, a Codex limit's
-    /// reset read as [weekBack], as the Providers panel reads it.
+    /// reset read from its windows, as the server reads it (S640).
     Future<ResumeWorld> chatsOn(MachineWorld machine, FakeClock clock) =>
-        ResumeWorld.start(
-          builder,
-          clock: clock,
-          resetOf: (vendor) => vendor == AgentKind.codex ? weekBack : null,
-          rooms: machine.machine,
-        );
+        ResumeWorld.start(builder, clock: clock, rooms: machine.machine);
 
     /// [agent]'s turn in [world] ending at [at] on [info], Codex's
     /// `codex_error_info`, held as its interruption.
@@ -152,6 +152,7 @@ void main() {
           );
           machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           held = await codexChat(world, 's539-codex');
           await codexStops(
             world,
@@ -211,6 +212,7 @@ void main() {
           );
           machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           held = await codexChat(world, 's539-still-out');
           await codexStops(
             world,
@@ -270,7 +272,7 @@ void main() {
     );
 
     group(
-      'Given a Codex chat its usage limit stopped at 09:00 on Dec 8, its next try at 04:51 on Dec 10, a minute past the week\'s reset, and none of Codex\'s windows read yet,',
+      'Given a Codex chat its usage limit stopped at 09:00 on Dec 8, and none of Codex\'s windows read yet, so no reset is known, its next try at 09:15, as capacity\'s last wait is (S640),',
       () {
         late MachineWorld machine;
         late ResumeWorld world;
@@ -290,8 +292,8 @@ void main() {
           await until(
             () =>
                 world.interruptionOf(held.chatId)?.nextTryAt ==
-                DateTime.utc(2026, 12, 10, 4, 51),
-            what: 'its wait for the week\'s reset',
+                DateTime.utc(2026, 12, 8, 9, 15),
+            what: 'its wait for the hold\'s end',
           );
         });
 
@@ -325,11 +327,11 @@ void main() {
             });
 
             test(
-              'then its next try still reads 04:51 on Dec 10: a session file\'s share never ends a wait (S539 answer 1 B).',
+              'then its next try still reads 09:15: a session file\'s share never ends a wait (S539 answer 1 B).',
               () {
                 expect(
                   world.interruptionOf(held.chatId)?.nextTryAt,
-                  DateTime.utc(2026, 12, 10, 4, 51),
+                  DateTime.utc(2026, 12, 8, 9, 15),
                 );
               },
             );
@@ -339,7 +341,7 @@ void main() {
     );
 
     group(
-      'Given Codex\'s rollout giving its week 95% used at 08:59, and a Codex chat its usage limit stopped at 09:00 on Dec 8, its next try at 04:51 on Dec 10, a minute past the week\'s reset,',
+      'Given Codex\'s rollout giving its week 95% used at 08:59, and a Codex chat its usage limit stopped at 09:00 on Dec 8, no reset known then, its next try at 09:15 (S640),',
       () {
         const day = '2026/12/08';
         const file = 'rollout-2026-12-08T08-00-00-atlas.jsonl';
@@ -374,14 +376,14 @@ void main() {
           await until(
             () =>
                 world.interruptionOf(held.chatId)?.nextTryAt ==
-                DateTime.utc(2026, 12, 10, 4, 51),
-            what: 'its wait for the week\'s reset',
+                DateTime.utc(2026, 12, 8, 9, 15),
+            what: 'its wait for the hold\'s end',
           );
         });
 
         test(
           'when another token count of the rollout repeats the 95% and its reset at 09:01, as Codex sends its last figures again with a count of a turn\'s tokens, and auto resume stops after what it does then, '
-          'then its next try still reads 04:51 on Dec 10, and nothing is typed into it: a session file\'s share never ends a wait (S539 answer 1 B).',
+          'then its next try still reads 09:15, and nothing is typed into it: a session file\'s share never ends a wait (S539 answer 1 B).',
           () async {
             final repeatedAt = DateTime.utc(2026, 12, 8, 9, 1);
             clock.moveTo(repeatedAt);
@@ -403,14 +405,14 @@ void main() {
                 world.interruptionOf(held.chatId)?.nextTryAt,
                 world.typedInto(held.agentId),
               ],
-              [DateTime.utc(2026, 12, 10, 4, 51), <String>[]],
+              [DateTime.utc(2026, 12, 8, 9, 15), <String>[]],
             );
           },
         );
 
         test(
           'when a token count of the rollout at 09:01 gives its week 0% used, a new week to Dec 15, and auto resume stops after what it does then, '
-          'then its next try still reads 04:51 on Dec 10, and nothing is typed into it: a session file\'s share never ends a wait, a new week\'s included (S539 round 6).',
+          'then its next try still reads 09:15, and nothing is typed into it: a session file\'s share never ends a wait, a new week\'s included (S539 round 6).',
           () async {
             final countAt = DateTime.utc(2026, 12, 8, 9, 1);
             clock.moveTo(countAt);
@@ -436,14 +438,14 @@ void main() {
                 world.interruptionOf(held.chatId)?.nextTryAt,
                 world.typedInto(held.agentId),
               ],
-              [DateTime.utc(2026, 12, 10, 4, 51), <String>[]],
+              [DateTime.utc(2026, 12, 8, 9, 15), <String>[]],
             );
           },
         );
 
         test(
           'when another session\'s rollout, first read at 09:01, gives its week 100% used at 09:01 and 95% at 09:01:01, its reset the same, as a change of plan gives back room, and auto resume stops after what it does then, '
-          'then its next try still reads 04:51 on Dec 10, and nothing is typed into it: a session file\'s share never ends a wait (S539 answer 1 B).',
+          'then its next try still reads 09:15, and nothing is typed into it: a session file\'s share never ends a wait (S539 answer 1 B).',
           () async {
             final outAt = DateTime.utc(2026, 12, 8, 9, 1);
             final backAt = DateTime.utc(2026, 12, 8, 9, 1, 1);
@@ -472,7 +474,7 @@ void main() {
                 world.interruptionOf(held.chatId)?.nextTryAt,
                 world.typedInto(held.agentId),
               ],
-              [DateTime.utc(2026, 12, 10, 4, 51), <String>[]],
+              [DateTime.utc(2026, 12, 8, 9, 15), <String>[]],
             );
           },
         );
@@ -496,6 +498,7 @@ void main() {
           );
           machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           held = await codexChat(world, 's539-account-95');
           await codexStops(
             world,
@@ -538,7 +541,7 @@ void main() {
     );
 
     group(
-      'Given Codex\'s account read at 08:55 with its week 95% used, and a Codex chat its usage limit stopped at 09:00 on Dec 8, its next try at 04:51 on Dec 10, a minute past the week\'s reset,',
+      'Given Codex\'s account read at 08:55 with its week 95% used, and a Codex chat its usage limit stopped at 09:00 on Dec 8, no reset known then, its next try at 09:15 (S640),',
       () {
         const day = '2026/12/08';
         late FakeClock clock;
@@ -567,14 +570,14 @@ void main() {
           await until(
             () =>
                 world.interruptionOf(held.chatId)?.nextTryAt ==
-                DateTime.utc(2026, 12, 10, 4, 51),
-            what: 'its wait for the week\'s reset',
+                DateTime.utc(2026, 12, 8, 9, 15),
+            what: 'its wait for the hold\'s end',
           );
         });
 
         test(
           'when a Codex session\'s file the machine reads gives its week used up at 09:01, its reset the same, and auto resume stops after what it does then, '
-          'then its next try still reads 04:51 on Dec 10, and nothing is typed into it: an account read before its limit never ends its wait (S539 answer 1 B).',
+          'then nothing is typed into it, and its next try reads 04:51 on Dec 10, a minute past the reset that file reads: an account read before its limit never ends its wait (S539 answer 1 B).',
           () async {
             final countAt = DateTime.utc(2026, 12, 8, 9, 1);
             clock.moveTo(countAt);
@@ -624,6 +627,7 @@ void main() {
           );
           machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           held = await codexChat(world, 's539-read-under-way');
           await codexStops(
             world,
@@ -861,6 +865,7 @@ void main() {
             accountsEvery: const Duration(milliseconds: 100),
           );
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           // As `run` wires it: the agent its limit holds counts.
           machine.machine.holdsLimit = world.resume.holdsLimit;
           held = await codexChat(world, 's539-timer');
@@ -921,6 +926,7 @@ void main() {
           );
           machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           final lead = await codexChat(world, 's539-lead');
           member = await codexMember(
             world,
@@ -1013,6 +1019,7 @@ void main() {
           );
           final machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           held = await codexChat(world, 's539-fresh-after-room');
           await codexStops(
             world,
@@ -1077,6 +1084,7 @@ void main() {
           );
           final machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           held = await codexChat(world, 's539-fresh-while-out');
           await codexStops(
             world,
@@ -1139,6 +1147,7 @@ void main() {
           );
           machine = await machineOn(accounts, clock);
           world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
           final held = await codexChat(world, 's539-fresh-then-room');
           await codexStops(
             world,
@@ -1331,15 +1340,27 @@ void main() {
           'when another chat\'s terminal on Second draws the same 97% and reset at 09:10, as a chat started on it does, and auto resume stops after what it does then, '
           'then its next try still reads 14:01 on Dec 10, and nothing is typed into it: a chat\'s status line never ends a wait (S539 answer 1 B).',
           () async {
-            clock.moveTo(DateTime.utc(2026, 12, 8, 9, 10));
+            final drawnAt = DateTime.utc(2026, 12, 8, 9, 10);
+            clock.moveTo(drawnAt);
             final other = await world.chatOn('Second', 's539-second-other');
             await lines.take(other.agentId, statusLine());
-            await hcHolds(
-              world.machine.gateway,
-              address: other.agentId,
-              shows: (terminal) => terminal.labels.containsKey('ruddr.limits'),
+            // Taken as the machine takes any status line, with Providers
+            // closed: opening it reads Second anew, as out (S663), and that
+            // read of Ruddr's own is the one that may end the wait.
+            await until(
+              () =>
+                  world.machine.machine.machine.providers!
+                      .singleWhere(
+                        (provider) => provider.vendor == AgentKind.claude,
+                      )
+                      .subscriptions!
+                      .singleWhere(
+                        (subscription) => subscription.name == 'Second',
+                      )
+                      .readAt ==
+                  drawnAt,
+              what: "the other chat's status line in Providers",
             );
-            await world.machine.machine.readProviders();
             await world.chats.resume.close();
 
             expect(
@@ -1357,6 +1378,45 @@ void main() {
           'then the chat gets "Continue where you stopped.": Ruddr\'s own read of Second after its limit shows room (S539 answer 1 B).',
           () async {
             clock.moveTo(DateTime.utc(2026, 12, 8, 9, 30));
+            world.readsOf('Second', [weekWindow(used: 60, resetsAt: reset)]);
+            await world.machine.machine.readProviders();
+            await until(
+              () => world.chats.typedInto(chat.agentId).isNotEmpty,
+              what: 'its resume',
+            );
+
+            expect(world.chats.typedInto(chat.agentId), [resumeNote]);
+          },
+        );
+
+        test(
+          'when Providers opens at 09:30 and Second\'s read with no message reads its week 60% used, its read begun before its chat\'s status line drew its week 100% used at 09:31, as at its limit, '
+          'then the chat gets "Continue where you stopped.": Ruddr\'s own read after its limit ends its wait, whatever a status line shows after it (S640).',
+          () async {
+            clock.moveTo(DateTime.utc(2026, 12, 8, 9, 30));
+            final drawnAt = DateTime.utc(2026, 12, 8, 9, 31);
+            world.machine.limits(chat.agentId, {
+              'at': secondsOf(drawnAt),
+              'seven_day': {
+                'used_percentage': 100,
+                'resets_at': secondsOf(reset),
+              },
+            });
+            await until(
+              () => world.machine.machine.machine.providers!
+                  .singleWhere((row) => row.vendor == AgentKind.claude)
+                  .subscriptions!
+                  .any(
+                    (row) =>
+                        row.name == 'Second' &&
+                        row.windows!.any(
+                          (window) =>
+                              window.usedPercent == 100 &&
+                              window.readAt == drawnAt,
+                        ),
+                  ),
+              what: 'its status line\'s 100% shown',
+            );
             world.readsOf('Second', [weekWindow(used: 60, resetsAt: reset)]);
             await world.machine.machine.readProviders();
             await until(
@@ -1702,6 +1762,212 @@ void main() {
             test('then nothing is typed into it.', () {
               expect(world.chats.typedInto(agent.agentId), isEmpty);
             });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Main\'s week used up, a Fable chat on Second, Second\'s week 30% used and Fable\'s 97%, and the chat\'s usage limit at 09:00 on Dec 8 on Fable\'s week, resetting Dec 10 at 14:00, its next try a minute past it,',
+      () {
+        final fableBack = DateTime.utc(2026, 12, 10, 14);
+        final weekReset = DateTime.utc(2026, 12, 12, 9);
+        late LimitWorld world;
+        late ({String agentId, int chatId, String path}) chat;
+
+        setUpAll(() async {
+          final clock = FakeClock(DateTime.utc(2026, 12, 8, 8, 55));
+          world = await LimitWorld.start(
+            builder,
+            clock: clock,
+            main: [weekWindow(used: 100, resetsAt: weekReset)],
+            others: {
+              'Second': [
+                weekWindow(used: 30, resetsAt: weekReset),
+                modelWindow('Fable', used: 97, resetsAt: fableBack),
+              ],
+            },
+            models: await listing(
+              'claude:\n  models:\n    Opus: claude-opus-5-5\n    Fable: claude-fable-5-2\n',
+            ),
+          );
+          chat = await world.chatOn('Second', 's640-fable', model: 'Fable');
+          clock.moveTo(DateTime.utc(2026, 12, 8, 9));
+          await world.limitOf(
+            chat,
+            id: 'fable-limit',
+            at: DateTime.utc(2026, 12, 8, 9),
+            resetsAt: fableBack,
+            rateLimitType: null,
+          );
+          await world.chats.status(chat.agentId, 'idle');
+          await until(
+            () =>
+                world.chats.interruptionOf(chat.chatId)?.nextTryAt ==
+                fableBack.add(const Duration(minutes: 1)),
+            what: 'its wait for Fable\'s week',
+          );
+        });
+
+        test(
+          'when Second\'s read with no message at 09:30 gives its week alone, 31% used, and auto resume stops after what it does then, '
+          'then its next try still reads 14:01 on Dec 10, and nothing is typed into it: a read without Fable\'s week says nothing of it (S500; S640\'s round 1).',
+          () async {
+            final readAt = DateTime.utc(2026, 12, 8, 9, 30);
+            world.clock.moveTo(readAt);
+            world.readsOf('Second', [
+              weekWindow(used: 31, resetsAt: weekReset),
+            ]);
+            final second = world.idOf('Second');
+            await world.machine.machine.readProviders();
+            await until(
+              () =>
+                  world.machine.machine.machine.providers
+                      ?.singleWhere(
+                        (provider) => provider.vendor == AgentKind.claude,
+                      )
+                      .subscriptions
+                      ?.any(
+                        (row) => row.id == second && row.readAt == readAt,
+                      ) ??
+                  false,
+              what: 'Second\'s read at 09:30',
+            );
+            await world.chats.resume.close();
+
+            expect(
+              [
+                world.chats.interruptionOf(chat.chatId)?.nextTryAt,
+                world.chats.typedInto(chat.agentId),
+              ],
+              [fableBack.add(const Duration(minutes: 1)), <String>[]],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Main\'s week used up and Second\'s 97% used, both resetting Dec 10 at 14:00, and a chat on Second whose usage limit at 09:00 on Dec 8 named that reset,',
+      () {
+        final reset = DateTime.utc(2026, 12, 10, 14);
+        late LimitWorld world;
+        late ({String agentId, int chatId, String path}) other;
+
+        setUpAll(() async {
+          final clock = FakeClock(DateTime.utc(2026, 12, 8, 8, 55));
+          world = await LimitWorld.start(
+            builder,
+            clock: clock,
+            main: [weekWindow(used: 100, resetsAt: reset)],
+            others: {
+              'Second': [weekWindow(used: 97, resetsAt: reset)],
+            },
+          );
+          final named = await world.chatOn('Second', 's640-named');
+          other = await world.chatOn('Second', 's640-unnamed');
+          clock.moveTo(DateTime.utc(2026, 12, 8, 9));
+          await world.limitOf(
+            named,
+            id: 'named-limit',
+            at: DateTime.utc(2026, 12, 8, 9),
+            resetsAt: reset,
+            rateLimitType: 'seven_day',
+          );
+        });
+
+        test(
+          'when another chat on Second meets a usage limit at 09:02 that names no reset, '
+          'then it goes on at 14:00 on Dec 10, its next try at 14:02, a minute after the other\'s: a reset another chat\'s limit named holds Second, and only another chat\'s guess is that chat\'s own (S640\'s round 1).',
+          () async {
+            world.clock.moveTo(DateTime.utc(2026, 12, 8, 9, 2));
+            final held = await world.limitOf(
+              other,
+              id: 'unnamed-limit',
+              at: DateTime.utc(2026, 12, 8, 9, 2),
+              resetsAt: null,
+              rateLimitType: null,
+            );
+
+            expect(
+              [held.goesOnAt, held.nextTryAt],
+              [reset, reset.add(const Duration(minutes: 2))],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Codex\'s account read at 08:55 with one window of 30 days, used up until Dec 28 at 09:00, and a Codex chat its usage limit stopped at 09:00 on Dec 8, naming no reset,',
+      () {
+        final monthBack = DateTime.utc(2026, 12, 28, 9);
+        late FakeAccounts accounts;
+        late MachineWorld machine;
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) held;
+
+        setUp(() async {
+          final clock = FakeClock(DateTime.utc(2026, 12, 8, 8, 55));
+          accounts = await FakeAccounts.start();
+          await accounts.codexHolds(
+            rateLimits: {
+              'primary': codexWindow(
+                used: 100,
+                minutes: 43200,
+                resetsAt: monthBack,
+              ),
+            },
+            resetsLeft: 0,
+          );
+          machine = await machineOn(accounts, clock);
+          world = await chatsOn(machine, clock);
+          await machine.machine.readProviders();
+          held = await codexChat(world, 's640-month');
+          clock.moveTo(DateTime.utc(2026, 12, 8, 9));
+          await codexStops(
+            world,
+            held,
+            at: DateTime.utc(2026, 12, 8, 9),
+            info: 'usage_limit_exceeded',
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then its limit resets at 09:00 on Dec 28, as that window reads, its next try a minute past it: a window of another length used up holds all of Codex\'s account out (S640\'s round 1).',
+          () {
+            final told = world.interruptionOf(held.chatId);
+
+            expect(
+              [told?.resetsAt, told?.nextTryAt],
+              [monthBack, monthBack.add(const Duration(minutes: 1))],
+            );
+          },
+        );
+
+        test(
+          'when Codex\'s account reads that window 40% used at 09:10, '
+          'then the chat gets "Continue where you stopped." then: Ruddr\'s own read has that window back (S640\'s round 1).',
+          () async {
+            world.clock.moveTo(DateTime.utc(2026, 12, 8, 9, 10));
+            await accounts.codexHolds(
+              rateLimits: {
+                'primary': codexWindow(
+                  used: 40,
+                  minutes: 43200,
+                  resetsAt: monthBack,
+                ),
+              },
+              resetsLeft: 0,
+            );
+            await machine.machine.readProviders();
+            await until(
+              () => world.typedInto(held.agentId).isNotEmpty,
+              what: 'its resume',
+            );
+
+            expect(world.typedInto(held.agentId), [resumeNote]);
           },
         );
       },

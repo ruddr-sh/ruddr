@@ -694,7 +694,7 @@ void main() {
       );
 
       group(
-        'Given a Codex chat, which takes no subscription, your "Fix the parser." at 16:50, and the Providers panel reading Codex\'s week full, resetting at 20:00,',
+        'Given a Codex chat on Main alone, your "Fix the parser." at 16:50, and the machine reading Codex\'s account, its week full, resetting at 20:00,',
         () {
           final resets = DateTime.utc(2026, 11, 25, 20);
           final goOn = DateTime.utc(2026, 11, 25, 17, 5);
@@ -702,10 +702,17 @@ void main() {
           late _Agent agent;
 
           setUpAll(() async {
+            final clock = FakeClock(limitAt);
+            final machine = await MachineWorld.start(
+              now: clock.now,
+              accounts: GivenAccounts(at: clock.now)
+                ..codex = [weekWindow(used: 100, resetsAt: resets)],
+            );
+            await machine.machine.readProviders();
             world = await ResumeWorld.start(
               builder,
-              clock: FakeClock(limitAt),
-              resetOf: (kind) => kind == AgentKind.codex ? resets : null,
+              clock: clock,
+              rooms: machine.machine,
             );
             agent = await world.idleAgent('s380-codex', kind: AgentKind.codex);
             await world.writes(agent.path, [
@@ -722,14 +729,17 @@ void main() {
               late ChatItem? afterWords;
 
               setUpAll(() async {
+                // Ruddr reads Codex's failure a second after Codex writes
+                // it, its clock running on.
+                world.clock.moveTo(limitAt.add(const Duration(seconds: 1)));
                 await world.writes(agent.path, [
                   codexFailedEnd(limitAt, 'usage_limit_exceeded'),
                 ]);
                 await until(
                   () =>
                       world.chats.list.rowOf(agent.chatId)?.line?.kind ==
-                      ChatItemKind.limitReached,
-                  what: 'its limit\'s line on its row',
+                      ChatItemKind.limitWait,
+                  what: 'its wait\'s line on its row',
                 );
                 lines = world.chats.agents.switchLinesOf(agent.chatId);
                 atLimit = world.chats.list.rowOf(agent.chatId)?.line;
@@ -742,7 +752,7 @@ void main() {
               });
 
               test(
-                'then its chat keeps Ruddr\'s line of its limit once, on Main, met at 17:00, resetting at 20:00.',
+                'then its chat keeps Ruddr\'s line of its limit once, on Main, met at 17:00, resetting at 20:00, then its wait\'s line, as a Claude chat\'s on Main alone (S640).',
                 () {
                   expect(
                     [
@@ -750,15 +760,21 @@ void main() {
                         (
                           line.kind,
                           line.subscriptionLine?.subscription,
-                          line.at,
                           line.subscriptionLine?.resetsAt,
+                          line.subscriptionLine?.goesOnAt,
                         ),
                     ],
                     [
                       (
                         ChatItemKind.limitReached,
                         Subscriptions.main,
-                        limitAt,
+                        resets,
+                        null,
+                      ),
+                      (
+                        ChatItemKind.limitWait,
+                        Subscriptions.main,
+                        null,
                         resets,
                       ),
                     ],
@@ -766,12 +782,19 @@ void main() {
                 },
               );
 
-              test('then at 17:00 its row\'s line is that limit\'s line.', () {
-                expect(
-                  [atLimit?.kind, atLimit?.at],
-                  [ChatItemKind.limitReached, limitAt],
-                );
-              });
+              test(
+                'then at 17:00 its row\'s line is its wait for room, going on at 20:00, as a Claude chat\'s row is (S380; S640).',
+                () {
+                  expect(
+                    [
+                      atLimit?.kind,
+                      atLimit?.subscriptionLine?.waitsFor,
+                      atLimit?.subscriptionLine?.goesOnAt,
+                    ],
+                    [ChatItemKind.limitWait, LimitWait.room, resets],
+                  );
+                },
+              );
 
               test('then after 17:05 its row\'s line is "Go on.".', () {
                 expect(
