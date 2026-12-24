@@ -777,7 +777,7 @@ packages:
     source: hosted
     version: "4.2.0"
   serverpod_database:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: serverpod_database
       sha256: f89b7393b862c4608c2e5427b3b1ae5aafbe5cc10c64bd019da31a7a69ac7392
