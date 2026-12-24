@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-41
+<!-- at fed110c2 -->
+
+- fix: A chat's next agent is told which running commands ended as the chat moved. <!-- 20261224150037-S707.md -->
+- fix: A message you sent while its agent worked stands under the reply before it, where it stood above it until you opened the chat again. <!-- 20261224195508-A514.md -->
+- fix: Sending a message while you read further up a chat takes you to its end, where your message stands. <!-- 20261224195508-A514.md -->
+
 ## 1.1.0-40
 <!-- at f0b826fd -->
 
