@@ -2382,6 +2382,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<String>>(),
               nullable: false,
             ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2393,6 +2398,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['token'],
                     params['id'],
                     params['commits'],
+                    folder: params['folder'],
                   ),
         ),
         'listOpen': _is.MethodConnector(

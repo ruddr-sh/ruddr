@@ -33,36 +33,6 @@ void main() {
   withServerpod(
     'Following main',
     (sessionBuilder, _) {
-      /// Opens [markdown] for [caller] in [topic], waited for, and settles
-      /// it on A.
-      Future<void> settledIn(
-        DecisionWorld world,
-        Teammate caller,
-        String topic,
-        String markdown,
-      ) async {
-        final line = await world.decisions.open(
-          caller.token,
-          topic: topic,
-          kind: DecisionKind.one,
-          waits: true,
-          markdown: markdown,
-        );
-        await world.decisions.settle(caller.token, line.split(' ').first, [
-          'A',
-        ]);
-      }
-
-      /// What the app watching [world]'s decisions gets, as it comes, its
-      /// snapshot waited for. Followed until the test or group ends.
-      Future<List<DecisionEvent>> watching(DecisionWorld world) async {
-        final events = <DecisionEvent>[];
-        final subscription = world.decisions.watch().listen(events.add);
-        addTearDown(subscription.cancel);
-        await until(() => events.isNotEmpty);
-        return events;
-      }
-
       /// The changes in [events], after the snapshot, each as its row's
       /// code and state.
       List<List<Object?>> changesIn(List<DecisionEvent> events) => [
@@ -82,7 +52,7 @@ void main() {
             final coordinator = await world.coordinatorInRepository(
               repository,
             );
-            await settledIn(world, coordinator, 'shell', window);
+            await world.settledOnA(coordinator, 'shell', window);
             final docked = await commitIn(
               repository,
               'Dock the window',
@@ -91,7 +61,7 @@ void main() {
             await world.decisions.link(coordinator.token, 'shell/p1', [
               docked,
             ]);
-            events = await watching(world);
+            events = await world.watching();
           });
 
           test(
@@ -121,8 +91,8 @@ void main() {
             final coordinator = await world.coordinatorInRepository(
               repository,
             );
-            await settledIn(world, coordinator, 'shell', window);
-            await settledIn(world, coordinator, 'shell', badge);
+            await world.settledOnA(coordinator, 'shell', window);
+            await world.settledOnA(coordinator, 'shell', badge);
             final docked = await commitIn(
               repository,
               'Dock the window',
@@ -139,7 +109,7 @@ void main() {
             await world.decisions.link(coordinator.token, 'shell/p2', [
               snapped,
             ]);
-            events = await watching(world);
+            events = await world.watching();
           });
 
           group('when "dock" lands on main, and later "snap",', () {
@@ -175,7 +145,7 @@ void main() {
             final coordinator = await world.coordinatorInRepository(
               repository,
             );
-            await settledIn(world, coordinator, 'shell', window);
+            await world.settledOnA(coordinator, 'shell', window);
             final docked = await commitIn(
               repository,
               'Dock the window',
@@ -185,7 +155,7 @@ void main() {
               docked,
             ]);
             await world.restart();
-            events = await watching(world);
+            events = await world.watching();
           });
 
           test(
@@ -221,7 +191,7 @@ void main() {
             final coordinator = await world.coordinatorInRepository(
               repository,
             );
-            await settledIn(world, coordinator, 'shell', window);
+            await world.settledOnA(coordinator, 'shell', window);
             final docked = await commitIn(
               repository,
               'Dock the window',
@@ -230,7 +200,7 @@ void main() {
             await world.decisions.link(coordinator.token, 'shell/p1', [
               docked,
             ]);
-            events = await watching(world);
+            events = await world.watching();
           });
 
           test(
@@ -264,7 +234,7 @@ void main() {
             final coordinator = await world.coordinatorInRepository(
               repository,
             );
-            await settledIn(world, coordinator, 'shell', window);
+            await world.settledOnA(coordinator, 'shell', window);
             final docked = await commitIn(
               repository,
               'Dock the window',
@@ -273,7 +243,7 @@ void main() {
             await world.decisions.link(coordinator.token, 'shell/p1', [
               docked,
             ]);
-            events = await watching(world);
+            events = await world.watching();
           });
 
           test(

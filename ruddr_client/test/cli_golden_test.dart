@@ -2339,7 +2339,7 @@ void main() {
   );
 
   test(
-    "Given two commits to link, when its command succeeds, then its request and printed result match the golden.",
+    "Given two commits to link, when its command succeeds, then its request, the folder it ran in with it (S702), and printed result match the golden.",
     () async {
       final result = await cli.run(
         ["decision", "link", "shell/p8", "abc123", "def456"],
@@ -2357,6 +2357,7 @@ void main() {
               "token": "test-token",
               "id": "shell/p8",
               "commits": ["abc123", "def456"],
+              "folder": Directory.current.path,
             },
           },
         ],
@@ -2390,6 +2391,7 @@ void main() {
               "token": "test-token",
               "id": "shell/p8",
               "commits": ["abc123", "def456"],
+              "folder": Directory.current.path,
             },
           },
         ],

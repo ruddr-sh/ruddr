@@ -528,6 +528,57 @@ final class DecisionWorld {
   /// server's home, which [start] was given.
   Future<Teammate> coordinatorInNoProject() => coordinatorOfNoProject(chats);
 
+  /// A member of [coordinator]'s team named [name], its agent running in
+  /// [folder], which may be another repository's than its project's.
+  Future<Teammate> memberIn(
+    Teammate coordinator,
+    String folder, {
+    required String name,
+  }) async {
+    final agent = await chats.agents.launchMember(
+      LaunchRequest(kind: AgentKind.claude, cwd: folder),
+      coordinatorChatId: coordinator.chatId,
+      name: name,
+      parent: coordinator.agent.id,
+    );
+    await until(
+      () => chats.agents.agents.containsKey(agent.id),
+      what: 'the member $name in the fleet',
+    );
+    return (
+      agent: agent,
+      chatId: agent.chatId,
+      token: tokenOf(chats.core, agent.chatId),
+    );
+  }
+
+  /// Opens [markdown] for [caller] in [topic], waited for, and settles it
+  /// on A.
+  Future<void> settledOnA(
+    Teammate caller,
+    String topic,
+    String markdown,
+  ) async {
+    final line = await decisions.open(
+      caller.token,
+      topic: topic,
+      kind: DecisionKind.one,
+      waits: true,
+      markdown: markdown,
+    );
+    await decisions.settle(caller.token, line.split(' ').first, ['A']);
+  }
+
+  /// What the app watching the decisions gets, as it comes, its snapshot
+  /// waited for. Followed until the test or group ends.
+  Future<List<DecisionEvent>> watching() async {
+    final events = <DecisionEvent>[];
+    final subscription = decisions.watch().listen(events.add);
+    addTearDown(subscription.cancel);
+    await until(() => events.isNotEmpty, what: 'the decisions\' snapshot');
+    return events;
+  }
+
   /// Gives [caller]'s agent a record holding [lines], as its SessionStart
   /// hook labels its session [session], and waits until its chat's
   /// transcripts hold it (S130): what its review reads its work from.

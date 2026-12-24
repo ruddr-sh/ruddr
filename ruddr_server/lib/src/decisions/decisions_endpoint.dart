@@ -115,15 +115,18 @@ class DecisionsEndpoint extends Endpoint {
     String reason,
   ) => RuddrServices.decisions.withdraw(token, id, reason);
 
-  /// `ruddr decision link`: links [commits] of the project's repository to
-  /// the caller's decision [id]. Returns the CLI's line, as
+  /// `ruddr decision link`: links [commits] to the caller's decision [id],
+  /// each of the project's repository, that of [folder], where the command
+  /// ran, or another its project's chats work in (S702); a CLI built
+  /// before it doesn't send [folder]. Returns the CLI's line, as
   /// `search/p2 · built · 3 commits`.
   Future<String> link(
     Session session,
     String token,
     String id,
-    List<String> commits,
-  ) => RuddrServices.decisions.link(token, id, commits);
+    List<String> commits, {
+    String? folder,
+  }) => RuddrServices.decisions.link(token, id, commits, folder: folder);
 
   /// `ruddr decision list --open`: the caller's project's open decisions,
   /// one line each.
