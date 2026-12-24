@@ -439,6 +439,7 @@ class _RenderKeptHeads extends RenderSliver
       top: start - constraints.scrollOffset,
       foot: foot - constraints.scrollOffset,
     );
+    _rows.over = _over.foot;
     _line.layout(_Telling(start > .5, constraints));
     _put(_line, foot);
     _room._kept = _room._whole
