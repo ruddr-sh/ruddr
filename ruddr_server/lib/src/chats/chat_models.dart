@@ -104,9 +104,10 @@ final class ChatModels {
   /// How long a read of an agent's screen waits before it goes without.
   final Duration screenWait;
 
-  /// How many models each device's stream builds at once, as many as the
-  /// machine's cores unless a test gives how many, and what a test's
-  /// stream waits for before each is taken (S520; [_Client._builds]).
+  /// How many models each device's stream builds at once,
+  /// [StartReads.fewAtOnce] unless a test gives how many, and what a test's
+  /// stream waits for before each is taken (S520, S715;
+  /// [_Client._builds]).
   final int? buildsAtOnce;
   final Future<void> Function()? buildPace;
 

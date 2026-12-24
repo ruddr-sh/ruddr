@@ -66,8 +66,10 @@ final class ChatWarming {
   }
 
   /// Its turn for its next chat (S520): once none of the start's reads
-  /// waits or runs, nor a device's open's (StartReads.idle), then at its
-  /// pace, and again while one came meanwhile.
+  /// waits or runs, nor a device's open's, nor a device's stream's builds
+  /// of the chats' models, which keep each turn they read (S715;
+  /// StartReads.idle), then at its pace, and again while one came
+  /// meanwhile.
   Future<void> _turn() async {
     do {
       await list.startReads.idle;
@@ -97,8 +99,9 @@ final class ChatWarming {
   /// Once the rows have read their transcripts' ends, builds the current
   /// turn and the map of each chat kept then, the most recently active
   /// first, one at a time, each turn whole ([TranscriptService.keptWhole])
-  /// and each behind the start's reads and each device's open (S520;
-  /// StartReads.idle), then after a turn of the event loop: in the
+  /// and each behind the start's reads, each device's open and its
+  /// stream's builds (S520, S715; StartReads.idle), so that no two read
+  /// beside each other, then after a turn of the event loop: in the
   /// background, so the start never waits for it, and a request never
   /// waits behind it. A chat asked for before its turn reads its own, as
   /// any request does, which its turn then finds kept. Then reads again,

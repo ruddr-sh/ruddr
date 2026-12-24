@@ -473,4 +473,233 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given the reads of five chats asked, no number at once given, each held as it runs,',
+    () {
+      late StartReads reads;
+      late Map<int, Completer<void>> ends;
+      late List<int> begun;
+
+      setUp(() {
+        // The higher a chat's number, the more recently active it is.
+        reads = StartReads(
+          activityOf: (chatId) => DateTime.utc(2026, 12, 24, 9 + chatId),
+        );
+        ends = {
+          for (var chatId = 1; chatId <= 5; chatId++) chatId: Completer(),
+        };
+        begun = <int>[];
+        for (final MapEntry(key: chatId, value: end) in ends.entries) {
+          unawaited(
+            reads.run(chatId, () async {
+              begun.add(chatId);
+              await untilDone(end.future, 'chat $chatId\'s read to end');
+            }),
+          );
+        }
+      });
+
+      tearDown(() async {
+        for (final end in ends.values) {
+          if (!end.isCompleted) end.complete();
+        }
+        await reads.idle;
+      });
+
+      test(
+        'when the reads are taken, '
+        'then the four most recently active chats\' run at once, whatever the machine\'s cores, and the fifth waits (S715).',
+        () async {
+          await pumpEventQueue();
+
+          expect(begun, [5, 4, 3, 2]);
+        },
+      );
+
+      test(
+        'when the reads are taken, and one of them ends, '
+        'then the fifth chat\'s begins.',
+        () async {
+          await pumpEventQueue();
+          ends[3]!.complete();
+          await pumpEventQueue();
+
+          expect(begun, [5, 4, 3, 2, 1]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given four long reads running, as many as run at once, and the reads of two other chats waiting,',
+    () {
+      const leastRecentWaits = 1;
+      const newestWaits = 6;
+      late StartReads reads;
+      late Completer<void> longReadsEnd;
+      late List<int> begun;
+
+      setUp(() async {
+        reads = StartReads(
+          activityOf: (chatId) => DateTime.utc(2026, 12, 24, 9 + chatId),
+        );
+        longReadsEnd = Completer<void>();
+        begun = <int>[];
+        for (final chatId in [2, 3, 4, 5]) {
+          unawaited(
+            reads.run(
+              chatId,
+              () => untilDone(longReadsEnd.future, 'the long reads to end'),
+            ),
+          );
+        }
+        await pumpEventQueue();
+        for (final chatId in [leastRecentWaits, newestWaits]) {
+          unawaited(reads.run(chatId, () async => begun.add(chatId)));
+        }
+        await pumpEventQueue();
+      });
+
+      tearDown(() async {
+        if (!longReadsEnd.isCompleted) longReadsEnd.complete();
+        await reads.idle;
+      });
+
+      test(
+        'when a device shows the least recently active of the two, '
+        'then its read runs at once, the four still running, and the other one\'s waits (S715).',
+        () async {
+          reads.show(leastRecentWaits);
+          await pumpEventQueue();
+
+          expect(begun, [leastRecentWaits]);
+        },
+      );
+
+      test(
+        'when a device shows it, and shows none again before its read begins, '
+        'then both wait for the four.',
+        () async {
+          reads
+            ..show(leastRecentWaits)
+            ..hide(leastRecentWaits);
+          await pumpEventQueue();
+
+          expect(begun, isEmpty);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the desktop\'s stream and the phone\'s, each with four builds running, as many as run at once, and one chat\'s waiting on both,',
+    () {
+      const desktopApp = 1;
+      const phoneApp = 2;
+      const waiting = 5;
+      late StartReads start;
+      late Completer<void> buildsEnd;
+      late List<int> begunOn;
+
+      setUp(() async {
+        start = StartReads(activityOf: (_) => null);
+        buildsEnd = Completer<void>();
+        begunOn = <int>[];
+        for (final app in [desktopApp, phoneApp]) {
+          final stream = start.alike(device: app);
+          addTearDown(stream.close);
+          for (final chatId in [1, 2, 3, 4]) {
+            unawaited(
+              stream.run(
+                chatId,
+                () => untilDone(buildsEnd.future, 'the builds to end'),
+              ),
+            );
+          }
+          await pumpEventQueue();
+          unawaited(stream.run(waiting, () async => begunOn.add(app)));
+        }
+        await pumpEventQueue();
+      });
+
+      tearDown(() async {
+        if (!buildsEnd.isCompleted) buildsEnd.complete();
+        await start.idle;
+      });
+
+      test(
+        'when the desktop shows that chat, '
+        'then its build runs at once on the desktop\'s stream, and waits on the phone\'s.',
+        () async {
+          start.show(waiting, device: desktopApp);
+          await pumpEventQueue();
+
+          expect(begunOn, [desktopApp]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given none of the start\'s reads left, and a device\'s stream with a build running and held,',
+    () {
+      late StartReads stream;
+      late Completer<void> buildEnds;
+      late bool goesOn;
+
+      setUp(() async {
+        final start = StartReads(activityOf: (_) => null);
+        stream = start.alike(device: 1);
+        addTearDown(stream.close);
+        buildEnds = Completer<void>();
+        unawaited(
+          stream.run(
+            newest,
+            () => untilDone(buildEnds.future, 'the build to end'),
+          ),
+        );
+        await pumpEventQueue();
+        goesOn = false;
+        unawaited(start.idle.then((_) => goesOn = true));
+      });
+
+      tearDown(() async {
+        if (!buildEnds.isCompleted) buildEnds.complete();
+        await stream.idle;
+      });
+
+      test(
+        'when the build runs on, '
+        'then what goes behind the start\'s reads waits for it (S715).',
+        () async {
+          await pumpEventQueue();
+
+          expect(goesOn, isFalse);
+        },
+      );
+
+      test(
+        'when the build ends, '
+        'then what goes behind the start\'s reads goes on.',
+        () async {
+          buildEnds.complete();
+          await pumpEventQueue();
+
+          expect(goesOn, isTrue);
+        },
+      );
+
+      test(
+        'when the stream ends with its build under way, as its connection drops, '
+        'then what goes behind the start\'s reads goes on.',
+        () async {
+          stream.close();
+          await pumpEventQueue();
+
+          expect(goesOn, isTrue);
+        },
+      );
+    },
+  );
 }

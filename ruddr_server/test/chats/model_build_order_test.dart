@@ -697,5 +697,110 @@ void main() {
         });
       },
     );
+
+    group(
+      'Given six made-up chats, none shown, '
+      'and a device\'s stream of their models, the four most recently active ones\' builds running, each held as it reads,',
+      () {
+        late List<int> ids;
+        late ModelWorld world;
+        late ModelStream device;
+        late Completer<void> longReadsEnd;
+
+        setUpAll(() async {
+          final long = <int>{};
+          final reading = <int>{};
+          longReadsEnd = Completer<void>();
+          world = await ModelWorld.start(
+            sessionBuilder,
+            recordedLinesWait: (chatId) async {
+              if (!long.contains(chatId)) return;
+              reading.add(chatId);
+              await untilDone(longReadsEnd.future, 'the long reads to end');
+            },
+          );
+          ids = await chatsOf(world, 6);
+          long.addAll(ids.skip(2));
+          device = ModelStream(world.models.watch());
+          await until(
+            () => reading.length == long.length,
+            what: 'the four builds to read',
+          );
+        });
+
+        tearDownAll(() => longReadsEnd.complete());
+
+        group('when the device shows the least recently active chat,', () {
+          late List<int> told;
+
+          setUpAll(() async {
+            await world.chats.list.seen(ids.first, shows: true);
+            await device.until(
+              (_) => toldOf(device, ids).isNotEmpty,
+              what: 'a model',
+            );
+            told = toldOf(device, ids);
+          });
+
+          test(
+            'then its model is told, the four still running (S715).',
+            () {
+              expect(told, [ids.first]);
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given three made-up chats, the start\'s reads of them done, '
+      'and a device\'s stream of their models, its builds held,',
+      () {
+        late List<int> ids;
+        late ModelWorld world;
+        late ModelStream device;
+        late Completer<void> buildsGoOn;
+        late Completer<int> toldAsWarmingBegan;
+
+        setUpAll(() async {
+          buildsGoOn = Completer<void>();
+          toldAsWarmingBegan = Completer<int>();
+          world = await ModelWorld.start(
+            sessionBuilder,
+            buildPace: () => buildsGoOn.future,
+            warmingPace: () async {
+              await pumpEventQueue();
+              if (toldAsWarmingBegan.isCompleted) return;
+              toldAsWarmingBegan.complete(toldOf(device, ids).length);
+            },
+          );
+          ids = await chatsOf(world, 3);
+          await world.chats.list.summarized;
+          device = ModelStream(world.models.watch());
+          await device.until(listed, what: 'the chats listed');
+        });
+
+        group('when the warming starts, and the builds go on,', () {
+          late int told;
+
+          setUpAll(() async {
+            world.chats.warming.start();
+            await pumpEventQueue();
+            buildsGoOn.complete();
+            told = await untilDone(
+              toldAsWarmingBegan.future,
+              'the warming to take its first chat',
+            );
+          });
+
+          test(
+            'then it takes its first chat once the stream told every chat\'s model (S715).',
+            () {
+              expect(told, ids.length);
+            },
+          );
+        });
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
