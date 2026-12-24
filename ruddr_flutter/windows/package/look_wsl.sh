@@ -27,7 +27,7 @@ case ${1:-} in
     git -c "safe.directory=$checkout" -c "safe.directory=$checkout/.git" \
       clone --quiet "file://$checkout" "$HOME/ruddr"
     cd "$HOME/ruddr"
-    version=$(sed -n 's/^ *flutter-version: *//p' .github/actions/setup/action.yml)
+    version=$(sed -n 's/^ *flutter-version: *//p' .github/actions/setup/action.yml | sort -u)
     git clone --quiet --depth 1 --branch "$version" \
       https://github.com/flutter/flutter.git "$HOME/flutter"
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |

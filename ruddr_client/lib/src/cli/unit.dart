@@ -72,8 +72,20 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'drop',
-      const ArgumentShape(positional: ['unit']),
-      (client, token, args) => client.units.drop(token, args[0]),
+      ArgumentShape(
+        positional: const ['unit'],
+        options: const {'to': CliOption.value, 'unbuilt': CliOption.flag},
+        // What was left to it is taken over, or never built (S721).
+        validate: (raw, args) => requireArguments(
+          args.value('to') == null || !args.flag('unbuilt'),
+        ),
+      ),
+      (client, token, args) => client.units.drop(
+        token,
+        args[0],
+        to: args.value('to'),
+        unbuilt: args.flag('unbuilt'),
+      ),
     );
     action(
       'hold',

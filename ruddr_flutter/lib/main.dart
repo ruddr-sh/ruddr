@@ -64,6 +64,7 @@ import 'src/shell/window_place.dart';
 import 'src/shell/windows_package.dart';
 import 'src/shell/windows_processor.dart';
 import 'src/shell/windows_store.dart';
+import 'src/shell/windows_version.dart';
 import 'src/shell/wsl.dart';
 import 'src/shell/wsl_set_up.dart';
 
@@ -249,6 +250,8 @@ Future<void> main(List<String> args) async {
           kept: WslSetUpFile.here(),
           person: Platform.environment['USERNAME'] ?? '',
           machine: WindowsProcessor.here(),
+          windows: WindowsVersion.here(),
+          started: windowsStarted(),
           named: wslFile?.read,
         );
   // The theme this device keeps, on the desktop: the phone follows the

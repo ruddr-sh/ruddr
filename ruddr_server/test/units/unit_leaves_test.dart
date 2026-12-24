@@ -14,7 +14,9 @@ import 'support/unit_world.dart';
 /// which took it already (L474); `Leaves: none` leaves nothing. The done
 /// and the pass refuse a line that names none, and the land refuses a
 /// unit whose done's or pass's line names none now, saying why, as it's
-/// queued and again before it commits.
+/// queued. A drop writes what becomes of what's left to its unit into those
+/// lines (S721; unit_drop_left_test.dart), so only a line kept from before
+/// it can name a dropped one alone.
 void main() {
   withServerpod(
     'What a unit leaves',
@@ -228,11 +230,16 @@ void main() {
           );
 
           group(
-            "and S80 passed with its done saying Leaves: the phone's half, S81, and S81 was dropped,",
+            "and S80 passed with its done saying Leaves: the phone's half, S81, and S81 was dropped before a drop looked at such lines,",
             () {
               setUp(() async {
-                await passed("Leaves: the phone's half, S81");
+                await passed('Leaves: none');
                 await world.units.drop(coordinator.token, 'S81');
+                await world.doneNoted(
+                  coordinator,
+                  'S80',
+                  "Leaves: the phone's half, S81",
+                );
               });
 
               test(
@@ -314,10 +321,14 @@ void main() {
               });
 
               test(
-                'when you drop S81 while the check runs, and the check passes, '
-                'then S80 stays passed, and main holds no s80.txt.',
+                'when you drop S81 as unbuilt while the check runs, and the check passes, '
+                'then S80 lands, and main holds s80.txt (S721).',
                 () async {
-                  await world.units.drop(coordinator.token, 'S81');
+                  await world.units.drop(
+                    coordinator.token,
+                    'S81',
+                    unbuilt: true,
+                  );
                   await say(gates, 'pass');
                   await world.units.lands;
 
@@ -329,7 +340,7 @@ void main() {
 
                   expect(
                     (unit.status, paths.split('\n').contains('s80.txt')),
-                    (UnitStatus.passed, false),
+                    (UnitStatus.landed, true),
                   );
                 },
               );
@@ -337,14 +348,17 @@ void main() {
           );
 
           group(
-            'and the reviewer passed S80 with Leaves: the edge on a slow disk, S81, and S81 was dropped,',
+            'and the reviewer passed S80 with Leaves: the edge on a slow disk, S81, and S81 was dropped before a drop looked at such lines,',
             () {
               setUp(() async {
-                await passed(
-                  'Leaves: none',
-                  passNote: 'Leaves: the edge on a slow disk, S81',
-                );
+                await passed('Leaves: none', passNote: 'Leaves: none');
                 await world.units.drop(coordinator.token, 'S81');
+                await world.doneNoted(
+                  coordinator,
+                  'S80',
+                  'Leaves: the edge on a slow disk, S81',
+                  kind: UnitStepKind.passed,
+                );
               });
 
               test(

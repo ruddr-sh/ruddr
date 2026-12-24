@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'sign_in_start.dart';
 import 'window_place.dart';
 import 'windows_processor.dart';
+import 'windows_version.dart';
 import 'wsl.dart';
 
 // WSL put in for you, on a PC that has none (startup.md, *The first
@@ -63,7 +64,11 @@ enum WslStop {
     sentence:
         "Its virtualization is off. Microsoft's page shows how to turn it "
         'on, as the PC starts.',
-    link: "Microsoft's page",
+    // Microsoft's page on it, which WSL's own error names.
+    link: (
+      words: "Microsoft's page",
+      opens: 'https://aka.ms/enablevirtualization',
+    ),
     press: 'Try again',
   ),
 
@@ -73,6 +78,17 @@ enum WslStop {
     sentence:
         "Whoever manages it can install WSL. Ruddr goes on by itself once "
         "it's there.",
+    begun: false,
+  ),
+
+  /// There's no WSL, and this Windows is from before the update that taught
+  /// its `wsl.exe` to put one in ([WindowsVersion.putsWslIn]; A508).
+  oldWindows(
+    heading: 'Update Windows first',
+    sentence:
+        'WSL needs a newer Windows than this one. Windows Update has it, and '
+        "Ruddr goes on from here once it's in.",
+    link: (words: 'Windows Update', opens: 'ms-settings:windowsupdate'),
     begun: false,
   ),
 
@@ -113,8 +129,9 @@ enum WslStop {
   final String heading;
   final String sentence;
 
-  /// The words of [sentence] that open [virtualizationPage]; none for most.
-  final String? link;
+  /// The words of [sentence] that open something, and what, outside Ruddr;
+  /// none for most.
+  final StopLink? link;
 
   /// What its button says; none where there's nothing to press.
   final String? press;
@@ -126,9 +143,8 @@ enum WslStop {
   final bool begun;
 }
 
-/// Microsoft's page on turning virtualization on, which WSL's own error
-/// names.
-final virtualizationPage = Uri.parse('https://aka.ms/enablevirtualization');
+/// The words of a stop's sentence that are a link, and the address it opens.
+typedef StopLink = ({String words, String opens});
 
 /// Where putting WSL in stands: at a [WslStop], or done.
 sealed class WslStand {
@@ -196,9 +212,10 @@ final class InstallRefused extends InstallAnswer {
 /// [WindowsInstaller]; a test answers one of its own.
 abstract interface class WslInstaller {
   /// Asks Windows to run WSL's install as an administrator, for which it
-  /// asks your permission, and returns once it was answered. One that
-  /// couldn't be asked throws [WslFailed].
-  Future<InstallAnswer> ask();
+  /// asks your permission, and returns once it was answered; or, where it
+  /// [updates] Windows' old WSL, that one's update, which brings today's in.
+  /// One that couldn't be asked throws [WslFailed].
+  Future<InstallAnswer> ask({bool updates = false});
 
   /// Whether an installer the app started, [process], still runs.
   Future<bool> runs(int process);
@@ -223,12 +240,12 @@ final class WindowsInstaller implements WslInstaller {
   /// How long each of the two that only answer may take.
   static const _within = Duration(seconds: 30);
 
-  /// Asks as S636's look did: "runas" on Windows' own `wsl.exe`, hidden. It
-  /// writes `given` and the process as Windows says yes, then `ended` and
-  /// its code, or `refused` and Windows' error.
+  /// Asks as S636's look did: "runas" on Windows' own `wsl.exe`, hidden, with
+  /// `$how`. It writes `given` and the process as Windows says yes, then
+  /// `ended` and its code, or `refused` and Windows' error.
   static const _ask = r'''
 $ErrorActionPreference = 'Stop'
-$start = New-Object System.Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\wsl.exe", '--install --no-distribution'
+$start = New-Object System.Diagnostics.ProcessStartInfo "$env:SystemRoot\System32\wsl.exe", $how
 $start.UseShellExecute = $true
 $start.Verb = 'runas'
 $start.WindowStyle = 'Hidden'
@@ -243,15 +260,19 @@ $asked.WaitForExit()
 [Console]::Out.WriteLine("ended $($asked.ExitCode)")
 ''';
 
+  /// The old WSL's `wsl.exe` knows no `--no-distribution`, and says so with
+  /// -1, while its update brings in the WSL that does (A508's look at a
+  /// Windows Server 2022).
   @override
-  Future<InstallAnswer> ask() async {
+  Future<InstallAnswer> ask({bool updates = false}) async {
+    final how = updates ? '--update' : '--install --no-distribution';
     final Process process;
     try {
       process = await Process.start(powerShell, [
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        _ask,
+        "\$how = '$how'\n$_ask",
       ]);
     } on ProcessException catch (failed) {
       throw WslFailed(firstLineOf(failed.message) ?? 'PowerShell failed');
@@ -320,9 +341,11 @@ $asked.WaitForExit()
 }
 
 /// What this PC keeps of a WSL that's going in: the [process] of the
-/// installer that ran last, until it was seen to end, and how far the
-/// [ubuntu] Ruddr puts in is; none for one it hasn't begun.
-typedef WslLeft = ({int? process, UbuntuLeft? ubuntu});
+/// installer that ran last, until it was seen to end; how far the [ubuntu]
+/// Ruddr puts in is, none for one it hasn't begun; and, where Windows needs a
+/// restart before the installer can go on, when the Windows that needs it
+/// started, [restart], since any later start of Windows is that restart.
+typedef WslLeft = ({int? process, UbuntuLeft? ubuntu, DateTime? restart});
 
 /// How far the Ubuntu Ruddr puts in is, from your press of Install WSL, for
 /// which alone it puts one in (A486).
@@ -349,7 +372,7 @@ class WslSetUpFile {
     null => null,
   };
 
-  static const nothing = (process: null, ubuntu: null);
+  static const nothing = (process: null, ubuntu: null, restart: null);
 
   Future<WslLeft> read() async {
     try {
@@ -363,6 +386,10 @@ class WslSetUpFile {
           ubuntu: UbuntuLeft.values
               .where((left) => left.name == kept['ubuntu'])
               .firstOrNull,
+          restart: switch (kept['restart']) {
+            final int at => DateTime.fromMillisecondsSinceEpoch(at),
+            _ => null,
+          },
         );
       }
     } on FileSystemException {
@@ -385,7 +412,11 @@ class WslSetUpFile {
     }
     await writeWhole(
       file,
-      jsonEncode({'process': ?left.process, 'ubuntu': ?left.ubuntu?.name}),
+      jsonEncode({
+        'process': ?left.process,
+        'ubuntu': ?left.ubuntu?.name,
+        'restart': ?left.restart?.millisecondsSinceEpoch,
+      }),
     );
   }
 }
@@ -405,6 +436,8 @@ class WslSetUp {
     required this.kept,
     required this.person,
     this.machine,
+    this.windows,
+    this.started,
     Future<String?> Function()? named,
     Future<void> Function()? pause,
   }) : _named = named ?? _none,
@@ -422,6 +455,14 @@ class WslSetUp {
   /// This PC's processor ([WindowsProcessor.here]); null where Windows
   /// doesn't say, which is taken for one the server runs on.
   final int? machine;
+
+  /// This PC's Windows ([WindowsVersion.here]); null where it doesn't say,
+  /// which is taken for one that puts WSL in.
+  final WindowsVersion? windows;
+
+  /// When this PC's Windows started ([windowsStarted]); null where it doesn't
+  /// say, and then no restart is known to be due from before.
+  final DateTime? started;
 
   /// The distro a server of Ruddr's last named, of which nothing is asked;
   /// null for none.
@@ -446,6 +487,15 @@ class WslSetUp {
 
   /// The service WSL's machine runs on, which its part of Windows brings.
   static const _machineService = r'SYSTEM\CurrentControlSet\Services\vmcompute';
+
+  /// The service of Windows' old WSL, once it's on (A508).
+  static const _oldService = r'SYSTEM\CurrentControlSet\Services\LxssManager';
+
+  /// The key Windows keeps while a part of it, turned on or off, waits for
+  /// its next start.
+  static const _partsWait =
+      r'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing'
+      r'\RebootPending';
 
   /// How long the Ubuntu's own start may take, and each of its commands.
   static const _startWithin = Duration(minutes: 3);
@@ -487,7 +537,7 @@ class WslSetUp {
         yield const WslStopped(WslStop.installing);
         await _pause();
       }
-      left = (process: null, ubuntu: left.ubuntu);
+      left = (process: null, ubuntu: left.ubuntu, restart: left.restart);
       await kept?.write(left);
     }
     _pressed = _pressed || left.ubuntu != null;
@@ -497,13 +547,17 @@ class WslSetUp {
       var stop = WslStop.asked;
       if (await wsl.installed()) {
         final distros = await wsl.distros();
-        // Where WSL can't say, what it says as it starts is what you read.
-        if (distros == null) {
+        // Before Windows 11, WSL can't say until the restart its install made
+        // due (A508). Where that isn't why, what it says as it starts is what
+        // you read.
+        final lacks = _lacksMachine || distros == null && await wsl.lacksPart();
+        if (distros == null && !lacks) {
           yield const WslReady(here: null, putIn: false);
           return;
         }
-        final yours = yoursOf(distros);
-        if (left.ubuntu case UbuntuLeft.begun || UbuntuLeft.ready) {
+        final yours = yoursOf(distros ?? const []);
+        if (left.ubuntu case UbuntuLeft.begun || UbuntuLeft.ready
+            when distros != null) {
           if (yours.contains(ubuntu)) {
             if (left.ubuntu == UbuntuLeft.ready) {
               yield WslReady(here: distros, putIn: true);
@@ -530,14 +584,19 @@ class WslSetUp {
             return;
           }
           if (_pressed) stop = WslStop.installing;
-        } else if (registry.has(_waitsForRestart) || _lacksPart && _given) {
+        } else if (registry.has(_waitsForRestart) || lacks && _given) {
           yield const WslStopped(WslStop.restart);
           return;
-        } else if (_pressed && !_lacksPart) {
+        } else if (_pressed && !lacks) {
           yield* _putUbuntuIn();
           return;
         }
         _opens = false;
+      } else if (_isThisStart(left.restart)) {
+        yield const WslStopped(WslStop.restart);
+        return;
+      } else if (windows?.putsWslIn == false) {
+        stop = WslStop.oldWindows;
       }
       yield WslStopped(stop);
       await _pause();
@@ -545,7 +604,20 @@ class WslSetUp {
   }
 
   /// What's kept from your press on, until its Ubuntu begins to go in.
-  static const _asked = (process: null, ubuntu: UbuntuLeft.asked);
+  static const _asked = (
+    process: null,
+    ubuntu: UbuntuLeft.asked,
+    restart: null,
+  );
+
+  /// Whether [start] is when the Windows running now started, by its clock,
+  /// which can be set a little between two readings: another start of it is a
+  /// restart later at least.
+  bool _isThisStart(DateTime? start) => switch (started) {
+    final started? when start != null =>
+      start.difference(started).abs() < const Duration(minutes: 1),
+    _ => false,
+  };
 
   /// Whether a distro of [yours] is there to go on in, with its person: not
   /// one that still goes in, nor one with its first questions to ask. That
@@ -611,26 +683,37 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
       'if printf %s "\$asks" | grep -qsFf - /proc/[0-9]*/cmdline; '
       'then echo $_asking; else echo $_unasked; fi';
 
-  bool get _lacksPart => !registry.has(_machineService, ofMachine: true);
+  /// Whether the part of Windows WSL's machine runs on is missing.
+  bool get _lacksMachine => !registry.has(_machineService, ofMachine: true);
+
+  /// Whether a part of Windows WSL needs is missing: that one, or, before
+  /// Windows 11, WSL's own, as WSL says itself (A508).
+  Future<bool> get _lacksPart async => _lacksMachine || await wsl.lacksPart();
 
   /// Asks Windows for WSL, as Install WSL does, and goes on once it's in;
   /// where it's in already, it goes on at once, as only a distro is missing,
   /// which Windows asks nothing about. Your No brings the button back. A
   /// rule's says so. It looks from then on for a WSL that came some other
   /// way.
+  ///
+  /// Where Windows' old WSL is on, its update brings today's in, and turns no
+  /// part of Windows on: one that's missing still is then asked for as well
+  /// (A508).
   Stream<WslStand> install() async* {
     _turn++;
     _pressed = _opens = true;
-    if (await wsl.installed() && !_lacksPart) {
+    if (await wsl.installed() && !await _lacksPart) {
       final left = await kept?.read() ?? WslSetUpFile.nothing;
       if (left == WslSetUpFile.nothing) await kept?.write(_asked);
       yield* goOn();
       return;
     }
+    final updates =
+        !await wsl.installed() && registry.has(_oldService, ofMachine: true);
     yield const WslStopped(WslStop.asking);
     final InstallAnswer answer;
     try {
-      answer = await installer.ask();
+      answer = await installer.ask(updates: updates);
     } on WslFailed catch (failed) {
       yield WslStopped(WslStop.failed, failed.words);
       return;
@@ -640,7 +723,7 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         do {
           yield const WslStopped(WslStop.notAllowed);
           await _pause();
-        } while (!await wsl.installed() || _lacksPart);
+        } while (!await wsl.installed() || await _lacksPart);
       case InstallRefused():
         _pressed = _opens = false;
         yield const WslStopped(WslStop.asked);
@@ -648,10 +731,24 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         yield const WslStopped(WslStop.installing);
         final left = await kept?.read() ?? WslSetUpFile.nothing;
         final ubuntu = left.ubuntu ?? UbuntuLeft.asked;
-        await kept?.write((process: process, ubuntu: ubuntu));
+        await kept?.write((process: process, ubuntu: ubuntu, restart: null));
         final code = await ended;
-        await kept?.write((process: null, ubuntu: ubuntu));
-        if (code != 0 || !await wsl.installed()) {
+        await kept?.write((process: null, ubuntu: ubuntu, restart: null));
+        if (code != 0 || !await _comesIn()) {
+          // The old WSL, turned on or off since Windows started, takes no
+          // update until it starts again (A508). Windows' mark stands for its
+          // own updates too, so it's read only here, where the installer
+          // failed, and what's kept is that this start of Windows can't.
+          if (registry.has(_waitsForRestart) ||
+              registry.has(_partsWait, ofMachine: true)) {
+            await kept?.write((
+              process: null,
+              ubuntu: ubuntu,
+              restart: started,
+            ));
+            yield const WslStopped(WslStop.restart);
+            return;
+          }
           await kept?.write(left);
           yield WslStopped(
             WslStop.failed,
@@ -659,10 +756,27 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
           );
           return;
         }
-        _given = true;
+        if (updates && await _lacksPart) {
+          yield* install();
+          return;
+        }
+        _given = _given || !updates;
     }
     yield* goOn();
   }
+
+  /// Whether WSL is in, its installer ended well: WSL's package can put its own
+  /// files in a while after that, within a minute at A508's look.
+  Future<bool> _comesIn() async {
+    for (var look = 0; look < _looksForFiles; look++) {
+      if (await wsl.installed()) return true;
+      await _pause();
+    }
+    return wsl.installed();
+  }
+
+  /// How long they have, in looks: some 3 minutes.
+  static const _looksForFiles = 90;
 
   /// Tries again what failed: WSL's install where it isn't here, which
   /// Windows asks about again, else on from where this PC stands.
@@ -711,15 +825,27 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         yield* goOn();
         return;
       }
-      await kept?.write((process: null, ubuntu: UbuntuLeft.begun));
+      await kept?.write(_begun);
       Future<void>? noted;
       final put = await wsl.install(
         ubuntu,
-        started: (process) =>
-            noted = kept?.write((process: process, ubuntu: UbuntuLeft.begun)),
+        started: (process) => noted = kept?.write((
+          process: process,
+          ubuntu: UbuntuLeft.begun,
+          restart: null,
+        )),
       );
       await noted;
-      await kept?.write((process: null, ubuntu: UbuntuLeft.begun));
+      await kept?.write(_begun);
+      // Where WSL has a part of Windows to turn on first, it does that alone,
+      // puts no distro in, and says that all went well, with a restart due
+      // (`WslClient.cpp`'s Install). So it does beside Hyper-V, which has the
+      // service of WSL's machine, though not its part (A508).
+      if (registry.has(_waitsForRestart) ||
+          put.code == 0 && await _isntIn(ubuntu)) {
+        yield const WslStopped(WslStop.restart);
+        return;
+      }
       if (put.code != 0) {
         await kept?.write(WslSetUpFile.nothing);
         if (await _yoursCame) {
@@ -738,6 +864,17 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
     }
     yield* _finish();
   }
+
+  /// What's kept while its Ubuntu goes in, with no installer running.
+  static const _begun = (
+    process: null,
+    ubuntu: UbuntuLeft.begun,
+    restart: null,
+  );
+
+  /// Whether [distro] isn't here, by a list WSL can give.
+  Future<bool> _isntIn(String distro) async =>
+      (await wsl.distros())?.contains(distro) == false;
 
   Future<bool> get _yoursCame async =>
       yoursOf(await wsl.distros() ?? const []).isNotEmpty;
@@ -772,6 +909,10 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         yield WslReady(here: await wsl.distros(), putIn: false);
         return;
       }
+      if (await wsl.isVersion1(ubuntu)) {
+        yield const WslStopped(WslStop.failed, _version1);
+        return;
+      }
       final made = await wsl.exec(
         ubuntu,
         ['sh', '-c', _makeUser, 'sh', linuxNameOf(person)],
@@ -799,15 +940,29 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
       yield WslStopped(WslStop.failed, failed.words);
       return;
     }
-    await kept?.write((process: null, ubuntu: UbuntuLeft.ready));
+    await kept?.write((process: null, ubuntu: UbuntuLeft.ready, restart: null));
     yield WslReady(here: await wsl.distros(), putIn: true);
   }
 
-  static String _lastWords(CommandRun? ran) => ran == null
-      ? "Ubuntu didn't start in ${_startWithin.inMinutes} minutes"
-      : lastLineOf(ran.err) ??
-            lastLineOf(ran.out) ??
-            'Ubuntu ended with ${ran.code}';
+  /// Why a new Ubuntu of version 1 can't be gone on with, which Ruddr asks
+  /// WSL not to make ([WslExe.install]), and the command that mends it: a wait
+  /// for its systemd would say only that it never came (A508).
+  static const _version1 =
+      "Ubuntu came as WSL's version 1, which has no systemd; "
+      'wsl --set-version $ubuntu 2 changes that';
+
+  /// Why what [ran] in Ubuntu failed: a command's last words, or WSL's own
+  /// first ones, whose last send you to its issues, after its error's name.
+  static String _lastWords(CommandRun? ran) {
+    if (ran == null) {
+      return "Ubuntu didn't start in ${_startWithin.inMinutes} minutes";
+    }
+    String? wordsIn(String text) =>
+        text.contains(' Wsl/') ? firstLineOf(text) : lastLineOf(text);
+    return wordsIn(ran.err) ??
+        wordsIn(ran.out) ??
+        'Ubuntu ended with ${ran.code}';
+  }
 
   /// Waits for systemd to say it's up, 2 minutes at most: right after a
   /// start it takes no question yet.

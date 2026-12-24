@@ -359,9 +359,62 @@ void main() {
         "requests": [
           {
             "path": "/units/drop",
-            "body": {"token": "test-token", "unit": "S80"},
+            "body": {
+              "token": "test-token",
+              "unit": "S80",
+              "to": null,
+              "unbuilt": false,
+            },
           },
         ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit that another leaves work to, when unit drop names --to, then its request carries the unit that takes it over and the server's lines are printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "drop", "S80", "--to", "S82"],
+        replies: ["S80 · dropped\nwhat S79 leaves to it goes to S82"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S80 · dropped\nwhat S79 leaves to it goes to S82\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/drop",
+            "body": {
+              "token": "test-token",
+              "unit": "S80",
+              "to": "S82",
+              "unbuilt": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit that another leaves work to, when unit drop is given both --to and --unbuilt, then the help of unit drop is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run([
+        "unit",
+        "drop",
+        "S80",
+        "--to",
+        "S82",
+        "--unbuilt",
+      ], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "drop"),
+        "requests": [],
       });
     },
   );

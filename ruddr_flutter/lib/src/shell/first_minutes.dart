@@ -783,7 +783,10 @@ class FirstMinutesView extends HookConsumerWidget {
 
   /// Where a step's view, by [_keyOf], comes in a first start's order.
   static int _orderOf(Object step) => switch (step) {
-    WslStop.asked || WslStop.notAllowed || WslStop.armProcessor => 0,
+    WslStop.asked ||
+    WslStop.notAllowed ||
+    WslStop.oldWindows ||
+    WslStop.armProcessor => 0,
     WslStop() => 1,
     FirstStop.ruddr => 2,
     FirstStop.agent => 3,
@@ -875,7 +878,6 @@ class _StepView extends ConsumerWidget {
           WslGoingIn(:final at) => at.stop.link,
           _ => null,
         },
-        opens: virtualizationPage,
       ),
       if (step case AgentPick(:final tiles, :final installing))
         Padding(
@@ -1007,25 +1009,29 @@ class _Heading extends StatelessWidget {
   );
 }
 
-/// A stop's sentence, whose [link], where it has one, opens a page in your
-/// browser, at [opens].
+/// A stop's sentence, whose [link], where it has one, opens outside Ruddr: a
+/// page in your browser, or a page of Windows' own Settings.
 class _Sentence extends HookConsumerWidget {
-  const _Sentence(this.words, {this.link, required this.opens});
+  const _Sentence(this.words, {this.link});
 
   final String words;
-  final String? link;
-  final Uri opens;
+  final StopLink? link;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final tap = useMemoized(TapGestureRecognizer.new);
     useEffect(() => tap.dispose, [tap]);
-    tap.onTap = () => unawaited(
-      ref.read(launchLinkProvider)(opens, mode: LaunchMode.externalApplication),
-    );
     final link = this.link;
-    final at = link == null ? -1 : words.indexOf(link);
+    tap.onTap = link == null
+        ? null
+        : () => unawaited(
+            ref.read(launchLinkProvider)(
+              Uri.parse(link.opens),
+              mode: LaunchMode.externalApplication,
+            ),
+          );
+    final at = link == null ? -1 : words.indexOf(link.words);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 400),
       child: Text.rich(
@@ -1036,7 +1042,7 @@ class _Sentence extends HookConsumerWidget {
             else ...[
               TextSpan(text: words.substring(0, at)),
               TextSpan(
-                text: link,
+                text: link.words,
                 style: TextStyle(
                   color: palette.ink,
                   decoration: TextDecoration.underline,
@@ -1045,7 +1051,7 @@ class _Sentence extends HookConsumerWidget {
                 recognizer: tap,
                 mouseCursor: SystemMouseCursors.click,
               ),
-              TextSpan(text: words.substring(at + link.length)),
+              TextSpan(text: words.substring(at + link.words.length)),
             ],
           ],
         ),

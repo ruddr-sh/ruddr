@@ -1,12 +1,13 @@
 import 'package:ruddr_server/src/units/landing.dart';
 import 'package:test/test.dart';
 
+import 'support/setup_logs.dart';
 import 'support/stand_in_gh.dart';
 
 /// What a red run's findings carry (S431; [Landing.failedLog]): each job
 /// that failed, by its name, with its failed tests' blocks whole and its
-/// error lines, or its last lines when it has no such block, or how it
-/// ended when it left no log; never the lines of the checks job, which
+/// error lines, or the last lines of the step that failed when it has no
+/// such block, or how it ended when it left no log; never the lines of the checks job, which
 /// fails whenever another does; all within the findings' cap, each job
 /// keeping its first failure.
 void main() {
@@ -520,6 +521,83 @@ void main() {
               'Expected: "file"',
               '  Actual: "﻿file"',
               '##[endgroup]',
+            ].join('\n'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given run 48, whose job app 3 of 19 failed in its setup, as Flutter\'s download did twice, and was cleaned up after,',
+    () {
+      setUp(() async {
+        await gh.jobsOf(
+          '48',
+          {'app 3 of 19': 'fail', 'checks': 'fail'},
+          failedSteps: {'app 3 of 19': 'Run ./.github/actions/setup'},
+        );
+        await gh.failedLogOf('48', setupFailedLog('app 3 of 19'));
+      });
+
+      test(
+        'when its failed log is read, '
+        'then it gives the job\'s name, the step of its setup that failed and that step\'s lines alone (S721).',
+        () async {
+          final log = await landing.failedLog(repository, '48');
+
+          expect(
+            log,
+            [
+              'app 3 of 19: its setup failed at Flutter fetched once more · '
+                  'Set action inputs',
+              'curl: (7) Failed to connect the second time',
+              'Process completed with exit code 7.',
+            ].join('\n'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given run 49, whose job analysis passed its setup, failed in its step "The app\'s" with 70 lines of its own and no failed test\'s block, and was cleaned up after,',
+    () {
+      setUp(() async {
+        await gh.jobsOf(
+          '49',
+          {'analysis': 'fail', 'checks': 'fail'},
+          failedSteps: {'analysis': 'The app\'s'},
+        );
+        await gh.failedLogOf(
+          '49',
+          unknownStepLog('analysis', [
+            '##[group]Run ./.github/actions/setup',
+            '##[endgroup]',
+            'The packages are fetched.',
+            '##[group]Run tool/ci/analysis.sh app',
+            '##[endgroup]',
+            for (var line = 1; line <= 70; line++)
+              'info - lib/src/a.dart:$line:1 - Unused import.',
+            '##[error]Process completed with exit code 1.',
+            ...cleanUp,
+          ]),
+        );
+      });
+
+      test(
+        'when its failed log is read, '
+        'then it gives the analysis job\'s name and the last 60 lines of that step, none of the clean-up\'s (S721).',
+        () async {
+          final log = await landing.failedLog(repository, '49');
+
+          expect(
+            log,
+            [
+              'analysis',
+              for (var line = 12; line <= 70; line++)
+                'info - lib/src/a.dart:$line:1 - Unused import.',
+              'Process completed with exit code 1.',
             ].join('\n'),
           );
         },

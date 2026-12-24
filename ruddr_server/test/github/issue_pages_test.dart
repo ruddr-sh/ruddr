@@ -559,7 +559,8 @@ void main() {
             expect(typed, [
               [
                 'Work on it.',
-                '#5 · Dredge the channel\n$url',
+                '#5 · Dredge the channel\n$url\n'
+                    'Its pull request says Closes #5.',
                 post,
                 'issue-harbor-5 page note n1 on the words “north basin” in its '
                     'post, by mira · “How deep?”\n'
@@ -799,7 +800,8 @@ void main() {
                 ),
                 [
                   [
-                    '#5 · Dredge the channel\n$url',
+                    '#5 · Dredge the channel\n$url\n'
+                        'Its pull request says Closes #5.',
                     'Silt fills the north basin.',
                     'issue-harbor-5 page note n1 on the issue · '
                         '“Who books it?”',
@@ -842,7 +844,8 @@ void main() {
               expect(await typedAboutFive(harbor, started.id, count: 1), [
                 [
                   'Work on it.',
-                  '#5 · Dredge the channel\n$url',
+                  '#5 · Dredge the channel\n$url\n'
+                      'Its pull request says Closes #5.',
                   'Silt fills the north basin.',
                   'issue-harbor-5 page note n1 on the words “booked for May” '
                       'in tove\'s comment · “Why May?”',
