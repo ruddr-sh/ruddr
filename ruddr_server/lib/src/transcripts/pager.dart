@@ -26,11 +26,25 @@ final class TranscriptFile {
     this.thread,
     this.routed = false,
     this.movedPast = false,
+    this.agent,
   });
 
   /// Names the transcript in cursors and in the ids of its oversized lines.
   final String key;
   final String path;
+
+  /// The agent that wrote it (S648), whose adapter reads it where a read is
+  /// given each agent's ([AdapterOf]); null, as for a file of no chat's, and
+  /// its reader's own reads it.
+  final AgentKind? agent;
+
+  /// The adapter that reads it: its [agent]'s by [adapterOf], where both
+  /// are given, else [own].
+  TranscriptAdapter readBy(TranscriptAdapter own, AdapterOf? adapterOf) =>
+      switch ((agent, adapterOf)) {
+        (final agent?, final adapterOf?) => adapterOf(agent),
+        _ => own,
+      };
 
   /// Where the lines a page reads of it start (S94): a thread's span's
   /// start, a line's; 0 for the whole file.
@@ -177,7 +191,8 @@ final class TranscriptPager {
   /// or before [before], it reads no line before it, and ends there as it
   /// ends where it has enough (S598): a piece's lines, read again where a
   /// chat's map says they start. Each line it draws, it tells
-  /// [drawnAt].
+  /// [drawnAt]. Given [adapterOf], each transcript that names its agent is
+  /// read by that agent's adapter (S648), any other by its [adapter].
   Future<TranscriptPage> page(
     List<TranscriptFile> files, {
     PagePosition? before,
@@ -185,6 +200,7 @@ final class TranscriptPager {
     PagesPass? pass,
     PagePosition? until,
     LineDrawn? drawnAt,
+    AdapterOf? adapterOf,
   }) async {
     var index = before?.index ?? files.length - 1;
     var end = before?.offset;
@@ -206,7 +222,9 @@ final class TranscriptPager {
     Future<TranscriptPage> done(PagePosition? next) async {
       final open = next == null ? null : waiting;
       if (open != null && pass == null) {
-        if (await _contextBefore(files, next!) case (:final tokens)) {
+        if (await _contextBefore(files, next!, adapterOf) case (
+          :final tokens,
+        )) {
           fill(open, tokens);
         }
       }
@@ -232,11 +250,13 @@ final class TranscriptPager {
               thread: files[index].thread,
               routed: files[index].routed,
               movedPast: files[index].movedPast,
+              agent: files[index].agent,
             )
           : files[index];
       final ledger = await ledgerOf?.call(file.path);
       final read = await _readBackwards(
         file,
+        file.readBy(adapter, adapterOf),
         end: end,
         movedPast: _movedPast(files, index),
         enough: () => count >= minItems || scanned >= maxScan,
@@ -275,12 +295,14 @@ final class TranscriptPager {
   /// each transcript is [firstWindow] bytes, each next one twice the last,
   /// up to [window]: what it needs is most often just before the page.
   /// Each transcript's record of the commands left running comes from
-  /// [ledgerOf] as the read reaches it, as [page]'s.
+  /// [ledgerOf] as the read reaches it, and each is read by the adapter
+  /// [adapterOf] gives it, as [page]'s.
   Future<ReadOn> readOn(
     List<TranscriptFile> files,
     PagePosition position,
     bool Function(List<ChatItem> items) take, {
     LedgerOf? ledgerOf,
+    AdapterOf? adapterOf,
   }) async {
     var index = position.index;
     var end = position.offset;
@@ -291,6 +313,7 @@ final class TranscriptPager {
       final ledger = await ledgerOf?.call(files[index].path);
       final read = await _readBackwards(
         files[index],
+        files[index].readBy(adapter, adapterOf),
         end: end,
         movedPast: _movedPast(files, index),
         enough: () => enough || scanned >= maxScan,
@@ -313,15 +336,20 @@ final class TranscriptPager {
   }
 
   /// The context the lines before [position] leave (§22): the newest
-  /// reading's tokens, or what a compaction after it left. Null when none
-  /// is found within [maxScan] bytes.
+  /// reading's tokens, or what a compaction after it left, each transcript
+  /// read by the adapter [adapterOf] gives it. Null when none is found
+  /// within [maxScan] bytes.
   Future<({int? tokens})?> _contextBefore(
     List<TranscriptFile> files,
     PagePosition position,
+    AdapterOf? adapterOf,
   ) async {
     final budget = ReadBudget(maxScan);
+    final read = <TranscriptAdapter>{};
     try {
       for (var index = position.index; index >= 0; index--) {
+        final adapter = files[index].readBy(this.adapter, adapterOf);
+        read.add(adapter);
         final source = File(files[index].path);
         if (!await source.exists()) continue;
         final raf = await source.open();
@@ -349,7 +377,9 @@ final class TranscriptPager {
       return null;
     } finally {
       // What it read there is older than the page, and draws nothing.
-      adapter.settle(const []);
+      for (final adapter in read) {
+        adapter.settle(const []);
+      }
     }
   }
 
@@ -403,9 +433,11 @@ final class TranscriptPager {
   /// Its [ledger], its record of the commands its agent left running
   /// (S336), marks its records and polls, and tells which of its calls
   /// stand. Its look-ahead comes from a [pass], when given, the lines it
-  /// read before, and the lines it reads go into it (S475).
+  /// read before, and the lines it reads go into it (S475). [adapter], its
+  /// agent's, reads its lines.
   Future<int> _readBackwards(
-    TranscriptFile file, {
+    TranscriptFile file,
+    TranscriptAdapter adapter, {
     required int? end,
     required bool movedPast,
     required bool Function() enough,

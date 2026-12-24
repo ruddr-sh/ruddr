@@ -224,14 +224,16 @@ final class ChatTokensReader {
 
   final TranscriptReadings<_Requests> _readings;
 
-  /// The requests of chat [chatId], whose agent, of [kind], wrote [paths]:
+  /// The requests of chat [chatId], whose transcripts at [paths] each the
+  /// agent [agents] names for it wrote (S648), else its own, of [kind]:
   /// its transcripts' together, the oldest first. A chat's readings run one
   /// at a time.
   Future<List<RequestTokens>> read(
     int chatId,
     AgentKind kind,
-    List<String> paths,
-  ) => _readings.read(chatId, kind, paths, (readings) {
+    List<String> paths, {
+    Map<String, AgentKind> agents = const {},
+  }) => _readings.read(chatId, kind, paths, agents: agents, (readings) {
     return [
       for (final read in readings)
         for (var i = 0; i < read.ats.length; i++)
