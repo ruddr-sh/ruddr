@@ -8,9 +8,10 @@
 #
 #   tool/ci/look_mac.sh <folder>
 #
-# The runner has no Developer ID, so the build is signed ad hoc, and its
-# mark is one of a download you've allowed already: what Apple and its
-# Gatekeeper say of the real one, macos/release.sh checks as it makes it.
+# The runner has no Developer ID, so the build is signed by a certificate of
+# the look's own (look_mac_steps.sh), and its mark is one of a download you've
+# allowed already: what Apple and its Gatekeeper say of the real one,
+# macos/release.sh checks as it makes it.
 #
 # <folder> gets a picture of the screen at each step, in order, and said,
 # what each printed. It ends at the first step that doesn't do what it's
@@ -67,7 +68,7 @@ in_place | awk '{ print $1 }' | xargs kill
 until_true "end of the one in Applications" none_in_place
 /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 1' \
   "$installed/Contents/Info.plist"
-codesign --force --sign - --preserve-metadata=entitlements "$installed"
+signed "$installed"
 open "$installed"
 until_true "the older one running" one_in_place
 older=$(in_place | awk '{ print $1; exit }')

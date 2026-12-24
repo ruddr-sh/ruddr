@@ -91,7 +91,7 @@ public=$("$OPENSSL" pkey -in "$work/right.pem" -pubout -outform DER |
 for each in "$work/1/Ruddr.app" "$work/2/Ruddr.app"; do
   /usr/libexec/PlistBuddy -c "Set :SUFeedURL $address/appcast.xml" \
     -c "Set :SUPublicEDKey $public" "$each/Contents/Info.plist"
-  codesign --force --sign - --preserve-metadata=entitlements "$each"
+  signed "$each"
 done
 ruddr_flutter/macos/disk_image/make.sh "$work/2/Ruddr.app" "$work/Ruddr.dmg"
 cat > "$work/latest.json" << JSON

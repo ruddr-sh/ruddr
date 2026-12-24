@@ -1,7 +1,7 @@
 # What look_mac.sh and look_mac_next.sh share, which each reads first, given
 # its folder (A408, A409): the folders they work in, what they wait for, the
-# Ruddrs that run, and a build of the app. They open windows, so they run on
-# GitHub's Mac alone.
+# Ruddrs that run, a keychain of the look's own, and a build of the app. They
+# open windows, so they run on GitHub's Mac alone.
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
   echo "${0##*/}: it opens windows, on a GitHub runner alone" >&2
   exit 64
@@ -49,6 +49,38 @@ number_of() {
     "$1/Contents/Info.plist"
 }
 
+# The keychain Ruddr keeps its token in for the look, the only one looked in,
+# so the runner's own stays as it is; and in it the certificate that every
+# build is signed with (L566). macOS lets a program read what another kept when
+# it meets that one's designated requirement, else it asks for the keychain's
+# password, in a window no script can answer. Signed by one certificate, two
+# builds meet each other's, as two releases of our Developer ID do. An ad hoc
+# build's requirement is its own hash.
+keychain=$work/look.keychain-db
+identity='Ruddr look'
+(
+  password=$(uuidgen)
+  security create-keychain -p "$password" "$keychain"
+  security set-keychain-settings "$keychain"
+  security unlock-keychain -p "$password" "$keychain"
+  security list-keychains -d user -s "$keychain"
+  security default-keychain -d user -s "$keychain"
+  # macOS' own openssl, whose .p12 its keychain reads.
+  /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+    -subj "/CN=$identity" -keyout "$work/key.pem" -out "$work/look.pem" \
+    -addext 'keyUsage=critical,digitalSignature' \
+    -addext 'extendedKeyUsage=critical,codeSigning' 2> /dev/null
+  /usr/bin/openssl pkcs12 -export -name "$identity" -passout pass:look \
+    -inkey "$work/key.pem" -in "$work/look.pem" -out "$work/look.p12"
+  security import "$work/look.p12" -k "$keychain" -P look -T /usr/bin/codesign
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+    -k "$password" "$keychain" > /dev/null
+)
+signed() {
+  codesign --force --sign "$identity" --keychain "$keychain" \
+    --preserve-metadata=entitlements "$1"
+}
+
 # Gets what a build needs, and the hand that presses for you.
 ready_to_build() {
   # What look.yml's setup leaves out: a build's number counts the commits,
@@ -58,7 +90,9 @@ ready_to_build() {
   fi
   tool/ci/fetch.sh ruddr_server tool
   ruddr_server/tool/build_iroh.sh
-  # Signed ad hoc, whose frameworks the hardened runtime wouldn't load.
+  # Signed ad hoc by Xcode, which takes no certificate it doesn't trust, and
+  # by the look's own after it (built); the hardened runtime would load no
+  # framework of such an app.
   cat > "$work/ad-hoc.xcconfig" << 'XCCONFIG'
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
@@ -68,8 +102,9 @@ XCCONFIG
   swiftc -o "$work/hand" tool/ci/look_mac.swift
 }
 
-# Builds the app of the commit checked out into the folder $1, with what's
-# given after it as flutter's own; number is then that commit's.
+# Builds the app of the commit checked out into the folder $1, signed by the
+# look's certificate, with what's given after it as flutter's own; number is
+# then that commit's.
 built() {
   into=$1
   shift
@@ -83,4 +118,5 @@ built() {
   mkdir -p "$into"
   ditto ruddr_flutter/build/macos/Build/Products/Release/Ruddr.app \
     "$into/Ruddr.app"
+  signed "$into/Ruddr.app"
 }
