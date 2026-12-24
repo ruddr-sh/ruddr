@@ -5054,6 +5054,10 @@ final class AgentService {
   /// waits for that turn's end; false with no record.
   bool turnOpenOf(int chatId) => _moves.recordOf(chatId)?.turnOpen ?? false;
 
+  /// Whether chat [chatId]'s agent's turn waits on you, as its machine knows
+  /// it ([m.AgentRecord.waitsOnYou]; L603); false with no record.
+  bool waitsOnYouOf(int chatId) => _moves.recordOf(chatId)?.waitsOnYou ?? false;
+
   /// While chat [chatId]'s agent's turn is open ([turnOpenOf]), when its
   /// agent went to work on it, as its machine knows it
   /// ([m.AgentRecord.turnSince]; S404); null while none is, or with no
