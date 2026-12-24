@@ -54,8 +54,11 @@ enum PagesStyle {
 
 /// What a page is (S115): its agent's own file, or a review of its chat's
 /// branch or a PR, which has no file and no versions, its notes on lines
-/// (review.md, *A page of its chat*).
-enum PageKind { file, review }
+/// (review.md, *A page of its chat*); or an issue of its project's
+/// repository opened in Ruddr, which has neither either, its notes on the
+/// words of its posts and comments, and which no list of pages holds
+/// (S591; github.md, *An issue, opened*).
+enum PageKind { file, review, issue }
 
 /// A page its agent draws (decisions.md, *The agent's pages live in the
 /// repo*): a file in its project's repository that `ruddr page open` put on
@@ -82,6 +85,7 @@ class AgentPage {
     this.droppedAt,
     this.waitsOnYou,
     this.waitsOnYouSince,
+    this.issue,
   });
 
   final PageId id;
@@ -115,6 +119,10 @@ class AgentPage {
 
   /// Whether it is a review (S115).
   bool get review => kind == PageKind.review;
+
+  /// An issue's page's issue (S591): its number in its project's
+  /// repository; null for any other page.
+  final int? issue;
 
   /// When its agent opened it; null for one opened before the server kept
   /// it.
@@ -216,6 +224,7 @@ class AgentPage {
     droppedAt: droppedAt,
     waitsOnYou: waitsOnYou,
     waitsOnYouSince: waitsOnYouSince,
+    issue: issue,
   );
 
   AgentPage copyWith({
@@ -250,6 +259,7 @@ class AgentPage {
     waitsOnYouSince: waitsOnYouSince == null
         ? this.waitsOnYouSince
         : waitsOnYouSince(),
+    issue: issue,
   );
 
   @override
@@ -271,7 +281,8 @@ class AgentPage {
       other.watchedUpTo == watchedUpTo &&
       other.droppedAt == droppedAt &&
       other.waitsOnYou == waitsOnYou &&
-      other.waitsOnYouSince == waitsOnYouSince;
+      other.waitsOnYouSince == waitsOnYouSince &&
+      other.issue == issue;
 
   @override
   int get hashCode => Object.hash(
@@ -291,7 +302,7 @@ class AgentPage {
     watchedUpTo,
     droppedAt,
     waitsOnYou,
-    waitsOnYouSince,
+    Object.hash(waitsOnYouSince, issue),
   );
 
   @override
@@ -429,6 +440,8 @@ class PageEntry {
     this.sent,
     this.sendId,
     this.editsTaken = const [],
+    this.movedTo,
+    this.goneAt,
   });
 
   final PageEntryKind kind;
@@ -542,6 +555,16 @@ class PageEntry {
   /// never edited, or edited without an id.
   final List<String> editsTaken;
 
+  /// A note's on an issue's words (S591): where they start now in their
+  /// post's or comment's Markdown, which the server found again after an
+  /// edit on GitHub; null where they stand as written, or are gone.
+  final int? movedTo;
+
+  /// A note's on an issue's words (S591): when the server found them, or
+  /// the comment they were in, gone from GitHub. The thread stays, and
+  /// says so. Null while they're there.
+  final DateTime? goneAt;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
@@ -584,6 +607,8 @@ class PageEntry {
     sent: sent,
     sendId: sendId,
     editsTaken: List.unmodifiable([...editsTaken, ?editSendId]),
+    movedTo: movedTo,
+    goneAt: goneAt,
   );
 
   @override
@@ -617,7 +642,9 @@ class PageEntry {
       other.url == url &&
       other.sent == sent &&
       other.sendId == sendId &&
-      listEquals(other.editsTaken, editsTaken);
+      listEquals(other.editsTaken, editsTaken) &&
+      other.movedTo == movedTo &&
+      other.goneAt == goneAt;
 
   @override
   int get hashCode => Object.hash(
@@ -640,7 +667,7 @@ class PageEntry {
     fromChat,
     toChat,
     Object.hash(by, round, byChat, asksDraft, github, url, sent, sendId),
-    Object.hashAll(editsTaken),
+    Object.hash(Object.hashAll(editsTaken), movedTo, goneAt),
   );
 
   @override
@@ -701,7 +728,8 @@ class AgentPageView {
   /// delete takes the note or write it deletes out of the thread, a note's
   /// writes with it, and is kept no more than a send is (S81). Your edit
   /// puts its words and images in the note's or the write's place, and
-  /// isn't kept either (S136).
+  /// isn't kept either (S136). A note told again, as one whose words an edit
+  /// on GitHub moved or took out (S591), stands in its own place.
   AgentPageView gained(PageEntry entry) {
     final unread = {...this.unread};
     var thread = [...this.thread];
@@ -743,6 +771,9 @@ class AgentPageView {
         kind: PageEntryKind.delete || PageEntryKind.send || PageEntryKind.edit,
       ):
         break;
+      case PageEntry(kind: PageEntryKind.note, :final id?)
+          when thread.any((each) => each.id == id):
+        thread = [for (final each in thread) each.id == id ? entry : each];
       default:
         thread.add(entry);
     }

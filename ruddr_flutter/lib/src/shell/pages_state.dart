@@ -77,8 +77,35 @@ final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
         agentPagesProvider.select(
           (pages) => pages.value?.where((page) => page.id == id).firstOrNull,
         ),
-      );
+      ) ??
+      ref.watch(
+        issuePagesProvider.select(
+          (pages) => pages.value?.where((page) => page.id == id).firstOrNull,
+        ),
+      ) ??
+      ref.watch(openedIssuePagesProvider.select((pages) => pages[id]));
 });
+
+/// The issues opened in this window, by their pages, as each opened (S591;
+/// github.md, *An issue, opened*): its view puts it here
+/// ([OpenedIssuePages.put]), held by the chat the issue names as that
+/// moves, for every reader of a page's row to find it
+/// ([agentPageProvider]) till the server tells it among the issues' pages
+/// ([issuePagesProvider]).
+final openedIssuePagesProvider =
+    NotifierProvider<OpenedIssuePages, Map<PageId, AgentPage>>(
+      OpenedIssuePages.new,
+    );
+
+class OpenedIssuePages extends Notifier<Map<PageId, AgentPage>> {
+  @override
+  Map<PageId, AgentPage> build() => const {};
+
+  /// Issue page [page] opened, or the chat that holds it moved.
+  void put(AgentPage page) {
+    if (state[page.id] != page) state = {...state, page.id: page};
+  }
+}
 
 /// What each page's own read last told, its latest version with its
 /// thread, by its id, kept in memory for the window's life: a page you
@@ -234,6 +261,14 @@ ProviderListenable<PageEntry?> pageEntrySent(
           )
           .firstOrNull,
   },
+);
+
+/// What a send whose end only the server's answer says reads before that
+/// answer, in [pageEntrySent]'s place: nothing, as a review's single
+/// comment, which GitHub may still refuse (S516), or an issue's note from a
+/// glance, whose page isn't known before (A429).
+final ProviderListenable<PageEntry?> pageEntryAnswered = Provider<PageEntry?>(
+  (_) => null,
 );
 
 /// Reads page [id]'s own view again, as Try again does once its read

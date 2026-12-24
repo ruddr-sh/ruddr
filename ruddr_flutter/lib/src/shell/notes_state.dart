@@ -12,10 +12,13 @@ import '../model/chat.dart';
 import '../model/phone_platform.dart';
 import '../model/page.dart' show PageId;
 import '../model/project.dart';
+import '../model/review.dart' show ReviewBox;
 import '../model/thread.dart';
+import 'composer.dart' show composerDraftsProvider;
 import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
+import 'issue_glance.dart' show issueBoxSideProvider;
 import 'thread_state.dart';
 
 // A project's notes as its Notes view shows and writes them (the shell page,
@@ -939,8 +942,10 @@ class NotesNotifier extends Notifier<Notes> {
 /// was (L153), or the issue it was posted as (flags.md), and how many times
 /// one has shown, so that another delete shows its own. A review Ask an
 /// agent gave (A392), or an issue Start gave (A400), shows its own, with
-/// the review or the issue's number in place of a note. It has Undo while it
-/// [undoes], and a posted one's Open in its place.
+/// the review or the issue's number in place of a note; an issue's also
+/// with your first note on it that went with the Start, if one did
+/// ([first]; A429). It has Undo while it [undoes], and a posted one's Open in
+/// its place.
 typedef NoteToastShown = ({
   ProjectId project,
   String note,
@@ -950,8 +955,13 @@ typedef NoteToastShown = ({
   PageId? review,
   int? issue,
   bool undoes,
+  FirstNoteSent? first,
   int shown,
 });
+
+/// Your first note on an issue as it went from its box, [box], by the key
+/// its words are kept by: its [words] and the [images] they carried.
+typedef FirstNoteSent = ({Object box, String words, List<YourImage> images});
 
 final noteToastProvider = NotifierProvider<NoteToast, NoteToastShown?>(
   NoteToast.new,
@@ -983,6 +993,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       review: null,
       issue: null,
       undoes: true,
+      first: null,
       shown: ++_shown,
     );
     _went(before, note);
@@ -1011,6 +1022,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       review: review,
       issue: null,
       undoes: undoes,
+      first: null,
       shown: ++_shown,
     );
     _went(before, '');
@@ -1037,12 +1049,14 @@ class NoteToast extends Notifier<NoteToastShown?> {
   /// chat named [sentTo], new or one of the project's, with the ask it went
   /// with, [line], and Undo, which links it to no chat again
   /// ([takeIssueBack]; github.md: "The toast names where it went, with
-  /// Undo, which stops and removes a chat it started"; A400).
+  /// Undo, which stops and removes a chat it started"; A400), and gives the
+  /// words of your [first] note back to its box, if one went with it.
   void issueSent(
     ProjectId project,
     int issue, {
     required String sentTo,
     required String line,
+    FirstNoteSent? first,
   }) {
     final before = state;
     state = (
@@ -1054,27 +1068,45 @@ class NoteToast extends Notifier<NoteToastShown?> {
       review: null,
       issue: issue,
       undoes: true,
+      first: first,
       shown: ++_shown,
     );
     _went(before, '');
   }
 
   /// Undo of Start: [project]'s issue [issue] is linked to no chat, a
-  /// coordinator it started stopped and gone (S579).
+  /// coordinator it started stopped and gone (S579). The words of your first
+  /// note on it come back to the box they went from, on its Note side,
+  /// unless something else stands there by then, as a message taken back
+  /// from a thread does (A282).
   void takeIssueBack(ProjectId project, int issue) {
     final shown = state;
-    if (shown?.issue != issue || shown?.project != project) return;
+    if (shown == null || shown.issue != issue || shown.project != project) {
+      return;
+    }
     state = null;
     unawaited(
-      ref
-          .read(backendProvider)
-          .takeIssueBack(project, issue)
-          .then<void>(
-            (_) {},
-            onError: (Object error, StackTrace stack) =>
-                _report(error, stack, 'while taking an issue back'),
-          ),
+      ref.read(backendProvider).takeIssueBack(project, issue).then<void>(
+        (_) {
+          if (shown.first case final first?) _giveBack(first);
+        },
+        onError: (Object error, StackTrace stack) =>
+            _report(error, stack, 'while taking an issue back'),
+      ),
     );
+  }
+
+  /// Puts [first], taken back with its Start, in its box again.
+  void _giveBack(FirstNoteSent first) {
+    final drafts = ref.read(composerDraftsProvider.notifier);
+    final images = ref.read(composerImagesProvider.notifier);
+    final held = ref.read(composerDraftsProvider)[first.box] ?? '';
+    if (withoutImageMarks(held).trim().isNotEmpty ||
+        images.waiting(first.box, held).isNotEmpty) {
+      return;
+    }
+    ref.read(issueBoxSideProvider(first.box).notifier).choose(ReviewBox.note);
+    drafts.restore(first.box, first.words, images: first.images);
   }
 
   /// Shows the toast of [project]'s note [note] posted as [issue], titled
@@ -1090,6 +1122,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       review: null,
       issue: null,
       undoes: true,
+      first: null,
       shown: ++_shown,
     );
     _went(before, note);

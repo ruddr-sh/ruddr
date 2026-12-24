@@ -869,7 +869,12 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     file: row.file,
     latestVersion: row.latestVersion,
     // A kind the app doesn't know yet is a file's, as before S115.
-    kind: row.kind == wire.PageKind.review ? PageKind.review : PageKind.file,
+    kind: switch (row.kind) {
+      wire.PageKind.review => PageKind.review,
+      wire.PageKind.issue => PageKind.issue,
+      _ => PageKind.file,
+    },
+    issue: row.issue,
     openedAt: row.openedAt,
     seenVersion: row.seenVersion,
     replyUnseen: row.replyUnseen,
@@ -1009,6 +1014,8 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     url: entry.url,
     sent: entry.sent,
     sendId: entry.sendId,
+    movedTo: entry.movedTo,
+    goneAt: entry.goneAt,
     fromChat: switch (entry.fromChatId) {
       final chat? => ChatId(chat),
       null => null,
@@ -4360,6 +4367,11 @@ IssueGlance issueGlanceOf(wire.IssueGlance issue) => IssueGlance(
   },
   seenUpTo: issue.seenUpTo,
   seenAt: issue.seenAt,
+  draft: switch (issue.draft) {
+    final draft? => draftOf(draft),
+    null => null,
+  },
+  draftNote: issue.draftNote,
 );
 
 /// [comment], an issue's opening post or one of its comments, as the

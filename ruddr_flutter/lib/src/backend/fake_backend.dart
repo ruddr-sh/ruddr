@@ -6858,6 +6858,29 @@ class FakeBackend implements Backend {
     unawaited(held.then((_) => start()));
   });
 
+  /// Tells each watch as an issue's page opens or its row changes.
+  final _issuePageChanges = StreamController<void>.broadcast();
+
+  @override
+  Stream<List<AgentPage>> watchIssuePages() => Stream.multi((listener) {
+    void tell() => listener.add(List.unmodifiable(_issuePages.values));
+    tell();
+    listener.onCancel = _issuePageChanges.stream.listen((_) => tell()).cancel;
+  });
+
+  /// Changes page [id]'s row by [change], a list's or an issue's, and tells
+  /// the watch it comes on.
+  void _changePage(PageId id, AgentPage Function(AgentPage page) change) {
+    if (_issuePages[id] case final opened?) {
+      _issuePages[id] = change(opened);
+      _issuePageChanges.add(null);
+      return;
+    }
+    agentPages = [
+      for (final each in _pages) each.id == id ? change(each) : each,
+    ];
+  }
+
   /// What every watch of the pages' rows waits for, while it's set, before
   /// the server lists them, as from a slow server.
   Future<void>? pagesHeld;
@@ -7202,9 +7225,7 @@ class FakeBackend implements Backend {
     final kept = trimmedWithChips(words, chips);
     // A review's note on the review itself keeps its path alone, with no
     // lines, commit or element, as the server's does (S206).
-    final itself =
-        onReviewItself(path) &&
-        (_pages.where((page) => page.id == id).firstOrNull?.review ?? false);
+    final itself = onReviewItself(path) && (_pageNamed(id)?.review ?? false);
     return _takeOnPage(
       id,
       (number) => PageEntry(
@@ -7254,7 +7275,7 @@ class FakeBackend implements Backend {
   /// Keeps [images], your words' on page [id], with its chat's, as the
   /// server does (S84), and returns their ids, in order.
   List<String> _keptOnPage(PageId id, List<YourImage> images) =>
-      switch (_pages.firstWhere((each) => each.id == id).chat) {
+      switch (_pageNamed(id)!.chat) {
         final chat? => _keepImages(chat, images),
         // A review no chat holds keeps them in its own folder (S567).
         null => _keepPageImages(id, images),
@@ -7314,7 +7335,7 @@ class FakeBackend implements Backend {
     pageNotesResolved.add((id, note));
     await notedAfter;
     if (pageRefusals[id] case final reason?) throw Refused(reason);
-    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final page = _pageNamed(id);
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
     final found = view.notes.where((each) => each.id == note).firstOrNull;
@@ -7404,13 +7425,20 @@ class FakeBackend implements Backend {
   ) async {
     await notedAfter;
     if (pageRefusals[id] case final reason?) throw Refused(reason);
-    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final page = _pageNamed(id);
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
     final number = _nextOnPage(id, view);
     final entry = made(number);
     pageNotes.add((id, entry));
     _heardOnPage(id, view.gained(entry));
+    // The box's note on a whole issue takes its box's draft with it, for
+    // every device (S591).
+    if (page.issue case final issue?
+        when entry.path == issueNotePath &&
+            (_issues[(page.project, issue)]?.draft?.text ?? '').isNotEmpty) {
+      _draftIssue(page.project, issue, '');
+    }
     // One on a review no chat holds waits, given to no agent, until a chat
     // takes it (S567).
     if (page.chat case final chat? when !page.waits(number)) {
@@ -7479,7 +7507,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> setPageNotes(PageId id, PageNotes notes) async {
     pageNotesSet.add((id, notes));
-    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final page = _pageNamed(id);
     if (page == null || page.notes == notes) return;
     _letGo(page, notes: notes);
   }
@@ -7488,7 +7516,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> sendPageNotes(PageId id) async {
     notesSent.add(id);
-    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final page = _pageNamed(id);
     if (page == null || page.notes != PageNotes.together) return;
     _letGo(page);
   }
@@ -7518,15 +7546,13 @@ class FakeBackend implements Backend {
             (last, each) =>
                 each.yours ? math.max(last, entryNumberOf(each.id)) : last,
           );
-    agentPages = [
-      for (final each in _pages)
-        each.id == page.id
-            ? each.copyWith(
-                notes: notes ?? each.notes,
-                sentUpTo: math.max(each.sentUpTo, last),
-              )
-            : each,
-    ];
+    _changePage(
+      page.id,
+      (page) => page.copyWith(
+        notes: notes ?? page.notes,
+        sentUpTo: math.max(page.sentUpTo, last),
+      ),
+    );
     for (final question in _decisions.toList()) {
       if (_pageOfQuestion(question)?.id != page.id) continue;
       final noted = (_views[question.id]?.thread ?? const <DecisionEntry>[])
@@ -7575,6 +7601,13 @@ class FakeBackend implements Backend {
     }
     final pages = _pagesGiven(_pages, _pageViews, chat: chat);
     if (!listEquals(pages, _pages)) agentPages = pages;
+    for (final page in _pagesGiven(
+      [..._issuePages.values],
+      _pageViews,
+      chat: chat,
+    )) {
+      if (page != _issuePages[page.id]) _changePage(page.id, (_) => page);
+    }
     final decisions = _decisionsGiven(_decisions, _views, _pages, chat: chat);
     if (!listEquals(decisions, _decisions)) this.decisions = decisions;
   }
@@ -7656,7 +7689,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> deletePageNote(PageId id, String note) async {
     pageNotesDeleted.add((id, note));
-    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final page = _pageNamed(id);
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
     if (!page.waits(entryNumberOf(note))) {
@@ -7699,7 +7732,7 @@ class FakeBackend implements Backend {
     final kept = trimmedWithChips(words, chips);
     await notedAfter;
     if (pageRefusals[id] case final reason?) throw Refused(reason);
-    final page = _pages.where((each) => each.id == id).firstOrNull;
+    final page = _pageNamed(id);
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
     if (!page.waits(entryNumberOf(note))) {
@@ -7762,10 +7795,7 @@ class FakeBackend implements Backend {
         ),
       ),
     );
-    agentPages = [
-      for (final each in _pages)
-        each.id == id ? each.copyWith(replyUnseen: true) : each,
-    ];
+    _changePage(id, (page) => page.copyWith(replyUnseen: true));
   }
 
   /// Opens its agent's own note on page [id] (S333; `ruddr note open`),
@@ -9249,8 +9279,9 @@ class FakeBackend implements Backend {
     ProjectId project,
     int number,
     ChatId chat,
-    String ask,
-  ) async {
+    String ask, {
+    String? sendId,
+  }) => _once(sendId, () async {
     issuesGiven.add((project, number, chat, ask));
     await issueStartsAfter;
     if (issueStartRefusal case final refusal?) {
@@ -9259,7 +9290,7 @@ class FakeBackend implements Backend {
     }
     await send(chat, _issueGivingOf(project, number, ask));
     _linkIssue(project, number, chat);
-  }
+  });
 
   @override
   Future<void> startIssueCoordinator(
@@ -9271,7 +9302,9 @@ class FakeBackend implements Backend {
     String? role,
     String? model,
     String? effort,
-  }) async {
+    IssueFirstNote? note,
+    String? sendId,
+  }) => _once(sendId, () async {
     await issueStartsAfter;
     if (issueStartRefusal case final refusal?) {
       issueStartRefusal = null;
@@ -9281,7 +9314,12 @@ class FakeBackend implements Backend {
     final chat = await launch(
       kind: kind,
       folder: _projects.firstWhere((each) => each.id == project).folder,
-      task: _issueGivingOf(project, number, ask),
+      // With a first note, the issue's ask with the note in it (S591).
+      task: _issueGivingOf(
+        project,
+        number,
+        note == null ? ask : '$ask\n\n${note.words}',
+      ),
       seed: seed,
       role: role,
       model: model,
@@ -9289,14 +9327,42 @@ class FakeBackend implements Backend {
       name: startedNameOf(row.title),
     );
     issueCoordinatorsStarted.add((project, number, chat));
+    if (note != null) _issuePageOf(project, number);
     _linkIssue(project, number, chat);
-  }
+    if (note != null) {
+      issueStartNotes.add((project, number, note));
+      await _takeFirstNote(
+        number,
+        path: note.path,
+        words: note.words,
+        quoted: note.quoted,
+        images: note.images,
+        chips: note.chips,
+        drafts: note.drafts,
+      );
+    }
+  });
+
+  /// Each first note a Start carried ([startIssueCoordinator]), in order:
+  /// its project, its issue and the note.
+  final issueStartNotes = <(ProjectId, int, IssueFirstNote)>[];
 
   @override
   Future<void> takeIssueBack(ProjectId project, int number) async {
     issuesTakenBack.add((project, number));
     final from = _issueRow(project, number).chat;
     _linkIssue(project, number, null);
+    // A Start that carried your first note takes it back too, its thread
+    // with it (S591).
+    final page = issuePageOf(number);
+    if (issueStartNotes.any(
+          (each) => each.$1 == project && each.$2 == number,
+        ) &&
+        _pageViews.containsKey(page)) {
+      final none = AgentPageView(page: page, version: 1, file: '');
+      _pageViews[page] = none;
+      tellPage(page, none);
+    }
     final started = issueCoordinatorsStarted
         .where((each) => each.$1 == project && each.$2 == number)
         .where((each) => each.$3 == from)
@@ -9314,6 +9380,13 @@ class FakeBackend implements Backend {
   /// watch.
   void _linkIssue(ProjectId project, int number, ChatId? chat) {
     final was = _issueRow(project, number).chat;
+    if (_issues[(project, number)] case final glance?) {
+      tellIssue(project, glance.answeredBy(chat));
+    }
+    final page = issuePageOf(number);
+    if (_issuePages.containsKey(page)) {
+      _changePage(page, (opened) => opened.heldBy(chat));
+    }
     _projectIssues[project] = List.unmodifiable([
       for (final row in _projectIssues[project] ?? const <ProjectIssue>[])
         row.number == number ? row.copyWith(chat: chat) : row,
@@ -9551,6 +9624,210 @@ class FakeBackend implements Backend {
     tellIssue(project, issue.seenTo(said[to]));
   }
 
+  /// Each issue opened in Ruddr ([openIssue]), in order: its project and
+  /// its number.
+  final issuesOpened = <(ProjectId, int)>[];
+
+  /// The page the fake opens for issue [number] (S591), by a number of its
+  /// own, out of the way of the pages it's given.
+  static PageId issuePageOf(int number) => PageId(900000 + number);
+
+  /// The issues' pages opened, by their ids: no list of pages holds them,
+  /// and each is held by the chat its issue is linked to ([_linkIssue]).
+  final _issuePages = <PageId, AgentPage>{};
+
+  /// Page [id] as the server holds it: one a list holds, else an issue's
+  /// (S591), which none does.
+  AgentPage? _pageNamed(PageId id) =>
+      _pages.where((each) => each.id == id).firstOrNull ?? _issuePages[id];
+
+  /// Opens the issue as the server's `issues.open` does (S591): its page as
+  /// it stands, else a new one, of version 1 alone, its notes going at
+  /// once, held by the chat the issue is linked to, none while it's linked
+  /// to none; no list of pages gets it.
+  @override
+  Future<AgentPage> openIssue(ProjectId project, int number) async {
+    issuesOpened.add((project, number));
+    return _issuePageOf(project, number);
+  }
+
+  /// The issue's page as it stands, else a new one, as [openIssue] and the
+  /// first note on one never opened make it (S591).
+  AgentPage _issuePageOf(ProjectId project, int number) {
+    // The project's copy holds it, as its glance or its list's row.
+    final glance = _issues[(project, number)];
+    final row = (_projectIssues[project] ?? const <ProjectIssue>[])
+        .where((each) => each.number == number)
+        .firstOrNull;
+    if (glance == null && row == null) {
+      throw Refused('no issue #$number in project ${project.value}');
+    }
+    final id = issuePageOf(number);
+    if (_issuePages[id] case final opened?) return opened;
+    _pageViews[id] ??= AgentPageView(page: id, version: 1, file: '');
+    final name = _projects.firstWhere((each) => each.id == project).name;
+    final opened = _issuePages[id] = AgentPage(
+      id: id,
+      project: project,
+      topic: 'issue-${name.toLowerCase()}-$number',
+      chat: glance?.chat ?? row?.chat,
+      file: '',
+      latestVersion: 1,
+      kind: PageKind.issue,
+      title: glance?.title ?? row?.title,
+      issue: number,
+    );
+    _issuePageChanges.add(null);
+    return opened;
+  }
+
+  /// Each first note that named its chat ([noteToIssue]), in order: its
+  /// project, its issue and the chat.
+  final issueNotesTo = <(ProjectId, int, ChatId)>[];
+
+  /// Takes your first note on the issue's page as the server's
+  /// `issues.noteTo` does (S591): the issue linked to [chat], as a give
+  /// links it, then the note on its page, which goes to that chat. Once a
+  /// chat holds the page, it's refused.
+  @override
+  Future<PageEntry> noteToIssue(
+    ProjectId project,
+    int number,
+    ChatId chat, {
+    required String path,
+    required String words,
+    QuotedWords? quoted,
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    bool drafts = false,
+    String? sendId,
+  }) => _once(sendId, () async {
+    issueNotesTo.add((project, number, chat));
+    if (_issuePageOf(project, number).chat != null) {
+      throw Refused('#$number is with a chat: its notes go to it');
+    }
+    _linkIssue(project, number, chat);
+    return _takeFirstNote(
+      number,
+      path: path,
+      words: words,
+      quoted: quoted,
+      images: images,
+      chips: chips,
+      drafts: drafts,
+      sendId: sendId,
+    );
+  });
+
+  /// Takes your first note on issue [number]'s page, as a page's note, its
+  /// element its [path].
+  Future<PageEntry> _takeFirstNote(
+    int number, {
+    required String path,
+    required String words,
+    QuotedWords? quoted,
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+    bool drafts = false,
+    String? sendId,
+  }) {
+    final id = issuePageOf(number);
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
+    final kept = trimmedWithChips(words, chips);
+    return _takeOnPage(
+      id,
+      (at) => PageEntry(
+        kind: PageEntryKind.note,
+        at: _clock.now(),
+        id: 'n$at',
+        note: 'n$at',
+        words: kept.text,
+        images: _keptOnPage(id, images),
+        chips: kept.chips,
+        version: 1,
+        path: path,
+        text: path,
+        address: '',
+        quoted: quoted,
+        asksDraft: drafts,
+        sendId: _carried(sendId),
+      ),
+    );
+  }
+
+  /// Draft reply as the server's `issues.askDraft` takes it (S591): a write
+  /// in note [note]'s thread, your [words] as its ask, marked as asking for
+  /// a draft.
+  @override
+  Future<PageEntry> askIssueDraft(
+    ProjectId project,
+    int number,
+    String? note,
+    String words, {
+    String? sendId,
+  }) => _once(
+    sendId,
+    () => _takeOnPage(
+      _issuePageOf(project, number).id,
+      (at) => PageEntry(
+        // From the box, with no thread, a new note on the whole issue.
+        kind: note == null ? PageEntryKind.note : PageEntryKind.write,
+        at: _clock.now(),
+        id: 'n$at',
+        note: note ?? 'n$at',
+        words: trimmedWithChips(words, const []).text,
+        version: note == null ? 1 : null,
+        path: note == null ? issueNotePath : null,
+        text: note == null ? issueNotePath : null,
+        address: note == null ? '' : null,
+        asksDraft: true,
+        sendId: _carried(sendId),
+      ),
+    ),
+  );
+
+  /// Each draft of an issue's box written ([setIssueDraft]), in order: its
+  /// project, its number, its words and whether it's on the box's Note.
+  final issueDraftsWritten = <(ProjectId, int, String, bool)>[];
+
+  /// What the next of them wait for before the server answers, one each in
+  /// order; none once spent.
+  final issueDraftsWait = <Future<void>>[];
+
+  /// Keeps [text] as the issue's box's draft as the server's
+  /// `issues.setDraft` does (S591): numbered one more than the last, on
+  /// its [note] side, and told on the issue's watch.
+  @override
+  Future<ChatDraft> setIssueDraft(
+    ProjectId project,
+    int number,
+    String text, {
+    bool note = false,
+  }) async {
+    issueDraftsWritten.add((project, number, text, note));
+    final draft = _draftIssue(project, number, text, note: note);
+    await _waitFirst(issueDraftsWait);
+    return draft;
+  }
+
+  /// The issue's box's draft [text], one version past the last, on its
+  /// [note] side, told on its watch; empty, a clear, as the server's when
+  /// its words go.
+  ChatDraft _draftIssue(
+    ProjectId project,
+    int number,
+    String text, {
+    bool note = false,
+  }) {
+    final issue = _issueOf(project, number);
+    final draft = ChatDraft(
+      text: text,
+      version: (issue.draft?.version ?? 0) + 1,
+    );
+    tellIssue(project, issue.drafted(draft, note: note));
+    return draft;
+  }
+
   /// The sheet as the server reads it: as the issue's [IssueGlance.login],
   /// to the project's repository, GitHub notifying the issue's people but
   /// you, and the reply's words. With no reply, it's refused.
@@ -9603,6 +9880,14 @@ class FakeBackend implements Backend {
         ),
       ),
     );
+    // Its box's draft goes with it, for every device, only where the box
+    // holds the words that went: others stay, as they weren't posted
+    // (S591).
+    if (issue.draft case final draft?
+        when draft.text.trim().isNotEmpty &&
+            draft.text.trim() == words.trim()) {
+      _draftIssue(project, number, '');
+    }
   }
 
   /// Project [project]'s issue [number] as the fake holds it; none is

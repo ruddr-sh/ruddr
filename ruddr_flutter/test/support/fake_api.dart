@@ -2241,9 +2241,17 @@ class FakeApi implements ServerApi {
     int projectId,
     int number,
     int chatId,
-    String ask,
-  ) async {
-    calls.add(['giveIssue', projectId, number, chatId, ask]);
+    String ask, {
+    String? sendId,
+  }) async {
+    calls.add([
+      'giveIssue',
+      projectId,
+      number,
+      chatId,
+      ask,
+      ?_sendIdNamed(sendId),
+    ]);
     if (issueRefusal case final refusal?) throw refusal;
   }
 
@@ -2251,8 +2259,15 @@ class FakeApi implements ServerApi {
   Future<void> startIssueCoordinator(
     int projectId,
     int number,
-    wire.LaunchRequest request,
-  ) async {
+    wire.LaunchRequest request, {
+    String? element,
+    String? text,
+    wire.QuotedWords? words,
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) async {
     calls.add([
       'startIssueCoordinator',
       projectId,
@@ -2264,8 +2279,108 @@ class FakeApi implements ServerApi {
       request.role,
       request.model,
       request.effort,
+      ?element,
+      ?text,
+      ...?wordsNamed(words),
+      ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
+      if (draft case final draft?) {'draft': draft},
+      ?_sendIdNamed(sendId),
     ]);
     if (issueRefusal case final refusal?) throw refusal;
+  }
+
+  /// The page [openIssue] gives, as the server makes it.
+  wire.Page? issuePage;
+
+  @override
+  Future<wire.Page> openIssue(int projectId, int number) async {
+    calls.add(['openIssue', projectId, number]);
+    if (issueRefusal case final refusal?) throw refusal;
+    return issuePage!;
+  }
+
+  @override
+  Future<wire.PageEntry> noteToIssue(
+    int projectId,
+    int number,
+    int chatId,
+    String element,
+    String text, {
+    wire.QuotedWords? words,
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) async {
+    calls.add([
+      'noteToIssue',
+      projectId,
+      number,
+      chatId,
+      element,
+      text,
+      ...?wordsNamed(words),
+      ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
+      if (draft case final draft?) {'draft': draft},
+      ?_sendIdNamed(sendId),
+    ]);
+    if (issueRefusal case final refusal?) throw refusal;
+    return wire.PageEntry(
+      id: 'n1',
+      kind: wire.PageEntryKind.note,
+      at: DateTime.utc(2026, 12, 3, 9),
+      path: element,
+      element: element,
+      words: words,
+      text: text,
+      sendId: sendId,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> askIssueDraft(
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add([
+      'askIssueDraft',
+      projectId,
+      number,
+      note,
+      text,
+      ?_sendIdNamed(sendId),
+    ]);
+    if (issueRefusal case final refusal?) throw refusal;
+    return wire.PageEntry(
+      id: 'n2',
+      kind: note == null ? wire.PageEntryKind.note : wire.PageEntryKind.write,
+      at: DateTime.utc(2026, 12, 3, 9),
+      note: note,
+      text: text,
+      draft: true,
+      sendId: sendId,
+    );
+  }
+
+  @override
+  Future<wire.ChatDraft> setIssueDraft(
+    int projectId,
+    int number,
+    String text, {
+    required bool note,
+  }) async {
+    calls.add(['setIssueDraft', projectId, number, text, note]);
+    if (issueRefusal case final refusal?) throw refusal;
+    return wire.ChatDraft(
+      text: text,
+      at: DateTime.utc(2026, 12, 3, 9),
+      version: 4,
+    );
   }
 
   @override

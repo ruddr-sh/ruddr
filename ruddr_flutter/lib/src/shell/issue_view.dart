@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -6,18 +7,29 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
+import '../model/chat.dart' show Chat;
+import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
+import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/giving_head.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
 import '../widgets/whole_pixels.dart' show PixelBorder;
+import 'ask_agent.dart' show FirstNoteOn, StartIssueButton;
 import 'decision_view.dart' show BackButtonGhost;
+import 'decisions_state.dart' show PageList, PageNoteShows, PageShows;
 import 'issue_glance.dart';
-import 'message_text.dart' show launchLinkProvider;
+import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
+import 'open_chat.dart' show openChatIdProvider;
+import 'page_pane.dart' show IssuePageTools, IssueThreads;
+import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'rail_state.dart' show ProjectPage;
 import 'review_conversation.dart' show conversationWidth;
 import 'time.dart';
@@ -105,6 +117,81 @@ class IssueView extends HookConsumerWidget {
     );
     final edits = useIssueReplyEdits(ref, project.id, number);
     final back = ref.read(issueOpenedProvider(project.id).notifier).back;
+    // Its page, made as it's first opened (S591), held by the chat the
+    // issue names, as that moves; none until it opens, or where the server
+    // can't open it.
+    final pageOpened = useState<AgentPage?>(null);
+    useEffect(() {
+      var gone = false;
+      unawaited(
+        ref
+            .read(backendProvider)
+            .openIssue(project.id, number)
+            .then((page) {
+              if (!gone) pageOpened.value = page;
+            })
+            .catchError((Object error, StackTrace stack) {
+              // One the server refuses has no threads, the issue read as
+              // it is: a project with no repository, an issue its copy
+              // doesn't hold (S591).
+              if (error is Refused) return;
+              FlutterError.reportError(
+                FlutterErrorDetails(
+                  exception: error,
+                  stack: stack,
+                  library: 'ruddr',
+                  context: ErrorDescription("while opening an issue's page"),
+                ),
+              );
+            }),
+      );
+      return () => gone = true;
+    }, [project.id, number]);
+    final opening = switch ((pageOpened.value, issue)) {
+      (final page?, final issue?) => page.heldBy(issue.chat),
+      (final page, _) => page,
+    };
+    final openedPages = ref.read(openedIssuePagesProvider.notifier);
+    useEffect(() {
+      if (opening != null) {
+        // As it builds, a page's readers find it ([agentPageProvider]).
+        Future.microtask(() => openedPages.put(opening));
+      }
+      return null;
+    }, [opening]);
+    // Its row as the server tells it since, for how its notes go.
+    final page = opening == null
+        ? null
+        : ref.watch(agentPageProvider(opening.id)) ?? opening;
+    // Its threads: the margin open, which of them it shows, and Note, which
+    // notes the next paragraph you click.
+    final threadsOpen = useState(false);
+    final threadShows = useState<PageShows>(const PageList());
+    final noting = useState(false);
+    // Your first note, while no chat holds the page, asks who answers in
+    // Start's sheet, which opens under Start in its head at each ask, and
+    // is the issue's own again once it closed.
+    final asksWho = useState<Object?>(null);
+    final first = useState<FirstNoteOn?>(null);
+    void firstNote(FirstNoteOn note) {
+      first.value = note;
+      asksWho.value = Object();
+    }
+
+    // A chat on the issue takes Start's place, its sheet with it before it
+    // says it closed: Start, back as that's undone, is the issue's own.
+    useEffect(() {
+      if (issue?.chat != null) {
+        first.value = null;
+        asksWho.value = null;
+      }
+      return null;
+    }, [issue?.chat]);
+    void showThreads(PageShows to) {
+      threadShows.value = to;
+      threadsOpen.value = true;
+    }
+
     useEffect(
       () => EscapeOrder.join(() {
         back();
@@ -180,63 +267,108 @@ class IssueView extends HookConsumerWidget {
           from: opened.from,
           titled: titleGone.value,
           onBack: back,
-        ),
-        Expanded(
-          child: WaitsFor(
-            wait: wait,
-            builder: (context) =>
-                NotificationListener<ScrollMetricsNotification>(
-                  onNotification: (laid) =>
-                      titleFollows(laid.depth, laid.metrics),
-                  child: NotificationListener<ScrollUpdateNotification>(
-                    onNotification: (scrolled) =>
-                        titleFollows(scrolled.depth, scrolled.metrics),
-                    child: IssueTalk(
-                      project: project.id,
-                      issue: issue!,
-                      now: now,
-                      onEdit: edits.edit,
-                      width: conversationWidth,
-                      padding: const EdgeInsets.fromLTRB(side, 2, side, 20),
-                      shown: (said) => shows(issue, said),
-                      opensAt: opens.value?.at,
-                      opensAtFoot: opens.value?.foot ?? false,
-                      top: [
-                        KeyedSubtree(
-                          key: const ValueKey('head'),
-                          child: IssueHeadline(
-                            key: headline,
-                            number: number,
-                            issue: issue,
-                            now: now,
-                            padding: const EdgeInsets.only(top: 18),
-                          ),
-                        ),
-                        if (opened.pull case final pull?)
-                          KeyedSubtree(
-                            key: const ValueKey('closed by'),
-                            child: IssueClosedBy(
-                              pull: pull,
-                              margin: EdgeInsets.zero,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+          start: switch (issue) {
+            null => null,
+            IssueGlance(:final chat?) => switch (ref.watch(
+              chatsProvider.select(
+                (chats) =>
+                    chats.value?.where((each) => each.id == chat).firstOrNull,
+              ),
+            )) {
+              final Chat chat => IssueChatButton(chat: chat),
+              null => null,
+            },
+            final issue => StartIssueButton(
+              project: project.id,
+              number: number,
+              title: issue.title,
+              openOn: asksWho.value,
+              first: first.value,
+              onGone: () => first.value = null,
+            ),
+          },
+          tools: IssuePageTools(
+            page: page,
+            open: threadsOpen.value,
+            onList: () => threadsOpen.value = !threadsOpen.value,
+            noting: noting.value,
+            onNoting: () => noting.value = !noting.value,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(side, 8, side, 16),
-          child: Align(
-            alignment: AlignmentDirectional.topStart,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: conversationWidth),
-              child: IssueBox(
-                project: project.id,
-                number: number,
-                issue: issue,
-                edits: edits,
+        Expanded(
+          child: IssueThreads(
+            project: project.id,
+            issue: issue,
+            page: page,
+            open: threadsOpen.value,
+            onClose: () => threadsOpen.value = false,
+            shows: threadShows.value,
+            onShows: showThreads,
+            noting: noting.value,
+            onNoted: () => noting.value = false,
+            onFirstNote: firstNote,
+            talk: (wordsOf) => WaitsFor(
+              wait: wait,
+              builder: (context) =>
+                  NotificationListener<ScrollMetricsNotification>(
+                    onNotification: (laid) =>
+                        titleFollows(laid.depth, laid.metrics),
+                    child: NotificationListener<ScrollUpdateNotification>(
+                      onNotification: (scrolled) =>
+                          titleFollows(scrolled.depth, scrolled.metrics),
+                      child: IssueTalk(
+                        wordsOf: page == null ? null : wordsOf,
+                        project: project.id,
+                        issue: issue!,
+                        now: now,
+                        onEdit: edits.edit,
+                        width: conversationWidth,
+                        padding: const EdgeInsets.fromLTRB(side, 2, side, 20),
+                        shown: (said) => shows(issue, said),
+                        opensAt: opens.value?.at,
+                        opensAtFoot: opens.value?.foot ?? false,
+                        top: [
+                          KeyedSubtree(
+                            key: const ValueKey('head'),
+                            child: IssueHeadline(
+                              key: headline,
+                              number: number,
+                              issue: issue,
+                              now: now,
+                              padding: const EdgeInsets.only(top: 18),
+                            ),
+                          ),
+                          if (opened.pull case final pull?)
+                            KeyedSubtree(
+                              key: const ValueKey('closed by'),
+                              child: IssueClosedBy(
+                                pull: pull,
+                                margin: EdgeInsets.zero,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+            ),
+            foot: Padding(
+              padding: const EdgeInsets.fromLTRB(side, 8, side, 16),
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: conversationWidth,
+                  ),
+                  child: IssueBox(
+                    project: project.id,
+                    number: number,
+                    issue: issue,
+                    edits: edits,
+                    page: page,
+                    onFirstNote: firstNote,
+                    onNoted: (note) => showThreads(PageNoteShows(note)),
+                  ),
+                ),
               ),
             ),
           ),
@@ -244,6 +376,34 @@ class IssueView extends HookConsumerWidget {
       ],
     );
   }
+}
+
+/// The chat that works on an issue, in its head in Start's place, by its
+/// face and name, a click opening it (design page 106's `.sbtn`).
+class IssueChatButton extends ConsumerWidget {
+  const IssueChatButton({super.key, required this.chat});
+
+  final Chat chat;
+
+  /// How wide it stands at most, its name cut there.
+  static const width = 200.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: width),
+    child: Button(
+      label: chat.name,
+      face: Avatar(
+        seed: chat.avatarSeed,
+        colors: AvatarPalettes.of(chat.palette),
+        size: 16,
+      ),
+      look: ButtonLook.edged,
+      small: true,
+      cuts: true,
+      onPressed: () => ref.read(openChatIdProvider.notifier).open(chat.id),
+    ),
+  );
 }
 
 /// An issue's head in its list's place (design page 106's `.chat-h`), as
@@ -259,6 +419,8 @@ class IssueBar extends ConsumerWidget {
     required this.from,
     required this.titled,
     required this.onBack,
+    this.start,
+    this.tools,
   });
 
   final Project project;
@@ -268,8 +430,22 @@ class IssueBar extends ConsumerWidget {
   final bool titled;
   final VoidCallback onBack;
 
+  /// Start, or once a chat works on the issue, its face and name, before
+  /// GitHub's door (design page 106's `#issue` head; A429).
+  final Widget? start;
+
+  /// Its page's tools, after GitHub's door: the notes' switch, Threads and
+  /// Note ([IssuePageTools]).
+  final Widget? tools;
+
   /// How tall it is, as its project's view's head.
   static const height = 49.0;
+
+  /// How much of its name stands before its page's tools fold.
+  static const nameLeast = 160.0;
+
+  /// The room between its name and what comes after it.
+  static const _gap = 8.0;
 
   /// What its ‹ says, back to [from].
   static String backLabelOf(ProjectPage from) => 'Back to ${from.label}';
@@ -288,10 +464,27 @@ class IssueBar extends ConsumerWidget {
       color: palette.ink,
     );
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    // Its title as its card draws it, its code as code (L583).
     final (name, after) = switch ((titled, issue)) {
-      (true, final issue?) => (issue.title, '#$number'),
-      _ => (issuesLabel, project.gitHub ?? project.name),
+      (true, final issue?) => (
+        TextSpan(
+          children: gitHubTitleSpans(
+            issue.title,
+            palette: palette,
+            fontSize: FontSizes.l,
+          ),
+        ),
+        '#$number',
+      ),
+      _ => (const TextSpan(text: issuesLabel), project.gitHub ?? project.name),
     };
+    double widthOf(String words, TextStyle style) =>
+        lineWidthOf(context, words, style: style).ceilToDouble();
+    final nameWidth = spanWidthOf(context, name, style: strong).ceilToDouble();
+    final afterWidth = _gap + widthOf(after, muted);
+    // Its number stays beside its title, cut short; its repository goes
+    // before Issues does.
+    final stays = titled && issue != null ? afterWidth : 0.0;
     return WindowDrag(
       child: Container(
         height: height,
@@ -306,37 +499,76 @@ class IssueBar extends ConsumerWidget {
           children: [
             BackButtonGhost(label: backLabelOf(from), onPressed: onBack),
             const SizedBox(width: 6),
-            // Its name takes the room up to the door, cut short only there,
-            // what follows it after its words.
+            // Short of room, its name is cut first, down to [nameLeast],
+            // then its page's tools fold into ⋯, as a page's do.
             Expanded(
-              child: Row(
+              child: GivingHead(
+                name: (
+                  whole: math.min(nameWidth, nameLeast) + stays,
+                  least: widthOf('…', strong) + stays,
+                ),
+                heading: nameWidth + afterWidth,
+                beside: (whole: 0, least: 0),
                 children: [
-                  Flexible(
-                    child: Text(
-                      name,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: strong,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        flex: stays > 0 ? 1 : 0,
+                        child: Text.rich(
+                          name,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: strong,
+                        ),
+                      ),
+                      Flexible(
+                        flex: stays > 0 ? 0 : 1,
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            start: _gap,
+                          ),
+                          child: Text(
+                            after,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: muted,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(after, maxLines: 1, style: muted),
+                  const SizedBox.shrink(),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (start case final start?) ...[
+                        // Whole, whatever the tools fold.
+                        IntrinsicWidth(child: start),
+                        const SizedBox(width: 8),
+                      ],
+                      IconButtonGhost(
+                        glyph: Glyphs.external,
+                        label: IssueGlanceOver.gitHubLabel,
+                        onPressed: url.isEmpty
+                            ? null
+                            : () => unawaited(
+                                ref.read(launchLinkProvider)(
+                                  Uri.parse(url),
+                                  mode: LaunchMode.externalApplication,
+                                ),
+                              ),
+                      ),
+                      if (tools case final tools?) ...[
+                        const SizedBox(width: 4),
+                        Flexible(child: tools),
+                      ],
+                    ],
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButtonGhost(
-              glyph: Glyphs.external,
-              label: IssueGlanceOver.gitHubLabel,
-              onPressed: url.isEmpty
-                  ? null
-                  : () => unawaited(
-                      ref.read(launchLinkProvider)(
-                        Uri.parse(url),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                    ),
             ),
           ],
         ),

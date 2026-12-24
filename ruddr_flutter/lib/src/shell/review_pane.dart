@@ -2831,7 +2831,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           // draft comes before GitHub takes the post, which GitHub may
           // still refuse (S516).
           landed: (sendId, {made}) => via == _NewVia.single && made == null
-              ? _answeredFirst
+              ? pageEntryAnswered
               : pageEntrySent(page, sendId, made: made),
           words: kept.text,
           images: images,
@@ -7030,7 +7030,3 @@ Widget _ledByMark(ReviewShows? shows, Widget words) => switch (shows) {
 /// Draft comment, asking it for your comment on GitHub; Start a review or
 /// Add review comment, into your review; Add single comment, on GitHub now.
 enum _NewVia { note, draft, comment, single }
-
-/// What a send whose end only the server's answer says reads before that
-/// answer: nothing, as no entry of the review's ends it first.
-final _answeredFirst = Provider<PageEntry?>((_) => null);

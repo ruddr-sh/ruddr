@@ -9,9 +9,12 @@ import 'package:flutter/gestures.dart'
         PointerPanZoomUpdateEvent,
         PointerScrollEvent,
         PointerSignalEvent,
+        kPrimaryButton,
         kLongPressTimeout,
         kTouchSlop;
 import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/rendering.dart'
+    show BoxHitTestResult, RenderParagraph, RenderProxyBox;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -23,6 +26,9 @@ import '../backend/backend.dart';
 import '../model/chat.dart' show AgentKind, Chat, ChatId, DrawnChats, Member;
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/project.dart' show ProjectId;
+import '../model/pull_request.dart'
+    show IssueComment, IssueGlance, issueNotePath;
 import '../model/markdown_edits.dart';
 import '../model/page_changes.dart';
 import '../model/quoted_words.dart';
@@ -80,6 +86,8 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart' show Tip;
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/whole_or_none.dart';
+import '../widgets/marked_words.dart';
+import '../widgets/selection_lines.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'box_lists.dart';
@@ -93,6 +101,7 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'file_place.dart' show filePlaceOf;
 import 'info_run.dart';
+import 'issue_glance.dart' show IssueBox, issueReadProvider;
 import 'margin.dart';
 import 'mentions.dart';
 import 'message_images.dart' show PageImages, imageShowsWhole;
@@ -138,8 +147,9 @@ import 'composer.dart'
         BoxSend,
         BoxTools,
         MessageBox,
+        boxHolds,
         composerDraftsProvider;
-import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
+import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, FirstNoteOn;
 
 part 'page_bar.dart';
 part 'page_threads.dart';
@@ -148,6 +158,7 @@ part 'page_margin.dart';
 part 'page_thread_line.dart';
 part 'page_github.dart';
 part 'page_editor.dart';
+part 'page_issue.dart';
 
 /// A page its agent draws, under the side panel's Pages (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its
