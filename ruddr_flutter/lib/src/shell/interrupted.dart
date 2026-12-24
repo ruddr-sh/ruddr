@@ -54,12 +54,13 @@ String switchingLabel(String name) =>
 /// is out too, else the one that ran out; another subscription's five
 /// hours, to move there as they reset, "Waits for `Second`'s 5 hours to
 /// move there"; or room, which none has, "No subscription has room". The
-/// subscription is drawn as code.
-String limitWaitWords(Interruption wait) => limitWaitSays(
+/// subscription is drawn as code, unless not [code], as its row in its
+/// project's Overview says it (L592).
+String limitWaitWords(Interruption wait, {bool code = true}) => limitWaitSays(
   wait.waitsFor ?? LimitWait.itsReset,
   on: switch (wait.waitsOn) {
-    final name? => '`$name`',
-    null => null,
+    final name? when code => '`$name`',
+    final name => name,
   },
   window: wait.waitsWindow ?? wait.window,
   model: wait.model,

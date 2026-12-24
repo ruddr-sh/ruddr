@@ -220,6 +220,185 @@ void main() {
     },
   );
 
+  group(
+    "Given Contagens's team of 26, and navigator out of Main's week until Saturday at 20:55, and app-reviewer, with one login alone, out of its limit until then, both on GPT-6.2 Sol at xhigh for 16 hours,",
+    () {
+      const waits = "Waits for Main's week · goes on Sat 20:55";
+      const ranOut = "Codex's usage limit ran out · resumes Sat 20:55";
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = teamOf26();
+      });
+
+      testWidgets(
+        'when its Overview shows in a window 1280 wide, '
+        'then why each stopped and when it goes on stand whole, beside its model.',
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(ProjectState.drawnAt),
+          );
+
+          await showProject(tester, Projects.fieldNotebook.id);
+
+          expect(
+            [
+              rowTexts(tester, 'navigator'),
+              rowTexts(tester, 'app-reviewer'),
+              isCut(tester, 'navigator', waits),
+              isCut(tester, 'app-reviewer', ranOut),
+            ],
+            [
+              ['navigator', 'GPT-6.2 Sol · xhigh', 'waits', waits, '16 h'],
+              ['app-reviewer', 'GPT-6.2 Sol · xhigh', 'error', ranOut, '16 h'],
+              false,
+              false,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Overview shows in a window 1100 wide, '
+        'then why each stopped and when it goes on stand whole, beside its model.',
+        (tester) async {
+          setWindowSize(tester, const Size(1100, 800));
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(ProjectState.drawnAt),
+          );
+
+          await showProject(tester, Projects.fieldNotebook.id);
+
+          expect(
+            [
+              rowTexts(tester, 'navigator'),
+              rowTexts(tester, 'app-reviewer'),
+              isCut(tester, 'navigator', waits),
+              isCut(tester, 'app-reviewer', ranOut),
+            ],
+            [
+              ['navigator', 'GPT-6.2 Sol · xhigh', 'waits', waits, '16 h'],
+              ['app-reviewer', 'GPT-6.2 Sol · xhigh', 'error', ranOut, '16 h'],
+              false,
+              false,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Overview shows in a window 1080 wide, '
+        'then why each stopped and when it goes on stand whole, with no model beside them.',
+        (tester) async {
+          setWindowSize(tester, const Size(1080, 800));
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(ProjectState.drawnAt),
+          );
+
+          await showProject(tester, Projects.fieldNotebook.id);
+
+          expect(
+            [
+              rowTexts(tester, 'navigator'),
+              rowTexts(tester, 'app-reviewer'),
+              isCut(tester, 'navigator', waits),
+              isCut(tester, 'app-reviewer', ranOut),
+            ],
+            [
+              ['navigator', 'waits', waits, '16 h'],
+              ['app-reviewer', 'error', ranOut, '16 h'],
+              false,
+              false,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Overview shows in a window 1060 wide, '
+        'then why each stopped and when it goes on stand whole, with no model beside them.',
+        (tester) async {
+          setWindowSize(tester, const Size(1060, 800));
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(ProjectState.drawnAt),
+          );
+
+          await showProject(tester, Projects.fieldNotebook.id);
+
+          expect(
+            [
+              rowTexts(tester, 'navigator'),
+              rowTexts(tester, 'app-reviewer'),
+              isCut(tester, 'navigator', waits),
+              isCut(tester, 'app-reviewer', ranOut),
+            ],
+            [
+              ['navigator', 'waits', waits, '16 h'],
+              ['app-reviewer', 'error', ranOut, '16 h'],
+              false,
+              false,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its Overview shows in a window 1000 wide, '
+        'then why each stopped and when it goes on stand whole, with no model beside them.',
+        (tester) async {
+          setWindowSize(tester, const Size(1000, 800));
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: drawingClock(ProjectState.drawnAt),
+          );
+
+          await showProject(tester, Projects.fieldNotebook.id);
+
+          expect(
+            [
+              rowTexts(tester, 'navigator'),
+              rowTexts(tester, 'app-reviewer'),
+              isCut(tester, 'navigator', waits),
+              isCut(tester, 'app-reviewer', ranOut),
+            ],
+            [
+              ['navigator', 'waits', waits, '16 h'],
+              ['app-reviewer', 'error', ranOut, '16 h'],
+              false,
+              false,
+            ],
+          );
+        },
+      );
+
+      testWidgets('when its Overview shows, '
+          "then navigator's words are all in one type, Main's name too.", (
+        tester,
+      ) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: backend,
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+
+        await showProject(tester, Projects.fieldNotebook.id);
+
+        expect(rowPieces(tester, 'navigator'), contains(waits));
+      });
+    },
+  );
+
   testWidgets(
     'Given Contagens with no headline and no unit, its last words "Ready for you to look at.", '
     'when its Overview shows, '

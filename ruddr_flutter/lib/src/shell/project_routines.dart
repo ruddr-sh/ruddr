@@ -122,7 +122,7 @@ class RoutineTreeRow extends HookConsumerWidget {
               ChatAvatar(chat: chat, size: 16, ring: palette.page),
               const SizedBox(width: 6),
               SizedBox(
-                width: columns.runsOn ? _chat : _chatNarrow,
+                width: columns.wide ? _chat : _chatNarrow,
                 child: Text(chat.name),
               ),
             ],

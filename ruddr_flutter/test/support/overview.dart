@@ -1,4 +1,5 @@
-import 'package:flutter/rendering.dart';
+import 'package:flutter/painting.dart' show TextSpan;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -34,6 +35,41 @@ List<String> rowTexts(WidgetTester tester, String name) => [
           .toSet())
     if (text.text.toPlainText() case final said when said.isNotEmpty) said,
 ];
+
+/// What the row of [name] in the Overview's tree says, as [rowTexts], in
+/// the pieces its types and its colours part it in.
+List<String> rowPieces(WidgetTester tester, String name) {
+  final pieces = <String>[];
+  for (final text
+      in tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: treeRow(name),
+              matching: find.byElementPredicate(
+                (element) => element.renderObject is RenderParagraph,
+              ),
+            ),
+          )
+          .toSet()) {
+    text.text.visitChildren((span) {
+      if (span case TextSpan(text: final said?) when said.isNotEmpty) {
+        pieces.add(said);
+      }
+      return true;
+    });
+  }
+  return pieces;
+}
+
+/// Whether [text] in the Overview's row of [name] is cut short.
+bool isCut(WidgetTester tester, String name, String text) => tester
+    .renderObject<RenderParagraph>(
+      find.descendant(
+        of: treeRow(name),
+        matching: find.text(text, findRichText: true),
+      ),
+    )
+    .didExceedMaxLines;
 
 /// field_notebook alone, with Contagens and its team of 26, as a project's Overview draws one (design
 /// page 118), at [ProjectState.drawnAt]: eighteen that build, each on its

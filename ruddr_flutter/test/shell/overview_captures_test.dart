@@ -88,4 +88,82 @@ void main() {
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets(
+    'Given a project whose chat has a team of 26, in the light theme, '
+    'when its Overview is captured in a window 1100 wide, '
+    'then the capture is the size of that window.',
+    (tester) async {
+      const window = Size(1100, 800);
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, window);
+      await pumpApp(
+        tester,
+        backend: teamOf26(),
+        clock: drawingClock(ProjectState.drawnAt),
+      );
+
+      await showProject(tester, Projects.fieldNotebook.id);
+      final size = await captureWindow(tester, 'overview-on-1100.light');
+
+      expect(size, window);
+    },
+  );
+
+  testWidgets('Given a project whose chat has a team of 26, in the dark theme, '
+      'when its Overview is captured in a window 1100 wide, '
+      'then the capture is the size of that window.', (tester) async {
+    const window = Size(1100, 800);
+    setSystemBrightness(tester, Brightness.dark);
+    setWindowSize(tester, window);
+    await pumpApp(
+      tester,
+      backend: teamOf26(),
+      clock: drawingClock(ProjectState.drawnAt),
+    );
+
+    await showProject(tester, Projects.fieldNotebook.id);
+    final size = await captureWindow(tester, 'overview-on-1100.dark');
+
+    expect(size, window);
+  });
+
+  testWidgets(
+    'Given a project whose chat has a team of 26, in the light theme, '
+    'when its Overview is captured in a window 1000 wide, '
+    'then the capture is the size of that window.',
+    (tester) async {
+      const window = Size(1000, 800);
+      setSystemBrightness(tester, Brightness.light);
+      setWindowSize(tester, window);
+      await pumpApp(
+        tester,
+        backend: teamOf26(),
+        clock: drawingClock(ProjectState.drawnAt),
+      );
+
+      await showProject(tester, Projects.fieldNotebook.id);
+      final size = await captureWindow(tester, 'overview-on-1000.light');
+
+      expect(size, window);
+    },
+  );
+
+  testWidgets('Given a project whose chat has a team of 26, in the dark theme, '
+      'when its Overview is captured in a window 1000 wide, '
+      'then the capture is the size of that window.', (tester) async {
+    const window = Size(1000, 800);
+    setSystemBrightness(tester, Brightness.dark);
+    setWindowSize(tester, window);
+    await pumpApp(
+      tester,
+      backend: teamOf26(),
+      clock: drawingClock(ProjectState.drawnAt),
+    );
+
+    await showProject(tester, Projects.fieldNotebook.id);
+    final size = await captureWindow(tester, 'overview-on-1000.dark');
+
+    expect(size, window);
+  });
 }
