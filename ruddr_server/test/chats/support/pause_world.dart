@@ -32,6 +32,10 @@ import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/routines/routines.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show TranscriptAdapter;
+import 'package:ruddr_server/src/transcripts/pager.dart' show TranscriptPager;
+import 'package:ruddr_server/src/transcripts/said_files.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -133,7 +137,11 @@ final class PauseWorld {
   /// (S474). An agent with no status [attentionAfter] its launch has
   /// stopped. With [routines], what makes them of the world's team, the
   /// routines its agents set run as the server's do (S682), the decisions'
-  /// service with them, which types them in.
+  /// service with them, which types them in. Its chats' pages are read by
+  /// [pager] when given. With [said], a move to another agent writes what
+  /// was said in its chat, a file in a scratch folder ([saidFiles]), and its
+  /// next agent is told where it is, as the server's is (S656); without, as
+  /// a server that couldn't write it, the note names the transcripts alone.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -175,6 +183,8 @@ final class PauseWorld {
     Duration attentionAfter = const Duration(seconds: 20),
     String? claudeSettings,
     Routines Function(TeamService team, WithSession withSession)? routines,
+    TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    bool said = false,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -272,6 +282,7 @@ final class PauseWorld {
       typedByRuddr: agents.typedQueued,
       // Its proven sends' ids, as the server's (S307).
       withSendId: agents.sendOnce.withSendId,
+      pager: pager,
     );
     agents.readTranscript = transcripts.page;
     agents.readNotes = transcripts.notesSince;
@@ -286,6 +297,19 @@ final class PauseWorld {
     agents.forgetTranscript = transcripts.forgetSession;
     // The note of a move to another agent names each agent's own (S650).
     agents.chatTranscripts = transcripts.transcriptsOf;
+    // A move back goes on in its agent's session, after the others' (S656).
+    agents.transcriptGoesOn = transcripts.goesOn;
+    agents.nameWriter = transcripts.nameWriter;
+    final saidFolder = said
+        ? await Directory.systemTemp.createTemp('said.')
+        : null;
+    if (saidFolder != null) {
+      addTearDown(() => saidFolder.delete(recursive: true));
+    }
+    final saidFiles = saidFolder == null
+        ? null
+        : SaidFiles(directory: saidFolder.path, transcripts: transcripts);
+    if (saidFiles != null) agents.said = saidFiles.write;
     agents.installedVersion = versions?.installed;
     final list = ChatList(
       agents: agents,
@@ -381,6 +405,7 @@ final class PauseWorld {
       logLines,
       trusts,
     );
+    world.saidFiles = saidFiles;
     // A coordinator's picks for its members go through the same (L213).
     team.picks = world.picks;
     transcripts.start();
@@ -435,6 +460,11 @@ final class PauseWorld {
 
   final FakeHcCore core;
   final FakeTerminals terminals;
+
+  /// What was said in each chat, the files a move tells its next agent of
+  /// (S656), when it was started [said].
+  SaidFiles? saidFiles;
+
   final AgentService agents;
   final TeamService team;
   final TranscriptService transcripts;
@@ -554,15 +584,23 @@ final class PauseWorld {
   }
 
   /// Labels [agentId]'s terminal as its SessionStart hook does: [sessionId]
-  /// is its current session, at [path], and every earlier label stays.
-  /// Waits for the gateway to show it.
+  /// is its current session, at [path], and every earlier label stays, the
+  /// hook's time [at], else one fixed day for each. Waits for the gateway
+  /// to show it.
   Future<void> labelSession(
     String agentId, {
     required String sessionId,
     required String path,
     String source = 'startup',
+    DateTime? at,
   }) async {
-    reportSession(agentId, sessionId: sessionId, path: path, source: source);
+    reportSession(
+      agentId,
+      sessionId: sessionId,
+      path: path,
+      source: source,
+      at: at,
+    );
     await hcHolds(
       agents.gateway,
       address: agentId,
@@ -582,6 +620,7 @@ final class PauseWorld {
     required String sessionId,
     required String path,
     String source = 'startup',
+    DateTime? at,
   }) {
     final record = terminals.records[agentId]!;
     final labels = {
@@ -592,7 +631,7 @@ final class PauseWorld {
       'ruddr.s.$sessionId': jsonEncode({
         'path': path,
         'source': source,
-        'at': 1794034700000,
+        'at': at?.millisecondsSinceEpoch ?? 1794034700000,
       }),
     };
     record['labels'] = labels;

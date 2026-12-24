@@ -77,7 +77,8 @@ abstract base class AgentProgram {
   /// names by ([leftOutOf] of a role that sets them all, S386), where
   /// a pick saves your default ([switchSavesDefault],
   /// [launchSavesDefault]), its goal and loop ([keepsGoals],
-  /// [keepsLoops]; S531), and its sign-in's menu ([signInAsksHow]; A449).
+  /// [keepsLoops]; S531), its sign-in's menu ([signInAsksHow]; A449), and
+  /// that it takes a chat over from another agent, as each does (S656).
   @nonVirtual
   Set<AgentCan> get can => {
     if (hasAllowHook) AgentCan.allowHook,
@@ -97,6 +98,7 @@ abstract base class AgentProgram {
     if (launchSavesDefault) AgentCan.launchSavesDefault,
     if (keepsGoals) AgentCan.goals,
     if (keepsLoops) AgentCan.loops,
+    AgentCan.takesOver,
   };
 
   /// A role that sets each key a role's file can leave out by, to a name

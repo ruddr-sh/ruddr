@@ -122,6 +122,22 @@ void main() {
         },
       );
 
+      testWidgets('when Codex and then Claude are picked on its sheet, '
+          'then no agent waits on its row, as on the desktop.', (tester) async {
+        await openDesignPagesSheet(tester, backend);
+        await takeOverWith(tester, 'Codex');
+
+        await takeOverWith(tester, 'Claude');
+
+        expect(
+          backend.chats
+              .where((chat) => chat.id == HandoverPage.chat)
+              .single
+              .nextAgent,
+          isNull,
+        );
+      });
+
       testWidgets('when Codex is picked on its sheet and the sheet closed, '
           'then its avatar wears the ring.', (tester) async {
         await openDesignPagesSheet(tester, backend);

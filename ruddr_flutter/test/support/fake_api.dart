@@ -1093,6 +1093,16 @@ class FakeApi implements ServerApi {
   Future<void> pickSubscription(int chatId, int? subscriptionId) async =>
       calls.add(['pickSubscription', chatId, subscriptionId]);
 
+  /// What `agents.pickAgent` refuses with, while it's set (S656), as a
+  /// server that can't move the chat.
+  wire.AgentException? agentPickRefusal;
+
+  @override
+  Future<void> pickAgent(int chatId, wire.NextAgent next) async {
+    calls.add(['pickAgent', chatId, next]);
+    if (agentPickRefusal case final refusal?) throw refusal;
+  }
+
   @override
   Future<void> pinSubscription(int chatId, bool pinned) async {
     calls.add(['pinSubscription', chatId, pinned]);

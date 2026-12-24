@@ -39,7 +39,7 @@ void main() {
       );
 
       test(
-        'then Claude can do all an agent may lack but reset its usage, leave out a feature (S386) and save a launch\'s pick as your default, its switch saving it (other-agents/p9 C), and keeps a goal and a loop (S531).',
+        'then Claude can do all an agent may lack but reset its usage, leave out a feature (S386) and save a launch\'s pick as your default, its switch saving it (other-agents/p9 C), keeps a goal and a loop (S531), and takes a chat over from another agent and gives one up (handover/p1 A).',
         () {
           expect(descriptors.first.can, [
             AgentCan.allowHook,
@@ -57,12 +57,13 @@ void main() {
             AgentCan.switchSavesDefault,
             AgentCan.goals,
             AgentCan.loops,
+            AgentCan.takesOver,
           ]);
         },
       );
 
       test(
-        'then Codex can ask through Allow? from its permission hook while it works (S385), run on its subscriptions, each a login in a home of its own (S572), reset its usage, list its skills and commands, and leave out skills, its connectors and features (S386), its switch saving a pick as your default and its launch not (other-agents/p9 C), with no Allow? card for a permission it\'s blocked on, whose screen is forwarded.',
+        'then Codex can ask through Allow? from its permission hook while it works (S385), run on its subscriptions, each a login in a home of its own (S572), reset its usage, list its skills and commands, and leave out skills, its connectors and features (S386), its switch saving a pick as your default and its launch not (other-agents/p9 C), with no Allow? card for a permission it\'s blocked on, whose screen is forwarded, and takes a chat over from another agent and gives one up (handover/p1 A).',
         () {
           expect(descriptors[1].can, [
             AgentCan.permissionHook,
@@ -73,23 +74,25 @@ void main() {
             AgentCan.featuresOff,
             AgentCan.loginSubscriptions,
             AgentCan.switchSavesDefault,
+            AgentCan.takesOver,
           ]);
         },
       );
 
       test(
-        'then Antigravity can only bring its own asking to Allow?\'s card, list its skills, and leave out tools (S386).',
+        'then Antigravity can only bring its own asking to Allow?\'s card, list its skills, leave out tools (S386), and take a chat over from another agent and give one up (handover/p1 A).',
         () {
           expect(descriptors[2].can, [
             AgentCan.allowHook,
             AgentCan.lists,
             AgentCan.toolsOff,
+            AgentCan.takesOver,
           ]);
         },
       );
 
       test(
-        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), run on its subscriptions, which are login files (S383), save a pick as your default by its switch and its launch alike (other-agents/p9 C), keep a goal and a loop (S531), and ask how you sign in before its sign-in\'s link (A449).',
+        'then Grok can only bring its own asking to Allow?\'s card, list its skills and commands, leave out tools and its connectors (S386), run on its subscriptions, which are login files (S383), save a pick as your default by its switch and its launch alike (other-agents/p9 C), keep a goal and a loop (S531), ask how you sign in before its sign-in\'s link (A449), and take a chat over from another agent and give one up (handover/p1 A).',
         () {
           expect(descriptors[3].can, [
             AgentCan.allowHook,
@@ -102,6 +105,7 @@ void main() {
             AgentCan.goals,
             AgentCan.loops,
             AgentCan.signInMenu,
+            AgentCan.takesOver,
           ]);
         },
       );
