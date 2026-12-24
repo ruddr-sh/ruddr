@@ -876,9 +876,12 @@ abstract final class _Rules {
               ),
             );
           }
-        } else if (pause.compacts == true && s.world.compacts) {
+        } else if (pause.compacts == true &&
+            s.world.compacts &&
+            !_compactedAlready(s)) {
           // Its compaction, over the threshold with the switch on (§21,
-          // step 2; compaction-path/p3 A), takes each ask the pause met,
+          // step 2; compaction-path/p3 A), a turn to compact since its last
+          // one (S695), takes each ask the pause met,
           // with its focus (p4 A): one `/compact` answers them all, the
           // first met's, whose first ask's cause its line keeps; the
           // pause's ask joins it last, as any ask joins one open.
@@ -1206,16 +1209,21 @@ abstract final class _Rules {
     }
   }
 
-  /// Whether its session had a turn since it last compacted: none since,
-  /// its history is short already, and a pick compacts it no more (S85).
-  static bool _turnSinceCompaction(_Step s) {
+  /// Whether [s]'s session holds nothing to compact again (S695;
+  /// compaction.md, Each compactor): it had no turn since it last
+  /// compacted, whoever asked for it, or since it began, as Start fresh
+  /// begins one ([TerminalRec.holdsFrom]). It goes by the turns alone, and
+  /// never by a clock: with [unseen], a `/compact` that went in counts
+  /// though its limit passed with no proof of it.
+  static bool _compactedAlready(_Step s, {bool unseen = false}) {
     final record = s.record;
-    final compaction = record.compactions.lastOrNull;
-    if (compaction != null && compaction.phase == CompactionPhase.compacted) {
-      final turn = record.turns.lastOrNull;
-      return turn != null && turn.id > compaction.id;
+    if (record.compactions.lastOrNull case final it?
+        when it.phase == CompactionPhase.compacted ||
+            (unseen && it.phase == CompactionPhase.notSeen)) {
+      if (!record.turnedSinceCompaction) return true;
     }
-    return record.turn != null || s.world.hadTurn;
+    final from = record.latestTerminal?.holdsFrom;
+    return from != null && !record.turnedSince(from.seq, from.at);
   }
 
   /// Whether [live]'s agent's own work holds a fresh start of it, yours
@@ -1329,13 +1337,15 @@ abstract final class _Rules {
     } else if (record.pending.pick case final pick?
         when !record.pickWaits && !s.world.subscriptionOut) {
       // It compacts first, once, so the switch re-reads no long history,
-      // unless its session has had no turn to compact since it last
-      // compacted (S85, step 1), or its compaction switch is off
+      // unless its session has had no turn (S85, step 1), or none since it
+      // last compacted, that one seen or not, as this pick's own would go
+      // on either way (S695), or its compaction switch is off
       // (compaction-path/p3 A). Its commands wait for that compaction's
       // one end, done or not seen (compaction.md, One path).
       if (!choices.pickCompacted &&
           s.world.compacts &&
-          _turnSinceCompaction(s)) {
+          (record.turn != null || s.world.hadTurn) &&
+          !_compactedAlready(s, unseen: true)) {
         final attempt = s.pass();
         s.compaction(
           CompactionRec(

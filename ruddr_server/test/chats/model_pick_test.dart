@@ -1379,7 +1379,7 @@ void main() {
             world = await PauseWorld.start(
               builder,
               models: await listing(listed),
-              picking: picking,
+              picking: unhurried,
             );
             agent = await claudeIn(
               world,
@@ -1489,7 +1489,7 @@ void main() {
             world = await PauseWorld.start(
               builder,
               models: await listing(listed),
-              picking: picking,
+              picking: unhurried,
             );
             agent = await claudeIn(
               world,

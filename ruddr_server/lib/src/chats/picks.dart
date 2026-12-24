@@ -17,7 +17,8 @@ import 'compactions.dart';
 ///
 /// 1. its record compacts it, so the switch re-reads no long history (the
 ///    owner, 2026-11-13), unless its session has had no turn, which Claude
-///    refuses ("Not enough messages to compact."), or its compaction switch
+///    refuses ("Not enough messages to compact."), or none since it last
+///    compacted, whoever asked for that (S695), or its compaction switch
 ///    is off (compaction-path/p3 A); its commands wait for that
 ///    compaction's one end, done, not seen within its limit, or failed
 ///    (compaction.md, One path);

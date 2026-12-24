@@ -889,6 +889,26 @@ final class AgentRecord {
   /// Its latest terminal's record, live or closed.
   TerminalRec? get latestTerminal => terminals.lastOrNull;
 
+  /// Whether its latest terminal had a turn since [seq], a place by the
+  /// record's counter, [at] when (S695): one Ruddr typed, or one its
+  /// transcript began. hc's word alone is none ([atWork], rule 1), as a
+  /// compaction's own work, told once it had ended, would read as one.
+  bool turnedSince(int seq, DateTime? at) =>
+      (at != null && (latestTerminal?.begunAt?.isAfter(at) ?? false)) ||
+      turns.any((it) => it.typed && it.id >= seq);
+
+  /// Whether its session had a turn since its latest compaction, which one
+  /// more would take (S695): on its latest terminal, or before it
+  /// ([TerminalRec.turnedBefore]); false with none.
+  bool get turnedSinceCompaction {
+    final last = compactions.lastOrNull;
+    if (last == null) return false;
+    final seq = last.ask ?? last.id;
+    final terminal = latestTerminal;
+    return (terminal != null && seq < terminal.id && terminal.turnedBefore) ||
+        turnedSince(seq, last.typedAt);
+  }
+
   TerminalRec? terminalAt(String? address) => address == null
       ? null
       : terminals.where((it) => it.address == address).lastOrNull;
