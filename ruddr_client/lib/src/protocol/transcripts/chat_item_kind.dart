@@ -221,6 +221,14 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// whose pages, read back, reach them all; its lead, where the turns
   /// stand after them. Never on a page.
   runRest,
+
+  /// Where the chat moved to another agent with a message (S650;
+  /// other-agents.md, *A chat moves to another agent*): from the server's
+  /// records (ChatHandover), at `at`, with id `handover:<id>`; from which
+  /// agent to which, and what the new one runs on, in agentSwitch.
+  /// "Switched from Claude to `Codex` · sol, high". An app from before it
+  /// shows it as a line it doesn't know.
+  switchedAgent,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -307,6 +315,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.limitWait;
       case 'runRest':
         return ChatItemKind.runRest;
+      case 'switchedAgent':
+        return ChatItemKind.switchedAgent;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

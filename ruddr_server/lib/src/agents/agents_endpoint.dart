@@ -336,6 +336,24 @@ class AgentsEndpoint extends Endpoint {
     await RuddrServices.picks.pick(chatId, model: model, effort: effort);
   });
 
+  /// Moves chat [chatId] to another agent with its next message (S650;
+  /// other-agents.md, *A chat moves to another agent*): [next] waits on the
+  /// chat, on every device and across a restart, and starts nothing; your
+  /// message, a note, an answer or another agent's mail moves it, its
+  /// agent ending its turn first. What [next] leaves out is the server's
+  /// choice, which the chat's row names (ChatListRow.nextAgent): what that
+  /// agent kept, for one the chat had, else what a new chat of it starts
+  /// on. The chat's own agent takes the one waiting back. Your voice: an
+  /// agent's process is refused (§20); a model, effort, role or
+  /// subscription it can't take is refused as invalid.
+  Future<void> pickAgent(
+    Session session,
+    int chatId,
+    NextAgent next,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.agents.pickAgent(chatId, next);
+  });
+
   /// Has chat [chatId]'s agent move to subscription [subscriptionId],
   /// Main's for null, at its next rest (S221; subscriptions.md, Pin a
   /// subscription), its session, model and effort as they ran; one a usage

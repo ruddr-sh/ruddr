@@ -2027,6 +2027,7 @@ Machine machineOf(wire.Machine machine) => Machine(
   },
   wslDistro: machine.wslDistro,
   coreAnswers: machine.coreAnswers,
+  coreFailure: machine.coreFailure,
   windowsStopped: machine.windowsStopped,
   proxyPort: machine.proxyPort,
   // Each gap's agent, what Ruddr adds, the agents' logins and the kinds of
@@ -2445,6 +2446,8 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.toolsOff ||
   wire.AgentCan.connectorsOff ||
   wire.AgentCan.featuresOff ||
+  // A chat's move to another agent (S650) is read once A458's card is in.
+  wire.AgentCan.takesOver ||
   wire.AgentCan.unknown => null,
 };
 
@@ -3229,7 +3232,11 @@ ThreadItem? itemOf(wire.ChatItem item) {
       HouseKind.recolouredProject,
     ),
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
-    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
+    // A chat's move to another agent (S650): drawn once A458's line is in,
+    // as a line the app doesn't know until then.
+    wire.ChatItemKind.switchedAgent ||
+    wire.ChatItemKind.toolResult ||
+    wire.ChatItemKind.unknown => null,
   };
 }
 

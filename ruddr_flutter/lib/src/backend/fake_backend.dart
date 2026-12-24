@@ -11126,14 +11126,17 @@ class FakeBackend implements Backend {
   Future<void>? coreStartHeld;
   String? coreStartRefused;
 
-  /// Counts the ask, then, unless refused, tells the machine its core
-  /// answers, as the server does once one does.
+  /// Counts the ask, then tells the machine its core answers, or, refused,
+  /// why it didn't start, as the server does.
   @override
   Future<void> startCore() async {
     coreStarts++;
     if (coreStartHeld case final held?) await held;
-    if (coreStartRefused case final why?) throw Refused(why);
-    machine = _machine.copyWith(coreAnswers: true);
+    if (coreStartRefused case final why?) {
+      machine = _machine.copyWith(coreFailure: why);
+      throw Refused(why);
+    }
+    machine = _machine.copyWith(coreAnswers: true, coreFailure: null);
   }
 
   /// What each add asked for, in order (A401): a tool's name, as its gap

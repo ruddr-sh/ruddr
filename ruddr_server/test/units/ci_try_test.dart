@@ -302,7 +302,7 @@ void main() {
 
       test(
         'when a try of those four files is dealt, '
-        'then it\'s refused, naming the three a machine can\'t run, each with why.',
+        'then it\'s refused, naming the two whose tags keep them from its machines, each with why.',
         () {
           expect(
             _refusalOf(repository, [
@@ -314,7 +314,44 @@ void main() {
             'ruddr_server/test/pairing/here_test.dart is tagged here, so it '
             'runs on a machine of yours alone\n'
             'ruddr_server/test/pairing/core_test.dart is tagged hc, which '
-            'dart_test.yaml skips: starts a core\n'
+            'dart_test.yaml skips: starts a core',
+          );
+        },
+      );
+
+      test(
+        'when a try of mac_test.dart and pairs_test.dart is dealt, '
+        'then a machine runs pairs_test.dart, and mac_test.dart is left out, with the system it runs on (L563).',
+        () {
+          final (:jobs, :left) = tryDeal(repository, (
+            machines: 20,
+            paths: [
+              'ruddr_server/test/pairing/mac_test.dart',
+              'ruddr_server/test/pairing/pairs_test.dart',
+            ],
+          ));
+
+          expect(
+            [filesOf(jobs), left],
+            [
+              {
+                'server-1': ['test/pairing/pairs_test.dart'],
+              },
+              {
+                'ruddr_server/test/pairing/mac_test.dart':
+                    'runs on mac-os alone, not on linux',
+              },
+            ],
+          );
+        },
+      );
+
+      test(
+        'when a try of mac_test.dart alone is dealt, '
+        'then it\'s refused, naming it with the system it runs on (L563).',
+        () {
+          expect(
+            _refusalOf(repository, ['ruddr_server/test/pairing/mac_test.dart']),
             'ruddr_server/test/pairing/mac_test.dart runs on mac-os alone, '
             'not on linux',
           );

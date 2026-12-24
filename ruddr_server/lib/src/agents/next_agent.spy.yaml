@@ -1,0 +1,22 @@
+### Another agent picked to take a chat over with its next message (S650;
+### other-agents.md, *A chat moves to another agent*; handover/p1 A): it
+### waits with the chat, on every device and across a restart, and starts
+### nothing until a message goes.
+class: NextAgent
+fields:
+  agentKind: AgentKind
+  ### Its model, by its name in its agent's list, and its effort. A pick
+  ### that leaves them out has the server choose (the coordinator's
+  ### answer): what that agent kept, for one the chat had, else what a new
+  ### chat of it starts on, its role's or its own default. The row names
+  ### them, null only while neither is known.
+  runsOn: RunsOn?
+  ### The role it runs in, by its name, the chat's own unless you picked
+  ### another; null for none.
+  role: String?
+  ### The subscription it runs on, by its name as Machine lists it, Main's
+  ### `Main`; null for an agent that takes none. A pick that leaves it out
+  ### has the server choose: the one that agent kept, for one the chat
+  ### had, else as for a new chat (limits/p2 A), and the row names the one
+  ### it chose.
+  subscription: String?

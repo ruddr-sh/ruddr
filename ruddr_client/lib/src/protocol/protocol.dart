@@ -94,6 +94,7 @@ import 'agents/launch_request.dart' as _i6r409nh;
 import 'agents/listed_agent_model.dart' as _ieu4puon;
 import 'agents/message_chip.dart' as _iiw4xunc;
 import 'agents/message_chip_kind.dart' as _iq186e3t;
+import 'agents/next_agent.dart' as _i97kj96s;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
@@ -377,6 +378,7 @@ import 'threads/chat_thread.dart' as _i57mmuz2;
 import 'threads/quoted_words.dart' as _ioe601xb;
 import 'threads/thread_event.dart' as _ibld1vu0;
 import 'threads/thread_event_kind.dart' as _i5eujt25;
+import 'transcripts/agent_switch.dart' as _ihhxzbxh;
 import 'transcripts/artifact_link.dart' as _i8luflfn;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
 import 'transcripts/chat_item_kind.dart' as _isft1r15;
@@ -442,6 +444,7 @@ export 'agents/launch_request.dart';
 export 'agents/listed_agent_model.dart';
 export 'agents/message_chip.dart';
 export 'agents/message_chip_kind.dart';
+export 'agents/next_agent.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
@@ -725,6 +728,7 @@ export 'threads/chat_thread.dart';
 export 'threads/quoted_words.dart';
 export 'threads/thread_event.dart';
 export 'threads/thread_event_kind.dart';
+export 'transcripts/agent_switch.dart';
 export 'transcripts/artifact_link.dart';
 export 'transcripts/chat_item.dart';
 export 'transcripts/chat_item_kind.dart';
@@ -805,6 +809,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ieu4puon.ListedAgentModel>,
           _isc.getType<_iiw4xunc.MessageChip>,
           _isc.getType<_iq186e3t.MessageChipKind>,
+          _isc.getType<_i97kj96s.NextAgent>,
           _isc.getType<_ivy343fl.PulledMessages>,
           _isc.getType<_i57yxfei.RunsOn>,
           _isc.getType<_igpmwh8l.ScreenView>,
@@ -1088,6 +1093,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ioe601xb.QuotedWords>,
           _isc.getType<_ibld1vu0.ThreadEvent>,
           _isc.getType<_i5eujt25.ThreadEventKind>,
+          _isc.getType<_ihhxzbxh.AgentSwitch>,
           _isc.getType<_i8luflfn.ArtifactLink>,
           _isc.getType<_i9o1x8ky.ChatItem>,
           _isc.getType<_isft1r15.ChatItemKind>,
@@ -1153,6 +1159,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ieu4puon.ListedAgentModel?>,
           _isc.getType<_iiw4xunc.MessageChip?>,
           _isc.getType<_iq186e3t.MessageChipKind?>,
+          _isc.getType<_i97kj96s.NextAgent?>,
           _isc.getType<_ivy343fl.PulledMessages?>,
           _isc.getType<_i57yxfei.RunsOn?>,
           _isc.getType<_igpmwh8l.ScreenView?>,
@@ -1436,6 +1443,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ioe601xb.QuotedWords?>,
           _isc.getType<_ibld1vu0.ThreadEvent?>,
           _isc.getType<_i5eujt25.ThreadEventKind?>,
+          _isc.getType<_ihhxzbxh.AgentSwitch?>,
           _isc.getType<_i8luflfn.ArtifactLink?>,
           _isc.getType<_i9o1x8ky.ChatItem?>,
           _isc.getType<_isft1r15.ChatItemKind?>,
@@ -1700,6 +1708,7 @@ class Protocol extends _isc.SerializationManager
           'ListedAgentModel',
           'MessageChip',
           'MessageChipKind',
+          'NextAgent',
           'PulledMessages',
           'RunsOn',
           'ScreenView',
@@ -1983,6 +1992,7 @@ class Protocol extends _isc.SerializationManager
           'QuotedWords',
           'ThreadEvent',
           'ThreadEventKind',
+          'AgentSwitch',
           'ArtifactLink',
           'ChatItem',
           'ChatItemKind',
@@ -2152,6 +2162,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iq186e3t.MessageChipKind) {
       return _iq186e3t.MessageChipKind.fromJson(data) as T;
+    }
+    if (t == _i97kj96s.NextAgent) {
+      return _i97kj96s.NextAgent.fromJson(data) as T;
     }
     if (t == _ivy343fl.PulledMessages) {
       return _ivy343fl.PulledMessages.fromJson(data) as T;
@@ -3002,6 +3015,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _i5eujt25.ThreadEventKind) {
       return _i5eujt25.ThreadEventKind.fromJson(data) as T;
     }
+    if (t == _ihhxzbxh.AgentSwitch) {
+      return _ihhxzbxh.AgentSwitch.fromJson(data) as T;
+    }
     if (t == _i8luflfn.ArtifactLink) {
       return _i8luflfn.ArtifactLink.fromJson(data) as T;
     }
@@ -3212,6 +3228,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iq186e3t.MessageChipKind?>()) {
       return (data != null ? _iq186e3t.MessageChipKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_i97kj96s.NextAgent?>()) {
+      return (data != null ? _i97kj96s.NextAgent.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ivy343fl.PulledMessages?>()) {
       return (data != null ? _ivy343fl.PulledMessages.fromJson(data) : null)
@@ -4222,6 +4241,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i5eujt25.ThreadEventKind?>()) {
       return (data != null ? _i5eujt25.ThreadEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_ihhxzbxh.AgentSwitch?>()) {
+      return (data != null ? _ihhxzbxh.AgentSwitch.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i8luflfn.ArtifactLink?>()) {
       return (data != null ? _i8luflfn.ArtifactLink.fromJson(data) : null) as T;
@@ -5598,6 +5620,7 @@ class Protocol extends _isc.SerializationManager
       _ieu4puon.ListedAgentModel => 'ListedAgentModel',
       _iiw4xunc.MessageChip => 'MessageChip',
       _iq186e3t.MessageChipKind => 'MessageChipKind',
+      _i97kj96s.NextAgent => 'NextAgent',
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
@@ -5881,6 +5904,7 @@ class Protocol extends _isc.SerializationManager
       _ioe601xb.QuotedWords => 'QuotedWords',
       _ibld1vu0.ThreadEvent => 'ThreadEvent',
       _i5eujt25.ThreadEventKind => 'ThreadEventKind',
+      _ihhxzbxh.AgentSwitch => 'AgentSwitch',
       _i8luflfn.ArtifactLink => 'ArtifactLink',
       _i9o1x8ky.ChatItem => 'ChatItem',
       _isft1r15.ChatItemKind => 'ChatItemKind',
@@ -6007,6 +6031,8 @@ class Protocol extends _isc.SerializationManager
         return 'MessageChip';
       case _iq186e3t.MessageChipKind():
         return 'MessageChipKind';
+      case _i97kj96s.NextAgent():
+        return 'NextAgent';
       case _ivy343fl.PulledMessages():
         return 'PulledMessages';
       case _i57yxfei.RunsOn():
@@ -6573,6 +6599,8 @@ class Protocol extends _isc.SerializationManager
         return 'ThreadEvent';
       case _i5eujt25.ThreadEventKind():
         return 'ThreadEventKind';
+      case _ihhxzbxh.AgentSwitch():
+        return 'AgentSwitch';
       case _i8luflfn.ArtifactLink():
         return 'ArtifactLink';
       case _i9o1x8ky.ChatItem():
@@ -6763,6 +6791,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'MessageChipKind') {
       return deserialize<_iq186e3t.MessageChipKind>(data['data']);
+    }
+    if (dataClassName == 'NextAgent') {
+      return deserialize<_i97kj96s.NextAgent>(data['data']);
     }
     if (dataClassName == 'PulledMessages') {
       return deserialize<_ivy343fl.PulledMessages>(data['data']);
@@ -7612,6 +7643,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ThreadEventKind') {
       return deserialize<_i5eujt25.ThreadEventKind>(data['data']);
+    }
+    if (dataClassName == 'AgentSwitch') {
+      return deserialize<_ihhxzbxh.AgentSwitch>(data['data']);
     }
     if (dataClassName == 'ArtifactLink') {
       return deserialize<_i8luflfn.ArtifactLink>(data['data']);

@@ -266,6 +266,8 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.paused ||
   ChatItemKind.resumed ||
   ChatItemKind.startedFresh ||
+  // A move to another agent parts the turns as a Start fresh does (S650).
+  ChatItemKind.switchedAgent ||
   ChatItemKind.decisionCard ||
   ChatItemKind.approval ||
   ChatItemKind.pageCard ||
@@ -636,7 +638,8 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.compaction ||
   ChatItemKind.paused ||
   ChatItemKind.resumed ||
-  ChatItemKind.startedFresh => _Drawn.alone,
+  ChatItemKind.startedFresh ||
+  ChatItemKind.switchedAgent => _Drawn.alone,
   ChatItemKind.runsOn => item.runsOn == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.limitReached ||
   ChatItemKind.switchedSubscription ||

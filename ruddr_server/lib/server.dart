@@ -740,6 +740,8 @@ Future<Serverpod> run(
     teamUnits: units,
     // A member's Start fresh, told to its coordinator (S101).
     freshes: FreshLines(agents),
+    // A member's move to another agent, told to its coordinator (S650).
+    handovers: HandoverLines(agents),
     // An agent's asks to be woken, once fired (S157).
     wakes: wakes,
     // A skill changed since a session loaded it (S289).
@@ -966,13 +968,15 @@ Future<Serverpod> run(
     wslDistro: wslDistro,
     log: (message) => stderr.writeln('machine: $message'),
   );
-  // What's added and who's signed in, in every reading, told at once as
-  // either changes (S580).
+  // What's added, who's signed in, and why hc's core didn't start, in
+  // every reading, told at once as each changes (S580, L554).
   machine
     ..adds = adds
-    ..signIns = signIns;
+    ..signIns = signIns
+    ..core = core;
   adds.onChange = () => unawaited(machine.tellNow());
   signIns.onChange = () => unawaited(machine.tellNow());
+  core.onChange = () => unawaited(machine.tellNow());
   // Once a tool is in: hc's core started, as the server's start would
   // have (S232), or the agent's version and own login read, so its models
   // are read, and its tile says whether it's signed in.
@@ -1028,6 +1032,8 @@ Future<Serverpod> run(
     recordedLines: (chatId) async => [
       ...agents.pauseLinesOf(chatId),
       ...agents.freshLinesOf(chatId),
+      // Its moves to another agent (S650).
+      ...agents.handoverLinesOf(chatId),
       ...agents.pickLinesOf(chatId),
       // Its switches' at a limit (S204).
       ...agents.switchLinesOf(chatId),
@@ -1119,6 +1125,9 @@ Future<Serverpod> run(
   pod.experimental.shutdownTasks.addTask('Lists', shortcutLists.close);
   // A fresh session's transcript leaves its chat with Undo (S101).
   agents.forgetTranscript = transcripts.forgetSession;
+  // The note of a move to another agent names each agent's own transcript
+  // (S650).
+  agents.chatTranscripts = transcripts.transcriptsOf;
   // A restart at a limit takes Claude's queue along (S204).
   agents.letQueueGo = transcripts.letQueueGo;
   // A limit met in a thread's turn is that thread's too (S549).

@@ -341,11 +341,13 @@ final class _Generator {
       Resume(why: pick(ResumeCause.values)),
       const Archive(),
       const Reopen(),
-      const YourMessage(),
-      const YourMessage(),
-      const YourNote(),
-      const TheirMessage(),
-      const Held(),
+      // Each with its answer of whether it moves the chat to the agent
+      // picked for it, asked as it came (S650).
+      YourMessage(handsOver: chance(30)),
+      YourMessage(handsOver: chance(30)),
+      YourNote(handsOver: chance(30)),
+      TheirMessage(handsOver: chance(30)),
+      Held(handsOver: chance(20)),
       const CompactNow(),
       CompactNow(focus: pick(const ['', 'the review']), by: Asker.agent),
       const IdleCompact(),
@@ -356,6 +358,30 @@ final class _Generator {
         runsOnIt: chance(20),
       ),
       const DropPick(),
+      // Another agent picked to take the chat over, or the one waiting
+      // taken back, by you or its coordinator (S650), and the last message
+      // that would move it cancelled.
+      PickAgent(
+        chance(25)
+            ? null
+            : NextChoice(
+                pick([
+                  for (final kind in const [
+                    AgentKind.claude,
+                    AgentKind.codex,
+                    AgentKind.grok,
+                  ])
+                    if (kind != agent.record.kind) kind,
+                ]),
+                pick: chance(50)
+                    ? RunsOn(model: pick(['terra', 'sol']), effort: 'high')
+                    : null,
+                role: pick(['reviewer', null]),
+                back: chance(30),
+              ),
+        by: pick(const [Asker.you, Asker.agent]),
+      ),
+      const HeldCancelled(),
       TakeRole(pick(['coordinator', 'reviewer', null]), hasIt: chance(20)),
       const Stop(),
       const Detach(),
@@ -561,7 +587,9 @@ final class _Generator {
         case After(:final after, :final move):
           if (chance(70)) _take(_Pass(after));
           owed.add(move);
-        case Hold() || Forget() || SendTyped():
+        // A move's failure to another agent owes none: the service puts
+        // its row back, and its Wake, if any, comes beside it (S650).
+        case Hold() || Forget() || SendTyped() || HandoverFailed():
           break;
       }
     }
