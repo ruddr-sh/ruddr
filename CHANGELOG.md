@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-29
+<!-- at 5c548c7e -->
+
+- fix: On Linux, only your click opens a page in your browser. <!-- on linux --> <!-- 20261224143856-A491.md -->
+- fix: Code in a pull request's title is drawn as code, as in an issue's. <!-- 20261224155244-L587.md -->
+
 ## 1.1.0-28
 <!-- at ed41c535 -->
 
