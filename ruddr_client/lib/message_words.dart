@@ -692,6 +692,30 @@ String messageWordsOf(String text, {bool inline = false}) => lineRunsOf(
   inline: inline,
 ).map((run) => run.words).join();
 
+/// The runs of an issue's or a pull request's [title], as GitHub reads one:
+/// its code spans, their backticks off, and nothing else, so that
+/// `__init__`, `**` and a link's brackets stand as typed.
+List<LineRun> titleRunsOf(String title) {
+  final runs = <LineRun>[];
+  _runsOf(
+    md.Document(
+      extensionSet: md.ExtensionSet.none,
+      encodeHtml: false,
+      withDefaultInlineSyntaxes: false,
+      inlineSyntaxes: [md.CodeSyntax()],
+    ).parseInline(title),
+    const LineMarks(),
+    runs,
+    first: false,
+  );
+  return runs;
+}
+
+/// The name of a chat started on an issue or a pull request titled [title]:
+/// its words, as GitHub reads them ([titleRunsOf]).
+String startedNameOf(String title) =>
+    titleRunsOf(title).map((run) => run.words).join();
+
 /// The runs of [text]'s line, or of its lines, as a message's line draws
 /// them (A69): their bold, italic, struck and code words so marked, a link
 /// as its words and an image as its own, and never a mark as written.

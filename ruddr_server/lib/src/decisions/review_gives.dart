@@ -210,7 +210,10 @@ final class _ReviewGives {
     final started = await agents.launch(
       request.copyWith(
         cwd: folder,
-        name: review.title ?? '#${_numberOf(review)}',
+        name: switch (review.title) {
+          final title? => startedNameOf(title),
+          null => '#${_numberOf(review)}',
+        },
         task: null,
         images: null,
         chips: null,

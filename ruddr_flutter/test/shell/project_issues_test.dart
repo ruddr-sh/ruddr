@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show EditableText, Text;
+import 'package:flutter/widgets.dart' show EditableText, Text, TextSpan;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectViewRow;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/theme/tokens.dart' show Fonts;
 
 import '../support/fixtures.dart';
 import '../support/app.dart' show showChat, showProject, turnWheel;
@@ -1016,6 +1017,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given harbor's open issues, #5921 titled \"Fix __init__ when `--berth` is *unset*\", "
+    'when the list is read, '
+    'then its row draws --berth as code, and its other marks as typed, as GitHub does.',
+    (tester) async {
+      final backend = HarborIssues.backend(
+        issues: [
+          for (final row in HarborIssues.all)
+            row.number == 5921
+                ? row.copyWith(title: 'Fix __init__ when `--berth` is *unset*')
+                : row,
+        ],
+      );
+
+      await startOnIssues(tester, backend);
+
+      final title = tester.widget<Text>(
+        inIssueRow(5921, find.textContaining('__init__')),
+      );
+      expect(
+        [
+          for (final span in (title.textSpan! as TextSpan).children!)
+            (
+              (span as TextSpan).text,
+              code: span.style?.fontFamily == Fonts.code,
+            ),
+        ],
+        [
+          ('Fix __init__ when ', code: false),
+          ('--berth', code: true),
+          (' is *unset*', code: false),
+        ],
+      );
+    },
+  );
+
   group(
     "Given harbor's open issues, Yours open, the pointer resting on #6021's row, which no chat holds,",
     () {
@@ -1104,7 +1141,7 @@ void main() {
 
       testWidgets(
         'when its Start, New coordinator and Start coordinator are clicked, '
-        "then you stay on the list, #6021's row naming the chat after the issue.",
+        "then you stay on the list, #6021's row naming the chat after the issue, without its title's backticks.",
         (tester) async {
           await startCoordinator(tester);
 
@@ -1115,7 +1152,11 @@ void main() {
               list: issuesList.evaluate().length,
               chat: inIssueRow(
                 6021,
-                find.text(HarborIssues.cliFlag.title),
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Text &&
+                      widget.data == 'The CLI forgets --berth on restart',
+                ),
               ).evaluate().length,
             ),
             (list: 1, chat: 1),
@@ -1125,14 +1166,14 @@ void main() {
 
       testWidgets(
         'when its Start, New coordinator and Start coordinator are clicked, '
-        'then the toast says where it went, with Undo.',
+        "then the toast says where it went, by the chat's name, with Undo.",
         (tester) async {
           await startCoordinator(tester);
 
           expect(
             (
               head: find
-                  .text('Sent to ${HarborIssues.cliFlag.title}')
+                  .text('Sent to The CLI forgets --berth on restart')
                   .evaluate()
                   .length,
               undo: find.text('Undo').evaluate().length,

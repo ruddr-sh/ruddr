@@ -823,6 +823,46 @@ void main() {
         );
 
         group(
+          'when #8 is titled "Chart the `reef` first" on GitHub, and you start it on a new coordinator,',
+          () {
+            late AgentView started;
+
+            setUp(() async {
+              harbor.putRepoIssue(
+                issue(
+                  8,
+                  title: 'Chart the `reef` first',
+                  author: 'tove',
+                  association: 'CONTRIBUTOR',
+                  at: december(6),
+                  assignees: ['sam'],
+                ),
+              );
+              await harbor.watchIssues();
+              started = await harbor.world.reviews.startIssueCoordinator(
+                harbor.projectId,
+                8,
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: '',
+                  task: 'Work on #8.',
+                ),
+              );
+            });
+
+            test(
+              'then its chat is named "Chart the reef first", without the backticks.',
+              () {
+                expect(
+                  harbor.world.chats.agents.chat(started.chatId)!.name,
+                  'Chart the reef first',
+                );
+              },
+            );
+          },
+        );
+
+        group(
           'when the list was read, tove edits her comment on #5 to "The dredger is late." on December 20, and GitHub is read again,',
           () {
             late List<IssueFound> late;
