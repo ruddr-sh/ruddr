@@ -30,6 +30,7 @@ Map<String, String> namesOfKeys() => {
     ('send now', Keys.sendNow),
     ('mark and go', Keys.markAndGo),
     ('definition', Keys.definition),
+    ('save', Keys.save),
   ])
     what: keyName(key),
 };
@@ -61,6 +62,7 @@ void main() {
         'send now': '⌘Enter',
         'mark and go': 'Space',
         'definition': 'F12',
+        'save': '⌘S',
       });
     });
 
@@ -94,6 +96,7 @@ void main() {
         'send now': 'Ctrl+Enter',
         'mark and go': 'Space',
         'definition': 'F12',
+        'save': 'Ctrl+S',
       });
     });
 

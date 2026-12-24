@@ -17,7 +17,7 @@ import 'code_peek.dart';
 import 'code_wrap.dart';
 import 'files_view.dart' show fileRowsOf;
 import 'review_code.dart';
-import '../widgets/primary_key.dart';
+import 'window_keys.dart' show Keys;
 
 // A Markdown page's whole Markdown, to edit as text (docs.md, *Read, Edit,
 // Markdown*; design page 73's #doc-c; A268).
@@ -240,7 +240,7 @@ class _PageMarkdownState extends ConsumerState<PageMarkdown>
     final palette = Palette.of(context);
     final grammar = {widget.path: ReviewFileCode(head: _tokens)};
     return Shortcuts(
-      shortcuts: {primaryKey(LogicalKeyboardKey.keyS): const _SaveIntent()},
+      shortcuts: {Keys.save: const _SaveIntent()},
       child: Actions(
         actions: {
           _SaveIntent: CallbackAction<_SaveIntent>(

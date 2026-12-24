@@ -14,9 +14,11 @@ import 'package:ruddr_flutter/src/widgets/toast.dart' show toastStays;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/keys.dart' show pressKey, tipSays;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import 'page_notes_test.dart' show restOn;
 
 // A Markdown page edited where you read it (docs.md, *Read, Edit,
 // Markdown*; design page 73, #doc-b to #doc-d; A268): its bar's switch,
@@ -216,6 +218,22 @@ void main() {
               MarkdownPage.v2FirstItem,
             ),
           },
+        );
+      });
+
+      testWidgets('when the pointer rests on Save as v2, '
+          'then its tip says Save what you wrote, naming Ctrl+S (L529).', (
+        tester,
+      ) async {
+        await openInEdit(tester, backend, web);
+        await changeFirstItem(tester, web);
+        final save = inLiveHead(find.text('Save as v2'));
+
+        await restOn(tester, save);
+
+        expect(
+          tipSays(save, 'Save what you wrote', keys: 'Ctrl+S'),
+          findsOneWidget,
         );
       });
 
@@ -699,6 +717,33 @@ void main() {
         ]);
       },
     );
+
+    testWidgets('when words are typed at the end of line 3 and Ctrl+S pressed, '
+        'then the server is sent the change to line 3 of v1 (L529).', (
+      tester,
+    ) async {
+      await openInMarkdown(tester);
+      await tester.enterText(
+        field(),
+        ([...MarkdownPage.v1Lines]
+              ..[2] =
+                  "A decision opens from its chat's "
+                  'card, or its row.')
+            .join('\n'),
+      );
+      await letPageSettle(tester);
+
+      await pressKey(tester, LogicalKeyboardKey.keyS, ctrl: true);
+      await letPageSettle(tester);
+
+      expect(backend.markdownSaves.single.changes, [
+        const MarkdownEdit(
+          from: 3,
+          to: 3,
+          lines: ["A decision opens from its chat's card, or its row."],
+        ),
+      ]);
+    });
 
     testWidgets('when its agent publishes v2, '
         "then the whole Markdown shows v2's text.", (tester) async {
