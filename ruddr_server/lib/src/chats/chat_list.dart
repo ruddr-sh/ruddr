@@ -100,6 +100,8 @@ final class ChatList {
     // had none has nothing to compact, as its transcripts, once read, tell.
     agents
       ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
+      ..titleOf = ((chatId) => _title[chatId])
+      ..titleBack = _titleBack
       ..turnsRead = transcriptsRead
       ..leftRunning = transcripts.leftRunning
       ..loopDroppedOnResume = transcripts.loopDroppedOnResume
@@ -1093,6 +1095,17 @@ final class ChatList {
     _titles[chatId] = (_titles[chatId] ?? 0) + 1;
     _title[chatId] = title;
     return true;
+  }
+
+  /// Takes [title] as [chatId]'s again, its earlier session's, as Undo of
+  /// its Start fresh goes back to it (L553). It counts as one its tail
+  /// told, so a summary read across it doesn't put back the fresh one's.
+  void _titleBack(int chatId, String title) {
+    _titles[chatId] = (_titles[chatId] ?? 0) + 1;
+    _title[chatId] = title;
+    if (_rows[chatId] case final row?) {
+      _update(chatId, row.copyWith(name: _nameOf(chatId)));
+    }
   }
 
   /// What [chatId]'s row is named: your name, else its agent's latest

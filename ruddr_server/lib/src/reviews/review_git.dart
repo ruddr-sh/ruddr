@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../process_end.dart';
 import '../shell_word.dart';
@@ -699,6 +700,84 @@ final class ReviewGit {
       },
       raw: raw,
     );
+  }
+
+  /// The diff from [from] to [to], whole, in one `git diff` (S606): its
+  /// files, as [listed] gives them, with the lines each adds and removes,
+  /// given to [onListed] as soon as git wrote them, before their patch;
+  /// then its patch, each file's blocks of it, in its files' order, given
+  /// to [onBlocks] as they come, cut as [PatchBlocks] cuts them past
+  /// [fileMost] bytes of a file's text: git waits while [onBlocks] does,
+  /// so no more of its patch is held than [onBlocks] holds.
+  ///
+  /// Throws [ReviewGitException] with what git said, and
+  /// [ReviewGitStopped] once [stop] stopped it.
+  Future<void> listedPatch(
+    String folder,
+    String from,
+    String to, {
+    required int fileMost,
+    required void Function(
+      List<DiffFile> files,
+      Map<String, ({int added, int removed})> counted,
+    )
+    onListed,
+    required FutureOr<void> Function(List<Uint8List?> blocks) onBlocks,
+    Future<void>? stop,
+  }) async {
+    final head = BytesBuilder(copy: false);
+    final blocks = PatchBlocks(most: fileMost);
+    var told = false;
+    // Its records, then its counts, each ended by a NUL; then a NUL alone,
+    // once its patch follows: the only two NULs in a row.
+    var last = -1;
+    void list() {
+      final (:files, raw: _, :rest) = parseRawLeading(
+        _text.decode(head.takeBytes()),
+      );
+      told = true;
+      onListed(files, {
+        for (final file in _countsOf(rest))
+          file.path: (added: file.added, removed: file.removed),
+      });
+    }
+
+    FutureOr<void> patched(List<int> bytes) {
+      blocks.add(bytes);
+      final ended = blocks.takeEnded();
+      if (ended.isNotEmpty) return onBlocks(ended);
+    }
+
+    await _streamed(
+      folder,
+      [
+        'diff',
+        '--raw',
+        '--numstat',
+        '--patch',
+        '-z',
+        '--no-abbrev',
+        ...diffArguments,
+        from,
+        to,
+      ],
+      (chunk) {
+        if (told) return patched(chunk);
+        for (var at = 0; at < chunk.length; at++) {
+          final byte = chunk[at];
+          if (byte == 0 && last == 0) {
+            head.add(chunk.sublist(0, at));
+            list();
+            return patched(chunk.sublist(at + 1));
+          }
+          last = byte;
+        }
+        head.add(chunk);
+      },
+      stop: stop,
+    );
+    if (!told) list();
+    await onBlocks(blocks.close());
   }
 
   /// What each commit [range] holds changed, as one `git log` lists them,
@@ -2050,14 +2129,15 @@ final class ReviewGit {
   }
 
   /// Runs git with [args] in [folder], as [_run] does, giving what it
-  /// prints to [take] as it comes, none of it held here.
+  /// prints to [take] as it comes, none of it held here, and none read on
+  /// while [take] waits.
   ///
   /// Throws [ReviewGitException] with what git said, and
   /// [ReviewGitStopped] once [stop] stopped it.
   Future<void> _streamed(
     String folder,
     List<String> args,
-    void Function(List<int> bytes) take, {
+    FutureOr<void> Function(List<int> bytes) take, {
     Future<void>? stop,
   }) async {
     final Process process;
@@ -2077,7 +2157,10 @@ final class ReviewGit {
     unawaited(process.stdin.close());
     return _unlessStopped(process, args, stop, () async {
       final said = process.stderr.transform(_text.decoder).join();
-      await process.stdout.forEach(take);
+      // Read no further while [take] waits (S606): git waits with it.
+      await for (final bytes in process.stdout) {
+        if (take(bytes) case final Future<void> taking) await taking;
+      }
       final code = await process.exitCode;
       if (code != 0) {
         final words = (await said).trim();
