@@ -936,7 +936,9 @@ class NotesNotifier extends Notifier<Notes> {
 /// The note deleted whose toast shows, while it does (L133): its project,
 /// its id, the line the toast reads, the chat's name it was sent to, if it
 /// was (L153), or the issue it was posted as (flags.md), and how many times
-/// one has shown, so that another delete shows its own.
+/// one has shown, so that another delete shows its own. A review Ask an
+/// agent gave (A392), or an issue Start gave (A400), shows its own, with
+/// the review or the issue's number in place of a note.
 typedef NoteToastShown = ({
   ProjectId project,
   String note,
@@ -944,6 +946,7 @@ typedef NoteToastShown = ({
   String? sentTo,
   PostedIssue? posted,
   PageId? review,
+  int? issue,
   int shown,
 });
 
@@ -975,6 +978,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       sentTo: sentTo,
       posted: null,
       review: null,
+      issue: null,
       shown: ++_shown,
     );
     _went(before, note);
@@ -998,6 +1002,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       sentTo: sentTo,
       posted: null,
       review: review,
+      issue: null,
       shown: ++_shown,
     );
     _went(before, '');
@@ -1020,6 +1025,49 @@ class NoteToast extends Notifier<NoteToastShown?> {
     );
   }
 
+  /// Shows the toast of [project]'s issue [issue], given by Start to the
+  /// chat named [sentTo], new or one of the project's, with the ask it went
+  /// with, [line], and Undo, which links it to no chat again
+  /// ([takeIssueBack]; github.md: "The toast names where it went, with
+  /// Undo, which stops and removes a chat it started"; A400).
+  void issueSent(
+    ProjectId project,
+    int issue, {
+    required String sentTo,
+    required String line,
+  }) {
+    final before = state;
+    state = (
+      project: project,
+      note: '',
+      line: line.trim().split('\n').first,
+      sentTo: sentTo,
+      posted: null,
+      review: null,
+      issue: issue,
+      shown: ++_shown,
+    );
+    _went(before, '');
+  }
+
+  /// Undo of Start: [project]'s issue [issue] is linked to no chat, a
+  /// coordinator it started stopped and gone (S579).
+  void takeIssueBack(ProjectId project, int issue) {
+    final shown = state;
+    if (shown?.issue != issue || shown?.project != project) return;
+    state = null;
+    unawaited(
+      ref
+          .read(backendProvider)
+          .takeIssueBack(project, issue)
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) =>
+                _report(error, stack, 'while taking an issue back'),
+          ),
+    );
+  }
+
   /// Shows the toast of [project]'s note [note] posted as [issue], titled
   /// [title]: its number, and Open, which opens it on GitHub.
   void posted(ProjectId project, String note, PostedIssue issue, String title) {
@@ -1031,6 +1079,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
       sentTo: null,
       posted: issue,
       review: null,
+      issue: null,
       shown: ++_shown,
     );
     _went(before, note);
@@ -1039,8 +1088,11 @@ class NoteToast extends Notifier<NoteToastShown?> {
   /// The toast [before] went for another's, that of note [note]: the server
   /// forgets its note.
   void _went(NoteToastShown? before, String note) {
-    // A review's toast has no note for the server to forget.
-    if (before != null && before.review == null && before.note != note) {
+    // A review's toast, or an issue's, has no note for the server to forget.
+    if (before != null &&
+        before.review == null &&
+        before.issue == null &&
+        before.note != note) {
       ref
           .read(notesProvider(before.project).notifier)
           .forgetDeleted(before.note);
@@ -1052,7 +1104,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
     final shown = state;
     if (shown == null || shown.note != note) return;
     state = null;
-    if (shown.review != null) return;
+    if (shown.review != null || shown.issue != null) return;
     ref.read(notesProvider(shown.project).notifier).forgetDeleted(note);
   }
 

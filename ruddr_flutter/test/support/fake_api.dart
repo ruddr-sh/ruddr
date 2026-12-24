@@ -2125,8 +2125,8 @@ class FakeApi implements ServerApi {
     return stream.stream;
   }
 
-  /// What the server throws at a reply's keep, discard or Post, when it
-  /// refuses it (S569).
+  /// What the server throws at a reply's keep, discard or Post, or at an
+  /// issue's Start or its Undo, when it refuses it (S569, S579).
   Object? issueRefusal;
 
   @override
@@ -2158,6 +2158,78 @@ class FakeApi implements ServerApi {
   @override
   Future<void> postIssueReply(int projectId, int number, String words) async {
     calls.add(['postIssueReply', projectId, number, words]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
+  /// Each opening of each project's open issues' stream, by its id, in
+  /// order (S579).
+  final openIssuesStreams = <int, List<StreamController<wire.IssuesEvent>>>{};
+
+  @override
+  Stream<wire.IssuesEvent> watchIssues(int projectId) {
+    final stream = StreamController<wire.IssuesEvent>();
+    (openIssuesStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
+
+  @override
+  Future<void> lookedAtIssues(
+    int projectId,
+    wire.IssueTab tab,
+    DateTime upTo,
+  ) async {
+    calls.add(['lookedAtIssues', projectId, tab, upTo]);
+  }
+
+  /// What Find answers in each tab of each project's Issues view, by its
+  /// project's id and its tab, whatever the words (S579); none where unset.
+  final issuesFound = <(int, wire.IssueTab), List<wire.IssueFound>>{};
+
+  @override
+  Future<List<wire.IssueFound>> findIssues(
+    int projectId,
+    wire.IssueTab tab,
+    String words,
+  ) async {
+    calls.add(['findIssues', projectId, tab, words]);
+    return issuesFound[(projectId, tab)] ?? const [];
+  }
+
+  @override
+  Future<void> giveIssue(
+    int projectId,
+    int number,
+    int chatId,
+    String ask,
+  ) async {
+    calls.add(['giveIssue', projectId, number, chatId, ask]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> startIssueCoordinator(
+    int projectId,
+    int number,
+    wire.LaunchRequest request,
+  ) async {
+    calls.add([
+      'startIssueCoordinator',
+      projectId,
+      number,
+      request.kind,
+      request.cwd,
+      request.task,
+      request.avatarSeed,
+      request.role,
+      request.model,
+      request.effort,
+    ]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> takeIssueBack(int projectId, int number) async {
+    calls.add(['takeIssueBack', projectId, number]);
     if (issueRefusal case final refusal?) throw refusal;
   }
 

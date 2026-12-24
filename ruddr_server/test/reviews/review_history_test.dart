@@ -309,6 +309,214 @@ void main() {
           },
         );
 
+        group(
+          'and its branch reset to main, dropping both, the app told the review at main, then with "line 1" and "line 2" staged in lib/picker.dart,',
+          () {
+            setUp(() async {
+              await gitIn(repository, ['reset', '-q', '--hard', main]);
+              await until(
+                () => events.any(
+                  (event) =>
+                      event.kind == ReviewEventKind.head &&
+                      event.view!.head == main,
+                ),
+                what: 'the review told at main',
+              );
+              final file = File('$repository/lib/picker.dart');
+              await file.parent.create(recursive: true);
+              await file.writeAsString('line 1\nline 2\n');
+              await gitIn(repository, ['add', 'lib/picker.dart']);
+              await until(
+                () => events.any(
+                  (event) =>
+                      event.kind == ReviewEventKind.head &&
+                      event.view!.folders!.any(
+                        (folder) =>
+                            folder.head == main && folder.uncommitted != null,
+                      ),
+                ),
+                what: 'the review told with the staged lines',
+              );
+            });
+
+            test(
+              'when they are committed as "feat: Redraw the picker", '
+              'then the app is told the review at it with that reset kept alone, from fix\'s commit to main\'s, the two commits it replaced under it.',
+              () async {
+                await commitOnPicker(
+                  'feat: Redraw the picker',
+                  'line 1\nline 2\n',
+                );
+
+                final view = events
+                    .lastWhere((event) => event.kind == ReviewEventKind.head)
+                    .view!;
+                expect(
+                  [
+                    for (final push in view.pushes!)
+                      [
+                        push.was,
+                        push.head,
+                        [for (final commit in push.replaced) commit.sha],
+                      ],
+                  ],
+                  [
+                    [
+                      name,
+                      main,
+                      [draw, name],
+                    ],
+                  ],
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          'and its branch reset to main, dropping both, read by the review once git wrote main\'s files and index there and before it moved the branch, then the branch moved, the app told the review at main,',
+          () {
+            setUp(() async {
+              final branchMove = await HeldRefMove.make(
+                repository,
+                ref: 'refs/heads/picker',
+                to: main,
+              );
+              final reset = gitIn(repository, ['reset', '-q', '--hard', main]);
+              await until(
+                () => events.any(
+                  (event) =>
+                      event.kind == ReviewEventKind.head &&
+                      event.view!.folders!.isEmpty,
+                ),
+                what: 'the review told with no folder',
+              );
+              await branchMove.release();
+              await reset;
+              await until(
+                () => events.any(
+                  (event) =>
+                      event.kind == ReviewEventKind.head &&
+                      event.view!.head == main,
+                ),
+                what: 'the review told at main',
+              );
+            });
+
+            test(
+              'when a commit "feat: Redraw the picker" lands on it, '
+              'then the app is told the review at it with that reset kept, at 10:00, from fix\'s commit to main\'s, the two commits it replaced under it.',
+              () async {
+                final redrawn = await commitBranchFirst(
+                  repository,
+                  'feat: Redraw the picker',
+                  branch: 'picker',
+                  at: '2026-11-25T09:30:00Z',
+                  parent: main,
+                  like: draw,
+                  read: () => until(
+                    () =>
+                        events
+                            .lastWhere((event) => event.view != null)
+                            .view!
+                            .head !=
+                        main,
+                    what: 'the review read once the branch moved',
+                  ),
+                );
+                await until(
+                  () => events.any(
+                    (event) =>
+                        event.kind == ReviewEventKind.head &&
+                        event.view!.head == redrawn,
+                  ),
+                  what: 'the review told at redraw\'s commit',
+                );
+
+                final view = events
+                    .lastWhere((event) => event.kind == ReviewEventKind.head)
+                    .view!;
+                expect(
+                  [
+                    for (final push in view.pushes!)
+                      [
+                        push.folder,
+                        push.at,
+                        push.was,
+                        push.head,
+                        [for (final commit in push.replaced) commit.sha],
+                      ],
+                  ],
+                  [
+                    [
+                      '',
+                      ten,
+                      name,
+                      main,
+                      [draw, name],
+                    ],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'when the server starts again and a commit "feat: Redraw the picker" lands on it, '
+              'then the app is told the review at it with that reset kept alone, from fix\'s commit to main\'s, the two commits it replaced under it.',
+              () async {
+                await world.restart();
+                events = await world.reviewViewing(pageId);
+                final redrawn = await commitBranchFirst(
+                  repository,
+                  'feat: Redraw the picker',
+                  branch: 'picker',
+                  at: '2026-11-25T09:30:00Z',
+                  parent: main,
+                  like: draw,
+                  read: () => until(
+                    () =>
+                        events
+                            .lastWhere((event) => event.view != null)
+                            .view!
+                            .head !=
+                        main,
+                    what: 'the review read once the branch moved',
+                  ),
+                );
+                await until(
+                  () => events.any(
+                    (event) =>
+                        event.kind == ReviewEventKind.head &&
+                        event.view!.head == redrawn,
+                  ),
+                  what: 'the review told at redraw\'s commit',
+                );
+
+                final view = events
+                    .lastWhere((event) => event.kind == ReviewEventKind.head)
+                    .view!;
+                expect(
+                  [
+                    for (final push in view.pushes!)
+                      [
+                        push.was,
+                        push.head,
+                        [for (final commit in push.replaced) commit.sha],
+                      ],
+                  ],
+                  [
+                    [
+                      name,
+                      main,
+                      [draw, name],
+                    ],
+                  ],
+                );
+              },
+            );
+          },
+        );
+
         group('and your Seen at fix\'s commit,', () {
           setUp(() async {
             final told = events.length;
@@ -386,6 +594,7 @@ void main() {
                         event.kind == ReviewEventKind.head &&
                         event.view!.head == main,
                   ),
+                  what: 'the review told at main',
                 );
               });
 
@@ -417,6 +626,176 @@ void main() {
                     ],
                   );
                 },
+              );
+            },
+          );
+
+          group(
+            'and its branch then reset to main, dropping both, read by the review once git wrote main\'s files and index there and before it moved the branch, then the branch moved, the app told the review at main,',
+            () {
+              setUp(() async {
+                final branchMove = await HeldRefMove.make(
+                  repository,
+                  ref: 'refs/heads/picker',
+                  to: main,
+                );
+                final reset = gitIn(repository, [
+                  'reset',
+                  '-q',
+                  '--hard',
+                  main,
+                ]);
+                await until(
+                  () => events.any(
+                    (event) =>
+                        event.kind == ReviewEventKind.head &&
+                        event.view!.folders!.isEmpty,
+                  ),
+                  what: 'the review told with no folder',
+                );
+                await branchMove.release();
+                await reset;
+                await until(
+                  () => events.any(
+                    (event) =>
+                        event.kind == ReviewEventKind.head &&
+                        event.view!.head == main,
+                  ),
+                  what: 'the review told at main',
+                );
+              });
+
+              test(
+                'when a commit "feat: Redraw the picker" lands on it, '
+                'then your last review still stands after fix\'s commit, among those the reset replaced, and redraw\'s alone is since it.',
+                () async {
+                  final redrawn = await commitOnPicker(
+                    'feat: Redraw the picker',
+                    numberedLines(2),
+                  );
+
+                  final state = events
+                      .lastWhere((event) => event.kind == ReviewEventKind.head)
+                      .state!;
+                  expect(
+                    [
+                      [
+                        for (final seen in state.seen!)
+                          [seen.folder, seen.head, seen.after],
+                      ],
+                      state.since,
+                    ],
+                    [
+                      [
+                        ['', name, name],
+                      ],
+                      [redrawn],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given the review of the branch "picker", its commit "feat: Draw the picker" beyond main, read by the app, and git to be held as the server keeps a reset to main,',
+      () {
+        late HeldGit git;
+        late String repository;
+        late String main;
+        late String draw;
+        late List<ReviewEvent> events;
+
+        /// Whether the app was told the review at [head].
+        bool toldAt(String head) => events.any(
+          (event) =>
+              event.kind == ReviewEventKind.head && event.view!.head == head,
+        );
+
+        setUp(() async {
+          git = await HeldGit.make();
+          final world = await DecisionWorld.start(
+            sessionBuilder,
+            now: () => ten,
+            git: git.git,
+            gitEnvironment: git.environment,
+          );
+          // Before the server stops, which waits for its read.
+          addTearDown(git.release);
+          repository = await gitRepository(name: 'app');
+          main = await gitIn(repository, ['rev-parse', 'main']);
+          draw = await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-25T08:00:00Z',
+            files: {'lib/picker.dart': numberedLines(3)},
+          );
+          final coordinator = await world.coordinatorInRepository(repository);
+          final pageId = (await world.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          events = await world.reviewViewing(pageId);
+          // What the server asks first as it keeps a push: which commits
+          // the new head left out.
+          await git.holdLast('^$main');
+        });
+
+        test(
+          'when its branch is reset to main, and git is held, then the app isn\'t told the review at main yet.',
+          () async {
+            await gitIn(repository, ['reset', '-q', '--hard', main]);
+            await until(() => git.held, what: 'git held as the reset is kept');
+
+            expect(toldAt(main), isFalse);
+          },
+        );
+
+        group('and its branch reset to main, git held then,', () {
+          setUp(() async {
+            await gitIn(repository, ['reset', '-q', '--hard', main]);
+            await until(() => git.held, what: 'git held as the reset is kept');
+          });
+
+          test(
+            'when a commit "feat: Redraw the picker" lands on it, and git goes on, '
+            'then the app is told the review at it with that reset kept alone, from draw\'s commit to main\'s, draw\'s commit under it.',
+            () async {
+              final redrawn = await commitChanges(
+                repository,
+                'feat: Redraw the picker',
+                branch: 'picker',
+                at: '2026-11-25T09:30:00Z',
+                files: {'lib/picker.dart': numberedLines(2)},
+              );
+              await git.release();
+              await until(
+                () => toldAt(redrawn),
+                what: 'the review told at redraw\'s commit',
+              );
+
+              final view = events
+                  .lastWhere((event) => event.kind == ReviewEventKind.head)
+                  .view!;
+              expect(
+                [
+                  for (final push in view.pushes!)
+                    [
+                      push.was,
+                      push.head,
+                      [for (final commit in push.replaced) commit.sha],
+                    ],
+                ],
+                [
+                  [
+                    draw,
+                    main,
+                    [draw],
+                  ],
+                ],
               );
             },
           );
@@ -1157,6 +1536,86 @@ void main() {
                       [blue],
                     ],
                   ],
+                );
+              },
+            );
+
+            group(
+              'and the rebase given up, its branch started again at main\'s commit, the app told the review at it,',
+              () {
+                late String red;
+
+                setUp(() async {
+                  red = await gitIn(repository, ['rev-parse', 'main']);
+                  await gitIn(repository, ['rebase', '--quit']);
+                  await gitIn(repository, ['reset', '-q', '--hard', 'main']);
+                  // Moved before it's checked out, so no read finds it there
+                  // at blue's commit.
+                  await gitIn(repository, ['branch', '-f', 'picker', 'main']);
+                  await gitIn(repository, ['checkout', '-q', 'picker']);
+                  await until(
+                    () => events.any(
+                      (event) =>
+                          event.kind == ReviewEventKind.head &&
+                          event.view!.head == red,
+                    ),
+                    what: 'the review told at main\'s commit',
+                  );
+                });
+
+                test(
+                  'when a commit "feat: Colour the picker blue again" lands on it, '
+                  'then the app is told the review at it with that move kept, from blue\'s commit to main\'s, blue\'s commit under it.',
+                  () async {
+                    final again = await commitBranchFirst(
+                      repository,
+                      'feat: Colour the picker blue again',
+                      branch: 'picker',
+                      at: '2026-11-25T09:45:00Z',
+                      parent: red,
+                      like: blue,
+                      read: () => until(
+                        () =>
+                            events
+                                .lastWhere((event) => event.view != null)
+                                .view!
+                                .head !=
+                            red,
+                        what: 'the review read once the branch moved',
+                      ),
+                    );
+                    await until(
+                      () => events.any(
+                        (event) =>
+                            event.kind == ReviewEventKind.head &&
+                            event.view!.head == again,
+                      ),
+                      what: 'the review told at the new commit',
+                    );
+
+                    final view = events
+                        .lastWhere(
+                          (event) => event.kind == ReviewEventKind.head,
+                        )
+                        .view!;
+                    expect(
+                      [
+                        for (final push in view.pushes!)
+                          [
+                            push.was,
+                            push.head,
+                            [for (final commit in push.replaced) commit.sha],
+                          ],
+                      ],
+                      [
+                        [
+                          blue,
+                          red,
+                          [blue],
+                        ],
+                      ],
+                    );
+                  },
                 );
               },
             );

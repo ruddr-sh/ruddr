@@ -10,6 +10,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../shell/chat_name_test.dart' as desktop;
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 /// The field that renames the chat on the phone's screen.
@@ -81,4 +82,54 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'Given Search started on issue #5921, '
+    "when its row on the phone's Home is tapped, "
+    "then its app bar names #5921 after its name, as the desktop's head does (A400's answer 4).",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: desktop.searchOn([5921])),
+      );
+
+      await tester.tap(find.text('Search · Larch'));
+      await settle(tester);
+
+      expect(
+        find.descendant(
+          of: find.byType(ChatScreen),
+          matching: find.text('#5921'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Search started on five issues, #5921 the oldest, more than an app bar holds, '
+    "when its row on the phone's Home is tapped, "
+    'then its app bar names #5921 and 4 more after its whole name (A400, round 2, answer 1).',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: desktop.searchOn([5921, 5928, 5935, 5942, 5949]),
+        ),
+      );
+
+      await tester.tap(find.text('Search · Larch'));
+      await settle(tester);
+
+      expect(
+        (
+          issues: desktop.issuesInHead(tester),
+          name: desktop.nameWhole(tester, 'Search'),
+        ),
+        (issues: '#5921 +4', name: true),
+      );
+    },
+  );
 }

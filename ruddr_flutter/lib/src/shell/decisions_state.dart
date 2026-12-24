@@ -835,10 +835,13 @@ ChatId? sitesChatOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
 /// under it, the panel closing, rather than to a chat's pages: a review a
 /// row of a project's Code opened, whose ‹ returns to Code (A115), once it
 /// has given the panel its width back (L167), or a PR's row in its PRs,
-/// whose ‹ returns to the lane where you left it (github-prs/p3 A).
+/// whose ‹ returns to the lane where you left it (github-prs/p3 A), or an
+/// issue's PR badge in its Issues, whose ‹ returns to the list (A400).
 bool pagesBackToView(Object? owner) =>
     owner is (Object?, ProjectPage) &&
-    (owner.$2 == ProjectPage.code || owner.$2 == ProjectPage.pullRequests);
+    (owner.$2 == ProjectPage.code ||
+        owner.$2 == ProjectPage.pullRequests ||
+        owner.$2 == ProjectPage.issues);
 
 /// The chat whose decisions the decision in [panel] goes back to, by its ‹
 /// or Escape: the list it was picked from, or passed on from one picked

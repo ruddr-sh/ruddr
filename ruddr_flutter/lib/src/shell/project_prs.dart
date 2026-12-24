@@ -667,36 +667,40 @@ class _ColumnsHead extends StatelessWidget {
   final LaneColumns columns;
 
   @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(
-      fontSize: FontSizes.xs,
-      color: Palette.of(context).ink3,
-    );
-    // Each ends in … as its column narrows, as whose move does.
-    Text name(String words) => Text(
-      words,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        LaneColumns.side,
-        10,
-        LaneColumns.side,
-        6,
-      ),
-      child: columns.row(
-        face: const SizedBox.shrink(),
-        pullRequest: name('Pull request'),
-        move: name('Whose move'),
-        load: name('Review load'),
-        ci: name('CI'),
-        age: name('Age'),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      LaneColumns.side,
+      10,
+      LaneColumns.side,
+      6,
+    ),
+    child: columns.row(
+      face: const SizedBox.shrink(),
+      pullRequest: const ColumnName('Pull request'),
+      move: const ColumnName('Whose move'),
+      load: const ColumnName('Review load'),
+      ci: const ColumnName('CI'),
+      age: const ColumnName('Age'),
+    ),
+  );
+}
+
+/// A column's name over a list's rows, as a PRs' lane and the Issues view
+/// name theirs: small and muted, ending in … as its column narrows, as
+/// whose move does.
+class ColumnName extends StatelessWidget {
+  const ColumnName(this.words, {super.key});
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    words,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3),
+  );
 }
 
 /// A pull request's row (the GitHub page's `.pr`): its author's face

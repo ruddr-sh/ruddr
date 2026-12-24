@@ -2136,7 +2136,8 @@ class _CodeShows extends ConsumerWidget {
               // (github-prs/p3 A).
               onBack: switch (owner) {
                 _ when !back => null,
-                (_, ProjectPage.pullRequests) => panel.leave,
+                (_, ProjectPage.pullRequests || ProjectPage.issues) =>
+                  panel.leave,
                 _ => () => panel.collapseOr(panel.leave),
               },
               backTip: switch (owner) {
@@ -2144,6 +2145,8 @@ class _CodeShows extends ConsumerWidget {
                   "Back to the chat's work",
                 // A PR's, from its row, back to its lane (github-prs/p3 A).
                 (_, ProjectPage.pullRequests) => 'Back to the PRs',
+                // A PR's, from an issue's row, back to its list (A400).
+                (_, ProjectPage.issues) => 'Back to the issues',
                 _ => "Back to Code's Work",
               },
             ),

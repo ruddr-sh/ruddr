@@ -850,7 +850,7 @@ class _FoundList extends ConsumerWidget {
     return GlideList(
       children: [
         if (found.isEmpty)
-          _NoneFound(
+          NoneFound(
             'No decision holds “$find”.',
             key: const ValueKey('none found'),
           ),
@@ -868,9 +868,10 @@ class _FoundList extends ConsumerWidget {
   }
 }
 
-/// Find's line while it found nothing (the decisions page's `.dv-none`).
-class _NoneFound extends StatelessWidget {
-  const _NoneFound(this.words, {super.key});
+/// Find's line while it found nothing (the decisions page's `.dv-none`), as
+/// the issues' Find's (A400).
+class NoneFound extends StatelessWidget {
+  const NoneFound(this.words, {super.key});
 
   final String words;
 

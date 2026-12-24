@@ -85,7 +85,7 @@ void main() {
 
     testWidgets(
       "when harbor's Overview shows, "
-      'then its views read Overview, Decisions, Pages, Notes, PRs, Code and Terminals.',
+      'then its views read Overview, Decisions, Pages, Notes, Issues, PRs, Code and Terminals (github-issues/p1 A).',
       (tester) async {
         await startOnHarbor(tester, backend, page: ProjectPage.overview);
 
@@ -94,6 +94,7 @@ void main() {
           'Decisions',
           'Pages',
           'Notes',
+          'Issues',
           'PRs',
           'Code',
           'Terminals',

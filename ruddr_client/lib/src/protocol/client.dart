@@ -4284,9 +4284,9 @@ class EndpointReviews extends _isc.EndpointRef {
   @override
   String get name => 'reviews';
 
-  /// Review its work, in chat [chatId]'s menu: opens the review of its
-  /// work on it (S130), every folder holding changes of its own, or brings
-  /// back the one open. Returns its page. An
+  /// Opens the review of chat [chatId]'s work on it (S130), as its row in
+  /// Code and its team's cards do: every folder holding changes of its own,
+  /// or the one open, brought back. Returns its page. An
   /// agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_i2vynv2w.Page> open(int chatId) =>
       caller.callServerEndpoint<_i2vynv2w.Page>(
