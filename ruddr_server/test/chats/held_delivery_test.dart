@@ -33,7 +33,7 @@ void main() {
         });
 
         group('when the resumed reviewer becomes ready,', () {
-          late List<(String?, String?)> delivered;
+          late List<String> delivered;
 
           setUpAll(() async {
             final agent = world.agentOf(reviewer.id!)!;
@@ -41,15 +41,13 @@ void main() {
             await untilHeld(builder, reviewer.id!, [
               ('Review the parser', HeldState.typed),
             ]);
-            delivered = [
-              for (final (method, params) in world.core.calls)
-                if (method == 'terminal.send' && params['terminal'] == agent.id)
-                  (params['text'] as String?, params['caller'] as String?),
-            ];
+            delivered = world.typedInto(agent.id);
           });
 
-          test('then hc receives the text with its original caller.', () {
-            expect(delivered, [('Review the parser', coordinator.id)]);
+          test('then hc types the text in as from the coordinator.', () {
+            expect(delivered, [
+              '<hc from="${coordinator.id}">Review the parser</hc>',
+            ]);
           });
         });
       },

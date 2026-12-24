@@ -111,10 +111,11 @@ void main() {
           );
 
       /// Another agent's mail [text] to chat [chatId], sent from an agent
-      /// launched for it.
-      Future<void> mail(PauseWorld world, int chatId, String text) async {
+      /// launched for it, whose terminal it gives.
+      Future<String> mail(PauseWorld world, int chatId, String text) async {
         final other = await world.launch();
         await world.agents.sendToChat(chatId, text, caller: other.id);
+        return other.id;
       }
 
       /// Holds hc's answer to `terminal.kill` until [release] completes, so
@@ -182,7 +183,11 @@ void main() {
             'when another agent\'s mail "The release is cut." comes, '
             'then Codex comes in on its own session and is typed it, as before.',
             () async {
-              await mail(world, claude.chatId, 'The release is cut.');
+              final other = await mail(
+                world,
+                claude.chatId,
+                'The release is cut.',
+              );
               final codex = await movedAgentIn(
                 world,
                 claude.chatId,
@@ -200,7 +205,13 @@ void main() {
                   world.chatOf(claude.chatId).agentKind,
                   world.typedInto(codex.id).last,
                 ],
-                [AgentKind.codex, endsWith('The release is cut.')],
+                [
+                  AgentKind.codex,
+                  allOf(
+                    startsWith('<hc from="$other">'),
+                    endsWith('The release is cut.</hc>'),
+                  ),
+                ],
               );
             },
           );
@@ -235,7 +246,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude is typed it, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 await until(
                   () => world.typedInto(claude.id).isNotEmpty,
                   what: 'Claude typed the mail',
@@ -248,7 +263,7 @@ void main() {
                   ],
                   [
                     false,
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -285,7 +300,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude is typed it, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 await until(
                   () => world.typedInto(claude.id).isNotEmpty,
                   what: 'Claude typed the mail',
@@ -298,7 +317,7 @@ void main() {
                   ],
                   [
                     false,
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -334,7 +353,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude, back on its session "s650-t1" once Codex\'s run is refused, is typed it.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 final back = await backTyped(world, claude);
 
                 expect(
@@ -346,7 +369,7 @@ void main() {
                   [
                     true,
                     allOf(contains('claude'), contains('s650-t1')),
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -399,7 +422,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude is typed it as it works, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 await until(
                   () => world.typedInto(claude.id).isNotEmpty,
                   what: 'Claude typed the mail',
@@ -412,7 +439,7 @@ void main() {
                   ],
                   [
                     false,
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -449,7 +476,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude is typed it as it works, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 await until(
                   () => world.typedInto(claude.id).isNotEmpty,
                   what: 'Claude typed the mail',
@@ -462,7 +493,7 @@ void main() {
                   ],
                   [
                     false,
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -499,7 +530,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, and Claude\'s turn ends, '
               'then Claude, back on its session "s650-t2" once Codex\'s run is refused, is typed it.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 await world.status(claude.id, 'idle');
                 final back = await backTyped(world, claude);
 
@@ -512,7 +547,7 @@ void main() {
                   [
                     true,
                     allOf(contains('claude'), contains('s650-t2')),
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -565,7 +600,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude resumes its session "s650-t3" for it and is typed it, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 final back = await backTyped(world, claude);
 
                 expect(
@@ -577,7 +616,7 @@ void main() {
                   [
                     false,
                     allOf(contains('claude'), contains('s650-t3')),
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -613,7 +652,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude resumes its session "s650-t3" for it and is typed it, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 final back = await backTyped(world, claude);
 
                 expect(
@@ -625,7 +668,7 @@ void main() {
                   [
                     false,
                     allOf(contains('claude'), contains('s650-t3')),
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -661,7 +704,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, '
               'then Claude, once Codex\'s run is refused, resumes its session "s650-t3" for it and is typed it, as it would with none picked (the coordinator\'s ruling, point 5).',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                final other = await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 final back = await backTyped(world, claude);
 
                 expect(
@@ -673,7 +720,7 @@ void main() {
                   [
                     true,
                     allOf(contains('claude'), contains('s650-t3')),
-                    ['The release is cut.'],
+                    ['<hc from="$other">The release is cut.</hc>'],
                   ],
                 );
               },
@@ -741,7 +788,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, and its terminal ends, '
               'then Claude stays paused, the mail held for it, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 release.complete();
                 await until(
                   () => world.stateOf(claude.chatId).pausedAt != null,
@@ -797,7 +848,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, and its terminal ends, '
               'then Claude stays paused, the mail held for it, Codex never asked for, as with none picked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 release.complete();
                 await until(
                   () => world.stateOf(claude.chatId).pausedAt != null,
@@ -853,7 +908,11 @@ void main() {
               'when another agent\'s mail "The release is cut." comes, and its terminal ends, '
               'then Claude stays paused, the mail held for it, Codex never asked for, as another agent\'s mail wakes no pause it marked.',
               () async {
-                await mail(world, claude.chatId, 'The release is cut.');
+                await mail(
+                  world,
+                  claude.chatId,
+                  'The release is cut.',
+                );
                 release.complete();
                 await until(
                   () => world.stateOf(claude.chatId).pausedAt != null,
@@ -1098,7 +1157,7 @@ void main() {
                 ],
                 [
                   false,
-                  ['The release is cut.'],
+                  ['<hc from="$other">The release is cut.</hc>'],
                   InterruptionCause.usageLimit,
                 ],
               );
@@ -1126,7 +1185,7 @@ void main() {
                 ],
                 [
                   false,
-                  ['The release is cut.'],
+                  ['<hc from="$other">The release is cut.</hc>'],
                   InterruptionCause.usageLimit,
                 ],
               );
@@ -1156,7 +1215,7 @@ void main() {
                 ],
                 [
                   false,
-                  ['The release is cut.'],
+                  ['<hc from="$other">The release is cut.</hc>'],
                   InterruptionCause.usageLimit,
                 ],
               );

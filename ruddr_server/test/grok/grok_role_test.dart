@@ -47,10 +47,11 @@ void main() {
             'when a coordinator starts its member "grok-reviewer" on the task "Review the parser", '
             'and its agent is ready,',
             () {
+              late Teammate coordinator;
               late Teammate member;
 
               setUpAll(() async {
-                final coordinator = await coordinatorIn(world);
+                coordinator = await coordinatorIn(world);
                 member = await startIn(
                   world,
                   coordinator,
@@ -75,7 +76,9 @@ void main() {
               );
 
               test('then it is typed its task alone.', () {
-                expect(world.typedInto(member.agent.id), ['Review the parser']);
+                expect(world.typedInto(member.agent.id), [
+                  '<hc from="${coordinator.agent.id}">Review the parser</hc>',
+                ]);
               });
             },
           );
