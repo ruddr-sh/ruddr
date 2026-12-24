@@ -376,6 +376,8 @@ import 'roles/team_template_agent.dart' as _ie4w1wxq;
 import 'roles/template_place.dart' as _ilkcx22a;
 import 'rows/rule_row.dart' as _im7gcnvy;
 import 'rows/rule_row_status.dart' as _i23eiuma;
+import 'star/star_ask.dart' as _ikipbbku;
+import 'star/star_outcome.dart' as _iblpr2fo;
 import 'state/state_block.dart' as _inzkjam3;
 import 'state/state_block_view.dart' as _ifyec8zy;
 import 'state/state_closed.dart' as _i71jmoo3;
@@ -770,6 +772,8 @@ export 'roles/team_template_agent.dart';
 export 'roles/template_place.dart';
 export 'rows/rule_row.dart';
 export 'rows/rule_row_status.dart';
+export 'star/star_ask.dart';
+export 'star/star_outcome.dart';
 export 'state/state_block.dart';
 export 'state/state_block_view.dart';
 export 'state/state_closed.dart';
@@ -1178,6 +1182,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ilkcx22a.TemplatePlace>,
           _is.getType<_im7gcnvy.RuleRow>,
           _is.getType<_i23eiuma.RuleRowStatus>,
+          _is.getType<_ikipbbku.StarAsk>,
+          _is.getType<_iblpr2fo.StarOutcome>,
           _is.getType<_inzkjam3.StateBlock>,
           _is.getType<_ifyec8zy.StateBlockView>,
           _is.getType<_i71jmoo3.StateClosed>,
@@ -1572,6 +1578,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ilkcx22a.TemplatePlace?>,
           _is.getType<_im7gcnvy.RuleRow?>,
           _is.getType<_i23eiuma.RuleRowStatus?>,
+          _is.getType<_ikipbbku.StarAsk?>,
+          _is.getType<_iblpr2fo.StarOutcome?>,
           _is.getType<_inzkjam3.StateBlock?>,
           _is.getType<_ifyec8zy.StateBlockView?>,
           _is.getType<_i71jmoo3.StateClosed?>,
@@ -2188,6 +2196,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'TemplatePlace',
           'RuleRow',
           'RuleRowStatus',
+          'StarAsk',
+          'StarOutcome',
           'StateBlock',
           'StateBlockView',
           'StateClosed',
@@ -9200,6 +9210,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i23eiuma.RuleRowStatus) {
       return _i23eiuma.RuleRowStatus.fromJson(data) as T;
     }
+    if (t == _ikipbbku.StarAsk) {
+      return _ikipbbku.StarAsk.fromJson(data) as T;
+    }
+    if (t == _iblpr2fo.StarOutcome) {
+      return _iblpr2fo.StarOutcome.fromJson(data) as T;
+    }
     if (t == _inzkjam3.StateBlock) {
       return _inzkjam3.StateBlock.fromJson(data) as T;
     }
@@ -10564,6 +10580,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i23eiuma.RuleRowStatus?>()) {
       return (data != null ? _i23eiuma.RuleRowStatus.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_ikipbbku.StarAsk?>()) {
+      return (data != null ? _ikipbbku.StarAsk.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iblpr2fo.StarOutcome?>()) {
+      return (data != null ? _iblpr2fo.StarOutcome.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_inzkjam3.StateBlock?>()) {
       return (data != null ? _inzkjam3.StateBlock.fromJson(data) : null) as T;
@@ -12567,6 +12589,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _ilkcx22a.TemplatePlace => 'TemplatePlace',
       _im7gcnvy.RuleRow => 'RuleRow',
       _i23eiuma.RuleRowStatus => 'RuleRowStatus',
+      _ikipbbku.StarAsk => 'StarAsk',
+      _iblpr2fo.StarOutcome => 'StarOutcome',
       _inzkjam3.StateBlock => 'StateBlock',
       _ifyec8zy.StateBlockView => 'StateBlockView',
       _i71jmoo3.StateClosed => 'StateClosed',
@@ -13302,6 +13326,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'RuleRow';
       case _i23eiuma.RuleRowStatus():
         return 'RuleRowStatus';
+      case _ikipbbku.StarAsk():
+        return 'StarAsk';
+      case _iblpr2fo.StarOutcome():
+        return 'StarOutcome';
       case _inzkjam3.StateBlock():
         return 'StateBlock';
       case _ifyec8zy.StateBlockView():
@@ -14434,6 +14462,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'RuleRowStatus') {
       return deserialize<_i23eiuma.RuleRowStatus>(data['data']);
+    }
+    if (dataClassName == 'StarAsk') {
+      return deserialize<_ikipbbku.StarAsk>(data['data']);
+    }
+    if (dataClassName == 'StarOutcome') {
+      return deserialize<_iblpr2fo.StarOutcome>(data['data']);
     }
     if (dataClassName == 'StateBlock') {
       return deserialize<_inzkjam3.StateBlock>(data['data']);

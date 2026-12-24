@@ -293,9 +293,9 @@ The installed server backs up its own data every hour
 SQLite's online backup and checked with `PRAGMA integrity_check`, and what only
 Ruddr holds in its folder: `decisions/`, `pages/`, `units/`, `state/`,
 `images/`, `threads/`, `artifacts/`, `links/`, `roles/` and `roles.shipped`,
-`teams/`, `team.yaml`, `after-land/`, `settings.yaml` and `config/`. What git or
-a build brings back stays out: `reviews/`, `bundle/`, `hooks/`, `migrations/`,
-`maps/`, `work/` and `call-times/`.
+`teams/`, `team.yaml`, `after-land/`, `settings.yaml`, `star.json` and
+`config/`. What git or a build brings back stays out: `reviews/`, `bundle/`,
+`hooks/`, `migrations/`, `maps/`, `work/` and `call-times/`.
 
 Each backup is one archive, `ruddr-<UTC time>.tar.gz`, made in
 `backup.new/` in the data folder: the database's copy, then each folder's,

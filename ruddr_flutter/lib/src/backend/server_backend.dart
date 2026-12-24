@@ -3785,16 +3785,21 @@ final class ServerBackend implements Backend {
   @override
   Stream<Account> watchAccount() => _watched(_api.watchAccount).map(accountOf);
 
-  /// Nothing asked until the server's half is in (S642): a server before it
-  /// has no ask to tell, so neither the card nor the R's row shows.
+  /// After a drop, the server's first event tells the ask again, and the
+  /// last one stands until it comes. A server from before S642 has none to
+  /// tell, so neither the card nor the R's row shows.
   @override
-  Stream<StarAsk?> watchStarAsk() => Stream.value(null);
+  Stream<StarAsk?> watchStarAsk() => _watched(
+    _api.watchStarAsk,
+    last: (ask) => ask == null,
+  ).map((ask) => ask == null ? null : starAskOf(ask));
 
   @override
-  Future<StarOutcome> star() async => StarOutcome.noLogin;
+  Future<StarOutcome> star() async =>
+      starOutcomeOf(await _refusedIn(_api.star));
 
   @override
-  Future<void> closeStar() async {}
+  Future<void> closeStar() => _refusedIn(_api.closeStar);
 
   @override
   Future<void> cancelSignIn() => _refusedIn(_api.cancelSignIn);

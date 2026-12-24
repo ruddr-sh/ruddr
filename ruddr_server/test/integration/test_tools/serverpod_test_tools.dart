@@ -195,6 +195,8 @@ import 'package:ruddr_server/src/generated/roles/team_template.dart'
     as _izi3j5yl;
 import 'package:ruddr_server/src/generated/roles/template_place.dart'
     as _ivikbtwv;
+import 'package:ruddr_server/src/generated/star/star_ask.dart' as _i67h3qj4;
+import 'package:ruddr_server/src/generated/star/star_outcome.dart' as _ihahwbag;
 import 'package:ruddr_server/src/generated/state/state_block_view.dart'
     as _io0kzfp8;
 import 'package:ruddr_server/src/generated/state/state_entry.dart' as _icpaqc6w;
@@ -404,6 +406,8 @@ class TestEndpoints {
 
   late final _RowsEndpoint rows;
 
+  late final _StarEndpoint star;
+
   late final _StateEndpoint state;
 
   late final _TeamEndpoint team;
@@ -513,6 +517,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     rows = _RowsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    star = _StarEndpoint(
       endpoints,
       serializationManager,
     );
@@ -10145,6 +10153,104 @@ class _RowsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _StarEndpoint {
+  _StarEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_i67h3qj4.StarAsk> watch(_ist.TestSessionBuilder sessionBuilder) {
+    var _localTestStreamManager = _ist.TestStreamManager<_i67h3qj4.StarAsk>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'star',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'star',
+              methodName: 'watch',
+              arguments: {},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<_ihahwbag.StarOutcome> give(
+    _ist.TestSessionBuilder sessionBuilder,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'star',
+            method: 'give',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'star',
+          methodName: 'give',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ihahwbag.StarOutcome>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> close(_ist.TestSessionBuilder sessionBuilder) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'star',
+            method: 'close',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'star',
+          methodName: 'close',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

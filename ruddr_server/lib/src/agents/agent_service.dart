@@ -660,6 +660,9 @@ final class AgentService {
   /// Each chat as a message of yours goes in ([yoursIn]).
   final _yoursIn = StreamController<int>.broadcast(sync: true);
 
+  /// Each chat as it's made with your first message ([yourTasks]).
+  final _yourTasks = StreamController<int>.broadcast(sync: true);
+
   /// Each hc snapshot once every record squared with it ([resynced]).
   final _resynced = StreamController<void>.broadcast(sync: true);
 
@@ -2713,6 +2716,7 @@ final class AgentService {
     await _readyChats.close();
     await _freshesOwed.close();
     await _yoursIn.close();
+    await _yourTasks.close();
     await _resynced.close();
     await _chatChanges.close();
     await _chats.close();
@@ -4742,6 +4746,11 @@ final class AgentService {
   /// calls): what you write in it, never a launch's task.
   Stream<int> get yoursIn => _yoursIn.stream;
 
+  /// Each new chat as it's made with your first message as its task
+  /// (S642), which [yoursIn] never tells; one another agent starts isn't
+  /// yours.
+  Stream<int> get yourTasks => _yourTasks.stream;
+
   /// Clears [chatId]'s draft, tells [yoursIn], and moves its chat up once,
   /// as it took yours [at]: your message is news (L101; the owner,
   /// 2026-11-13: "chats that I sent a message should sort up once"), and
@@ -5374,6 +5383,9 @@ final class AgentService {
         throw AgentException(kind: AgentErrorKind.invalid, message: reason);
       }
       chat = inserted!;
+      if (chat.wroteAt != null && !_yourTasks.isClosed) {
+        _yourTasks.add(chat.id!);
+      }
     } finally {
       if (session != null) _bringing.remove(session);
     }

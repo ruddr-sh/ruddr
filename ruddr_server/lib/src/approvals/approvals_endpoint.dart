@@ -17,6 +17,10 @@ class ApprovalsEndpoint extends Endpoint {
     bool allow, {
     String? message,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.approvals.answer(approvalId, allow: allow);
+    return RuddrServices.approvals.answer(
+      approvalId,
+      allow: allow,
+      yours: true,
+    );
   });
 }

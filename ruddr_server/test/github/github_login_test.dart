@@ -4,8 +4,9 @@ import 'package:test/test.dart';
 import 'support/fake_github.dart';
 
 /// GitHub's client calls as your gh login (S60; SPEC §15, §26): gh's token,
-/// asked at the first call and again after a 401, and the login `GET /user`
-/// names. Against a fake GitHub and a fake gh.
+/// asked at the first call and again after a 401, the login `GET /user`
+/// names, and the one gh names itself (S642). Against a fake GitHub and a
+/// fake gh.
 void main() {
   const notifications = '/notifications?all=true&per_page=50';
   final clock = DateTime.utc(2026, 11, 10, 21);
@@ -118,6 +119,55 @@ void main() {
     });
   });
 
+  group(
+    'Given gh logged in as octo-owner, whose token the client asked for,',
+    () {
+      late FakeGitHub fake;
+      late FakeGh gh;
+      late GitHubClient client;
+
+      setUp(() async {
+        fake = await FakeGitHub.start(token: 'gho_fake-1', login: 'octo-owner');
+        gh = await FakeGh.make(token: 'gho_fake-1', login: 'octo-owner');
+        client = clientOf(fake, gh, now: () => clock, log: []);
+        await client.loginHere();
+        await client.read(notifications);
+        fake.requests.clear();
+      });
+
+      test(
+        'when the login here is read, '
+        'then it is octo-owner, as gh names it, and GitHub isn\'t called.',
+        () async {
+          final login = await client.loginHere();
+
+          expect(login, 'octo-owner');
+          expect(fake.requests, isEmpty);
+        },
+      );
+
+      test(
+        'when gh switches to octo-other, the login here is read, and a star put, '
+        'then the star goes with octo-other\'s token alone.',
+        () async {
+          await gh.setToken('gho_fake-2');
+          await gh.setLogin('octo-other');
+          fake.token = 'gho_fake-2';
+          await client.loginHere();
+          await client.put('/user/starred/acme/rocket-sled');
+
+          expect(
+            [
+              for (final request in fake.requests)
+                request.headers['authorization'],
+            ],
+            ['Bearer gho_fake-2'],
+          );
+        },
+      );
+    },
+  );
+
   group('Given gh logged in with "gho_fake-1", '
       'which GitHub refuses, taking "gho_fake-9" only,', () {
     late FakeGitHub fake;
@@ -213,6 +263,12 @@ void main() {
       });
     });
 
+    test('when the login here is read, then there is none.', () async {
+      final login = await client.loginHere();
+
+      expect(login, isNull);
+    });
+
     group('when gh logs in with "gho_fake-1" between two reads '
         'of the notifications,', () {
       late GitHubRead second;
@@ -271,6 +327,12 @@ void main() {
       test('then the log says gh couldn\'t run.', () {
         expect(log, [startsWith('could not run gh: ')]);
       });
+    });
+
+    test('when the login here is read, then there is none.', () async {
+      final login = await client.loginHere();
+
+      expect(login, isNull);
     });
   });
 }
