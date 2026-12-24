@@ -359,12 +359,15 @@ final class StateService {
   }
 
   /// Ends the state's streams, once the start's passes under way
-  /// ([_clearRetired], [_markLines]) stop after the item they're at.
+  /// ([_clearRetired], [_markLines]) stop after the item they're at, and
+  /// the writes given so far, whose files go under the data directory, are
+  /// done (S681).
   Future<void> close() async {
     _closing = true;
     await _marking;
     await _ready?.cancel();
     await _decisionChanges?.cancel();
+    await _writes.idle;
     await _changes.close();
     await _numbered.close();
     await _headlineChanges.close();
