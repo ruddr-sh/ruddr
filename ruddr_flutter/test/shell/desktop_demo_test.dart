@@ -258,7 +258,7 @@ void main() {
 
   testWidgets(
     "Given Ruddr's first start on a PC with WSL and no distro in it, "
-    'when Try a demo is clicked as Ubuntu downloads, Ubuntu is in, and Leave is clicked, '
+    'when Install WSL is clicked, then Try a demo as Ubuntu downloads, Ubuntu is in, and Leave is clicked, '
     "then WSL's stop has moved on to Ruddr's, its server set up in Ubuntu (A465).",
     (tester) async {
       final setup = FakeServerSetup();
@@ -269,6 +269,7 @@ void main() {
         overrides: windowsOn(pc, setup),
       );
       await letItMove(tester);
+      await press(tester, 'Install WSL');
       await tryTheDemo(tester);
 
       pc.ubuntuIsIn();

@@ -69,9 +69,30 @@ abstract interface class Wsl {
     required void Function(int process) started,
   });
 
+  /// How [distro] stands by WSL's own marks. It's read, and starts nothing.
+  Future<DistroStand> standOf(String distro);
+
+  /// Opens [distro] in a window of its own, as you do from Start: a new one
+  /// asks its first questions there.
+  Future<void> open(String distro);
+
   /// Ends [distro] and all that runs in it, so that its next start reads
   /// its settings anew: for one the app put in alone.
   Future<void> terminate(String distro);
+}
+
+/// How a distro stands by the marks WSL keeps of it ([WslExe.standOf]).
+enum DistroStand {
+  /// It's still going in.
+  goingIn,
+
+  /// It's in, and nobody has been through its first start, in which one of
+  /// today's asks for a user's name and password: until then it starts as
+  /// root, unless it was given a user some other way.
+  unopened,
+
+  /// It's in, with no first start to come.
+  opened,
 }
 
 /// Why WSL didn't start, in its own words: the first line it wrote.
@@ -103,6 +124,8 @@ final class WslExe implements Wsl {
     this.executable = 'wsl.exe',
     this.program,
     this.tar,
+    this.reg,
+    this.cmd,
     this.folder,
   });
 
@@ -116,6 +139,10 @@ final class WslExe implements Wsl {
   /// Windows' own `tar.exe`, else by its path in System32: another on the
   /// PATH, as Git's, takes `C:` for a computer's name.
   final String? tar;
+
+  /// Windows' own `reg.exe` and `cmd.exe`, else by their paths in System32.
+  final String? reg;
+  final String? cmd;
 
   /// The folder [tryMachine] works in, made and removed by it, which WSL
   /// must reach by the same path: never one Windows keeps to a package
@@ -270,6 +297,46 @@ final class WslExe implements Wsl {
     required void Function(int process) started,
   }) => _run(['--install', distro, '--no-launch'], started: started);
 
+  /// By [distro]'s entry in the registry, where WSL's service writes
+  /// `State`, 3 while it goes in, and `RunOOBE`, 1 until its first start with
+  /// no command went through (`DistributionRegistration.cpp`,
+  /// `WslCoreInstance.cpp`; A486). One that can't be read is taken as it is.
+  @override
+  Future<DistroStand> standOf(String distro) async {
+    final CommandRun? ran;
+    try {
+      ran = await runWithin(
+        reg ?? _under('SystemRoot', r'C:\Windows', r'\System32\reg.exe'),
+        ['query', _entries, '/s'],
+        within: _readWithin,
+      );
+    } on ProcessException {
+      return DistroStand.opened;
+    }
+    return distroStandIn(ran?.out ?? '', distro);
+  }
+
+  /// Where WSL keeps an entry for each distro.
+  static const _entries =
+      r'HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss';
+
+  static const _readWithin = Duration(seconds: 30);
+
+  /// By `start`, which gives it a window: one the app runs itself has none.
+  @override
+  Future<void> open(String distro) async {
+    await _here();
+    try {
+      await runWithin(
+        cmd ?? _under('SystemRoot', r'C:\Windows', r'\System32\cmd.exe'),
+        ['/c', 'start', '', executable, '-d', distro],
+        within: _readWithin,
+      );
+    } on ProcessException catch (failed) {
+      throw WslFailed(firstLineOf(failed.message) ?? 'cmd.exe failed');
+    }
+  }
+
   @override
   Future<void> terminate(String distro) => _run(['--terminate', distro]);
 
@@ -408,6 +475,29 @@ const _tools = {
 
 /// What each of Podman's machines starts with, as `podman-machine-default`.
 const _podman = 'podman-machine-';
+
+/// How [distro] stands by [text], WSL's entries as `reg.exe query` writes
+/// them: a key on a line of its own, then a line for each of its values, its
+/// name, its kind and what it holds.
+DistroStand distroStandIn(String text, String distro) {
+  final entries = <Map<String, String>>[];
+  for (final line in const LineSplitter().convert(text)) {
+    if (line.startsWith('HKEY_')) entries.add({});
+    if (_value.firstMatch(line) case final value? when entries.isNotEmpty) {
+      entries.last[value[1]!] = value[2]!.trim();
+    }
+  }
+  final entry = entries
+      .where((entry) => entry['DistributionName'] == distro)
+      .firstOrNull;
+  return switch (entry) {
+    {'State': '0x3'} => DistroStand.goingIn,
+    {'RunOOBE': '0x1'} => DistroStand.unopened,
+    _ => DistroStand.opened,
+  };
+}
+
+final _value = RegExp(r'^ {4}(\S+) {4}REG_\w+ {4}(.*)$');
 
 /// The first line of [text] with words on it, trimmed; null for none.
 String? firstLineOf(String text) => const LineSplitter()
