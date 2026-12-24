@@ -25,9 +25,10 @@ String failsItsFirstRunOnce(String after) =>
 const runsTillEndedItsFirstRun = "// fake: runs till it's ended its first run";
 
 /// A repository like this one for the app's tests as tool/ci/app.sh runs
-/// them (S538; mechanics only): this checkout's app.sh, fetch.sh and
-/// page.sh in its tool/ci; its ruddr_client; and its app, ruddr_flutter,
-/// holding [tests], each a path from the app's folder to its text, one of
+/// them (S538; mechanics only): this checkout's app.sh, seconds.py,
+/// fetch.sh and page.sh in its tool/ci; its ruddr_client; and its app,
+/// ruddr_flutter, holding [tests], each a path from the app's folder to its
+/// text, one of
 /// [passes], [drawsACapture], [failsItsFirstRunOnce] and
 /// [runsTillEndedItsFirstRun], and every other folder app.sh lists, empty. A
 /// test's file may hold more lines after its first, such as an import. On
@@ -45,6 +46,7 @@ Future<AppSuite> appSuite(Map<String, String> tests) async {
   await Directory(fakes).create();
   final checkout = Directory.current.parent.path;
   for (final script in [
+    'tool/ci/seconds.py',
     'tool/ci/app.sh',
     'tool/ci/fetch.sh',
     'tool/ci/page.sh',
