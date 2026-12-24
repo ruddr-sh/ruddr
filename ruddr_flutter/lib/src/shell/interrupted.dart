@@ -200,13 +200,26 @@ String interruptionWords(
   Interruption interruption,
   AgentDescriptor agent,
   DateTime now,
+) {
+  final (:why, :next) = interruptionSays(interruption, agent, now);
+  return [?why, ?next].join(' · ');
+}
+
+/// What [interruptionWords] say of [interruption], apart: why it stopped,
+/// and when Ruddr tries again, null where they say none.
+({String? why, String? next}) interruptionSays(
+  Interruption interruption,
+  AgentDescriptor agent,
+  DateTime now,
 ) => switch ((interruption.cause, nextTryWords(interruption, now))) {
-  (InterruptionCause.restart, final next?) when !interruption.waitsForYou =>
-    '${next[0].toUpperCase()}${next.substring(1)}',
-  (final cause, final next) => [
-    interruptionCause(cause, agent, model: interruption.model),
-    ?next,
-  ].join(' · '),
+  (InterruptionCause.restart, final next?) when !interruption.waitsForYou => (
+    why: null,
+    next: '${next[0].toUpperCase()}${next.substring(1)}',
+  ),
+  (final cause, final next) => (
+    why: interruptionCause(cause, agent, model: interruption.model),
+    next: next,
+  ),
 };
 
 /// What a chat whose interruption waits for you says as its stop (its row,

@@ -9,7 +9,7 @@ import '../widgets/glyph.dart';
 import 'chat_avatar.dart' show ChatAvatar;
 import 'find_field.dart' show findsIn;
 import 'list_groups.dart' show FoldChevron;
-import 'project_view.dart' show TreeColumns, TreeRowFrame;
+import 'project_view.dart' show TreeColumns, TreeFaces, TreeRowFrame;
 import 'routines.dart' show routineWhen, showChatRoutine;
 import 'time.dart';
 
@@ -87,6 +87,7 @@ class RoutineTreeRow extends HookConsumerWidget {
         return TreeRowFrame(
           lead: Glyph(Glyphs.clock, size: 14, color: palette.ink3),
           member: false,
+          faces: TreeFaces.overviewOf(context),
           height: 28,
           hangFrom: 0,
           ring: palette.page,
@@ -156,6 +157,7 @@ class MoreRoutinesRow extends StatelessWidget {
       child: TreeRowFrame(
         lead: FoldChevron(open: open, size: 14, color: palette.ink3),
         member: false,
+        faces: TreeFaces.overviewOf(context),
         height: 28,
         hangFrom: 0,
         ring: palette.page,
