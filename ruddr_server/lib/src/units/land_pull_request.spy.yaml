@@ -23,6 +23,13 @@ fields:
   ### When [head]'s checks were first read all passed; null while they
   ### run.
   greenAt: DateTime?
+  ### How many jobs its last run was dealt (S692), an earlier land's of its
+  ### unit at first: what its next counts as till GitHub deals it. Null
+  ### before any was.
+  jobs: int?
+  ### How many of [head]'s run's jobs hadn't ended when they were last read;
+  ### null till they're dealt.
+  going: int?
   ### When its merge was asked, written before it's asked, so a restart
   ### reads whether it merged before it asks again.
   mergeStartedAt: DateTime?

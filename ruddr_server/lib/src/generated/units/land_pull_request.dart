@@ -29,6 +29,8 @@ abstract class LandPullRequest
     this.startedAt,
     this.unstartedWoke,
     this.greenAt,
+    this.jobs,
+    this.going,
     this.mergeStartedAt,
   });
 
@@ -40,6 +42,8 @@ abstract class LandPullRequest
     DateTime? startedAt,
     bool? unstartedWoke,
     DateTime? greenAt,
+    int? jobs,
+    int? going,
     DateTime? mergeStartedAt,
   }) = _LandPullRequestImpl;
 
@@ -60,6 +64,8 @@ abstract class LandPullRequest
       greenAt: jsonSerialization['greenAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['greenAt']),
+      jobs: jsonSerialization['jobs'] as int?,
+      going: jsonSerialization['going'] as int?,
       mergeStartedAt: jsonSerialization['mergeStartedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(
@@ -90,6 +96,15 @@ abstract class LandPullRequest
   /// run.
   DateTime? greenAt;
 
+  /// How many jobs its last run was dealt (S692), an earlier land's of its
+  /// unit at first: what its next counts as till GitHub deals it. Null
+  /// before any was.
+  int? jobs;
+
+  /// How many of [head]'s run's jobs hadn't ended when they were last read;
+  /// null till they're dealt.
+  int? going;
+
   /// When its merge was asked, written before it's asked, so a restart
   /// reads whether it merged before it asks again.
   DateTime? mergeStartedAt;
@@ -105,6 +120,8 @@ abstract class LandPullRequest
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     bool? unstartedWoke,
     DateTime? greenAt = const _is.$UndefinedDateTime(),
+    int? jobs,
+    int? going,
     DateTime? mergeStartedAt = const _is.$UndefinedDateTime(),
   });
   @override
@@ -118,6 +135,8 @@ abstract class LandPullRequest
       if (startedAt != null) 'startedAt': startedAt?.toJson(),
       if (unstartedWoke != null) 'unstartedWoke': unstartedWoke,
       if (greenAt != null) 'greenAt': greenAt?.toJson(),
+      if (jobs != null) 'jobs': jobs,
+      if (going != null) 'going': going,
       if (mergeStartedAt != null) 'mergeStartedAt': mergeStartedAt?.toJson(),
     };
   }
@@ -144,6 +163,8 @@ class _LandPullRequestImpl extends LandPullRequest {
     DateTime? startedAt,
     bool? unstartedWoke,
     DateTime? greenAt,
+    int? jobs,
+    int? going,
     DateTime? mergeStartedAt,
   }) : super._(
          branch: branch,
@@ -153,6 +174,8 @@ class _LandPullRequestImpl extends LandPullRequest {
          startedAt: startedAt,
          unstartedWoke: unstartedWoke,
          greenAt: greenAt,
+         jobs: jobs,
+         going: going,
          mergeStartedAt: mergeStartedAt,
        );
 
@@ -168,6 +191,8 @@ class _LandPullRequestImpl extends LandPullRequest {
     DateTime? startedAt = const _is.$UndefinedDateTime(),
     Object? unstartedWoke = _Undefined,
     DateTime? greenAt = const _is.$UndefinedDateTime(),
+    Object? jobs = _Undefined,
+    Object? going = _Undefined,
     DateTime? mergeStartedAt = const _is.$UndefinedDateTime(),
   }) {
     return LandPullRequest(
@@ -182,6 +207,8 @@ class _LandPullRequestImpl extends LandPullRequest {
           ? unstartedWoke
           : this.unstartedWoke,
       greenAt: greenAt is _is.UndefinedSentinel ? this.greenAt : greenAt,
+      jobs: jobs is int? ? jobs : this.jobs,
+      going: going is int? ? going : this.going,
       mergeStartedAt: mergeStartedAt is _is.UndefinedSentinel
           ? this.mergeStartedAt
           : mergeStartedAt,

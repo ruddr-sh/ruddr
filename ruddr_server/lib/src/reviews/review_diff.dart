@@ -71,10 +71,12 @@ final class DiffLine {
   final int? newLine;
 }
 
-/// The arguments that make git's diffs read the same whatever its
-/// configuration says: no colour, external diff or text conversion, the
-/// prefixes and the context git ships with, renames found, whole blob ids.
-const diffArguments = [
+/// The arguments that make git's list of a diff's files read the same
+/// whatever its configuration says: no colour, external diff or text
+/// conversion, the prefixes git ships with, renames found. None of them
+/// says how a patch reads: one that does, as `--unified`, has git write the
+/// patch after the list, and read every file for it (S690).
+const listArguments = [
   '--no-color',
   '--no-ext-diff',
   '--no-textconv',
@@ -82,7 +84,14 @@ const diffArguments = [
   '--src-prefix=a/',
   '--dst-prefix=b/',
   '--find-renames',
-  '--unified=3',
+];
+
+/// The arguments that make git's patch of a diff read the same whatever its
+/// configuration says: its list's ([listArguments]), and [context] lines
+/// around each change, as git ships with, its hunks never joined past them.
+List<String> patchArguments({int context = 3}) => [
+  ...listArguments,
+  '--unified=$context',
   '--inter-hunk-context=0',
 ];
 
