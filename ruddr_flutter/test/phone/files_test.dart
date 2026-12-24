@@ -153,7 +153,7 @@ void main() {
           expect(
             [
               for (final text in [
-                'Your note · socket_path.dart 4',
+                'On “socket_path.dart 4”',
                 'Design pages',
                 'answers, as it works here',
               ])

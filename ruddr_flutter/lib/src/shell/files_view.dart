@@ -37,9 +37,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
-import 'chat_avatar.dart';
 import 'chat_menu.dart' show chatActionsProvider;
-import 'chat_threads.dart';
 import 'code_blame.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
@@ -47,8 +45,7 @@ import 'code_path.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
-import 'box_lists.dart';
-import 'composer.dart';
+import 'file_threads.dart';
 import 'files_state.dart';
 import 'linux_web_kit.dart' show pagesRefusedProvider;
 import 'list_spots.dart';
@@ -56,7 +53,7 @@ import 'find_field.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart';
 import 'margin.dart';
-import 'mentions.dart';
+import 'on_show.dart' show OnShow;
 import 'vs_code.dart';
 import 'composer_text.dart' show ComposerMarks;
 import 'files_page.dart';
@@ -809,7 +806,7 @@ class FilesTreeList extends ConsumerWidget {
       for (final thread
           in ref
                   .watch(
-                    filesNotesProvider((
+                    filesThreadsProvider((
                       project: project,
                       worktree: worktree.path,
                     )),
@@ -1224,6 +1221,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// Whether you put the margin away.
   bool _putAway = false;
 
+  /// Whether a thread of the file has stood open or focused since the file
+  /// opened, or you asked for its threads: with resolved ones alone, its
+  /// margin waits for Threads.
+  bool _stood = false;
+
   /// The rows laid out, where each starts, and as they come to rest, in
   /// the code view the review's code shares (A133).
   final _layout = CodeLayout();
@@ -1412,7 +1414,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   List<ChatThread> get _notesNow => notesOnFile(
     ref
             .read(
-              filesNotesProvider((
+              filesThreadsProvider((
                 project: widget.project,
                 worktree: widget.worktree.path,
               )),
@@ -1815,8 +1817,22 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// Whether the margin stands beside the code, or a Markdown file's page
   /// in Read and Edit (A301).
-  bool _marginShowsWith(List<ChatThread> notes) =>
-      _composing || (!_putAway && notes.isNotEmpty);
+  bool _marginShowsWith(List<ChatThread> notes, {ChatThreadId? focused}) {
+    _stood =
+        _stood || notes.any((thread) => thread.open || thread.id == focused);
+    return _composing || (!_putAway && _stood && notes.isNotEmpty);
+  }
+
+  /// Puts the margin away while it [shows], a note being written with it,
+  /// or brings it back.
+  void _toggleThreads({required bool shows}) => setState(() {
+    _putAway = shows;
+    if (shows) {
+      _composing = false;
+    } else {
+      _stood = true;
+    }
+  });
 
   void _moveMargin(bool shows) {
     if (!_marginInSet) {
@@ -2204,12 +2220,14 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     final palette = Palette.of(context);
     final file = ref.watch(filesShownProvider(_at));
     final notesRead = ref.watch(
-      filesNotesProvider((
+      filesThreadsProvider((
         project: widget.project,
         worktree: widget.worktree.path,
       )),
     );
     final notes = notesOnFile(notesRead.value ?? const [], widget.path);
+    // Threads counts those that wait open, as a page's does.
+    final open = notes.where((thread) => thread.open).length;
     // What of Files' place the code takes: the card focused and the goes
     // to a line, not a folder of the tree or the line in front of you.
     final (focused: placeFocused, goes: goes) = ref.watch(
@@ -2261,7 +2279,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         }
       }
     }
-    final shows = _marginShowsWith(notes);
+    final shows = _marginShowsWith(notes, focused: placeFocused);
     _moveMargin(shows);
     _marginBeside = shows && !_inCode;
     // Its page's layer follows the threads, the card focused and a new
@@ -2390,13 +2408,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               child: _MarkdownTools(
                 page: page,
                 folds: _headFolds,
-                threads: notes.isNotEmpty || _composing ? notes.length : null,
+                threads: notes.isNotEmpty || _composing ? open : null,
                 marginShows: shows,
                 read: read?.file.text != null,
-                onThreads: () => setState(() {
-                  _putAway = shows;
-                  if (shows) _composing = false;
-                }),
+                onThreads: () => _toggleThreads(shows: shows),
               ),
             ),
           ],
@@ -2418,10 +2433,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               Button(
                 label: 'Threads',
                 glyph: Glyphs.thread,
-                detail: '${notes.length}',
+                detail: open == 0 ? null : '$open',
                 look: ButtonLook.ghost,
                 small: true,
-                onPressed: () => setState(() => _putAway = false),
+                onPressed: () => _toggleThreads(shows: false),
               ),
           ],
         ),
@@ -2631,6 +2646,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                     worktree: widget.worktree,
                     path: widget.path,
                     notes: notes,
+                    read: notesRead.hasValue,
                     focused: placeFocused,
                     rects: _cards,
                     rested: _rested,
@@ -2655,10 +2671,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                       ),
                       null => null,
                     },
-                    onClose: () => setState(() {
-                      _putAway = true;
-                      _composing = false;
-                    }),
+                    onClose: () => _toggleThreads(shows: true),
                     // In the page's pixels, as a page's pane levels its page
                     // (page_margin.dart), gliding as the card does, at once
                     // under reduced motion (motion.md).
@@ -2994,20 +3007,23 @@ typedef FilesComposer = ({
   ValueChanged<ChatThread> onSent,
 });
 
-/// Files' margin (`.mg`): where it's [headed], Threads and how many on its
-/// head, with ×, which puts it away, as beside a code file; beside a
-/// Markdown file, none, Files' head standing over it with Threads in it
-/// (A301's answer 3). Then the file's threads' cards ([ThreadCard]), each
-/// level with its lines as the code scrolls, or with the block that holds
-/// them as a Markdown file's page scrolls (A301), the one focused whole,
-/// and a new note's card level with its lines while it's written
-/// ([FileNoteCard]).
-class _FilesMargin extends ConsumerWidget {
+/// Files' margin (`.mg`), as a page's margin stands: where it's [headed], its
+/// head ([MarginHead]), Threads and how many wait open, with ×, which puts
+/// it away, as beside a code file; beside a Markdown file, none, Files' head
+/// standing over it with Threads in it (A301's answer 3). Then Open,
+/// Resolved and All, Open each time it opens ([ThreadsFilterTabs];
+/// patches/c6, rule 10), and the cards of the threads the one chosen shows
+/// ([FileThreadCard]), each level with its lines as the code scrolls, or
+/// with the block that holds them as a Markdown file's page scrolls (A301),
+/// the one focused whole, and a new note's card level with its lines while
+/// it's written ([NewFileNote]). With none, it says how to start one.
+class _FilesMargin extends ConsumerStatefulWidget {
   const _FilesMargin({
     required this.files,
     required this.worktree,
     required this.path,
     required this.notes,
+    required this.read,
     required this.focused,
     required this.rects,
     required this.rested,
@@ -3024,6 +3040,10 @@ class _FilesMargin extends ConsumerWidget {
   final FilesWorktree worktree;
   final String path;
   final List<ChatThread> notes;
+
+  /// Whether they were ever read: until then it says neither how many there
+  /// are nor that there are none, as with a new note written before.
+  final bool read;
 
   ProjectId get project => files.project;
   final ChatThreadId? focused;
@@ -3054,11 +3074,54 @@ class _FilesMargin extends ConsumerWidget {
   final ValueChanged<double>? onLevel;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FilesMargin> createState() => _FilesMarginState();
+}
+
+class _FilesMarginState extends ConsumerState<_FilesMargin> {
+  var _filter = ThreadsFilter.open;
+
+  /// Each thread that left its filter since its card showed, resolved under
+  /// Open: its card as it stood, folding away where it was.
+  final _leaving = LeavingCards<({ChatThread thread, ThreadCardLook look})>();
+
+  /// Shows the cards [filter] shows: the thread open folds when it isn't
+  /// one of them, as in a page's margin.
+  void _choose(ThreadsFilter filter) {
+    final focused = widget.notes
+        .where((each) => each.id == widget.focused)
+        .firstOrNull;
+    if (focused != null && !filter.shows(open: focused.open)) {
+      ref.read(filesPlaceProvider(widget.files).notifier).focus(null);
+    }
+    setState(() => _filter = filter);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final _FilesMargin(
+      :files,
+      :worktree,
+      :path,
+      :notes,
+      :read,
+      :focused,
+      :rects,
+      :rested,
+      :headed,
+      :inCode,
+      :relayout,
+      :placeOf,
+      :composer,
+      :onClose,
+      :onLevel,
+      :project,
+    ) = widget;
     final palette = Palette.of(context);
     final places = ref.read(filesPlaceProvider(files).notifier);
-    // Its head over the code's, beside a code file; else none.
+    // Its head over the code's, beside a code file; else none. Its filter's
+    // row stands under it.
     final lead = headed ? marginHead : 0.0;
+    final foot = lead + ThreadsFilterTabs.heightOn(context);
     Rect? elementOf(String key) {
       final thread = notes
           .where((each) => 'thread:${each.id.value}' == key)
@@ -3068,39 +3131,79 @@ class _FilesMargin extends ConsumerWidget {
       return placeOf(key, lines.first, lines.last)?.translate(0, lead);
     }
 
-    final cards = [
+    String keyOf(ChatThread thread) => 'thread:${thread.id.value}';
+    // Its filter's, and the one focused as it left them, resolved under
+    // Open, until it folds.
+    final shown = [
       for (final thread in notes)
+        if (thread.id == focused || _filter.shows(open: thread.open)) thread,
+    ];
+    // Open while the thread is, its words in sight beside their lines.
+    ThreadCardLook lookOf(ChatThread thread) => thread.id == focused
+        ? ThreadCardLook.whole
+        : thread.open
+        ? ThreadCardLook.open
+        : ThreadCardLook.line;
+    final leaving = _leaving.now(
+      {
+        for (final thread in shown)
+          keyOf(thread): (thread: thread, look: lookOf(thread)),
+      },
+      filter: _filter,
+      at: rects.value,
+    );
+    final cards = [
+      for (final thread in shown)
         MarginCard(
-          'thread:${thread.id.value}',
-          (resting) => MentionsFor(
-            chat: thread.chat,
-            note: true,
-            child: ThreadCard(
-              chat: thread.chat,
+          keyOf(thread),
+          // Wrapped as it folds away once it leaves, so that it folds from
+          // there.
+          (resting) => Grow(
+            open: true,
+            // As a page's: one sent stands at once where its new note's
+            // card folds away.
+            grows: false,
+            onGone: () {},
+            child: FileThreadCard(
+              worktree: worktree,
+              path: path,
               thread: thread,
-              // Open while the thread is, its words in sight beside
-              // their lines, as a page's notes are; whole once focused
-              // or rested on.
-              look: thread.id == focused || resting
-                  ? ThreadCardLook.whole
-                  : thread.open
-                  ? ThreadCardLook.open
-                  : ThreadCardLook.line,
+              // Whole once focused or rested on.
+              look: resting ? ThreadCardLook.whole : lookOf(thread),
               focused: thread.id == focused,
               raised: resting && thread.id != focused,
-              restsBoxed: thread.open,
               onFocus: () => places.focus(thread.id),
               onUnfocus: () => places.focus(null),
-              under: FilesOnLines(path: path, lines: thread.lines),
-              foot: AnswersLine(
-                chat: thread.chat,
-                own: thread.chat == worktree.answers,
-              ),
+              onResolve: () => places.focus(null),
             ),
           ),
         ),
+      for (final MapEntry(:key, value: left) in leaving.entries)
+        MarginCard(
+          key,
+          (_) => Grow(
+            open: false,
+            grows: false,
+            onGone: () {
+              if (mounted) setState(() => _leaving.gone(key));
+            },
+            // On its way out, none of its replies is read.
+            child: OnShow(
+              active: false,
+              child: FileThreadCard(
+                worktree: worktree,
+                path: path,
+                thread: left.card.thread,
+                look: left.card.look,
+                focused: false,
+                onFocus: () {},
+                onUnfocus: () {},
+              ),
+            ),
+          ),
+          rests: false,
+        ),
     ];
-    final composer = this.composer;
     final composerTop = switch (composer == null
         ? null
         : placeOf(_newNoteKey, composer.lines.first, composer.lines.last)) {
@@ -3126,18 +3229,30 @@ class _FilesMargin extends ConsumerWidget {
               fit: StackFit.expand,
               children: [
                 MarginCards(
-                  top: lead + marginGap,
-                  headFoot: lead,
+                  top: foot + marginSide,
+                  headFoot: foot,
                   elementOf: elementOf,
                   levels: (path, notes, inCode),
                   relayout: relayout,
                   rects: rects,
                   resting: rested,
                   cards: cards,
+                  held: {
+                    for (final MapEntry(:key, :value) in leaving.entries)
+                      key: value.top,
+                  },
                   whole: switch (focused) {
                     final id? => 'thread:${id.value}',
                     null => null,
                   },
+                  empty: !read
+                      ? null
+                      : MarginEmpty(
+                          _filter == ThreadsFilter.resolved
+                              ? noResolvedThreads
+                              : noFileThreads(drawn: !inCode),
+                          under: foot,
+                        ),
                   onTapAround: focused == null
                       ? null
                       : () => places.focus(null),
@@ -3149,7 +3264,7 @@ class _FilesMargin extends ConsumerWidget {
                           child: Grow(
                             open: composer.open,
                             onGone: composer.onGone,
-                            child: FileNoteCard(
+                            child: NewFileNote(
                               project: project,
                               worktree: worktree,
                               path: path,
@@ -3161,325 +3276,27 @@ class _FilesMargin extends ConsumerWidget {
                           ),
                         ),
                 ),
+                Positioned(
+                  left: 0,
+                  top: lead,
+                  right: 0,
+                  child: ThreadsFilterTabs(chosen: _filter, onChosen: _choose),
+                ),
                 if (headed)
                   Positioned(
                     left: 0,
                     top: 0,
                     right: 0,
                     height: marginHead,
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        border: PixelBorder.of(
-                          context,
-                          bottom: BorderSide(color: palette.line),
-                        ),
-                      ),
-                      child: Row(
-                        spacing: 6,
-                        children: [
-                          Text(
-                            'Threads',
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              fontWeight: FontWeight.w600,
-                              color: palette.ink,
-                            ),
-                          ),
-                          Text(
-                            '${notes.length}',
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              color: palette.ink3,
-                            ),
-                          ),
-                          const Spacer(),
-                          IconButtonGhost(
-                            glyph: Glyphs.x,
-                            label: 'Put the threads away',
-                            color: palette.ink3,
-                            onPressed: onClose,
-                          ),
-                        ],
-                      ),
+                    child: MarginHead(
+                      count: !read
+                          ? null
+                          : notes.where((thread) => thread.open).length,
+                      closes: 'Back to the file',
+                      onClose: onClose,
                     ),
                   ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// What a note's card says it's on (`.mc .on`): "Your note · socket_path.dart
-/// 7–13".
-class FilesOnLines extends StatelessWidget {
-  const FilesOnLines({super.key, required this.path, required this.lines});
-
-  final String path;
-  final FilesLines? lines;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final lines = this.lines;
-    if (lines == null) return const SizedBox.shrink();
-    return Text.rich(
-      TextSpan(
-        children: [
-          const TextSpan(text: 'Your note · '),
-          TextSpan(
-            text: filesLinesLabel(path, lines.first, lines.last),
-            style: TextStyle(fontFamily: Fonts.code, color: palette.ink2),
-          ),
-        ],
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-    );
-  }
-}
-
-/// Who answers a note (`.mc .ans`; A118's answers 1 and 2): the chat's
-/// face and name, then "answers, as it works here" for the worktree's own
-/// chat ([own]), or "answers" for one you named. With [onPick], before the
-/// note is sent, a chevron opens a menu of [chats] to pick another; with
-/// no chat yet, it asks you to pick one.
-class AnswersLine extends ConsumerWidget {
-  const AnswersLine({
-    super.key,
-    required this.chat,
-    required this.own,
-    this.chats = const [],
-    this.onPick,
-  });
-
-  final ChatId? chat;
-  final bool own;
-  final List<Chat> chats;
-  final ValueChanged<ChatId>? onPick;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final id = chat;
-    final row = id == null
-        ? null
-        : ref.watch(drawnChatOf(id)).chats.firstOrNull;
-    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    final onPick = this.onPick;
-    final words = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 6,
-      children: [
-        if (row != null) ...[
-          ChatAvatar(chat: row, size: 16, dot: false),
-          Flexible(
-            child: Text(
-              row.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: FontSizes.xs,
-                fontWeight: FontWeight.w600,
-                color: palette.ink2,
-              ),
-            ),
-          ),
-          Text(own ? 'answers, as it works here' : 'answers', style: small),
-        ] else
-          Text('Pick the chat that answers', style: small),
-        if (onPick != null)
-          Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3),
-      ],
-    );
-    if (onPick == null) {
-      return Semantics(
-        label: row == null ? null : '${row.name} answers',
-        child: words,
-      );
-    }
-    return Semantics(
-      button: true,
-      label: row == null
-          ? 'Pick the chat that answers'
-          : '${row.name} answers: pick another',
-      excludeSemantics: true,
-      child: Popover(
-        anchor: (context, toggle) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: toggle,
-          child: MouseRegion(cursor: SystemMouseCursors.click, child: words),
-        ),
-        panel: (context, close) => MenuPanel(
-          sheetTitle: const SheetTitle(title: Text('Who answers')),
-          children: [
-            for (final each in chats)
-              MenuItem(
-                key: ValueKey(each.id),
-                label: each.name,
-                chosen: each.id == id,
-                lead: (size) => ChatAvatar(chat: each, size: size, dot: false),
-                onTap: () {
-                  close();
-                  onPick(each.id);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The chats a note on [worktree] can go to, those working there first,
-/// the latest first, then the project's others, by name.
-List<Chat> answeringChats(
-  List<Chat> chats,
-  ProjectId project,
-  FilesWorktree worktree,
-) {
-  final working = {for (final (at, id) in worktree.chats.indexed) id: at};
-  final ofProject = [
-    for (final chat in chats)
-      if (chat.projectId == project) chat,
-  ];
-  return [
-    for (final id in worktree.chats)
-      ?ofProject.where((each) => each.id == id).firstOrNull,
-    ...[
-      for (final chat in ofProject)
-        if (!working.containsKey(chat.id)) chat,
-    ]..sort((a, b) => a.name.compareTo(b.name)),
-  ];
-}
-
-/// A new note's card (`.mc`, A118's answers 1 and 2), as the threads' new
-/// one is ([ReplyCard]): a title you can leave empty, the lines it's on,
-/// the box, and who answers it, the worktree's own chat until you pick
-/// another; with none, Send waits for your pick. Enter sends it to the
-/// chat it names, a thread of that chat's, which then shows in its card;
-/// Escape closes it. Its box's @ offers that chat's team first.
-class FileNoteCard extends HookConsumerWidget {
-  const FileNoteCard({
-    super.key,
-    required this.project,
-    required this.worktree,
-    required this.path,
-    required this.lines,
-    required this.focus,
-    required this.onClose,
-    required this.onSent,
-  });
-
-  final ProjectId project;
-  final FilesWorktree worktree;
-  final String path;
-  final CodeLines lines;
-  final FocusNode focus;
-  final VoidCallback onClose;
-  final ValueChanged<ChatThread> onSent;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final title = useTextEditingController();
-    final titleFocus = useFocusNode();
-    final picked = useState<ChatId?>(null);
-    final answers = picked.value ?? worktree.answers;
-    final chats = answeringChats(
-      ref.watch(drawnChats).chats,
-      project,
-      worktree,
-    );
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-      // Its mentions name the chat that answers it, then its team, first,
-      // as a page's note does (mentions.md, *A note names the page's own
-      // chat too*; L372).
-      child: MentionsFor(
-        chat: answers,
-        note: true,
-        child: Semantics(
-          container: true,
-          label: 'A new note',
-          child: CardGround(
-            focused: true,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  NewThreadTitle(
-                    controller: title,
-                    focus: titleFocus,
-                    onSubmitted: focus.requestFocus,
-                  ),
-                  FilesOnLines(
-                    path: path,
-                    lines: (
-                      folder: worktree.path,
-                      path: path,
-                      first: lines.first,
-                      last: lines.last,
-                    ),
-                  ),
-                  MessageBox(
-                    draft: ('files note', worktree.path, path),
-                    look: BoxLook.card,
-                    send: BoxSend.whileWritten,
-                    growsUp: false,
-                    focus: focus,
-                    hint: 'Write a note…',
-                    ready: () => answers != null,
-                    // For the agent of the chat that answers, the worktree's
-                    // files; `$` waits for that chat (shortcuts.md, *Whose
-                    // lists*).
-                    lists: listsForChat(
-                      ref,
-                      answers,
-                      files: (
-                        project: project,
-                        chat: null,
-                        folder: worktree.path,
-                      ),
-                    ),
-                    onSend: (text, images, chips) async {
-                      final topic = title.text.trim();
-                      final thread = await ref
-                          .read(backendProvider)
-                          .filesNote(
-                            project,
-                            worktree.path,
-                            path,
-                            lines.first,
-                            lines.last,
-                            text,
-                            topic: topic.isEmpty ? null : topic,
-                            // The chat its card names, though another
-                            // wrote there since it opened.
-                            chat: answers,
-                            images: images,
-                            chips: chips,
-                          );
-                      // Once its card is gone, as Files is left, the note
-                      // went all the same.
-                      if (context.mounted) onSent(thread);
-                    },
-                  ),
-                  AnswersLine(
-                    chat: answers,
-                    own: picked.value == null,
-                    chats: chats,
-                    onPick: (chat) => picked.value = chat,
-                  ),
-                ],
-              ),
             ),
           ),
         ),

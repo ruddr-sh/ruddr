@@ -3,6 +3,12 @@
 class: IssuesEvent
 fields:
   kind: IssuesEventKind
+  ### A snapshot's: the repository its rows are of, and each event's after
+  ### it until the next, as `owner/name` (A493), as [ProjectView.gitHub]
+  ### names it, letter for letter: the project's change and this one come on
+  ### two streams, in either order. Null on every other kind, and from a
+  ### server before A493.
+  repository: String?
   ### A snapshot's: every open issue in the copy, in no order the app keeps.
   rows: List<IssueRow>?
   ### A change's: the row as it is now, a new one included.

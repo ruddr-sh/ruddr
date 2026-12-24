@@ -233,12 +233,17 @@ class IssuesFind extends ConsumerWidget {
   }
 }
 
-/// What Find found in a project's tab, by the project, the tab and the
-/// words, as the server's copy answers it (S579).
+/// What Find found in a project's tab, by the project, the repository it
+/// reads, the tab and the words, as the server's copy of that repository
+/// answers it (S579): one's answer never narrows another's rows (A493).
 final issuesFoundProvider = FutureProvider.autoDispose
-    .family<List<IssueFound>, (ProjectId, IssueTab, String)>(
-      (ref, of) =>
-          ref.read(backendProvider).findIssues(of.$1, of.$2, of.$3.trim()),
+    .family<
+      List<IssueFound>,
+      ({ProjectId project, String? repository, IssueTab tab, String words})
+    >(
+      (ref, of) => ref
+          .read(backendProvider)
+          .findIssues(of.project, of.tab, of.words.trim()),
       retry: (_, _) => null,
     );
 
@@ -279,7 +284,11 @@ class ProjectIssuesList extends HookConsumerWidget {
 
   /// Its line while GitHub is out of reach, as read [ago] ago.
   static String outOfReachLabel(String ago) =>
-      'GitHub is out of reach · as read $ago ago';
+      '$unreachedWhy · as read $ago ago';
+
+  /// Why it couldn't read a repository's issues it never read, GitHub not
+  /// reached.
+  static const unreachedWhy = 'GitHub is out of reach';
 
   /// Its line for [count] issues that came in since the tab opened.
   static String cameInLabel(int count) => '$count new since you opened it';
@@ -316,10 +325,16 @@ class ProjectIssuesList extends HookConsumerWidget {
         children: [
           ViewSwap(
             rise: forward ? viewRise : -viewRise,
-            child: IssuesTabList(
+            // Another repository's is a list of its own, in this one's place
+            // at once: none of what it held, its order or its look, is that
+            // one's (A493).
+            child: KeyedSubtree(
               key: ValueKey(tab),
-              project: project,
-              tab: tab,
+              child: IssuesTabList(
+                key: ValueKey(project.gitHub),
+                project: project,
+                tab: tab,
+              ),
             ),
           ),
           IssueGlanceOver(project: id, fromIssues: true),
@@ -355,7 +370,9 @@ class ProjectIssuesList extends HookConsumerWidget {
 /// reach, a line says since when, over the rows from the copy. With no
 /// issue, nothing come in since it opened and no Find asked, Ruddr's face
 /// at rest says No open issues, and the repository, as the PRs' lanes say
-/// theirs (A470).
+/// theirs (A470); with none ever read, it says it couldn't read them, with
+/// Try again. It's one repository's: another's, as your pick of your fork's
+/// source or your fork reads it, is another list (A493).
 class IssuesTabList extends HookConsumerWidget {
   const IssuesTabList({super.key, required this.project, required this.tab});
 
@@ -370,11 +387,13 @@ class IssuesTabList extends HookConsumerWidget {
     final told =
         issues != null &&
         issues.read &&
+        issues.everRead &&
         ref.read(projectIssuesProvider(id).notifier).told;
     final looking = ref.read(issuesLookProvider(id).notifier);
     // Its look, taken once each time it opens, on what the server holds
-    // now, and held until the line of what came in takes the next: it
-    // stands as it was as the tab goes, whatever the next one takes. One
+    // now, once a read of GitHub has ended, its rows coming one by one
+    // until then; and held until the line of what came in takes the next:
+    // it stands as it was as the tab goes, whatever the next one takes. One
     // that lists none has no row to keep still, and takes the next by
     // itself as an issue of your own comes in.
     final look = useState<IssuesLook?>(null);
@@ -392,9 +411,13 @@ class IssuesTabList extends HookConsumerWidget {
       _ => held,
     };
     final asked = ref.watch(issuesFindProvider(id)).trim();
-    final finding = asked.isEmpty
-        ? null
-        : ref.watch(issuesFoundProvider((id, tab, asked)));
+    final asking = issuesFoundProvider((
+      project: id,
+      repository: project.gitHub,
+      tab: tab,
+      words: asked,
+    ));
+    final finding = asked.isEmpty ? null : ref.watch(asking);
     // The last answer stands while the next is on its way.
     final lastFound = useRef<List<IssueFound>?>(null);
     if (asked.isEmpty) lastFound.value = null;
@@ -414,21 +437,28 @@ class IssuesTabList extends HookConsumerWidget {
       }
       return soonest;
     });
-    final reading = issues != null && (issues.read || issues.rows.isNotEmpty)
+    final failed = "Couldn't read ${project.name}'s issues";
+    final readAgain = ref.read(projectIssuesProvider(id).notifier).readAgain;
+    final reading = issues != null && issues.neverRead
+        ? ViewFailed(
+            failed,
+            why: ProjectIssuesList.unreachedWhy,
+            again: readAgain,
+          )
+        : issues != null && (issues.read || issues.rows.isNotEmpty)
         ? finding != null && finding.hasError
               ? waitOf(
                   finding,
                   reading: '',
                   failed: "Couldn't find “$asked” in ${project.name}'s issues",
-                  again: () =>
-                      ref.invalidate(issuesFoundProvider((id, tab, asked))),
+                  again: () => ref.invalidate(asking),
                 )
               : null
         : waitOf(
             issues == null ? read : const AsyncLoading<ProjectIssues>(),
             reading: "Reading ${project.name}'s issues",
-            failed: "Couldn't read ${project.name}'s issues",
-            again: () => ref.invalidate(projectIssuesProvider(id)),
+            failed: failed,
+            again: readAgain,
           );
     final shown = switch ((issues, drawn)) {
       (final issues?, final drawn?) => drawn.rowsOf(issues),
@@ -453,6 +483,7 @@ class IssuesTabList extends HookConsumerWidget {
     final empty = useRef(false);
     empty.value =
         issues != null &&
+        !issues.neverRead &&
         shown.fresh.isEmpty &&
         shown.earlier.isEmpty &&
         cameIn == 0 &&
@@ -502,7 +533,10 @@ class IssuesTabList extends HookConsumerWidget {
           // top (A344).
           spot: found != null
               ? null
-              : ref.read(listSpotsProvider).projectScrollOf(id, tab),
+              : ref.read(listSpotsProvider).projectScrollOf(id, (
+                  tab,
+                  project.gitHub,
+                )),
           padding: const EdgeInsets.fromLTRB(
             ProjectIssuesList.sides,
             6,

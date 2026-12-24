@@ -12,9 +12,11 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/work.dart' show WorkRow;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
+import 'package:ruddr_flutter/src/shell/file_threads.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show SheetRow;
 import 'package:ruddr_flutter/src/shell/project_work.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
@@ -430,9 +432,12 @@ Future<void> chooseMode(WidgetTester tester, String mode) async {
   await letPageSettle(tester);
 }
 
+/// The row of a file's thread that reads [title] in the phone's sheet.
+Finder fileThreadRow(String title) => find.widgetWithText(SheetRow, title);
+
 /// The card of the thread on lines of Files' file, and the new note's.
 Finder get noteCard => find.byType(ThreadCard);
-Finder get newNoteCard => find.byType(FileNoteCard);
+Finder get newNoteCard => find.byType(NewFileNote);
 
 /// The new note's box.
 Finder get newNoteBox =>

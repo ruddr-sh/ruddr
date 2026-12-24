@@ -165,8 +165,18 @@ class ProjectPageView extends HookConsumerWidget {
                       ProjectPage.issues => Consumer(
                         builder: (context, ref, _) => _HeadingBeside(
                           title: ProjectPage.issues.label,
-                          // Its repository alone, as page 106's head.
-                          detail: project.gitHub ?? project.name,
+                          // Its repository alone, as page 106's head, the
+                          // PRs' door to your fork and its source (A493).
+                          detail: ProjectRepository.wordsOf(
+                            project,
+                            named: false,
+                          ),
+                          detailMore: ProjectRepository.moreThanWords(project),
+                          detailed: (style) => ProjectRepository(
+                            project: project,
+                            style: style,
+                            named: false,
+                          ),
                           beside: switchBeside.value
                               ? IssueTabSwitch(project: project.id)
                               : const SizedBox.shrink(),

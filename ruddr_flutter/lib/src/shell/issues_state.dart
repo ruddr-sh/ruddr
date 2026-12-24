@@ -14,14 +14,16 @@ import 'kept_follow.dart';
 // open, what came in meanwhile waiting for the next look.
 
 /// What project [ProjectId]'s issues last told, for the window's life,
-/// which its Issues view opens on ([KeptFollow]).
-final projectIssuesKeptProvider = Provider<Map<ProjectId, ProjectIssues>>(
-  (_) => {},
-);
+/// which its Issues view opens on ([KeptFollow]): those of repository
+/// [String], as a project reads another one by your pick of your fork's
+/// source or your fork (S673; A493).
+final projectIssuesKeptProvider =
+    Provider.family<Map<ProjectId, ProjectIssues>, String?>((_, _) => {});
 
 /// Project [ProjectId]'s open issues, as the server tells them, read while
 /// its Issues view shows (github.md, *Reads and refresh*), what it last
-/// told standing from its first frame.
+/// told standing from its first frame: those of the repository the project
+/// reads now alone, as its pull requests are.
 final projectIssuesProvider = NotifierProvider.autoDispose
     .family<ProjectIssuesFollow, AsyncValue<ProjectIssues>, ProjectId>(
       ProjectIssuesFollow.new,
@@ -33,10 +35,30 @@ class ProjectIssuesFollow extends KeptFollow<ProjectId, ProjectIssues> {
   ProjectIssuesFollow(super.key);
 
   @override
-  Map<ProjectId, ProjectIssues> get kept => ref.read(projectIssuesKeptProvider);
+  Map<ProjectId, ProjectIssues> get kept =>
+      ref.read(projectIssuesKeptProvider(of));
 
   @override
-  Stream<ProjectIssues> follow() => ref.watch(backendProvider).watchIssues(key);
+  String? get of => ref.watch(projectGitHubProvider(key));
+
+  /// Opened again as the project reads another repository. The project and
+  /// its issues come each on its own, in either order, so those told of
+  /// another than it reads now are none of its ([ProjectIssues.areOf]).
+  @override
+  Stream<ProjectIssues> follow() {
+    final repository = of;
+    return ref
+        .watch(backendProvider)
+        .watchIssues(key)
+        .where((issues) => issues.areOf(repository));
+  }
+
+  /// Try again, after a read that failed: it's read anew, nothing kept of
+  /// that one standing meanwhile.
+  void readAgain() {
+    ref.read(projectIssuesKeptProvider(of)).remove(key);
+    ref.invalidateSelf();
+  }
 
   /// Its reading ends once the server says its first read of GitHub ended.
   @override
@@ -214,7 +236,8 @@ class IssuesLook {
 }
 
 /// Project [ProjectId]'s Issues view's tab as you opened it ([IssuesLook]),
-/// while it's open; null until its issues come.
+/// while it's open; null until its issues come. As the project reads
+/// another repository, that one's tab takes a look of its own.
 final issuesLookProvider =
     NotifierProvider.family<IssuesLooking, IssuesLook?, ProjectId>(
       IssuesLooking.new,
@@ -234,20 +257,27 @@ class IssuesLooking extends Notifier<IssuesLook?> {
   IssuesLook open(ProjectIssues issues, IssueTab tab) {
     if (state case final was? when was.tab != tab) leave();
     _left = false;
+    _of = ref.read(projectGitHubProvider(project));
     return state = IssuesLook.of(issues, tab);
   }
 
   /// Whether you left the tab it last opened ([leave]).
   var _left = false;
 
+  /// The repository the tab it last opened is of.
+  String? _of;
+
   /// You left the tab you looked at: its look moves to what it showed, for
   /// every device (S579), never back. What it holds stays as it was, as
   /// the list that left it is gone, and the next [open] replaces it: a
-  /// store doesn't move as the list it was read for is taken down.
+  /// store doesn't move as the list it was read for is taken down. Once
+  /// the project reads another repository, the look at the one it left
+  /// stays as it was: the server would move the other's (A493).
   void leave() {
     final was = state;
     if (was == null || _left) return;
     _left = true;
+    if (_of != ref.read(projectGitHubProvider(project))) return;
     final upTo = was.upTo;
     if (upTo == null) return;
     if (was.look != null && !upTo.isAfter(was.look!)) return;

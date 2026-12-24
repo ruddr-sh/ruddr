@@ -133,10 +133,8 @@ class PageThreadList extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final reading = ref.watch(pageReadingProvider(page));
-    final resolvedOpen = useState(false);
     final own = useWheelGlideController();
     final scroll = _InPageSheet.scrollOf(context) ?? own;
     // Note's box opens in at the top as you ask for it, while the list goes
@@ -194,12 +192,13 @@ class PageThreadList extends HookConsumerWidget {
     // Its threads as ‹ and › step through them, a PR's review's on GitHub
     // among them (A197).
     final (:open, :resolved, :resolvedOnGitHub) = sheetThreadsOf(ref, page);
-    Widget rowOf(PageNote note) => _ListRow(
+    Widget rowOf(PageNote note) => SheetRow(
       key: ValueKey(note.id),
       glyph: Glyphs.thread,
       text: note.words,
       stands: standsOf(note, row),
       unread: note.unread,
+      late: ref.watch(pageThreadLateProvider((page, note.id))),
       // What it's on as its card says it: a review's note its file and
       // lines (A103).
       on: switch (noteOnOf(ref, page, note)) {
@@ -210,7 +209,7 @@ class PageThreadList extends HookConsumerWidget {
     );
     // GitHub's thread on a PR's lines: its first comment, its author's
     // before it, and its file and lines (A197).
-    Widget gitHubRowOf(ReviewThread thread) => _ListRow(
+    Widget gitHubRowOf(ReviewThread thread) => SheetRow(
       key: ValueKey(thread.key),
       glyph: Glyphs.pullRequest,
       text: switch (thread.github?.comments.firstOrNull) {
@@ -227,7 +226,7 @@ class PageThreadList extends HookConsumerWidget {
       question,
       ref.watch(agentNameProvider(question.chat)),
     )) {
-      (:final stands, :final after) => _ListRow(
+      (:final stands, :final after) => SheetRow(
         key: ValueKey(question.id),
         glyph: Glyphs.decide,
         accent: question.open,
@@ -246,133 +245,202 @@ class PageThreadList extends HookConsumerWidget {
         onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
       ),
     };
-    // Until the page's view comes, its threads can't say how many there
-    // are, or that there are none: its agent's face in their place, under
-    // their title, once it has been on its way a while (loading.md, *No
-    // empty state before the view knows*), and they fade in as it goes.
     final waits = threadsWaitOf(ref, page);
-    // Fading at its foot while more of it stands below, its scroll handing
-    // the sheet a pull past its top (A96).
-    return WaitsFor(
+    return SheetThreadList(
+      controller: scroll,
+      page: row,
+      toSend: ref.watch(pageNotesToSendProvider(page)),
       wait: waits.wait,
       chat: waits.chat,
+      count: open.length,
+      first: [
+        if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
+          // The heading folds away with its last question (motion.md,
+          // Lists).
+          Grow(
+            key: const ValueKey('questions'),
+            open: questions.isNotEmpty,
+            grows: false,
+            onGone: () {},
+            child: _Section(label: 'Questions', count: '${questions.length}'),
+          ),
+          for (final question in questions)
+            Grow(
+              key: ValueKey(question.id),
+              open: true,
+              grows: false,
+              onGone: () {},
+              child: questionRowOf(question),
+            ),
+          // A question that settled, as it was, folding away (L135).
+          for (final MapEntry(key: id, value: question)
+              in leaving.leaving.entries)
+            Grow(
+              key: ValueKey(id),
+              open: false,
+              grows: false,
+              onGone: () => leaving.gone(id),
+              child: questionRowOf(question),
+            ),
+        ],
+      ],
+      order: 'in page order',
+      // Note's box opens in, and folds away, as what's below glides
+      // (motion.md).
+      lead: row?.review ?? false ? Fold(cutsOpen: false, child: newNote) : null,
+      none: noting
+          ? null
+          : 'Long-press anything on the page to pin a note to it.',
+      open: [
+        if (row?.review ?? false) ...[
+          for (final group in [Standing.waiting, Standing.answered])
+            if ([
+                  for (final each in open)
+                    if (each.group == group)
+                      switch (each) {
+                        (thread: final thread?, note: _, group: _) =>
+                          gitHubRowOf(thread),
+                        (thread: null, :final note, group: _) => rowOf(note!),
+                      },
+                ]
+                case final held when held.isNotEmpty) ...[
+              _Section(label: group.label, count: '${held.length}'),
+              ...held,
+            ],
+        ] else
+          for (final each in open) rowOf(each.note!),
+      ],
+      resolved: settled.length + resolved.length + resolvedOnGitHub.length,
+      // Its questions above its threads, as the open list has them (L135).
+      resolvedRows: () => [
+        for (final question in settled)
+          Grow(
+            key: ValueKey(question.id),
+            open: true,
+            grows: fresh.contains(question.id),
+            onGone: () {},
+            child: questionRowOf(question),
+          ),
+        for (final note in resolved) rowOf(note),
+        for (final thread in resolvedOnGitHub) gitHubRowOf(thread),
+      ],
+    );
+  }
+}
+
+/// The list of threads in the phone's sheet, a page's and a file's alike
+/// (design page 9, *Its threads*; A498): Threads and how many are open,
+/// [count], at its head; [first], what stands over its threads, as a page's
+/// questions; Threads again over them with how many and in what [order], or
+/// [lead] in that heading's place; the [open] ones, or with none, how to
+/// start one, [none]; then Resolved, folded to how many, which a tap opens
+/// on [resolvedRows]. It scrolls once it's taller than the sheet, fading at
+/// its foot while more of it stands below, and hands the sheet a pull past
+/// its top (A96).
+///
+/// Until its threads are read, they can't say how many there are, or that
+/// there are none: [wait], the face of their agent, [chat]'s, or Ruddr's
+/// for a file's, stands in their place under their title once it has been on
+/// its way a while, or why they couldn't be read, and they fade in as it goes
+/// (loading.md, *No empty state before the view knows*).
+class SheetThreadList extends HookWidget {
+  const SheetThreadList({
+    super.key,
+    required this.count,
+    required this.order,
+    required this.open,
+    required this.none,
+    required this.resolved,
+    required this.resolvedRows,
+    this.page,
+    this.toSend = 0,
+    this.wait,
+    this.chat,
+    this.first = const [],
+    this.lead,
+    this.controller,
+  });
+
+  final int count;
+
+  /// Its page, whose notes' switch stands in its head, with Send notes
+  /// while [toSend] of them wait (S81); none for a file.
+  final AgentPage? page;
+  final int toSend;
+
+  final ViewWait? wait;
+  final Chat? chat;
+  final List<Widget> first;
+
+  /// The order its heading says they stand in, as `in page order`.
+  final String order;
+  final Widget? lead;
+  final List<Widget> open;
+  final String? none;
+
+  /// How many are resolved, and their rows, built once Resolved is open.
+  final int resolved;
+  final List<Widget> Function() resolvedRows;
+
+  /// Its scroll: the sheet's own for none.
+  final ScrollController? controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedOpen = useState(false);
+    final own = useWheelGlideController();
+    Widget titleOf(int? count) =>
+        _SheetTitleRow(page: page, count: count, toSend: toSend);
+    return WaitsFor(
+      wait: wait,
+      chat: chat,
       expand: false,
       frame: (face) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SheetTitleRow(
-            page: row,
-            count: null,
-            toSend: ref.watch(pageNotesToSendProvider(page)),
-          ),
+          titleOf(null),
           Flexible(child: face),
         ],
       ),
       builder: (_) => SheetFade(
         child: GlideScrollView.slivers(
-          controller: scroll,
+          controller: controller ?? _InPageSheet.scrollOf(context) ?? own,
           shrinkWrap: true,
           slivers: [
-            SliverList.list(
-              children: [
-                _SheetTitleRow(
-                  page: row,
-                  count: open.length,
-                  toSend: ref.watch(pageNotesToSendProvider(page)),
-                ),
-                if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
-                  // The heading folds away with its last question (motion.md,
-                  // Lists).
-                  Grow(
-                    key: const ValueKey('questions'),
-                    open: questions.isNotEmpty,
-                    grows: false,
-                    onGone: () {},
-                    child: _Section(
-                      label: 'Questions',
-                      count: '${questions.length}',
-                    ),
-                  ),
-                  for (final question in questions)
-                    Grow(
-                      key: ValueKey(question.id),
-                      open: true,
-                      grows: false,
-                      onGone: () {},
-                      child: questionRowOf(question),
-                    ),
-                  // A question that settled, as it was, folding away (L135).
-                  for (final MapEntry(key: id, value: question)
-                      in leaving.leaving.entries)
-                    Grow(
-                      key: ValueKey(id),
-                      open: false,
-                      grows: false,
-                      onGone: () => leaving.gone(id),
-                      child: questionRowOf(question),
-                    ),
-                ],
-              ],
-            ),
-            // Note's box opens in, and folds away, as what's below glides
-            // (motion.md): in a sliver of its own, always built, it does so
-            // wherever the list stands, and its height moves none of the rows
-            // the list built under it.
+            SliverList.list(children: [titleOf(count), ...first]),
+            // In a sliver of its own, always built, what leads its threads
+            // opens in and folds away wherever the list stands, and its
+            // height moves none of the rows the list built under it.
             SliverToBoxAdapter(
-              child: row?.review ?? false
-                  ? Fold(cutsOpen: false, child: newNote)
-                  : _Section(
-                      label: 'Threads',
-                      count: open.isEmpty
-                          ? '0'
-                          : '${open.length}, in page order',
-                    ),
+              child:
+                  lead ??
+                  _Section(
+                    label: 'Threads',
+                    count: count == 0 ? '0' : '$count, $order',
+                  ),
             ),
             SliverList.list(
               children: [
-                if (open.isEmpty && !noting)
+                if (none case final none? when count == 0)
                   Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
+                      horizontal: onSheetSide,
                       vertical: 4,
                     ),
                     child: Text(
-                      'Long-press anything on the page to pin a note to it.',
+                      none,
                       style: TextStyle(
                         fontSize: FontSizes.xs,
                         height: 1.4,
-                        color: palette.ink3,
+                        color: Palette.of(context).ink3,
                       ),
                     ),
                   ),
-                if (row?.review ?? false) ...[
-                  for (final group in [Standing.waiting, Standing.answered])
-                    if ([
-                          for (final each in open)
-                            if (each.group == group)
-                              switch (each) {
-                                (thread: final thread?, note: _, group: _) =>
-                                  gitHubRowOf(thread),
-                                (thread: null, :final note, group: _) => rowOf(
-                                  note!,
-                                ),
-                              },
-                        ]
-                        case final held when held.isNotEmpty) ...[
-                      _Section(label: group.label, count: '${held.length}'),
-                      ...held,
-                    ],
-                ] else
-                  for (final each in open) rowOf(each.note!),
-                if (resolved.isNotEmpty ||
-                    resolvedOnGitHub.isNotEmpty ||
-                    settled.isNotEmpty) ...[
+                ...open,
+                if (resolved > 0) ...[
                   ResolvedRow(
-                    count:
-                        settled.length +
-                        resolved.length +
-                        resolvedOnGitHub.length,
+                    count: resolved,
                     open: resolvedOpen.value,
                     onTap: () => resolvedOpen.value = !resolvedOpen.value,
                   ),
@@ -380,21 +448,7 @@ class PageThreadList extends HookConsumerWidget {
                     child: resolvedOpen.value
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Its questions above its threads, as the open
-                              // list has them (L135).
-                              for (final question in settled)
-                                Grow(
-                                  key: ValueKey(question.id),
-                                  open: true,
-                                  grows: fresh.contains(question.id),
-                                  onGone: () {},
-                                  child: questionRowOf(question),
-                                ),
-                              for (final note in resolved) rowOf(note),
-                              for (final thread in resolvedOnGitHub)
-                                gitHubRowOf(thread),
-                            ],
+                            children: resolvedRows(),
                           )
                         : null,
                   ),
@@ -634,7 +688,7 @@ class _SheetTitleRow extends StatelessWidget {
       ],
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+      padding: const EdgeInsets.symmetric(horizontal: onSheetSide),
       child: title,
     );
   }
@@ -1015,8 +1069,8 @@ class _Section extends StatelessWidget {
 /// haven't read, and under them what it's on at which state. Its words are
 /// the first line of [text], a note's or a question's, as its bubble reads
 /// it (A69), after [lead].
-class _ListRow extends HookWidget {
-  const _ListRow({
+class SheetRow extends HookWidget {
+  const SheetRow({
     super.key,
     required this.glyph,
     required this.text,
@@ -1025,6 +1079,7 @@ class _ListRow extends HookWidget {
     required this.onTap,
     this.lead = '',
     this.unread = false,
+    this.late = false,
     this.accent = false,
     this.faded = false,
   });
@@ -1038,6 +1093,10 @@ class _ListRow extends HookWidget {
 
   /// Whether a reply in its thread is one you haven't read.
   final bool unread;
+
+  /// Whether your act on it is on its way past its wait, which it says as
+  /// its card in the margin does (A425's answer 2).
+  final bool late;
 
   /// Whether its icon is in the accent, as a question's.
   final bool accent;
@@ -1113,6 +1172,7 @@ class _ListRow extends HookWidget {
                                 unread: unread,
                                 style: small,
                               ),
+                              if (late) Text('On its way', style: small),
                             ],
                           ),
                           Text(on, style: small),

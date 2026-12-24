@@ -219,7 +219,7 @@ final class _PullLanes {
       if (gitHub != null) {
         _movedTo(projectId, gitHub);
         _reviews._glances.repositoryMoved(projectId, gitHub);
-        _reviews._issueLists._readsNow(projectId, gitHub.toLowerCase());
+        _reviews._issueLists._readsNow(projectId, gitHub);
       }
       if (_watchers.containsKey(projectId) ||
           _reviews._issueLists._watchers.containsKey(projectId)) {

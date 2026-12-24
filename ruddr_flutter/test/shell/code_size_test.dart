@@ -335,7 +335,7 @@ void main() {
 
           expect(
             (
-              reads: cardReads('Your note · long.dart 2–3'),
+              reads: cardReads('On “long.dart 2–3”'),
               zoom: zoomOf(tester, newNoteCard),
             ),
             (reads: true, zoom: Shell.zoom),
@@ -369,7 +369,7 @@ void main() {
 
           await dragFilesGutter(tester, longLine(250), longLine(251));
 
-          expect(cardReads('Your note · long.dart 250–251'), isTrue);
+          expect(cardReads('On “long.dart 250–251”'), isTrue);
         },
       );
     },

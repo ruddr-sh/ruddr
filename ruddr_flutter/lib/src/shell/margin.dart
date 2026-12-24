@@ -51,6 +51,13 @@ import '../widgets/unselected.dart';
 const marginSide = 14.0;
 const marginGap = 8.0;
 
+/// How far in a thread or a note stands on the phone's sheet itself, with
+/// no box of its own (page 9's `.psheet .card`): its top's alone, and its
+/// sides', as far as the list's rows stand their words in, so that both
+/// stand at the phone's sheet's side (L128).
+const onSheetTop = 2.0;
+const onSheetSide = 8.0;
+
 /// What a margin's new card is known by among its cards.
 const _composerKey = 'composer';
 
@@ -126,6 +133,161 @@ class ThreadsFilterTabs extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A margin's head (design page 14's `.mh`), over a page's cards and a
+/// file's alike, on the surface with its line under it: Threads and how
+/// many wait open, [count], none before that's known; and ×, which puts the
+/// margin away, saying where that goes, [closes] (navigation.md, *‹ goes up
+/// one level*; A79). With [instead], a question whole's parts in the place
+/// of Threads and its count, before ×; the one cross-fades into the other.
+class MarginHead extends StatelessWidget {
+  const MarginHead({
+    super.key,
+    required this.count,
+    required this.closes,
+    required this.onClose,
+    this.instead,
+  });
+
+  final int? count;
+
+  /// What × says, as `Back to the page`.
+  final String closes;
+  final VoidCallback onClose;
+  final List<Widget>? instead;
+
+  /// The type of what it says beside its title, as its count.
+  static TextStyle styleOf(BuildContext context) =>
+      TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink3);
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final small = styleOf(context);
+    final instead = this.instead;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: PixelBorder.of(
+          context,
+          bottom: BorderSide(color: palette.line),
+        ),
+      ),
+      child: AnimatedSwitcher(
+        duration: Motion.of(context).medium,
+        switchInCurve: Motion.curve,
+        switchOutCurve: Motion.reverseCurve,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.centerLeft,
+          children: [...previous, ?current],
+        ),
+        child: Row(
+          key: ValueKey(instead == null),
+          spacing: 6,
+          children: [
+            if (instead != null)
+              ...instead
+            else ...[
+              Text(
+                'Threads',
+                style: small.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: palette.ink,
+                ),
+              ),
+              if (count case final count?) Text('$count', style: small),
+              const Spacer(),
+            ],
+            IconButtonGhost(
+              glyph: Glyphs.x,
+              label: closes,
+              color: palette.ink3,
+              onPressed: onClose,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// What a list of threads says under Resolved with none, a chat's and a
+/// margin's alike.
+const noResolvedThreads = 'No resolved threads';
+
+/// What a margin says in its cards' place with none to show
+/// ([MarginCards.empty]), as how to pin a note, [under] its head's and its
+/// filter's room.
+class MarginEmpty extends StatelessWidget {
+  const MarginEmpty(this.words, {super.key, required this.under});
+
+  final String words;
+  final double under;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(20, under + 16, 20, 0),
+    child: Text(
+      words,
+      style: TextStyle(
+        fontSize: FontSizes.xs,
+        height: 1.4,
+        color: Palette.of(context).ink3,
+      ),
+    ),
+  );
+}
+
+/// The cards that left a margin while it shows them, by their keys: one
+/// whose note was deleted, or that left its [ThreadsFilter], resolved under
+/// Open, each as it was, [T], for the margin to fold away at the top it
+/// stood at ([MarginCards.held]). As another filter is chosen, cards stand
+/// or go at once, as the others glide (patches/c6, rule 1). Kept by the
+/// margin's state, told [now] as it builds.
+class LeavingCards<T> {
+  final _left = <String, ({T card, double top})>{};
+  Map<String, T>? _carded;
+  ThreadsFilter? _under;
+
+  /// The cards that came since the margin last built, which open in; none
+  /// at its first build, nor as another filter is chosen.
+  Set<String> get came => _came;
+  var _came = const <String>{};
+
+  /// Told what the margin cards as it builds, [carded], under [filter],
+  /// each where [at] says it last stood: those that left, folding away.
+  Map<String, ({T card, double top})> now(
+    Map<String, T> carded, {
+    required ThreadsFilter filter,
+    required Map<String, Rect> at,
+  }) {
+    final before = _under == filter ? _carded : null;
+    _under = filter;
+    _carded = carded;
+    if (before == null) {
+      _left.clear();
+      _came = const {};
+    } else {
+      _came = {
+        for (final key in carded.keys)
+          if (!before.containsKey(key)) key,
+      };
+      for (final MapEntry(:key, value: card) in before.entries) {
+        if (carded.containsKey(key)) continue;
+        _left.putIfAbsent(key, () => (card: card, top: at[key]?.top ?? 0));
+      }
+      _left.removeWhere((key, _) => carded.containsKey(key));
+    }
+    return left;
+  }
+
+  /// Those that left, as it last built.
+  Map<String, ({T card, double top})> get left => {..._left};
+
+  /// The card [key] folded away.
+  void gone(String key) => _left.remove(key);
 }
 
 /// A margin's cards (design page 9, *At rest*; design page 14, v9's step 3
@@ -1604,7 +1766,10 @@ enum ThreadCardLook { line, open, whole }
 /// stands out in its ring; [raised] alone, as the pointer rests on it, its
 /// shadow rises over the others ([CardGround]). Going from one look to
 /// another, it glides to its new height as what it shows cross-fades
-/// ([CardShift]).
+/// ([CardShift]). Not [boxed], it's its [body] alone, with no ground and no
+/// clicks of its own, as a thread stands on the phone's sheet (decisions.md:
+/// "In a sheet, a thread or a new note sits on the sheet itself, with no
+/// box of its own").
 class MarginThreadCard extends HookWidget {
   const MarginThreadCard({
     super.key,
@@ -1619,7 +1784,10 @@ class MarginThreadCard extends HookWidget {
     required this.body,
     this.edge,
     this.darkens = false,
+    this.boxed = true,
   });
+
+  final bool boxed;
 
   /// Whether its line darkens under the pointer, as in a list a click opens
   /// its cards in ([CardGround.under]).
@@ -1652,6 +1820,14 @@ class MarginThreadCard extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final under = useState(false);
+    final style = TextStyle(fontSize: FontSizes.s, color: palette.ink2);
+    if (!boxed) {
+      return Semantics(
+        container: true,
+        label: label,
+        child: DefaultTextStyle.merge(style: style, child: body),
+      );
+    }
     final onFold = this.onFold;
     final folds = onFold != null && FormFactor.of(context) != FormFactor.phone;
     final shown = KeyedSubtree(
@@ -1672,7 +1848,7 @@ class MarginThreadCard extends HookWidget {
               }
             : null,
         child: DefaultTextStyle.merge(
-          style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+          style: style,
           child: CardGround(
             focused: focused,
             raised: raised,
@@ -1820,6 +1996,14 @@ class ThreadCardBody extends StatelessWidget {
 
   /// A page's note's card's (page 9's `.card`).
   static const notePadding = EdgeInsets.symmetric(horizontal: 12, vertical: 9);
+
+  /// A thread's on the phone's sheet itself.
+  static const sheetPadding = EdgeInsets.fromLTRB(
+    onSheetSide,
+    onSheetTop,
+    onSheetSide,
+    0,
+  );
 
   /// How far apart its parts stand (`.tc` and `.card`'s gap).
   static const gap = 8.0;

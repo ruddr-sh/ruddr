@@ -133,6 +133,7 @@ class FakeBackend implements Backend {
     Map<ProjectId, List<Collaborator>> collaborators = const {},
     Map<(ProjectId, int), IssueGlance> issues = const {},
     Map<ProjectId, List<ProjectIssue>> projectIssues = const {},
+    Map<String, List<ProjectIssue>> repositoryIssues = const {},
     Map<ProjectId, IssueLooks> issueLooks = const {},
     Map<(PageId, String, CodeSide), List<String>> reviewFiles = const {},
     Map<(PageId, String, CodeSide), CodeTokens> reviewTokens = const {},
@@ -216,6 +217,10 @@ class FakeBackend implements Backend {
        _issues = {...issues},
        _projectIssues = {
          for (final MapEntry(:key, :value) in projectIssues.entries)
+           key: List.unmodifiable(value),
+       },
+       _repositoryIssues = {
+         for (final MapEntry(:key, :value) in repositoryIssues.entries)
            key: List.unmodifiable(value),
        },
        _issueLooks = {...issueLooks},
@@ -8946,7 +8951,8 @@ class FakeBackend implements Backend {
   /// [project] reads [repository] from now on, as a pick of it here or on
   /// another device leaves it (S673): the projects tell it, and each watch
   /// of its pull requests is sent a snapshot with none, then
-  /// [repository]'s, read, once the next of [pickReadsWait] lets them.
+  /// [repository]'s, read, once the next of [pickReadsWait] lets them, and
+  /// each of its issues the same, once the next of [pickIssuesWait] does.
   /// Answers the project as it is now.
   Project pickedGitHub(ProjectId project, String repository) {
     final its = _projects.firstWhere((each) => each.id == project);
@@ -8954,6 +8960,8 @@ class FakeBackend implements Backend {
     if (its.gitHub == repository) return its;
     if (its.gitHub case final was?) {
       _repositoryPulls[was] = _pullRequests[project] ?? const [];
+      _repositoryIssues[was] = _projectIssues[project] ?? const [];
+      _repositoryLooks[was] = _issueLooks[project] ?? const IssueLooks();
     }
     final picked = its.readingGitHub(repository);
     projects = [
@@ -8966,6 +8974,15 @@ class FakeBackend implements Backend {
       read();
     } else {
       unawaited(pickReadsWait.removeAt(0).then((_) => read()));
+    }
+    _issueLooks[project] = _repositoryLooks[repository] ?? const IssueLooks();
+    tellIssues(project, const [], read: false);
+    void readIssues() =>
+        tellIssues(project, _repositoryIssues[repository] ?? const []);
+    if (pickIssuesWait.isEmpty) {
+      readIssues();
+    } else {
+      unawaited(pickIssuesWait.removeAt(0).then((_) => readIssues()));
     }
     return picked;
   }
@@ -8997,8 +9014,25 @@ class FakeBackend implements Backend {
   /// id (A400; S579), each linked to the chat Start gave it to.
   final Map<ProjectId, List<ProjectIssue>> _projectIssues;
 
-  /// Your last look at each tab of each project's Issues view.
+  /// Your last look at each tab of each project's Issues view, in the
+  /// repository it reads.
   final Map<ProjectId, IssueLooks> _issueLooks;
+
+  /// Each repository's open issues by its `owner/name`, as a pick of it
+  /// reads them (A493), and your looks at them: those of the one a project
+  /// read before kept here as it moves.
+  final Map<String, List<ProjectIssue>> _repositoryIssues;
+  final _repositoryLooks = <String, IssueLooks>{};
+
+  /// The repository each project's issues were read from (A493), which
+  /// stays as the project's own moves, until they're told again.
+  late final Map<ProjectId, String?> _projectIssuesFrom = {
+    for (final project in _projects) project.id: project.gitHub,
+  };
+
+  /// What each next pick's reading of its repository's issues waits for
+  /// before its rows come, in order, as [pickReadsWait] its pull requests'.
+  final pickIssuesWait = <Future<void>>[];
   final _projectIssueChanges = StreamController<ProjectId>.broadcast();
   final _projectIssueFailures =
       StreamController<(ProjectId, Object)>.broadcast();
@@ -9021,6 +9055,7 @@ class FakeBackend implements Backend {
     read: !_issuesUnread.contains(project),
     readAt: _issuesReadAt[project],
     reached: !_issuesUnreached.contains(project),
+    repository: _projectIssuesFrom[project],
   );
 
   @override
@@ -9047,15 +9082,23 @@ class FakeBackend implements Backend {
 
   /// Tells each watch of [project]'s issues its [rows] as they are now, as
   /// the server tells each that changes, comes or goes; with [read] false,
-  /// as its first read of GitHub goes on.
+  /// as its first read of GitHub goes on. They are the project's
+  /// repository's, or [from]'s, as where the project's own change to it
+  /// comes after them (A493). Read, GitHub was reached, unless [reached]
+  /// says it still hasn't been, as the server tells each row a read brings
+  /// before that read's end.
   void tellIssues(
     ProjectId project,
     List<ProjectIssue> rows, {
     bool read = true,
+    bool reached = true,
+    String? from,
   }) {
     _projectIssues[project] = List.unmodifiable(rows);
+    _projectIssuesFrom[project] = from ?? _gitHubOf(project);
     if (read) {
       _issuesUnread.remove(project);
+      if (reached) _issuesUnreached.remove(project);
     } else {
       _issuesUnread.add(project);
     }
@@ -9063,9 +9106,14 @@ class FakeBackend implements Backend {
   }
 
   /// GitHub can't be reached for [project]'s issues: its copy stands as it
-  /// was at [readAt], and each watch is told so.
-  void issuesOutOfReach(ProjectId project, {required DateTime readAt}) {
-    _issuesReadAt[project] = readAt;
+  /// was at [readAt], null for one never read, and each watch is told so.
+  void issuesOutOfReach(ProjectId project, {required DateTime? readAt}) {
+    if (readAt == null) {
+      _issuesReadAt.remove(project);
+    } else {
+      _issuesReadAt[project] = readAt;
+    }
+    _issuesUnread.remove(project);
     _issuesUnreached.add(project);
     _projectIssueChanges.add(project);
   }
@@ -11368,11 +11416,26 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// What every watch of a worktree's files' notes waits for, while it's
+  /// set, before the server sends them, as from a slow server; one that
+  /// fails ends the watch with its error, as a server that can't read them
+  /// does.
+  Future<void>? filesNotesHeld;
+
   @override
   Stream<List<ChatThread>> watchFilesNotes(
     ProjectId project,
     String worktree,
-  ) => Stream.multi((listener) {
+  ) => switch (filesNotesHeld) {
+    null => _filesNotes(worktree),
+    final held => Stream.fromFuture(
+      held,
+    ).asyncExpand((_) => _filesNotes(worktree)),
+  };
+
+  Stream<List<ChatThread>> _filesNotes(String worktree) => Stream.multi((
+    listener,
+  ) {
     List<ChatThread> notes() => [
       for (final threads in _chatThreads.values)
         for (final thread in threads)

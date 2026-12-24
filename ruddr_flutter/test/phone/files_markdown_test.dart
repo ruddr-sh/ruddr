@@ -125,7 +125,7 @@ void main() {
           expect(
             [
               for (final text in [
-                'Your note · threads.md 3',
+                'On “threads.md 3”',
                 'Design pages',
                 'answers, as it works here',
               ])

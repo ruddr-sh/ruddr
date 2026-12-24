@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Text;
+import 'package:flutter/widgets.dart' show Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/issues.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show AgentPageView;
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
+import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
@@ -216,42 +217,78 @@ abstract final class HarborIssues {
   /// The made-up projects' chats, Release notes among harbor's, harbor's
   /// open PRs, PR #5602's review no chat holds, and its open [issues],
   /// every one unless given, your [looks] at its tabs, a day ago unless
-  /// given.
-  static FakeBackend backend({List<ProjectIssue>? issues, IssueLooks? looks}) =>
-      FakeBackend(
-        chats: [...MadeUp.chats, HarborAsk.releaseNotes],
-        projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
-        pullRequests: {MadeUp.harbor.id: HarborPulls.all},
-        pullOpens: {(MadeUp.harbor.id, HarborAsk.pull.number): HarborAsk.row},
-        reviews: {HarborAsk.page: HarborAsk.review},
-        pageViews: {
-          HarborAsk.page: const AgentPageView(
-            page: HarborAsk.page,
-            version: 0,
-            file: '',
-          ),
-        },
-        reviewFiles: {
-          (HarborAsk.page, ReviewPage.picker, CodeSide.head):
-              ReviewPage.pickerAtHead,
-        },
-        projectIssues: {MadeUp.harbor.id: issues ?? all},
-        issueLooks: {MadeUp.harbor.id: looks ?? HarborIssues.looks},
-        issues: {(MadeUp.harbor.id, localDatabase.number): localDatabaseGlance},
-      );
+  /// given; [harbor] on GitHub alone unless given, as with your fork beside
+  /// its source, whose own issues are [others], by repository (S673).
+  static FakeBackend backend({
+    List<ProjectIssue>? issues,
+    IssueLooks? looks,
+    Project? harbor,
+    Map<String, List<ProjectIssue>> others = const {},
+  }) => FakeBackend(
+    chats: [...MadeUp.chats, HarborAsk.releaseNotes],
+    projects: [MadeUp.atlas, harbor ?? MadeUp.harborOnGitHub, MadeUp.tide],
+    pullRequests: {MadeUp.harbor.id: HarborPulls.all},
+    repositoryIssues: others,
+    pullOpens: {(MadeUp.harbor.id, HarborAsk.pull.number): HarborAsk.row},
+    reviews: {HarborAsk.page: HarborAsk.review},
+    pageViews: {
+      HarborAsk.page: const AgentPageView(
+        page: HarborAsk.page,
+        version: 0,
+        file: '',
+      ),
+    },
+    reviewFiles: {
+      (HarborAsk.page, ReviewPage.picker, CodeSide.head):
+          ReviewPage.pickerAtHead,
+    },
+    projectIssues: {MadeUp.harbor.id: issues ?? all},
+    issueLooks: {MadeUp.harbor.id: looks ?? HarborIssues.looks},
+    issues: {(MadeUp.harbor.id, localDatabase.number): localDatabaseGlance},
+  );
+}
+
+/// The open issues of harbor-owner/harbor, your fork of harbor-dev/harbor,
+/// as its own, at [HarborIssues.drawnAt] (S673).
+abstract final class HarborForkIssues {
+  /// Collaborators', by the number of [HarborIssues.testBerths], which was
+  /// started in no chat.
+  static final deck = ProjectIssue(
+    number: 5921,
+    title: 'Sand the deck of berth 4',
+    author: 'quayside',
+    group: PullRequestLane.collaborators,
+    openedAt: HarborIssues.ago(const Duration(days: 3)),
+    othersAt: HarborIssues.ago(const Duration(days: 3)),
+  );
+
+  /// Collaborators', yours as you opened it.
+  static final buoys = ProjectIssue(
+    number: 12,
+    title: 'Paint the channel buoys',
+    author: 'harbor-owner',
+    byYou: true,
+    yours: true,
+    group: PullRequestLane.collaborators,
+    openedAt: HarborIssues.ago(const Duration(days: 5)),
+  );
+
+  static final all = [deck, buoys];
 }
 
 /// Starts the app on [backend] in Projects on harbor, showing its Issues,
-/// with [overrides].
+/// with [overrides], in a [window] so big, else the page's.
 Future<void> startOnIssues(
   WidgetTester tester,
   FakeBackend backend, {
   List<Override> overrides = const [],
+  Size? window,
 }) => startOnHarbor(
   tester,
   backend,
   page: ProjectPage.issues,
   overrides: overrides,
+  window: window,
 );
 
 /// The Issues view's list.
@@ -305,6 +342,30 @@ List<String> issuesListed(WidgetTester tester) {
   final all = [...heads, ...rows]..sort((a, b) => a.$1.compareTo(b.$1));
   return [for (final (_, words) in all) words];
 }
+
+/// What the list says in its rows' place, as the wait of a reading, why it
+/// failed, or that there are none; none while it lists rows.
+List<String> issuesWaitRead(WidgetTester tester) =>
+    issuesListed(tester).isNotEmpty
+    ? const []
+    : [
+        for (final text in tester.widgetList<Text>(
+          find.descendant(of: issuesList, matching: find.byType(Text)),
+        ))
+          ?text.data,
+      ];
+
+/// What the Issues' tabs say, each with how many it holds, in one line:
+/// `Yours 2 / Collaborators 4 / Community 4`.
+String issueTabsRead(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(
+      of: find.byType(IssueTabSwitch),
+      matching: find.byType(Text),
+    ),
+  ))
+    ?(text.data ?? text.textSpan?.toPlainText()),
+].join(' / ');
 
 /// The number of the topmost row the list shows whole.
 int firstIssueInView(WidgetTester tester) {
