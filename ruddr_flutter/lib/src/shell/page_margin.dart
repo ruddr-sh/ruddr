@@ -2258,49 +2258,57 @@ class NewNoteCard extends StatelessWidget {
         // they went, your note on its way in its place, as its thread's
         // first words will be, until the note they made takes its place
         // (A338), holding the box's focus, so that Escape still closes it.
-        Consumer(
-          builder: (context, ref, _) {
-            final page = this.page;
-            final chat = page == null
-                ? this.chat
-                : ref.watch(agentPageProvider(page).select((row) => row?.chat));
-            final going = switch (this.going) {
-              final known? => _goingIn(
-                ref,
-                known,
-                const [],
-                chat: chat,
-                face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
-                now: ref.watch(clockProvider).now(),
-              ).lastOrNull,
-              null => null,
-            };
-            if (going != null) return Focus(focusNode: focus, child: going);
-            return MessageBox(
-              lists: listsForChat(ref, chat, files: files),
-              draft: draft ?? newNoteDraft(page!),
-              look: foot == null ? BoxLook.card : BoxLook.noteCard,
-              send: foot == null ? BoxSend.whileWritten : BoxSend.none,
-              growsUp: false,
-              focus: focus,
-              hint:
-                  hint ??
-                  switch (agent) {
-                    _ when onWords => 'Your note on these words…',
-                    final agent? => 'Write a note for $agent',
-                    null => 'Write a note',
-                  },
-              ready: ready,
-              onSend: onSend,
-              onEnter: onEnter,
-              foot: foot,
-              footAtRest: footAtRest,
-              preview: preview,
-              takesImages: takesImages,
-              chips: takesImages,
-              typeIn: typeIn,
-            );
-          },
+        // Given less room than its lines and its buttons take, as in the code
+        // of a small window, it shows as many lines as that holds (L617).
+        Flexible(
+          child: BoxInRoom(
+            child: Consumer(
+              builder: (context, ref, _) {
+                final page = this.page;
+                final chat = page == null
+                    ? this.chat
+                    : ref.watch(
+                        agentPageProvider(page).select((row) => row?.chat),
+                      );
+                final going = switch (this.going) {
+                  final known? => _goingIn(
+                    ref,
+                    known,
+                    const [],
+                    chat: chat,
+                    face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
+                    now: ref.watch(clockProvider).now(),
+                  ).lastOrNull,
+                  null => null,
+                };
+                if (going != null) return Focus(focusNode: focus, child: going);
+                return MessageBox(
+                  lists: listsForChat(ref, chat, files: files),
+                  draft: draft ?? newNoteDraft(page!),
+                  look: foot == null ? BoxLook.card : BoxLook.noteCard,
+                  send: foot == null ? BoxSend.whileWritten : BoxSend.none,
+                  growsUp: false,
+                  focus: focus,
+                  hint:
+                      hint ??
+                      switch (agent) {
+                        _ when onWords => 'Your note on these words…',
+                        final agent? => 'Write a note for $agent',
+                        null => 'Write a note',
+                      },
+                  ready: ready,
+                  onSend: onSend,
+                  onEnter: onEnter,
+                  foot: foot,
+                  footAtRest: footAtRest,
+                  preview: preview,
+                  takesImages: takesImages,
+                  chips: takesImages,
+                  typeIn: typeIn,
+                );
+              },
+            ),
+          ),
         ),
         if (says case final says?)
           Text(

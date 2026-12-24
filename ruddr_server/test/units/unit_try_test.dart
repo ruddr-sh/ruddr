@@ -5,10 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/ci_deal.dart' show flakeFolder;
+import 'package:ruddr_server/src/units/dealt_here.dart' show readHere;
+import 'package:ruddr_server/src/units/try_deal.dart' show tryAskedIn, tryDeal;
 import 'package:test/test.dart';
 
-import '../../tool/ci_flakes.dart' show flakeFolder;
-import '../../tool/ci_try.dart' show tryAskedIn, tryDeal;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/ci_repository.dart';
 import 'support/try_team.dart';
@@ -712,7 +713,11 @@ void main() {
           );
 
           final message = await _messageOf(team, [both]);
-          final (:jobs, :left) = tryDeal(repository, tryAskedIn(message));
+          final (:jobs, :left) = tryDeal(
+            repository,
+            tryAskedIn(message),
+            read: readHere,
+          );
 
           expect(
             [

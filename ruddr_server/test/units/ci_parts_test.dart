@@ -1,20 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/units/ci_jobs.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
-import '../../tool/ci_part_tests.dart' show ciPartFilesIn;
 import '../../tool/ci_parts.dart' as ci_parts;
 import '../../tool/ci_parts.dart' show ciPartsOf, ciPartsText, teamYamlHere;
 import '../../tool/ci_touched.dart'
-    show
-        CiChangeException,
-        ciJobs,
-        ciJobsFor,
-        ciPartsFile,
-        ciPartsTouched,
-        ciTouchedLines;
+    show CiChangeException, ciPartsFile, ciPartsTouched, ciTouchedLines;
 import '../decisions/support/decision_world.dart' show writeIn;
 import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';

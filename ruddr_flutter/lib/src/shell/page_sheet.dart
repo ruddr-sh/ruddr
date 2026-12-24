@@ -569,6 +569,74 @@ class _PageSheetState extends State<PageSheet>
   }
 }
 
+/// What a code under the sheet draws as its [PageSheet.line]: nothing, as
+/// it has no light line, telling [onTop] where the sheet's top stands on
+/// the screen as it moves, for the code to keep the lines you write on in
+/// sight above it ([ReviewPhoneCode.sheetTop]; L617); none once it's gone.
+class SheetTop extends StatefulWidget {
+  const SheetTop({
+    super.key,
+    required this.sheet,
+    required this.moving,
+    required this.onTop,
+  });
+
+  final Rect? Function() sheet;
+  final Listenable moving;
+  final ValueChanged<double?> onTop;
+
+  @override
+  State<SheetTop> createState() => _SheetTopState();
+}
+
+class _SheetTopState extends State<SheetTop> {
+  var _asked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.moving.addListener(_moved);
+    _moved();
+  }
+
+  /// Built again with the sheet's room, as the keyboard comes up under the
+  /// sheet, which moves it and lays nothing of it out.
+  @override
+  void didUpdateWidget(SheetTop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.moving != widget.moving) {
+      oldWidget.moving.removeListener(_moved);
+      widget.moving.addListener(_moved);
+    }
+    _moved();
+  }
+
+  @override
+  void dispose() {
+    widget.moving.removeListener(_moved);
+    final onTop = widget.onTop;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onTop(null));
+    super.dispose();
+  }
+
+  /// It moved, or was laid out: where it stands is read once this frame is.
+  void _moved() {
+    if (_asked) return;
+    _asked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _asked = false;
+      if (!mounted) return;
+      final room = context.findRenderObject();
+      final sheet = widget.sheet();
+      if (sheet == null || room is! RenderBox) return;
+      widget.onTop(room.localToGlobal(sheet.topLeft).dy);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
 /// What the page's sheet on the phone tells what it holds (A96): the scroll
 /// of its list, which hands the sheet a pull past the list's top.
 class _InPageSheet extends InheritedWidget {

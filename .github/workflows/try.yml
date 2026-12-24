@@ -1,15 +1,20 @@
 # A member's tests on GitHub's machines, before its unit is handed in (S675):
-# the test files and folders the last commit of a try/ branch names, dealt
-# over as many machines as it says it may take, each part's by its own script
-# (tool/ci/flakes.sh), and one no part runs by its package's (S686). The
-# server's tests that start hc's core have a machine of their own, set up as
-# the check's hc job is (S704). Ruddr pushes the branch, waits for the run and
-# takes the branch away once it ended.
+# what the last commit of a try/ branch says each machine runs, each part's by
+# its own script (tool/ci/flakes.sh), and one no part runs by its package's
+# (S686). The server's tests that start hc's core have a machine of their own,
+# set up as the check's hc job is (S704). Ruddr pushes the branch, waits for
+# the run and takes the branch away once it ended.
+#
+# Ruddr deals the files as the try is asked for, so it waits for the machines
+# they take and holds no more, and that commit's message is the deal, as JSON
+# (S733; ruddr_server/lib/src/units/try_deal.dart). A message that isn't one,
+# as from a Ruddr before that, names the test files and folders and how many
+# machines they may take, and `deal` deals them first.
 #
 # What it came to is its artifact, try-result: result.json, what Ruddr tells
 # the member (ruddr_server/tool/ci_try.dart), and in machines/ what each
 # machine left: its tests' json report, its output, and the captures the
-# app's tests drew. A try that can't be dealt has refused.txt instead of
+# app's tests drew. A try that `deal` can't deal has refused.txt instead of
 # result.json, which says why.
 #
 # It ends green whatever its tests say, as GitHub writes to the account that
@@ -38,7 +43,7 @@ jobs:
   deal:
     name: deal
     # The branch's end pushes too, with no commit.
-    if: '!github.event.deleted'
+    if: ${{ !github.event.deleted && !startsWith(github.event.head_commit.message, '{') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -65,14 +70,15 @@ jobs:
   run:
     name: ${{ matrix.job.name }}
     needs: deal
-    if: needs.deal.outputs.dealt != ''
+    # `deal` is skipped for a try that comes dealt.
+    if: ${{ !cancelled() && !github.event.deleted && (startsWith(github.event.head_commit.message, '{') || needs.deal.outputs.dealt != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON(needs.deal.outputs.dealt).jobs }}
+        job: ${{ fromJSON(startsWith(github.event.head_commit.message, '{') && github.event.head_commit.message || needs.deal.outputs.dealt).jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -111,25 +117,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/dart
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.deal.outputs.dealt != ''
+        if: needs.run.result != 'skipped'
         with:
           pattern: try-machine-*
           path: ${{ runner.temp }}/try-result/machines
           merge-multiple: true
-      # What was asked and dealt comes through the environment, never written
-      # into the command.
+      # What was dealt comes from the event's file or the environment, never
+      # written into the command.
       - name: What it came to
         env:
           DEALT: ${{ needs.deal.outputs.dealt }}
           REFUSED: ${{ needs.deal.outputs.refused }}
         run: |
           mkdir -p "$RUNNER_TEMP/try-result/machines"
-          if [ -z "$DEALT" ]; then
+          sent=$(jq -r '.head_commit.message | select(startswith("{"))' "$GITHUB_EVENT_PATH")
+          # Of its own name, as a try of every test is near what one variable
+          # of the environment may hold.
+          deal=${sent:-$DEALT}
+          if [ -z "$deal" ]; then
             echo "${REFUSED:-its deal ended before it said anything}" |
               tee "$RUNNER_TEMP/try-result/refused.txt" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "$DEALT" > "$RUNNER_TEMP/deal.json"
+          echo "$deal" > "$RUNNER_TEMP/deal.json"
           cd ruddr_server
           dart tool/ci_try.dart result "$RUNNER_TEMP/deal.json" \
             "$RUNNER_TEMP/try-result/machines" > "$RUNNER_TEMP/try-result/result.json"

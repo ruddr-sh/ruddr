@@ -893,17 +893,21 @@ abstract final class ReviewPage {
   );
 
   /// The file at [path] the second commit added, sixty lines long.
-  static ReviewFile sixtyLines(String path) => ReviewFile(
+  static ReviewFile sixtyLines(String path) => addedLines(path, 60);
+
+  /// The file at [path] the second commit added, [count] lines long, each
+  /// reading `line` and its number.
+  static ReviewFile addedLines(String path, int count) => ReviewFile(
     path: path,
     status: ReviewFileStatus.added,
     changes: [
       ReviewChange(
         id: path,
         newStart: 1,
-        newCount: 60,
+        newCount: count,
         commits: const [second],
         lines: [
-          for (var n = 1; n <= 60; n++)
+          for (var n = 1; n <= count; n++)
             ReviewLine(
               kind: ReviewLineKind.added,
               newLine: n,

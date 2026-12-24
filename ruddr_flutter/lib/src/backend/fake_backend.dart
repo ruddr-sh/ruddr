@@ -6504,6 +6504,14 @@ class FakeBackend implements Backend {
     }
     decided.add((id, entry));
     tellView(id, _views[id]!.gained(entry));
+    // Its agent's replies before it are new to you no more (L606).
+    if (decision.replyUnseen) {
+      decisions = [
+        for (final each in _decisions)
+          each.id == id ? each.copyWith(replyUnseen: false) : each,
+      ];
+      decision = _decisions.firstWhere((each) => each.id == id);
+    }
     // Yours on a closed one reopens it as its agent gets it (A383): at
     // once, or once its page's notes are sent.
     final reopens = !decision.open && entry.kind == DecisionEntryKind.note;
