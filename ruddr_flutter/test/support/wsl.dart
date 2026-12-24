@@ -68,6 +68,9 @@ class FakeWsl implements Wsl {
   Future<List<String>?> distros() async => [...here];
 
   @override
+  Future<bool> lacksPart() async => false;
+
+  @override
   Future<void> start(String? distro, {required Duration within}) async {
     starts.add(distro);
     if (held case final held?) {
@@ -108,6 +111,9 @@ class FakeWsl implements Wsl {
 
   @override
   Future<DistroStand> standOf(String distro) async => DistroStand.opened;
+
+  @override
+  Future<bool> isVersion1(String distro) async => false;
 
   @override
   Future<void> open(String distro) => throw UnimplementedError();

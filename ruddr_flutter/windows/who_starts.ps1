@@ -70,12 +70,13 @@ try {
     $whose = 'neither Ruddr nor the look started it'
     if ($chain | Where-Object { $_.Id -eq $Look -or $_.Line -like '*first*.ps1*' }) { $whose = 'the look started it' }
     if ($chain | Where-Object { $_.Name -eq 'ruddr.exe' }) { $whose = 'Ruddr started it' }
-    # WSL's install is no call of the small one's that asks. One that's gone
-    # before its line is read, as where a rule of the PC's refuses it, is told
-    # by the line of the program that called it.
+    # WSL's install is no call of the small one's that asks, nor is the update
+    # that brings WSL in on an older Windows (A508). One that's gone before its
+    # line is read, as where a rule of the PC's refuses it, is told by the line
+    # of the program that called it, which can name the two in either order.
     $calls = $line
     if (-not $calls -and $chain.Count -gt 1) { $calls = $chain[1].Line }
-    if ($calls -like '*wsl.exe*--install*') {
+    if ($calls -like '*wsl.exe*' -and $calls -match '--(install|update)\b') {
       $whose = "an install's: $whose"
     } elseif (-not $calls -and $chain.Count -gt 2 -and
       $chain[1].Name -eq 'powershell.exe' -and $chain[2].Name -eq 'ruddr.exe') {

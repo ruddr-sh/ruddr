@@ -3,19 +3,21 @@
 # `package` signs it, and no more. A run whose every check held ends with 0.
 #
 # The runner's own user is Windows' built-in administrator, whom Windows never
-# asks. So the first part is harbor's, an administrator as most are on their
-# own PC: they sign in over Remote Desktop, and this file, run there with
-# $Person, goes through it, and asks outside for each answer to Windows.
-param([Parameter(Mandatory = $true)] [string] $Out, [string] $Parts = 'package', [switch] $Person)
+# asks. So two parts are a person's, an administrator as most are on their own
+# PC: harbor's, and that of one whose name has a space and an accent. They sign
+# in over Remote Desktop, and this file, run there with $Person, goes through
+# it, on to the $Agent they pick where one is named, and asks outside for each
+# answer to Windows.
+param([Parameter(Mandatory = $true)] [string] $Out, [string] $Parts = 'package', [switch] $Person, [string] $Agent = '')
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
   Write-Host "first_look.ps1: it runs on GitHub's own runner alone"
   exit 64
 }
 $env:WSL_UTF8 = '1'
-# Harbor is made, and signs in, for their own part alone.
+# A person is made, and signs in, for their own part alone.
 $pieces = 'look.ps1'
-if (-not $Person -and ($Parts -split ' ') -contains 'new') { $pieces = 'look_steps.ps1' }
+if (-not $Person -and ($Parts -split ' ' | Where-Object { 'new', 'named' -contains $_ })) { $pieces = 'look_steps.ps1' }
 . (Join-Path $PSScriptRoot $pieces)
 
 $package = Join-Path $Out 'Ruddr.msix'
@@ -34,6 +36,7 @@ $stops = [ordered] @{
   'This PC has an ARM processor'   = 'arm'
   'Setting up Ruddr'               = 'setting-up'
   'Which agent do you use?'        = 'which-agent'
+  'Sign in to'                     = 'sign-in'
 }
 
 # Begins the part $name of the report, on $says: no stop met yet, and no
@@ -56,7 +59,9 @@ function Save-Moment([string] $what) {
 }
 
 # The windows over Ruddr's, each by its program and its title. What Windows'
-# own shell keeps over every window, its taskbar among it, has no title.
+# own shell keeps over every window, its taskbar among it, has no title, and
+# its notifications come over whatever is open: an older Windows tells you so
+# that Ruddr's startup task is on.
 function Get-Over {
   $app = Get-Ruddr | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
   if (-not $app) { return }
@@ -67,6 +72,7 @@ function Get-Over {
       if ($window.ProcessId -eq $app.Id) { continue }
       $program = (Get-Process -Id $window.ProcessId).ProcessName
       if ($program -eq 'explorer' -and -not $title) { continue }
+      if ($program -eq 'ShellExperienceHost') { continue }
       "$program, '$title', $($window.ClassName)"
     } catch { continue }
   }
@@ -132,6 +138,18 @@ function Get-Distros {
   $listed | ForEach-Object { $_.Trim() } | Where-Object { $_ }
 }
 
+# Which version a new distribution goes in as, and which each one here is, by
+# what WSL keeps of them: 8 among one's Flags is version 2, which alone has
+# WSL's machine, and a systemd.
+function Get-Versions {
+  $default = (Get-ItemProperty $lxss -ErrorAction SilentlyContinue).DefaultVersion
+  if ($null -eq $default) { $default = 'not named' }
+  $each = Get-ChildItem $lxss -ErrorAction SilentlyContinue | Get-ItemProperty |
+    Where-Object { $_.DistributionName } |
+    ForEach-Object { "$($_.DistributionName) is version $(1 + [int] [bool] ($_.Flags -band 8))" }
+  "WSL's default version is $default$(if ($each) { "; $($each -join ', ')" })."
+}
+
 # What the shell's line $line says in Ubuntu, as $as, else as whom it starts.
 function Get-Inside([string] $line, [string[]] $as = @()) {
   (@(& $wsl -d Ubuntu @as --exec sh -c $line) -join "`n").Trim()
@@ -154,6 +172,8 @@ function Remove-Wsl {
   foreach ($distro in Get-Distros) { & $wsl --unregister $distro | Out-Null }
   if (Test-Path $wsl) {
     & "$env:SystemRoot\System32\wsl.exe" --uninstall | Out-Null
+    # An older Windows' own wsl.exe may not know it.
+    if (-not (Wait-Until 30 { -not (Test-Path $wsl) })) { & $wsl --uninstall | Out-Null }
     if (-not (Wait-Until 180 { -not (Test-Path $wsl) })) { throw "WSL couldn't be taken out" }
     Start-Sleep -Seconds 15
   }
@@ -204,8 +224,11 @@ function Send-Answers([int] $seconds) {
     $asksWhether = $script:asked -match '[\[(]y/n(/e)?[\])]'
     if ($asksWhether) { $words = 'n' }
     if ($null -eq $words -or -not (Set-WindowFront $terminal.Window)) { return $false }
-    # Its title takes the front, and its screen the keys.
-    Invoke-ClickIn $terminal.Window.Current.BoundingRectangle
+    # Windows Terminal's title takes the front, and its screen the keys. In the
+    # older console a click selects, and the next Enter only ends that.
+    if ($terminal.Window.Current.ClassName -ne 'ConsoleWindowClass') {
+      Invoke-ClickIn $terminal.Window.Current.BoundingRectangle
+    }
     if ($asksWhether) { [Hand]::Press(0x08) }
     if ($words) { [System.Windows.Forms.SendKeys]::SendWait($words) }
     [Hand]::Press(0x0D)
@@ -230,13 +253,15 @@ function Test-OneUbuntu([switch] $Yours) {
   if ($here -ne 'Ubuntu') { throw "there is: $here" }
   $wrote = Get-Inside 'cat /etc/wsl.conf /etc/sudoers.d/ruddr 2> /dev/null | grep -ci ruddr' '-u', 'root'
   $user = Get-Inside 'id -un'
-  if (($wrote -eq '0') -ne $Yours -or $user -ne $env:USERNAME.ToLower()) {
+  # Your name as Linux takes it: its accents gone, and its spaces.
+  $named = $env:USERNAME.Normalize([System.Text.NormalizationForm]::FormD).ToLower() -replace '[^a-z0-9_-]', ''
+  if (($wrote -eq '0') -ne $Yours -or $user -ne $named) {
     throw "it starts as $user, and names Ruddr $wrote times in its settings"
   }
   return $true
 }
 
-# Asks outside harbor's session for $answer to Windows' prompt, and whether
+# Asks outside a person's session for $answer to Windows' prompt, and whether
 # the prompt went.
 function Request-Answer([string] $answer) {
   New-Item -ItemType File -Force (Join-Path $Out "answer-$answer") | Out-Null
@@ -253,6 +278,7 @@ function Invoke-New([string] $ends, [string] $says) {
   if ($script:done['opens']) {
     Note 'note' "It's the build of $(Get-Content (Join-Path $installed.InstallLocation 'ruddr.build') -ErrorAction SilentlyContinue)."
   }
+  Note 'note' "Before Install WSL, $(Get-Versions)"
   Test-Held "It looks for WSL with no window of Windows' own, in 15 s." -Needs 'opens' {
     Wait-Until 15 { (Get-Stop) -ne 'needs-wsl' -or $script:over } | Out-Null
     if ($script:over) { throw "over it: $($script:over -join '; ')" }
@@ -281,6 +307,7 @@ function Invoke-New([string] $ends, [string] $says) {
     }
     Wait-Stop $ends 600
   }
+  Note 'note' "After it, $(Get-Versions)"
   Test-Held "No window came over Ruddr's all the while, WSL's own welcome among them." -Needs 'opens' {
     $others = $script:over | Where-Object { $_ -notlike 'consent,*' }
     if ($others) { throw "over it: $($others -join '; ')" }
@@ -294,6 +321,15 @@ if ($Person) {
     (($script:way | Where-Object { $_ -ne 'needs-wsl' }) -join ', ') -eq 'installing, setting-up, which-agent'
   }
   Test-Held 'There is one Ubuntu, which starts as a user with your Windows name.' -Needs 'new' { Test-OneUbuntu }
+  if ($Agent) {
+    Test-Held "$Agent goes in, and Ruddr asks to sign in to it." -Needs 'new' {
+      (Invoke-Button $Agent) -and (Wait-Stop 'sign-in' 300) -and (Find-Shown (Get-AppWindow) "Sign in to $Agent")
+    }
+    Test-Held "What Ruddr keeps is in your own folder, its web view's too." -Needs 'opens' {
+      Note 'note' "The folder is $kept, with $((Get-ChildItem $kept | ForEach-Object { $_.Name }) -join ', ')."
+      Test-Path "$kept\webview2\EBWebView"
+    }
+  }
   Close-Ruddr
   exit 0
 }
@@ -357,7 +393,7 @@ function Invoke-Arm {
   }
 }
 
-# Types $keys, the answer $answer, at Windows' prompt in harbor's session,
+# Types $keys, the answer $answer, at Windows' prompt in a person's session,
 # whose window is $desktop, twice where the first didn't reach it. A prompt
 # neither does is ended from here, and Windows gives the next one at once.
 function Send-Answer([string] $answer, [byte[]] $keys, $desktop) {
@@ -369,7 +405,7 @@ function Send-Answer([string] $answer, [byte[]] $keys, $desktop) {
     $front = Set-WindowFront $window
     # Windows leaves the keys with the program that had them, its prompt's
     # button flashing in the taskbar, until a click on the prompt, which
-    # stands in the middle of harbor's screen.
+    # stands in the middle of their screen.
     $screen = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
       (New-Object System.Windows.Automation.PropertyCondition(
           [System.Windows.Automation.AutomationElement]::ClassNameProperty, 'IHWindowClass')))
@@ -387,17 +423,17 @@ function Send-Answer([string] $answer, [byte[]] $keys, $desktop) {
   }
 }
 
-# harbor's own part. They sign in, and what their sign-in opens runs this
-# file again, with the package and a folder to write in, where both can reach
-# them.
-function Invoke-Harbor {
+# The part of $name, one of $people, who goes on to $agent where one is named.
+# They sign in, and what their sign-in opens runs this file again, with the
+# package and a folder to write in, where both can reach them.
+function Invoke-Person([string] $name, [string] $agent = '') {
   New-Item -ItemType Directory -Force $there | Out-Null
   Copy-Item (Join-Path $PSScriptRoot 'look.ps1'), (Join-Path $PSScriptRoot 'first_look.ps1') $work
   Copy-Item $package $there
   [System.IO.File]::WriteAllText("$work\first.ps1", (@(
         '$env:GITHUB_ACTIONS = ''true'''
         '$env:RUNNER_ENVIRONMENT = ''github-hosted'''
-        "try { & '$work\first_look.ps1' -Out '$there' -Person *> '$there\person.log' }"
+        "try { & '$work\first_look.ps1' -Out '$there' -Person -Agent '$agent' *> '$there\person.log' }"
         "catch { `"`$_`" | Out-File -Append '$there\person.log' }"
         "finally { New-Item -ItemType File '$there\over' | Out-Null }"
       ) -join "`r`n"))
@@ -407,7 +443,7 @@ function Invoke-Harbor {
   }
   Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\ServerManager' DoNotOpenServerManagerAtLogon 1 -Type DWord
   $opens = "cmd.exe /c start /min powershell.exe -NoProfile -ExecutionPolicy Bypass -File $work\first.ps1"
-  $once = Start-Process reg.exe -Credential $people['harbor'].Credential -LoadUserProfile `
+  $once = Start-Process reg.exe -Credential $people[$name].Credential -LoadUserProfile `
     -WorkingDirectory $work -WindowStyle Hidden -PassThru `
     -ArgumentList "add HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce /v RuddrLook /f /d `"$opens`""
   $once.WaitForExit(60000) | Out-Null
@@ -419,7 +455,13 @@ function Invoke-Harbor {
   $desktop = $null
   try {
     Set-Prompts 5 0
-    $desktop = Open-SignIn 'harbor'
+    $desktop = Open-SignIn $name
+    # Some 20 s where it goes well. One who isn't in after a minute never will
+    # be: a window stands there that nobody answers.
+    if (-not (Wait-Until 60 { $null -ne (Get-SessionsOf $name) })) {
+      Save-Screen 'new-not-signed-in'
+      throw 'they never signed in, and new-not-signed-in.png shows what stood there'
+    }
     $whole = Wait-Until 900 {
       foreach ($answer in $answers.Keys) {
         if ($script:given -notcontains $answer -and (Test-Path "$there\answer-$answer")) {
@@ -431,9 +473,9 @@ function Invoke-Harbor {
     }
     if (-not $whole) { Save-Screen 'new-not-over' }
   } catch {
-    Note 'note' "harbor's session: $_"
+    Note 'note' "$name's session: $_"
   } finally {
-    Close-SignIn 'harbor' $desktop
+    Close-SignIn $name $desktop
     Set-Prompts 0 0
   }
   Get-ChildItem $there -Recurse -Include *.png, *.log | Copy-Item -Destination $Out
@@ -444,7 +486,49 @@ function Invoke-Harbor {
   }
   $script:failed += @(Get-Content "$there\report.md" -ErrorAction SilentlyContinue |
       Where-Object { $_.StartsWith('- **failed**') }).Count
-  Test-Held 'harbor went through all of it.' { $whole }
+  Test-Held "$name went through all of it." { $whole }
+}
+
+# One whose name has a space and an accent, which this file, plain ASCII, spells
+# by its number: Windows names their folder by it, where Ruddr keeps its files
+# and WSL Ubuntu's disk (A508).
+function Invoke-Named {
+  $name = "Jos$([char] 0xE9) da Silva"
+  $people[$name] = New-Person $name 'S-1-5-32-544', 'S-1-5-32-545'
+  Invoke-Person $name 'Claude Code'
+}
+
+# What Windows' own wsl.exe does as the runner has it: an older Windows can
+# have its old WSL on, with no package, and may not know each word of the
+# install (A508). What each call returned is said, and what it wrote kept, one
+# after the other until WSL's package is in.
+function Invoke-OwnWsl {
+  Start-Part 'own-wsl' "Windows' own wsl.exe, with no WSL in"
+  $own = "$env:SystemRoot\System32\wsl.exe"
+  Note 'note' "It's version $((Get-Item $own).VersionInfo.FileVersion)."
+  foreach ($name in 'VirtualMachinePlatform', 'Microsoft-Windows-Subsystem-Linux') {
+    Note 'note' "Windows' part ${name}: $((Get-WindowsOptionalFeature -Online -FeatureName $name).State)."
+  }
+  foreach ($name in 'vmcompute', 'LxssManager', 'WSLService') {
+    Note 'note' "The service ${name}: $([bool] (Get-Service $name -ErrorAction SilentlyContinue))."
+  }
+  $calls = '--status', '--help', '--install --no-distribution', '--update', '--update --web-download'
+  foreach ($call in $calls) {
+    if (Test-Path $wsl) { break }
+    $words = Join-Path $Out "own-wsl$($call -replace '[ -]+', '-').txt"
+    # Run in a hidden window of its own, as Ruddr runs it: into a pipe it can
+    # do less. What it writes there is lost, so where it put nothing in, a
+    # second one writes to a file.
+    $ran = Start-Process $own -ArgumentList $call -Verb RunAs -WindowStyle Hidden -PassThru
+    $ended = $ran.WaitForExit(300000)
+    if (-not $ended) { & cmd.exe /c "taskkill /T /F /PID $($ran.Id) >nul 2>&1" }
+    $code = $ran.ExitCode
+    $atOnce = Test-Path $wsl
+    # WSL's package can bring its own files in after the call has ended.
+    $there = $atOnce -or ($call -match 'install|update' -and (Wait-Until 60 { Test-Path $wsl }))
+    Note 'note' "``wsl.exe $call`` ended by itself: $ended, with $code. WSL's own file is there at once: $atOnce, a minute later: $there, its service: $([bool] (Get-Service WSLService -ErrorAction SilentlyContinue))."
+    if (-not $there) { & cmd.exe /c "`"$own`" $call > `"$words`" 2>&1" }
+  }
 }
 
 function Invoke-Closed {
@@ -464,6 +548,7 @@ function Invoke-Closed {
   Test-Held 'Opened again, it goes on by itself, from Installing WSL to which agent you use.' -As 'again' -Needs 'closed' {
     (Open-Ruddr) -and (Wait-Stop 'which-agent' 900) -and $script:way[0] -eq 'installing'
   }
+  Note 'note' "After it, $(Get-Versions)"
   Test-Held 'There is still one Ubuntu, which starts as a user with your Windows name.' -Needs 'again' { Test-OneUbuntu }
 }
 
@@ -492,7 +577,23 @@ while ($clock.Elapsed.TotalMinutes -lt 5) {
     -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $marks -Wsl `"$wsl`" -To $(Join-Path $Out 'marks.txt')"
   Test-Held 'As a terminal installs WSL and its Ubuntu, and for 200 s once it asks for a name, Ruddr stays at Install WSL.' -As 'by-hand' {
     if (-not ((Open-Anew) -and (Wait-Stop 'needs-wsl' 60))) { throw 'Ruddr never opened there' }
-    $script:terminal = Start-Process cmd.exe -ArgumentList '/k wsl.exe --install' -PassThru
+    # Windows' old WSL, where it's on, answers `wsl --install` with its help
+    # alone, so there someone updates it first, as Microsoft's page says, and
+    # puts Ubuntu in once WSL's own files have come.
+    $types = 'wsl.exe --install'
+    if (Get-Service LxssManager -ErrorAction SilentlyContinue) {
+      $types = Join-Path $env:RUNNER_TEMP 'by-hand.cmd'
+      [System.IO.File]::WriteAllText($types, (@(
+            '@wsl.exe --update'
+            ':wait'
+            '@if exist "%ProgramFiles%\WSL\wsl.exe" sc.exe query WSLService > nul && goto here'
+            '@ping.exe -n 3 127.0.0.1 > nul'
+            '@goto wait'
+            ':here'
+            '@wsl.exe --install Ubuntu'
+          ) -join "`r`n"))
+    }
+    $script:terminal = Start-Process cmd.exe -ArgumentList "/k $types" -PassThru
     $asked = Wait-Until 900 {
       Get-Stop | Out-Null
       $script:way.Count -gt 1 -or (Find-Terminal $asksName)
@@ -521,7 +622,9 @@ function Invoke-NotOpened {
     # open it. It's started as Ruddr starts it, in a hidden window of its own:
     # with its words read from here, Windows' small wsl.exe only said that
     # there's no WSL (24 December 2026).
-    $put = Start-Process "$env:SystemRoot\System32\wsl.exe" -ArgumentList '--install --no-distribution' `
+    $how = '--install --no-distribution'
+    if (Get-Service LxssManager -ErrorAction SilentlyContinue) { $how = '--update' }
+    $put = Start-Process "$env:SystemRoot\System32\wsl.exe" -ArgumentList $how `
       -Verb RunAs -WindowStyle Hidden -PassThru
     $here = Wait-Until 300 {
       $put.HasExited -and (Test-Path $wsl) -and (Get-Service WSLService -ErrorAction SilentlyContinue)
@@ -581,25 +684,65 @@ function Invoke-Refused {
 }
 
 function Invoke-Restart {
-  Start-Part 'restart' 'A PC that waits for a restart'
-  Remove-Wsl
-  & dism.exe /Online /Disable-Feature /FeatureName:VirtualMachinePlatform /NoRestart /Quiet
-  Test-Held 'With a part of Windows to finish, Ruddr says Restart your PC, with Restart.' -As 'due' {
-    (Open-Anew) -and (Wait-Stop 'needs-wsl' 60) -and (Invoke-Button 'Install WSL') -and
-    (Wait-Stop 'restart' 600) -and (Get-Shown (Get-AppWindow) | Where-Object { $_.Name -eq 'Restart' })
+  $features = @('VirtualMachinePlatform')
+  if ([System.Environment]::OSVersion.Version.Build -lt 22000) {
+    # Windows' old WSL, on, whose machine never was: its update brings WSL in,
+    # and WSL's own install then turns that part on.
+    Invoke-Due 'restart-old' "A PC whose old WSL has no part for WSL's machine" $features
+    # Before Windows 11, WSL needs its own part of Windows too. Turned off, the
+    # old WSL's service is still there until the restart, and does nothing.
+    $features += 'Microsoft-Windows-Subsystem-Linux'
   }
-  $script:way = @()
-  Test-Held 'Closed and opened again before it, Ruddr still says so.' -Needs 'due' {
-    Close-Ruddr
-    (Open-Ruddr) -and (Wait-Stop 'restart' 60)
-  }
+  Invoke-Due 'restart' 'A PC that waits for a restart' $features
   Note 'not shown' 'The restart itself, and Ruddr opening again after it: a runner that restarts is gone.'
 }
 
+# A PC with the parts of Windows $off turned off: Install WSL ends at Restart
+# your PC, before a restart that never comes here.
+function Invoke-Due([string] $name, [string] $says, [string[]] $off) {
+  Start-Part $name $says
+  Remove-Wsl
+  foreach ($feature in $off) {
+    & dism.exe /Online /Disable-Feature "/FeatureName:$feature" /NoRestart /Quiet
+  }
+  Note 'note' (Get-Parts)
+  Test-Held 'With a part of Windows to finish, Ruddr says Restart your PC, with Restart.' -As $name {
+    (Open-Anew) -and (Wait-Stop 'needs-wsl' 60) -and (Invoke-Button 'Install WSL') -and
+    (Wait-Stop 'restart' 600) -and (Get-Shown (Get-AppWindow) | Where-Object { $_.Name -eq 'Restart' })
+  }
+  Note 'note' (Get-Parts)
+  if (-not $script:done[$name] -and -not (Test-Path $wsl)) {
+    # What Windows' own wsl.exe says there, which its hidden window kept.
+    & cmd.exe /c "`"$env:SystemRoot\System32\wsl.exe`" --update > `"$(Join-Path $Out "$name-update.txt")`" 2>&1"
+  }
+  $script:way = @()
+  Test-Held 'Closed and opened again before it, Ruddr still says so.' -Needs $name {
+    Close-Ruddr
+    (Open-Ruddr) -and (Wait-Stop 'restart' 60)
+  }
+}
+
+# The parts of Windows WSL stands on, as Windows has them now, and its own mark
+# that a restart is due.
+function Get-Parts {
+  $said = foreach ($feature in 'VirtualMachinePlatform', 'Microsoft-Windows-Subsystem-Linux') {
+    "${feature}: $((Get-WindowsOptionalFeature -Online -FeatureName $feature).State)"
+  }
+  $said += foreach ($service in 'vmcompute', 'LxssManager', 'WSLService') {
+    "the service ${service}: $(Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$service")"
+  }
+  $due = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+  "$($said -join ', '); a restart due by Windows' mark: $(Test-Path $due), by WSL's: $(Test-Path "$lxss\InstallStatus")."
+}
+
+$goes = $Parts -split ' '
+if ($goes -contains 'own-wsl') { Invoke-OwnWsl }
 Remove-Wsl
-switch -Exact ($Parts -split ' ') {
+switch -Exact ($goes) {
+  'own-wsl' { continue }
   'arm' { Invoke-Arm }
-  'new' { Invoke-Harbor }
+  'new' { Invoke-Person 'harbor' }
+  'named' { Invoke-Named }
   'closed' { Invoke-Closed }
   'by-hand' { Invoke-ByHand }
   'not-opened' { Invoke-NotOpened }

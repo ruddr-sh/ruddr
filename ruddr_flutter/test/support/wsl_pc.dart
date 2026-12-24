@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/server_setup.dart';
 import 'package:ruddr_flutter/src/shell/sign_in_start.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart';
 import 'package:ruddr_flutter/src/shell/windows_processor.dart';
+import 'package:ruddr_flutter/src/shell/windows_version.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 import 'package:ruddr_flutter/src/shell/wsl_set_up.dart';
 
@@ -43,9 +44,13 @@ const virtualizationIsOff = (
 /// A PC [withWsl], whose distros are its default, none unless named, and
 /// [others]; whose Windows [hasPart], the one WSL's machine runs on; whose
 /// [virtualization] is on; and whose processor is [machine]'s, Intel's or
-/// AMD's unless told, null for one Windows doesn't say. Each thing the app asks of it is kept in
-/// [asked], in order. What takes time there, Windows' prompt, its installer
-/// and Ubuntu's, ends as the test says.
+/// AMD's unless told, null for one Windows doesn't say. One of Windows
+/// [before11] answers nothing of WSL until WSL's own part of Windows, which
+/// its install turns on, has started with Windows; with its [oldWsl], that part
+/// is on. Where its [partsWait], a part of Windows was turned on or off, and
+/// Windows' own mark says that it waits for a restart. Each thing the app asks of it is kept in [asked], in order. What
+/// takes time there, Windows' prompt, its installer and Ubuntu's, ends as the
+/// test says.
 class WslPc extends FakeWsl implements WslInstaller {
   WslPc({
     this.withWsl = true,
@@ -55,11 +60,22 @@ class WslPc extends FakeWsl implements WslInstaller {
     bool hasPart = true,
     this.virtualization = true,
     this.machine = WindowsProcessor.x64,
-  }) {
+    this.version,
+    this.before11 = false,
+    this.oldWsl = false,
+    bool partsWait = false,
+  }) : _itsPartStarted = oldWsl {
+    if (partsWait) registry.ofMachine.add(_partsWait);
     if (hasPart) registry.ofMachine.add(_machineService);
+    if (oldWsl) {
+      registry.ofMachine.add(r'SYSTEM\CurrentControlSet\Services\LxssManager');
+    }
   }
 
   static const _machineService = r'SYSTEM\CurrentControlSet\Services\vmcompute';
+  static const _partsWait =
+      r'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing'
+      r'\RebootPending';
   static const _waitsForRestart =
       r'Software\Microsoft\Windows\CurrentVersion\Lxss\InstallStatus';
 
@@ -70,6 +86,26 @@ class WslPc extends FakeWsl implements WslInstaller {
   bool withWsl;
   bool virtualization;
   final int? machine;
+
+  /// Its Windows, null for one that doesn't say, until an update brings
+  /// another.
+  WindowsVersion? version;
+  final bool before11;
+
+  /// Whether Windows' old WSL is on, whose `wsl.exe` knows no install but a
+  /// distro's, and brings today's WSL in as its update (A508's look).
+  final bool oldWsl;
+
+  /// Whether WSL's own part of Windows has started, on a PC of Windows
+  /// [before11].
+  bool _itsPartStarted;
+
+  /// Whether the installer that runs is the old WSL's update.
+  var _updates = false;
+
+  /// Whether another administrator gave Windows' prompt its Yes, whose
+  /// registry then has the mark that a restart is due.
+  var anotherGives = false;
 
   final registry = MemoryRegistry();
   final kept = KeptWslSetUp();
@@ -111,14 +147,27 @@ class WslPc extends FakeWsl implements WslInstaller {
   /// a part of Windows it turned on waits for a restart.
   void installerEnds({int code = 0}) {
     processes.remove(windowsInstaller);
+    if (oldWsl && !withWsl) {
+      _installer?.complete(_updates ? code : -1);
+      return;
+    }
     if (code == 0) {
       withWsl = true;
-      if (!registry.ofMachine.contains(_machineService)) {
-        registry.seed(_waitsForRestart, '', 'VirtualMachinePlatform');
+      final waits = [
+        if (before11 && !_itsPartStarted) 'Microsoft-Windows-Subsystem-Linux',
+        if (!registry.ofMachine.contains(_machineService))
+          'VirtualMachinePlatform',
+      ];
+      if (waits.isNotEmpty && !anotherGives) {
+        registry.seed(_waitsForRestart, '', waits.join(','));
       }
     }
     _installer?.complete(code);
   }
+
+  /// WSL's own files come in, a while after the update that brought them
+  /// ended.
+  void itsFilesComeIn() => withWsl = true;
 
   /// Ubuntu's download ends, and it's in, never opened by anyone.
   void ubuntuIsIn() {
@@ -128,6 +177,18 @@ class WslPc extends FakeWsl implements WslInstaller {
     stands['Ubuntu'] = DistroStand.unopened;
     _ubuntu?.complete((code: 0, out: '', err: ''));
   }
+
+  /// WSL turned a part of Windows on in Ubuntu's place, and waits for a
+  /// restart, having ended with [code]: 0, as if all went well, unless told.
+  void ubuntuWaitsForRestart({int code = 0}) {
+    processes.remove(ubuntuInstaller);
+    registry.seed(_waitsForRestart, '', 'VirtualMachinePlatform');
+    _ubuntu?.complete((code: code, out: '', err: ''));
+  }
+
+  /// What WSL writes in place of running a command in Ubuntu; none unless
+  /// told, and it runs.
+  String? cannotRun;
 
   /// The windows WSL opened of its own, over whatever was there.
   final windows = <String>[];
@@ -250,12 +311,23 @@ class WslPc extends FakeWsl implements WslInstaller {
     passed?.complete();
   }
 
-  /// Windows starts again: what waited for that is done, and nothing the
-  /// app was at runs any more.
+  /// Another part of Windows, WSL's or not, waits for a restart, as each of
+  /// Windows' own updates does.
+  void anotherUpdateWaits() => registry.ofMachine.add(_partsWait);
+
+  /// When its Windows started, by its clock, which is set a little between
+  /// two starts of the app.
+  var _started = DateTime(2026, 12, 24, 8);
+
+  /// Windows starts again, minutes later: what waited for that is done, and
+  /// nothing the app was at runs any more.
   void startsAgain() {
+    _started = _started.add(const Duration(minutes: 5));
     registry
       ..forget(_waitsForRestart)
+      ..ofMachine.remove(_partsWait)
       ..ofMachine.add(_machineService);
+    _itsPartStarted = true;
     appCloses();
     processes.clear();
   }
@@ -279,6 +351,8 @@ class WslPc extends FakeWsl implements WslInstaller {
     kept: kept,
     person: 'Zoë',
     machine: machine,
+    windows: version,
+    started: _started = _started.add(const Duration(milliseconds: 40)),
     named: named.read,
     pause: () => (_pause = Completer()).future,
   );
@@ -305,8 +379,12 @@ class WslPc extends FakeWsl implements WslInstaller {
   @override
   Future<List<String>?> distros() async {
     if (!withWsl) _calls('which are here');
+    if (await lacksPart()) return null;
     return super.distros();
   }
+
+  @override
+  Future<bool> lacksPart() async => withWsl && before11 && !_itsPartStarted;
 
   @override
   Future<void> start(String? distro, {required Duration within}) {
@@ -334,6 +412,7 @@ class WslPc extends FakeWsl implements WslInstaller {
       return held.future;
     } else if (command.any((each) => each.contains('id -u'))) {
       _calls('ask whose $distro is');
+      if (cannotRun case final words?) return (code: -1, out: '', err: words);
       runningNow.add(distro!);
       return (code: 0, out: theirs.contains(distro) ? 'yours\n' : '', err: '');
     } else {
@@ -370,6 +449,12 @@ class WslPc extends FakeWsl implements WslInstaller {
   @override
   Future<void> skipWelcome() async => welcomeSeen = true;
 
+  /// The distros of WSL's version 1, which has no systemd.
+  final ofVersion1 = <String>{};
+
+  @override
+  Future<bool> isVersion1(String distro) async => ofVersion1.contains(distro);
+
   @override
   Future<DistroStand> standOf(String distro) async =>
       stands[distro] ?? DistroStand.opened;
@@ -387,8 +472,9 @@ class WslPc extends FakeWsl implements WslInstaller {
   }
 
   @override
-  Future<InstallAnswer> ask() {
-    asked.add('ask Windows for WSL');
+  Future<InstallAnswer> ask({bool updates = false}) {
+    _updates = updates;
+    asked.add('ask Windows ${updates ? 'to update its' : 'for'} WSL');
     return (_prompt = Completer()).future;
   }
 
@@ -476,6 +562,15 @@ Future<FakeServerSetup> openAndInstall(
   );
   await press(tester, 'Install WSL');
   return setup;
+}
+
+/// [minutes] pass on [pc], the app looking at it each 2 seconds.
+Future<void> minutesPass(WidgetTester tester, WslPc pc, int minutes) async {
+  for (var look = 0; look < minutes * 30; look++) {
+    pc.aMomentPasses();
+    await tester.pump();
+  }
+  await letItMove(tester);
 }
 
 /// Closes the app that's open on [pc].
