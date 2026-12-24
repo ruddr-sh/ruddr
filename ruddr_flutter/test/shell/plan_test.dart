@@ -68,7 +68,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group(
-    'Given Ruddr signed in on Anywhere as you@example.com at 14:30 on Nov 10, its plan in its 7 days until Nov 26, then \$9.99 a month on the card ending 4242,',
+    'Given Ruddr signed in on Anywhere as you@example.com at 14:30 on Nov 10, its plan in its 7 days until Nov 26, then \$9.99 a month,',
     () {
       late FakeBackend backend;
       late Clock clock;
@@ -85,11 +85,10 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.trialing,
               trialEndsAt: DateTime(2026, 11, 26, 10),
               nextCharge: dollars('999', at: DateTime(2026, 11, 26, 10)),
-              card: '4242',
             ),
           ),
         );
@@ -97,7 +96,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Anywhere", "you@example.com", "In its 7 days, until Nov 26", "Then \$9.99 a month · card ending 4242", Manage your plan on ruddr.sh, Keys, Send feedback and Sign out, in that order (small-r2/p4 B, stores/p1 A).',
+        'then its menu reads "Anywhere", "you@example.com", "In its 7 days, until Nov 26", "Then \$9.99 a month", Manage your plan on ruddr.sh, Keys, Send feedback and Sign out, in that order (small-r2/p4 B, stores/p1 A).',
         (tester) async {
           await pumpApp(
             tester,
@@ -113,7 +112,7 @@ void main() {
             'Anywhere',
             'you@example.com',
             'In its 7 days, until Nov 26',
-            'Then \$9.99 a month · card ending 4242',
+            'Then \$9.99 a month',
             'Manage your plan',
             'ruddr.sh',
             'Keys',
@@ -211,7 +210,7 @@ void main() {
         expect((toastPlace.evaluate().length, planToastsShown(tester)), (1, 0));
       });
 
-      testWidgets('when its card ending 4242 is declined, '
+      testWidgets('when its card is declined, '
           "then the R's dot starts turning amber.", (tester) async {
         await pumpApp(
           tester,
@@ -227,10 +226,9 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.pastDue,
             nextCharge: dollars('999', at: DateTime(2026, 11, 13, 10)),
-            card: '4242',
             declinedAt: DateTime(2026, 11, 10, 14, 30),
           ),
         );
@@ -245,7 +243,7 @@ void main() {
         );
       });
 
-      testWidgets('when its card ending 4242 is declined, '
+      testWidgets('when its card is declined, '
           "then the R's dot is amber within motion.md's limit.", (
         tester,
       ) async {
@@ -263,10 +261,9 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.pastDue,
             nextCharge: dollars('999', at: DateTime(2026, 11, 13, 10)),
-            card: '4242',
             declinedAt: DateTime(2026, 11, 10, 14, 30),
           ),
         );
@@ -278,7 +275,7 @@ void main() {
       });
 
       testWidgets(
-        "when the system's motion is reduced, and its card ending 4242 is declined, "
+        "when the system's motion is reduced, and its card is declined, "
         "then the R's dot is amber from the next frame.",
         (tester) async {
           await pumpApp(
@@ -297,10 +294,9 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
               nextCharge: dollars('999', at: DateTime(2026, 11, 13, 10)),
-              card: '4242',
               declinedAt: DateTime(2026, 11, 10, 14, 30),
             ),
           );
@@ -371,7 +367,7 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.trialing,
             trialEndsAt: DateTime(2026, 11, 26, 10),
           ),
@@ -412,7 +408,7 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.trialing,
             trialEndsAt: DateTime(2026, 11, 26, 10),
           ),
@@ -442,9 +438,9 @@ void main() {
   });
 
   testWidgets(
-    'Given Ruddr signed in on Anywhere as you@example.com, its plan read in its 7 days until Nov 26, \$9.99 a month on the card ending 4242, and the card at the cloud changed since to one ending 1881, '
+    'Given Ruddr signed in on Anywhere as you@example.com, its plan read in its 7 days until Nov 26, and cancelled on ruddr.sh since, '
     'when the R is clicked, '
-    'then its menu reads "Then \$9.99 a month · card ending 1881".',
+    'then its menu reads "Cancelled, ends Nov 26".',
     (tester) async {
       final clock = drawingClock(DateTime(2026, 11, 10, 14, 30));
 
@@ -458,22 +454,19 @@ void main() {
                 held: HeldPlan(
                   plan: PlanName.anywhere,
                   cycle: PlanCycle.monthly,
-                  through: PlanHolding.paddle,
+                  through: PlanHolding.subscription,
                   status: PlanStatus.trialing,
                   trialEndsAt: DateTime(2026, 11, 26, 10),
                   nextCharge: dollars('999', at: DateTime(2026, 11, 26, 10)),
-                  card: '4242',
                 ),
               ),
             )
             ..heldAtCloud = HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
-              status: PlanStatus.trialing,
-              trialEndsAt: DateTime(2026, 11, 26, 10),
-              nextCharge: dollars('999', at: DateTime(2026, 11, 26, 10)),
-              card: '1881',
+              through: PlanHolding.subscription,
+              status: PlanStatus.cancelAhead,
+              until: DateTime(2026, 11, 26, 10),
             );
       await pumpApp(tester, backend: backend, frame: FakeFrame(), clock: clock);
       await settle(tester);
@@ -481,16 +474,16 @@ void main() {
       await clickAndSettle(tester, theR);
 
       expect(
-        inAccountMenu(find.text('Then \$9.99 a month · card ending 1881')),
+        inAccountMenu(find.text('Cancelled, ends Nov 26')),
         findsOneWidget,
       );
     },
   );
 
   testWidgets(
-    'Given Ruddr signed in on Anywhere, its account with no email, at 14:30 on Dec 10, its plan renewing on Jan 9 at \$9.99 a month on the card ending 4242, '
+    'Given Ruddr signed in on Anywhere, its account with no email, at 14:30 on Dec 10, its plan renewing on Jan 9 at \$9.99 a month, '
     'when the R is clicked, '
-    'then its menu reads "Anywhere" alone over "Renews Jan 9 · card ending 4242", Manage your plan on ruddr.sh, Keys, Send feedback and Sign out (small-r2/p4 B, stores/p1 A).',
+    'then its menu reads "Anywhere" alone over "Renews Jan 9", Manage your plan on ruddr.sh, Keys, Send feedback and Sign out (small-r2/p4 B, stores/p1 A).',
     (tester) async {
       final clock = drawingClock(DateTime(2026, 12, 10, 14, 30));
 
@@ -502,10 +495,9 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.active,
             nextCharge: dollars('999', at: DateTime(2027, 1, 9, 10)),
-            card: '4242',
           ),
         ),
       );
@@ -516,7 +508,7 @@ void main() {
 
       expect(accountMenuWords(tester), [
         'Anywhere',
-        'Renews Jan 9 · card ending 4242',
+        'Renews Jan 9',
         'Manage your plan',
         'ruddr.sh',
         'Keys',
@@ -528,7 +520,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in on Anywhere as you@example.com at 14:30 on Nov 27, its card ending 4242 declined at 09:12 that day, Creem to try it again,',
+    'Given Ruddr signed in on Anywhere as you@example.com at 14:30 on Nov 27, its card declined at 09:12 that day,',
     () {
       late FakeBackend backend;
       late Clock clock;
@@ -548,10 +540,9 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
               nextCharge: dollars('999', at: DateTime(2026, 11, 30, 9, 12)),
-              card: '4242',
               declinedAt: DateTime(2026, 11, 27, 9, 12),
             ),
           ),
@@ -574,7 +565,7 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        'then a toast says "Your card was declined", "Creem will try it again. Ruddr keeps working meanwhile.", with Update card.',
+        'then a toast says "Your card was declined", "The charge will be tried again. Ruddr keeps working meanwhile.", with Update card.',
         (tester) async {
           await pumpApp(
             tester,
@@ -587,7 +578,7 @@ void main() {
 
           expect(planToastWords(tester), [
             'Your card was declined',
-            'Creem will try it again. Ruddr keeps working meanwhile.',
+            'The charge will be tried again. Ruddr keeps working meanwhile.',
             'Update card',
           ]);
         },
@@ -666,7 +657,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        "then its menu reads \"Your card ending 4242 was declined\", Update card on ruddr.sh in Manage your plan's place, Keys, Send feedback and Sign out (small-r2/p4 B, stores/p1 A).",
+        "then its menu reads \"Your card was declined\", Update card on ruddr.sh in Manage your plan's place, Keys, Send feedback and Sign out (small-r2/p4 B, stores/p1 A).",
         (tester) async {
           await pumpApp(
             tester,
@@ -682,7 +673,7 @@ void main() {
           expect(accountMenuWords(tester), [
             'Anywhere',
             'you@example.com',
-            'Your card ending 4242 was declined',
+            'Your card was declined',
             'Update card',
             'ruddr.sh',
             'Keys',
@@ -715,7 +706,7 @@ void main() {
         },
       );
 
-      testWidgets('when the card is fixed, and Creem charges it, '
+      testWidgets('when the card is fixed, and charged, '
           'then its toast goes before its time is up.', (tester) async {
         await pumpApp(
           tester,
@@ -733,10 +724,9 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.active,
             nextCharge: dollars('999', at: DateTime(2026, 12, 27, 14, 31)),
-            card: '1881',
           ),
         );
         await deliver(tester);
@@ -767,10 +757,9 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.active,
               nextCharge: dollars('999', at: DateTime(2026, 12, 20, 10)),
-              card: '1881',
             ),
           );
           await deliver(tester);
@@ -784,7 +773,7 @@ void main() {
       );
 
       testWidgets(
-        "when Sign out is clicked in the R's menu, and Ruddr is signed in again on another account whose card was declined, Creem giving no time for it, "
+        "when Sign out is clicked in the R's menu, and Ruddr is signed in again on another account whose card was declined, the cloud giving no time for it, "
         'then a toast says "Your card was declined".',
         (tester) async {
           await pumpApp(
@@ -805,9 +794,8 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
-              card: '1881',
             ),
           );
           await deliver(tester);
@@ -843,10 +831,9 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.active,
               nextCharge: dollars('999', at: DateTime(2026, 12, 20, 10)),
-              card: '1881',
             ),
           );
           await deliver(tester);
@@ -890,7 +877,7 @@ void main() {
         },
       );
 
-      testWidgets('when the card is fixed, and Creem charges it, '
+      testWidgets('when the card is fixed, and charged, '
           "then the R's dot takes the colour of its r again.", (tester) async {
         await pumpApp(
           tester,
@@ -908,10 +895,9 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.active,
             nextCharge: dollars('999', at: DateTime(2026, 12, 27, 14, 31)),
-            card: '1881',
           ),
         );
         await deliver(tester);
@@ -938,10 +924,9 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.cancelAhead,
               until: DateTime(2027, 1, 9, 10),
-              card: '4242',
             ),
           ),
         ),
@@ -990,7 +975,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in on Anywhere as you@example.com, its plan ended,',
+    'Given Ruddr signed in on Anywhere as you@example.com, its plan ended, the cloud giving no day for it,',
     () {
       late FakeBackend backend;
       late Clock clock;
@@ -1005,7 +990,7 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.ended,
             ),
           ),
@@ -1060,7 +1045,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in on Anywhere at 12:00 on Nov 25, its plan in its 7 days until 10:00 on Nov 26, then \$9.99 a month on the card ending 4242,',
+    'Given Ruddr signed in on Anywhere at 12:00 on Nov 25, its plan in its 7 days until 10:00 on Nov 26, then \$9.99 a month,',
     () {
       late FakeBackend backend;
       late Clock clock;
@@ -1078,11 +1063,10 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.trialing,
               trialEndsAt: DateTime(2026, 11, 26, 10),
               nextCharge: dollars('999', at: DateTime(2026, 11, 26, 10)),
-              card: '4242',
             ),
           ),
         );
@@ -1170,7 +1154,7 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.trialing,
             trialEndsAt: DateTime(2026, 11, 26, 10),
             nextCharge: dollars('999', at: DateTime(2026, 11, 26, 10)),
@@ -1194,7 +1178,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the phone, Ruddr signed in on Anywhere, its card ending 4242 declined at 09:12 on Nov 27, '
+    'Given the phone, Ruddr signed in on Anywhere, its card declined at 09:12 on Nov 27, '
     'when the app opens at 14:30 that day, '
     'then no toast of your plan shows, as the phone names no plan.',
     (tester) async {
@@ -1209,9 +1193,8 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.pastDue,
-            card: '4242',
             declinedAt: DateTime(2026, 11, 27, 9, 12),
           ),
         ),
@@ -1225,7 +1208,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in on Anywhere, Search read on the desktop, its card ending 4242 declined an hour before, its toast showing,',
+    'Given Ruddr signed in on Anywhere, Search read on the desktop, its card declined an hour before, its toast showing,',
     () {
       late FakeBackend backend;
 
@@ -1236,9 +1219,8 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
-              card: '4242',
               declinedAt: CallsPage.at.subtract(const Duration(hours: 1)),
             ),
           ),
@@ -1274,7 +1256,7 @@ void main() {
 
   testWidgets(
     'Given Ruddr signed in on Anywhere as you@example.com, Search read on the desktop, a check from another chat calling, '
-    "when its card ending 4242 is declined, and the app restarts before the call's toast's time is up, "
+    "when its card is declined, and the app restarts before the call's toast's time is up, "
     'then a toast says "Your card was declined".',
     (tester) async {
       final kept = KeptPlanTold();
@@ -1298,9 +1280,8 @@ void main() {
         held: HeldPlan(
           plan: PlanName.anywhere,
           cycle: PlanCycle.monthly,
-          through: PlanHolding.paddle,
+          through: PlanHolding.subscription,
           status: PlanStatus.pastDue,
-          card: '4242',
           declinedAt: CallsPage.at,
         ),
       );
@@ -1312,7 +1293,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Ruddr signed in to account acct-you, with no email, at 14:30 on Nov 27, its card ending 4242 declined at 09:12 that day, its toast shown and its time up, '
+    'Given Ruddr signed in to account acct-you, with no email, at 14:30 on Nov 27, its card declined at 09:12 that day, its toast shown and its time up, '
     'when the server tells its email, you@example.com, '
     'then no toast of your plan shows again.',
     (tester) async {
@@ -1320,9 +1301,8 @@ void main() {
       final declined = HeldPlan(
         plan: PlanName.anywhere,
         cycle: PlanCycle.monthly,
-        through: PlanHolding.paddle,
+        through: PlanHolding.subscription,
         status: PlanStatus.pastDue,
-        card: '4242',
         declinedAt: DateTime(2026, 11, 27, 9, 12),
       );
       final backend = FakeBackend(
@@ -1355,7 +1335,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in on Anywhere at 14:30 on Nov 27, its card ending 4242 declined, Creem giving no time for it,',
+    'Given Ruddr signed in on Anywhere at 14:30 on Nov 27, its card declined, the cloud giving no time for it,',
     () {
       late FakeBackend backend;
       late Clock clock;
@@ -1371,9 +1351,8 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
-              card: '4242',
             ),
           ),
         );
@@ -1381,7 +1360,7 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        'then a toast says "Your card was declined", "Creem will try it again. Ruddr keeps working meanwhile.", with Update card.',
+        'then a toast says "Your card was declined", "The charge will be tried again. Ruddr keeps working meanwhile.", with Update card.',
         (tester) async {
           await pumpApp(
             tester,
@@ -1394,7 +1373,7 @@ void main() {
 
           expect(planToastWords(tester), [
             'Your card was declined',
-            'Creem will try it again. Ruddr keeps working meanwhile.',
+            'The charge will be tried again. Ruddr keeps working meanwhile.',
             'Update card',
           ]);
         },
@@ -1421,7 +1400,7 @@ void main() {
       );
 
       testWidgets(
-        "when its toast's time is up, and a read of the plan then gives 09:12 that day as when Creem failed, "
+        "when its toast's time is up, and a read of the plan then gives 09:12 that day as when the charge failed, "
         'then no toast of your plan shows again.',
         (tester) async {
           await pumpApp(
@@ -1440,9 +1419,8 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
-              card: '4242',
               declinedAt: DateTime(2026, 11, 27, 9, 12),
             ),
           );
@@ -1457,7 +1435,7 @@ void main() {
       );
 
       testWidgets(
-        'when the card is fixed, and later declined again, Creem giving no time for it, '
+        'when the card is fixed, and later declined again, the cloud giving no time for it, '
         'then a toast says "Your card was declined" again.',
         (tester) async {
           await pumpApp(
@@ -1474,10 +1452,9 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.active,
               nextCharge: dollars('999', at: DateTime(2026, 12, 27, 10)),
-              card: '1881',
             ),
           );
           await deliver(tester);
@@ -1487,9 +1464,8 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
-              card: '1881',
             ),
           );
           await deliver(tester);
@@ -1519,7 +1495,7 @@ void main() {
           held: HeldPlan(
             plan: PlanName.anywhere,
             cycle: PlanCycle.monthly,
-            through: PlanHolding.paddle,
+            through: PlanHolding.subscription,
             status: PlanStatus.trialing,
             trialEndsAt: DateTime(2026, 11, 26, 10),
             nextCharge: dollars('999', at: DateTime(2026, 11, 26, 10)),
@@ -1578,7 +1554,7 @@ void main() {
   );
 
   group(
-    "Given a folder this machine keeps what your plan's toasts told in, Ruddr signed in on Anywhere to account acct-you at 14:30 on Nov 27, its card ending 4242 declined at 09:12 that day,",
+    "Given a folder this machine keeps what your plan's toasts told in, Ruddr signed in on Anywhere to account acct-you at 14:30 on Nov 27, its card declined at 09:12 that day,",
     () {
       late Directory folder;
       late PlanToldFile file;
@@ -1595,9 +1571,8 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.pastDue,
-              card: '4242',
               declinedAt: DateTime(2026, 11, 27, 9, 12),
             ),
           ),

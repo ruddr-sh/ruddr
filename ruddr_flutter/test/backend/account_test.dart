@@ -111,7 +111,7 @@ void main() {
             held: HeldPlan(
               plan: PlanName.anywhere,
               cycle: PlanCycle.monthly,
-              through: PlanHolding.paddle,
+              through: PlanHolding.subscription,
               status: PlanStatus.trialing,
               trialEndsAt: DateTime.utc(2026, 11, 26, 13),
               nextCharge: (
@@ -119,6 +119,38 @@ void main() {
                 amount: '999',
                 currency: 'USD',
               ),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'when the server tells it signed in, its account having held Anywhere yearly by subscription until it ended on Dec 20, '
+      'then the window reads it signed in on no plan, that one ended on Dec 20.',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            planHeld: wire.MachinePlan(
+              plan: wire.MachinePlanName.anywhere,
+              cycle: wire.MachinePlanCycle.yearly,
+              through: wire.MachinePlanHolding.subscription,
+              status: wire.MachinePlanStatus.ended,
+              until: DateTime.utc(2026, 12, 20, 13),
+            ),
+          ),
+        );
+
+        expect(
+          accounts.said.single,
+          SignedIn(
+            held: HeldPlan(
+              plan: PlanName.anywhere,
+              cycle: PlanCycle.yearly,
+              through: PlanHolding.subscription,
+              status: PlanStatus.ended,
+              until: DateTime.utc(2026, 12, 20, 13),
             ),
           ),
         );
@@ -159,6 +191,28 @@ void main() {
               'cycle': 'monthly',
               'through': 'reseller',
               'status': 'active',
+            }),
+          ),
+        );
+
+        expect(accounts.said.single, const SignedIn(plan: 'anywhere'));
+      },
+    );
+
+    test(
+      'when a server from before subscriptions had their word tells it signed in on Anywhere, its account holding Anywhere through a way that server reads as "unknown", with a card, '
+      'then the window reads it signed in on anywhere, holding no plan it knows.',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            plan: 'anywhere',
+            planHeld: wire.MachinePlan.fromJson({
+              'plan': 'anywhere',
+              'cycle': 'monthly',
+              'through': 'unknown',
+              'status': 'active',
+              'card': {'brand': 'visa', 'last4': '0000'},
             }),
           ),
         );

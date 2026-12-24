@@ -63,7 +63,7 @@ final planToasts = find.byType(PlanToastStay);
 Finder inPlanToasts(Finder finder) =>
     descendant(of: planToasts, matching: finder);
 
-/// What Paddle charges next, [amount] in cents, in dollars, [at].
+/// What a plan charges next, [amount] in cents, in dollars, [at].
 PlanCharge dollars(String amount, {required DateTime at}) =>
     (at: at, amount: amount, currency: 'USD');
 
