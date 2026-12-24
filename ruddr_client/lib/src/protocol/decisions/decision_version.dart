@@ -79,8 +79,10 @@ abstract class DecisionVersion
   /// the server kept them.
   List<_inzt7pq9.DecisionCode>? code;
 
-  /// The commits linked to the decision, each once, in the order they
-  /// were linked; null from a server that didn't carry them yet.
+  /// The commits linked to the decision, each once, the newest last, by
+  /// their places in the history of their repository's main (L611); before
+  /// them those not on it, in the order they were linked. Null from a
+  /// server that didn't carry them yet.
   List<_ilhdgqcx.DecisionCommit>? commits;
 
   /// Returns a shallow copy of this [DecisionVersion]

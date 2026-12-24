@@ -217,7 +217,7 @@ void main() {
                     ).version.commits!)
                       commit.subject,
                   ],
-                  ['Paint it blue', 'Paint it green', null],
+                  [null, 'Paint it blue', 'Paint it green'],
                 );
               },
             );

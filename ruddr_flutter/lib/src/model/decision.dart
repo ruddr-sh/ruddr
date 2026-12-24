@@ -871,8 +871,9 @@ class DecisionView {
   /// The decision's thread, in order.
   final List<DecisionEntry> thread;
 
-  /// The commits linked to the decision, each once, in the order they were
-  /// linked.
+  /// The commits linked to the decision, each once, the newest last, by
+  /// their places in the history of their repository's main (L611); before
+  /// them those not on it, in the order they were linked.
   final List<DecisionCommit> commits;
 
   /// How many times its captures were read again since its view opened: a
