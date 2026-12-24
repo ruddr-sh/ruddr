@@ -24,6 +24,7 @@ import '../timing/call_timing.dart' show CallTiming;
 import '../serial.dart';
 import '../transcripts/adapter.dart'
     show
+        hcMessageIn,
         isRoleNote,
         isSkillsNote,
         leadingImagePlaceholders,
@@ -11337,8 +11338,8 @@ final class AgentService {
     final texts = [
       for (final message in queue)
         if (message.typedAgain) ...[
-          ?message.joined,
-          _sentAgain(chatId, message),
+          ...message.others,
+          if (message.item case final item?) _sentAgain(chatId, message, item),
         ],
     ];
     if (texts.isEmpty) return;
@@ -11353,20 +11354,18 @@ final class AgentService {
     }
   }
 
-  /// [message], of Claude's queue, as [_takeQueueAlong] keeps it for
-  /// [chatId]'s new process: as it was sent, but one of yours whose images
-  /// its queued item names (S72), which is its words and their paths, as
-  /// it went in first ([ChatImages.messageWith]), its placeholders, Claude's
-  /// own, left out; and one Claude's box joined to another's (L103), yours
-  /// alone, as Up gives it back, the other kept before it.
-  String _sentAgain(int chatId, QueuedMessage message) {
-    final item = message.item;
-    final ids = item?.images ?? const <String>[];
-    if (item == null || (ids.isEmpty && message.joined == null)) {
-      return message.text;
-    }
+  /// [message], yours, of Claude's queue, its queued [item], as
+  /// [_takeQueueAlong] keeps it for [chatId]'s new process: as it was sent,
+  /// but one whose images [item] names (S72), which is its words and their
+  /// paths, as it went in first ([ChatImages.messageWith]), its
+  /// placeholders, Claude's own, left out; and one Claude's box joined to
+  /// another's (L103), yours alone, as Up gives it back, the others kept
+  /// before it.
+  String _sentAgain(int chatId, QueuedMessage message, ChatItem item) {
+    final ids = item.images ?? const <String>[];
+    if (ids.isEmpty && message.joined.isEmpty) return message.text;
     final String words;
-    if (message.joined != null) {
+    if (message.joined.isNotEmpty) {
       words = item.text ?? '';
     } else {
       final marks = leadingImagePlaceholders.matchAsPrefix(message.text);
@@ -13902,7 +13901,7 @@ final class AgentService {
               },
               going: going,
               ask: ask,
-              form: _sentForm(chatId, message.text),
+              form: formDigest(_heldForm(chatId, message)),
             );
           } on _BehindLeft catch (behind) {
             // Behind one left in its box, it lets go refused, its words
@@ -14381,10 +14380,16 @@ final class AgentService {
   void transcriptPulls(int chatId, QueuedMessage message, {String? line}) {
     final live = _moves.recordOf(chatId)?.liveTerminal;
     if (live == null) return;
-    final item =
-        message.item ??
-        messageItem(id: 'pulled', at: _now().toUtc(), text: message.text);
-    if (_takenText(item) case final words?) {
+    // Each of those Claude's box joined into it is an ask of its own, its
+    // proof spent once by its place on that line (S697).
+    final items = [
+      ?message.item,
+      for (final text in message.others)
+        messageItem(id: 'pulled', at: _now().toUtc(), text: text),
+    ];
+    for (final (index, item) in items.indexed) {
+      final words = _takenText(item);
+      if (words == null) continue;
       final (:form, :before) = _formsOf(words);
       _report(
         chatId,
@@ -14393,7 +14398,7 @@ final class AgentService {
           form: form,
           formBefore: before,
           at: message.at?.toUtc(),
-          line: line,
+          line: line == null || index == 0 ? line : '$line:$index',
         ),
       );
     }
@@ -14519,9 +14524,16 @@ final class AgentService {
 
   /// [message] as its line reads (S72): its words, then `[image]` for each
   /// of the chat's images it names, as its line's are, whether the server
-  /// shows them or not.
-  String _heldForm(int chatId, HeldMessage message) =>
-      _lineOf(chatId, message.text);
+  /// shows them or not. Another agent's that goes in again whole, hc's
+  /// wrapper and all ([HeldMessage.pulledBack]), reads as the words in it
+  /// (S697).
+  String _heldForm(int chatId, HeldMessage message) => _lineOf(
+    chatId,
+    switch (message.pulledBack ? hcMessageIn(message.text) : null) {
+      final mail? => mail.text,
+      null => message.text,
+    },
+  );
 
   /// [text], typed into chat [chatId]'s agent as a turn ask, as its line
   /// reads ([_lineOf]), digested ([formDigest], S207).

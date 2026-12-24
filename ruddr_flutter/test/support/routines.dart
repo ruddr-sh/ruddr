@@ -2,13 +2,17 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/project_routines.dart';
+import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectTree;
 import 'package:ruddr_flutter/src/shell/routines.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
+import 'package:ruddr_flutter/src/widgets/whole_pixels.dart' show PixelLine;
 
 import 'app.dart';
 import 'captures.dart' show desktopDrawing;
@@ -169,3 +173,75 @@ TextEditingValue boxValue(WidgetTester tester) => tester
     )
     .controller
     .value;
+
+/// Starts the app on [backend] in a desktop window the page's size, on the
+/// Overview of [project], and lets its routines come; at [at], or as the
+/// page's rows were drawn.
+Future<void> startOnOverview(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required ProjectId project,
+  DateTime? at,
+}) async {
+  tester.view
+    ..physicalSize = desktopDrawing
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    clock: drawingClock(at),
+  );
+  await showProject(tester, project);
+  await letRoutines(tester);
+}
+
+/// Starts the app on the phone on [backend], at the page's phone's size, on
+/// the Overview of [project], and lets its routines come; at [at], or as
+/// the page's rows were drawn.
+Future<void> startPhoneOnOverview(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required ProjectId project,
+  DateTime? at,
+}) async {
+  setPhoneDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    onPhone: true,
+    clock: drawingClock(at),
+  );
+  await showProject(tester, project);
+  await letRoutines(tester);
+}
+
+/// The names of the routines in the Overview, top to bottom.
+List<String> overviewRoutineNames(WidgetTester tester) => [
+  for (final row in tester.widgetList<RoutineTreeRow>(
+    find.byType(RoutineTreeRow),
+  ))
+    row.routine.name,
+];
+
+/// The Overview's row of the routine named [name].
+Finder overviewRoutine(String name) => find.byWidgetPredicate(
+  (widget) => widget is RoutineTreeRow && widget.routine.name == name,
+);
+
+/// "2 more" under the Overview's first routines.
+Finder get moreRoutines => find.byType(MoreRoutinesRow);
+
+/// How many of the Overview's lines stand over [row].
+int linesOver(WidgetTester tester, Finder row) {
+  final top = tester.getRect(row).top;
+  final lines = find.descendant(
+    of: find.byType(ProjectTree),
+    matching: find.byType(PixelLine),
+  );
+  return [
+    for (var i = 0; i < lines.evaluate().length; i++)
+      if (tester.getRect(lines.at(i)).bottom <= top) i,
+  ].length;
+}

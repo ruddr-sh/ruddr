@@ -87,3 +87,52 @@ abstract final class RoutinesPage {
     threads: {marketing.id: thread},
   );
 }
+
+/// What the page draws of a project's routines in its Overview, made up as
+/// Larch's, at 14:31 on Friday 6 November 2026, its chats Search and Home.
+abstract final class ProjectRoutinesPage {
+  static final slowTests = Routine(
+    id: const RoutineId(11),
+    chat: ChatState.search.id,
+    name: 'The slow tests',
+    instructions: 'Run the slow tests, and say what fails.',
+    runs: 'Every day at 02:00',
+    nextAt: DateTime(2026, 11, 7, 2),
+  );
+
+  static final relays = Routine(
+    id: const RoutineId(12),
+    chat: ChatState.home.id,
+    name: "The relays' night",
+    instructions: 'Read what failed on the relays since yesterday.',
+    runs: 'Every day at 08:00',
+    nextAt: DateTime(2026, 11, 7, 8),
+  );
+
+  static final posts = Routine(
+    id: const RoutineId(13),
+    chat: ChatState.search.id,
+    name: "The week's posts",
+    instructions: "Write the week's posts, Monday to Friday.",
+    runs: 'Sundays at 10:00',
+    nextAt: DateTime(2026, 11, 8, 10),
+  );
+
+  static final stores = Routine(
+    id: const RoutineId(14),
+    chat: ChatState.home.id,
+    name: 'What the stores say',
+    instructions: "Sum up the month's reviews in the stores.",
+    runs: 'The 1st of each month at 09:00',
+    nextAt: DateTime(2026, 12, 1, 9),
+  );
+
+  static final visits = Routine(
+    id: const RoutineId(15),
+    chat: ChatState.search.id,
+    name: 'Stars and visits',
+    instructions: 'Count the stars and the visits since last Friday.',
+    runs: 'Fridays at 18:00',
+    active: false,
+  );
+}

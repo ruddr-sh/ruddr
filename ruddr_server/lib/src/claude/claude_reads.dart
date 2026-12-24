@@ -579,8 +579,8 @@ final class _TaskScan extends TranscriptScan {
   }
 
   /// Keeps the skills [json] told the session changed: the lines of the
-  /// server's typed note (typedNote) in it, whole or joined to your words
-  /// (joinedNote), as Claude took it: a user line's text, or a queued
+  /// server's typed notes (typedNote) in it, one whole or joined to other
+  /// messages (joinedIn), as Claude took it: a user line's text, or a queued
   /// command's; none of a subagent's line, or of a tool's result.
   void _readTold(Map<String, Object?> json) {
     if (json['isSidechain'] == true) return;
@@ -609,9 +609,10 @@ final class _TaskScan extends TranscriptScan {
     };
     for (final text in texts) {
       final sent = sentText(text);
-      final note = isTypedNote(sent) ? sent : joinedNote(sent)?.note;
-      if (note == null) continue;
-      for (final skill in TaughtSkills.changedIn(note)) {
+      final notes = isTypedNote(sent)
+          ? [sent]
+          : joinedIn(sent)?.notes.where(isTypedNote) ?? const <String>[];
+      for (final skill in notes.expand(TaughtSkills.changedIn)) {
         _told[skill] = _place++;
       }
     }

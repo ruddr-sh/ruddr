@@ -16,6 +16,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart';
 import 'info_run.dart' show InfoLineOpens, InfoLineRow;
 import 'message_text.dart' show MessageText;
+import 'open_chat.dart' show openChatIdProvider;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'routines_state.dart';
 import 'time.dart';
@@ -65,6 +66,14 @@ String routineStepLabel(RoutineLine line) {
     '$step · ${line.name}',
     if (says && line.runs.isNotEmpty) line.runs,
   ].join(', ');
+}
+
+/// Opens chat [chat] with its clock's panel on the routine named [name], as
+/// its row in its project's Overview opens it (routines.md, *In its
+/// project*); on the phone, as their sheet over the chat.
+void showChatRoutine(WidgetRef ref, ChatId chat, String name) {
+  ref.read(openChatIdProvider.notifier).open(chat);
+  ref.read(sidePanelProvider.notifier).showRoutines(chat, name: name);
 }
 
 /// When a routine's run [run] was due at [now], where that's another moment,

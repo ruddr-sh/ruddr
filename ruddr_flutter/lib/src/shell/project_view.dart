@@ -11,6 +11,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
+import '../model/routine.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -50,12 +51,14 @@ import 'project_colour.dart';
 import 'project_decisions.dart';
 import 'project_prs.dart';
 import 'project_rename.dart';
+import 'project_routines.dart';
 import 'project_terminals.dart';
 import 'files_view.dart';
 import 'chat_area.dart' show viewRise;
 import '../widgets/giving_head.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
+import 'routines_state.dart' show shownRoutinesProvider;
 import 'send_note.dart';
 import 'team.dart';
 import 'chat_acts.dart' show chatActLateProvider;
@@ -536,12 +539,16 @@ class _OverviewHeader extends ConsumerWidget {
 /// tree ([ProjectTree]), each chat its coordinator's row, by activity, with
 /// its members under it, the oldest first, and a line between chats. Under
 /// them, its archived chats' foot, which opens their rows, the latest
-/// archived first ([archivedLatestFirst]). While its Find looks on the
+/// archived first ([archivedLatestFirst]). Over them all, once a chat has
+/// one, the project's routines ([overviewRoutines]; routines.md, *In its
+/// project*; A478): the next three to run and how many more, which opens
+/// the rest under it, or all of up to four. While its Find looks on the
 /// phone, the chats and agents whose names or roles hold what it looks
-/// for, each with its team around it ([overviewFound]; L391). Once the
-/// chats are read, a project with none says so over Ruddr's face at rest,
-/// and where one starts, Chats' + (github.md, *A view that holds nothing
-/// says so with its face at rest*; L550), until its first comes.
+/// for, each with its team around it ([overviewFound]; L391), and the
+/// routines whose names do, every one of them. Once the chats are read, a
+/// project with none says so over Ruddr's face at rest, and where one
+/// starts, Chats' + (github.md, *A view that holds nothing says so with its
+/// face at rest*; L550), until its first comes.
 class ProjectOverview extends ConsumerWidget {
   const ProjectOverview({super.key, required this.project});
 
@@ -570,28 +577,68 @@ class ProjectOverview extends ConsumerWidget {
       wait: read && chats.isEmpty
           ? const ViewNone('No chats yet', where: 'The + in Chats starts one')
           : null,
-      builder: (_) => _OverviewTree(project: project, found: found, all: all),
+      builder: (_) => _OverviewTree(
+        project: project,
+        chats: chats,
+        find: find,
+        found: found,
+        all: all,
+      ),
     );
   }
 }
 
-/// [ProjectOverview]'s tree: [all], [found]'s chats as the tree lists them,
-/// each with its members among [found].
-class _OverviewTree extends StatelessWidget {
+/// [ProjectOverview]'s tree: the routines of [chats] that [find] finds, over
+/// [all], [found]'s chats as the tree lists them, each with its members
+/// among [found].
+class _OverviewTree extends HookConsumerWidget {
   const _OverviewTree({
     required this.project,
+    required this.chats,
+    required this.find,
     required this.found,
     required this.all,
   });
 
   final Project project;
+  final List<Chat> chats;
+  final String find;
   final List<Chat> found;
   final List<Chat> all;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final routines = _routinesIn(ref, project.id, find);
+    // The project whose every routine shows, so that another's starts
+    // folded.
+    final openIn = useState<ProjectId?>(null);
+    final open = openIn.value == project.id;
+    final folds = find.trim().isEmpty && routines.length > _routinesWhole;
+    final first = folds ? _routinesFirst : routines.length;
+    List<Widget> rowsOf(Iterable<Routine> routines) => [
+      for (final routine in routines)
+        if (chats.where((each) => each.id == routine.chat).firstOrNull
+            case final chat?)
+          RoutineTreeRow(
+            key: ValueKey(('routine', routine.id)),
+            routine: routine,
+            chat: chat,
+          ),
+    ];
     return ProjectTree(
       project: project.id,
+      first: [
+        ...rowsOf(routines.take(first)),
+        if (folds) ...[
+          MoreRoutinesRow(
+            key: const ValueKey('more routines'),
+            count: routines.length - first,
+            open: open,
+            onTap: () => openIn.value = open ? null : project.id,
+          ),
+          if (open) ...rowsOf(routines.skip(first)),
+        ],
+      ],
       groups: [
         for (final chat in all)
           if (!chat.archived)
@@ -625,6 +672,32 @@ class _OverviewTree extends StatelessWidget {
   }
 }
 
+/// How many routines the Overview shows whole, and how many of more than
+/// that before "N more" (routines.md, *In its project*).
+const _routinesWhole = 4;
+const _routinesFirst = 3;
+
+/// Project [project]'s routines as its Overview has them, those [find] looks
+/// for ([overviewRoutines]). Asked of the server only once a chat of it has
+/// one, as its row says.
+List<Routine> _routinesIn(WidgetRef ref, ProjectId project, String find) {
+  final any = ref.watch(
+    chatsProvider.select(
+      (chats) =>
+          chats.value?.any(
+            (chat) =>
+                chat.projectId == project && chat.hasRoutines && !chat.archived,
+          ) ??
+          false,
+    ),
+  );
+  if (!any) return const [];
+  return overviewRoutines(
+    ref.watch(shownRoutinesProvider(project)).value ?? const [],
+    find,
+  );
+}
+
 /// The archived chats among [chats], the latest archived first, as a
 /// project's Archived foot opens them.
 List<Chat> archivedLatestFirst(Iterable<Chat> chats) => [
@@ -637,7 +710,8 @@ List<Chat> archivedLatestFirst(Iterable<Chat> chats) => [
 typedef TreeGroup = ({ChatId chat, List<Widget> rows});
 
 /// The tree of a project's chats, the Overview's and its Terminals' (the
-/// pause sheet's, app.css's `.ptree`): each of [groups], a line between
+/// pause sheet's, app.css's `.ptree`): [first]'s rows, a group of their own
+/// when there are any, then each of [groups], a line between
 /// them, in a column that scrolls, 960 wide at the most. A row that comes
 /// opens in at its place, and one that goes folds away (motion.md). Under
 /// them, when [archived] holds any, their
@@ -649,11 +723,13 @@ class ProjectTree extends HookWidget {
   const ProjectTree({
     super.key,
     required this.project,
+    this.first = const [],
     required this.groups,
     this.archived = const [],
   });
 
   final ProjectId project;
+  final List<Widget> first;
   final List<TreeGroup> groups;
   final List<TreeGroup> archived;
 
@@ -665,8 +741,9 @@ class ProjectTree extends HookWidget {
     final open = openIn.value == project;
     final palette = Palette.of(context);
     final children = [
+      ...first,
       for (final (index, (:chat, :rows)) in groups.indexed) ...[
-        if (index > 0)
+        if (index > 0 || first.isNotEmpty)
           PixelLine(
             key: ValueKey(('line', chat)),
             margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
@@ -1263,8 +1340,9 @@ bool _overviewHolds(Chat chat, List<Chat> chats, String find) {
 
 /// The Overview's Find, in the phone's app bar over it (L391; navigation.md,
 /// *Doors, menus and keys*, the phone: every list Find): "Find", whole at
-/// rest beside Overview, which already says what it finds, its chats and
-/// agents, and how many of them hold what it looks for while it looks.
+/// rest beside Overview, which already says what it finds, its chats,
+/// agents and routines, and how many of them hold what it looks for while
+/// it looks.
 class OverviewFind extends ConsumerWidget {
   const OverviewFind({super.key, required this.project});
 
@@ -1273,6 +1351,7 @@ class OverviewFind extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final find = ref.watch(overviewFindProvider(project.id));
+    final routines = _routinesIn(ref, project.id, find).length;
     final found = ref.watch(
       chatsProvider.select((listed) {
         if (find.trim().isEmpty) return null;
@@ -1287,7 +1366,7 @@ class OverviewFind extends ConsumerWidget {
       hint: 'Find',
       text: find,
       onChanged: ref.read(overviewFindProvider(project.id).notifier).look,
-      found: found,
+      found: found == null ? null : found + routines,
       maxWidth: double.infinity,
     );
   }

@@ -1,0 +1,103 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/project_screen.dart';
+import 'package:ruddr_flutter/src/shell/project_view.dart';
+
+import '../support/fixtures.dart';
+import '../support/list_find.dart';
+import '../support/phone.dart' show phoneStack;
+import '../support/routines.dart';
+import '../support/routines_fixtures.dart';
+
+// A project's routines in its Overview on the phone (A478; routines.md, *In
+// its project*; design page 117 v2, `#phone-project`): the desktop's group,
+// each with its next run alone. The rows' moment is 14:31 on Friday 6
+// November 2026.
+
+void main() {
+  group('Given Larch with five routines on the phone, one off,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [
+          ProjectRoutinesPage.slowTests,
+          ProjectRoutinesPage.relays,
+          ProjectRoutinesPage.posts,
+          ProjectRoutinesPage.stores,
+          ProjectRoutinesPage.visits,
+        ],
+      );
+    });
+
+    testWidgets(
+      'when its Overview shows, '
+      'then the next three stand with their next runs alone, over 2 more (schedules/p3 A).',
+      (tester) async {
+        await startPhoneOnOverview(tester, backend, project: Projects.larch.id);
+
+        expect(textsIn(tester, overviewRoutine('The slow tests')), [
+          'The slow tests',
+          'Sat, 02:00',
+        ]);
+        expect(textsIn(tester, overviewRoutine("The relays' night")), [
+          "The relays' night",
+          'Sat, 08:00',
+        ]);
+        expect(textsIn(tester, overviewRoutine("The week's posts")), [
+          "The week's posts",
+          'Sun, 10:00',
+        ]);
+        expect(textsIn(tester, moreRoutines), ['2 more']);
+      },
+    );
+
+    testWidgets(
+      'when you tap 2 more, '
+      'then the rest open under it, one a date away and the one off (schedules/p3 A).',
+      (tester) async {
+        await startPhoneOnOverview(tester, backend, project: Projects.larch.id);
+
+        await clickRoutines(tester, moreRoutines);
+
+        expect(textsIn(tester, overviewRoutine('What the stores say')), [
+          'What the stores say',
+          '1 December, 09:00',
+        ]);
+        expect(textsIn(tester, overviewRoutine('Stars and visits')), [
+          'Stars and visits',
+          'off',
+        ]);
+      },
+    );
+
+    testWidgets("when you tap The relays' night, "
+        'then its chat opens with its sheet risen on it (schedules/p3 A).', (
+      tester,
+    ) async {
+      await startPhoneOnOverview(tester, backend, project: Projects.larch.id);
+
+      await clickRoutines(tester, overviewRoutine("The relays' night"));
+
+      expect(phoneStack(tester).last, 'ChatScreen');
+      expect(textsIn(tester, routinesSheet).first, "The relays' night");
+      expect(routineOpened, findsOneWidget);
+    });
+
+    testWidgets(
+      "when you type 'stores' in the Overview's Find, "
+      'then What the stores say shows alone, out of its fold, and Find says it found one (schedules/p3 A).',
+      (tester) async {
+        await startPhoneOnOverview(tester, backend, project: Projects.larch.id);
+
+        await typeInFind(tester, find.byType(ProjectScreen), 'stores');
+
+        expect(overviewRoutineNames(tester), ['What the stores say']);
+        expect(moreRoutines, findsNothing);
+        expect(find.byType(TreeRow), findsNothing);
+        expect(foundSaid(tester, find.byType(ProjectScreen)), '1 found');
+      },
+    );
+  });
+}
