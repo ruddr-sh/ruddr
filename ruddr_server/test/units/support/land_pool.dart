@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/migration_remake.dart';
+import 'package:ruddr_server/src/units/units.dart';
 import 'package:test/test.dart';
 
 import '../../hc/support/waits.dart';
@@ -10,6 +12,10 @@ import '../../projects/support/folders.dart';
 import '../../team/support/team_support.dart';
 import 'land_gates.dart';
 import 'unit_world.dart';
+
+/// A land that stands at a step (mechanics only; [LandPool.holdLand]):
+/// what waits for it to get there, and what lets it go on.
+typedef HeldLand = ({Future<void> Function() reached, void Function() goOn});
 
 /// A team whose project app lands on main (mechanics only): its settings
 /// the lanes of [quietTeam] and the `projects:` that [projects] gives once
@@ -230,6 +236,59 @@ final class LandPool {
     await File('$scripts/after.sh').writeAsString(
       'if [ "\$2" = $name ]; then ${ownGateCheck(afters, 'after')}; fi\n',
     );
+  }
+
+  /// Starts the units again on a database that holds its answer to the
+  /// write that takes unit [name]'s land to [step], as its row says it,
+  /// until [HeldLand.goOn] (mechanics only): the land stands there
+  /// meanwhile, and every other call goes on.
+  Future<HeldLand> holdLand(
+    String name,
+    bool Function(UnitLand land) step,
+  ) async {
+    final reached = Completer<void>();
+    final goesOn = Completer<void>();
+    void goOn() {
+      if (!goesOn.isCompleted) goesOn.complete();
+    }
+
+    final id = world.units
+        .unitsOf(coordinator.chatId)
+        .singleWhere((unit) => unit.name == name)
+        .id;
+    await world.restartAnsweringAfter(() async {
+      if (reached.isCompleted) return;
+      final lands = await world.landsOf(coordinator);
+      if (!lands.any((land) => land.units.contains(id) && step(land))) return;
+      if (!reached.isCompleted) reached.complete();
+      await goesOn.future;
+    });
+    // After the units' own end is asked for, so it goes on before they do.
+    addTearDown(goOn);
+    return (
+      reached: () => untilDone(reached.future, '$name\'s land at its step'),
+      goOn: goOn,
+    );
+  }
+
+  /// Commits what's staged as [message], as `ruddr unit commit` does, and
+  /// waits for its line, or for it to wait for a land that brings its files
+  /// to the coordinator's folder ([Units.bringsWait], one of [timers]);
+  /// returns its line, or its refusal's, to come (mechanics only).
+  Future<({Future<String> line})> committing(
+    HeldTimers timers,
+    String message,
+  ) async {
+    var ended = false;
+    final line = world.units
+        .commit(coordinator.token, message: message)
+        .onError<AgentException>((error, _) => 'refused: ${error.message}')
+        .whenComplete(() => ended = true);
+    await until(
+      () => ended || timers.running.contains(Units.bringsWait),
+      what: 'your commit\'s line, or its wait',
+    );
+    return (line: line);
   }
 
   /// Writes the team's settings again, the lanes of [quietTeam] and the
