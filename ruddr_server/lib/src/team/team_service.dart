@@ -6,6 +6,7 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart' show agentNames;
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart' show noStatusWords;
+import '../agents/found_agents.dart';
 import '../agents/no_effort.dart';
 import '../chats/compactions.dart';
 import '../chats/picks.dart';
@@ -44,6 +45,11 @@ final class TeamService {
   /// What compacts a member at `agent compact` (S165), once `run` has made
   /// it, after the team.
   Compactor? compactor;
+
+  /// Bring in's list (S100), which [foundOf] and [bringFound] read; set
+  /// once it's made, after the team, and never on a server that reads no
+  /// agents' homes.
+  FoundAgents? found;
 
   /// The name a member gives its coordinator.
   static const coordinator = 'coordinator';
@@ -376,6 +382,120 @@ final class TeamService {
         _settled.remove(team)?.complete();
       }
     }
+  }
+
+  /// What the caller's project's Bring in shows (S565; agents.md, *A
+  /// coordinator brings in its project's sessions on your ask*), for
+  /// `ruddr agent found`: the repositories Bring in's list gives with the
+  /// caller's project, each with its sessions, once a read that begins now
+  /// ended ([FoundAgents.listRead]), as the app's Bring in shows them then.
+  /// A repository of another project, or of none yet, is left out, so no
+  /// other project's sessions reach an agent.
+  /// [inProject] is false, and the list empty, for a caller in no project
+  /// (S353), which has no project's sessions.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller; `notFound` on a server that
+  /// reads no agents' homes.
+  Future<({bool inProject, List<FoundRepository> repositories})> foundOf(
+    String token,
+  ) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('a member lists no sessions: ask your coordinator');
+    }
+    return _foundFor(caller.chat);
+  }
+
+  /// [foundOf]'s list for [caller], its chat.
+  Future<({bool inProject, List<FoundRepository> repositories})> _foundFor(
+    Chat caller,
+  ) async {
+    final found = this.found;
+    if (found == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'this server reads no agents\' sessions',
+      );
+    }
+    final project = caller.projectId;
+    if (project == null || agents.inNoProject(caller.id!)) {
+      return (inProject: false, repositories: const <FoundRepository>[]);
+    }
+    return (
+      inProject: true,
+      repositories: [
+        for (final repository in await found.listRead())
+          if (repository.projectId == project) repository,
+      ],
+    );
+  }
+
+  /// Brings [session] in as a chat of its own, on the owner's ask (S565;
+  /// agents.md, *A coordinator brings in its project's sessions on your
+  /// ask*), for `ruddr agent bring`: one [foundOf] lists, the way the
+  /// app's Bring in brings it ([AgentService.beginBringIn]), with its
+  /// agent, its folder and its face's seed as listed, named [name] when
+  /// given, else as its agent titles it. It answers once its chat stands,
+  /// with how it's coming: a Claude session that runs is stopped there
+  /// once idle, and a Codex one comes in once nothing holds it. Returns
+  /// that, and the name it's told by: [name], else its title, else its id.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller, one in no project (S353), or
+  /// a session a chat of its project holds, which it names; `notFound` for
+  /// any other session the caller's project's Bring in doesn't list, as one
+  /// of another project's, held or not, or whose folder went; and what a
+  /// bring-in throws.
+  Future<({BringInStart start, String shown})> bringFound(
+    String token,
+    String session, {
+    String? name,
+  }) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('a member brings in no sessions: ask your coordinator');
+    }
+    final (:inProject, :repositories) = await _foundFor(caller.chat);
+    if (!inProject) {
+      throw _invalid(
+        'you run in no project, and only a project\'s sessions come in: you '
+        'bring in none',
+      );
+    }
+    final listed = [
+      for (final repository in repositories)
+        for (final agent in repository.agents)
+          if (agent.session == session) agent,
+    ].firstOrNull;
+    if (listed == null) {
+      // One a chat of the caller's project holds, as Bring in leaves it
+      // out, is that chat's; any other is none of its project's, so no
+      // other project's chat is named.
+      final holder = agents.holderOf(session);
+      if (holder != null && holder.projectId == caller.chat.projectId) {
+        throw _invalid('session $session is chat ${holder.id}\'s already');
+      }
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message:
+            'no session $session in your project\'s Bring in: '
+            '`ruddr agent found` lists them',
+      );
+    }
+    final given = name?.trim();
+    final named = given == null || given.isEmpty ? null : given;
+    final start = await agents.beginBringIn(
+      LaunchRequest(
+        kind: listed.kind,
+        cwd: listed.folder,
+        session: listed.session,
+        avatarSeed: listed.avatarSeed,
+        name: named,
+      ),
+      by: Asker.agent,
+    );
+    return (start: start, shown: named ?? listed.title ?? session);
   }
 
   /// The name [request]'s session shows in Bring in: the one you gave it,

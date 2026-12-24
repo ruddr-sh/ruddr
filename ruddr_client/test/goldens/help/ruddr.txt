@@ -2,6 +2,8 @@ Usage: ruddr <group> <command> …, a line each below.
 `ruddr <group> --help` prints a group's commands in full, and
 `ruddr <group> <command> --help` one command's.
   agent start       Starts a member in a role with your task, or brings one in.
+  agent found       Lists the sessions your project's Bring in shows.
+  agent bring       Brings a session in as a chat of its own.
   agent send        Sends a member, or another chat, the message you pipe in.
   agent deny        Denies your member's Allow? with the reason you pipe in.
   agent forward     Puts your member's Allow? or stop in the owner's Needs you.

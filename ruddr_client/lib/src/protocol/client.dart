@@ -5439,6 +5439,33 @@ class EndpointTeam extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr agent found` (S565): what the caller's project's Bring in
+  /// shows, its sessions by repository (TeamService.foundOf). Returns the
+  /// CLI's lines ([foundLines]).
+  _ida.Future<String> found(String token) => caller.callServerEndpoint<String>(
+    'team',
+    'found',
+    {'token': token},
+  );
+
+  /// `ruddr agent bring` (S565): brings [sessionId], one the caller's
+  /// project's Bring in lists, in as a chat of its own, the app's way,
+  /// named [name] when given (TeamService.bringFound). Returns the CLI's
+  /// line, how it's coming too ([broughtLine]).
+  _ida.Future<String> bring(
+    String token,
+    String sessionId,
+    String? name,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'bring',
+    {
+      'token': token,
+      'sessionId': sessionId,
+      'name': name,
+    },
+  );
+
   /// Types [text] into the agent of the team's [name], or of any chat by
   /// its number, as `chat:5` (S68), as from the caller. Returns the CLI's
   /// line, that name and its chat ([sentLine]).

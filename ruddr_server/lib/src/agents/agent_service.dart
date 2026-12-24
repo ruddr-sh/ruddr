@@ -4853,12 +4853,14 @@ final class AgentService {
   /// comes in once you close it there (S388). With
   /// [request]'s coordinatorChatId, it comes in as that chat's member named
   /// [memberName], a child of that chat's agent once it's in; the caller
-  /// checks that it may.
+  /// checks that it may. [by] asks it: you, or an agent on your ask
+  /// (S565).
   ///
   /// Throws as [bringIn] does, before the chat stands.
   Future<BringInStart> beginBringIn(
     LaunchRequest request, {
     String? memberName,
+    Asker by = Asker.you,
   }) async {
     if (_given(request.session) == null) {
       throw AgentException(
@@ -4887,6 +4889,7 @@ final class AgentService {
               role: null,
             ),
       waiting: true,
+      by: by,
       onChat: (chatId, outcome, coming) {
         if (started.isCompleted) return;
         started.complete(
@@ -6357,6 +6360,11 @@ final class AgentService {
     final chat when _launchingNow(chat.id!) => 'coming in already',
     final chat => 'chat ${chat.id}\'s',
   };
+
+  /// The chat whose row brings [session] in and still holds it, as Bring
+  /// in leaves it out ([_holds]), or null: one that ended before its agent
+  /// ran holds it no more (S565, a coordinator's `agent bring`).
+  Chat? holderOf(String session) => _rowHolderOf(session);
 
   /// The chat whose row brings [session] in and still holds it, or null.
   Chat? _rowHolderOf(String session) => _chats.values

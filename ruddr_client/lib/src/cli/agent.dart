@@ -80,6 +80,21 @@ final class AgentCommand extends RuddrFamily {
           ? const Duration(hours: 24)
           : const Duration(minutes: 2),
     );
+    // found and bring are your project's Bring in, on your ask (S565).
+    action(
+      'found',
+      const ArgumentShape(),
+      (client, token, args) => client.team.found(token),
+    );
+    action(
+      'bring',
+      const ArgumentShape(
+        positional: ['session'],
+        options: {'name': CliOption.value},
+      ),
+      (client, token, args) =>
+          client.team.bring(token, args[0], args.value('name')),
+    );
     // send takes its message piped in or from --file, as a unit's done,
     // ask and findings do (S107): a Codex member's way under its rule.
     action(

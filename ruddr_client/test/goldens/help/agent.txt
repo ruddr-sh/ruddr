@@ -22,7 +22,30 @@ Usage:
       It's in once its agent loaded the session: a resume that fails is
       refused with the agent's words, and its chat goes. Prints
       `brought in <name>, chat <id>`; a session it brought in already prints
-      `<name> is in already, chat <id>`.
+      `<name> is in already, chat <id>`. A chat of the owner's own, which
+      you don't coordinate, comes in with `agent bring`.
+  ruddr agent found
+      Lists what your project's Bring in shows: the sessions no chat holds,
+      running in the owner's terminals, herdr, Orca or Codex Desktop, or
+      not running, under a heading per repository of your project,
+      `<name> (<folder>)`, and a line each:
+      `<id> · <agent> · <where> · <how it runs> · <title>`. Where it runs
+      is there only when known, as `Orca: <worktree>`; how it runs is
+      idle, busy, open elsewhere or not running. No other project's
+      sessions are listed, and in no project you list none. Only a
+      coordinator lists them, on the owner's ask.
+  ruddr agent bring <id> [--name <name>]
+      Brings in a session `agent found` lists as a chat of its own in your
+      project, on the owner's ask, as the app's Bring in does: named
+      <name>, else as its agent titles it, with its own face, model,
+      effort and context. A Claude session that runs is stopped there once
+      it's idle, then comes in; a Codex one comes in once it's closed
+      where it's open. Prints `brought in <name>, chat <id>`, and how it's
+      coming after a `:`, as `: once its turn there ends`. One a chat
+      holds, or that your project's Bring in doesn't list, is refused. It's
+      the owner's own chat, which you don't coordinate: a member of your
+      team comes in with `agent start --session`. Only a coordinator
+      brings sessions in.
   ruddr agent send <name> <<'MD'
   ruddr agent send <name> --file <message>
       Sends the member the message you pipe in, and prints
