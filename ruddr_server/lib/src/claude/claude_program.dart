@@ -28,6 +28,7 @@ import 'claude_left_out.dart';
 import 'claude_reads.dart';
 import 'claude_sessions.dart';
 import 'claude_settings.dart';
+import 'claude_suggestions.dart';
 import 'claude_shortcuts.dart';
 import 'claude_usage.dart';
 import 'claude_models.dart';
@@ -119,6 +120,12 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   Map<String, String> launchEnv(LeftOut leftOut) => leftOut.env;
+
+  /// Its suggestion of your next message, off unless your settings chose
+  /// it ([ClaudeSuggestions]; S680).
+  @override
+  Map<String, String> unshownOffIn(String? home) =>
+      ClaudeSuggestions.offIn(home);
 
   @override
   ({String? model, String? effort, String? permissionMode}) choicesIn(
