@@ -100,7 +100,7 @@ void main() {
         'Where a note explicitly asks for a change, make it. Otherwise, '
         'discuss it with me before changing anything.';
 
-    /// harbor with its open PR #11 "Moor the ferry" by tove, a
+    /// harbor with its open PR #11, titled [title], by tove, a
     /// CONTRIBUTOR, whose one commit writes lib/dock.dart "moor", its
     /// chats starting in [roles] when given, and what a give sends typed
     /// into their agents, the chats' models over them with [models]
@@ -109,6 +109,7 @@ void main() {
       Roles? roles,
       bool models = false,
       TranscriptPager Function(TranscriptAdapter adapter)? pager,
+      String title = 'Moor the ferry',
     }) async {
       final harbor = await harborPulls(
         sessionBuilder,
@@ -120,7 +121,7 @@ void main() {
       await harbor.put([
         HarborPull(
           11,
-          title: 'Moor the ferry',
+          title: title,
           author: 'tove',
           association: 'CONTRIBUTOR',
           at: opened,
@@ -679,6 +680,30 @@ void main() {
             );
           });
         });
+      },
+    );
+
+    test(
+      'Given harbor\'s PR #11 "Moor the `ferry` first", its review opened from its row, '
+      'when you start a reviewer, '
+      'then its chat is named "Moor the ferry first", without the backticks.',
+      () async {
+        final harbor = await harborWithMooring(title: 'Moor the `ferry` first');
+        final page = await harbor.world.reviews.openPull(harbor.projectId, 11);
+
+        final started = await harbor.world.reviews.startReviewer(
+          page.id!,
+          LaunchRequest(
+            kind: AgentKind.claude,
+            cwd: '',
+            task: 'Look at the moorings',
+          ),
+        );
+
+        expect(
+          harbor.world.chats.agents.chat(started.chatId)!.name,
+          'Moor the ferry first',
+        );
       },
     );
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:ruddr_client/message_words.dart' show startedNameOf;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -634,7 +635,10 @@ class _AskSheetBody extends HookConsumerWidget {
       draftOf: reviewerDraftProvider(page),
       project: row?.project,
       only: row?.chat,
-      started: row?.title ?? reviewAskOf(number),
+      started: switch (row?.title) {
+        final title? => startedNameOf(title),
+        null => reviewAskOf(number),
+      },
       give: (chat, words) => backend.giveReview(page, chat.id, words),
       sent: (to, words) {
         if (row?.project case final project?) {
@@ -938,7 +942,7 @@ class StartIssueSheet extends ConsumerWidget {
       startLabel: 'Start coordinator',
       draftOf: coordinatorDraftProvider(key),
       project: project,
-      started: title,
+      started: startedNameOf(title),
       give: (chat, words) => backend.giveIssue(project, number, chat.id, words),
       sent: (to, words) =>
           toasts.issueSent(project, number, sentTo: to, line: words),
