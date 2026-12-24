@@ -30,6 +30,14 @@ void main() {
           if (_pauseKinds.contains(item.kind)) item.kind,
       ];
 
+      /// Waits for [chatId]'s pause's line in its thread: a pause ends with
+      /// its agent's record, and its line is kept right after (L618).
+      Future<void> untilPauseShows(PauseWorld world, int chatId) => until(
+        () async =>
+            (await pauseLinesOf(world, chatId)).contains(ChatItemKind.paused),
+        what: 'chat $chatId\'s pause in its thread',
+      );
+
       group(
         'Given a coordinator and its member "implementer", both idle with their sessions,',
         () {
@@ -62,6 +70,7 @@ void main() {
                 builder.build(),
                 member.chatId,
               ))!;
+              await untilPauseShows(world, coordinator.chatId);
               lines = await pauseLinesOf(world, coordinator.chatId);
             });
 
@@ -484,6 +493,7 @@ void main() {
               setUpAll(() async {
                 await world.pauses.pause(member.chatId);
                 await world.pauses.pause(coordinator.chatId);
+                await untilPauseShows(world, coordinator.chatId);
                 // Its own comes last, as its member paused before it.
                 final its = (await world.streams.page(
                   coordinator.chatId,
@@ -539,6 +549,7 @@ void main() {
 
             setUpAll(() async {
               await world.pauses.pause(member.chatId);
+              await untilPauseShows(world, member.chatId);
               coordinatorsLines = await pauseLinesOf(world, coordinator.chatId);
               membersLines = await pauseLinesOf(world, member.chatId);
             });
