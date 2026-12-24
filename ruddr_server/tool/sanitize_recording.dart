@@ -483,6 +483,14 @@ Object? answer(
     'status': status,
     'isAuthenticated': works,
   },
+  // Claude's `auth status --json` (S710): whether its login works and when
+  // it runs out, made up in the form it's written in; the account it names,
+  // its organisation, its plan and its folders, left out.
+  {'loggedIn': final bool works} && final Map said => {
+    'loggedIn': works,
+    if (said.containsKey('loginExpiresAt'))
+      'loginExpiresAt': _likeTime(said['loginExpiresAt']),
+  },
   // Grok's `inspect --json` (S318): its skills, each by its name, its
   // words, where it comes from and whether you can run it; nothing else of
   // its configuration's, its folders' paths among it.
@@ -539,6 +547,21 @@ Object? _likeIt(
   Map _ => const <String, Object?>{},
   _ => const <Object?>[],
 };
+
+/// A made-up time written as [recorded] is, digit for digit, so its reader
+/// takes it, or leaves it, as it would that one; [_likeIt]'s for what is no
+/// time's words.
+Object? _likeTime(Object? recorded) {
+  if (recorded is! String || DateTime.tryParse(recorded) == null) {
+    return _likeIt(recorded);
+  }
+  const digits = '20270105194913255000';
+  var next = 0;
+  return recorded.replaceAllMapped(
+    RegExp(r'\d'),
+    (_) => digits[next++ % digits.length],
+  );
+}
 
 /// Grok's window in [said], its usage's answer, its week or its month,
 /// its share used and its reset made up, each of its own kind, and only

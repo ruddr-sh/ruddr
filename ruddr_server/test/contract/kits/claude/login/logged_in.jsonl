@@ -1,0 +1,6 @@
+{"argv":["auth","status","--json"]}
+{"out":"{"}
+{"out":"  \"loggedIn\": true,"}
+{"out":"  \"loginExpiresAt\": \"2027-01-05T19:49:13.255Z\""}
+{"out":"}"}
+{"exit":0}

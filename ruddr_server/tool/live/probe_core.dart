@@ -61,7 +61,9 @@ final class ProbeCore {
         '${Directory(core.home).parent.path}/work',
       ).create();
       final hc = await HcConnection.open(core.socketPath);
-      return ProbeCore._(core, hc, work.path, cli);
+      final probe = ProbeCore._(core, hc, work.path, cli);
+      _running.add(probe);
+      return probe;
     } catch (_) {
       await core.stop();
       rethrow;
@@ -205,9 +207,18 @@ final class ProbeCore {
 
   /// Ends the core and its programs.
   Future<void> stop() async {
+    _running.remove(this);
     hc.close();
     await core.stop();
   }
+
+  /// The cores this program started and hasn't stopped.
+  static final _running = <ProbeCore>{};
+
+  /// Ends every core this program still runs, and its programs, as a run a
+  /// signal ends does (OwnerSettings.around).
+  static Future<void> stopAll() =>
+      Future.wait([for (final probe in _running.toList()) probe.stop()]);
 
   /// The ask of a hook that waits for its answer in [labels]: its id.
   static String? askIn(Map<String, Object?> labels) {

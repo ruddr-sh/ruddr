@@ -208,7 +208,7 @@ void main() {
 
       group(
         'Given a Claude chat on Haiku 4.5, reporting session "s324-from-haiku", its turn ended, idle, its status line naming no effort, '
-        'and a server listing Claude\'s models as its kit recorded them, Opus 5.5 at low to max, '
+        'and a server listing Claude\'s models as its kit recorded them, Opus 5.6 at low to max, '
         'and its Claude naming on its status line the model /model sets and the effort /effort sets,',
         () {
           late PauseWorld world;
@@ -255,11 +255,11 @@ void main() {
             });
 
             test(
-              'then its agent is typed /compact, then /model claude-opus-5-5, then /effort high, back to back.',
+              'then its agent is typed /compact, then /model claude-opus-5-6, then /effort high, back to back.',
               () {
                 expect(world.typedInto(agent.id), [
                   '/compact',
-                  '/model claude-opus-5-5',
+                  '/model claude-opus-5-6',
                   '/effort high',
                 ]);
               },

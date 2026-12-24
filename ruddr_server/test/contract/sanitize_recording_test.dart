@@ -346,6 +346,65 @@ void main() {
   );
 
   test(
+    'Given Claude\'s auth status answer (S710), printed over its lines, logged in until a time, naming the account, its organisation, its plan and its folder, '
+    'when it is sanitized, '
+    'then its answer stays over its lines, whether it\'s logged in and a made-up time it runs out alone.',
+    () {
+      final answer = const JsonEncoder.withIndent('  ').convert({
+        'loggedIn': true,
+        'authMethod': 'made-up',
+        'configDirectory': '/home/madeup/.claude',
+        'loginExpiresAt': '2026-12-31T08:15:00.123Z',
+        'email': 'madeup@example.com',
+        'orgName': 'Madeup Org',
+        'subscriptionType': 'madeup',
+      });
+      final recording = [
+        jsonEncode({
+          'argv': ['auth', 'status', '--json'],
+        }),
+        for (final line in const LineSplitter().convert(answer))
+          jsonEncode({'out': line}),
+        jsonEncode({'exit': 0}),
+      ].join('\n');
+
+      final sanitized = sanitizer.conversation(recording, const {});
+
+      expect(const LineSplitter().convert(sanitized), [
+        '{"argv":["auth","status","--json"]}',
+        '{"out":"{"}',
+        '{"out":"  \\"loggedIn\\": true,"}',
+        '{"out":"  \\"loginExpiresAt\\": \\"2027-01-05T19:49:13.255Z\\""}',
+        '{"out":"}"}',
+        '{"exit":0}',
+      ]);
+    },
+  );
+
+  test(
+    'Given Claude\'s auth status answer (S710), logged out, with no time it runs out, '
+    'when it is sanitized, '
+    'then it says so still.',
+    () {
+      final recording = jsonEncode({
+        'out': jsonEncode({
+          'loggedIn': false,
+          'authMethod': 'none',
+          'configDirectory': '/home/madeup/.claude',
+          'loginExpiresAt': null,
+        }),
+      });
+
+      final sanitized = sanitizer.conversation(recording, const {});
+
+      expect(
+        sanitized,
+        '{"out":"{\\"loggedIn\\":false,\\"loginExpiresAt\\":null}"}\n',
+      );
+    },
+  );
+
+  test(
     'Given Claude\'s usage reading whose five hours\' utilization is a string, '
     'when it is sanitized, '
     'then its made-up utilization is a string too, and its reset a string.',

@@ -50,10 +50,12 @@ void main() {
           expect(
             [for (final model in listed!) model.id],
             [
-              'claude-opus-5-5',
+              'claude-opus-5-6',
               'claude-fable-5-2',
-              'claude-sonnet-5-5',
+              'claude-sonnet-5-6',
               'claude-haiku-5-5',
+              'claude-opus-5-5',
+              'claude-sonnet-5-5',
               'claude-fable-5-1',
               'claude-haiku-4-5-20251001',
               'claude-sonnet-5',
@@ -62,25 +64,24 @@ void main() {
               'claude-opus-4-8',
               'claude-opus-4-7',
               'claude-opus-4-6',
-              'claude-sonnet-4-6',
             ],
           );
         },
       );
 
       test(
-        'then each model takes its own efforts: Opus 5.5 up to max, Opus 4.6 without xhigh, and Haiku 4.5 none.',
+        'then each model takes its own efforts: Opus 5.6 up to max, Opus 4.6 without xhigh, and Haiku 4.5 none.',
         () {
           expect(
             idsAndEfforts(listed).where(
               (model) => const {
-                'claude-opus-5-5',
+                'claude-opus-5-6',
                 'claude-opus-4-6',
                 'claude-haiku-4-5-20251001',
               }.contains(model.first),
             ),
             [
-              ['claude-opus-5-5', 'low', 'medium', 'high', 'xhigh', 'max'],
+              ['claude-opus-5-6', 'low', 'medium', 'high', 'xhigh', 'max'],
               ['claude-haiku-4-5-20251001'],
               ['claude-opus-4-6', 'low', 'medium', 'high', 'max'],
             ],
@@ -271,7 +272,7 @@ void main() {
         final listed = await again.read(AgentKind.claude);
 
         expect(idsAndEfforts(listed).take(2), [
-          ['claude-opus-5-5', 'low', 'medium', 'high', 'xhigh', 'max'],
+          ['claude-opus-5-6', 'low', 'medium', 'high', 'xhigh', 'max'],
           ['claude-fable-5-2', 'low', 'medium', 'high', 'xhigh', 'max'],
         ]);
       },
