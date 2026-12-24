@@ -16,11 +16,12 @@
 //
 // `deal` prints on one line what its machines run ([tryDeal]): its `jobs`,
 // as the workflow's matrix reads them, and `left`, the test files asked for
-// that they leave out, each with why: a folder's that they can't run, and
-// any that runs on another system alone (@TestOn), as a Mac's (L563). A file
-// no part of the checks runs is dealt too, by its package's (S686). For
-// paths they can't run, and for files of other systems alone, it prints
-// each with why instead, a line each, and exits 1.
+// that they can't run and leave out, each with why, named by itself or in a
+// folder: by its tag, as it runs on another system alone (@TestOn), as a
+// Mac's (L563), or as it's in no package's tests (L575). A file no part of
+// the checks runs is dealt too, by its package's (S686). For a path that
+// isn't there or holds no test, and when they can run none of the files, it
+// prints each with why instead, a line each, and exits 1.
 //
 // `result` prints what they came to ([tryResult]), as JSON, from the reports
 // tool/ci/flakes.sh wrote, each job's in <reports' folder>/<job's folder>.
@@ -90,8 +91,8 @@ typedef TryDeal = ({List<FlakeJob> jobs, Map<String, String> left});
 /// fewer. A file that no part of the checks runs goes with its package's
 /// ([_otherTests]).
 ///
-/// Throws [FlakesException] naming each path asked for that they can't run,
-/// with why ([_dealt]), and for more parts than machines;
+/// Throws [FlakesException] naming each path that's a slip, or each file when
+/// they can run none, with why ([_dealt]), and for more parts than machines;
 /// [FileSystemException] when the CI's files can't be read.
 TryDeal tryDeal(String root, TryAsked asked) {
   final tests = ciPartTestsIn(root);
@@ -163,14 +164,13 @@ String? _partOf(Map<String, List<String>> tests, String file) =>
         ?.value;
 
 /// The test files [paths], files and folders from [root], name, that the
-/// machines can [run], and those that they leave out, [left], each with why:
-/// one of its folders' in no package's tests, or that [_notRunOf] names, and
-/// one it names itself that runs on another system alone (L563).
+/// machines can [run], and those that they can't and leave out, [left], each
+/// with why, however it was asked for (L575): one in no package's tests, or
+/// that [_notRunOf] names.
 ///
-/// Throws [FlakesException] naming each of [paths] that they can't, with
-/// why: a file that isn't there, that's no test file of a package's, or
-/// that they can't run by its tag, and a folder of such alone; or, when
-/// nothing is left to run, each file that runs on another system alone.
+/// Throws [FlakesException] naming each of [paths] that's a slip, with why: a
+/// file that isn't there or is no test file, and a folder that holds none;
+/// and, when nothing is left to run, each file they can't run too.
 ({List<String> run, Map<String, String> left}) _dealt(
   String root,
   Map<String, List<String>> tests,
@@ -205,53 +205,37 @@ String? _partOf(Map<String, List<String>> tests, String file) =>
     for (final file in found)
       if (_partOf(tests, file) == null) file,
   };
-  final notRun = <String, _NotRun>{
+  final notRun = {
     for (final file in ofNone)
-      file: (
-        why: 'is in none of ${_otherTests.keys.join(', ')}',
-        another: false,
-      ),
+      file: 'is in none of ${_otherTests.keys.join(', ')}',
     ..._notRunOf(root, found.difference(ofNone)),
   };
-  final run = {
+  final run = [
     for (final file in found)
       if (!notRun.containsKey(file)) file,
-  };
+  ];
   final refusals = {
     for (final MapEntry(key: path, value: files) in asked.entries)
       if (refused[path] case final why?)
         '$path $why'
-      else if (files.every(notRun.containsKey) &&
-          (run.isEmpty || files.any((file) => !notRun[file]!.another)))
-        for (final file in files) '$file ${notRun[file]!.why}',
+      else if (run.isEmpty)
+        for (final file in files) '$file ${notRun[file]}',
   };
   if (refusals.isNotEmpty) throw FlakesException(refusals.join('\n'));
-  return (
-    run: run.toList(),
-    left: {
-      for (final MapEntry(key: file, value: (:why, another: _))
-          in notRun.entries)
-        file: why,
-    },
-  );
+  return (run: run, left: notRun);
 }
-
-/// Why the machines can't run a file, in words that follow its name, and
-/// whether that's as it runs on [another] system alone, as
-/// tool/test_batches.dart's --not-run says it.
-typedef _NotRun = ({String why, bool another});
 
 /// The library annotations that can keep a file's tests from running on a
 /// machine, as dart format leaves them, at a line's start.
 final _annotated = RegExp(r'^@(\w+\.)?(Tags|TestOn)\(', multiLine: true);
 
 /// Of [files], test files from [root], those whose tests the machines can't
-/// run, each with why, as tool/test_batches.dart reads its annotations. It
-/// runs apart, for the files that hold one alone, as its analyzer takes some
-/// 10 seconds to start.
+/// run, each with why, in words that follow its name, as
+/// tool/test_batches.dart reads its annotations. It runs apart, for the
+/// files that hold one alone, as its analyzer takes some 10 seconds to start.
 ///
 /// Throws [FlakesException] for an annotation it can't read.
-Map<String, _NotRun> _notRunOf(String root, Iterable<String> files) {
+Map<String, String> _notRunOf(String root, Iterable<String> files) {
   final annotated = <String, List<String>>{};
   for (final file in files) {
     if (!_annotated.hasMatch(File('$root/$file').readAsStringSync())) continue;
@@ -260,7 +244,7 @@ Map<String, _NotRun> _notRunOf(String root, Iterable<String> files) {
         .putIfAbsent(file.substring(0, at), () => [])
         .add(file.substring(at + 1));
   }
-  final notRun = <String, _NotRun>{};
+  final notRun = <String, String>{};
   for (final MapEntry(key: package, value: files) in annotated.entries) {
     final read = Process.runSync('dart', [
       '${Directory.current.path}/tool/test_batches.dart',
@@ -272,8 +256,8 @@ Map<String, _NotRun> _notRunOf(String root, Iterable<String> files) {
       throw FlakesException('${read.stderr}'.trim());
     }
     for (final line in const LineSplitter().convert('${read.stdout}')) {
-      final [file, by, why] = line.split('\t');
-      notRun['$package/$file'] = (why: why, another: by == 'system');
+      final [file, why] = line.split('\t');
+      notRun['$package/$file'] = why;
     }
   }
   return notRun;
