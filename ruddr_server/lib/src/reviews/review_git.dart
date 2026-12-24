@@ -640,9 +640,7 @@ final class ReviewGit {
     String? raw,
     Future<void>? stop,
   }) async {
-    final args = [
-      ...diffArguments.where((arg) => !arg.startsWith('--unified=')),
-      '--unified=$context',
+    final ends = [
       from,
       to,
       if (paths != null) ...['--', ...paths],
@@ -652,14 +650,16 @@ final class ReviewGit {
       '--raw',
       '-z',
       '--no-abbrev',
-      ...args,
+      ...listArguments,
+      ...ends,
     ], stop: stop);
     if (!hunks) return parseDiff(raw, '');
+    final patch = ['diff', ...patchArguments(context: context), ...ends];
     if (fileMost == null) {
-      return parseDiff(raw, await _out(folder, ['diff', ...args], stop: stop));
+      return parseDiff(raw, await _out(folder, patch, stop: stop));
     }
     final blocks = PatchBlocks(most: fileMost);
-    await _streamed(folder, ['diff', ...args], blocks.add, stop: stop);
+    await _streamed(folder, patch, blocks.add, stop: stop);
     return parseDiffBlocks(raw, [
       for (final block in blocks.close())
         block == null ? null : blockLinesOf(_text.decode(block)),
@@ -686,7 +686,7 @@ final class ReviewGit {
       '--numstat',
       '-z',
       '--no-abbrev',
-      ...diffArguments,
+      ...listArguments,
       from,
       to,
     ]);
@@ -757,7 +757,7 @@ final class ReviewGit {
         '--patch',
         '-z',
         '--no-abbrev',
-        ...diffArguments,
+        ...patchArguments(),
         from,
         to,
       ],
