@@ -184,6 +184,18 @@ List<TextSpan> messageLineSpans(
     TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
 ];
 
+/// An issue's or a pull request's [title] as GitHub reads one, in a type of
+/// [fontSize]: its code spans drawn as [messageLineSpans] draws them, and
+/// every other mark as typed ([titleRunsOf]).
+List<TextSpan> gitHubTitleSpans(
+  String title, {
+  required Palette palette,
+  required double fontSize,
+}) => [
+  for (final run in titleRunsOf(title))
+    TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
+];
+
 /// The marks a line draws as the bubble's own (MessageText's sheet and its
 /// code spans).
 extension on LineMarks {

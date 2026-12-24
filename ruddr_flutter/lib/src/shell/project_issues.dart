@@ -34,7 +34,7 @@ import 'find_field.dart';
 import 'issues_state.dart';
 import 'list_spots.dart';
 import 'list_groups.dart';
-import 'message_text.dart' show launchLinkProvider, messageLineSpans;
+import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
 import 'project_decisions.dart' show NoneFound;
@@ -694,7 +694,7 @@ class IssueTile extends HookConsumerWidget {
               children: [
                 Text.rich(
                   TextSpan(
-                    children: messageLineSpans(
+                    children: gitHubTitleSpans(
                       row.title,
                       palette: palette,
                       fontSize: 13.5,

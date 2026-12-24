@@ -355,7 +355,7 @@ final class _IssueLists {
     final started = await agents.launch(
       request.copyWith(
         cwd: folder,
-        name: issue.row.title,
+        name: startedNameOf(issue.row.title),
         task: null,
         images: null,
         chips: null,

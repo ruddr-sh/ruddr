@@ -1087,4 +1087,26 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    "Given harbor's PRs, PR #5602 titled \"Parse `tides` once\", its review yet to open, on the desktop, "
+    "when Ask an agent on PR #5602's row is clicked, New reviewer is clicked and Start reviewer is clicked, "
+    'then the new chat in your list and the toast both say Parse tides once, without the backticks.',
+    (tester) async {
+      final backend = HarborAsk.backend(title: 'Parse `tides` once');
+      await startOnHarbor(tester, backend);
+      await askFromRow(tester, 5602);
+      await clickInSheet(tester, 'New reviewer');
+
+      await clickInSheet(tester, 'Start reviewer');
+
+      expect(
+        (
+          chat: topRow(tester),
+          toast: find.text('Sent to Parse tides once').evaluate().length,
+        ),
+        (chat: 'Parse tides once', toast: 1),
+      );
+    },
+  );
 }

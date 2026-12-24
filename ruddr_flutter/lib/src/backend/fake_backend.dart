@@ -39,6 +39,7 @@ import 'package:flutter/foundation.dart'
         listEquals,
         protected,
         setEquals;
+import 'package:ruddr_client/message_words.dart' show startedNameOf;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
@@ -7937,7 +7938,10 @@ class FakeBackend implements Backend {
       role: role,
       model: model,
       effort: effort,
-      name: row.title,
+      name: switch (row.title) {
+        final title? => startedNameOf(title),
+        null => null,
+      },
     );
     reviewersStarted.add((page, chat));
     _given(page, chat);
@@ -9142,7 +9146,7 @@ class FakeBackend implements Backend {
       role: role,
       model: model,
       effort: effort,
-      name: row.title,
+      name: startedNameOf(row.title),
     );
     issueCoordinatorsStarted.add((project, number, chat));
     _linkIssue(project, number, chat);
