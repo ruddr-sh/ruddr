@@ -138,15 +138,23 @@ class ReviewsEndpoint extends Endpoint {
   /// each move of its state. With [tellsOpened] true, as the app sends it
   /// since A199, following it isn't your open: the app tells that with
   /// [opened]. An older app sends none, and its follow is your open, as
-  /// before (S130).
-  Stream<ReviewEvent> get(Session session, int pageId, bool? tellsOpened) =>
-      RuddrServices.ownerVoice.checkedStream(
-        session,
-        () => RuddrServices.reviews.get(
-          pageId,
-          tellsOpened: tellsOpened ?? false,
-        ),
-      );
+  /// before (S130). With [readsMoves] true, as the app sends it since
+  /// A462, its state is told whole in its snapshot and at each new head,
+  /// and between them by what moved (S626; [ReviewEventKind.moved]); an
+  /// older app sends none, and is told its state whole at every move.
+  Stream<ReviewEvent> get(
+    Session session,
+    int pageId,
+    bool? tellsOpened, {
+    bool? readsMoves,
+  }) => RuddrServices.ownerVoice.checkedStream(
+    session,
+    () => RuddrServices.reviews.get(
+      pageId,
+      tellsOpened: tellsOpened ?? false,
+      readsMoves: readsMoves ?? false,
+    ),
+  );
 
   /// You opened review [pageId] (A199), as its pane shows it outside a
   /// chat's preview, and again as its agent asks while it shows: its

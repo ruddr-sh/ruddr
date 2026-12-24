@@ -1597,12 +1597,41 @@ final class ReviewService {
   /// already told at once. Once no device follows it, as × closed it, its
   /// servers stop.
   ///
+  /// With [readsMoves], as an app since A462 follows it, its state is told
+  /// whole in its snapshot and at each new head, and each move of it
+  /// between them by what moved since the state this stream told before
+  /// ([stateMoveOf]; S626): whole still where its rows' keys moved, and
+  /// not at all for a move that moved nothing. Every event is told, in its
+  /// order, however slowly the stream is read: each move holds only what
+  /// moved since the one before it.
+  ///
   /// The stream fails with [AgentException] `notFound` for no such review,
   /// or `invalid` for one git can't read.
-  Stream<ReviewEvent> get(int pageId, {bool tellsOpened = false}) {
-    StreamSubscription<ReviewEvent>? changes;
+  Stream<ReviewEvent> get(
+    int pageId, {
+    bool tellsOpened = false,
+    bool readsMoves = false,
+  }) {
+    StreamSubscription<({int pageId, ReviewEvent event})>? changes;
     var cancelled = false;
     var viewing = false;
+    // The state this stream told last, which its next move is told from
+    // (S626).
+    ReviewState? told;
+    // [event] as this stream tells it: a move of its state, by what moved,
+    // to an app that reads moves; null for a move that moved nothing.
+    ReviewEvent? toldOf(ReviewEvent event) {
+      final state = event.state;
+      if (!readsMoves || state == null) return event;
+      final before = told;
+      told = state;
+      if (event.kind != ReviewEventKind.state || before == null) return event;
+      final move = stateMoveOf(before, state);
+      if (move == null) return event;
+      if (movesNothing(before, move)) return null;
+      return ReviewEvent(kind: ReviewEventKind.moved, move: move);
+    }
+
     late final StreamController<ReviewEvent> controller;
     controller = StreamController<ReviewEvent>(
       onListen: () async {
@@ -1618,6 +1647,7 @@ final class ReviewService {
               state: await _stateOf(pageId),
             );
             if (cancelled) return;
+            told = snapshot.state;
             // A PR's own parts as last read (S258), taken as it follows
             // what's read after them; none of a closed one's, its threads
             // alone (S291, review/p7 A), its PR's a click away on GitHub.
@@ -1629,8 +1659,11 @@ final class ReviewService {
             });
             changes = _views.stream
                 .where((told) => told.pageId == pageId)
-                .map((told) => told.event)
-                .listen(controller.add, onDone: controller.close);
+                .listen((told) {
+                  if (toldOf(told.event) case final event?) {
+                    controller.add(event);
+                  }
+                }, onDone: controller.close);
             viewing = true;
             _viewers[pageId] = (_viewers[pageId] ?? 0) + 1;
             if (!tellsOpened) _openedBy[pageId] = (_openedBy[pageId] ?? 0) + 1;
@@ -6686,7 +6719,8 @@ final class ReviewService {
     return ReviewFile(
       path: source.pathOf(file.path),
       folder: source.key,
-      folderPath: file.path,
+      // Said once where it's its path (S626), as an app reads it.
+      folderPath: source.key.isEmpty ? null : file.path,
       uncommitted: uncommitted,
       status: _statusOf(file.status),
       from: file.status == 'R' ? source.pathOf(file.from!) : null,

@@ -31,6 +31,11 @@ enum ReviewEventKind implements _is.SerializableModel {
   /// A PR's Conversation, GitHub's threads on its lines or your review
   /// begun on GitHub moved (S258), as gh read them again.
   github,
+
+  /// Its marks, notes or Seen moved, told by what moved since the state
+  /// told before it (S626; [ReviewEvent.move]): to an app that reads
+  /// moves alone.
+  moved,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -45,6 +50,8 @@ enum ReviewEventKind implements _is.SerializableModel {
         return ReviewEventKind.code;
       case 'github':
         return ReviewEventKind.github;
+      case 'moved':
+        return ReviewEventKind.moved;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:

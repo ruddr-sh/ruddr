@@ -1,0 +1,32 @@
+### What moved of a review's state (S626), as `reviews.get` tells it to an
+### app that reads moves ([ReviewEventKind.moved]): since the state its
+### stream told before it, whole in its snapshot, at each new head, and
+### where its rows' keys moved. That state with this applied, marks and
+### parts as sets, each row in place of its key's, a list that's null
+### kept, is the whole state an app before it is told at that moment.
+class: ReviewStateMove
+fields:
+  pageId: int
+  ### As [ReviewState]'s, told always.
+  head: String
+  seenHead: String?
+  seenAt: DateTime?
+  box: ReviewBox?
+  ask: String?
+  ### The ids of the changes marked since, and of those no longer marked.
+  marked: List<String>
+  unmarked: List<String>
+  ### The parts marked since, as [ReviewState.parts] says them, and those
+  ### no longer in it: unmarked, or their change marked whole.
+  parts: List<String>
+  partsGone: List<String>
+  ### The rows of its files and of its commits that moved, each whole, in
+  ### place of the row of its key.
+  files: List<ReviewRow>
+  commits: List<ReviewRow>
+  ### As [ReviewState]'s, each whole where it moved, null where it didn't.
+  seen: List<ReviewSeen>?
+  since: List<String>?
+  changed: List<String>?
+  lines: List<ReviewNoteLines>?
+  resolvedBases: List<String>?

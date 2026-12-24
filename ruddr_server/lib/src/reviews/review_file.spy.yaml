@@ -8,7 +8,9 @@ fields:
   path: String
   ### Its folder's key, empty for where the chat started (S130).
   folder: String, default=''
-  ### Its path in its folder, as its group lists it (S130).
+  ### Its path in its folder, as its group lists it (S130): said once,
+  ### null, where it's its [path], in the folder a chat started in, a PR's
+  ### or a branch's (S626).
   folderPath: String?
   ### Whether it has changes not committed yet (S130): what isn't
   ### committed in its folder changed it, as `git log` lists it (S224).

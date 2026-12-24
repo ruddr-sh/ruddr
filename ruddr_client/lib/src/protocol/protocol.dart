@@ -316,6 +316,7 @@ import 'reviews/review_seen.dart' as _ib4pe2cb;
 import 'reviews/review_side.dart' as _iwnzkj03;
 import 'reviews/review_source.dart' as _ighdrvox;
 import 'reviews/review_state.dart' as _ijvy3j7o;
+import 'reviews/review_state_move.dart' as _ix3m44kx;
 import 'reviews/review_symbol.dart' as _iz4mag5x;
 import 'reviews/review_symbol_place.dart' as _i7lak8g6;
 import 'reviews/review_symbol_use.dart' as _in6dn2md;
@@ -662,6 +663,7 @@ export 'reviews/review_seen.dart';
 export 'reviews/review_side.dart';
 export 'reviews/review_source.dart';
 export 'reviews/review_state.dart';
+export 'reviews/review_state_move.dart';
 export 'reviews/review_symbol.dart';
 export 'reviews/review_symbol_place.dart';
 export 'reviews/review_symbol_use.dart';
@@ -1023,6 +1025,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwnzkj03.ReviewSide>,
           _isc.getType<_ighdrvox.ReviewSource>,
           _isc.getType<_ijvy3j7o.ReviewState>,
+          _isc.getType<_ix3m44kx.ReviewStateMove>,
           _isc.getType<_iz4mag5x.ReviewSymbol>,
           _isc.getType<_i7lak8g6.ReviewSymbolPlace>,
           _isc.getType<_in6dn2md.ReviewSymbolUse>,
@@ -1369,6 +1372,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iwnzkj03.ReviewSide?>,
           _isc.getType<_ighdrvox.ReviewSource?>,
           _isc.getType<_ijvy3j7o.ReviewState?>,
+          _isc.getType<_ix3m44kx.ReviewStateMove?>,
           _isc.getType<_iz4mag5x.ReviewSymbol?>,
           _isc.getType<_i7lak8g6.ReviewSymbolPlace?>,
           _isc.getType<_in6dn2md.ReviewSymbolUse?>,
@@ -1914,6 +1918,7 @@ class Protocol extends _isc.SerializationManager
           'ReviewSide',
           'ReviewSource',
           'ReviewState',
+          'ReviewStateMove',
           'ReviewSymbol',
           'ReviewSymbolPlace',
           'ReviewSymbolUse',
@@ -2808,6 +2813,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ijvy3j7o.ReviewState) {
       return _ijvy3j7o.ReviewState.fromJson(data) as T;
+    }
+    if (t == _ix3m44kx.ReviewStateMove) {
+      return _ix3m44kx.ReviewStateMove.fromJson(data) as T;
     }
     if (t == _iz4mag5x.ReviewSymbol) {
       return _iz4mag5x.ReviewSymbol.fromJson(data) as T;
@@ -3995,6 +4003,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ijvy3j7o.ReviewState?>()) {
       return (data != null ? _ijvy3j7o.ReviewState.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ix3m44kx.ReviewStateMove?>()) {
+      return (data != null ? _ix3m44kx.ReviewStateMove.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_iz4mag5x.ReviewSymbol?>()) {
       return (data != null ? _iz4mag5x.ReviewSymbol.fromJson(data) : null) as T;
@@ -5797,6 +5809,7 @@ class Protocol extends _isc.SerializationManager
       _iwnzkj03.ReviewSide => 'ReviewSide',
       _ighdrvox.ReviewSource => 'ReviewSource',
       _ijvy3j7o.ReviewState => 'ReviewState',
+      _ix3m44kx.ReviewStateMove => 'ReviewStateMove',
       _iz4mag5x.ReviewSymbol => 'ReviewSymbol',
       _i7lak8g6.ReviewSymbolPlace => 'ReviewSymbolPlace',
       _in6dn2md.ReviewSymbolUse => 'ReviewSymbolUse',
@@ -6426,6 +6439,8 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewSource';
       case _ijvy3j7o.ReviewState():
         return 'ReviewState';
+      case _ix3m44kx.ReviewStateMove():
+        return 'ReviewStateMove';
       case _iz4mag5x.ReviewSymbol():
         return 'ReviewSymbol';
       case _i7lak8g6.ReviewSymbolPlace():
@@ -7400,6 +7415,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewState') {
       return deserialize<_ijvy3j7o.ReviewState>(data['data']);
+    }
+    if (dataClassName == 'ReviewStateMove') {
+      return deserialize<_ix3m44kx.ReviewStateMove>(data['data']);
     }
     if (dataClassName == 'ReviewSymbol') {
       return deserialize<_iz4mag5x.ReviewSymbol>(data['data']);

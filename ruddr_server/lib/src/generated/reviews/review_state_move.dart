@@ -1,0 +1,343 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_box.dart' as _iag1cq9h;
+import '../reviews/review_note_lines.dart' as _ii5wahqj;
+import '../reviews/review_row.dart' as _ioryf38l;
+import '../reviews/review_seen.dart' as _ihazdymi;
+
+/// What moved of a review's state (S626), as `reviews.get` tells it to an
+/// app that reads moves ([ReviewEventKind.moved]): since the state its
+/// stream told before it, whole in its snapshot, at each new head, and
+/// where its rows' keys moved. That state with this applied, marks and
+/// parts as sets, each row in place of its key's, a list that's null
+/// kept, is the whole state an app before it is told at that moment.
+abstract class ReviewStateMove
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ReviewStateMove._({
+    required this.pageId,
+    required this.head,
+    this.seenHead,
+    this.seenAt,
+    this.box,
+    this.ask,
+    required this.marked,
+    required this.unmarked,
+    required this.parts,
+    required this.partsGone,
+    required this.files,
+    required this.commits,
+    this.seen,
+    this.since,
+    this.changed,
+    this.lines,
+    this.resolvedBases,
+  });
+
+  factory ReviewStateMove({
+    required int pageId,
+    required String head,
+    String? seenHead,
+    DateTime? seenAt,
+    _iag1cq9h.ReviewBox? box,
+    String? ask,
+    required List<String> marked,
+    required List<String> unmarked,
+    required List<String> parts,
+    required List<String> partsGone,
+    required List<_ioryf38l.ReviewRow> files,
+    required List<_ioryf38l.ReviewRow> commits,
+    List<_ihazdymi.ReviewSeen>? seen,
+    List<String>? since,
+    List<String>? changed,
+    List<_ii5wahqj.ReviewNoteLines>? lines,
+    List<String>? resolvedBases,
+  }) = _ReviewStateMoveImpl;
+
+  factory ReviewStateMove.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ReviewStateMove(
+      pageId: jsonSerialization['pageId'] as int,
+      head: jsonSerialization['head'] as String,
+      seenHead: jsonSerialization['seenHead'] as String?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      box: jsonSerialization['box'] == null
+          ? null
+          : _iag1cq9h.ReviewBox.fromJson((jsonSerialization['box'] as String)),
+      ask: jsonSerialization['ask'] as String?,
+      marked: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['marked'],
+      ),
+      unmarked: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['unmarked'],
+      ),
+      parts: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['parts'],
+      ),
+      partsGone: _i9eg9cwp.Protocol().deserialize<List<String>>(
+        jsonSerialization['partsGone'],
+      ),
+      files: _i9eg9cwp.Protocol().deserialize<List<_ioryf38l.ReviewRow>>(
+        jsonSerialization['files'],
+      ),
+      commits: _i9eg9cwp.Protocol().deserialize<List<_ioryf38l.ReviewRow>>(
+        jsonSerialization['commits'],
+      ),
+      seen: jsonSerialization['seen'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ihazdymi.ReviewSeen>>(
+              jsonSerialization['seen'],
+            ),
+      since: jsonSerialization['since'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['since'],
+            ),
+      changed: jsonSerialization['changed'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['changed'],
+            ),
+      lines: jsonSerialization['lines'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ii5wahqj.ReviewNoteLines>>(
+              jsonSerialization['lines'],
+            ),
+      resolvedBases: jsonSerialization['resolvedBases'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['resolvedBases'],
+            ),
+    );
+  }
+
+  int pageId;
+
+  /// As [ReviewState]'s, told always.
+  String head;
+
+  String? seenHead;
+
+  DateTime? seenAt;
+
+  _iag1cq9h.ReviewBox? box;
+
+  String? ask;
+
+  /// The ids of the changes marked since, and of those no longer marked.
+  List<String> marked;
+
+  List<String> unmarked;
+
+  /// The parts marked since, as [ReviewState.parts] says them, and those
+  /// no longer in it: unmarked, or their change marked whole.
+  List<String> parts;
+
+  List<String> partsGone;
+
+  /// The rows of its files and of its commits that moved, each whole, in
+  /// place of the row of its key.
+  List<_ioryf38l.ReviewRow> files;
+
+  List<_ioryf38l.ReviewRow> commits;
+
+  /// As [ReviewState]'s, each whole where it moved, null where it didn't.
+  List<_ihazdymi.ReviewSeen>? seen;
+
+  List<String>? since;
+
+  List<String>? changed;
+
+  List<_ii5wahqj.ReviewNoteLines>? lines;
+
+  List<String>? resolvedBases;
+
+  /// Returns a shallow copy of this [ReviewStateMove]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ReviewStateMove copyWith({
+    int? pageId,
+    String? head,
+    String? seenHead,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    _iag1cq9h.ReviewBox? box,
+    String? ask,
+    List<String>? marked,
+    List<String>? unmarked,
+    List<String>? parts,
+    List<String>? partsGone,
+    List<_ioryf38l.ReviewRow>? files,
+    List<_ioryf38l.ReviewRow>? commits,
+    List<_ihazdymi.ReviewSeen>? seen =
+        const _is.$UndefinedList<_ihazdymi.ReviewSeen>(),
+    List<String>? since = const _is.$UndefinedList<String>(),
+    List<String>? changed = const _is.$UndefinedList<String>(),
+    List<_ii5wahqj.ReviewNoteLines>? lines =
+        const _is.$UndefinedList<_ii5wahqj.ReviewNoteLines>(),
+    List<String>? resolvedBases = const _is.$UndefinedList<String>(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ReviewStateMove',
+      'pageId': pageId,
+      'head': head,
+      if (seenHead != null) 'seenHead': seenHead,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (box != null) 'box': box?.toJson(),
+      if (ask != null) 'ask': ask,
+      'marked': marked.toJson(),
+      'unmarked': unmarked.toJson(),
+      'parts': parts.toJson(),
+      'partsGone': partsGone.toJson(),
+      'files': files.toJson(valueToJson: (v) => v.toJson()),
+      'commits': commits.toJson(valueToJson: (v) => v.toJson()),
+      if (seen != null) 'seen': seen?.toJson(valueToJson: (v) => v.toJson()),
+      if (since != null) 'since': since?.toJson(),
+      if (changed != null) 'changed': changed?.toJson(),
+      if (lines != null) 'lines': lines?.toJson(valueToJson: (v) => v.toJson()),
+      if (resolvedBases != null) 'resolvedBases': resolvedBases?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ReviewStateMove',
+      'pageId': pageId,
+      'head': head,
+      if (seenHead != null) 'seenHead': seenHead,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (box != null) 'box': box?.toJson(),
+      if (ask != null) 'ask': ask,
+      'marked': marked.toJson(),
+      'unmarked': unmarked.toJson(),
+      'parts': parts.toJson(),
+      'partsGone': partsGone.toJson(),
+      'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (seen != null)
+        'seen': seen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (since != null) 'since': since?.toJson(),
+      if (changed != null) 'changed': changed?.toJson(),
+      if (lines != null)
+        'lines': lines?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (resolvedBases != null) 'resolvedBases': resolvedBases?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ReviewStateMoveImpl extends ReviewStateMove {
+  _ReviewStateMoveImpl({
+    required int pageId,
+    required String head,
+    String? seenHead,
+    DateTime? seenAt,
+    _iag1cq9h.ReviewBox? box,
+    String? ask,
+    required List<String> marked,
+    required List<String> unmarked,
+    required List<String> parts,
+    required List<String> partsGone,
+    required List<_ioryf38l.ReviewRow> files,
+    required List<_ioryf38l.ReviewRow> commits,
+    List<_ihazdymi.ReviewSeen>? seen,
+    List<String>? since,
+    List<String>? changed,
+    List<_ii5wahqj.ReviewNoteLines>? lines,
+    List<String>? resolvedBases,
+  }) : super._(
+         pageId: pageId,
+         head: head,
+         seenHead: seenHead,
+         seenAt: seenAt,
+         box: box,
+         ask: ask,
+         marked: marked,
+         unmarked: unmarked,
+         parts: parts,
+         partsGone: partsGone,
+         files: files,
+         commits: commits,
+         seen: seen,
+         since: since,
+         changed: changed,
+         lines: lines,
+         resolvedBases: resolvedBases,
+       );
+
+  /// Returns a shallow copy of this [ReviewStateMove]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ReviewStateMove copyWith({
+    int? pageId,
+    String? head,
+    Object? seenHead = _Undefined,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    Object? box = _Undefined,
+    Object? ask = _Undefined,
+    List<String>? marked,
+    List<String>? unmarked,
+    List<String>? parts,
+    List<String>? partsGone,
+    List<_ioryf38l.ReviewRow>? files,
+    List<_ioryf38l.ReviewRow>? commits,
+    List<_ihazdymi.ReviewSeen>? seen =
+        const _is.$UndefinedList<_ihazdymi.ReviewSeen>(),
+    List<String>? since = const _is.$UndefinedList<String>(),
+    List<String>? changed = const _is.$UndefinedList<String>(),
+    List<_ii5wahqj.ReviewNoteLines>? lines =
+        const _is.$UndefinedList<_ii5wahqj.ReviewNoteLines>(),
+    List<String>? resolvedBases = const _is.$UndefinedList<String>(),
+  }) {
+    return ReviewStateMove(
+      pageId: pageId ?? this.pageId,
+      head: head ?? this.head,
+      seenHead: seenHead is String? ? seenHead : this.seenHead,
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      box: box is _iag1cq9h.ReviewBox? ? box : this.box,
+      ask: ask is String? ? ask : this.ask,
+      marked: marked ?? this.marked.map((e0) => e0).toList(),
+      unmarked: unmarked ?? this.unmarked.map((e0) => e0).toList(),
+      parts: parts ?? this.parts.map((e0) => e0).toList(),
+      partsGone: partsGone ?? this.partsGone.map((e0) => e0).toList(),
+      files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
+      commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
+      seen: seen is _is.UndefinedSentinel
+          ? this.seen?.map((e0) => e0.copyWith()).toList()
+          : seen,
+      since: since is _is.UndefinedSentinel
+          ? this.since?.map((e0) => e0).toList()
+          : since,
+      changed: changed is _is.UndefinedSentinel
+          ? this.changed?.map((e0) => e0).toList()
+          : changed,
+      lines: lines is _is.UndefinedSentinel
+          ? this.lines?.map((e0) => e0.copyWith()).toList()
+          : lines,
+      resolvedBases: resolvedBases is _is.UndefinedSentinel
+          ? this.resolvedBases?.map((e0) => e0).toList()
+          : resolvedBases,
+    );
+  }
+}

@@ -86,7 +86,9 @@ abstract class ReviewFile
   /// Its folder's key, empty for where the chat started (S130).
   String folder;
 
-  /// Its path in its folder, as its group lists it (S130).
+  /// Its path in its folder, as its group lists it (S130): said once,
+  /// null, where it's its [path], in the folder a chat started in, a PR's
+  /// or a branch's (S626).
   String? folderPath;
 
   /// Whether it has changes not committed yet (S130): what isn't

@@ -8547,8 +8547,9 @@ class _ReviewsEndpoint {
   _ida.Stream<_ivwqees2.ReviewEvent> get(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    bool? tellsOpened,
-  ) {
+    bool? tellsOpened, {
+    bool? readsMoves,
+  }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ivwqees2.ReviewEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
@@ -8566,6 +8567,7 @@ class _ReviewsEndpoint {
               arguments: {
                 'pageId': pageId,
                 'tellsOpened': tellsOpened,
+                'readsMoves': readsMoves,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
