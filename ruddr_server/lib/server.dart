@@ -545,6 +545,9 @@ Future<Serverpod> run(
     ),
     onWsl: wslDistro != null,
     launchPaths: launchPaths,
+    // What a chat's terminal left running ends with it (S628), read of
+    // this system's processes.
+    system: system,
     log: (message) => stderr.writeln('agents: $message'),
   );
   // The server's stop stops its agents' service (S216): nothing from hc

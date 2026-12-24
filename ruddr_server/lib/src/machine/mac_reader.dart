@@ -94,6 +94,14 @@ final class MacReader implements SystemReader {
   @override
   List<String>? commandOf(int pid) => _darwin.arguments(pid);
 
+  /// From `KERN_PROCARGS2`, which gives the environment of the user's own
+  /// programs, and none of the system's own, as `/bin/bash`.
+  @override
+  String? variableOf(int pid, String name) => switch (_darwin.procargs(pid)) {
+    final bytes? => MacReader.variableOfIn(bytes, name),
+    null => null,
+  };
+
   @override
   Map<String, List<int>> holding(String folder) {
     final String resolved;
@@ -167,7 +175,29 @@ final class MacReader implements SystemReader {
   /// holds fewer than its count says.
   ///
   /// Throws [FormatException] for an argument that isn't UTF-8.
-  static List<String>? argumentsIn(Uint8List bytes) {
+  static List<String>? argumentsIn(Uint8List bytes) => switch (_spans(bytes)) {
+    (:final arguments, end: _)? => [
+      for (final (start, end) in arguments)
+        utf8.decode(bytes.sublist(start, end)),
+    ],
+    null => null,
+  };
+
+  /// The value of [name] in the environment `KERN_PROCARGS2` gives in
+  /// [bytes], its entries after its arguments ([argumentsIn]), as
+  /// [variableIn] reads them (S628); null for none, or for a buffer that
+  /// holds fewer arguments than its count says, as a program of the
+  /// system's own gives another's process.
+  static String? variableOfIn(Uint8List bytes, String name) =>
+      switch (_spans(bytes)) {
+        (arguments: _, :final end)? => variableIn(bytes, name, from: end),
+        null => null,
+      };
+
+  /// Where each argument is in [bytes], what `KERN_PROCARGS2` gives, and
+  /// where what follows them begins; null for a buffer that holds fewer
+  /// than its count says.
+  static ({List<(int, int)> arguments, int end})? _spans(Uint8List bytes) {
     if (bytes.length < 4) return null;
     final count = ByteData.sublistView(bytes).getInt32(0, Endian.host);
     var at = 4;
@@ -177,17 +207,17 @@ final class MacReader implements SystemReader {
     while (at < bytes.length && bytes[at] == 0) {
       at++;
     }
-    final arguments = <String>[];
+    final arguments = <(int, int)>[];
     for (var index = 0; index < count; index++) {
       final start = at;
       while (at < bytes.length && bytes[at] != 0) {
         at++;
       }
       if (at >= bytes.length) return null;
-      arguments.add(utf8.decode(bytes.sublist(start, at)));
+      arguments.add((start, at));
       at++;
     }
-    return arguments;
+    return (arguments: arguments, end: at);
   }
 }
 
@@ -197,7 +227,13 @@ final class MacReader implements SystemReader {
 typedef VmPages = ({int internal, int purgeable, int wired, int compressor});
 
 /// A process's BSD info, of what libproc tells.
-typedef _Bsd = ({int parent, int startSeconds, int startMicros, String name});
+typedef _Bsd = ({
+  int parent,
+  int startSeconds,
+  int startMicros,
+  String name,
+  bool zombie,
+});
 
 /// macOS's own calls, looked up in the process's libSystem at the first
 /// use.
@@ -311,6 +347,7 @@ final class _Darwin {
 
   /// The flavors and sizes of what's read.
   static const _bsdInfo = 3, _bsdInfoSize = 136;
+  static const _zombie = 5;
   static const _rusageV2 = 2, _rusageV2Size = 160;
   static const _cpuLoad = 3, _cpuLoadCount = 4;
   static const _vmInfo64 = 4, _vmInfo64Count = 38;
@@ -363,6 +400,8 @@ final class _Darwin {
         startSeconds: data.getUint64(120, Endian.host),
         startMicros: data.getUint64(128, Endian.host),
         name: name.isEmpty ? text(48, 16) : name,
+        // Its status, SZOMB for a zombie.
+        zombie: data.getUint32(4, Endian.host) == _zombie,
       );
     } finally {
       _free(buffer.cast());
@@ -392,6 +431,7 @@ final class _Darwin {
         ticks: _ticks(at(2) + at(3)),
         childTicks: _ticks(at(12) + at(13)),
         command: command ?? const [],
+        zombie: info.zombie,
       );
     } finally {
       _free(buffer.cast());
@@ -405,7 +445,14 @@ final class _Darwin {
       _time.denominator ~/
       (Duration.microsecondsPerSecond * 1000 ~/ _ticksASecond);
 
-  List<String>? arguments(int pid) {
+  List<String>? arguments(int pid) => switch (procargs(pid)) {
+    final bytes? => MacReader.argumentsIn(bytes),
+    null => null,
+  };
+
+  /// What `KERN_PROCARGS2` gives of process [pid]; null where it gives
+  /// nothing.
+  Uint8List? procargs(int pid) {
     final mib = _alloc<Int32>(12);
     final buffer = _alloc<Uint8>(_argMax);
     final size = _alloc<IntPtr>(8);
@@ -415,9 +462,7 @@ final class _Darwin {
       mib[2] = pid;
       size.value = _argMax;
       if (_sysctl(mib, 3, buffer.cast(), size, nullptr, 0) != 0) return null;
-      return MacReader.argumentsIn(
-        Uint8List.fromList(buffer.asTypedList(size.value)),
-      );
+      return Uint8List.fromList(buffer.asTypedList(size.value));
     } finally {
       _free(mib.cast());
       _free(buffer.cast());

@@ -4,6 +4,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../generated/protocol.dart';
 import '../transcripts/session_starts.dart';
+import 'terminal_leftovers.dart';
 
 /// What the server's gateway to hc follows and needs (SPEC §7.1, §7.4).
 /// The package's defaults are every terminal, from any core with framed
@@ -108,13 +109,16 @@ final class ServerGateway {
 /// (S223; TokenReads), a sign-in's (S351) and a terminal of yours (S378).
 extension TerminalEnd on HcGateway {
   /// Ends the program at [address], hc's `terminal.kill`, then removes its
-  /// terminal once the program ended or [within] passed, by [now]. Throws
-  /// what hc throws, [HcException] `not_found` for a terminal it no longer
-  /// holds.
+  /// terminal once the program ended or [within] passed, by [now]. With
+  /// [leftovers], what its programs left running ends before its terminal
+  /// goes, as [TerminalLeftovers.end] ends it, given as long (S628), so
+  /// that a terminal gone from hc left nothing running. Throws what hc
+  /// throws, [HcException] `not_found` for a terminal it no longer holds.
   Future<void> endTerminal(
     String address, {
     required Duration within,
     DateTime Function() now = DateTime.now,
+    TerminalLeftovers? leftovers,
   }) async {
     var terminal = await kill(address);
     final deadline = now().add(within);
@@ -122,22 +126,30 @@ extension TerminalEnd on HcGateway {
       await Future<void>.delayed(const Duration(milliseconds: 100));
       terminal = await get(address);
     }
+    await leftovers?.end(address, grace: within);
     await rm(address);
   }
 
-  /// Ends the program at [address] as [endTerminal] does, or removes its
-  /// terminal once its program ended: a sign-in's (SignIns) and a terminal
-  /// of yours (S378; ChatTerminals). Done too for a terminal hc no longer
-  /// holds; throws what else hc throws.
+  /// Ends the program at [address] as [endTerminal] does, what it left
+  /// running too with [leftovers], or removes its terminal once its
+  /// program ended: a sign-in's (SignIns) and a terminal of yours (S378;
+  /// ChatTerminals). Done too for a terminal hc no longer holds; throws
+  /// what else hc throws.
   Future<void> closeTerminal(
     String address, {
     required Duration within,
     DateTime Function() now = DateTime.now,
+    TerminalLeftovers? leftovers,
   }) async {
     try {
       final terminal = await get(address);
       if (terminal.live) {
-        await endTerminal(address, within: within, now: now);
+        await endTerminal(
+          address,
+          within: within,
+          now: now,
+          leftovers: leftovers,
+        );
       } else {
         await rm(address);
       }

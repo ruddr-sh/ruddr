@@ -40,6 +40,9 @@ import '../projects/repositories.dart';
 /// - **Ended with its chat:** archiving or deleting the team's chat stops
 ///   and removes its terminals. Pause all leaves them, as they aren't
 ///   agents.
+/// - **What it left running ends with it** (S628): a tab's ×, and its
+///   chat's archive or delete, end what was started in it too, detached
+///   or not, as hc did up to 0.1.18 ([AgentService.leftovers]).
 final class ChatTerminals {
   ChatTerminals({
     required this.agents,
@@ -350,7 +353,12 @@ final class ChatTerminals {
     await agents.untilRead();
     _ownOf(address);
     try {
-      await gateway.closeTerminal(address, within: stopWait, now: _now);
+      await gateway.closeTerminal(
+        address,
+        within: stopWait,
+        now: _now,
+        leftovers: agents.leftovers,
+      );
     } on Object catch (error) {
       throw agentErrorOf(error) ?? error;
     }
@@ -599,7 +607,12 @@ final class ChatTerminals {
     ];
     for (final address in own) {
       try {
-        await gateway.closeTerminal(address, within: stopWait, now: _now);
+        await gateway.closeTerminal(
+          address,
+          within: stopWait,
+          now: _now,
+          leftovers: agents.leftovers,
+        );
         _log('ended $address: chat $chatId was $why');
       } on Object catch (error) {
         _log('could not end $address as chat $chatId was $why: $error');

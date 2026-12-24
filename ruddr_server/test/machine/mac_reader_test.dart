@@ -7,6 +7,8 @@ import 'package:ruddr_server/src/machine/mac_reader.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
+
 /// macOS's reader (S271; platform.md, macOS: libproc, `ps` and `lsof`):
 /// what it reads of `ps`, `lsof`, `KERN_PROCARGS2` and the VM's pages, from
 /// what the Mac probe recorded on macOS 27 (2026-11-30), and, on a Mac,
@@ -90,6 +92,31 @@ void main() {
         'a b',
         '',
       ]);
+    },
+  );
+
+  test(
+    'Given what KERN_PROCARGS2 gave of a process run as dart and "HC_SCOPE=x", after its path and its padding, then its environment, HOME=/Users/me and HC_SCOPE=4417-a1b2, '
+    'when its HC_SCOPE is read, '
+    'then it is 4417-a1b2, from its environment, not its argument.',
+    () {
+      final bytes = BytesBuilder()
+        ..add((ByteData(4)..setInt32(0, 2, Endian.host)).buffer.asUint8List())
+        ..add(utf8.encode('/sdk/bin/dart'))
+        ..add([0, 0, 0, 0])
+        ..add(utf8.encode('dart'))
+        ..addByte(0)
+        ..add(utf8.encode('HC_SCOPE=x'))
+        ..addByte(0)
+        ..add(utf8.encode('HOME=/Users/me'))
+        ..addByte(0)
+        ..add(utf8.encode('HC_SCOPE=4417-a1b2'))
+        ..addByte(0);
+
+      expect(
+        MacReader.variableOfIn(bytes.takeBytes(), 'HC_SCOPE'),
+        '4417-a1b2',
+      );
     },
   );
 
@@ -233,6 +260,44 @@ void main() {
           expect(user, idUser);
         });
       });
+    },
+    testOn: 'mac-os',
+  );
+
+  group(
+    'Given a Mac, and /bin/sleep, a program of the system\'s own, which the test starts with S628=one in its environment,',
+    () {
+      late Process sleeper;
+
+      setUp(() async {
+        sleeper = await Process.start(
+          '/bin/sleep',
+          [
+            '600',
+          ],
+          environment: {'S628': 'one'},
+        );
+        addTearDown(() async {
+          sleeper.kill(ProcessSignal.sigkill);
+          await untilDone(sleeper.exitCode, 'sleep\'s end');
+        });
+      });
+
+      test(
+        'when the Mac\'s reader reads HOME of the test\'s own process and S628 of sleep, '
+        'then it reads the test\'s HOME as the test has it, and none of sleep\'s, as macOS shows another\'s process none of its own programs\' environment.',
+        () {
+          final reader = MacReader();
+
+          expect(
+            [
+              reader.variableOf(pid, 'HOME'),
+              reader.variableOf(sleeper.pid, 'S628'),
+            ],
+            [Platform.environment['HOME'], isNull],
+          );
+        },
+      );
     },
     testOn: 'mac-os',
   );

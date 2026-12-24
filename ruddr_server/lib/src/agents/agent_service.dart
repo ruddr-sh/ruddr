@@ -15,6 +15,7 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
+import '../machine/system_reader.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../roles/roles.dart';
@@ -69,6 +70,7 @@ import 'screen_keys.dart';
 import 'send_once.dart';
 import 'server_hc.dart';
 import 'shortcut_lists.dart';
+import 'terminal_leftovers.dart';
 
 /// An item that only the live tail brings, for the watchers of [chatId]
 /// (SPEC §12.3): an information line, its id starting with `live:`, as a
@@ -143,11 +145,16 @@ final class AgentService {
     this.onWsl = false,
     this.launchPaths = const LaunchPaths(),
     String? home,
+    SystemReader? system,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : home = home ?? Platform.environment['HOME'],
        _now = now ?? DateTime.now,
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}) {
+    leftovers = system == null
+        ? null
+        : TerminalLeftovers(system, socket: gateway.socketPath, log: _log);
+  }
 
   final HcGateway gateway;
 
@@ -157,8 +164,15 @@ final class AgentService {
   /// With no status this long after launch, an agent has stopped (§8.3).
   final Duration attentionAfter;
 
-  /// How long Stop waits for the program to end before removing it.
+  /// How long Stop waits for the program to end before removing it, and
+  /// then what its terminal left running (S628; [leftovers]).
   final Duration stopWait;
+
+  /// What a chat's terminal left running, which ends with it (S628): its
+  /// agent's, and a terminal of its own's (ChatTerminals); as the system's
+  /// processes tell, the server's one reader of them. None without it, as
+  /// for a test's fake core, whose terminals' pids are no processes of its.
+  late final TerminalLeftovers? leftovers;
 
   /// How soon a held message, a launch's first task among them, is typed
   /// again while hc says the launch is still starting, until
@@ -2484,7 +2498,12 @@ final class AgentService {
         return;
       }
       try {
-        await gateway.endTerminal(terminal, within: stopWait, now: _now);
+        await gateway.endTerminal(
+          terminal,
+          within: stopWait,
+          now: _now,
+          leftovers: leftovers,
+        );
         removes = true;
       } on HcException catch (error) {
         // Gone already: its end is its removal, the server's own.
@@ -7875,7 +7894,12 @@ final class AgentService {
   Future<void> stop(String agentId) async {
     _agent(agentId);
     await _hc(
-      () => gateway.endTerminal(agentId, within: stopWait, now: _now),
+      () => gateway.endTerminal(
+        agentId,
+        within: stopWait,
+        now: _now,
+        leftovers: leftovers,
+      ),
     );
   }
 
@@ -11944,7 +11968,12 @@ final class AgentService {
         if (chatId != keeper) {
           await gateway.kill(address);
         } else {
-          await gateway.endTerminal(address, within: stopWait, now: _now);
+          await gateway.endTerminal(
+            address,
+            within: stopWait,
+            now: _now,
+            leftovers: leftovers,
+          );
         }
       } on Object catch (error) {
         _log('could not stop $address, a second agent: $error');
