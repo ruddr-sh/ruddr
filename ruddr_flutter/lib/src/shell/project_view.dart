@@ -538,7 +538,10 @@ class _OverviewHeader extends ConsumerWidget {
 /// them, its archived chats' foot, which opens their rows, the latest
 /// archived first ([archivedLatestFirst]). While its Find looks on the
 /// phone, the chats and agents whose names or roles hold what it looks
-/// for, each with its team around it ([overviewFound]; L391).
+/// for, each with its team around it ([overviewFound]; L391). Once the
+/// chats are read, a project with none says so over Ruddr's face at rest,
+/// and where one starts, Chats' + (github.md, *A view that holds nothing
+/// says so with its face at rest*; L550), until its first comes.
 class ProjectOverview extends ConsumerWidget {
   const ProjectOverview({super.key, required this.project});
 
@@ -559,9 +562,34 @@ class ProjectOverview extends ConsumerWidget {
           ),
         )
         .chats;
+    final read = ref.watch(chatsProvider.select((chats) => chats.hasValue));
     final find = ref.watch(overviewFindProvider(project.id));
     final found = overviewFound(chats, find);
     final all = listedChats(byActivity(found));
+    return WaitsFor(
+      wait: read && chats.isEmpty
+          ? const ViewNone('No chats yet', where: 'The + in Chats starts one')
+          : null,
+      builder: (_) => _OverviewTree(project: project, found: found, all: all),
+    );
+  }
+}
+
+/// [ProjectOverview]'s tree: [all], [found]'s chats as the tree lists them,
+/// each with its members among [found].
+class _OverviewTree extends StatelessWidget {
+  const _OverviewTree({
+    required this.project,
+    required this.found,
+    required this.all,
+  });
+
+  final Project project;
+  final List<Chat> found;
+  final List<Chat> all;
+
+  @override
+  Widget build(BuildContext context) {
     return ProjectTree(
       project: project.id,
       groups: [
