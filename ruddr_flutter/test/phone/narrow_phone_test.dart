@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show privacyLabel;
 import 'package:ruddr_flutter/src/shell/chat_filter.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -12,7 +13,7 @@ import '../support/fixtures.dart' show ChatState;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/semantics.dart';
-import 'demo_root_test.dart' show openOnPairing;
+import 'demo_root_test.dart' show openOnPairing, tryDemo;
 
 // A narrow phone with its largest text (L513): at 320 wide, Home's bar
 // keeps its buttons whole, at their size and their touch, Chats and
@@ -42,6 +43,9 @@ const projectsBar = ['Chats', 'Projects', 'Find', 'New project'];
 
 /// Pair with your PC's two ways to pair.
 const pairingButtons = ['Scan the code', 'Type it instead'];
+
+/// The wide button [label] names.
+Finder buttonNamed(String label) => find.widgetWithText(Button, label);
 
 /// Find's glass on Home's bar.
 final findGlass = find.byWidgetPredicate(
@@ -346,6 +350,32 @@ void main() {
             [for (final label in pairingButtons) cutOff(tester, label)],
             [false, false],
           );
+        },
+      );
+
+      testWidgets(
+        "when its text is at the phone's largest, 200 %, "
+        'then what to do, Scan the code, Type it instead, Try a demo and Privacy stand one under the other, none over another, within its width (L556).',
+        (tester) async {
+          await openNarrowPairing(tester, scale: largestText);
+
+          final stood = [
+            for (final each in [
+              find.textContaining('Get Ruddr for your PC at ruddr.sh.'),
+              buttonNamed('Scan the code'),
+              buttonNamed('Type it instead'),
+              tryDemo,
+              find.text(privacyLabel),
+            ])
+              tester.getRect(each),
+          ];
+          expect([
+            for (final (index, rect) in stood.indexed)
+              (
+                under: index == 0 || rect.top >= stood[index - 1].bottom,
+                within: rect.left >= 0 && rect.right <= narrowPhone.width,
+              ),
+          ], List.filled(stood.length, (under: true, within: true)));
         },
       );
     },
