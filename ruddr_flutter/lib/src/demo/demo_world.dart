@@ -1212,7 +1212,7 @@ li b { display: block; }
         parents: const [_reviewBase],
       ),
     ],
-    state: const ReviewState(
+    state: ReviewState(
       head: _reviewHead,
       files: [
         ReviewRow(key: _matchFile, group: ReviewGroup.waitingOnYou, changes: 1),

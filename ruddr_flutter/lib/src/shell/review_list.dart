@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart' show chatsProvider;
+import '../model/files.dart' show FilesEntry;
 import '../model/page.dart' show AgentPage, PageEntryKind, PageId;
 import '../model/review.dart';
 import '../model/state.dart' show Stand, StateKind;
@@ -261,45 +263,51 @@ class ReviewList extends HookConsumerWidget {
       pageRow,
       review.github,
     ]);
-    final threadsOn = keyed == ReviewKey.files
-        ? _threadsOn(review, threads)
+    // Files' rows, made once for its files as listed, how they're grouped
+    // and what's folded, never for a mark, a thread, a pick or the lines a
+    // file shown reads: each reads where it stands by itself
+    // ([_FilesStand]), so that a mark in a review of thousands of files
+    // builds the rows it moves alone (A462).
+    final files = keyed == ReviewKey.files;
+    final groups = files ? _FilesGroups.of(review) : null;
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final filesRows = useMemoized(
+      () => groups == null
+          ? const <Widget>[]
+          : _filesRowsOf(
+              review,
+              groups,
+              folds: folds,
+              turn: turn,
+              phone: phone,
+            ),
+      [
+        review.listed,
+        review.commits,
+        review.folders,
+        review.units,
+        groups,
+        folds,
+        phone,
+      ],
+    );
+    final named = useMemoized(
+      () => files
+          ? _pathsIn(review.listed)
+          : const <(String, CodeSide), String>{},
+      [files, review.listed],
+    );
+    final threadsOn = files
+        ? _threadsOn(review, threads, named)
         : const <String, int>{};
     // Its units, every one, while it's narrowed to one of them (A297).
     final whole = team ?? review;
-    // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
-    final phone = FormFactor.of(context) == FormFactor.phone;
     final palette = Palette.of(context);
-    final rows = switch (keyed) {
-      ReviewKey.files => review.state.files,
-      ReviewKey.commits => review.state.commits,
-      ReviewKey.units || ReviewKey.threads => const <ReviewRow>[],
-    };
-    // By the review's own order, the files' git's, the commits' oldest
-    // first, the units' as they were added, rows of a group the server had
-    // no row for standing to review; a unit's as its files' rows stand.
-    final byKey = {for (final row in rows) row.key: row};
-    final fileOf = {for (final file in review.files) file.path: file};
-    final commitsIn = <String, int>{};
-    final keys = switch (keyed) {
-      ReviewKey.files => [for (final file in review.files) file.path],
-      ReviewKey.commits => [for (final commit in review.commits) commit.key],
-      ReviewKey.units => [for (final unit in whole.units) unit.key],
-      ReviewKey.threads => const <String>[],
-    };
-    ReviewGroup groupOf(String key) => switch (whole.unitOf(key)) {
-      final unit? when keyed == ReviewKey.units => unitGroupOf(whole, unit),
-      _ => byKey[key]?.group ?? ReviewGroup.toReview,
-    };
-    final groups = <ReviewGroup, List<String>>{};
-    for (final key in keys) {
-      (groups[groupOf(key)] ??= []).add(key);
-    }
 
     // A unit's row, selected while it shows or the review is narrowed to
     // it (A297).
-    Widget rowOf(String key) {
-      final unit = whole.unitOf(key)!;
-      final group = unitGroupOf(whole, unit);
+    Widget rowOf(ReviewUnit unit, ReviewGroup group) {
+      final key = unit.key;
       return _Row(
         key: ValueKey(key),
         label: '${unit.name} ${unit.title}',
@@ -327,261 +335,6 @@ class ReviewList extends HookConsumerWidget {
       );
     }
 
-    // Whether the file keyed [key] is reviewed: each of its changes is, as
-    // Reviewed held it, whatever group a thread or generated code puts it
-    // in.
-    bool reviewedOf(String key) {
-      final row = byKey[key];
-      return row != null &&
-          (row.group == ReviewGroup.reviewed ||
-              ((row.changes ?? 0) > 0 && row.left == 0));
-    }
-
-    // A file's row: in the tree, its folders' [lines] through it and its
-    // name alone; else its folder after its name, as Waiting on you's and
-    // Generated's. Under Waiting on you, [waiting], it opens the file's
-    // first thread that waits on you (A215), else its file.
-    Widget fileRowOf(
-      String key, {
-      required Key id,
-      List<TreeLine>? lines,
-      bool waiting = false,
-    }) {
-      final file = fileOf[key];
-      final row = byKey[key];
-      final selected = switch (shows) {
-        ReviewFileShows(:final path) => path == key,
-        _ => false,
-      };
-      final reviewed = reviewedOf(key);
-      final ink = reviewed && !selected ? palette.ink4 : palette.ink;
-      final size = phone ? _phoneFile : null;
-      final Widget name = lines == null
-          ? FileName(
-              name: file?.name ?? key,
-              folder: file?.folder,
-              ink: ink,
-              size: size,
-            )
-          : Text(
-              file?.name ?? key,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: Fonts.code,
-                fontSize: size ?? 12,
-                fontWeight: reviewed ? null : FontWeight.w500,
-                color: ink,
-              ),
-            );
-      // Where the folder's head says it holds commits, a file that isn't
-      // committed says so; where it holds nothing committed, the head
-      // says it of them all.
-      final notCommittedHere =
-          file != null &&
-          file.uncommitted &&
-          review.ofWork &&
-          (commitsIn[file.folderKey] ??= _commitsIn(review, file.folderKey)) >
-              0;
-      final (:added, :removed) = file?.lines ?? (added: 0, removed: 0);
-      return ReviewFileRow(
-        key: id,
-        path: file?.path ?? key,
-        label: notCommittedHere ? '$key, $notCommitted' : key,
-        lines: lines ?? const [],
-        height: phone ? 40 : _treeRow,
-        reviewed: reviewed,
-        left: row?.left ?? 0,
-        added: added,
-        removed: removed,
-        threads: threadsOn[key] ?? 0,
-        selected: selected,
-        onTap: switch (onWaiting) {
-          final open? when waiting => () => open(key),
-          _ => () => onFile(key),
-        },
-        // Marked from its dot, or its mark taken back from its check, where
-        // a pointer rests (A363).
-        onMark: phone ? null : (marked) => onMarkFile(key, marked),
-        // No tip of its path: it covered the rows under it, and the tree
-        // says where the file is (the owner, 2026-11-30; L281).
-        name: notCommittedHere
-            ? Row(
-                children: [
-                  Flexible(child: name),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Text(
-                      notCommitted,
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : name,
-      );
-    }
-
-    // The tree of [keys]' files in the folder keyed [folder], each by its
-    // path in it, as Files' tree stands (A129).
-    List<Widget> treeOf(String? folder, List<String> keys) {
-      final byPath = {
-        for (final key in keys)
-          if (fileOf[key] case final file?) file.folderPath ?? file.path: key,
-      };
-      final tree = FilesTree.ofPaths(byPath.keys);
-      // Each folder's, by its path: how many changes are left in it, the
-      // lines its files add and remove, and whether each of its files is
-      // reviewed (A363).
-      final leftIn = <String, int>{};
-      final addedIn = <String, int>{};
-      final removedIn = <String, int>{};
-      final reviewedIn = <String, bool>{};
-      for (final MapEntry(key: path, value: key) in byPath.entries) {
-        final left = byKey[key]?.left ?? 0;
-        final file = fileOf[key];
-        final (:added, :removed) = file?.lines ?? (added: 0, removed: 0);
-        final reviewed = reviewedOf(key);
-        final parts = path.split('/');
-        for (var depth = 1; depth < parts.length; depth++) {
-          final at = parts.take(depth).join('/');
-          leftIn[at] = (leftIn[at] ?? 0) + left;
-          addedIn[at] = (addedIn[at] ?? 0) + added;
-          removedIn[at] = (removedIn[at] ?? 0) + removed;
-          reviewedIn[at] = (reviewedIn[at] ?? true) && reviewed;
-        }
-      }
-      bool open(String path) => !folds.folders.contains((folder, path));
-      // Marks every change of the folder at [path] reviewed, and folds it;
-      // or, [marked] false, takes back the mark of each of its changes,
-      // those marked one by one too, as a file's check does (A363's
-      // answer).
-      void markFolder(String path, bool marked) {
-        final done = review.state.marked;
-        onMark([
-          for (final MapEntry(key: at, value: key) in byPath.entries)
-            if (at.startsWith('$path/'))
-              for (final change
-                  in fileOf[key]?.changes ?? const <ReviewChange>[])
-                if (done.contains(change.id) != marked) change.id,
-        ], marked);
-        if (marked && open(path)) turn.turnFolder(folder, path);
-      }
-
-      return [
-        for (final (:entry, :label, :lines) in walkTree(
-          under: tree.under,
-          open: open,
-        ))
-          if (entry.folder)
-            ReviewFolderRow(
-              key: ValueKey(('tree', folder, entry.path, true)),
-              label: label,
-              // Joined with the folders it holds alone.
-              path:
-                  entry.path.substring(
-                    0,
-                    entry.path.length - entry.name.length,
-                  ) +
-                  label,
-              lines: lines,
-              height: phone ? 40 : _treeRow,
-              open: open(entry.path),
-              left: leftIn[entry.path] ?? 0,
-              added: addedIn[entry.path] ?? 0,
-              removed: removedIn[entry.path] ?? 0,
-              reviewed: reviewedIn[entry.path] ?? false,
-              onTap: () => turn.turnFolder(folder, entry.path),
-              onMark: phone ? null : (marked) => markFolder(entry.path, marked),
-            )
-          else
-            fileRowOf(
-              byPath[entry.path]!,
-              id: ValueKey(('tree', folder, entry.path, false)),
-              lines: lines,
-            ),
-      ];
-    }
-
-    // The changes left of Generated's rows, which its heading marks.
-    final marked = review.state.marked;
-    List<String> leftOf(List<String> keys) => [
-      for (final key in keys)
-        for (final change in switch (keyed) {
-          ReviewKey.files => [
-            for (final change in fileOf[key]?.changes ?? const <ReviewChange>[])
-              change.id,
-          ],
-          ReviewKey.commits => review.commitOf(key)?.changes ?? const [],
-          ReviewKey.units => [
-            for (final file in whole.files)
-              if (file.folderKey == key)
-                for (final change in file.changes) change.id,
-          ],
-          ReviewKey.threads => const <String>[],
-        })
-          if (!marked.contains(change)) change,
-    ];
-
-    // A chat's work's rows of a part stand by their folder, in its order,
-    // each folder's under its head (round 3's `.ct-f`), as a team's stand
-    // by what landed and each unit's; one of a folder it doesn't name,
-    // after them. A team's units stand alone.
-    final folders = (review.ofWork || review.ofTeam) && keyed != ReviewKey.units
-        ? review.folders
-        : const <ReviewFolder>[];
-    String folderOf(String key) =>
-        (keyed == ReviewKey.files
-            ? fileOf[key]?.folderKey
-            : review.commitOf(key)?.folderKey) ??
-        '';
-    List<Widget> byFolder(
-      Object part,
-      List<String> keys,
-      List<Widget> Function(String? folder, List<String> keys) rowsOf,
-    ) {
-      if (folders.isEmpty) return rowsOf('', keys);
-      final named = {for (final folder in folders) folder.key};
-      return [
-        for (final folder in folders)
-          if ([
-                for (final key in keys)
-                  if (folderOf(key) == folder.key) key,
-              ]
-              case final inFolder when inFolder.isNotEmpty) ...[
-            ReviewFolderHead(
-              key: ValueKey((part, folder.key)),
-              review: review,
-              folder: folder,
-            ),
-            ...rowsOf(folder.key, inFolder),
-          ],
-        ...rowsOf(null, [
-          for (final key in keys)
-            if (!named.contains(folderOf(key))) key,
-        ]),
-      ];
-    }
-
-    List<Widget> rowsIn(ReviewGroup group, List<String> keys) => byFolder(
-      group,
-      keys,
-      (_, keys) => [
-        for (final key in keys)
-          keyed == ReviewKey.files
-              ? fileRowOf(
-                  key,
-                  id: ValueKey((group, key)),
-                  waiting: group == ReviewGroup.waitingOnYou,
-                )
-              : rowOf(key),
-      ],
-    );
-
     final progress = progressOf(review);
     // Your marks move it within its head; a new head, as an agent's commit
     // brings, came on its own, whatever you marked as it came.
@@ -590,20 +343,6 @@ class ReviewList extends HookConsumerWidget {
       yourMarks,
       ownable: (was, now) => was.head == now.head,
     );
-    Widget generatedHead(List<String> keys) => _GeneratedHead(
-      key: const ValueKey(ReviewGroup.generated),
-      count: keys.length,
-      open: folds.generated,
-      onTap: turn.turnGenerated,
-      left: leftOf(keys),
-      onMark: (changes) => onMark(changes, true),
-    );
-
-    // Every file but generated code's, which its tree holds.
-    final inTree = [
-      for (final key in keys)
-        if (groupOf(key) != ReviewGroup.generated) key,
-    ];
     final List<Widget> parts;
     if (keyed == ReviewKey.threads) {
       parts = [
@@ -642,39 +381,8 @@ class ReviewList extends HookConsumerWidget {
               ],
           ],
       ];
-    } else if (keyed == ReviewKey.files) {
-      final waiting = groups[ReviewGroup.waitingOnYou] ?? const [];
-      final generated = groups[ReviewGroup.generated] ?? const [];
-      var added = 0;
-      var removed = 0;
-      for (final key in inTree) {
-        final lines = fileOf[key]?.lines;
-        added += lines?.added ?? 0;
-        removed += lines?.removed ?? 0;
-      }
-      parts = [
-        if (waiting.isNotEmpty) ...[
-          ListSection(
-            ReviewGroup.waitingOnYou.label,
-            waiting.length,
-            key: const ValueKey(ReviewGroup.waitingOnYou),
-          ),
-          ...rowsIn(ReviewGroup.waitingOnYou, waiting),
-        ],
-        if (inTree.isNotEmpty) ...[
-          ReviewInReview(
-            key: const ValueKey(ReviewInReview),
-            files: inTree.length,
-            added: added,
-            removed: removed,
-          ),
-          ...byFolder('tree', inTree, treeOf),
-        ],
-        if (generated.isNotEmpty) ...[
-          generatedHead(generated),
-          if (folds.generated) ...rowsIn(ReviewGroup.generated, generated),
-        ],
-      ];
+    } else if (files) {
+      parts = filesRows;
     } else if (keyed == ReviewKey.commits) {
       // The commits on History's line (A154), the one open there selected.
       parts = [
@@ -700,58 +408,101 @@ class ReviewList extends HookConsumerWidget {
         ),
       ];
     } else {
+      // Its units, by where each stands, as its files' rows do, in the order
+      // they were added.
+      final groups = <ReviewGroup, List<ReviewUnit>>{};
+      for (final unit in whole.units) {
+        (groups[unitGroupOf(whole, unit)] ??= []).add(unit);
+      }
+      // The changes left of Generated's units, which its heading marks.
+      final marked = review.state.marked;
+      List<String> leftOf(List<ReviewUnit> units) => [
+        for (final unit in units)
+          for (final file in whole.files)
+            if (file.folderKey == unit.key)
+              for (final change in file.changes)
+                if (!marked.contains(change.id)) change.id,
+      ];
       parts = [
         for (final group in ReviewGroup.values)
-          if (groups[group] case final keys? when keys.isNotEmpty) ...[
+          if (groups[group] case final units?) ...[
             if (group == ReviewGroup.reviewed)
               FoldingSection(
                 key: ValueKey(group),
                 name: group.label,
-                count: keys.length,
+                count: units.length,
                 open: folds.reviewed,
                 onTap: turn.turnReviewed,
               )
             else if (group == ReviewGroup.generated)
-              generatedHead(keys)
+              _GeneratedHead(
+                key: const ValueKey(ReviewGroup.generated),
+                count: units.length,
+                open: folds.generated,
+                onTap: turn.turnGenerated,
+                left: leftOf(units),
+                onMark: (changes) => onMark(changes, true),
+              )
             else
-              ListSection(group.label, keys.length, key: ValueKey(group)),
+              ListSection(group.label, units.length, key: ValueKey(group)),
             if (switch (group) {
               ReviewGroup.reviewed => folds.reviewed,
               ReviewGroup.generated => folds.generated,
               _ => true,
             })
-              ...rowsIn(group, keys),
+              for (final unit in units) rowOf(unit, group),
           ],
       ];
     }
 
-    final listed = <Widget>[
-      // History's head and its radios (round 4's `.hs-h`, `.rds`).
-      if (keyed == ReviewKey.commits) ...[
-        HistoryListHead(
-          key: const ValueKey(('history', 'head')),
-          onTap: onHistory,
-        ),
-        // Since your review's count, its lenses read as it shows.
-        AsksLenses(
-          key: const ValueKey(('history', 'radios')),
-          page: review.page,
-          commits: sinceCommitsOf(review),
-          child: HistoryRadios(
-            all: progress.all,
-            sinceCount: sinceCountOf(review),
-            since: shows is ReviewSinceShows,
-            onAll: onAll,
-            onSince: onSince,
-          ),
-        ),
-      ],
-      ...parts,
-    ];
+    final listed = files
+        ? parts
+        : <Widget>[
+            // History's head and its radios (round 4's `.hs-h`, `.rds`).
+            if (keyed == ReviewKey.commits) ...[
+              HistoryListHead(
+                key: const ValueKey(('history', 'head')),
+                onTap: onHistory,
+              ),
+              // Since your review's count, its lenses read as it shows.
+              AsksLenses(
+                key: const ValueKey(('history', 'radios')),
+                page: review.page,
+                commits: sinceCommitsOf(review),
+                child: HistoryRadios(
+                  all: progress.all,
+                  sinceCount: sinceCountOf(review),
+                  since: shows is ReviewSinceShows,
+                  onAll: onAll,
+                  onSince: onSince,
+                ),
+              ),
+            ],
+            ...parts,
+          ];
     final stood = ref
         .watch(reviewListPlacesProvider(review.page))
         .of(keyed, review.scope);
-    final rowOfKey = {for (final row in listed) row.key!: row};
+    // The rows, by their keys, the heads each stands under, and the list
+    // that glides them: one list while its rows are the ones they were.
+    final (:rowOfKey, :headsOver, :list) = useMemoized(() {
+      final rowOfKey = {for (final row in listed) row.key!: row};
+      return (
+        rowOfKey: rowOfKey,
+        headsOver: _headsOver(listed),
+        list: GlideList(
+          key: ValueKey((keyed, review.scope)),
+          rows: stood.rows,
+          // A tree's rows are all as tall, so that the list knows where it
+          // stands among thousands it never laid out.
+          extentOf: (key) => switch (rowOfKey[key]) {
+            _FilesTreeRow(:final height) => height,
+            _ => null,
+          },
+          children: listed,
+        ),
+      );
+    }, [listed, stood.rows, keyed, review.scope]);
     final heads = useMemoized(HeadRoom.new);
     // Another key's rows are another view: they come whole, where you left
     // them, fading in (motion.md, *The rule*).
@@ -786,189 +537,729 @@ class ReviewList extends HookConsumerWidget {
       child: _ThreadOpen(
         open: openNote,
         onThread: onThread,
-        child: GlideScrollView.slivers(
-          spot: stood.spot,
-          slivers: [
-            // What's left, Tests and the keys stay over the list as it
-            // scrolls, on every key, and on a view too short for them the
-            // keys alone (review.md, *The list's head stays too*).
-            PinnedHead(
-              room: heads,
-              ground: palette.page,
-              first: inset(
-                top: 6,
-                GlideColumn(
-                  children: [
-                    // A PR's Conversation first (S258; round 4's `.lv`), how many
-                    // comments and reviews it holds at its end; a closed one's a
-                    // link to its PR on GitHub, where it stays (review/p7 A).
-                    if (review.ofPull)
-                      if (onConversation case final onConversation?)
-                        _Row(
-                          key: const ValueKey('conversation'),
-                          label: 'Conversation',
-                          group: null,
-                          selected: shows is ReviewConversationShows,
-                          onTap: onConversation,
-                          leading: Glyph(
-                            Glyphs.thread,
-                            size: 14,
-                            color: palette.ink3,
-                          ),
-                          trailing: switch (review.github?.said) {
-                            _ when review.closed != null => Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 3,
-                              children: [
-                                Glyph(
-                                  Glyphs.pullRequest,
-                                  size: 11,
-                                  color: palette.ink3,
-                                ),
-                                Text(
-                                  switch (pullNumberOf(review.url)) {
-                                    final number? => '#$number on GitHub',
-                                    null => 'on GitHub',
-                                  },
-                                  style: TextStyle(
-                                    fontSize: FontSizes.xs,
+        child: _FilesStand(
+          review: review,
+          shown: switch (shows) {
+            ReviewFileShows(:final path) => path,
+            _ => null,
+          },
+          threads: threadsOn,
+          onFile: onFile,
+          onWaiting: onWaiting,
+          onMark: onMark,
+          onMarkFile: onMarkFile,
+          child: GlideScrollView.slivers(
+            spot: stood.spot,
+            slivers: [
+              // What's left, Tests and the keys stay over the list as it
+              // scrolls, on every key, and on a view too short for them the
+              // keys alone (review.md, *The list's head stays too*).
+              PinnedHead(
+                room: heads,
+                ground: palette.page,
+                first: inset(
+                  top: 6,
+                  GlideColumn(
+                    children: [
+                      // A PR's Conversation first (S258; round 4's `.lv`), how many
+                      // comments and reviews it holds at its end; a closed one's a
+                      // link to its PR on GitHub, where it stays (review/p7 A).
+                      if (review.ofPull)
+                        if (onConversation case final onConversation?)
+                          _Row(
+                            key: const ValueKey('conversation'),
+                            label: 'Conversation',
+                            group: null,
+                            selected: shows is ReviewConversationShows,
+                            onTap: onConversation,
+                            leading: Glyph(
+                              Glyphs.thread,
+                              size: 14,
+                              color: palette.ink3,
+                            ),
+                            trailing: switch (review.github?.said) {
+                              _ when review.closed != null => Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 3,
+                                children: [
+                                  Glyph(
+                                    Glyphs.pullRequest,
+                                    size: 11,
                                     color: palette.ink3,
                                   ),
+                                  Text(
+                                    switch (pullNumberOf(review.url)) {
+                                      final number? => '#$number on GitHub',
+                                      null => 'on GitHub',
+                                    },
+                                    style: TextStyle(
+                                      fontSize: FontSizes.xs,
+                                      color: palette.ink3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              final said? when said > 0 => Text(
+                                '$said',
+                                style: TextStyle(
+                                  fontFamily: Fonts.mono,
+                                  fontSize: FontSizes.xs,
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.ink4,
                                 ),
-                              ],
+                              ),
+                              _ => null,
+                            },
+                            child: const Text('Conversation'),
+                          ),
+                      // The unit it's narrowed to, over its progress and its keys
+                      // (A297; page 72's `.scope`).
+                      if (review.scope case final scope?)
+                        if (review.unitOf(scope) case final unit?)
+                          ReviewScopeChip(
+                            key: const ValueKey(ReviewScopeChip),
+                            review: review,
+                            unit: unit,
+                            onUnscope: onUnscope,
+                          ),
+                      if (progress.all > 0)
+                        ReviewProgress(
+                          key: const ValueKey(ReviewProgress),
+                          left: progress.left,
+                          all: progress.all,
+                          cause: progressCause,
+                        ),
+                      // Tests, above the keys (page 94's `.tsr`): what the
+                      // review's tests add and change.
+                      if (onTests case final onTests?)
+                        if (tests case final tests? when tests.all > 0)
+                          _Row(
+                            key: const ValueKey('tests'),
+                            label: 'Tests',
+                            group: null,
+                            selected: shows is ReviewTestsShows,
+                            onTap: onTests,
+                            leading: Glyph(
+                              Glyphs.tests,
+                              size: 14,
+                              color: palette.ink2,
                             ),
-                            final said? when said > 0 => Text(
-                              '$said',
+                            trailing: Text(
+                              '${tests.all}',
                               style: TextStyle(
                                 fontFamily: Fonts.mono,
                                 fontSize: FontSizes.xs,
-                                fontWeight: FontWeight.w500,
-                                color: palette.ink4,
+                                color: palette.ink3,
                               ),
                             ),
-                            _ => null,
-                          },
-                          child: const Text('Conversation'),
-                        ),
-                    // The unit it's narrowed to, over its progress and its keys
-                    // (A297; page 72's `.scope`).
-                    if (review.scope case final scope?)
-                      if (review.unitOf(scope) case final unit?)
-                        ReviewScopeChip(
-                          key: const ValueKey(ReviewScopeChip),
-                          review: review,
-                          unit: unit,
-                          onUnscope: onUnscope,
-                        ),
-                    if (progress.all > 0)
-                      ReviewProgress(
-                        key: const ValueKey(ReviewProgress),
-                        left: progress.left,
-                        all: progress.all,
-                        cause: progressCause,
-                      ),
-                    // Tests, above the keys (page 94's `.tsr`): what the
-                    // review's tests add and change.
-                    if (onTests case final onTests?)
-                      if (tests case final tests? when tests.all > 0)
-                        _Row(
-                          key: const ValueKey('tests'),
-                          label: 'Tests',
-                          group: null,
-                          selected: shows is ReviewTestsShows,
-                          onTap: onTests,
-                          leading: Glyph(
-                            Glyphs.tests,
-                            size: 14,
-                            color: palette.ink2,
-                          ),
-                          trailing: Text(
-                            '${tests.all}',
-                            style: TextStyle(
-                              fontFamily: Fonts.mono,
-                              fontSize: FontSizes.xs,
-                              color: palette.ink3,
+                            child: Text(
+                              'Tests',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w500,
+                                color: palette.ink,
+                              ),
                             ),
                           ),
-                          child: Text(
-                            'Tests',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              color: palette.ink,
-                            ),
-                          ),
-                        ),
-                  ],
-                ),
-              ),
-              last: inset(
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    _keysSide,
-                    4,
-                    _keysSide,
-                    6,
+                    ],
                   ),
-                  // Across the list's width, each as wide, where every key's
-                  // words hold whole at it; else each as wide as its words
-                  // from the start, none of them ever cut (round 5's n3).
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _keysOf(
-                      context,
-                      review,
-                      chosen: keyed,
-                      // How many threads wait on you, as the bar's Threads
-                      // counted them.
-                      waiting: placed.waiting,
-                      onKey: onKey,
+                ),
+                last: inset(
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      _keysSide,
+                      4,
+                      _keysSide,
+                      6,
+                    ),
+                    // Across the list's width, each as wide, where every key's
+                    // words hold whole at it; else each as wide as its words
+                    // from the start, none of them ever cut (round 5's n3).
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _keysOf(
+                        context,
+                        review,
+                        chosen: keyed,
+                        // How many threads wait on you, as the bar's Threads
+                        // counted them.
+                        waiting: placed.waiting,
+                        onKey: onKey,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            KeptHeads(
-              room: heads,
-              ground: palette.page,
-              rows: stood.rows,
-              heads: _headsOver(listed),
-              builder: (context, head, toRow) => inset(switch (rowOfKey[head]) {
-                final ReviewFolderRow folder => ReviewKeptFolder(
-                  folder: folder,
-                  onTap: toRow,
-                ),
-                final row? => row,
-                null => const SizedBox.shrink(),
-              }),
-              list: SliverFadeTransition(
-                opacity: came,
-                sliver: SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    _listSide,
-                    0,
-                    _listSide,
-                    12 + footRoom,
-                  ),
-                  sliver: GlideList(
-                    key: ValueKey((keyed, review.scope)),
-                    rows: stood.rows,
-                    // A tree's rows are all as tall, so that the list knows
-                    // where it stands among thousands it never laid out.
-                    extentOf: (key) => switch (rowOfKey[key]) {
-                      ReviewFolderRow(:final height) ||
-                      ReviewFileRow(:final height) => height,
-                      _ => null,
-                    },
-                    children: listed,
+              KeptHeads(
+                room: heads,
+                ground: palette.page,
+                rows: stood.rows,
+                heads: headsOver,
+                builder: (context, head, toRow) =>
+                    inset(switch (rowOfKey[head]) {
+                      final _FolderInReview folder => Builder(
+                        builder: (context) => ReviewKeptFolder(
+                          folder: folder.rowIn(context),
+                          onTap: toRow,
+                        ),
+                      ),
+                      final row? => row,
+                      null => const SizedBox.shrink(),
+                    }),
+                list: SliverFadeTransition(
+                  opacity: came,
+                  sliver: SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      _listSide,
+                      0,
+                      _listSide,
+                      12 + footRoom,
+                    ),
+                    sliver: list,
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// How a review's files are grouped in its list's Files, by their paths, in
+/// the review's order: those [waiting] on you, and those of [generated] code,
+/// every other in the tree alone. A mark moves none of them but the last of
+/// a generated file's, so the rows stand while this does.
+@immutable
+class _FilesGroups {
+  const _FilesGroups(this.waiting, this.generated);
+
+  factory _FilesGroups.of(Review review) {
+    final rows = review.state.files;
+    final waiting = <String>[];
+    final generated = <String>[];
+    for (final file in review.listed) {
+      switch (rows.rowOf(file.path)?.group) {
+        case ReviewGroup.waitingOnYou:
+          waiting.add(file.path);
+        case ReviewGroup.generated:
+          generated.add(file.path);
+        case ReviewGroup.toReview || ReviewGroup.reviewed || null:
+          break;
+      }
+    }
+    return _FilesGroups(waiting, generated);
+  }
+
+  final List<String> waiting;
+  final List<String> generated;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _FilesGroups &&
+      listEquals(other.waiting, waiting) &&
+      listEquals(other.generated, generated);
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAll(waiting), Object.hashAll(generated));
+}
+
+/// The rows of [review]'s Files (round 4, *Files*), its files grouped as
+/// [groups] says and folded as [folds] says, [turn] folding them: Waiting on
+/// you's; In the review over the tree of each folder's files but generated
+/// code's; then Generated's. They hold nothing a mark moves: each reads it
+/// where it stands ([_FilesStand]).
+List<Widget> _filesRowsOf(
+  Review review,
+  _FilesGroups groups, {
+  required ReviewListFolds folds,
+  required ReviewListFoldsNotifier turn,
+  required bool phone,
+}) {
+  final height = phone ? 40.0 : _treeRow;
+  final byPath = {for (final file in review.listed) file.path: file};
+  final waiting = [for (final path in groups.waiting) byPath[path]!];
+  final generated = [for (final path in groups.generated) byPath[path]!];
+  final apart = groups.generated.toSet();
+  final inTree = [
+    for (final file in review.listed)
+      if (!apart.contains(file.path)) file,
+  ];
+  // Where the folder's head says it holds commits, a file that isn't
+  // committed says so; where it holds nothing committed, the head says it of
+  // them all.
+  final commitsIn = <String, int>{};
+  bool notCommittedHere(ReviewFile file) =>
+      file.uncommitted &&
+      review.ofWork &&
+      (commitsIn[file.folderKey] ??= _commitsIn(review, file.folderKey)) > 0;
+
+  // The tree of [files] in the folder keyed [folder], each by its path in
+  // it, as Files' tree stands (A129).
+  List<Widget> treeOf(String? folder, List<ReviewFile> files) {
+    final tree = _ReviewTree(files);
+    bool open(String path) => !folds.folders.contains((folder, path));
+    return [
+      for (final (:entry, :label, :lines) in walkTree(
+        under: tree.under,
+        open: open,
+      ))
+        if (entry.folder)
+          _FolderInReview(
+            key: ValueKey(('tree', folder, entry.path, true)),
+            files: tree.filesIn(entry.path),
+            at: (folder: folder, path: entry.path),
+            label: label,
+            // Joined with the folders it holds alone.
+            path:
+                entry.path.substring(0, entry.path.length - entry.name.length) +
+                label,
+            lines: lines,
+            height: height,
+            open: open(entry.path),
+            onTurn: () => turn.turnFolder(folder, entry.path),
+          )
+        else
+          _FileInReview(
+            key: ValueKey(('tree', folder, entry.path, false)),
+            file: tree.fileAt(entry.path),
+            inTree: true,
+            lines: lines,
+            height: height,
+            notCommittedHere: notCommittedHere(tree.fileAt(entry.path)),
+          ),
+    ];
+  }
+
+  // A chat's work's rows of a part stand by their folder, in its order,
+  // each folder's under its head (round 3's `.ct-f`), as a team's stand by
+  // what landed and each unit's; one of a folder it doesn't name, after
+  // them.
+  final folders = _foldersListed(review);
+  List<Widget> byFolder(
+    Object part,
+    List<ReviewFile> files,
+    List<Widget> Function(String? folder, List<ReviewFile> files) rowsOf,
+  ) {
+    if (folders.isEmpty) return rowsOf('', files);
+    final standsIn = _standsIn(review);
+    final inFolders = <String?, List<ReviewFile>>{};
+    for (final file in files) {
+      (inFolders[standsIn(file)] ??= []).add(file);
+    }
+    return [
+      for (final folder in folders)
+        if (inFolders[folder.key] case final inFolder?) ...[
+          ReviewFolderHead(
+            key: ValueKey((part, folder.key)),
+            review: review,
+            folder: folder,
+          ),
+          ...rowsOf(folder.key, inFolder),
+        ],
+      ...rowsOf(null, inFolders[null] ?? const []),
+    ];
+  }
+
+  List<Widget> rowsIn(ReviewGroup group, List<ReviewFile> files) => byFolder(
+    group,
+    files,
+    (_, files) => [
+      for (final file in files)
+        _FileInReview(
+          key: ValueKey((group, file.path)),
+          file: file,
+          waiting: group == ReviewGroup.waitingOnYou,
+          height: height,
+          notCommittedHere: notCommittedHere(file),
+        ),
+    ],
+  );
+
+  return [
+    if (waiting.isNotEmpty) ...[
+      ListSection(
+        ReviewGroup.waitingOnYou.label,
+        waiting.length,
+        key: const ValueKey(ReviewGroup.waitingOnYou),
+      ),
+      ...rowsIn(ReviewGroup.waitingOnYou, waiting),
+    ],
+    if (inTree.isNotEmpty) ...[
+      ReviewInReview(
+        key: const ValueKey(ReviewInReview),
+        files: inTree.length,
+        added: _addedIn(inTree),
+        removed: _removedIn(inTree),
+      ),
+      ...byFolder('tree', inTree, treeOf),
+    ],
+    if (generated.isNotEmpty) ...[
+      _GeneratedFiles(
+        key: const ValueKey(ReviewGroup.generated),
+        files: generated,
+        open: folds.generated,
+        onTap: turn.turnGenerated,
+      ),
+      if (folds.generated) ...rowsIn(ReviewGroup.generated, generated),
+    ],
+  ];
+}
+
+/// How many lines [files] add, and how many they remove.
+int _addedIn(List<ReviewFile> files) =>
+    files.fold(0, (all, file) => all + file.lines.added);
+int _removedIn(List<ReviewFile> files) =>
+    files.fold(0, (all, file) => all + file.lines.removed);
+
+/// The tree of a folder's files in a review's list, each by its path in that
+/// folder, and the files under each of its folders ([filesIn]).
+class _ReviewTree {
+  _ReviewTree(List<ReviewFile> files)
+    : _files = {for (final file in files) file.folderPath ?? file.path: file};
+
+  final Map<String, ReviewFile> _files;
+  late final _tree = FilesTree.ofPaths(_files.keys);
+  final _in = <String, List<ReviewFile>>{};
+
+  List<FilesEntry> under(String folder) => _tree.under(folder);
+
+  ReviewFile fileAt(String path) => _files[path]!;
+
+  /// The files under the folder at [path], however deep.
+  List<ReviewFile> filesIn(String path) => _in[path] ??= [
+    for (final entry in under(path))
+      if (entry.folder) ...filesIn(entry.path) else fileAt(entry.path),
+  ];
+}
+
+/// The folders [review]'s list's Files stand by, a chat's work's or a team's;
+/// none for a review whose files stand by none.
+List<ReviewFolder> _foldersListed(Review review) =>
+    review.ofWork || review.ofTeam ? review.folders : const [];
+
+/// Which folder of [review]'s list a file of it stands in, by its key: empty
+/// where its files stand by none, and none for one it doesn't name.
+String? Function(ReviewFile file) _standsIn(Review review) {
+  final named = {for (final folder in _foldersListed(review)) folder.key};
+  if (named.isEmpty) return (_) => '';
+  return (file) => named.contains(file.folderKey) ? file.folderKey : null;
+}
+
+/// A folder of the tree of a review's Files: the folder of its work it stands
+/// in, by its key, and its path in it.
+typedef _FolderAt = ({String? folder, String path});
+
+/// Where a review's files stand as its list's Files draws them, [review]'s
+/// marks and counts, the file [shown] in the code and the open [threads] on
+/// each file's lines, and what a click on them does: each row depends on its
+/// own file's, or on those of its folder's, alone, so that a mark builds
+/// again the rows it moves, of 45 files or 5,793 (A462). It depends on them
+/// by what stays the same however often its rows are made, a path, never by
+/// a list of files: what a row depends on is kept while the row stands.
+class _FilesStand extends InheritedModel<Object> {
+  _FilesStand({
+    required this.review,
+    required this.shown,
+    required this.threads,
+    required this.onFile,
+    required this.onWaiting,
+    required this.onMark,
+    required this.onMarkFile,
+    required super.child,
+  });
+
+  final Review review;
+  final String? shown;
+  final Map<String, int> threads;
+  final ValueChanged<String> onFile;
+  final ValueChanged<String>? onWaiting;
+  final void Function(List<String> changes, bool marked) onMark;
+  final void Function(String path, bool marked) onMarkFile;
+
+  /// Where [file] stands, as [context]'s row depends on it alone.
+  static _FilesStand ofFile(BuildContext context, ReviewFile file) =>
+      InheritedModel.inheritFrom<_FilesStand>(context, aspect: file.path)!;
+
+  /// Where the files of the tree's folder [at] stand, as [context]'s row, the
+  /// folder's, depends on them.
+  static _FilesStand ofFolder(BuildContext context, _FolderAt at) =>
+      InheritedModel.inheritFrom<_FilesStand>(context, aspect: at)!;
+
+  /// Where generated files stand, as [context]'s row, their heading, depends
+  /// on them.
+  static _FilesStand ofGenerated(BuildContext context) =>
+      InheritedModel.inheritFrom<_FilesStand>(
+        context,
+        aspect: ReviewGroup.generated,
+      )!;
+
+  /// What a click does now, which no row depends on.
+  static _FilesStand now(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_FilesStand>()!;
+
+  ReviewRow? _rowOf(ReviewFile file) => review.state.files.rowOf(file.path);
+
+  /// How many of [file]'s changes are left to review.
+  int leftOf(ReviewFile file) => _rowOf(file)?.left ?? 0;
+
+  /// Whether [file] is reviewed: each of its changes is, whatever group a
+  /// thread or generated code puts it in.
+  bool reviewed(ReviewFile file) => switch (_rowOf(file)) {
+    final row? =>
+      row.group == ReviewGroup.reviewed ||
+          ((row.changes ?? 0) > 0 && row.left == 0),
+    null => false,
+  };
+
+  /// The changes of [files] marked reviewed, or, with [marked] false, those
+  /// left.
+  List<String> changesOf(List<ReviewFile> files, {required bool marked}) => [
+    for (final file in files)
+      for (final change in file.changes)
+        if (review.state.marked.contains(change.id) == marked) change.id,
+  ];
+
+  /// What each row depends on that moved since [old]: the files whose rows
+  /// moved, by their paths, each folder that holds one, and generated files
+  /// where one of them did.
+  late final _moved = Expando<Set<Object>>();
+  Set<Object> _movedSince(_FilesStand old) => _moved[old] ??= () {
+    final was = old.review.state.files;
+    final rows = review.state.files;
+    final moved = <Object>{};
+    if (identical(was, rows)) return moved;
+    final standsIn = _standsIn(review);
+    for (final (at, now) in rows.movedSince(was)) {
+      final path = now.key;
+      moved.add(path);
+      if (now.group == ReviewGroup.generated ||
+          was.rowOf(path)?.group == ReviewGroup.generated) {
+        moved.add(ReviewGroup.generated);
+      }
+      // The rows are its files', in their order.
+      final file = switch (review.listed.elementAtOrNull(at)) {
+        final file? when file.path == path => file,
+        _ => review.fileAt(path),
+      };
+      if (file == null) continue;
+      final folder = standsIn(file);
+      final shown = file.folderPath ?? path;
+      for (
+        var cut = shown.lastIndexOf('/');
+        cut > 0 && moved.add((folder: folder, path: shown.substring(0, cut)));
+        cut = shown.lastIndexOf('/', cut - 1)
+      ) {}
+    }
+    return moved;
+  }();
+
+  @override
+  bool updateShouldNotify(_FilesStand old) =>
+      !identical(old.review.state, review.state) ||
+      old.shown != shown ||
+      !mapEquals(old.threads, threads);
+
+  @override
+  bool updateShouldNotifyDependent(_FilesStand old, Set<Object> dependencies) {
+    final moved = _movedSince(old);
+    return dependencies.any(
+      (each) =>
+          moved.contains(each) ||
+          each is String &&
+              ((old.shown == each) != (shown == each) ||
+                  old.threads[each] != threads[each]),
+    );
+  }
+}
+
+/// A row of Files' tree or of a group of its files, [height] tall, which its
+/// list knows without laying it out, its folders' [lines] through it.
+abstract class _FilesTreeRow extends StatelessWidget {
+  const _FilesTreeRow({
+    required super.key,
+    this.lines = const [],
+    required this.height,
+  });
+
+  final List<TreeLine> lines;
+  final double height;
+}
+
+/// [file]'s row in a review's Files: in the tree, [inTree], its name alone;
+/// else its folder after its name, as Waiting on you's and Generated's. Under
+/// Waiting on you, [waiting], it opens the file's first thread that waits on
+/// you (A215), else its file. It says so where its file isn't committed in a
+/// folder with commits, [notCommittedHere].
+class _FileInReview extends _FilesTreeRow {
+  const _FileInReview({
+    required super.key,
+    required this.file,
+    this.inTree = false,
+    this.waiting = false,
+    super.lines,
+    required super.height,
+    required this.notCommittedHere,
+  });
+
+  final ReviewFile file;
+  final bool inTree;
+  final bool waiting;
+  final bool notCommittedHere;
+
+  @override
+  Widget build(BuildContext context) {
+    final stand = _FilesStand.ofFile(context, file);
+    final palette = Palette.of(context);
+    // On the phone, its rows a finger's height (round 2's `.phone .ct-r`).
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final path = file.path;
+    final selected = stand.shown == path;
+    final reviewed = stand.reviewed(file);
+    final ink = reviewed && !selected ? palette.ink4 : palette.ink;
+    final size = phone ? _phoneFile : null;
+    final Widget name = inTree
+        ? Text(
+            file.name,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: Fonts.code,
+              fontSize: size ?? 12,
+              fontWeight: reviewed ? null : FontWeight.w500,
+              color: ink,
+            ),
+          )
+        : FileName(name: file.name, folder: file.folder, ink: ink, size: size);
+    final (:added, :removed) = file.lines;
+    return ReviewFileRow(
+      path: path,
+      label: notCommittedHere ? '$path, $notCommitted' : path,
+      lines: lines,
+      height: height,
+      reviewed: reviewed,
+      left: stand.leftOf(file),
+      added: added,
+      removed: removed,
+      threads: stand.threads[path] ?? 0,
+      selected: selected,
+      onTap: () {
+        final now = _FilesStand.now(context);
+        return switch (now.onWaiting) {
+          final open? when waiting => open(path),
+          _ => now.onFile(path),
+        };
+      },
+      // Marked from its dot, or its mark taken back from its check, where a
+      // pointer rests (A363).
+      onMark: phone
+          ? null
+          : (marked) => _FilesStand.now(context).onMarkFile(path, marked),
+      // No tip of its path: it covered the rows under it, and the tree says
+      // where the file is (the owner, 2026-11-30; L281).
+      name: notCommittedHere
+          ? Row(
+              children: [
+                Flexible(child: name),
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    notCommitted,
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : name,
+    );
+  }
+}
+
+/// The row of the folder [at], of the tree of a review's Files, with [files]
+/// in it, however deep, [open] or folded, [onTurn] turning it: its [label]
+/// and its [path], joined with the folders it holds alone; how many changes
+/// are left in it, the lines its files add and remove, and whether each of
+/// them is reviewed (A363).
+class _FolderInReview extends _FilesTreeRow {
+  const _FolderInReview({
+    required super.key,
+    required this.files,
+    required this.at,
+    required this.label,
+    required this.path,
+    required super.lines,
+    required super.height,
+    required this.open,
+    required this.onTurn,
+  });
+
+  final List<ReviewFile> files;
+  final _FolderAt at;
+  final String label;
+  final String path;
+  final bool open;
+  final VoidCallback onTurn;
+
+  /// The row as its files stand now, which [context] depends on.
+  ReviewFolderRow rowIn(BuildContext context) {
+    final stand = _FilesStand.ofFolder(context, at);
+    return ReviewFolderRow(
+      label: label,
+      path: path,
+      lines: lines,
+      height: height,
+      open: open,
+      left: files.fold(0, (all, file) => all + stand.leftOf(file)),
+      added: _addedIn(files),
+      removed: _removedIn(files),
+      reviewed: files.every(stand.reviewed),
+      onTap: onTurn,
+      onMark: FormFactor.of(context) == FormFactor.phone
+          ? null
+          : (marked) => _mark(context, marked),
+    );
+  }
+
+  /// Marks every change of it reviewed, and folds it; or, [marked] false,
+  /// takes back the mark of each of its changes, those marked one by one
+  /// too, as a file's check does (A363's answer).
+  void _mark(BuildContext context, bool marked) {
+    final now = _FilesStand.now(context);
+    now.onMark(now.changesOf(files, marked: !marked), marked);
+    if (marked && open) onTurn();
+  }
+
+  @override
+  Widget build(BuildContext context) => rowIn(context);
+}
+
+/// The heading of a review's generated [files], its icon marking every
+/// change of them left ([_GeneratedHead]).
+class _GeneratedFiles extends StatelessWidget {
+  const _GeneratedFiles({
+    super.key,
+    required this.files,
+    required this.open,
+    required this.onTap,
+  });
+
+  final List<ReviewFile> files;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => _GeneratedHead(
+    count: files.length,
+    open: open,
+    onTap: onTap,
+    left: _FilesStand.ofGenerated(context).changesOf(files, marked: false),
+    onMark: (changes) => _FilesStand.now(context).onMark(changes, true),
+  );
 }
 
 /// The heads each of [rows] stands under, by its key, as the list keeps them
@@ -986,17 +1277,18 @@ Map<Key, RowHeads> _headsOver(List<Widget> rows) {
       case ReviewInReview() ||
           ListSection() ||
           FoldingSection() ||
-          _GeneratedHead():
+          _GeneratedHead() ||
+          _GeneratedFiles():
         part = key;
         folder = null;
         tree.clear();
       case ReviewFolderHead():
         folder = key;
         tree.clear();
-      case ReviewFolderRow(:final lines, :final open):
+      case _FolderInReview(:final lines, :final open):
         tree.length = lines.length;
         if (open) tree.add(key);
-      case ReviewFileRow(:final lines):
+      case _FileInReview(:final lines):
         tree.length = lines.length;
     }
     heads[key] = [part, folder, tree.lastOrNull];
@@ -1409,18 +1701,27 @@ double reviewListLeastIn(
 /// How tall a row of the review's tree stands, as the first design's (n20).
 const _treeRow = 28.0;
 
-/// How many of your open threads stand on each of [review]'s files' lines,
-/// by its path, from [threads] (A149): a note on its base's lines by what
-/// it was called there, one outdated, or GitHub's on the whole file, by
-/// the file it piles at (A196; A197).
-Map<String, int> _threadsOn(Review review, List<ReviewThread> threads) {
-  // Each file by what it's called at each end, the first that is.
+/// The path of each of [files] by what it's called at each end, the first
+/// that is.
+Map<(String, CodeSide), String> _pathsIn(List<ReviewFile> files) {
   final named = <(String, CodeSide), String>{};
-  for (final file in review.files) {
+  for (final file in files) {
     for (final side in CodeSide.values) {
       named.putIfAbsent((pathAt(file, side), side), () => file.path);
     }
   }
+  return named;
+}
+
+/// How many of your open threads stand on each of [review]'s files' lines,
+/// by its path, from [threads] (A149): a note on its base's lines by what
+/// it was called there, as [named] has its files ([_pathsIn]), one outdated,
+/// or GitHub's on the whole file, by the file it piles at (A196; A197).
+Map<String, int> _threadsOn(
+  Review review,
+  List<ReviewThread> threads,
+  Map<(String, CodeSide), String> named,
+) {
   final on = <String, int>{};
   for (final thread in threads) {
     if (!reviewThreadOpen(thread)) continue;
