@@ -14,9 +14,9 @@ import '../widgets/touch_target.dart';
 import '../widgets/width_builder.dart';
 
 // The repository a project reads on GitHub (S673, A471; github.md, *Which
-// repository a project reads*; design page 115): named after the project
-// in its PRs' head, and a door to your fork and its source once its folder
-// holds both.
+// repository a project reads*; design page 115): named in its PRs' head,
+// after the project, and in its Issues' (A493), and a door to your fork and
+// its source once its folder holds both. A pick in either is the project's.
 
 /// Project [ProjectId]'s two repositories' counts of open pull requests,
 /// read from GitHub as the door's menu opens, and again at each opening:
@@ -34,21 +34,28 @@ final openPullsProvider = FutureProvider.autoDispose
 /// of room, the repository's name ends in … first, down to a few letters,
 /// then the project's as far, then the project's goes, the door standing
 /// alone with its ⌄; where even the door can't, they are plain words again,
-/// which end in ….
+/// which end in …. With [named] false, as in the desktop's Issues' head
+/// (page 106's), the repository stands alone, its project's name only where
+/// it has none.
 class ProjectRepository extends StatelessWidget {
   const ProjectRepository({
     super.key,
     required this.project,
     required this.style,
+    this.named = true,
   });
 
   final Project project;
   final TextStyle style;
 
+  /// Whether its project's name stands before it.
+  final bool named;
+
   /// Its words, as plain words would read them: `harbor ·
-  /// harbor-dev/harbor`.
-  static String wordsOf(Project project) =>
-      [project.name, ?project.gitHub].join(' · ');
+  /// harbor-dev/harbor`, or `harbor-dev/harbor` when not [named].
+  static String wordsOf(Project project, {bool named = true}) => named
+      ? [project.name, ?project.gitHub].join(' · ')
+      : project.gitHub ?? project.name;
 
   /// How much wider than [wordsOf] it stands whole: a door's room before
   /// its name, and its ⌄ and the room before that; none for plain words.
@@ -68,11 +75,13 @@ class ProjectRepository extends StatelessWidget {
       style: style,
     );
     if (project.gitHubFork == null || repository == null) {
-      return words(wordsOf(project));
+      return words(wordsOf(project, named: named));
     }
     return WidthBuilder(
       builder: (context, width) {
-        if (width < RepositoryDoor.least) return words(wordsOf(project));
+        if (width < RepositoryDoor.least) {
+          return words(wordsOf(project, named: named));
+        }
         final door = RepositoryDoor(
           project: project.id,
           repository: repository,
@@ -80,7 +89,7 @@ class ProjectRepository extends StatelessWidget {
         );
         // What the door at its least leaves the project's name.
         final left = width - RepositoryDoor.lead - RepositoryDoor.least;
-        if (left < RepositoryDoor.leastName) return door;
+        if (!named || left < RepositoryDoor.leastName) return door;
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [

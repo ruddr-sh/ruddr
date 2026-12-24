@@ -57,6 +57,10 @@ final class _IssueLists {
   /// as it moves to another ([_readsNow]).
   final _repositories = <int, String>{};
 
+  /// The same, as the project itself names it ([ProjectView.gitHub]), which
+  /// each snapshot says its rows are of (A493).
+  final _names = <int, String>{};
+
   /// Each project's links from its issues to their chats, by their
   /// repository, in lower case, and their number, as the decisions' start
   /// read them, then as they move.
@@ -179,7 +183,9 @@ final class _IssueLists {
   }
 
   /// [copy]'s snapshot for project [projectId]'s watches, kept as what they
-  /// hold ([_shown]).
+  /// hold ([_shown]): its repository by the name the project says it by, or
+  /// by the copy's own where the project has moved to another meanwhile,
+  /// whose name never goes over these rows (A493).
   IssuesEvent _snapshotOf(int projectId, _RepoCopy copy) {
     final rows = [
       for (final issue in copy.issues.values) _rowOf(projectId, issue),
@@ -190,6 +196,10 @@ final class _IssueLists {
     );
     return IssuesEvent(
       kind: IssuesEventKind.snapshot,
+      repository: switch (_names[projectId]) {
+        final name? when name.toLowerCase() == copy.repository => name,
+        _ => copy.repository,
+      },
       rows: rows,
       looks: copy.looks,
       readAt: copy.read.readAt,
@@ -1140,11 +1150,13 @@ final class _IssueLists {
     }
   }
 
-  /// Project [projectId] reads [repository] now, in lower case. When it's
+  /// Project [projectId] reads the repository it names [name] now. When it's
   /// another than it was, each chat an issue of the project was started in
   /// is told, as its row names those of this one alone ([issuesOf]), and
   /// its watches are given this one's rows ([_readAgain]).
-  void _readsNow(int projectId, String repository) {
+  void _readsNow(int projectId, String name) {
+    _names[projectId] = name;
+    final repository = name.toLowerCase();
     if (_repositories[projectId] == repository) return;
     _repositories[projectId] = repository;
     final links = _links[projectId]?.values ?? const <IssueChat>[];
@@ -1273,7 +1285,7 @@ final class _IssueLists {
       );
     }
     final repository = await _reviews._lanes._repositoryOf(projectId);
-    _readsNow(projectId, repository.toLowerCase());
+    _readsNow(projectId, repository);
     return repository;
   }
 

@@ -110,6 +110,15 @@ final class IssueAtGlance {
 
   /// Whether it folds away, ✕, Esc or a click outside having closed it.
   final bool leaves;
+
+  /// It as it folds away.
+  IssueAtGlance get leaving => IssueAtGlance(
+    issue: issue,
+    pull: pull,
+    at: at,
+    fromIssues: fromIssues,
+    leaves: true,
+  );
 }
 
 /// The issue project [ProjectId]'s PRs view shows at a glance, while it
@@ -123,8 +132,19 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
 
   final ProjectId project;
 
+  /// The repository the project reads, as it was last built for.
+  String? _of;
+
+  /// One the Issues view opened folds away as the project reads another
+  /// repository, whose row it was no longer there (A493); one over the PRs
+  /// stays.
   @override
-  IssueAtGlance? build() => null;
+  IssueAtGlance? build() {
+    final was = _of;
+    final now = _of = ref.watch(projectGitHubProvider(project));
+    final shown = stateOrNull;
+    return was != now && (shown?.fromIssues ?? false) ? shown!.leaving : shown;
+  }
 
   /// Opens [issue], which [pull] closes, grown from [at], over the Issues
   /// view where it's [fromIssues], else over the PRs'.
@@ -149,13 +169,7 @@ class IssueGlanceShown extends Notifier<IssueAtGlance?> {
   void close() {
     final shown = state;
     if (shown == null || shown.leaves) return;
-    state = IssueAtGlance(
-      issue: shown.issue,
-      pull: shown.pull,
-      at: shown.at,
-      fromIssues: shown.fromIssues,
-      leaves: true,
-    );
+    state = shown.leaving;
   }
 
   /// It has folded away whole.
