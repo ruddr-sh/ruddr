@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-27
+<!-- at d13298b3 -->
+
+- feat: A project on GitHub has its issues in a view of their own: what's new since you last looked stands first, each says who spoke last, Find reads their comments too, and Start gives one to a chat. <!-- 20261223051103-A400.md -->
+- fix: A review keeps each reset of its branch in its history, whatever lands right after. <!-- 20261224094220-S691.md -->
+- fix: A decision built in another repository of yours reads Built once its commits are on that repository's main. <!-- 20261224132948-S702.md -->
+- fix: A subscription added as Ruddr starts is read at once. <!-- 20261224134304-L576.md -->
+- fix: On Ubuntu, the command that lets Ruddr draw pages stands on one line. <!-- on linux --> <!-- 20261224143421-L581.md -->
+
 ## 1.1.0-26
 <!-- at fea3f350 -->
 
