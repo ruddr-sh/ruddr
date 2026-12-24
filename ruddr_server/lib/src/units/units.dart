@@ -1041,6 +1041,40 @@ final class Units implements OwedLines, TeamUnits {
     return (await _placeOf(coordinator, checked: false)).folder;
   }
 
+  /// Whether [caller] holds a unit's review now (S692; [Tries]): a unit of
+  /// its team's in review, handed to it.
+  bool reviews(Chat caller) => _units.values.any(
+    (unit) =>
+        unit.coordinatorChatId == _teamOf(caller) &&
+        unit.status == UnitStatus.review &&
+        unit.handedAt != null &&
+        unit.reviewer != null &&
+        unit.reviewer == caller.memberName,
+  );
+
+  /// How many of GitHub's machines [project]'s lands hold or wait for now
+  /// (S692; [Tries]): the jobs of their pull requests' runs that hadn't
+  /// ended at each land's last look, which reads them every minute. A run
+  /// GitHub hasn't dealt yet counts as many as its pull request's last was
+  /// dealt, else the project's last, else [unknown].
+  int landJobsOf(String project, {required int unknown}) => [
+    for (final land in _open.values)
+      if (land.place.project == project && _runsCi(land))
+        land.pullRequest!.going ??
+            land.pullRequest!.jobs ??
+            _lastJobs[project] ??
+            unknown,
+  ].fold(0, (sum, jobs) => sum + jobs);
+
+  /// Called as the lands let some of GitHub's machines go (S692), which the
+  /// tries take; set by [Tries.follow].
+  void Function()? landJobsFell;
+
+  /// How many jobs the last run read of each project's lands was dealt, by
+  /// the project's name (S692; [landJobsOf]): held here alone, as each run
+  /// tells it again in a minute or two.
+  final _lastJobs = <String, int>{};
+
   /// Where chat [caller]'s team runs its tests on GitHub (S679; [Tries]):
   /// its project's name, the folder its units land from, whose repository
   /// it is, the branch they land on, and how its settings say it does.
@@ -3481,7 +3515,10 @@ final class Units implements OwedLines, TeamUnits {
       next: first || parts.isEmpty,
       first: first,
       pullRequest: byPull
-          ? LandPullRequest(branch: 'unit/${units.single.name}')
+          ? LandPullRequest(
+              branch: 'unit/${units.single.name}',
+              jobs: units.single.pullRequest?.jobs,
+            )
           : null,
     );
     return '${_namesOf(units)} · ${_placeLine(asked)}';
@@ -8266,7 +8303,13 @@ final class Units implements OwedLines, TeamUnits {
         pullRequest: now.pullRequest!.copyWith(number: number),
       ),
     );
-    await _ownPull(land, number, head, pushedAt);
+    await _ownPull(
+      land,
+      number,
+      head,
+      pushedAt,
+      jobs: land.pullRequest!.jobs,
+    );
   }
 
   /// [land] with the commit its pull request takes, made in its worktree and
@@ -8464,20 +8507,23 @@ final class Units implements OwedLines, TeamUnits {
     final at = _now().toUtc();
     return _pullSaved(
       land,
-      (now) =>
-          now.copyWith(pullRequest: now.pullRequest!.copyWith(pushedAt: at)),
+      (now) => now.copyWith(
+        pullRequest: now.pullRequest!.copyWith(pushedAt: at, going: null),
+      ),
     );
   }
 
   /// Keeps [number], [head] and [pushedAt] as [land]'s unit's pull request
-  /// (S425), its round the unit's now, when they changed: its next land's
-  /// and its drop's. A land of your own commits has none.
+  /// (S425), its round the unit's now, with the [jobs] its last run was
+  /// dealt (S692), when they changed: its next land's and its drop's. A land
+  /// of your own commits has none.
   Future<void> _ownPull(
     UnitLand land,
     int number,
     String head,
-    DateTime pushedAt,
-  ) => _locked(() async {
+    DateTime pushedAt, {
+    required int? jobs,
+  }) => _locked(() async {
     final id = _entriesOf(land).first.unit;
     if (_units[id] case final unit?) {
       final own = UnitPullRequest(
@@ -8485,11 +8531,13 @@ final class Units implements OwedLines, TeamUnits {
         head: head,
         round: unit.round,
         pushedAt: pushedAt,
+        jobs: jobs,
       );
       if (unit.pullRequest case final was?
           when was.number == own.number &&
               was.head == own.head &&
-              was.round == own.round) {
+              was.round == own.round &&
+              was.jobs == own.jobs) {
         return;
       }
       await _save(unit.copyWith(pullRequest: own));
@@ -8661,8 +8709,8 @@ final class Units implements OwedLines, TeamUnits {
 
   /// [land]'s pull request's CI, as GitHub reads it now (S425), its checks
   /// trusted once its head is the commit pushed ([LandPullRequest.head]):
-  /// passed, it's green, which its turn waits for, or, run again at its
-  /// turn, it goes on to its commit; started, noted; not started
+  /// passed, its runs ended, it's green, which its turn waits for, or, run
+  /// again at its turn, it goes on to its commit; started, noted; not started
   /// [pullStartWait] after its push, its coordinator is woken, once. A
   /// read that fails is logged once, and read again.
   ///
@@ -8701,6 +8749,19 @@ final class Units implements OwedLines, TeamUnits {
     }
     // GitHub has it at another head yet, as just after its push.
     if (seen.head != pr.head) return;
+    // A run's failed jobs' log comes once the run ended, as gh gives none
+    // before (S425), and how it ended: one failed or cancelled beside one
+    // still running waits for it.
+    final running = checks.any((check) => check.bucket == 'pending');
+    final Map<String, PullRun> runs;
+    try {
+      runs = running ? const {} : await _runsOf(place.folder, checks);
+    } on LandException catch (error) {
+      _pullTroubled(land, 'its CI run', error);
+      return;
+    }
+    final ended = !running && runs.values.every((run) => run.ended);
+    land = await _jobsRead(land, checks, ended: ended);
     final stopped = [
       for (final check in checks)
         if (check.bucket == 'fail' || check.bucket == 'cancel') check,
@@ -8709,22 +8770,12 @@ final class Units implements OwedLines, TeamUnits {
       for (final check in stopped)
         if (check.bucket == 'cancel') check,
     ];
-    // A run's failed jobs' log comes once the run ended, as gh gives none
-    // before (S425), and how it ended: one failed or cancelled beside one
-    // still running waits for it.
-    final running = checks.any((check) => check.bucket == 'pending');
     if (stopped.isNotEmpty && !running) {
       final run = _runOf(stopped.first.link);
       // GitHub cancelled the run whole, or a job of a run that failed, as
       // one past its time: the run's conclusion says which (S431). With no
       // run to read, it's cancelled when no job failed.
-      final PullRun? now;
-      try {
-        now = run == null ? null : await landing.runOf(place.folder, run.run);
-      } on LandException catch (error) {
-        _pullTroubled(land, 'its CI run', error);
-        return;
-      }
+      final now = runs[run?.run];
       // Its checks read as they ended just before it ran again.
       if (now != null && !now.ended) return;
       if (now == null
@@ -8798,10 +8849,21 @@ final class Units implements OwedLines, TeamUnits {
     }
     _pullsFailing.remove(land.key);
     final at = _now().toUtc();
-    if (checks.isNotEmpty &&
-        checks.every(
-          (check) => check.bucket == 'pass' || check.bucket == 'skipping',
-        )) {
+    // Nothing of it runs, failed or was cancelled, so each check passed; its
+    // runs say whether GitHub has more of it to list (S692), and how each
+    // ended, as one cancelled between two of its jobs did with none of them
+    // cancelled.
+    if (checks.isNotEmpty && ended) {
+      for (final check in checks) {
+        final run = _runOf(check.link);
+        final conclusion = runs[run?.run]?.conclusion;
+        if (conclusion == null || _passedRun.contains(conclusion)) continue;
+        throw _LandEnds(
+          'not landed: '
+          '${conclusion == 'cancelled' ? 'GitHub cancelled its CI run' : 'its CI run ended on GitHub as $conclusion, no job of it failing'}'
+          ' · its run ${run!.url}',
+        );
+      }
       try {
         land = await _withPullFlakes(land, names, checks);
       } on LandException catch (error) {
@@ -8856,6 +8918,62 @@ final class Units implements OwedLines, TeamUnits {
         '',
       );
     });
+  }
+
+  /// The runs of [folder]'s repository on GitHub that a pull request's
+  /// [checks] are jobs of, by their ids: none for a check of no run, as a
+  /// status or another app's. For a moment past the end of a job others
+  /// need, GitHub lists none of those yet, so all it lists ended while the
+  /// run goes on (S692).
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<Map<String, PullRun>> _runsOf(
+    String folder,
+    List<PullCheck> checks,
+  ) async => {
+    for (final run in {for (final check in checks) ?_runOf(check.link)?.run})
+      run: await landing.runOf(folder, run),
+  };
+
+  /// How GitHub ends a run that failed nothing.
+  static const _passedRun = {'success', 'neutral', 'skipped'};
+
+  /// [land], by pull request, with how many of GitHub's machines its run
+  /// holds or waits for, as its [checks] say (S692; [landJobsOf]): those of
+  /// GitHub's own jobs, none it skipped, that haven't ended, once it dealt
+  /// them. A run lists its first alone while that one runs, and none going
+  /// for a moment past its end, till GitHub lists those that need it, as
+  /// its runs not [ended] say.
+  Future<UnitLand> _jobsRead(
+    UnitLand land,
+    List<PullCheck> checks, {
+    required bool ended,
+  }) async {
+    final pr = land.pullRequest!;
+    final listed = [
+      for (final check in checks)
+        if (_runOf(check.link) != null) check,
+    ];
+    final going = listed.where((check) => check.bucket == 'pending').length;
+    if (listed.isEmpty ||
+        listed.length == 1 && going == 1 ||
+        going == 0 && !ended) {
+      return land;
+    }
+    final jobs = listed.where((check) => check.bucket != 'skipping').length;
+    if (land.place.project case final project?) _lastJobs[project] = jobs;
+    if (pr.going == going && pr.jobs == jobs) return land;
+    land = await _pullSaved(
+      land,
+      (now) => now.copyWith(
+        pullRequest: now.pullRequest!.copyWith(jobs: jobs, going: going),
+      ),
+    );
+    if (pr.jobs != jobs) {
+      await _ownPull(land, pr.number!, pr.head!, pr.pushedAt!, jobs: jobs);
+    }
+    landJobsFell?.call();
+    return land;
   }
 
   /// Whether [land]'s pull request, with no run yet, conflicts on GitHub
@@ -9147,7 +9265,13 @@ final class Units implements OwedLines, TeamUnits {
         ),
       );
       land = await _pullPushed(land);
-      await _ownPull(land, pr.number!, head, land.pullRequest!.pushedAt!);
+      await _ownPull(
+        land,
+        pr.number!,
+        head,
+        land.pullRequest!.pushedAt!,
+        jobs: pr.jobs,
+      );
     } finally {
       _pullsRead.remove(land.key);
     }

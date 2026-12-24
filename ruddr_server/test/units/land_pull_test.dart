@@ -1129,6 +1129,149 @@ projects:
 
       group(
         'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, writing server/s80.txt, passed, landed by pull request, the first job of its CI passed, and GitHub listing none of the others yet,',
+        () {
+          late PullLands lands;
+          late String head;
+
+          setUp(() async {
+            lands = await PullLands.start(
+              sessionBuilder,
+              projects: (_) => _onMain,
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n'},
+              },
+            );
+            await lands.land('S80');
+            head = await lands.headOf('unit/S80');
+            await lands.gh.checksOn(head, {'project': 'pass'}, ended: false);
+          });
+
+          test(
+            'when a minute passes, '
+            'then S80 isn\'t merged, as its CI goes on (S692).',
+            () async {
+              await lands.aMinutePasses();
+
+              expect(lands.gh.callsOf('pr merge'), isEmpty);
+              expect(lands.gh.pull(1).state, 'OPEN');
+            },
+          );
+
+          test(
+            'when a minute passes, its server job fails, and another minute passes, '
+            'then S80 isn\'t landed (S692).',
+            () async {
+              await lands.aMinutePasses();
+              await lands.gh.checksOn(head, {
+                'project': 'pass',
+                'server': 'fail',
+              });
+              await lands.gh.failedLogOf('7', 'server\tIts tests\tExpected: 1');
+              await lands.aMinutePasses();
+
+              final unit = await lands.pool.world.unitOf(
+                lands.pool.coordinator,
+                'S80',
+              );
+              expect(lands.gh.callsOf('pr merge'), isEmpty);
+              expect(unit.status, isNot(UnitStatus.landed));
+            },
+          );
+
+          test(
+            'when a minute passes, GitHub cancels the run before it lists another job, and another minute passes, '
+            'then S80 isn\'t landed, and you\'re told GitHub cancelled its CI run (S692).',
+            () async {
+              await lands.aMinutePasses();
+              await lands.gh.checksOn(head, {
+                'project': 'pass',
+              }, conclusion: 'cancelled');
+              await lands.aMinutePasses();
+
+              expect(lands.gh.callsOf('pr merge'), isEmpty);
+              expect(
+                await lands.pool.world.wakesOf(lands.pool.coordinator),
+                contains(
+                  startsWith(
+                    'unit S80 not landed: GitHub cancelled its CI run · '
+                    'its run https://github.com/owner/app/actions/runs/7',
+                  ),
+                ),
+              );
+            },
+          );
+
+          test(
+            'when a minute passes, its server job passes, and another minute passes, '
+            'then S80 lands (S692).',
+            () async {
+              await lands.aMinutePasses();
+              await lands.gh.checksOn(head, {
+                'project': 'pass',
+                'server': 'pass',
+              });
+              await lands.aMinutePasses();
+
+              expect(await lands.pool.landed(), ['feat: Add S80']);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, writing server/s80.txt, passed, landed by pull request, its CI passed, and preview, another app\'s check, of no run, under way,',
+        () {
+          late PullLands lands;
+          late String head;
+
+          setUp(() async {
+            lands = await PullLands.start(
+              sessionBuilder,
+              projects: (_) => _onMain,
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n'},
+              },
+            );
+            await lands.land('S80');
+            head = await lands.headOf('unit/S80');
+            await lands.gh.checksOn(
+              head,
+              {'project': 'pass'},
+              statuses: {'preview': 'running'},
+            );
+          });
+
+          test(
+            'when a minute passes, '
+            'then S80 isn\'t merged, as that check goes on.',
+            () async {
+              await lands.aMinutePasses();
+
+              expect(lands.gh.callsOf('pr merge'), isEmpty);
+            },
+          );
+
+          test(
+            'when that check passes, and a minute passes, '
+            'then S80 lands.',
+            () async {
+              await lands.gh.checksOn(
+                head,
+                {'project': 'pass'},
+                statuses: {'preview': 'pass'},
+              );
+              await lands.aMinutePasses();
+
+              expect(await lands.pool.landed(), ['feat: Add S80']);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
         'and S80, writing server/s80.txt, passed, landed by pull request, its CI running,',
         () {
           late PullLands lands;

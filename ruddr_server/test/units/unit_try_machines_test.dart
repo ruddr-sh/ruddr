@@ -8,14 +8,14 @@ import 'support/try_team.dart';
 
 /// The machines the members' tries hold on GitHub (S679; team/p33 A): each
 /// member's try is its own, beside the others', and a project's hold no more
-/// between them than its settings say, so a land finds the rest free. One
-/// that finds too few waits, and goes as those before it let theirs go.
+/// between them than its settings say GitHub runs for it at once. One that
+/// finds too few waits, and goes as those before it let theirs go.
 void main() {
   withServerpod(
     'The machines the members\' tries hold',
     (sessionBuilder, _) {
       group(
-        'Given a project whose tries hold 20 machines at most, '
+        'Given a project for which GitHub runs 20 machines at once, '
         'and its server-implementer and its server-reviewer, each in a folder of its own,',
         () {
           late TryTeam team;
@@ -76,7 +76,7 @@ void main() {
       );
 
       group(
-        'Given a project whose tries hold 2 machines at most, '
+        'Given a project for which GitHub runs 2 machines at once, '
         'and two of a test each on GitHub, and S80, passed,',
         () {
           late TryTeam team;
@@ -113,9 +113,7 @@ void main() {
             test('then the third is told it waits for room.', () {
               expect(
                 printed,
-                contains(
-                  ' · waits for room, the tries before it holding 2 machines · ',
-                ),
+                contains(' · waits for room, next in line · '),
               );
             });
 
@@ -144,7 +142,7 @@ void main() {
       );
 
       group(
-        'Given a project whose tries hold 3 machines at most, '
+        'Given a project for which GitHub runs 3 machines at once, '
         'and one of three tests on GitHub, and one of two after it, which waits,',
         () {
           late TryTeam team;
@@ -194,7 +192,8 @@ void main() {
   );
 }
 
-/// A team whose tries run by `try.yml`, [machines] at most, main holding it
+/// A team whose tries run by `try.yml`, GitHub running [machines] at once
+/// for it, main holding it
 /// and three tests, and [passed] passed.
 Future<TryTeam> _team(
   TestSessionBuilder sessionBuilder, {
