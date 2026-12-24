@@ -8,8 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// answers*): how long since its last input, and whether its screen is
 /// locked, as each desktop tells them.
 abstract interface class PcPresence {
-  /// How long since the PC's last input, keyboard or mouse.
-  Duration get idle;
+  /// How long since the PC's last input, keyboard or mouse; null where the
+  /// desktop doesn't tell, which counts you there.
+  Duration? get idle;
 
   /// Whether this session's screen is locked.
   bool get locked;
@@ -75,11 +76,11 @@ final class WindowsPresence implements PcPresence {
   Future<void> refresh() async {}
 
   @override
-  Duration get idle {
+  Duration? get idle {
     final info = calloc<_LastInputInfo>()
       ..ref.cbSize = sizeOf<_LastInputInfo>();
     try {
-      if (_getLastInputInfo(info) == 0) return Duration.zero;
+      if (_getLastInputInfo(info) == 0) return null;
       // Both are milliseconds since Windows started, wrapping at 2^32.
       final idle = (_getTickCount() - info.ref.dwTime) & 0xFFFFFFFF;
       return Duration(milliseconds: idle);

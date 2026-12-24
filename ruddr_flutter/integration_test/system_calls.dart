@@ -117,7 +117,7 @@ Future<void> main() async {
           'state chat=${there ? 'the-check' : 'another'} '
           'check=${check ? 'open' : 'closed'} '
           'front=${backend.places.last.front} '
-          'idle=${presence.idle.inSeconds} '
+          'idle=${(presence.idle ?? Duration.zero).inSeconds} '
           'locked=${presence.locked}',
         );
       default:

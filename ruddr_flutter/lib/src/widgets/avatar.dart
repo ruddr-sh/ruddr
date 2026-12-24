@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
@@ -30,9 +31,9 @@ enum AvatarMark {
 /// An agent's avatar: its beam in its project's colours. A working agent's
 /// rises and falls slowly, blinks, and glances aside now and then, tilting
 /// toward its look, each on its own time, a step at a time, while the window
-/// has the focus and it is in sight (avatars.md); a quiet one fades behind a
-/// dashed ring, and a dot marks one that needs you, stopped, or was
-/// interrupted and goes on by itself.
+/// is in use ([WindowFocus.inUse]) and it is in sight (avatars.md); a quiet
+/// one fades behind a dashed ring, and a dot marks one that needs you,
+/// stopped, or was interrupted and goes on by itself.
 class Avatar extends StatefulWidget {
   const Avatar({
     super.key,
@@ -65,8 +66,8 @@ class Avatar extends StatefulWidget {
   final AvatarMark? mark;
 
   /// Whether its agent works. It moves, or wears a still ring under reduced
-  /// motion, while the window isn't focused and while it is out of sight,
-  /// unless it is [quiet].
+  /// motion, while the window isn't focused or nobody touches it
+  /// ([WindowFocus.inUse]), unless it is [quiet].
   final bool working;
 
   /// Whether its agent has been quiet: working, with nothing running and
@@ -147,13 +148,13 @@ class _AvatarState extends State<Avatar> {
     _move();
   }
 
-  /// Whether it is drawn moving: the system allows motion, the window has
-  /// the focus, and its agent works without being quiet.
+  /// Whether it is drawn moving: the system allows motion, the window is in
+  /// use, and its agent works without being quiet.
   bool get _moves =>
       widget.working &&
       !widget.quiet &&
       Motion.of(context).bob > Duration.zero &&
-      WindowFocus.of(context);
+      WindowFocus.inUse(context);
 
   /// Steps the loops while it moves in sight, and stands them at rest while
   /// it doesn't move. Out of sight is what [TickerMode] mutes, such as a
@@ -242,13 +243,6 @@ class _AvatarState extends State<Avatar> {
   /// Whether it is as small as a team's avatars, whose dot is smaller.
   bool get _small => widget.size <= 16;
 
-  /// How far it has risen now, from 0 to 1: up over its beat's first half and
-  /// back down over its second, on the loops' curve.
-  double _rise() {
-    final t = _bob.value;
-    return Motion.loopCurve.transform(t < .5 ? 2 * t : 2 - 2 * t);
-  }
-
   /// The avatar on [ground], with its [mark] and its loops, its [beam] in
   /// the colours it stands in: on whole pixels of the screen, so that its
   /// rim is as sharp on every side, and rising from there through fractions
@@ -275,8 +269,8 @@ class _AvatarState extends State<Avatar> {
     fit: StackFit.expand,
     children: [
       if (widget.working && !widget.quiet)
-        // Working where nothing may move, or while the window isn't
-        // focused: a ring of the ground, then one of ink (app.css,
+        // Working where nothing may move, or while the window isn't in
+        // use: a ring of the ground, then one of ink (app.css,
         // reduced motion), which comes and goes as a small change of
         // state does (motion.md).
         Positioned.fill(
@@ -302,14 +296,8 @@ class _AvatarState extends State<Avatar> {
         opacity: widget.dim ? widget.dimTo : 1,
         duration: Motion.of(context).short,
         curve: Motion.curve,
-        child: AnimatedBuilder(
-          animation: _bob,
-          // It rises 2 px from half a pixel low, and comes back as
-          // slowly.
-          builder: (context, beam) => Transform.translate(
-            offset: Offset(0, moves ? lerpDouble(.5, -1.5, _rise())! : 0),
-            child: beam,
-          ),
+        child: _Rising(
+          beat: moves ? _bob : null,
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -378,6 +366,67 @@ class _AvatarState extends State<Avatar> {
         ),
     ],
   );
+}
+
+/// [child] rising and falling on [beat], from 0 to 1 and over again: 2 px up
+/// from half a pixel low over its first half, and back as slowly over its
+/// second, on the loops' curve; at rest with none. A step paints it and
+/// builds nothing: built, its rise laid out again whatever lays out as it
+/// builds over it, as a chat's head does, and painted that whole layer
+/// (docs/probes/l586-idle-window.md).
+class _Rising extends SingleChildRenderObjectWidget {
+  const _Rising({required this.beat, super.child});
+
+  final ValueListenable<double>? beat;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRising(beat);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRising renderObject) =>
+      renderObject.beat = beat;
+}
+
+class _RenderRising extends RenderProxyBox {
+  _RenderRising(this._beat);
+
+  ValueListenable<double>? _beat;
+  set beat(ValueListenable<double>? beat) {
+    if (identical(beat, _beat)) return;
+    if (attached) _beat?.removeListener(markNeedsPaint);
+    _beat = beat;
+    if (attached) _beat?.addListener(markNeedsPaint);
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _beat?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _beat?.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  /// How far down it is drawn now, above 0 below its own place.
+  double get _down {
+    final beat = _beat;
+    if (beat == null) return 0;
+    final t = beat.value;
+    final risen = Motion.loopCurve.transform(t < .5 ? 2 * t : 2 - 2 * t);
+    return lerpDouble(.5, -1.5, risen)!;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      super.paint(context, offset.translate(0, _down));
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.translateByDouble(0, _down, 0, 1);
 }
 
 /// An avatar's colours, compared by what they are rather than by which list

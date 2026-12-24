@@ -256,7 +256,7 @@ class _RealTimePresence implements PcPresence {
   final _InRealTime _time;
 
   @override
-  Duration get idle => _of.idle;
+  Duration? get idle => _of.idle;
 
   @override
   bool get locked => _of.locked;

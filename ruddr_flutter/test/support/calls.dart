@@ -169,7 +169,7 @@ class FakePresence implements PcPresence {
   FakePresence({this.idle = Duration.zero});
 
   @override
-  Duration idle;
+  Duration? idle;
 
   @override
   bool locked = false;
