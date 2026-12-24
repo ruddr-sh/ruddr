@@ -24,11 +24,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
+import 'package:ruddr_server/src/units/ci_jobs.dart';
 import 'package:ruddr_server/src/units/job_flakes.dart';
 import 'package:ruddr_server/src/units/land_steps.dart';
 import 'package:ruddr_server/src/units/part_paths.dart';
 
-import 'ci_touched.dart' show ciJobs, ciPartsIn;
+import 'ci_touched.dart' show ciPartsIn;
 
 /// What the steps' lines are marked with, as a land's are with its key.
 const _key = 'ci';

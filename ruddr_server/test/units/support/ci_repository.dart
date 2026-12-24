@@ -22,11 +22,32 @@ Future<String> repositoryOfTwoParts({
     await Directory('$repository/$tests').create(recursive: true);
   }
   for (final MapEntry(key: path, value: text) in {
-    'tool/ci/parts.txt': 'server ruddr_server/\napp ruddr_flutter/\n',
-    'tool/ci/server.sh': 'package=ruddr_server\ntests="test/chats"\n',
-    'tool/ci/app.sh': 'package=ruddr_flutter\ntests="test/shell"\n',
-    '.github/workflows/ci.yml':
-        '''
+    ...twoPartsChecks(
+      serverNeeds: serverNeeds,
+      appNeeds: appNeeds,
+      hcNeeds: hcNeeds,
+    ),
+    for (final file in files) file: '',
+    ...written,
+  }.entries) {
+    await File('$repository/$path').create(recursive: true);
+    await File('$repository/$path').writeAsString(text);
+  }
+  return repository;
+}
+
+/// The files that say how the checks of [repositoryOfTwoParts] deal their
+/// tests, each its path and its text.
+Map<String, String> twoPartsChecks({
+  required String serverNeeds,
+  required String appNeeds,
+  String? hcNeeds,
+}) => {
+  'tool/ci/parts.txt': 'server ruddr_server/\napp ruddr_flutter/\n',
+  'tool/ci/server.sh': 'package=ruddr_server\ntests="test/chats"\n',
+  'tool/ci/app.sh': 'package=ruddr_flutter\ntests="test/shell"\n',
+  '.github/workflows/ci.yml':
+      '''
 name: Checks
 jobs:
   server:
@@ -43,14 +64,7 @@ ${hcNeeds == null ? '' : '''
       - uses: ./.github/actions/setup
         with: { needs: $hcNeeds, packages: ruddr_client ruddr_server }
 '''}''',
-    for (final file in files) file: '',
-    ...written,
-  }.entries) {
-    await File('$repository/$path').create(recursive: true);
-    await File('$repository/$path').writeAsString(text);
-  }
-  return repository;
-}
+};
 
 /// A test file with a test tagged hc and one with no tag, each passing.
 const startsACoreToo = """

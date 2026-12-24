@@ -12,8 +12,11 @@ import '../projects/ruddr_folder.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
+import 'ci_deal.dart' show FlakesException;
+import 'dealt_here.dart';
 import 'landing.dart';
 import 'team_settings.dart' show LandTries;
+import 'try_deal.dart';
 import 'try_report.dart';
 import 'units.dart';
 import 'wakes.dart';
@@ -53,6 +56,11 @@ import 'word_list.dart';
 /// wait for one try, and each is woken (S721). One that takes it back, or
 /// whose own newer one takes its place, stops waiting for it alone: it's
 /// over once nobody waits for it, as when its last asker's chat goes.
+///
+/// It waits for the machines its files take, and holds those alone (S733):
+/// the server deals them as it's asked, by the code its workflow's first job
+/// has for a try that comes with no deal (try_deal.dart), and its commit's
+/// message holds the deal, which the workflow's machines start from.
 ///
 /// Each step is kept in its row ([UnitTry]) as it's done, and one that
 /// can't reach GitHub is done again a minute later, so a lost connection,
@@ -108,7 +116,8 @@ final class Tries {
   /// machines more, as each part it touches takes one at least, and so do
   /// its files' tests that need another setup than their part's, as those
   /// that start hc's core (S704): what it may take, until its run says what
-  /// it took.
+  /// it took, where its workflow deals it in a way the server can't tell
+  /// ([_dealtIn]).
   static const _filesAMachine = 20;
   static const _machinesMore = 5;
 
@@ -277,7 +286,7 @@ final class Tries {
         _calling[id] = caller.id!;
         return (
           row: row,
-          making: _making[id] = _asked(caller, row).whenComplete(() {
+          making: _making[id] = _asked(caller, row, change).whenComplete(() {
             // Never returned: it's this very step, which would wait for
             // itself.
             _making.remove(id);
@@ -675,13 +684,18 @@ final class Tries {
       }
       files.addAll(held);
     }
-    final workflow = '.github/workflows/${tries.workflow}';
-    if ((await _landing.filesAt(top.top, tree, [workflow])).isEmpty) {
+    final file = '.github/workflows/${tries.workflow}';
+    final workflow = await _landing.textAt(top.top, tree, file);
+    if (workflow == null) {
       throw _invalid(
-        'your folder has no $workflow, so GitHub would run nothing: '
+        'your folder has no $file, so GitHub would run nothing: '
         'bring it to $branch\'s tip',
       );
     }
+    final deal = await _dealtIn(top.top, tree, workflow, (
+      machines: tries.machines,
+      paths: asked,
+    ));
     return (
       folder: top.top,
       base: await _landing.headOf(top.top),
@@ -689,17 +703,49 @@ final class Tries {
       untracked: untracked,
       units: await units.testedIn(caller, home, top.top),
       paths: asked,
-      machines: min(
-        tries.machines,
-        min(
-          // One file's tests can need two setups.
-          files.length + 1,
-          (files.length / _filesAMachine).ceil() + _machinesMore,
-        ),
-      ),
+      machines:
+          deal?.jobs.length ??
+          min(
+            tries.machines,
+            min(
+              // One file's tests can need two setups.
+              files.length + 1,
+              (files.length / _filesAMachine).ceil() + _machinesMore,
+            ),
+          ),
+      sent: takesDeal(workflow) ? deal : null,
       onGitHub: remote.substring(host.length),
     );
   });
+
+  /// How [asked] is dealt over GitHub's machines (S733), so it waits for
+  /// those its files take, and holds no others: as its workflow's first job
+  /// would, by the files [folder] holds of [tree]. Null for a [workflow] that
+  /// deals in a way of its own, and for a folder the server can't deal, as
+  /// one that changes how its tests are dealt: its first job says then.
+  ///
+  /// Throws [AgentException] `invalid` for what no machine can run, each path
+  /// with why, which that job would say once its turn came.
+  Future<TryDeal?> _dealtIn(
+    String folder,
+    String tree,
+    String workflow,
+    TryAsked asked,
+  ) async {
+    if (!dealsHere(workflow)) return null;
+    final held = {
+      for (final file in await _landing.filesAt(folder, tree, const []))
+        if (file.endsWith('_test.dart')) file,
+    };
+    try {
+      return await dealtHere(folder, asked, held: held);
+    } on FlakesException catch (error) {
+      throw _invalid('nothing was pushed: ${error.message}');
+    } on Object catch (error) {
+      _log('a try in $folder is dealt on GitHub, as it can\'t be here: $error');
+      return null;
+    }
+  }
 
   /// [path], named in a folder [prefix] from its worktree's top [top], from
   /// that top, as git names it.
@@ -786,11 +832,11 @@ final class Tries {
   /// numbers it returns ([_awaited]). One refused goes, and takes none.
   ///
   /// Throws [AgentException] `invalid` with the hook's or git's words.
-  Future<List<int>> _asked(Chat caller, UnitTry row) async {
+  Future<List<int>> _asked(Chat caller, UnitTry row, _Change change) async {
     final id = row.id!;
     try {
       final commit = await _saying(() async {
-        final commit = await _committed(row, row.folder);
+        final commit = await _committed(row, row.folder, change.sent);
         final refused = await _landing.pushRefused(
           row.folder,
           row.onto,
@@ -920,21 +966,40 @@ final class Tries {
   }
 
   /// The commit that asks for [row], made in [cwd], a worktree of its
-  /// repository: its tree over its base, its message what to run and the
-  /// machines it may take.
+  /// repository: its tree over its base, its message what each of its
+  /// machines runs, [deal], or what to run and the machines it may take, for
+  /// a workflow that deals it itself, or a deal GitHub would cut
+  /// ([tryDealMessage]).
   ///
   /// Throws [LandException] with git's words.
-  Future<String> _committed(UnitTry row, String cwd) => _landing.committedOn(
-    cwd,
-    row.tree,
-    row.base,
-    [
-      'try: ${row.branch.substring('try/'.length)}',
-      '',
-      'machines ${row.most}',
-      ...row.paths,
-    ].join('\n'),
-  );
+  Future<String> _committed(UnitTry row, String cwd, TryDeal? deal) {
+    final name = row.branch.substring('try/'.length);
+    return _landing.committedOn(
+      cwd,
+      row.tree,
+      row.base,
+      (deal == null ? null : tryDealMessage(name, deal)) ??
+          ['try: $name', '', 'machines ${row.most}', ...row.paths].join('\n'),
+    );
+  }
+
+  /// [row] over the machines it goes on, fewer than it was dealt, its commit
+  /// made again so: the deal its commit holds over those, or their number for
+  /// a workflow that deals it itself.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<UnitTry> _onFewer(UnitTry row) async {
+    final message = await _landing.messageOf(row.repository, row.commit!);
+    final deal = message.startsWith('{')
+        ? tryDealOver(tryDealOf(message), row.machines)
+        : null;
+    final machines = deal?.jobs.length ?? row.machines;
+    final fewer = row.copyWith(most: machines, machines: machines);
+    return _save(
+      fewer.copyWith(commit: await _committed(fewer, row.repository, deal)),
+      (t) => [t.commit, t.most, t.machines],
+    );
+  }
 
   /// [work], what git says of its failure as the caller's.
   static Future<T> _saying<T>(Future<T> Function() work) async {
@@ -1145,14 +1210,8 @@ final class Tries {
   ///
   /// Throws [LandException] for one GitHub couldn't be reached with.
   Future<UnitTry?> _pushed(UnitTry row) async {
-    // On fewer machines than it asked for ([_start]), which its message says.
-    if (row.machines < row.most) {
-      final fewer = row.copyWith(most: row.machines);
-      row = await _save(
-        fewer.copyWith(commit: await _committed(fewer, row.repository)),
-        (t) => [t.commit, t.most, t.machines],
-      );
-    }
+    // On fewer machines than it was dealt ([_start]), which its message says.
+    if (row.machines < row.most) row = await _onFewer(row);
     final words = await _landing.push(row.repository, row.onto, [
       row.branch,
     ], row.commit!);
@@ -1430,5 +1489,6 @@ typedef _Change = ({
   List<String> units,
   List<String> paths,
   int machines,
+  TryDeal? sent,
   String onGitHub,
 });

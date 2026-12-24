@@ -624,6 +624,17 @@ class ThreadView extends HookConsumerWidget {
       if (context.mounted) heading.value = false;
     }
 
+    // A message you send, or send again, goes on its way at the thread's
+    // foot, and the view goes there with it, from wherever you read up the
+    // thread (A514; chat.md, *What waits to go in stands at the foot*).
+    final sends = useRef(thread.sends);
+    if (thread.sends > sends.value && !atEnd()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) unawaited(toTheLatest());
+      });
+    }
+    sends.value = thread.sends;
+
     final last = keyed.length - 1;
     final places = {
       for (final (index, (key, _)) in keyed.indexed) key: last - index,
