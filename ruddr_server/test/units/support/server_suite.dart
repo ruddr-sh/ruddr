@@ -3,12 +3,14 @@ import 'dart:io';
 
 import '../../projects/support/folders.dart';
 import '../../support/executables.dart';
+import '../../support/kernel_programs.dart';
 
 /// The server's CI scripts, tool/ci/server.sh and tool/ci/hc.sh, in a
 /// scratch checkout of their own (S457, S639), whose ruddr_server holds the test files [tests], each
 /// by its path from there, and a dart_test.yaml that skips the tag hc. Its
 /// Dart is a stand-in: its pub does nothing, its run runs a tool of this
-/// package's, Cursor's SDK never fetched, and its test runs the files it's
+/// package's, test_batches.dart compiled once for its jobs ([kernelTools];
+/// L548), Cursor's SDK never fetched, and its test runs the files it's
 /// given with this package's Dart and dart_test.yaml, noting what ran.
 Future<ServerSuite> serverSuite(Map<String, String> tests) async {
   final checkout = await scratchFolder('checkout');
@@ -38,7 +40,15 @@ tags:
 set -euo pipefail
 case $1 in
   pub) exit 0 ;;
-  run) shift; exec "$REAL_DART" --packages="$PACKAGES" "$@" ;;
+  run)
+    shift
+    tool=$TOOLS/$(basename "$1" .dart).dill
+    if [ -f "$tool" ]; then
+      shift
+      set -- "$tool" "$@"
+    fi
+    exec "$REAL_DART" --packages="$PACKAGES" "$@"
+    ;;
   test)
     shift
     args=()
@@ -54,15 +64,18 @@ case $1 in
 esac
 exit 2
 ''');
-  return ServerSuite._(checkout);
+  return ServerSuite._(checkout, await kernelTools(['tool/test_batches.dart']));
 }
 
 /// A scratch checkout whose tool/ci/server.sh and tool/ci/hc.sh run
 /// ([serverSuite]).
 final class ServerSuite {
-  ServerSuite._(this._checkout);
+  ServerSuite._(this._checkout, this._tools);
 
   final String _checkout;
+
+  /// Where its tools are, compiled.
+  final String _tools;
 
   /// Runs [script] of tool/ci as its job [shard] of [total].
   Future<ProcessResult> job(
@@ -77,6 +90,7 @@ final class ServerSuite {
       'PATH': '$_checkout/bin:${Platform.environment['PATH']}',
       'REAL_DART': Platform.resolvedExecutable,
       'PACKAGES': '${Directory.current.path}/.dart_tool/package_config.json',
+      'TOOLS': _tools,
       'SERVER': Directory.current.path,
       'REPORTS': '$_checkout/reports',
     },
