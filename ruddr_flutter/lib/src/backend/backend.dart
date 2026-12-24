@@ -223,6 +223,8 @@ abstract interface class Backend {
   /// is named [name], yours, which its agent's titles never replace, as
   /// after [rename]; with none, its agent titles it (L178). The [chips] you
   /// picked in [task] reach its agent in its own form, as [send]'s do.
+  /// With its [sendId], the app's id for it, it launches once, and the
+  /// chat's row carries the id (S629; A445).
   Future<ChatId> launch({
     required AgentKind kind,
     required String folder,
@@ -234,6 +236,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   });
 
   /// What a box in [chat] lists for its agent (S230; shortcuts.md): its
@@ -1654,7 +1657,8 @@ abstract interface class Backend {
   /// [chips] reach the agent in its own form (S230). On the [quoted] words
   /// you selected in [fromItem] (S409; docs.md, *A note on words*), the
   /// thread keeps them and its agent is told them. Returns the thread. One
-  /// the server refuses is [Refused].
+  /// the server refuses is [Refused]. With its [sendId], the app's id for
+  /// it, it starts once, and the thread carries the id (S629; A445).
   Future<ChatThread> startThread(
     ChatId chat,
     String text, {
@@ -1663,6 +1667,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
+    String? sendId,
   });
 
   /// Your [text] and its [images] in [thread], sent to its agent tagged
@@ -1678,8 +1683,9 @@ abstract interface class Backend {
   });
 
   /// Resolves [thread] as you, as its agent's `ruddr thread resolve`
-  /// does. Returns the thread.
-  Future<ChatThread> resolveThread(ChatThreadId thread);
+  /// does. Returns the thread. With its [sendId], the app's id for it,
+  /// it's taken once, and the thread carries the id (S629; A445).
+  Future<ChatThread> resolveThread(ChatThreadId thread, {String? sendId});
 
   /// Your read of [thread], once the window showed it whole: its agent's
   /// messages up to its latest are no longer ones you haven't read, on
@@ -1974,6 +1980,22 @@ class Refused implements Exception {
 
   @override
   String toString() => 'Refused: $reason';
+}
+
+/// The server's answer that a thread's start of yours, under its id, may
+/// not have gone (S629): hc out of reach as the server gave it your words,
+/// so they may be in its agent's terminal, or nowhere. A send again of its
+/// id tells which: the server answers it with the thread where they may be
+/// in, and with this again where they went nowhere, which is then
+/// [refused] ([sendUnderId]).
+class Unconfirmed implements Exception {
+  const Unconfirmed(this.refused);
+
+  /// The refusal it is where nothing went, in the server's words.
+  final Refused refused;
+
+  @override
+  String toString() => 'Unconfirmed: ${refused.reason}';
 }
 
 /// New project's folder that isn't there (L243), in the server's words:

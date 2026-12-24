@@ -35,6 +35,8 @@ class ChatThread {
     this.waitsOnYou = false,
     this.unread = false,
     this.lines,
+    this.sendId,
+    this.resolveSendId,
   });
 
   final ChatThreadId id;
@@ -98,6 +100,15 @@ class ChatThread {
   /// none for a thread on no file's lines.
   final FilesLines? lines;
 
+  /// The id the app sent your start of it with (S629; A445): by it a
+  /// window knows the thread it shows as you start it. None for one its
+  /// agent started, one started with none, and from a server before it.
+  final String? sendId;
+
+  /// The id the app sent your latest Resolve of it with (S629; A445),
+  /// through its opening again since; none for none sent with one.
+  final String? resolveSendId;
+
   bool get open => resolvedAt == null;
 
   /// Its tag, as its agent knows it: `t4`.
@@ -129,7 +140,9 @@ class ChatThread {
       other.resolvedByAgent == resolvedByAgent &&
       other.waitsOnYou == waitsOnYou &&
       other.unread == unread &&
-      other.lines == lines;
+      other.lines == lines &&
+      other.sendId == sendId &&
+      other.resolveSendId == resolveSendId;
 
   @override
   int get hashCode => Object.hash(
@@ -151,7 +164,7 @@ class ChatThread {
     resolvedByAgent,
     waitsOnYou,
     unread,
-    lines,
+    Object.hash(lines, sendId, resolveSendId),
   );
 
   /// It with what's given changed, the rest as it is, as an act of yours
@@ -188,6 +201,8 @@ class ChatThread {
     waitsOnYou: waitsOnYou ?? this.waitsOnYou,
     unread: unread,
     lines: lines,
+    sendId: sendId,
+    resolveSendId: resolveSendId,
   );
 
   @override

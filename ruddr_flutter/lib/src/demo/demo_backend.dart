@@ -319,6 +319,7 @@ class DemoBackend extends FakeBackend with DemoTerminals {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     final id = await super.launch(
       kind: kind,
@@ -331,6 +332,7 @@ class DemoBackend extends FakeBackend with DemoTerminals {
       images: images,
       name: name,
       chips: chips,
+      sendId: sendId,
     );
     _tasks[id] = task;
     if (!_ended) {

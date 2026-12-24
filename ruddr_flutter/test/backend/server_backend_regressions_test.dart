@@ -24,8 +24,10 @@ class FailingApi extends FakeApi {
   }) async => throw failure;
 
   @override
-  Future<wire.AgentView> launch(wire.LaunchRequest request) async =>
-      throw failure;
+  Future<wire.AgentView> launch(
+    wire.LaunchRequest request, {
+    String? sendId,
+  }) async => throw failure;
 
   @override
   Future<wire.ApprovalAnswer> answer(

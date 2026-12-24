@@ -43,7 +43,8 @@ final threadsTime = Threaded.at(15, 46);
 /// Starts the app as a desktop drawing on [backend], telling design page
 /// 11's time, with Design pages open, in a window [size] big, framed by
 /// [frame] where its keys are the desktop's, as Up's; on the phone's
-/// platform rather than the desktop's when [onPhone], as a tablet's.
+/// platform rather than the desktop's when [onPhone], as a tablet's; with
+/// any other [overrides].
 Future<void> startThreaded(
   WidgetTester tester,
   FakeBackend backend, {

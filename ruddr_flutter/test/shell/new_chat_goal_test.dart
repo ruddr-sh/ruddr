@@ -59,6 +59,7 @@ class FirstGoalsTaken extends FakeBackend {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     final chat = await super.launch(
       kind: kind,
@@ -71,6 +72,7 @@ class FirstGoalsTaken extends FakeBackend {
       images: images,
       name: name,
       chips: chips,
+      sendId: sendId,
     );
     if (RegExp(r'^/goal (.+)$').firstMatch(task) case final goal?) {
       setGoal(

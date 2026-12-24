@@ -63,6 +63,7 @@ class HeldRolesAndStarts extends HeldRoles {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     await _starts.future;
     return super.launch(
@@ -76,6 +77,7 @@ class HeldRolesAndStarts extends HeldRoles {
       images: images,
       name: name,
       chips: chips,
+      sendId: sendId,
     );
   }
 

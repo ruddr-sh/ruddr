@@ -629,6 +629,22 @@ void main() {
     },
   );
 
+  test('Given a new chat, '
+      'when its agent starts under the id w1-7, '
+      'then the server is asked to start it under w1-7.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).launch(
+      kind: AgentKind.codex,
+      folder: '~/code/kestrel',
+      task: 'Next: the empty state for Search.',
+      seed: 'as56',
+      sendId: 'w1-7',
+    );
+
+    expect(api.sendIds, ['w1-7']);
+  });
+
   test(
     'Given Search\'s newest page on the server, '
     'when the app reads it, '

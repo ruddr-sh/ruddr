@@ -1287,11 +1287,13 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     // Refused as the server refuses it, as a folder that isn't there; a
     // server out of reach of hc fails as it does (A425).
     final agent = await _sent(
       () => _api.launch(
+        sendId: sendId,
         wire.LaunchRequest(
           kind: wireKindOf(kind),
           cwd: folder,
@@ -3489,8 +3491,9 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
-  }) => _thread(
-    () => _api.startThread(
+    String? sendId,
+  }) async {
+    Future<wire.ChatThread> start() => _api.startThread(
       chat.value,
       text,
       topic: topic,
@@ -3498,8 +3501,22 @@ final class ServerBackend implements Backend {
       images: wireImagesOf(images),
       chips: wireChipsOf(chips),
       words: wireQuotedOf(quoted),
-    ),
-  );
+      sendId: sendId,
+    );
+    // Under an id, one that can go again: hc out of reach is no refusal
+    // yet, as your words may be in, and a send again of the id says
+    // ([Unconfirmed]); an answer the connection lost goes again as it is.
+    if (sendId == null) return _thread(start);
+    try {
+      return chatThreadOf(await start());
+    } on wire.AgentException catch (error) {
+      final refused = refusedOf(error);
+      if (error.kind == wire.AgentErrorKind.unavailable) {
+        throw Unconfirmed(refused);
+      }
+      throw refused;
+    }
+  }
 
   /// The server's refusal comes as [Refused], in its words, told apart
   /// from an answer lost on the way, as [send]'s is ([_sent]).
@@ -3523,8 +3540,12 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<ChatThread> resolveThread(ChatThreadId thread) =>
-      _thread(() => _api.resolveThread(thread.value));
+  Future<ChatThread> resolveThread(ChatThreadId thread, {String? sendId}) =>
+      sendId == null
+      ? _thread(() => _api.resolveThread(thread.value))
+      : _sent(
+          () => _api.resolveThread(thread.value, sendId: sendId),
+        ).then(chatThreadOf);
 
   @override
   Future<ChatThread> readThread(ChatThreadId thread) =>
