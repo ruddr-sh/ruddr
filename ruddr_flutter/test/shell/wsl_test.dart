@@ -27,6 +27,33 @@ Future<WslExe> wslExeIn(Directory folder, String script) async {
   return WslExe(executable: exe.path, program: exe.path);
 }
 
+/// WSL's entries in the registry, as `reg.exe` writes them: Debian, opened
+/// long ago, and Ubuntu as [state] and [runOobe] have it.
+String _entries({required int state, required int runOobe}) =>
+    r'''
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Lxss
+    DefaultDistribution    REG_SZ    {5b1c0c2e-4a0f-4d0b-9f0e-2f6d3c1a7e11}
+    DefaultVersion    REG_DWORD    0x2
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Lxss\{5b1c0c2e-4a0f-4d0b-9f0e-2f6d3c1a7e11}
+    State    REG_DWORD    0x1
+    DistributionName    REG_SZ    Debian
+    Version    REG_DWORD    0x2
+    DefaultUid    REG_DWORD    0x3e8
+    RunOOBE    REG_DWORD    0x0
+
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Lxss\{c2f7a9d4-88b3-4f7e-8a55-0d9b6e4c3f22}
+'''
+    '    State    REG_DWORD    0x$state\n'
+    '    DistributionName    REG_SZ    Ubuntu\n'
+    '    Version    REG_DWORD    0x2\n'
+    '    DefaultUid    REG_DWORD    0x0\n'
+    '    RunOOBE    REG_DWORD    0x$runOobe\n';
+
+final _ubuntuGoingIn = _entries(state: 3, runOobe: 1);
+final _ubuntuUnopened = _entries(state: 1, runOobe: 1);
+
 void main() {
   test(
     'Given `--list --running --quiet` naming Ubuntu and podman-machine-default, one a line, '
@@ -346,9 +373,79 @@ void main() {
         executable: pc.pathOf('wsl.exe'),
         program: pc.pathOf('wsl.exe'),
         tar: 'tar',
+        reg: pc.pathOf('reg.exe'),
+        cmd: pc.pathOf('cmd.exe'),
         folder: Directory(pc.pathOf('check')),
       );
+      await pc.put('wsl.exe', ':');
     });
+
+    test(
+      "when it's asked how Ubuntu stands while WSL still puts it in, Debian beside it, "
+      'then it goes in, as WSL keeps it, and nothing of WSL is run (A486).',
+      () async {
+        await pc.put('reg.exe', "cat <<'E'\n$_ubuntuGoingIn\nE");
+
+        final stands = await wsl.standOf('Ubuntu');
+
+        expect(
+          [stands, pc.calls],
+          [
+            DistroStand.goingIn,
+            [
+              r'reg.exe query HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss /s',
+            ],
+          ],
+        );
+      },
+    );
+
+    test(
+      "when it's asked how Ubuntu stands, in but with its first start to come, "
+      'then nobody has opened it (A486).',
+      () async {
+        await pc.put('reg.exe', "cat <<'E'\n$_ubuntuUnopened\nE");
+
+        final stands = await wsl.standOf('Ubuntu');
+
+        expect(stands, DistroStand.unopened);
+      },
+    );
+
+    test(
+      "when it's asked how Debian stands, its first start over, "
+      'then it was opened, though Ubuntu goes in beside it (A486).',
+      () async {
+        await pc.put('reg.exe', "cat <<'E'\n$_ubuntuGoingIn\nE");
+
+        final stands = await wsl.standOf('Debian');
+
+        expect(stands, DistroStand.opened);
+      },
+    );
+
+    test("when it's asked how Ubuntu stands, and Windows can't say, "
+        "then it's taken as one that was opened (A486).", () async {
+      await pc.put('reg.exe', 'echo "ERROR: Access is denied." >&2; exit 1');
+
+      final stands = await wsl.standOf('Ubuntu');
+
+      expect(stands, DistroStand.opened);
+    });
+
+    test(
+      'when Ubuntu is opened in a window, '
+      'then Windows starts it in one of its own, with no command (A486).',
+      () async {
+        await pc.put('cmd.exe', ':');
+
+        await wsl.open('Ubuntu');
+
+        expect(pc.calls, [
+          'cmd.exe /c start  ${pc.pathOf('wsl.exe')} -d Ubuntu',
+        ]);
+      },
+    );
 
     test(
       "when its distros are asked for, Debian its default and Ubuntu beside it, "

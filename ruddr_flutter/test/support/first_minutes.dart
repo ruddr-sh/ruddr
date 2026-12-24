@@ -46,8 +46,10 @@ Machine readingWith({
   List<AgentSignInWay> signInWays = const [],
   AgentKind? signingIn,
   bool coreAnswers = true,
+  String? wslDistro,
 }) => Machine(
   coreAnswers: coreAnswers,
+  wslDistro: wslDistro,
   missing: missing,
   adding: adding,
   signedOut: signedOut,

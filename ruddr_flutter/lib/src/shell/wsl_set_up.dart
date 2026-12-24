@@ -313,8 +313,12 @@ $asked.WaitForExit()
 /// [ubuntu] Ruddr puts in is; none for one it hasn't begun.
 typedef WslLeft = ({int? process, UbuntuLeft? ubuntu});
 
-/// How far the Ubuntu Ruddr puts in is.
+/// How far the Ubuntu Ruddr puts in is, from your press of Install WSL, for
+/// which alone it puts one in (A486).
 enum UbuntuLeft {
+  /// You pressed, and it hasn't begun, as before a restart Windows needs.
+  asked,
+
   /// It goes in, or its user and its systemd aren't there yet.
   begun,
 
@@ -389,8 +393,10 @@ class WslSetUp {
     required this.again,
     required this.kept,
     required this.person,
+    Future<String?> Function()? named,
     Future<void> Function()? pause,
-  }) : _pause = pause ?? _twoSeconds;
+  }) : _named = named ?? _none,
+       _pause = pause ?? _twoSeconds;
 
   final Wsl wsl;
   final WslInstaller installer;
@@ -400,6 +406,12 @@ class WslSetUp {
 
   /// Your name with Windows, which the Ubuntu's user takes ([linuxNameOf]).
   final String person;
+
+  /// The distro a server of Ruddr's last named, of which nothing is asked;
+  /// null for none.
+  final Future<String?> Function() _named;
+
+  static Future<String?> _none() async => null;
 
   /// Between two looks at what the app can't be told of: an installer an
   /// earlier start ran, a WSL someone else puts in, or a restart you cancel.
@@ -427,8 +439,25 @@ class WslSetUp {
   /// another administrator's registry has, as where they gave it.
   var _given = false;
 
-  /// Goes on from where this PC stands.
+  /// Whether you pressed Install WSL, in this start or, as [kept] says, in
+  /// one before it that hadn't done what you asked. A No to Windows takes it
+  /// back.
+  var _pressed = false;
+
+  /// Whether that press is this start's, and still to open an Ubuntu of
+  /// yours that nobody has.
+  var _opens = false;
+
+  /// The latest of the streams asked for: a press ends the looks before it.
+  var _turn = 0;
+
+  /// Goes on from where this PC stands, and looks on for what comes to it
+  /// some other way: WSL is out for a moment while it's updated, and you may
+  /// be putting it in yourself, its distro minutes after it. Without your
+  /// press, Ruddr adds none of its own, which would go in beside yours
+  /// (A486).
   Stream<WslStand> goOn() async* {
+    final turn = ++_turn;
     var left = await kept?.read() ?? WslSetUpFile.nothing;
     if (left.process case final process?) {
       while (await installer.runs(process)) {
@@ -438,53 +467,133 @@ class WslSetUp {
       left = (process: null, ubuntu: left.ubuntu);
       await kept?.write(left);
     }
-    // One that comes by itself is gone on with: it's out for a moment while
-    // it's updated, and you may put it in yourself.
-    while (!await wsl.installed()) {
-      yield const WslStopped(WslStop.asked);
+    _pressed = _pressed || left.ubuntu != null;
+    // What a distro said of its first questions, asked of each once.
+    final said = <String, String?>{};
+    while (turn == _turn) {
+      var stop = WslStop.asked;
+      if (await wsl.installed()) {
+        final distros = await wsl.distros();
+        // Where WSL can't say, what it says as it starts is what you read.
+        if (distros == null) {
+          yield const WslReady(here: null, putIn: false);
+          return;
+        }
+        final yours = yoursOf(distros);
+        if (left.ubuntu case UbuntuLeft.begun || UbuntuLeft.ready) {
+          if (yours.contains(ubuntu)) {
+            if (left.ubuntu == UbuntuLeft.ready) {
+              yield WslReady(here: distros, putIn: true);
+            } else {
+              yield* _finish();
+            }
+            return;
+          }
+          // It didn't go in, or it went since: an Ubuntu there later is yours.
+          left = _asked;
+          await kept?.write(left);
+        }
+        if (yours.isNotEmpty) {
+          // It answers only once it has started, which can take a while.
+          if (said.isEmpty && !await _wasOpened(yours)) {
+            yield WslStopped(_pressed ? WslStop.installing : stop);
+          }
+          if (await _isThere(yours, said)) {
+            await kept?.write(WslSetUpFile.nothing);
+            yield WslReady(here: distros, putIn: false);
+            return;
+          }
+          if (_pressed) stop = WslStop.installing;
+        } else if (registry.has(_waitsForRestart) || _lacksPart && _given) {
+          yield const WslStopped(WslStop.restart);
+          return;
+        } else if (_pressed && !_lacksPart) {
+          yield* _putUbuntuIn();
+          return;
+        }
+        _opens = false;
+      }
+      yield WslStopped(stop);
       await _pause();
     }
-    final distros = await wsl.distros();
-    // Where WSL can't say, what it says as it starts is what you read.
-    if (distros == null) {
-      yield const WslReady(here: null, putIn: false);
-      return;
+  }
+
+  /// What's kept from your press on, until its Ubuntu begins to go in.
+  static const _asked = (process: null, ubuntu: UbuntuLeft.asked);
+
+  /// Whether a distro of [yours] is there to go on in, with its person: not
+  /// one that still goes in, nor one with its first questions to ask. That
+  /// one starts as root until they're answered, and Ruddr and your agents
+  /// would run as root in it (A486).
+  ///
+  /// WSL's own mark says who never went through them, and the distro itself,
+  /// asked once, whether it was given its person some other way; [said]
+  /// keeps its answer. Your press opens a window on the questions, where none
+  /// has them open. A window closed on them stops the distro a while later,
+  /// which brings Install WSL back.
+  Future<bool> _isThere(List<String> yours, Map<String, String?> said) async {
+    if (await _wasOpened(yours)) return true;
+    final distro = yours.first;
+    if (await wsl.standOf(distro) == DistroStand.goingIn) return false;
+    final first = !said.containsKey(distro);
+    if (first) {
+      final ran = await wsl.exec(distro, [
+        'sh',
+        '-c',
+        _firstQuestions,
+      ], within: _startWithin);
+      said[distro] = ran?.out.trim();
     }
-    final yours = yoursOf(distros);
-    if (left.ubuntu case final far?) {
-      if (yours.contains(ubuntu)) {
-        if (far == UbuntuLeft.ready) {
-          yield WslReady(here: distros, putIn: true);
-        } else {
-          yield* _finish();
-        }
-        return;
-      }
-      // It didn't go in, or it went since: an Ubuntu there later is yours.
+    final has = said[distro];
+    if (has != _unasked && has != _asking) return true;
+    if (first && _opens && has == _unasked) {
+      await wsl.open(distro);
+    } else if (!first && _pressed && !(await wsl.running()).contains(distro)) {
+      _pressed = false;
       await kept?.write(WslSetUpFile.nothing);
     }
-    // One of yours is used as it is.
-    if (yours.isNotEmpty) {
-      yield WslReady(here: distros, putIn: false);
-      return;
-    }
-    if (registry.has(_waitsForRestart)) {
-      yield const WslStopped(WslStop.restart);
-      return;
-    }
-    if (_lacksPart) {
-      yield WslStopped(_given ? WslStop.restart : WslStop.asked);
-      return;
-    }
-    yield* _putUbuntuIn();
+    return false;
   }
+
+  /// Whether nothing is left to ask of [yours]: a server runs in one, or
+  /// WSL's default among them, which one would go in, was opened before.
+  Future<bool> _wasOpened(List<String> yours) async =>
+      yours.contains(await _named()) ||
+      await wsl.standOf(yours.first) == DistroStand.opened;
+
+  /// What [_firstQuestions] says of a distro that has them to ask, and of
+  /// one that's asking them now.
+  static const _unasked = 'unasked';
+  static const _asking = 'asking';
+
+  /// Says [_unasked] or [_asking] of a distro that starts as root with no
+  /// user named, and has a program for its first start, which asks for one.
+  static const _firstQuestions =
+      r'''
+[ "$(id -u)" = 0 ] || exit 0
+! grep -qs '^default' /etc/wsl.conf || exit 0
+asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distribution.conf 2> /dev/null)
+[ -n "$asks" ] || exit 0
+'''
+      'if printf %s "\$asks" | grep -qsFf - /proc/[0-9]*/cmdline; '
+      'then echo $_asking; else echo $_unasked; fi';
 
   bool get _lacksPart => !registry.has(_machineService, ofMachine: true);
 
-  /// Asks Windows for WSL, as Install WSL does, and goes on once it's in.
-  /// Your No brings the button back. A rule's says so. It looks from then on
-  /// for a WSL that came some other way.
+  /// Asks Windows for WSL, as Install WSL does, and goes on once it's in;
+  /// where it's in already, it goes on at once, as only a distro is missing,
+  /// which Windows asks nothing about. Your No brings the button back. A
+  /// rule's says so. It looks from then on for a WSL that came some other
+  /// way.
   Stream<WslStand> install() async* {
+    _turn++;
+    _pressed = _opens = true;
+    if (await wsl.installed() && !_lacksPart) {
+      final left = await kept?.read() ?? WslSetUpFile.nothing;
+      if (left == WslSetUpFile.nothing) await kept?.write(_asked);
+      yield* goOn();
+      return;
+    }
     yield const WslStopped(WslStop.asking);
     final InstallAnswer answer;
     try {
@@ -500,14 +609,17 @@ class WslSetUp {
           await _pause();
         } while (!await wsl.installed() || _lacksPart);
       case InstallRefused():
+        _pressed = _opens = false;
         yield const WslStopped(WslStop.asked);
       case InstallGiven(:final process, :final ended):
         yield const WslStopped(WslStop.installing);
         final left = await kept?.read() ?? WslSetUpFile.nothing;
-        await kept?.write((process: process, ubuntu: left.ubuntu));
+        final ubuntu = left.ubuntu ?? UbuntuLeft.asked;
+        await kept?.write((process: process, ubuntu: ubuntu));
         final code = await ended;
-        await kept?.write(left);
+        await kept?.write((process: null, ubuntu: ubuntu));
         if (code != 0 || !await wsl.installed()) {
+          await kept?.write(left);
           yield WslStopped(
             WslStop.failed,
             "Windows' installer ended with $code",
@@ -548,15 +660,20 @@ class WslSetUp {
   Future<void> over() async => await kept?.write(WslSetUpFile.nothing);
 
   /// Puts an Ubuntu in, once WSL's machine is known to start, which takes a
-  /// moment where Ubuntu's download takes minutes. That Ruddr puts it in is
-  /// kept as it begins, for a start after this one, and not past an install
-  /// that failed: an Ubuntu there after it is yours.
+  /// moment where Ubuntu's download takes minutes, unless one of yours came
+  /// meanwhile, before it or first of the two, which it then goes on in. That
+  /// Ruddr puts it in is kept as it begins, for a start after this one, and
+  /// not past an install that failed: an Ubuntu there after it is yours.
   Stream<WslStand> _putUbuntuIn() async* {
     yield const WslStopped(WslStop.installing);
     try {
       final tried = await wsl.tryMachine();
       if (tried != null && _saysOff(tried)) {
         yield const WslStopped(WslStop.virtualizationOff);
+        return;
+      }
+      if (await _yoursCame) {
+        yield* goOn();
         return;
       }
       await kept?.write((process: null, ubuntu: UbuntuLeft.begun));
@@ -570,6 +687,10 @@ class WslSetUp {
       await kept?.write((process: null, ubuntu: UbuntuLeft.begun));
       if (put.code != 0) {
         await kept?.write(WslSetUpFile.nothing);
+        if (await _yoursCame) {
+          yield* goOn();
+          return;
+        }
         yield _saysOff(put)
             ? const WslStopped(WslStop.virtualizationOff)
             : WslStopped(WslStop.failed, installWhy(put, ubuntu));
@@ -582,6 +703,9 @@ class WslSetUp {
     }
     yield* _finish();
   }
+
+  Future<bool> get _yoursCame async =>
+      yoursOf(await wsl.distros() ?? const []).isNotEmpty;
 
   /// Whether WSL [said] its machine can't start, as virtualization is off:
   /// by its error's name, which no language changes.

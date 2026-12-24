@@ -56,12 +56,53 @@ echo "\$name:x:1000:" >> "$group"''');
     return ubuntu;
   }
 
+  /// How it stands by WSL's own marks, as one that's been opened unless the
+  /// test says otherwise.
+  DistroStand stands = DistroStand.opened;
+
+  @override
+  Future<DistroStand> standOf(String distro) async => stands;
+
+  /// Each distro opened in a window, in order.
+  final opened = <String>[];
+
+  @override
+  Future<void> open(String distro) async => opened.add(distro);
+
   final WindowsPrograms _programs;
 
   /// Whom it starts as where its `/etc/wsl.conf` names no one.
   final String _startsAs;
 
   String _etc(String name) => _programs.pathOf('etc/$name');
+
+  /// Writes [text] into its file [name] in `/etc`.
+  Future<void> write(String name, String text) =>
+      File(_etc(name)).writeAsString(text);
+
+  /// Gives it a program for its first start, as today's Ubuntu has, which
+  /// asks for a user's name; run, it waits for one as [runsFirstStart] says.
+  Future<void> hasFirstStart() async {
+    await _programs.put('wsl-setup', 'read -r name');
+    await write(
+      'wsl-distribution.conf',
+      '[oobe]\n'
+          'command = ${_programs.pathOf('wsl-setup')}\n'
+          'defaultUid = 1000\n'
+          '\n'
+          '[shortcut]\n'
+          'icon = /usr/share/wsl/ubuntu.ico\n',
+    );
+  }
+
+  /// Runs that program, as a terminal of yours does, until the test ends.
+  Future<void> runsFirstStart() async {
+    final asks = await Process.start(_programs.pathOf('wsl-setup'), const []);
+    addTearDown(() async {
+      await asks.stdin.close();
+      await asks.exitCode;
+    });
+  }
 
   /// What its file [name] in `/etc` holds; null while there's none.
   String? holds(String name) {
