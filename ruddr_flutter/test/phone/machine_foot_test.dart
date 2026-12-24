@@ -1,5 +1,7 @@
+import 'package:flutter/widgets.dart' show RichText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/account.dart' show SignedOut;
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
@@ -14,6 +16,33 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 
 void main() {
+  testWidgets(
+    "Given the phone, its PC signed out of Ruddr's account, ruddr.sh selling Anywhere at \$9.99 a month, "
+    "when the machine's sheet opens, "
+    'then it stands, and nothing on the screen names Anywhere, a price, its start, Renew or ruddr.sh, as Apple and Google allow no buying outside theirs (A438; page 110, what holds for all).',
+    (tester) async {
+      await showPhone(
+        tester,
+        FakeBackend(machine: MachinePage.drawn, account: const SignedOut())
+          ..price = (amount: '999', currency: 'USD'),
+      );
+
+      await openMachineSheet(tester);
+      final offered = [
+        for (final words in tester.widgetList<RichText>(find.byType(RichText)))
+          if (RegExp(
+            r'Anywhere|\$|a month|days free|Renew|ruddr\.sh',
+          ).hasMatch(words.text.toPlainText()))
+            words.text.toPlainText(),
+      ];
+
+      expect(
+        (sheet: machinePanel.evaluate().length, offered: offered.join(' · ')),
+        (sheet: 1, offered: ''),
+      );
+    },
+  );
+
   group("Given the page's machine,", () {
     late FakeBackend backend;
 

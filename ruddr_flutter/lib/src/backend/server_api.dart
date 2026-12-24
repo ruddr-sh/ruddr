@@ -969,8 +969,12 @@ abstract interface class ServerApi {
   /// account now, then at each change.
   Stream<wire.RuddrAccount> watchAccount();
 
-  /// `account.signIn()` (S418): the link for your browser.
-  Future<String> signIn();
+  /// `account.signIn(plan, cycle)` (S418): the link for your browser; with
+  /// [plan] and [cycle], one that goes on to that plan's checkout (A438).
+  Future<String> signIn({
+    wire.MachinePlanName? plan,
+    wire.MachinePlanCycle? cycle,
+  });
 
   /// `account.cancelSignIn()` (S418).
   Future<void> cancelSignIn();
@@ -981,9 +985,18 @@ abstract interface class ServerApi {
   /// `account.readPlan()` (S419).
   Future<void> readPlan();
 
-  /// `account.siteLink(page)` (S419): a link that opens the site's [page]
-  /// once, signed in.
-  Future<String> siteLink(wire.SiteLinkPage page);
+  /// `account.siteLink(page, plan, cycle)` (S419): a link that opens the
+  /// site's [page] once, signed in; the checkout, for [plan] each [cycle]
+  /// (A438).
+  Future<String> siteLink(
+    wire.SiteLinkPage page, {
+    wire.MachinePlanName? plan,
+    wire.MachinePlanCycle? cycle,
+  });
+
+  /// `account.price()` (A438): Anywhere's price by the month, as ruddr.sh
+  /// sells it; none while the server couldn't read it.
+  Future<wire.RuddrPrice?> price();
 
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
@@ -2824,7 +2837,10 @@ class ClientApi implements ServerApi {
       _watched(() => streams.account.watch());
 
   @override
-  Future<String> signIn() => client.account.signIn();
+  Future<String> signIn({
+    wire.MachinePlanName? plan,
+    wire.MachinePlanCycle? cycle,
+  }) => client.account.signIn(plan: plan, cycle: cycle);
 
   @override
   Future<void> cancelSignIn() => client.account.cancelSignIn();
@@ -2836,8 +2852,14 @@ class ClientApi implements ServerApi {
   Future<void> readPlan() => client.account.readPlan();
 
   @override
-  Future<String> siteLink(wire.SiteLinkPage page) =>
-      client.account.siteLink(page);
+  Future<String> siteLink(
+    wire.SiteLinkPage page, {
+    wire.MachinePlanName? plan,
+    wire.MachinePlanCycle? cycle,
+  }) => client.account.siteLink(page, plan: plan, cycle: cycle);
+
+  @override
+  Future<wire.RuddrPrice?> price() => client.account.price();
 
   @override
   Stream<wire.MachineEvent> watchMachine() =>

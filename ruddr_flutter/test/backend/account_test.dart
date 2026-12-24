@@ -293,4 +293,67 @@ void main() {
       expect(link, 'https://ruddr.sh/account?once=k3Vd');
     },
   );
+
+  test(
+    'Given a server whose sign-in gives its link, '
+    "when the window asks it to sign in for Anywhere's checkout, monthly, "
+    'then the server is asked to sign in for Anywhere, monthly (offer/p1 A).',
+    () async {
+      final api = FakeApi()..signInLink = 'https://ruddr.sh/sign-in#a7Kq';
+
+      await backendOver(api).signIn(checkout: PlanCycle.monthly);
+
+      expect(api.calls, [
+        [
+          'signIn',
+          wire.MachinePlanName.anywhere,
+          wire.MachinePlanCycle.monthly,
+        ],
+      ]);
+    },
+  );
+
+  test(
+    "Given a server whose link to Anywhere's checkout is https://ruddr.sh/checkout?once=p7Wm, "
+    "when the window asks for the checkout's link, yearly, "
+    "then the server is asked for the checkout's page for Anywhere, yearly, and the window has its link (offer/p1 A).",
+    () async {
+      final api = FakeApi()
+        ..siteLinks[wire.SiteLinkPage.checkout] =
+            'https://ruddr.sh/checkout?once=p7Wm';
+
+      final link = await backendOver(api).checkoutLink(PlanCycle.yearly);
+
+      expect(api.calls, [
+        [
+          'siteLink',
+          wire.SiteLinkPage.checkout,
+          wire.MachinePlanName.anywhere,
+          wire.MachinePlanCycle.yearly,
+        ],
+      ]);
+      expect(link, 'https://ruddr.sh/checkout?once=p7Wm');
+    },
+  );
+
+  test("Given a server that sells Anywhere at 999 USD a month, "
+      "when the window asks Anywhere's price, "
+      'then it reads 999 in USD (offer/p1 A).', () async {
+    final api = FakeApi()
+      ..priceGiven = wire.RuddrPrice(amount: '999', currency: 'USD');
+
+    final price = await backendOver(api).anywherePrice();
+
+    expect(price, (amount: '999', currency: 'USD'));
+  });
+
+  test("Given a server that couldn't read Anywhere's price, "
+      "when the window asks Anywhere's price, "
+      'then it reads none.', () async {
+    final api = FakeApi()..priceGiven = null;
+
+    final price = await backendOver(api).anywherePrice();
+
+    expect(price, isNull);
+  });
 }

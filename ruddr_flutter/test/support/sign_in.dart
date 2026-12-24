@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/model/account.dart';
 import 'package:ruddr_flutter/src/shell/account.dart';
 import 'package:ruddr_flutter/src/shell/call_toast.dart' show CallToastLayer;
 import 'package:ruddr_flutter/src/shell/plan.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
 
@@ -38,6 +39,14 @@ List<String> accountMenuWords(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(inAccountMenu(find.byType(Text))))
     ?text.data,
 ];
+
+/// The offer of Anywhere in the R's menu (A438; design page 110).
+final offerCard = inAccountMenu(find.byType(OfferCard));
+
+/// The button in the R's menu that reads [label], as the offer's Start 7
+/// days free.
+Finder offerButton(String label) =>
+    inAccountMenu(find.widgetWithText(Button, label));
 
 /// The colour of the R's dot.
 Color? theRDotOf(WidgetTester tester) => tester
@@ -103,9 +112,9 @@ class HeldSignIn extends FakeBackend {
   Completer<void>? held;
 
   @override
-  Future<String> signIn() async {
+  Future<String> signIn({PlanCycle? checkout}) async {
     if (held case final waits?) await waits.future;
-    return super.signIn();
+    return super.signIn(checkout: checkout);
   }
 }
 
@@ -119,8 +128,8 @@ class LateSignInAnswer extends FakeBackend {
   final signInAnswer = Completer<void>();
 
   @override
-  Future<String> signIn() async {
-    final link = await super.signIn();
+  Future<String> signIn({PlanCycle? checkout}) async {
+    final link = await super.signIn(checkout: checkout);
     await signInAnswer.future;
     return link;
   }

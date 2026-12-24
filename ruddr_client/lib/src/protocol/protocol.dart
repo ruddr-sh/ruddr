@@ -55,6 +55,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as _imtqc230;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'account/ruddr_account.dart' as _irb0gbfv;
 import 'account/ruddr_account_stage.dart' as _id8disx5;
+import 'account/ruddr_price.dart' as _i7trc162;
 import 'agents/agent_can.dart' as _ifg6cgrg;
 import 'agents/agent_descriptor.dart' as _i4bf1f4d;
 import 'agents/agent_error_kind.dart' as _itog65rr;
@@ -395,6 +396,7 @@ import 'units/wake_ask.dart' as _ixdf9z7o;
 import 'units/wake_kind.dart' as _ikwwsa28;
 export 'account/ruddr_account.dart';
 export 'account/ruddr_account_stage.dart';
+export 'account/ruddr_price.dart';
 export 'agents/agent_can.dart';
 export 'agents/agent_descriptor.dart';
 export 'agents/agent_error_kind.dart';
@@ -750,6 +752,7 @@ class Protocol extends _isc.SerializationManager
         types: const [
           _isc.getType<_irb0gbfv.RuddrAccount>,
           _isc.getType<_id8disx5.RuddrAccountStage>,
+          _isc.getType<_i7trc162.RuddrPrice>,
           _isc.getType<_ifg6cgrg.AgentCan>,
           _isc.getType<_i4bf1f4d.AgentDescriptor>,
           _isc.getType<_itog65rr.AgentErrorKind>,
@@ -1090,6 +1093,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ikwwsa28.WakeKind>,
           _isc.getType<_irb0gbfv.RuddrAccount?>,
           _isc.getType<_id8disx5.RuddrAccountStage?>,
+          _isc.getType<_i7trc162.RuddrPrice?>,
           _isc.getType<_ifg6cgrg.AgentCan?>,
           _isc.getType<_i4bf1f4d.AgentDescriptor?>,
           _isc.getType<_itog65rr.AgentErrorKind?>,
@@ -1623,6 +1627,7 @@ class Protocol extends _isc.SerializationManager
           'SiteLinkPage',
           'RuddrAccount',
           'RuddrAccountStage',
+          'RuddrPrice',
           'AgentCan',
           'AgentDescriptor',
           'AgentErrorKind',
@@ -1993,6 +1998,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _id8disx5.RuddrAccountStage) {
       return _id8disx5.RuddrAccountStage.fromJson(data) as T;
+    }
+    if (t == _i7trc162.RuddrPrice) {
+      return _i7trc162.RuddrPrice.fromJson(data) as T;
     }
     if (t == _ifg6cgrg.AgentCan) {
       return _ifg6cgrg.AgentCan.fromJson(data) as T;
@@ -3014,6 +3022,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_id8disx5.RuddrAccountStage?>()) {
       return (data != null ? _id8disx5.RuddrAccountStage.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_i7trc162.RuddrPrice?>()) {
+      return (data != null ? _i7trc162.RuddrPrice.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ifg6cgrg.AgentCan?>()) {
       return (data != null ? _ifg6cgrg.AgentCan.fromJson(data) : null) as T;
@@ -5420,6 +5431,7 @@ class Protocol extends _isc.SerializationManager
       _imtqc230.SiteLinkPage => 'SiteLinkPage',
       _irb0gbfv.RuddrAccount => 'RuddrAccount',
       _id8disx5.RuddrAccountStage => 'RuddrAccountStage',
+      _i7trc162.RuddrPrice => 'RuddrPrice',
       _ifg6cgrg.AgentCan => 'AgentCan',
       _i4bf1f4d.AgentDescriptor => 'AgentDescriptor',
       _itog65rr.AgentErrorKind => 'AgentErrorKind',
@@ -5784,6 +5796,8 @@ class Protocol extends _isc.SerializationManager
         return 'RuddrAccount';
       case _id8disx5.RuddrAccountStage():
         return 'RuddrAccountStage';
+      case _i7trc162.RuddrPrice():
+        return 'RuddrPrice';
       case _ifg6cgrg.AgentCan():
         return 'AgentCan';
       case _i4bf1f4d.AgentDescriptor():
@@ -6487,6 +6501,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'RuddrAccountStage') {
       return deserialize<_id8disx5.RuddrAccountStage>(data['data']);
+    }
+    if (dataClassName == 'RuddrPrice') {
+      return deserialize<_i7trc162.RuddrPrice>(data['data']);
     }
     if (dataClassName == 'AgentCan') {
       return deserialize<_ifg6cgrg.AgentCan>(data['data']);

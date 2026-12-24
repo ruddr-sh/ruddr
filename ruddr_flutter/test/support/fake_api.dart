@@ -3009,8 +3009,11 @@ class FakeApi implements ServerApi {
   Object? signInFailure;
 
   @override
-  Future<String> signIn() async {
-    calls.add(['signIn']);
+  Future<String> signIn({
+    wire.MachinePlanName? plan,
+    wire.MachinePlanCycle? cycle,
+  }) async {
+    calls.add(['signIn', ?plan, ?cycle]);
     if (signInFailure case final failure?) throw failure;
     return signInLink;
   }
@@ -3028,9 +3031,22 @@ class FakeApi implements ServerApi {
   final siteLinks = <wire.SiteLinkPage, String>{};
 
   @override
-  Future<String> siteLink(wire.SiteLinkPage page) async {
-    calls.add(['siteLink', page]);
+  Future<String> siteLink(
+    wire.SiteLinkPage page, {
+    wire.MachinePlanName? plan,
+    wire.MachinePlanCycle? cycle,
+  }) async {
+    calls.add(['siteLink', page, ?plan, ?cycle]);
     return siteLinks[page]!;
+  }
+
+  /// What `account.price()` gives: none until named.
+  wire.RuddrPrice? priceGiven;
+
+  @override
+  Future<wire.RuddrPrice?> price() async {
+    calls.add(['price']);
+    return priceGiven;
   }
 
   /// Each opening of the machine's stream, in order.

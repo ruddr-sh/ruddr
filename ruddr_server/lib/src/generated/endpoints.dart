@@ -325,6 +325,16 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
                   .readPlan(session),
         ),
+        'price': _is.MethodConnector(
+          name: 'price',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
+                  .price(session),
+        ),
         'siteLink': _is.MethodConnector(
           name: 'siteLink',
           params: {

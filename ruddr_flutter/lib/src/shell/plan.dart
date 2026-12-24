@@ -480,7 +480,7 @@ class _PlanToast extends StatelessWidget {
     final (head, line, action) = switch (toast) {
       PlanToast.declined => (
         'Your card was declined',
-        'Paddle will try it again. Ruddr keeps working meanwhile.',
+        'Creem will try it again. Ruddr keeps working meanwhile.',
         'Update card',
       ),
       PlanToast.trialEnds => (

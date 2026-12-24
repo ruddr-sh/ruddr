@@ -10330,13 +10330,19 @@ class FakeBackend implements Backend {
   /// Why the server refuses a sign-in, in its words, while it's set.
   String? signInRefusal;
 
-  /// Each call the window made of the account, in order: `signIn`,
-  /// `cancelSignIn`, `signOut`, `readPlan` or `planPageLink`.
+  /// Each call the window made of the account, in order: `signIn`, or
+  /// `signIn monthly` for Anywhere's checkout each month, `cancelSignIn`,
+  /// `signOut`, `readPlan`, `planPageLink`, or `checkoutLink yearly` for
+  /// Anywhere's checkout each year. Its price's asks are counted apart
+  /// ([priceAsks]).
   final accountCalls = <String>[];
 
   @override
-  Future<String> signIn() async {
-    accountCalls.add('signIn');
+  Future<String> signIn({PlanCycle? checkout}) async {
+    accountCalls.add(switch (checkout) {
+      final cycle? => 'signIn ${cycle.name}',
+      null => 'signIn',
+    });
     if (signInRefusal case final reason?) throw Refused(reason);
     switch (_account) {
       case SigningIn(:final link):
@@ -10392,6 +10398,34 @@ class FakeBackend implements Backend {
   Future<String> planPageLink() async {
     accountCalls.add('planPageLink');
     return planPage;
+  }
+
+  /// The link that opens Anywhere's checkout on the site, signed in.
+  static const checkoutPage = 'https://ruddr.sh/checkout?once=p7Wm';
+
+  @override
+  Future<String> checkoutLink(PlanCycle cycle) async {
+    accountCalls.add('checkoutLink ${cycle.name}');
+    return checkoutPage;
+  }
+
+  /// Anywhere's price by the month, as the server gives it: $9.99, as
+  /// ruddr.sh sells it, unless a test gives another, or none, as when
+  /// the server can't read it.
+  AnywherePrice? price = (amount: '999', currency: 'USD');
+
+  /// What each ask of the price waits for, while it's set, as a cloud slow
+  /// to answer.
+  Future<void>? priceWaits;
+
+  /// How many times the window asked the price.
+  var priceAsks = 0;
+
+  @override
+  Future<AnywherePrice?> anywherePrice() async {
+    priceAsks++;
+    if (priceWaits case final waits?) await waits;
+    return price;
   }
 
   /// Whether the server asks for a star, which its stream starts with:

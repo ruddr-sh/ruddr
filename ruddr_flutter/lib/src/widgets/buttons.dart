@@ -303,6 +303,7 @@ class Button extends StatelessWidget {
     this.look = ButtonLook.plain,
     this.small = false,
     this.wide = false,
+    this.across = false,
     this.tall = false,
     this.large = false,
     this.keys,
@@ -355,6 +356,11 @@ class Button extends StatelessWidget {
   /// as its place, 42 px tall, its words larger, in its middle, shrinking
   /// within it where they don't fit.
   final bool wide;
+
+  /// Whether it is as wide as its place, its words in its middle, at its
+  /// own height, as the R's offer's Start 7 days free (design page 110's
+  /// `.of-card .btn`; A438).
+  final bool across;
 
   /// Whether it stands at a phone sheet's foot, as What's new's Close
   /// (design page 13's `.psheet .sheet-f .btn`): 40 px tall, with 18 px on
@@ -530,7 +536,7 @@ class Button extends StatelessWidget {
         opacity: enabled ? 1 : .45,
         child: ConstrainedBox(
           constraints: BoxConstraints.tightFor(
-            width: wide || large ? double.infinity : null,
+            width: wide || large || across ? double.infinity : null,
             height: height,
           ),
           child: DecoratedBox(
@@ -546,7 +552,7 @@ class Button extends StatelessWidget {
                     ? 18
                     : Button._padding(small, look: look),
               ),
-              child: wide || large ? Center(child: row) : row,
+              child: wide || large || across ? Center(child: row) : row,
             ),
           ),
         ),

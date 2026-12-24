@@ -3710,9 +3710,6 @@ final class ServerBackend implements Backend {
   Future<void> closeStar() async {}
 
   @override
-  Future<String> signIn() => _refusedIn(_api.signIn);
-
-  @override
   Future<void> cancelSignIn() => _refusedIn(_api.cancelSignIn);
 
   @override
@@ -4037,6 +4034,7 @@ final class ServerBackend implements Backend {
   /// Told as it forgets a token the server no longer takes, as once its
   /// PC's pairing was reset (A387).
   ValueListenable<bool> get tokenForgotten => _forgotten;
+
   final _forgotten = ValueNotifier(false);
 
   /// Starts this app's pairing (S269; platform.md, *Answering as you*):
@@ -4571,6 +4569,39 @@ final class ServerBackend implements Backend {
 
   /// Why a server from before it unpairs no phone by itself.
   static const _noLeaving = "This server can't unpair one phone yet";
+
+  @override
+  Future<String> signIn({PlanCycle? checkout}) => _refusedIn(
+    () => switch (checkout) {
+      final cycle? => _api.signIn(
+        plan: wire.MachinePlanName.anywhere,
+        cycle: _wireCycleOf(cycle),
+      ),
+      null => _api.signIn(),
+    },
+  );
+
+  @override
+  Future<String> checkoutLink(PlanCycle cycle) => _refusedIn(
+    () => _api.siteLink(
+      wire.SiteLinkPage.checkout,
+      plan: wire.MachinePlanName.anywhere,
+      cycle: _wireCycleOf(cycle),
+    ),
+  );
+
+  @override
+  Future<AnywherePrice?> anywherePrice() async =>
+      switch (await _refusedIn(_api.price)) {
+        final price? => (amount: price.amount, currency: price.currency),
+        null => null,
+      };
+
+  /// [cycle] as the server's account takes it.
+  static wire.MachinePlanCycle _wireCycleOf(PlanCycle cycle) => switch (cycle) {
+    PlanCycle.monthly => wire.MachinePlanCycle.monthly,
+    PlanCycle.yearly => wire.MachinePlanCycle.yearly,
+  };
 
   /// The server's `machine.rename` (S448): the machine's stream tells the
   /// name it gave.

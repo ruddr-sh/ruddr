@@ -14,7 +14,8 @@ import 'package:test/test.dart';
 /// what its account holds ([holding]) until 14 days from then. Its `machine`
 /// calls take the credential its collect gave, or [knows] named, alone, as the
 /// cloud's do; its plan is [machinePlan]. Each push it relays (S449) is sent
-/// unless [answerPushes] says otherwise. What it was asked is in [calls],
+/// unless [answerPushes] says otherwise. Its `plans.prices`, which takes no
+/// credential, gives [prices] (A438). What it was asked is in [calls],
 /// [starts], [startedFor], [siteLinks], [pushes] and [credentials]; what
 /// Anywhere told it (S480) in [keys], [homeRelays] and [tickets]. It takes an
 /// agent's answer someone reports (S581; `feedback.answer`) with no
@@ -133,6 +134,10 @@ final class StandInCloud {
   /// What `machine.plan` answers: the plan the account holds as the app's
   /// R reads it; none while it never held one.
   cloud.MachinePlan? machinePlan;
+
+  /// What `plans.prices` answers: the plans' prices, as the cloud's catalog
+  /// gives them (A438); none until named.
+  List<cloud.PlanPrice> prices = const [];
 
   /// The word [holding] and [machinePlan]'s plan are sent as, when set,
   /// such as one a later cloud sells.
@@ -282,6 +287,7 @@ final class StandInCloud {
           arguments,
           from: request.connectionInfo?.remoteAddress.address ?? '',
         ),
+        'plans.prices' => prices,
         _ => throw StateError('the stand-in has no $call'),
       };
     } on cloud.SerializableException catch (refused) {

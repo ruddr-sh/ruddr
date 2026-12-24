@@ -1637,9 +1637,12 @@ abstract interface class Backend {
   /// Starts signing the machine in (S418): the link for your browser to
   /// open, ruddr.sh's sign-in page. The server collects the sign-in once
   /// your browser finished it, as [watchAccount] then tells; a sign-in
-  /// under way gives its own link again. One the server refuses, as Ruddr's
-  /// cloud out of reach, is [Refused], in its words.
-  Future<String> signIn();
+  /// under way gives its own link again. With [checkout], as the R's Start
+  /// asks (A438), the site goes on from your account to Anywhere's
+  /// checkout each [checkout], which the server then looks for. One the
+  /// server refuses, as Ruddr's cloud out of reach, is [Refused], in its
+  /// words.
+  Future<String> signIn({PlanCycle? checkout});
 
   /// Cancels the sign-in under way (S418): signed out, nothing kept.
   Future<void> cancelSignIn();
@@ -1659,6 +1662,18 @@ abstract interface class Backend {
   /// card. One the server refuses, as Ruddr's cloud out of reach, is
   /// [Refused], in its words.
   Future<String> planPageLink();
+
+  /// A link that opens Anywhere's checkout each [cycle] on Ruddr's site
+  /// once, signed in as your account (A438; S419's `siteLink`), for the R's
+  /// Start and Renew: the server then looks for the plan it buys, until
+  /// your account holds one. One the server refuses, as Ruddr's cloud out
+  /// of reach, is [Refused], in its words.
+  Future<String> checkoutLink(PlanCycle cycle);
+
+  /// Anywhere's price by the month, as ruddr.sh sells it (A438), for the
+  /// R's offer: read as the R opens, which the server keeps for a while;
+  /// none while it couldn't be read.
+  Future<AnywherePrice?> anywherePrice();
 
   /// Whether Ruddr asks you for a star on GitHub (stars.md; S642), now,
   /// then again at each change; null where the server asks nothing, as one

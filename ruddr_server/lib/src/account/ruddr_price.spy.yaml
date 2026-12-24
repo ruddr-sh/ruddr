@@ -1,0 +1,10 @@
+### Anywhere's price by the month, as ruddr.sh sells it (A438; payments.md,
+### The paywall, Starting), which the offer in the app's R shows: what
+### Ruddr's cloud's `plans.prices` gives for Anywhere each month.
+class: RuddrPrice
+fields:
+  ### What it charges each month, in the currency's smallest unit, as text,
+  ### such as "999" for $9.99.
+  amount: String
+  ### The currency it charges in, as ISO 4217 codes it, such as "USD".
+  currency: String

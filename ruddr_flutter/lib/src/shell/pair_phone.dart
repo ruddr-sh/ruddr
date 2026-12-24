@@ -17,6 +17,7 @@ import '../widgets/popover.dart';
 import '../widgets/turning.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'account.dart' show accountMenuAsksProvider, accountProvider, offerOf;
 import 'chat_name.dart' show NameField, NameFieldLook, foldedName;
 import 'machine_state.dart' show machineName, machineProvider;
 import 'menu_toast.dart';
@@ -150,10 +151,10 @@ class PairPhone extends Notifier<PairPhoneShown> {
       );
 }
 
-/// What Pair a phone's words call the machine it pairs a phone with (S573):
-/// this Mac, where Machine's head says This Mac ([machineName]), else this
-/// PC.
-final _thisPcProvider = Provider<String>(
+/// What Pair a phone's words call the machine it pairs a phone with (S573),
+/// and the R's offer too (A438): this Mac, where Machine's head says This
+/// Mac ([machineName]), else this PC.
+final thisPcProvider = Provider<String>(
   (ref) => ref.watch(
     machineProvider.select(
       (machine) => machineName(machine.value ?? const Machine()) == 'This Mac'
@@ -322,7 +323,7 @@ class PairPhoneCode extends HookConsumerWidget {
   /// The side of the QR's square (`.nw-qp`'s `--q`).
   static const qrSide = 152.0;
 
-  /// The owner's lede, beside the QR, on [thisPc] ([_thisPcProvider]).
+  /// The owner's lede, beside the QR, on [thisPc] ([thisPcProvider]).
   static String _lede(String thisPc) =>
       'With your phone connected on the same Wi-Fi as $thisPc, open Ruddr '
       'and scan the QR code.';
@@ -334,17 +335,22 @@ class PairPhoneCode extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final thisPc = ref.watch(_thisPcProvider);
+    final thisPc = ref.watch(thisPcProvider);
     final shown = ref.watch(pairPhoneProvider);
     final pairing = ref.watch(pairPhoneProvider.notifier);
     ref.listen(pairPhoneProvider, (was, now) {
       final toast = ref.read(menuToastProvider.notifier);
       if (now.paired case final paired? when was?.paired == null) {
+        // Without a plan, its Anywhere opens the R's menu on the offer
+        // (A438; page 110, rule 7); read now, as the panel goes.
+        final menu = ref.read(accountMenuAsksProvider);
+        final offers = offerOf(ref.read(accountProvider).value) != null;
         onClose();
         toast.show(
           pairedHead(paired.system),
           glyph: Glyphs.check,
           line: pairedLine,
+          action: offers ? (label: 'Anywhere', onTap: menu.ask) : null,
         );
       } else if (now.refused case final reason? when was?.refused == null) {
         onClose();

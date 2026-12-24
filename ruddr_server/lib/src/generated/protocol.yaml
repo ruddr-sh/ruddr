@@ -4,6 +4,7 @@ account:
   - cancelSignIn:
   - signOut:
   - readPlan:
+  - price:
   - siteLink:
 agents:
   - watchFleet:

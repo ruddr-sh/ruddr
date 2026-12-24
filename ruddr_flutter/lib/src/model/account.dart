@@ -85,6 +85,12 @@ enum PlanHolding { paddle, grant, admin }
 /// again; with a cancel ahead, at its period's end; or ended.
 enum PlanStatus { trialing, active, pastDue, cancelAhead, ended }
 
+/// Anywhere's price by the month, as ruddr.sh sells it (A438; payments.md,
+/// *The paywall*), which the R's offer names: [amount] in the [currency]'s
+/// smallest unit, as text, such as "999" for $9.99, and the currency as ISO
+/// 4217 codes it, such as "USD".
+typedef AnywherePrice = ({String amount, String currency});
+
 /// What an account's plan charges next, [at], its taxes in: [amount] in
 /// the [currency]'s smallest unit, as text, such as "999" for $9.99, and
 /// the currency as ISO 4217 codes it, such as "USD".
