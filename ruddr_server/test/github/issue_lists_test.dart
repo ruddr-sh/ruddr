@@ -669,6 +669,38 @@ void main() {
         );
 
         group(
+          'when a device watches them, GitHub goes out of reach and is read again, and a second device opens them,',
+          () {
+            late List<IssuesEvent> first;
+            late IssuesEvent snapshot;
+
+            setUp(() async {
+              first = await harbor.watchIssues();
+              harbor.github.remaining = 0;
+              await harbor.readIssuesAgain(first);
+              final second = await harbor.watchIssuesShown();
+              snapshot = second.firstWhere(
+                (event) => event.kind == IssuesEventKind.snapshot,
+              );
+            });
+
+            test(
+              'then the second\'s snapshot says GitHub is out of reach, and when the copy last matched it.',
+              () {
+                final read = first.firstWhere(
+                  (event) => event.kind == IssuesEventKind.reach,
+                );
+
+                expect(
+                  (snapshot.reached, snapshot.readAt),
+                  (false, read.readAt!),
+                );
+              },
+            );
+          },
+        );
+
+        group(
           'when a device watches them, and a second opens them, GitHub holding its answers to the read that opening starts,',
           () {
             late List<IssuesEvent> third;

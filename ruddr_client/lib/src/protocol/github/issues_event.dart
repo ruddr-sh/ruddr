@@ -98,9 +98,10 @@ abstract class IssuesEvent
   /// before its first read ended.
   DateTime? readAt;
 
-  /// A reach's: whether GitHub was reached the last time it was read.
-  /// While it isn't, the copy stands as it was at `readAt`, and the list
-  /// says since when.
+  /// A snapshot's, and a reach's: whether GitHub was reached the last time
+  /// it was read; null on a snapshot before a read since the server
+  /// started, and from a server before L584. While it isn't, the copy
+  /// stands as it was at `readAt`, and the list says since when.
   bool? reached;
 
   /// Returns a shallow copy of this [IssuesEvent]

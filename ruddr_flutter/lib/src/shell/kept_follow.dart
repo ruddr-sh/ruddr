@@ -50,6 +50,13 @@ abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
   var _again = false;
   var _built = false;
 
+  /// Try again, after a reading that failed: it's read anew, nothing kept
+  /// of that one standing meanwhile.
+  void readAgain() {
+    kept.remove(key);
+    ref.invalidateSelf();
+  }
+
   @override
   AsyncValue<T> build() {
     _again = _built;

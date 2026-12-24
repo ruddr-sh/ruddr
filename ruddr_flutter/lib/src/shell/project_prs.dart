@@ -29,6 +29,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
 import 'chat_area.dart' show viewRise;
+import 'github_reach.dart';
 import 'issue_glance.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
@@ -99,9 +100,10 @@ class ProjectPullRequestsFollow extends KeptFollow<ProjectId, PullRequests> {
     return ref.watch(backendProvider).watchPullRequests(key);
   }
 
-  /// Its reading ends once the server says it's read.
+  /// Its reading ends once the server says it's read, but one that knows
+  /// nothing of them yet: the server's refusal after it says why.
   @override
-  bool ended(PullRequests value) => value.read;
+  bool ended(PullRequests value) => value.read && !value.neverRead;
 }
 
 /// Which lane project [ProjectId]'s PRs view shows: Collaborators until you
@@ -499,6 +501,9 @@ class _PinnedEnd extends StatelessWidget {
 /// (page 98's n11), opening in and folding away as pins come and go. Once its
 /// reading ended with none in the lane, the face that waited rests over No
 /// open PRs and the repository it read, until one comes (page 115; A470).
+/// With GitHub out of reach, a line over its rows, or its face, says since
+/// when they stand, as the issues' tabs' does ([GitHubOutOfReach]; S672);
+/// with none ever read, it says it couldn't read them, with Try again.
 class _Lane extends HookConsumerWidget {
   const _Lane({super.key, required this.project, required this.lane});
 
@@ -556,21 +561,33 @@ class _Lane extends HookConsumerWidget {
     final noneOf = useRef<({String? repository})?>(null);
     final its = (repository: project.gitHub);
     final none =
-        pulls != null && held == 0 && (pulls.read || noneOf.value == its);
+        pulls != null &&
+        pulls.everRead &&
+        held == 0 &&
+        (pulls.read || noneOf.value == its);
     noneOf.value = none ? its : null;
     // Nothing in the lane yet, and the reading not ended: no empty lane
     // before the server knows, but the view's wait in its place, as Work's
     // (loading.md, *No empty state before the view knows*; S159).
+    final failed = "Couldn't read ${project.name}'s PRs";
+    final readAgain = ref
+        .read(pullRequestsToldProvider(project.id).notifier)
+        .readAgain;
     final wait = held > 0
         ? null
         : none
         ? ViewNone('No open PRs', where: project.gitHub)
+        : pulls != null && pulls.neverRead
+        ? ViewFailed(failed, why: GitHubOutOfReach.why, again: readAgain)
         : waitOf(
             pulls == null ? read : const AsyncLoading<PullRequests>(),
             reading: "Reading ${project.name}'s PRs",
-            failed: "Couldn't read ${project.name}'s PRs",
-            again: () => ref.invalidate(pullRequestsToldProvider(project.id)),
+            failed: failed,
+            again: readAgain,
           );
+    final sides = _sidesOf(context);
+    // Under the phone's switch, which keeps its own room.
+    final padding = EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24);
     void pin(PullRequest row) => ref
         .read(backendProvider)
         .pinPullRequest(project.id, row.number, pinned: row.pin == null);
@@ -629,12 +646,16 @@ class _Lane extends HookConsumerWidget {
     );
     return WaitsFor(
       wait: wait,
+      frame: (face) => UnderGitHubReach(
+        since: pulls?.outOfReachSince,
+        padding: padding,
+        face: face,
+      ),
       builder: (context) => Semantics(
         container: true,
         label: "The project's PRs",
         child: WidthBuilder(
           builder: (context, width) {
-            final sides = _sidesOf(context);
             final columns = phone
                 ? null
                 : LaneColumns.of(
@@ -642,13 +663,17 @@ class _Lane extends HookConsumerWidget {
                     loads: loads,
                   );
             return GlideScrollView.slivers(
-              // Under the phone's switch, which keeps its own room.
-              padding: EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24),
+              padding: padding,
               slivers: [
                 if (columns != null)
                   SliverToBoxAdapter(child: _ColumnsHead(columns: columns)),
                 GlideList(
                   children: [
+                    if (pulls?.outOfReachSince case final since?)
+                      GitHubOutOfReach(
+                        key: const ValueKey(#outOfReach),
+                        since: since,
+                      ),
                     for (final (index, row) in rows.indexed) ...[
                       tile(row, columns),
                       if (index == pinned - 1 && pinned < held)
