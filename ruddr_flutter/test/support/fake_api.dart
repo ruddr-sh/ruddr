@@ -114,13 +114,21 @@ class FakeApi implements ServerApi {
   /// Whether each opening of the models named cards, in order (S527).
   final modelsCards = <bool>[];
 
+  /// What each opening of the models said the app holds, in order: each
+  /// chat's mark, by the chat (S643); null for one that takes no marks.
+  final modelsHolds = <Map<int, String>?>[];
+
   @override
   Stream<wire.ChatModelEvent> watchModels(
     wire.ChatView? view, {
     bool cards = false,
+    List<wire.HeldChat>? holds,
   }) {
     viewsTold.add(view);
     modelsCards.add(cards);
+    modelsHolds.add(
+      holds == null ? null : {for (final chat in holds) chat.chatId: chat.mark},
+    );
     if (modelsRefused) {
       return Stream.error(const wire.WebSocketClosedException());
     }

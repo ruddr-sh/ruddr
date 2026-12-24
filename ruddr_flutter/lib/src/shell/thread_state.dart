@@ -769,6 +769,15 @@ class ThreadNotifier extends Notifier<Thread> {
           _arrive(resync);
           heard.add(resync);
           _takeTurn(page);
+        // After a dropped stream, what the thread holds stands (A460;
+        // phone-open/p1): none of it is taken again. As a stream that
+        // brings anything, it says the server answers, so what waits to be
+        // asked for again is, a fill the drop ended among it.
+        case ChatModelHeld(:final expiry):
+          _arrive(ThreadChange(expiry: expiry == state.expiry ? null : expiry));
+          heard.add(const ThreadChange());
+          final filled = _withFill(state);
+          if (!identical(filled, state)) state = filled;
         case ChatTurnMoved(:final turn):
           _takeTurn(_split(turn).page);
         // A read of its fill ended: what landed draws, else its line goes,

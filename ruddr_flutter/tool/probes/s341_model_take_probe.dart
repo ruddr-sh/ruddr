@@ -128,6 +128,7 @@ final class _HeldModels extends FakeApi {
   Stream<wire.ChatModelEvent> watchModels(
     wire.ChatView? view, {
     bool cards = false,
+    List<wire.HeldChat>? holds,
   }) => held.stream;
 }
 

@@ -19,13 +19,16 @@ abstract interface class ServerApi {
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
-  /// `chats.watchModels(view, cards)`: the chats listed, each one's model,
-  /// then each change (S154), their fills filling [view] with the other
-  /// devices' (A170). With [cards], each decision and page comes as its
-  /// card reads it, then what moved of it (S527; chat-open/p2 A).
+  /// `chats.watchModels(view, cards, holds)`: the chats listed, each one's
+  /// model, then each change (S154), their fills filling [view] with the
+  /// other devices' (A170). With [cards], each decision and page comes as its
+  /// card reads it, then what moved of it (S527; chat-open/p2 A). With
+  /// [holds], it takes marks and names the chats the app holds, none as it
+  /// first opens, for the server to tell only what isn't as held (S643).
   Stream<wire.ChatModelEvent> watchModels(
     wire.ChatView? view, {
     bool cards = false,
+    List<wire.HeldChat>? holds,
   });
 
   /// `chat.model(chatId, cards:)`: one chat's model whole, an archived
@@ -1792,10 +1795,16 @@ class ClientApi implements ServerApi {
   Stream<wire.ChatModelEvent> watchModels(
     wire.ChatView? view, {
     bool cards = false,
+    List<wire.HeldChat>? holds,
   }) => _watched(
     // A review no chat holds too (S567): a chat's model tells one it gave
     // back, as it tells one another chat takes.
-    () => streams.chats.watchModels(view, cards: cards, holdsNone: true),
+    () => streams.chats.watchModels(
+      view,
+      cards: cards,
+      holdsNone: true,
+      holds: holds,
+    ),
   );
 
   @override

@@ -26,7 +26,9 @@ import 'staged.dart';
 /// start. A chat's thread, its cards, its draft, its map, its state and its
 /// threads draw from it, so that opening a chat draws it as it stands, and
 /// reads nothing. One you open before its model has come, as others' come
-/// ahead of it on a slow network, is read by itself (A455).
+/// ahead of it on a slow network, is read by itself (A455). As the stream
+/// opens again, the server says which of them stand as they're held, by the
+/// marks it gave, and tells the others again (A460; phone-open/p1).
 ///
 /// It also keeps where you left each chat, and the decisions and pages the
 /// pages of a chat's history you read hold ([ChatModels.leftOf],
@@ -249,17 +251,33 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// dropped, and hasn't come on it.
   final _byThemselves = <ChatId>{};
 
+  /// Each chat's mark, as the server last gave it with what it told of the
+  /// chat (A460), which the stream gives back as it opens again: the server
+  /// alone says by it whether what's held stands. None is kept on disk.
+  final _marks = <ChatId, String>{};
+
+  /// The chats whose turn held is the newer one of their own read ([_newest];
+  /// A455), not the one the stream told: none is marked until its model
+  /// comes whole again, as its mark says what the stream told.
+  final _ahead = <ChatId>{};
+
   @override
   Map<ChatId, ChatModel> build() {
     final changes = _changes = StreamController.broadcast(sync: true);
     ref.onDispose(changes.close);
     _listing = null;
     _come.clear();
+    // Before the stream opens, which names them: it holds no model yet.
+    _marks.clear();
+    _ahead.clear();
     // Its models' history above their turns fills this device's largest
     // view of a chat (A170).
     final heard = ref
         .watch(backendProvider)
-        .watchModels(view: ref.read(largestChatViewProvider))
+        .watchModels(
+          view: ref.read(largestChatViewProvider),
+          holds: () => Map.of(_marks),
+        )
         .listen(
           _take,
           onError: (Object error, StackTrace stack) {
@@ -394,11 +412,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   }
 
   /// What changes in [chat] from now on, as the store takes it: its model
-  /// whole again after a listing, each change of its thread, its turn
-  /// moving on, and the stream dropping.
+  /// whole again after a listing, or that it stands as held, each change of
+  /// its thread, its turn moving on, and the stream dropping.
   Stream<ChatModelChange> changesOf(ChatId chat) => _changes.stream.where(
     (change) => switch (change) {
       ChatModelWhole(:final model) => model.chat == chat,
+      ChatModelHeld(chat: final held) => held == chat,
       ChatModelGone(chat: final gone) => gone == chat,
       ChatThreadChanged(chat: final changed) => changed == chat,
       ChatTurnMoved(chat: final moved) => moved == chat,
@@ -529,18 +548,27 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatsListed(:final chats):
         _listing = chats;
         _come.clear();
+        // One that left the list isn't followed any more.
+        _marks.removeWhere((chat, _) => !chats.contains(chat));
         _listedIfAll();
         // One open since before they were listed, as the chat Ruddr comes
         // back to or a notification's.
         _readOpened();
-      case ChatModelWhole(model: final whole):
+      case ChatModelWhole(model: final whole, :final asHeld):
         _listed.add(whole.chat);
+        _ahead.remove(whole.chat);
+        // Its mark says nothing of what comes in its place: a server that
+        // marks gives another, and one from before S643 gives none.
+        if (asHeld.isEmpty) _marks.remove(whole.chat);
         var model = whole;
         if (state[whole.chat] case final was?) {
           final byItself = _byThemselves.remove(whole.chat);
-          if (byItself) model = _newest(was, whole);
+          if (byItself) {
+            model = _newest(was, whole);
+            if (identical(model.turn, was.turn)) _ahead.add(whole.chat);
+          }
           _letGo(whole.chat, was, model);
-          model = _keeping(was, model);
+          model = _keeping(was, model, asHeld: asHeld);
           // What it read above its turn since comes on this stream.
           if (!byItself) _readComingAgain(whole.chat);
         }
@@ -548,17 +576,29 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _comingIn(model);
         state = {...state, model.chat: model};
         told = ChatModelWhole(model);
-        if (_listing case final listing?) {
-          // A chat listed as the listing goes on joins it, as the server
-          // builds its model after those it listed.
-          if (!listing.contains(model.chat)) {
-            _listing = [...listing, model.chat];
-          }
-          _come.add(model.chat);
-          _listedIfAll();
+        _comes(model.chat);
+      // It stands as held (A460): its turn, its decisions and its pages are
+      // what they were, and so is each part but those on their way.
+      case ChatModelHeld(:final chat):
+        _listed.add(chat);
+        _heardDraft(chat, change.draft);
+        _change(chat, (model) => _standing(model, change));
+        // As after its model: what it read above its turn comes on this
+        // stream.
+        _readComingAgain(chat);
+        _comes(chat);
+      case ChatMarked(:final chat, :final mark, :final changes):
+        changes.forEach(_take);
+        if (mark == null || _ahead.contains(chat)) {
+          _marks.remove(chat);
+        } else {
+          _marks[chat] = mark;
         }
+        return;
       case ChatModelGone(:final chat):
         _listed.remove(chat);
+        _marks.remove(chat);
+        _ahead.remove(chat);
         _left.remove(chat);
         _fills.remove(chat);
         _fillReads.drop(chat);
@@ -745,6 +785,18 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     ref.read(historyHeldProvider.notifier).leftComingIn(model.chat);
   }
 
+  /// [chat]'s model came in the listing under way, if there's one, or the
+  /// word that it stands as held.
+  void _comes(ChatId chat) {
+    if (_listing case final listing?) {
+      // A chat listed as the listing goes on joins it, as the server
+      // builds its model after those it listed.
+      if (!listing.contains(chat)) _listing = [...listing, chat];
+      _come.add(chat);
+      _listedIfAll();
+    }
+  }
+
   /// Ends the listing under way once every chat it lists has its model.
   void _listedIfAll() {
     if (_listing case final listing? when listing.every(_come.contains)) {
@@ -886,20 +938,44 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// included, until what changed comes (loading.md), so a part [was] had
   /// in isn't on its way to it. Its records it let go of stand in the
   /// history held ([_letGo]), where its cards still find them; those its
-  /// turn holds now are on their way.
-  static ChatModel _keeping(ChatModel was, ChatModel whole) {
-    bool follows(ModelPart part) => whole.follows.contains(part);
+  /// turn holds now are on their way. So with each part that stands
+  /// [asHeld], which none comes in the place of (A460).
+  static ChatModel _keeping(
+    ChatModel was,
+    ChatModel whole, {
+    Set<ModelPart> asHeld = const {},
+  }) {
+    bool keeps(ModelPart part) =>
+        whole.follows.contains(part) || asHeld.contains(part);
     return whole.copyWith(
-      map: follows(ModelPart.map) ? was.map : null,
-      state: follows(ModelPart.state) ? was.state : null,
-      threads: follows(ModelPart.threads) ? was.threads : null,
-      expiry: follows(ModelPart.historyExpiry) ? was.expiry : null,
+      map: keeps(ModelPart.map) ? was.map : null,
+      state: keeps(ModelPart.state) ? was.state : null,
+      threads: keeps(ModelPart.threads) ? was.threads : null,
+      expiry: keeps(ModelPart.historyExpiry) ? was.expiry : null,
       follows: {
         for (final part in whole.follows)
           if (part == ModelPart.records || was.follows.contains(part)) part,
       },
     );
   }
+
+  /// [was], a chat's model that stands as held (A460), with what [held]
+  /// tells of it as it stands now: its draft, the threads answered, its goal
+  /// and loop, its history's expiry and whether the server is caught up with
+  /// it, each as it was when it's the same, so that nothing draws again.
+  /// Each part on its way shows what [was] had of it, as a model come whole
+  /// again does ([_keeping]).
+  static ChatModel _standing(ChatModel was, ChatModelHeld held) => was
+      .withGoal(held.goal, held.loop)
+      .copyWith(
+        draft: held.draft,
+        answered: listEquals(was.answered, held.answered)
+            ? null
+            : held.answered,
+        expiry: held.expiry,
+        caughtUp: held.caughtUp,
+        follows: was.follows.intersection(held.follows),
+      );
 
   /// [whole], a chat's model as the stream brings it, with the newer of its
   /// turn and draft and those of [read], the model read by itself

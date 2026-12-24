@@ -136,6 +136,24 @@ class ChatModel {
     follows: follows ?? this.follows,
   );
 
+  /// Whether it draws as [other] did: each part of it the one [other] held,
+  /// as of a chat that stood while its stream was away (A460), whether the
+  /// server is caught up with it or not, which draws nothing.
+  bool drawsAs(ChatModel other) =>
+      identical(turn, other.turn) &&
+      identical(decisions, other.decisions) &&
+      identical(pages, other.pages) &&
+      identical(map, other.map) &&
+      identical(state, other.state) &&
+      identical(threads, other.threads) &&
+      identical(answered, other.answered) &&
+      draft?.version == other.draft?.version &&
+      expiry == other.expiry &&
+      fillKey == other.fillKey &&
+      goal == other.goal &&
+      loop == other.loop &&
+      setEquals(follows, other.follows);
+
   /// It with [goal] and [loop] as they stand now, each null for none.
   ChatModel withGoal(ChatGoal? goal, ChatLoop? loop) => ChatModel(
     chat: chat,
@@ -363,14 +381,15 @@ class ChatHistory {
 /// (S154): the chats listed, each one's model whole, then each change, in
 /// the order they happen. Nothing comes for a chat before its model, and
 /// each opening, after a drop too, starts again with the list and every
-/// model whole.
+/// model whole, or, for a chat the server says stands as the window holds
+/// it, that it does ([ChatModelHeld]; A460).
 @immutable
 sealed class ChatModelChange {
   const ChatModelChange();
 }
 
 /// The chats listed now, most recently active first; their models follow,
-/// and take the place of every model held.
+/// each in the place of the one held, or that one stands ([ChatModelHeld]).
 final class ChatsListed extends ChatModelChange {
   const ChatsListed(this.chats);
 
@@ -379,9 +398,62 @@ final class ChatsListed extends ChatModelChange {
 
 /// A chat's model whole: after [ChatsListed], and for a chat newly listed.
 final class ChatModelWhole extends ChatModelChange {
-  const ChatModelWhole(this.model);
+  const ChatModelWhole(this.model, {this.asHeld = const {}});
 
   final ChatModel model;
+
+  /// The parts of it that stand as the window holds them, as the server
+  /// says by the chat's mark (A460; [ChatMarked]): none comes, and each is
+  /// empty in [model]. None for a chat the window named no mark of.
+  final Set<ModelPart> asHeld;
+}
+
+/// A chat whose turn, decisions and pages stand as the window holds them,
+/// in its model's place as the stream opens again (A460; phone-open/p1):
+/// the server alone says so, by the chat's mark ([ChatMarked]). It brings
+/// what always comes, each as it stands now, and what follows goes on from
+/// what the window holds, as after a model.
+final class ChatModelHeld extends ChatModelChange {
+  const ChatModelHeld(
+    this.chat, {
+    this.draft,
+    this.answered = const [],
+    this.goal,
+    this.loop,
+    this.expiry,
+    this.caughtUp = true,
+    this.follows = const {},
+  });
+
+  final ChatId chat;
+
+  /// As its model's.
+  final ChatDraft? draft;
+  final List<AnsweredThread> answered;
+  final ChatGoal? goal;
+  final ChatLoop? loop;
+  final bool caughtUp;
+
+  /// When Claude starts deleting its history; null while [follows] names
+  /// it.
+  final HistoryExpiry? expiry;
+
+  /// The parts of it on their way after it, each as its own change: those
+  /// that don't stand as the window holds them.
+  final Set<ModelPart> follows;
+}
+
+/// A chat's mark as it moves with [changes], what the server told of the
+/// chat with it (A460), taken in one step, so that neither ever stands
+/// without the other: what the window gives back as its stream opens again,
+/// for the server alone to say what of the chat still stands. Null once
+/// what the window holds is marked no more, as after a change of it.
+final class ChatMarked extends ChatModelChange {
+  const ChatMarked(this.chat, this.mark, {this.changes = const []});
+
+  final ChatId chat;
+  final String? mark;
+  final List<ChatModelChange> changes;
 }
 
 /// A chat archived or deleted, which leaves the list.

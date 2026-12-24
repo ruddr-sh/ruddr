@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
@@ -367,8 +368,11 @@ class _ModelTrails extends FakeBackend {
   bool trails = false;
 
   @override
-  Stream<ChatModelChange> watchModels({LargestChatView? view}) => super
-      .watchModels(view: view)
+  Stream<ChatModelChange> watchModels({
+    LargestChatView? view,
+    Map<ChatId, String> Function()? holds,
+  }) => super
+      .watchModels(view: view, holds: holds)
       .where(
         (change) =>
             !(trails &&
