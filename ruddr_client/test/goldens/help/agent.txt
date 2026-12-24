@@ -126,6 +126,14 @@ Usage:
       usage limit holds moves at once. A pin holds it on its new one. A
       subscription with no week left is refused with when it resets:
       `<name> moves to <subscription> at its next rest, chat <id>`.
+  ruddr agent pick <name> --agent <agent> [--model <model>] [--effort <effort>]
+      Moves a member of yours to another agent, such as codex, with its
+      next message, in the role it has, as the owner's pick on its card
+      does: its unit, its lane and its reviewer stay, and it ends its turn
+      first. Left out, the model and the effort are what that agent kept
+      when the member had it, else what a new chat of it starts on. Its
+      own agent takes the pick back: `<name> moves to <agent> · <model> ·
+      <effort> with its next message, chat <id>`.
   ruddr agent compact <name> [<<'MD']
       Compacts your member <name> at the end of its turn, keeping the focus
       you give, if any: what it carries, as the unit or decision in

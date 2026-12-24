@@ -179,7 +179,8 @@ final class AgentCommand extends RuddrFamily {
       const ArgumentShape(positional: ['name', 'role']),
       (client, token, args) => client.team.role(token, args[0], args[1]),
     );
-    // pick takes a model and its effort, or a subscription alone (S221),
+    // pick takes a model and its effort, a subscription alone (S221), or
+    // another agent, with a model and an effort if you name them (S650),
     // one at a time.
     action(
       'pick',
@@ -187,23 +188,44 @@ final class AgentCommand extends RuddrFamily {
         positional: const ['name'],
         rest: 'model',
         intermixed: true,
-        options: const {'subscription': CliOption.value},
+        options: const {
+          'subscription': CliOption.value,
+          'agent': CliOption.value,
+          'model': CliOption.value,
+          'effort': CliOption.value,
+        },
         validate: (raw, args) {
           final rest = args.tail(1).length;
-          requireArguments(
-            args.value('subscription') == null
-                ? rest == 1 || rest == 2
-                : rest == 0,
-          );
+          final named =
+              args.value('model') != null || args.value('effort') != null;
+          requireArguments(switch ((
+            args.value('agent'),
+            args.value('subscription'),
+          )) {
+            (_?, _?) => false,
+            (_?, null) => rest == 0,
+            (null, _?) => rest == 0 && !named,
+            (null, null) => (rest == 1 || rest == 2) && !named,
+          });
         },
       ),
-      (client, token, args) => switch (args.value('subscription')) {
-        final subscription? => client.team.pickSubscription(
+      (client, token, args) => switch ((
+        args.value('agent'),
+        args.value('subscription'),
+      )) {
+        (final agent?, _) => client.team.pickAgent(
+          token,
+          args[0],
+          agent,
+          args.value('model'),
+          args.value('effort'),
+        ),
+        (null, final subscription?) => client.team.pickSubscription(
           token,
           args[0],
           subscription,
         ),
-        null => client.team.pick(
+        (null, null) => client.team.pick(
           token,
           args[0],
           args[1],

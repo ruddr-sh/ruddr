@@ -13,7 +13,7 @@ Usage: ruddr <group> <command> …, a line each below.
   agent detach      Makes a member of yours a chat of its own.
   agent fresh       Starts a member of yours fresh, in a new session.
   agent role        Gives a member of yours another role.
-  agent pick        Has a member of yours run on another model or subscription.
+  agent pick        Has a member of yours run on another model, subscription or agent.
   agent compact     Compacts a member of yours, keeping the focus you give.
   worktree add      Makes a branch's worktree beside the repository.
   team check        Run it after you edit team.yaml or a role: each member's lane.

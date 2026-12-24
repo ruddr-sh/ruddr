@@ -41,6 +41,7 @@ import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart' show QueuedMessage;
 import '../transcripts/goal_book.dart'
     show goalResumeCommand, loopCommandOf, typedGoalOf;
+import '../transcripts/handover_note.dart' show NotedTranscript, handoverNote;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
@@ -456,6 +457,11 @@ final class AgentService {
   /// coordinator is owed.
   final _freshes = <int, List<ChatFresh>>{};
 
+  /// Each chat's moves to another agent (S650), oldest first: their
+  /// lines, what each agent it left kept for when the chat goes back to
+  /// it, and the watch's lines its coordinator is owed.
+  final _handovers = <int, List<ChatHandover>>{};
+
   /// The coordinators owed a watch line of a member's Start fresh (S101),
   /// as it comes.
   final _freshOwed = StreamController<int>.broadcast(sync: true);
@@ -573,6 +579,17 @@ final class AgentService {
   /// tells it no more (L553). Set by the rail (ChatList).
   void Function(int chatId, String title)? titleBack;
 
+  /// Chat `chatId`'s transcripts, oldest first (TranscriptService
+  /// .transcriptsOf): the note of a move to another agent names each
+  /// agent's own (S650). Without it, none.
+  Future<List<ChatTranscript>> Function(int chatId)? chatTranscripts;
+
+  /// What was said in chat `chatId`, Ruddr's file of it (S649), written
+  /// whole now: its path, its size in bytes, and the line it ends at,
+  /// which a move keeps for the agent it leaves. Null without it, or for
+  /// one that couldn't be written: the note names the transcripts alone.
+  Future<({String path, int size, int mark})?> Function(int chatId)? said;
+
   /// Lets go of chat `chatId`'s agent's own queue as its process ends with
   /// it, and answers what it held, oldest first (S204, a restart at a
   /// limit; TranscriptService.letQueueGo). Set once the transcripts are
@@ -668,6 +685,7 @@ final class AgentService {
   final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
   final _readyChats = StreamController<int>.broadcast(sync: true);
+  final _handedBack = StreamController<int>.broadcast(sync: true);
 
   /// Each chat as a message of yours goes in ([yoursIn]).
   final _yoursIn = StreamController<int>.broadcast(sync: true);
@@ -877,6 +895,12 @@ final class AgentService {
       );
       for (final fresh in freshes) {
         (_freshes[fresh.chatId] ??= []).add(fresh);
+      }
+      final handovers = await withSession(
+        (session) => ChatHandover.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final each in handovers) {
+        (_handovers[each.chatId] ??= []).add(each);
       }
       final picks = await withSession(
         (session) => ChatPick.db.find(session, orderBy: (t) => t.id),
@@ -2274,6 +2298,9 @@ final class AgentService {
       await _resumedNow(chatId, at: at);
     }
     if (move.kind == m.MoveKind.fresh) await _freshNow(chatId);
+    if (move.kind == m.MoveKind.handover) {
+      await _handedOverNow(chatId, move, at: at);
+    }
   }
 
   /// Runs [effect] for chat [chatId] (S168), its failure logged: what it
@@ -2371,6 +2398,8 @@ final class AgentService {
       case m.Forget():
         // Delete forgets it ([forget]).
         break;
+      case final m.HandoverFailed failed:
+        await _handoverFailedNow(chatId, failed);
       case m.SendTyped(:final send, :final line):
         // Its store wrote it with the record (S307; [_storeMove]).
         sendOnce.typed(chatId, send, line);
@@ -2892,9 +2921,11 @@ final class AgentService {
     await _pins.close();
     await _heldGone.close();
     await _freshOwed.close();
+    await _handoverOwed.close();
     await _linesGone.close();
     await _lanesAnswered.close();
     await _readyChats.close();
+    await _handedBack.close();
     await _freshesOwed.close();
     await _yoursIn.close();
     await _yourTasks.close();
@@ -3800,7 +3831,9 @@ final class AgentService {
   /// waits in its box for as long as that takes: [inBox] runs then, and
   /// [going] is watched from its Enter on, never while it waits. What comes
   /// behind it is refused ([WordsIn.behind]), but for one that
-  /// [staysBehind].
+  /// [staysBehind]. The first that an agent a move brought in gets goes
+  /// with that move's note ahead of it ([_withNote]; S650), but a dialog's
+  /// answer, which [staysBehind].
   Future<HcSendResult> _send(
     String agentId,
     String text, {
@@ -3809,14 +3842,17 @@ final class AgentService {
     Future<void> Function()? inBox,
     bool staysBehind = false,
   }) async {
+    final (text: noted, :handover) = staysBehind
+        ? (text: text, handover: null)
+        : await _withNote(agentId, text);
     final entered = Completer<void>();
     var waited = false;
     try {
-      return await _wordsIn.send(
+      final sent = await _wordsIn.send(
         agentId,
         switch (_views[agentId]?.kind) {
-          final kind? => programOf(kind)?.typable(text) ?? text,
-          null => text,
+          final kind? => programOf(kind)?.typable(noted) ?? noted,
+          null => noted,
         },
         caller: caller,
         staysBehind: staysBehind,
@@ -3826,7 +3862,10 @@ final class AgentService {
           await inBox?.call();
         },
       );
+      if (handover != null) await _noted(handover);
+      return sent;
     } finally {
+      if (handover != null) _noting.remove(handover.id);
       entered.complete();
       // The server's own words, which no message stands for ([_afterBox]):
       // what came behind them goes in now.
@@ -3844,6 +3883,145 @@ final class AgentService {
   /// waited in its box (S661).
   Future<void> typeAnswer(String agentId, String text) =>
       _send(agentId, text, staysBehind: true);
+
+  /// [text], going into hc terminal [agentId], with the note of the move
+  /// that brought its agent in ahead of it, the first message that agent
+  /// gets once it's in (S650; page 112's `#gets-a`), but for a role's or
+  /// the skills' note the server types it first (other-agents/p8 B); as
+  /// it is otherwise. With it, that move's record, owed the note until hc
+  /// takes it ([_noted]): one hc refuses, as an agent still starting,
+  /// leaves it owed to the next, and one going in meanwhile goes without.
+  Future<({String text, ChatHandover? handover})> _withNote(
+    String agentId,
+    String text,
+  ) async {
+    final chatId = _views[agentId]?.chatId;
+    if (chatId == null || isRoleNote(text) || isSkillsNote(text)) {
+      return (text: text, handover: null);
+    }
+    final handovers = _handovers[chatId];
+    final index =
+        handovers?.lastIndexWhere((each) => each.failure == null) ?? -1;
+    if (handovers == null || index < 0) return (text: text, handover: null);
+    final handover = handovers[index];
+    if (handover.notedAt != null ||
+        _chats[chatId]?.agentKind != handover.to ||
+        !_noting.add(handover.id!)) {
+      return (text: text, handover: null);
+    }
+    try {
+      return (
+        text: await _handoverNoteOf(chatId, index, text),
+        handover: handover,
+      );
+    } on Object catch (error) {
+      _noting.remove(handover.id);
+      _log('could not write chat $chatId\'s note of its move: $error');
+      return (text: text, handover: null);
+    }
+  }
+
+  /// The moves whose note goes in now, hc's answer awaited ([_withNote]).
+  final _noting = <int>{};
+
+  /// Keeps [handover]'s note given, hc having taken it: owed no more,
+  /// across a restart too. One hc refused ([_send] throws first) is owed
+  /// again.
+  Future<void> _noted(ChatHandover handover) async {
+    final chatId = handover.chatId;
+    final handovers = _handovers[chatId];
+    final index = handovers?.indexWhere((each) => each.id == handover.id) ?? -1;
+    if (handovers == null || index < 0) return;
+    final noted = handovers[index].copyWith(notedAt: _now().toUtc());
+    handovers[index] = noted;
+    try {
+      await withSession(
+        (db) => ChatHandover.db.updateRow(
+          db,
+          noted,
+          columns: (t) => [t.notedAt],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not keep that chat $chatId\'s move was noted: $error');
+    }
+  }
+
+  /// The note chat [chatId]'s move [index] of its records brings its next
+  /// agent, ahead of [message] (S650; handoverNote): who had it and since
+  /// when, what was said, from where it left for an agent the chat goes
+  /// back to, and each other agent's own transcript, of those that had it
+  /// since, oldest first.
+  Future<String> _handoverNoteOf(int chatId, int index, String message) async {
+    final handovers = _handovers[chatId]!;
+    final handover = handovers[index];
+    final chat = _chats[chatId];
+    final ok = [
+      for (final (at, each) in handovers.indexed)
+        if (at < index && each.failure == null) each,
+    ];
+    // Where the agent it goes back to left it, if it had it.
+    final left = ok.lastIndexWhere((each) => each.from == handover.to);
+    final back = left >= 0;
+    // The agent it comes from took the chat at its own move, as its line
+    // dates it, else as the chat began.
+    final since = switch (ok
+        .where((each) => each.to == handover.from)
+        .lastOrNull) {
+      final took? => took.at,
+      null => chat?.createdAt ?? handover.at,
+    };
+    final from = handover.from;
+    final runsOn = switch (handover.fromModel) {
+      final model? => switch (handover.fromEffort) {
+        final effort? when effort != noEffort =>
+          '${_modelName(from, model)}, $effort',
+        _ => _modelName(from, model),
+      },
+      null => null,
+    };
+    // Each agent's own transcript, of those that had it since it left, or
+    // all of them, by the session each left on, this move's too.
+    final moves = [...ok.skip(back ? left + 1 : 0), handover];
+    final rows =
+        await chatTranscripts?.call(chatId) ?? const <ChatTranscript>[];
+    final transcripts = <NotedTranscript>[];
+    final named = <AgentKind>{};
+    for (final each in moves.reversed) {
+      if (each.from == handover.to || !named.add(each.from)) continue;
+      final row = rows
+          .where((it) => it.sessionId == each.fromSession)
+          .firstOrNull;
+      if (row == null) continue;
+      final int size;
+      try {
+        size = await File(row.path).length();
+      } on FileSystemException {
+        continue;
+      }
+      transcripts.insert(0, (
+        agent: programOf(each.from)?.name ?? each.from.name,
+        path: row.path,
+        size: size,
+      ));
+    }
+    final file = await said?.call(chatId);
+    return handoverNote(
+      back: back,
+      from: programOf(from)?.name ?? from.name,
+      runsOn: runsOn,
+      since: since.toLocal(),
+      said: file == null
+          ? null
+          : (
+              path: file.path,
+              size: file.size,
+              line: back ? ok[left].saidTo : null,
+            ),
+      transcripts: transcripts,
+      message: message,
+    );
+  }
 
   /// Tells chat [chatId]'s record that its turn [ask], typed into
   /// [terminal], stayed in its box ([m.LeftInBox], S335), and waits for it
@@ -7398,10 +7576,16 @@ final class AgentService {
   /// typed once its agent is ready ([readyChats]). Returns why it wakes
   /// nothing, for one archived, or ended with no session to resume, which
   /// stays as it is, its note owed; none when it wakes, or when it's awake
-  /// and takes the note once it's ready, as it comes to be.
+  /// and takes the note once it's ready, as it comes to be. With another
+  /// agent picked, it's asked whether that one takes it ([_moveAsked]; S650):
+  /// a yes moves the chat there with it, and a no leaves it to the chat's
+  /// own agent, as with none picked, the pick standing.
   Future<String?> wakeForNote(int chatId) async {
     await _readBoth();
-    if (takesTyping(chatId)) return null;
+    // Another agent picked takes it over with your note, as it says, asked
+    // as it came (S650).
+    final (:moves, refused: _) = await _moveAsked(chatId);
+    if (!moves && takesTyping(chatId)) return null;
     final record = _moves.recordOf(chatId);
     if (record == null) return null;
     // An ended one wakes on the session it ran last, as your message wakes
@@ -7409,14 +7593,14 @@ final class AgentService {
     var sessionKept = false;
     if (record.stand is m.Ended) {
       if (record.archived) return 'archived: your note wakes nothing';
-      if (!await _keepLastSession(chatId)) {
+      if (!await _keepLastSession(chatId) && !moves) {
         return 'ended with no session to resume';
       }
       sessionKept = true;
     }
     final asked = await _moves.ask(
       chatId,
-      m.YourNote(sessionKept: sessionKept),
+      m.YourNote(sessionKept: sessionKept, handsOver: moves),
     );
     return switch (asked) {
       m.Refused(:final reason, kind: m.Refusal.refused) => reason,
@@ -7512,6 +7696,12 @@ final class AgentService {
         named.remove(each);
       }
     }
+    // Whether it moves the chat to the agent picked for it, asked once, as
+    // it comes, before the agent it would leave stops (S650; the
+    // coordinator's ruling): yours that it refuses goes back to its box,
+    // saying why, and another agent's goes as with none picked.
+    final (:moves, :refused) = await _moveAsked(chatId);
+    if (yours && refused != null) throw refused;
     // An ended one wakes on the session it ran last (S111), its newest
     // transcript's whose file is there, else its row's, and so does each
     // ended member it names. With none, or archived, or for another
@@ -7524,7 +7714,8 @@ final class AgentService {
           message: 'chat $chatId has no agent running',
         );
       }
-      if (!await _keepLastSession(chatId)) {
+      // One moving to another agent needs none of its own (S650).
+      if (!await _keepLastSession(chatId) && !moves) {
         throw AgentException(
           kind: AgentErrorKind.stopped,
           message:
@@ -7535,8 +7726,8 @@ final class AgentService {
       sessionKept = true;
     }
     final m.AgentMove move = yours
-        ? m.YourMessage(sessionKept: sessionKept)
-        : const m.TheirMessage();
+        ? m.YourMessage(sessionKept: sessionKept, handsOver: moves)
+        : m.TheirMessage(handsOver: moves);
     if (named.isEmpty) {
       await _checkTakes(chatId, move, kind: AgentErrorKind.stopped);
     }
@@ -7560,11 +7751,14 @@ final class AgentService {
       if (named.isNotEmpty) {
         // It waits for the first it names, once that one is ready: what
         // comes after it for another of them waits for that one in turn.
+        // Its hold carries its answer: a yes moves the chat with it, and
+        // it waits for the next agent too (S650).
         await _holdShown(
           chatId,
           message,
           forChatId: named.first,
           sendId: tried.sendId,
+          handsOver: moves,
         );
         // Its place taken, each ended one it wakes leaves its finished
         // terminal behind, as a pause's own end does (S104): what comes
@@ -7575,7 +7769,8 @@ final class AgentService {
         for (final each in named) {
           _resumeLogged(each);
         }
-        if (_moves.recordOf(chatId)?.stand case m.Paused() || m.Ended()) {
+        if (_moves.recordOf(chatId)?.stand case m.Paused() || m.Ended()
+            when !moves) {
           _resumeLogged(chatId);
         }
         waits = true;
@@ -7892,6 +8087,8 @@ final class AgentService {
   /// Whether [record] takes the server's typing, as [takesTyping] reads it.
   static bool _takesTypingIn(m.AgentRecord? record, {bool resumes = false}) {
     if (record == null || record.liveTerminal == null) return false;
+    // The agent a message moves the chat from takes nothing more (S650).
+    if (record.handsOver) return false;
     if (resumes && record.holdingCompaction != null) {
       return record.stand is m.Interrupted;
     }
@@ -7931,6 +8128,12 @@ final class AgentService {
   /// it again ([takesTyping]): once it is ready, idle, and once what was
   /// held for it went in.
   Stream<int> get readyChats => _readyChats.stream;
+
+  /// Each chat, by its id, whose move to another agent failed while its
+  /// agent was paused or ended, as it is again (S650; the coordinator's
+  /// ruling, point 5): what of yours waited for that move wakes it, as it
+  /// would have with none picked.
+  Stream<int> get handedBack => _handedBack.stream;
 
   /// Tells [readyChats] [chatId] when its agent takes typing now.
   /// Its skills go first, if its session lacks them (S45), ahead of what
@@ -9105,6 +9308,697 @@ final class AgentService {
     }
   }
 
+  // A chat's moves to another agent (S650; other-agents.md, *A chat moves
+  // to another agent*; handover/p1 A and p2 A).
+
+  /// Another agent for chat [chatId] (S650): [next] waits with the chat's
+  /// record, on every device and across a restart, and starts nothing
+  /// until a message moves the chat, yours in it or a thread, a note, an
+  /// answer, or another agent's mail ([m.PickAgent]). What it leaves
+  /// unsaid is the server's choice, which the row names ([nextAgentOf];
+  /// the coordinator's answer): an agent the chat had comes back on what
+  /// it kept, its model, effort and subscription; one it never had starts
+  /// on what a new chat of it starts on, its role's model and effort or
+  /// else its own default, and on the subscription with room, whose week
+  /// resets first (limits/p2 A), chosen again as it moves. Named, each is
+  /// what you picked, going back included. The chat's own agent takes the
+  /// one waiting back. [by] picked it: you, or its coordinator's agent.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat this server doesn't
+  /// have, or a subscription its agent has none of by that name; `invalid`
+  /// for an agent Ruddr runs none of, a model or an effort its lists don't
+  /// have, a role neither its project nor you have, a subscription for an
+  /// agent that takes none, or one with no week left; `running` while a
+  /// move to another agent goes on.
+  Future<void> pickAgent(
+    int chatId,
+    NextAgent next, {
+    Asker by = Asker.you,
+  }) async {
+    await _readBoth();
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final m.NextChoice? choice = next.agentKind == chat.agentKind
+        ? null
+        : await _nextChoice(chat, next, by: by);
+    if (choice == null && _moves.recordOf(chatId)?.choices.next == null) {
+      return;
+    }
+    final asked = await _moves.ask(chatId, m.PickAgent(choice, by: by));
+    if (asked case m.Refused(:final reason, kind: m.Refusal.refused)) {
+      throw AgentException(
+        kind: AgentErrorKind.running,
+        message: 'chat $chatId: $reason',
+      );
+    }
+    _log(
+      choice == null
+          ? 'chat $chatId stays with ${chat.agentKind.name}: the agent '
+                'picked for it is taken back'
+          : 'chat $chatId moves to ${choice.kind.name} with its next '
+                'message',
+    );
+    if (_chats[chatId] case final now?) _announce(now);
+  }
+
+  /// [next], picked for [chat], as its record keeps it (S650; the
+  /// coordinator's answer): each of its choices checked, and each it
+  /// leaves unsaid the server's, as [pickAgent] says.
+  Future<m.NextChoice> _nextChoice(
+    Chat chat,
+    NextAgent next, {
+    required Asker by,
+  }) async {
+    final kind = next.agentKind;
+    if (kind == AgentKind.unknown || programOf(kind) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: 'Ruddr runs no ${kind.name}',
+      );
+    }
+    // What it kept when the chat had it, the last time it left.
+    final kept = _keptOf(chat.id!, kind);
+    final role = _given(next.role?.trim());
+    RoleFile? file;
+    if (role != null) {
+      if (roles == null) {
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: 'this server keeps no roles',
+        );
+      }
+      // Its project's own, else yours: refused when neither has it.
+      file = await _roleFileOf(role, chat.projectId);
+    }
+    final RunsOn? pick;
+    if (next.runsOn case final named?) {
+      final id = (await checkRunsOn(
+        kind,
+        model: named.model,
+        effort: named.effort,
+      ))!;
+      pick = RunsOn(model: id, effort: named.effort);
+    } else {
+      pick = await _unsaidPick(kind, kept, file);
+    }
+    int? subscription;
+    var chosen = false;
+    if (next.subscription case final name?) {
+      if (!LaunchRecipe.takesCredential(kind)) {
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message: '${programNameOf(kind)} takes no subscription',
+        );
+      }
+      subscription = _subscriptionNamed(kind, name);
+      await _refuseNoWeek(kind, subscription);
+    } else if (!LaunchRecipe.takesCredential(kind)) {
+      subscription = null;
+    } else if (kept != null) {
+      subscription = kept.fromSubscriptionId;
+    } else {
+      subscription = await startsOn(
+        kind,
+        model: _ownWeekOf(kind, pick?.model),
+      );
+      chosen = true;
+    }
+    return m.NextChoice(
+      kind,
+      pick: pick,
+      role: role,
+      subscription: subscription,
+      chosen: chosen,
+      back: kept?.fromSession != null,
+      by: by,
+    );
+  }
+
+  /// What [kind] runs on when a pick of it names neither its model nor
+  /// its effort (S650; the coordinator's answer), by the model's id: what
+  /// it [kept] when the chat had it, else what a new chat of it starts on
+  /// in the role of [file], the role's own; null for its own default,
+  /// which its launch names nothing of, as a new chat's.
+  Future<RunsOn?> _unsaidPick(
+    AgentKind kind,
+    ChatHandover? kept,
+    RoleFile? file,
+  ) async {
+    if (kept case ChatHandover(
+      fromModel: final model?,
+      fromEffort: final effort?,
+    )) {
+      return RunsOn(model: model, effort: effort);
+    }
+    if (file?.role case AgentRole(
+      agent: final agent,
+      :final model?,
+      :final effort?,
+    ) when agent == kind) {
+      // A new chat in its role starts on the role's (S98).
+      return RunsOn(
+        model: await models?.idOf(kind, model) ?? model,
+        effort: effort,
+      );
+    }
+    return null;
+  }
+
+  /// What chat [chatId] would move to [kind] on, in [role], were the pick
+  /// to name neither its model nor its effort (S650; [pickAgent]): the
+  /// model by its name in its agent's list, or its own default; null
+  /// while none is known. A role neither its project nor you have names
+  /// none of its own.
+  Future<RunsOn?> unsaidRunsOn(
+    int chatId,
+    AgentKind kind, {
+    String? role,
+  }) async {
+    final chat = _chats[chatId];
+    if (chat == null) return null;
+    RoleFile? file;
+    try {
+      file = role == null ? null : await _roleFileOf(role, chat.projectId);
+    } on Object {
+      file = null;
+    }
+    return switch (await _unsaidPick(kind, _keptOf(chatId, kind), file)) {
+      final pick? => RunsOn(
+        model: _modelName(kind, pick.model),
+        effort: pick.effort,
+        id: _modelId(kind, pick.model),
+      ),
+      null => models?.ownOf(kind),
+    };
+  }
+
+  /// The id of [kind]'s subscription [name], as Machine lists it, Main's
+  /// null.
+  ///
+  /// Throws [AgentException] `notFound` for none so named, naming those
+  /// there are.
+  int? _subscriptionNamed(AgentKind kind, String name) {
+    if (name == Subscriptions.main) return null;
+    final others = subscriptions?.of(kind) ?? const <AgentSubscription>[];
+    final named = others.where((each) => each.name == name);
+    if (named.isEmpty) {
+      final names = [Subscriptions.main, for (final o in others) o.name];
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no subscription $name: there are ${names.join(', ')}',
+      );
+    }
+    return named.first.id;
+  }
+
+  /// What [kind] kept as it left chat [chatId] the last time (S650): the
+  /// record of that move; null for an agent the chat never had, and for
+  /// the one it began with, which hasn't left it.
+  ChatHandover? _keptOf(int chatId, AgentKind kind) =>
+      (_handovers[chatId] ?? const <ChatHandover>[])
+          .where((each) => each.from == kind && each.failure == null)
+          .lastOrNull;
+
+  /// The agent picked to take chat [chatId] over that waits (S650;
+  /// ChatListRow.nextAgent), with every choice filled in, the server's
+  /// where it was left out: its model by its name in its agent's list, or
+  /// its own default; null with none waiting.
+  NextAgent? nextAgentOf(int chatId) {
+    final next = _moves.recordOf(chatId)?.choices.next;
+    if (next == null) return null;
+    final kind = next.kind;
+    return NextAgent(
+      agentKind: kind,
+      runsOn: switch (next.pick) {
+        final pick? => RunsOn(
+          model: _modelName(kind, pick.model),
+          effort: pick.effort,
+          id: _modelId(kind, pick.model),
+        ),
+        null => models?.ownOf(kind),
+      },
+      role: next.role,
+      subscription: takesSubscriptions(kind)
+          ? _subscriptionName(kind, next.subscription)
+          : null,
+    );
+  }
+
+  /// Whether what comes to chat [chatId] now moves it to the agent picked
+  /// for it (S650; the coordinator's ruling): asked once, as it comes, in
+  /// this one place, of that agent as [_checkHandover] reads it, before
+  /// the agent it would leave stops. With none picked it moves nothing,
+  /// refused nothing; once a move waits, what comes is held for it, asked
+  /// nothing more, and a move that fails later is its no ([m.HandoverFailed]).
+  /// A no, or an error while asking, such as a list that can't be read, is
+  /// [refused], saying why, logged, and the pick stands: what came goes as
+  /// with none picked, but your message, which goes back to its box
+  /// (other-agents.md, *A move that fails*).
+  Future<({bool moves, AgentException? refused})> _moveAsked(
+    int chatId,
+  ) async {
+    final record = _moves.recordOf(chatId);
+    if (record?.choices.next == null) return (moves: false, refused: null);
+    if (record!.handsOver) return (moves: true, refused: null);
+    AgentException? refused;
+    try {
+      await _checkHandover(chatId);
+    } on AgentException catch (error) {
+      refused = error;
+    } on Object catch (error) {
+      refused = AgentException(
+        kind: AgentErrorKind.failed,
+        message: 'the agent picked couldn\'t be asked: $error',
+      );
+    }
+    if (refused == null) return (moves: true, refused: null);
+    _log('chat $chatId stays with its agent: ${refused.message}');
+    return (moves: false, refused: refused);
+  }
+
+  /// Refuses chat [chatId]'s message, or note, that would move it to the
+  /// agent picked for it (S650; the coordinator's answer on item 8), with
+  /// the agent it would leave untouched: that agent isn't installed now,
+  /// as its version read says, or its lists no longer have the model and
+  /// effort picked, the role it was picked in is neither its project's nor
+  /// yours now, or the subscription you picked has no week left. One that
+  /// only hc's launch could tell fails as it moves ([_handoverFailedNow]).
+  /// Nothing for none picked.
+  Future<void> _checkHandover(int chatId) async {
+    final next = _moves.recordOf(chatId)?.choices.next;
+    final chat = _chats[chatId];
+    if (next == null || chat == null) return;
+    if (installedVersion case final installed?
+        when installed(next.kind) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: '${programNameOf(next.kind)} isn\'t installed here',
+      );
+    }
+    if (next.pick case final pick?) {
+      await checkRunsOn(next.kind, model: pick.model, effort: pick.effort);
+    }
+    if (next.role case final role?) await _roleFileOf(role, chat.projectId);
+    if (!next.chosen && LaunchRecipe.takesCredential(next.kind)) {
+      await _refuseNoWeek(next.kind, next.subscription);
+    }
+  }
+
+  /// Refuses subscription [id] of [kind]'s, Main's for null, when its
+  /// room as its agent's windows read it, read first where none are known
+  /// yet, says no week is left (S221): refused naming the window that ran
+  /// out, as its card names it, its week, else the one of no kind of its
+  /// own its account names, as Grok's month (S414, S421;
+  /// Room.weekOutWindow), and when it comes back.
+  Future<void> _refuseNoWeek(AgentKind kind, int? id) async {
+    final week = switch (_roomOf(kind)) {
+      final room? =>
+        (await room.rooms()).where((each) => each.id == id).firstOrNull,
+      null => null,
+    };
+    if (week case Room(weekOutWindow: final out?)) {
+      final name = _subscriptionName(kind, id);
+      final window = out.name;
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: switch (week.weekBack) {
+          final back? => '$name has no $window left until ${_weekBackOf(back)}',
+          null => '$name has no $window left',
+        },
+      );
+    }
+  }
+
+  /// Chat [chatId]'s row on the agent [launch] moves it to (S650), as that
+  /// agent's launch begins, what the agent it leaves ran kept in the
+  /// move's record, written with it in one transaction: its session, its
+  /// model, effort and permission mode, its subscription, and where what
+  /// was said ended for it. The row takes that agent's session when the
+  /// chat had it, else none, which its launch starts anew; its role; and
+  /// the subscription picked, or the server's choice now. A pin and a
+  /// subscription's pick were the agent's it leaves, and go with it, as
+  /// Start fresh's Undo does. The record keeps each column it writes over,
+  /// for a move that fails to put back ([_handoverFailedNow]). A replay of the launch finds it moved, and
+  /// writes nothing. False, the launch not run, when it couldn't be
+  /// written.
+  Future<bool> _switchTo(int chatId, m.Launch launch) async {
+    final next = launch.next!;
+    final chat = _chats[chatId];
+    if (chat == null) return false;
+    if (chat.agentKind == next.kind) return true;
+    final kept = _keptOf(chatId, next.kind);
+    final subscription = !LaunchRecipe.takesCredential(next.kind)
+        ? null
+        : next.chosen
+        ? await startsOn(
+            next.kind,
+            model: _ownWeekOf(next.kind, next.pick?.model),
+          )
+        : next.subscription;
+    final saidTo = (await said?.call(chatId))?.mark;
+    final at = _now().toUtc();
+    final record = ChatHandover(
+      chatId: chatId,
+      at: at,
+      from: chat.agentKind,
+      to: next.kind,
+      model: switch (next.pick) {
+        final pick? => _modelName(next.kind, pick.model),
+        null => models?.ownOf(next.kind)?.model ?? '',
+      },
+      effort: next.pick?.effort ?? models?.ownOf(next.kind)?.effort ?? '',
+      by: next.by == Asker.agent ? _coordinatorBy : null,
+      fromSession: chat.sessionId,
+      fromModel: chat.model,
+      fromEffort: chat.effort,
+      fromPermissionMode: chat.permissionMode,
+      fromSubscriptionId: chat.subscriptionId,
+      fromLaunchKept: chat.launchKept,
+      fromRole: chat.role,
+      fromRoleBody: chat.roleBody,
+      fromPinnedAt: chat.pinnedAt,
+      fromPinnedBy: chat.pinnedBy,
+      fromSubscriptionPickedAt: chat.subscriptionPickedAt,
+      fromFreshFrom: chat.freshFrom,
+      fromSkillsHash: chat.skillsHash,
+      fromLeftOutHash: chat.leftOutHash,
+      saidTo: saidTo,
+    );
+    final moved = chat.copyWith(
+      agentKind: next.kind,
+      sessionId: kept?.fromSession,
+      model: next.pick?.model,
+      effort: next.pick?.effort,
+      permissionMode: kept?.fromPermissionMode,
+      // What it runs on is its launch's: named, or its own default.
+      launchKept: true,
+      subscriptionId: subscription,
+      pinnedAt: null,
+      pinnedBy: null,
+      subscriptionPickedAt: null,
+      role: next.role,
+      roleBody: null,
+      freshFrom: null,
+      skillsHash: null,
+      leftOutHash: null,
+    );
+    final ChatHandover inserted;
+    try {
+      inserted = await withSession(
+        (db) => db.db.transaction((transaction) async {
+          final row = await ChatHandover.db.insertRow(
+            db,
+            record,
+            transaction: transaction,
+          );
+          await Chat.db.updateRow(
+            db,
+            moved,
+            columns: (t) => [
+              t.agentKind,
+              t.sessionId,
+              t.model,
+              t.effort,
+              t.permissionMode,
+              t.launchKept,
+              t.subscriptionId,
+              t.pinnedAt,
+              t.pinnedBy,
+              t.subscriptionPickedAt,
+              t.role,
+              t.roleBody,
+              t.freshFrom,
+              t.skillsHash,
+              t.leftOutHash,
+            ],
+            transaction: transaction,
+          );
+          return row;
+        }),
+      );
+    } on Object catch (error) {
+      _log('could not move chat $chatId to ${next.kind.name}: $error');
+      return false;
+    }
+    (_handovers[chatId] ??= []).add(inserted);
+    _chats[chatId] = moved;
+    // What it ran on is its own from here, read from its own transcript.
+    _freshForSkills.remove(chatId);
+    _log(
+      'moving chat $chatId from ${record.from.name} to ${next.kind.name}'
+      '${kept?.fromSession == null ? '' : ', back on ${kept!.fromSession}'}',
+    );
+    _announce(moved);
+    return true;
+  }
+
+  /// Who a coordinator's pick for its member was by, as a line names it.
+  static const _coordinatorBy = 'coordinator';
+
+  /// Chat [chatId]'s move [move] is in, its next agent on its terminal
+  /// [at] (S650): its line shows, and its coordinator, for a member, is
+  /// owed a line of it.
+  Future<void> _handedOverNow(
+    int chatId,
+    m.MoveRec move, {
+    required DateTime at,
+  }) async {
+    final handovers = _handovers[chatId];
+    final index =
+        handovers?.lastIndexWhere(
+          (each) => each.inAt == null && each.failure == null,
+        ) ??
+        -1;
+    if (handovers == null || index < 0) return;
+    final chat = _chats[chatId];
+    final member = chat?.coordinatorChatId != null;
+    final done = handovers[index].copyWith(
+      inAt: at.toUtc(),
+      toldAt: member ? null : at.toUtc(),
+    );
+    try {
+      await withSession(
+        (db) => ChatHandover.db.updateRow(
+          db,
+          done,
+          columns: (t) => [t.inAt, t.toldAt],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not record chat $chatId\'s move: $error');
+    }
+    handovers[index] = done;
+    if (chat != null) _announce(chat);
+    if (!_liveLines.isClosed) {
+      _liveLines.add((chatId: chatId, line: _handoverLine(done)));
+    }
+    if (chat?.coordinatorChatId case final coordinator? when member) {
+      _handoverOwed.add(coordinator);
+    }
+  }
+
+  /// Chat [chatId]'s move to another agent failed after its first agent
+  /// stopped, as [failed] says (S650; the coordinator's answer on item
+  /// 8): its row is that agent's again, as its move's record kept it,
+  /// which keeps why and shows no line; your message goes back to its box,
+  /// refused with why, and another agent's waits for the agent it left,
+  /// which resumes, and so does one of yours that can't come back, sent
+  /// with no id or pulled back by Up; a member's coordinator is told why.
+  Future<void> _handoverFailedNow(int chatId, m.HandoverFailed failed) async {
+    final handovers = _handovers[chatId];
+    final index =
+        handovers?.lastIndexWhere(
+          (each) => each.inAt == null && each.failure == null,
+        ) ??
+        -1;
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    final why =
+        'it couldn\'t move to ${programNameOf(failed.to)}: ${failed.why}';
+    if (handovers != null && index >= 0) {
+      final record = handovers[index];
+      final member = chat.coordinatorChatId != null;
+      final kept = record.copyWith(
+        failure: failed.why,
+        toldAt: member ? null : _now().toUtc(),
+      );
+      // Each column its move wrote over, as the agent it left had it.
+      final back = chat.copyWith(
+        agentKind: record.from,
+        sessionId: record.fromSession,
+        model: record.fromModel,
+        effort: record.fromEffort,
+        permissionMode: record.fromPermissionMode,
+        subscriptionId: record.fromSubscriptionId,
+        launchKept: record.fromLaunchKept,
+        role: record.fromRole,
+        roleBody: record.fromRoleBody,
+        pinnedAt: record.fromPinnedAt,
+        pinnedBy: record.fromPinnedBy,
+        subscriptionPickedAt: record.fromSubscriptionPickedAt,
+        freshFrom: record.fromFreshFrom,
+        skillsHash: record.fromSkillsHash,
+        leftOutHash: record.fromLeftOutHash,
+      );
+      try {
+        await withSession(
+          (db) => db.db.transaction((transaction) async {
+            await Chat.db.updateRow(
+              db,
+              back,
+              columns: (t) => [
+                t.agentKind,
+                t.sessionId,
+                t.model,
+                t.effort,
+                t.permissionMode,
+                t.subscriptionId,
+                t.launchKept,
+                t.role,
+                t.roleBody,
+                t.pinnedAt,
+                t.pinnedBy,
+                t.subscriptionPickedAt,
+                t.freshFrom,
+                t.skillsHash,
+                t.leftOutHash,
+              ],
+              transaction: transaction,
+            );
+            await ChatHandover.db.updateRow(
+              db,
+              kept,
+              columns: (t) => [t.failure, t.toldAt],
+              transaction: transaction,
+            );
+          }),
+        );
+      } on Object catch (error) {
+        _log('could not put chat $chatId back on ${record.from.name}: $error');
+      }
+      handovers[index] = kept;
+      _chats[chatId] = back;
+      if (back.coordinatorChatId case final coordinator? when member) {
+        _handoverOwed.add(coordinator);
+      }
+      _announce(back);
+    }
+    _log('chat $chatId: $why');
+    for (final message in _waitingHeld(chatId).toList()) {
+      if (message.caller == null &&
+          message.sendId != null &&
+          !message.pulledBack) {
+        await _unhold(message, refused: why);
+      }
+    }
+    _heldWent(chatId, again: true);
+    // A no that came late: what waited wakes the agent it left where it
+    // would have with none picked (the coordinator's ruling, point 5).
+    // One that stopped for the move resumes already ([m.Wake]); one paused
+    // wakes for another agent's mail that would wake it, and one paused or
+    // ended for yours, which [handedBack] tells.
+    if (failed.asleep) {
+      if (_moves.recordOf(chatId)?.stand is m.Paused && wakingHeld(chatId)) {
+        _resumeLogged(chatId);
+      }
+      if (!_handedBack.isClosed) _handedBack.add(chatId);
+    }
+  }
+
+  /// [handover]'s line (S650): "Switched from Claude to `Codex` · sol,
+  /// high", in its own chat alone.
+  ChatItem _handoverLine(ChatHandover handover) => ChatItem(
+    id: 'handover:${handover.id}',
+    kind: ChatItemKind.switchedAgent,
+    truncated: false,
+    running: false,
+    queued: false,
+    agentSwitch: AgentSwitch(
+      from: handover.from,
+      to: handover.to,
+      runsOn: handover.model.isEmpty
+          ? null
+          : RunsOn(
+              model: handover.model,
+              effort: handover.effort,
+              id: _modelId(handover.to, handover.model),
+            ),
+    ),
+    at: handover.at,
+  );
+
+  /// The lines of chat [chatId]'s moves to another agent (S650), oldest
+  /// first: each once its next agent is in.
+  List<ChatItem> handoverLinesOf(int chatId) => [
+    for (final each in _handovers[chatId] ?? const <ChatHandover>[])
+      if (each.inAt != null) _handoverLine(each),
+  ];
+
+  /// The coordinators owed a watch line of a member's move to another
+  /// agent (S650), as it comes.
+  Stream<int> get handoverOwed => _handoverOwed.stream;
+  final _handoverOwed = StreamController<int>.broadcast(sync: true);
+
+  /// The watch's lines coordinator [chatId] is owed of its members' moves
+  /// to another agent (S650; S650's item 7, and the coordinator's answer
+  /// on item 8), oldest first: `reviewer moved to Codex · sol, high`, or
+  /// `reviewer couldn't move to Codex: <why>; it's on Claude again`.
+  List<({int id, DateTime at, String line})> handoverOwedTo(int chatId) => [
+    for (final MapEntry(key: moved, value: handovers) in _handovers.entries)
+      if (_chats[moved] case final member?
+          when member.coordinatorChatId == chatId)
+        for (final each in handovers)
+          if (each.toldAt == null &&
+              (each.inAt != null || each.failure != null))
+            (
+              id: each.id!,
+              at: each.inAt ?? each.at,
+              line: switch (each.failure) {
+                final why? =>
+                  '${member.memberName} couldn\'t move to '
+                      '${programNameOf(each.to)}: $why; it\'s on '
+                      '${programNameOf(each.from)} again',
+                null =>
+                  '${member.memberName} moved to ${programNameOf(each.to)}'
+                      '${each.model.isEmpty ? '' : ' · ${runsOnWords(each.model, each.effort)}'}',
+              },
+            ),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+
+  /// Keeps that the watch's lines of the moves [ids] went into their
+  /// coordinators' agents (S650).
+  Future<void> handoverGiven(Iterable<int> ids) async {
+    final given = ids.toSet();
+    final at = _now().toUtc();
+    for (final handovers in _handovers.values) {
+      for (final (index, each) in handovers.indexed) {
+        if (!given.contains(each.id) || each.toldAt != null) continue;
+        final told = each.copyWith(toldAt: at);
+        try {
+          await withSession(
+            (db) => ChatHandover.db.updateRow(
+              db,
+              told,
+              columns: (t) => [t.toldAt],
+            ),
+          );
+        } on Object catch (error) {
+          _log(
+            'could not keep that chat ${each.chatId}\'s move was told: '
+            '$error',
+          );
+          continue;
+        }
+        handovers[index] = told;
+      }
+    }
+  }
+
   /// Forgets [chatIds] (S101; agents.md, Delete): each live agent ends,
   /// its session untouched, Claude's or Codex's still, then what's kept of
   /// each chat goes: its transcripts' rows, its pauses, picks, Start
@@ -9156,6 +10050,7 @@ final class AgentService {
       _unknownFeatures.remove(chatId);
       unawaited(_versionWrites.remove(chatId));
       _freshes.remove(chatId);
+      _handovers.remove(chatId);
       _held.remove(chatId);
       _unproven.remove(chatId);
       _settles.remove(chatId)?.cancel();
@@ -9251,6 +10146,11 @@ final class AgentService {
           transaction: tx,
         );
         await ChatFresh.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await ChatHandover.db.deleteWhere(
           db,
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
@@ -10289,24 +11189,7 @@ final class AgentService {
     }
     // Its room as its agent's windows read it, read first where none are
     // known yet, as a new chat's start reads them (S319).
-    final week = switch (_roomOf(chat.agentKind)) {
-      final room? =>
-        (await room.rooms()).where((each) => each.id == id).firstOrNull,
-      null => null,
-    };
-    // Refused naming the window that ran out, as its card names it: its
-    // week, else the one of no kind of its own its account names, as Grok's
-    // month (S414, S421; Room.weekOutWindow).
-    if (week case Room(weekOutWindow: final out?)) {
-      final window = out.name;
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: switch (week.weekBack) {
-          final back? => '$name has no $window left until ${_weekBackOf(back)}',
-          null => '$name has no $window left',
-        },
-      );
-    }
+    await _refuseNoWeek(chat.agentKind, id);
     final at = _now().toUtc();
     await _keepSwitch(
       ChatSwitch(
@@ -11372,6 +12255,22 @@ final class AgentService {
     // As its record holds it now, with the launch it ran (S147).
     final launchLabels = _launchLabels(chatId, attempt);
     await _keepLaunchOf(chatId);
+    // A move to another agent (S650): its row is that agent's from here,
+    // what the one it leaves ran kept for going back.
+    if (launch.kind == m.LaunchKind.handover &&
+        !await _switchTo(chatId, launch)) {
+      await _launchNotRun(
+        chatId,
+        launch,
+        _chats[chatId]!,
+        AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'its move couldn\'t be written',
+        ),
+        byHc: false,
+      );
+      return;
+    }
     // Its role as its file holds it now, which the row keeps from here
     // (S101; agents.md, A role), and what it leaves out (S121): the one
     // it was given since it was made, when it was (S133), no role's
@@ -11384,7 +12283,11 @@ final class AgentService {
     );
     final leaving = await _leavingOut(_chats[chatId]!.agentKind, role);
     final chat = _chats[chatId]!;
-    final fresh = launch.kind == m.LaunchKind.fresh;
+    // A move's next agent starts fresh but on the session it had when the
+    // chat goes back to it (S650).
+    final fresh =
+        launch.kind == m.LaunchKind.fresh ||
+        (launch.kind == m.LaunchKind.handover && chat.sessionId == null);
     // The session its live launch named last, as its row keeps it
     // ([_keepNamed]); Undo's is the earlier one, its row's again
     // ([undoFresh]). One its agent never made starts under its name, as a
@@ -11575,8 +12478,9 @@ final class AgentService {
       return;
     }
     await _joinedAs(chatId, attempt, terminal, resumedAt: resumedAt);
-    // It runs on your pick from here (S85).
-    if (pick != null) {
+    // It runs on your pick from here (S85); a move's line names what its
+    // next agent runs on (S650).
+    if (pick != null && launch.kind != m.LaunchKind.handover) {
       await _recordPick(chatId, (model: pick.model, effort: pick.effort));
     }
   }
@@ -11690,10 +12594,14 @@ final class AgentService {
         switch (move.kind) {
           m.MoveKind.fresh => m.LaunchKind.fresh,
           m.MoveKind.undo => m.LaunchKind.undo,
+          m.MoveKind.handover => m.LaunchKind.handover,
           _ => m.LaunchKind.resume,
         },
-        pick: move.pick,
-        role: move.role,
+        pick: move.kind == m.MoveKind.handover ? move.next?.pick : move.pick,
+        role: move.kind == m.MoveKind.handover
+            ? m.RoleChoice(move.next?.role)
+            : move.role,
+        next: move.next,
       ),
     );
   }
@@ -11996,8 +12904,9 @@ final class AgentService {
   /// Keeps [text] for [chatId]'s agent, on disk, after what waits already,
   /// and tells its watchers (§21): typed once its record's held ones go in
   /// ([_typeHeld]). Unless [counted] by its record's move, its record is
-  /// told it waits ([m.Held]). One in its agent's box since [inBoxSince]
-  /// waits there ([HeldState.inBox]).
+  /// told it waits ([m.Held]), and whether it moves the chat to the agent
+  /// picked for it, [handsOver], as asked as it came (S650). One in its
+  /// agent's box since [inBoxSince] waits there ([HeldState.inBox]).
   Future<HeldMessage> _holdShown(
     int chatId,
     String text, {
@@ -12008,6 +12917,7 @@ final class AgentService {
     HeldMessage? place,
     String? sendId,
     DateTime? inBoxSince,
+    bool handsOver = false,
   }) async {
     final message = await _hold(
       chatId,
@@ -12019,6 +12929,7 @@ final class AgentService {
       place: place,
       sendId: sendId,
       inBoxSince: inBoxSince,
+      handsOver: handsOver,
     );
     if (!_liveLines.isClosed) {
       _liveLines.add((
@@ -13834,6 +14745,12 @@ final class AgentService {
       );
     }
     await _unhold(message, canceled: true);
+    // With none left for the agent picked to take it over, the move it
+    // asked waits again for a message (S650).
+    if ((_moves.recordOf(chatId)?.handsOver ?? false) &&
+        _waitingHeld(chatId).isEmpty) {
+      await _moves.ask(chatId, const m.HeldCancelled());
+    }
   }
 
   /// Whether a message resumes [chatId]'s paused agent (§21): one it holds
@@ -13865,6 +14782,7 @@ final class AgentService {
     HeldMessage? place,
     String? sendId,
     DateTime? inBoxSince,
+    bool handsOver = false,
   }) async {
     var stands =
         place ??
@@ -13889,7 +14807,7 @@ final class AgentService {
     final message = await _store(stands);
     // Its record holds it with the rest (S168), once, unless its move did.
     final kept = (_countedHeld[chatId] ??= {}).add(message.id!);
-    if (kept && !counted) _report(chatId, const m.Held());
+    if (kept && !counted) _report(chatId, m.Held(handsOver: handsOver));
     return message;
   }
 

@@ -1,0 +1,153 @@
+import 'package:ruddr_server/src/generated/protocol.dart';
+
+import '../../hc/support/waits.dart';
+import '../../transcripts/support/fixtures.dart';
+import 'compaction_world.dart'
+    show
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexPrompt,
+        codexReply,
+        codexTurnEnd;
+import 'pause_world.dart';
+
+/// Claude's Haiku and Opus, at low, high and max; Codex's luna and terra,
+/// at low, high and xhigh; Grok's grok-4.7 at low and high; and
+/// Antigravity's flash at low and high.
+const handoverModels = '''
+claude:
+  models:
+    Haiku: claude-haiku-5-5
+    Opus: claude-opus-5-5
+  efforts: [low, high, max]
+codex:
+  models:
+    luna: gpt-6-luna
+    terra: gpt-6.1-terra
+  efforts: [low, high, xhigh]
+grok:
+  models:
+    grok-4.7: grok-4.7
+  efforts: [low, high]
+antigravity:
+  models:
+    flash: gemini-4-flash
+  efforts: [low, high]
+''';
+
+/// The agent chat [chatId] moved to once its launch is in, a terminal
+/// other than [left]'s, as its SessionStart hook and hc tell it: on
+/// session [session], whose transcript is at [path], empty when it's new,
+/// hc saying [state]. Returns it once the fleet shows that.
+Future<AgentView> movedAgentIn(
+  PauseWorld world,
+  int chatId, {
+  required AgentView left,
+  required String session,
+  required String path,
+  String state = 'idle',
+}) async {
+  await until(
+    () => world.agentOf(chatId) != null && world.agentOf(chatId)!.id != left.id,
+    what: 'chat $chatId\'s next agent',
+  );
+  final agent = world.agentOf(chatId)!;
+  await world.labelSession(agent.id, sessionId: session, path: path);
+  await world.status(agent.id, state);
+  return agent;
+}
+
+/// A new, empty transcript for session [session], in a scratch folder of
+/// its own: its path.
+Future<String> newTranscript(String session) async {
+  final path = '${(await scratchFolder()).path}/$session.jsonl';
+  await writeLines(path, []);
+  return path;
+}
+
+/// [at] as the note of a move names it, in local time: `22 December,
+/// 21:40` (design page 112, `#gets-a`).
+String noteClock(DateTime at) {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final local = at.toLocal();
+  final minute = local.minute.toString().padLeft(2, '0');
+  final hour = local.hour.toString().padLeft(2, '0');
+  return '${local.day} ${months[local.month - 1]}, $hour:$minute';
+}
+
+/// Moves chat [chatId], whose agent is [left], to [kind] as you would:
+/// [kind] picked, its model and effort left out, then your [message] sent,
+/// and [kind]'s agent in on [session], whose transcript is at [path], once
+/// it's typed what it's owed, its turn on it ended with the reply "Done.",
+/// idle. Returns that agent.
+Future<AgentView> moveTo(
+  PauseWorld world,
+  int chatId, {
+  required AgentView left,
+  required AgentKind kind,
+  required String message,
+  required String session,
+  required String path,
+}) async {
+  await world.agents.pickAgent(chatId, NextAgent(agentKind: kind));
+  await world.agents.sendToChat(chatId, message);
+  final agent = await movedAgentIn(
+    world,
+    chatId,
+    left: left,
+    session: session,
+    path: path,
+  );
+  await until(
+    () => world.typedInto(agent.id).isNotEmpty,
+    what: 'its first message',
+  );
+  final at = DateTime.now().toUtc();
+  final id = '$session-${at.microsecondsSinceEpoch}';
+  await appendLines(path, switch (kind) {
+    AgentKind.claude => [
+      claudePrompt(
+        'prompt-$id',
+        message,
+        at,
+      ),
+      claudeReply(
+        'reply-$id',
+        'Done.',
+        at,
+        tokens: 10,
+      ),
+      claudeTurnEnd('end-$id', at),
+    ],
+    AgentKind.codex => [
+      codexPrompt(
+        'prompt-$id',
+        message,
+        at,
+      ),
+      codexReply(
+        'reply-$id',
+        'Done.',
+        at,
+      ),
+      codexTurnEnd(at),
+    ],
+    _ => throw UnsupportedError('no turn lines of $kind here'),
+  });
+  await world.status(agent.id, 'idle');
+  return agent;
+}

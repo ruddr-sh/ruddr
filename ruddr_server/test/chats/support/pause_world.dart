@@ -246,6 +246,8 @@ final class PauseWorld {
       recordedLines: (chatId) async => [
         ...agents.pauseLinesOf(chatId),
         ...agents.freshLinesOf(chatId),
+        // Its moves to another agent (S650).
+        ...agents.handoverLinesOf(chatId),
         ...agents.pickLinesOf(chatId),
         ...agents.moveLinesOf(chatId),
         ...agents.unknownFeatureLinesOf(chatId),
@@ -269,6 +271,8 @@ final class PauseWorld {
     };
     agents.transcriptEnd = transcripts.endOf;
     agents.forgetTranscript = transcripts.forgetSession;
+    // The note of a move to another agent names each agent's own (S650).
+    agents.chatTranscripts = transcripts.transcriptsOf;
     agents.installedVersion = versions?.installed;
     final list = ChatList(
       agents: agents,

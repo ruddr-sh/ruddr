@@ -33,6 +33,7 @@ import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
     as _i0ppx3sh;
 import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
     as _ib9qcymk;
+import 'package:ruddr_client/src/protocol/agents/next_agent.dart' as _irq6nqr5;
 import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
     as _ivjgagnv;
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
@@ -787,6 +788,28 @@ class EndpointAgents extends _isc.EndpointRef {
       'chatId': chatId,
       'model': model,
       'effort': effort,
+    },
+  );
+
+  /// Moves chat [chatId] to another agent with its next message (S650;
+  /// other-agents.md, *A chat moves to another agent*): [next] waits on the
+  /// chat, on every device and across a restart, and starts nothing; your
+  /// message, a note, an answer or another agent's mail moves it, its
+  /// agent ending its turn first. What [next] leaves out is the server's
+  /// choice, which the chat's row names (ChatListRow.nextAgent): what that
+  /// agent kept, for one the chat had, else what a new chat of it starts
+  /// on. The chat's own agent takes the one waiting back. Your voice: an
+  /// agent's process is refused (§20); a model, effort, role or
+  /// subscription it can't take is refused as invalid.
+  _ida.Future<void> pickAgent(
+    int chatId,
+    _irq6nqr5.NextAgent next,
+  ) => caller.callServerEndpoint<void>(
+    'agents',
+    'pickAgent',
+    {
+      'chatId': chatId,
+      'next': next,
     },
   );
 
@@ -5897,6 +5920,29 @@ class EndpointTeam extends _isc.EndpointRef {
       'token': token,
       'name': name,
       'subscription': subscription,
+    },
+  );
+
+  /// `ruddr agent pick --agent`: moves the caller's member [name] to
+  /// [agent], `codex`, with its next message, on [model] and [effort], each
+  /// the server's choice when left out (S650), as the owner's pick on its
+  /// card does. Returns the CLI's line, as `reviewer moves to Codex · sol ·
+  /// high with its next message, chat 18`.
+  _ida.Future<String> pickAgent(
+    String token,
+    String name,
+    String agent,
+    String? model,
+    String? effort,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'pickAgent',
+    {
+      'token': token,
+      'name': name,
+      'agent': agent,
+      'model': model,
+      'effort': effort,
     },
   );
 

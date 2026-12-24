@@ -37,6 +37,7 @@ agents:
   - updateAll:
   - models:
   - pick:
+  - pickAgent:
   - pickSubscription:
   - pinSubscription:
   - sendToChat:
@@ -333,6 +334,7 @@ team:
   - role:
   - pick:
   - pickSubscription:
+  - pickAgent:
   - addWorktree:
 terminals:
   - watch:
