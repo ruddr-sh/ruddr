@@ -96,7 +96,9 @@ Future<void> _p8OnPhone(WidgetTester tester, Brightness brightness) async {
 /// P8's code and topic on its phone screen.
 final _p8OnScreen = find.descendant(
   of: find.byType(DecisionScreen),
-  matching: find.byType(HeadLink),
+  matching: find.byWidgetPredicate(
+    (each) => each is HeadLink && each.label == 'Where it was asked',
+  ),
 );
 
 void main() {

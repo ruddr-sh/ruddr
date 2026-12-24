@@ -44,8 +44,8 @@ class Fold extends StatefulWidget {
 
   /// Whether, open, it cuts what it shows at its edges, as it does while it
   /// opens or folds. One that doesn't lets it draw whole, as a box's edge on
-  /// a fraction of a pixel is, as [FoldTransition] does. Down only, and not
-  /// where it [slides].
+  /// a fraction of a pixel is, as [FoldTransition] does. Not where it
+  /// [slides].
   final bool cutsOpen;
 
   /// Whether what it folded away stays built once folded, still and out of
@@ -155,22 +155,24 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
       final shown => shown,
     };
     if (shown == null) return const SizedBox.shrink();
-    if (!widget.cutsOpen && widget.axis == Axis.vertical && !widget.slides) {
+    final alignment = switch (widget.axis) {
+      // Its foot at the fold's, which brings what's above it down.
+      Axis.vertical when widget.slides => Alignment.bottomLeft,
+      Axis.vertical => RestsOnFoot.alignmentOf(context),
+      Axis.horizontal => AlignmentDirectional.centerStart,
+    };
+    if (!widget.cutsOpen && !widget.slides) {
       return FoldTransition(
         sizeFactor: _size,
-        alignment: RestsOnFoot.alignmentOf(context),
+        axis: widget.axis,
+        alignment: alignment,
         child: shown,
       );
     }
     return SizeTransition(
       sizeFactor: _size,
       axis: widget.axis,
-      alignment: switch (widget.axis) {
-        // Its foot at the fold's, which brings what's above it down.
-        Axis.vertical when widget.slides => Alignment.bottomLeft,
-        Axis.vertical => RestsOnFoot.alignmentOf(context),
-        Axis.horizontal => AlignmentDirectional.centerStart,
-      },
+      alignment: alignment,
       child: shown,
     );
   }
@@ -183,11 +185,12 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
 ///
 /// With [fixedCrossAxisSizeFactor], it is that many times as wide as what it
 /// holds, as a block of a message opens at its own width; else as wide as
-/// it may be.
+/// it may be. Across a row, as [axis] has it, the same goes of its height.
 class FoldTransition extends SizeTransition {
   const FoldTransition({
     super.key,
     required super.sizeFactor,
+    super.axis,
     super.alignment,
     super.fixedCrossAxisSizeFactor,
     super.child,
@@ -196,14 +199,16 @@ class FoldTransition extends SizeTransition {
   @override
   Widget build(BuildContext context) {
     final shown = sizeFactor.value;
+    final open = math.max(shown, 0.0);
+    final across = axis == Axis.horizontal;
     // The same ClipRect at rest, cutting nothing, so that what it holds keeps
     // its place in the tree, and its state, as it comes to rest.
     return ClipRect(
       clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
       child: Align(
         alignment: alignment ?? AlignmentDirectional.centerStart,
-        widthFactor: fixedCrossAxisSizeFactor,
-        heightFactor: math.max(shown, 0),
+        widthFactor: across ? open : fixedCrossAxisSizeFactor,
+        heightFactor: across ? fixedCrossAxisSizeFactor : open,
         child: child,
       ),
     );

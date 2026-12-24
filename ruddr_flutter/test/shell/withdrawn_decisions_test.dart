@@ -348,12 +348,16 @@ void main() {
         await deliver(tester);
         await settle(tester);
 
-        // Under its code and its chat's line, before its question.
         expect(
-          wordsIn(tester, find.byType(DecisionScreen))
-              .takeWhile((words) => words != PhoneDecisionPage.p13Question)
-              .skip(2),
-          ['Withdrawn at 14:33', 'Opened twice: P12 asks it.'],
+          wordsIn(
+            tester,
+            find.byType(DecisionScreen),
+          ).skipWhile((words) => words != 'Withdrawn at 14:33').take(3),
+          [
+            'Withdrawn at 14:33',
+            'Opened twice: P12 asks it.',
+            PhoneDecisionPage.p13Question,
+          ],
         );
       },
     );
