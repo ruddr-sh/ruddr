@@ -352,6 +352,28 @@ void main() {
       );
 
       testWidgets(
+        "when P9 opens in the panel and your note's Edit is clicked, "
+        'then what it is on and when still stand over the box its words are edited in (small-r5/p2 A).',
+        (tester) async {
+          await startWithPage(tester, backend, webWith(), frame: FakeFrame());
+          await openP9(tester);
+          final note = inThread(find.text(PagesPage.p9Note.text!));
+          await tester.ensureVisible(note);
+          await settle(tester);
+
+          await restOn(tester, note);
+          await tester.tap(actionOf(note, 'Edit'));
+          await letPageSettle(tester);
+
+          final box = tester.getRect(editBox);
+          final on = tester.getRect(inThread(find.text('on A')));
+          final when = tester.getRect(inThread(find.text('14:24')));
+          expect(on.bottom, lessThanOrEqualTo(box.top));
+          expect(when.bottom, lessThanOrEqualTo(box.top));
+        },
+      );
+
+      testWidgets(
         "when P9 opens in the panel, your note's Edit is clicked, its words changed to Would it keep its size? and Enter pressed, "
         "then the server keeps them, and P9's thread reads them.",
         (tester) async {

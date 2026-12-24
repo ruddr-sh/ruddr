@@ -913,6 +913,21 @@ class DecisionView {
   /// replies, as the thread's heading counts it.
   int get talk => thread.where((entry) => entry.talk).length;
 
+  /// The ids of the replies after your last words in it, which alone can
+  /// be new to you, as in a page's note's thread and a chat's: all of them
+  /// while one is unseen, which is all [Decision.replyUnseen] says.
+  List<String> get repliesSinceYours => [
+    for (final entry in thread.skip(
+      1 +
+          thread.lastIndexWhere(
+            (entry) =>
+                entry.kind == DecisionEntryKind.note ||
+                entry.kind == DecisionEntryKind.answer,
+          ),
+    ))
+      if (entry.kind == DecisionEntryKind.reply) ?entry.id,
+  ];
+
   /// How many of your notes are pinned to [option] or to one of its
   /// captures, as the option counts them (decisions.md, *One thread, each
   /// note pinned*).

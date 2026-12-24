@@ -30,13 +30,19 @@ class MessageFrame extends StatefulWidget {
     this.onReply,
     this.actions = const [],
     this.copyGround,
+    bool? copyAfter,
     required this.child,
-  });
+  }) : copyAfter = copyAfter ?? ring == null;
 
   /// What its Copy stands on where it floats over the message's words, as
   /// over the end of your first line in a thread's card; none in the chat,
   /// where it floats beside them.
   final Color? copyGround;
+
+  /// Whether its Copy stands after what it draws its time in: after the
+  /// agent's name and when, and after the line over your words where they
+  /// have one, as in a decision's thread, else before your bubble's time.
+  final bool copyAfter;
 
   /// Reply in thread, which opens a thread from the message, shown
   /// beside its Copy as Copy shows (threads.md; the coordinator's p3);
@@ -50,9 +56,8 @@ class MessageFrame extends StatefulWidget {
   /// What its Copy copies.
   final String text;
 
-  /// The corners of your bubble, which a tap's mark rings, its Copy before
-  /// your time; or null for the agent's words, which a tap's mark grounds,
-  /// its Copy after its time.
+  /// The corners of your bubble, which a tap's mark rings; or null for the
+  /// agent's words, which a tap's mark grounds.
   final BorderRadius? ring;
 
   /// The piece of the thread the message is in.
@@ -139,6 +144,7 @@ class MessageFrameState extends State<MessageFrame>
     final phone = FormFactor.of(context) == FormFactor.phone;
     final copying = phone ? _marked : _over || _overCopy;
     final yours = widget.ring != null;
+    final after = widget.copyAfter;
     return _Scope(
       frame: this,
       marked: _marked,
@@ -166,9 +172,9 @@ class MessageFrameState extends State<MessageFrame>
               // and where its buttons show their tips (A112).
               child: _Beside(
                 anchor: time,
-                anchorAt: yours ? Alignment.centerLeft : Alignment.centerRight,
-                childAt: yours ? Alignment.centerRight : Alignment.centerLeft,
-                offset: Offset(yours ? -_apart : _apart, 0),
+                anchorAt: after ? Alignment.centerRight : Alignment.centerLeft,
+                childAt: after ? Alignment.centerLeft : Alignment.centerRight,
+                offset: Offset(after ? _apart : -_apart, 0),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: phone ? 6 : 2,
