@@ -1,5 +1,6 @@
-import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/widgets.dart' show RichText, SizedBox;
+import 'package:flutter/rendering.dart' show MatrixUtils, RenderParagraph;
+import 'package:flutter/widgets.dart'
+    show Rect, RichText, SizedBox, TextSelection;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart' show ProviderScope;
@@ -8,6 +9,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/linux_web_kit.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LivePageRow;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -21,6 +24,7 @@ import '../support/linux_web_kit.dart';
 import '../support/motion.dart' show opacityOf;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/side_lines.dart' show dragMouse, panelLineOf;
 import '../support/webview.dart';
 import 'files_markdown_test.dart' show filesBackend, firstDrawn, threadsDoc;
 import 'head_beside_page_test.dart' show clickPageTitle;
@@ -43,6 +47,19 @@ final decisionsPage = Uri.parse(
 );
 final site = Uri.parse('https://example.com/');
 final otherSite = Uri.parse('https://example.org/');
+
+/// The lines [command] stands on in its place, a box each.
+List<Rect> linesOfCommand(WidgetTester tester, String command) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(of: faceSays(command), matching: find.byType(RichText)),
+  );
+  return [
+    for (final box in paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: command.length),
+    ))
+      MatrixUtils.transformRect(paragraph.getTransformTo(null), box.toRect()),
+  ];
+}
 
 void main() {
   late OpenedLinks links;
@@ -101,18 +118,47 @@ void main() {
     });
 
     testWidgets('when you open its page, '
-        'then the command stands whole, to its last word.', (tester) async {
+        'then the command stands whole on one line, inside the panel.', (
+      tester,
+    ) async {
       await start(tester);
 
       await openPageIn(tester);
 
-      final command = tester.renderObject<RenderParagraph>(
-        find.descendant(
-          of: faceSays('sudo sh ~/.local/share/ruddr-app/allow-pages.sh'),
-          matching: find.byType(RichText),
-        ),
+      final panel = tester.getRect(find.byType(SidePanelView));
+      final lines = linesOfCommand(
+        tester,
+        'sudo sh ~/.local/share/ruddr-app/allow-pages.sh',
       );
-      expect(command.didExceedMaxLines, isFalse);
+      expect(
+        [for (final line in lines) panel.expandToInclude(line) == panel],
+        [true],
+      );
+    });
+
+    testWidgets('when you open its page and drag the panel to its narrowest, '
+        'then the command stands whole on two lines, inside the panel.', (
+      tester,
+    ) async {
+      await start(tester);
+
+      await openPageIn(tester);
+      await dragMouse(tester, panelLineOf(tester), 200);
+      await letPageSettle(tester);
+
+      final panel = tester.getRect(find.byType(SidePanelView));
+      final lines = linesOfCommand(
+        tester,
+        'sudo sh ~/.local/share/ruddr-app/allow-pages.sh',
+      );
+      expect(
+        tester.getSize(find.byType(SidePanelView)).width,
+        SideWidths.panelLeast,
+      );
+      expect(
+        [for (final line in lines) panel.expandToInclude(line) == panel],
+        [true, true],
+      );
     });
 
     testWidgets('when you open its page, go to another chat and come back, '

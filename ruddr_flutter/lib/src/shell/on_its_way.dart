@@ -383,6 +383,10 @@ class OnItsWayFace extends HookConsumerWidget {
   static const _faceFoot = 8.0;
   static const _wordsGap = 6.0;
 
+  /// How wide the words of a view that stands elsewhere go, and its
+  /// command's well at least, where the view has the room.
+  static const _elsewhereWidth = 400.0;
+
   static double _wordsSizeOn({required bool phone}) =>
       phone ? FontSizes.l : FontSizes.m;
 
@@ -449,16 +453,33 @@ class OnItsWayFace extends HookConsumerWidget {
             working: working,
           ),
         ),
-        switch (again) {
-          final again? => _Again(
-            onTap: again,
-            tip: wait is ViewElsewhere ? 'Open it there again' : 'Try again',
-            child: said,
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: wait is ViewElsewhere ? _elsewhereWidth : double.infinity,
           ),
-          null => said,
-        },
+          child: switch (again) {
+            final again? => _Again(
+              onTap: again,
+              tip: wait is ViewElsewhere ? 'Open it there again' : 'Try again',
+              child: said,
+            ),
+            null => said,
+          },
+        ),
+        // A command longer than that takes its own width, up to the view's,
+        // and wraps only where the view has no room for it.
         if (wait case ViewElsewhere(:final command?, :final well))
-          CopyWell(command, label: 'Copy', whole: true, ground: well),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: _elsewhereWidth),
+            child: IntrinsicWidth(
+              child: CopyWell(
+                command,
+                label: 'Copy',
+                whole: true,
+                ground: well,
+              ),
+            ),
+          ),
       ],
     );
     // Its why and its command are longer than a view's few words.
@@ -467,10 +488,7 @@ class OnItsWayFace extends HookConsumerWidget {
         lift: phone ? 90 : 70,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: face,
-          ),
+          child: face,
         ),
       );
     }
