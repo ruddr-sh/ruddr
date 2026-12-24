@@ -22,13 +22,18 @@ import '../whole_file.dart';
 ///   that can't be known, and it may ask.
 /// - **Your messages and answers** ([yoursOf]) are counted as the server
 ///   takes them, up to [asksAfter]: nothing else keeps how many went.
-/// - **GitHub is read once,** for whether you've starred Ruddr, the first
-///   time all the rest holds, and never again once it answered, a restart
-///   included. A read that failed goes again [readAgainAfter] later.
-///   Nothing is asked before it answered.
+/// - **GitHub is read for whether you've starred Ruddr** as the server
+///   starts and each [readEvery] after, whatever the ask waits for, and
+///   closed too: Star Ruddr behind the R goes by it (L564). It's never read
+///   with no login, nor once it said you have. A read that failed goes again
+///   [readAgainAfter] later.
+/// - **It's read once more as all the rest first holds,** so a star you gave
+///   on GitHub meanwhile is known: nothing is asked before that one answered.
 /// - **The login** is the one `gh` names itself ([GitHubClient.loginHere]),
-///   with no read of GitHub: looked at as an app starts watching, as you
-///   write, and before a star.
+///   with no read of GitHub: looked at as the server starts, as an app
+///   starts watching, as you write, before a star and before each read, and
+///   each [readAgainAfter] while there's none. Another login than the last
+///   read's is read at once.
 /// - **A star** ([give]) is one write, as that login, by your click alone.
 /// - **What it keeps** is in its file at [path]: how many went, whether you
 ///   closed it, and whether you've starred Ruddr, once it's known. So a
@@ -64,7 +69,12 @@ final class StarAsks {
   /// How many messages or answers of yours went before it may ask.
   static const asksAfter = 10;
 
-  /// How long after a read of GitHub that failed the next one goes.
+  /// How long after a read of GitHub that said you haven't starred Ruddr the
+  /// next one goes.
+  static const readEvery = Duration(days: 1);
+
+  /// How long after a read of GitHub that failed the next one goes, and
+  /// after a look that found no login, the next look.
   static const readAgainAfter = Duration(hours: 1);
 
   /// Ruddr among what you've starred: GitHub answers a GET of it 204 when
@@ -85,11 +95,14 @@ final class StarAsks {
   /// The start of your second day; none until it's looked at.
   DateTime? _secondDay;
 
-  /// Whether GitHub is being read, its last read, and the soonest it's read
-  /// again after one that failed.
-  var _reading = false;
-  Future<void>? _lastRead;
-  DateTime? _readAgainAt;
+  /// The read of GitHub under way, none while there's none; and whether a
+  /// star is being given, which no read goes beside.
+  Future<void>? _reading;
+  var _giving = false;
+
+  /// The last read of GitHub: the login it went as, whether it answered,
+  /// and when the next goes.
+  ({String login, bool answered, DateTime next})? _read;
 
   Timer? _next;
   StarAsk _told = StarAsk(asks: false, starred: false);
@@ -117,6 +130,8 @@ final class StarAsks {
     for (final each in yours) {
       _following.add(each.listen((_) => _yoursWent()));
     }
+    // The server's start doesn't wait for gh or GitHub.
+    unawaited(_look());
   }
 
   /// Whether Ruddr asks you now, then again at each change.
@@ -132,6 +147,16 @@ final class StarAsks {
   /// Throws [AgentException] `unavailable` while GitHub can't be reached or
   /// its rate limit holds every call: the ask stands as it was.
   Future<StarOutcome> give() async {
+    _giving = true;
+    try {
+      return await _give();
+    } finally {
+      _giving = false;
+      _tell();
+    }
+  }
+
+  Future<StarOutcome> _give() async {
     await _look();
     final github = this.github;
     if (_login == null || github == null) return StarOutcome.noLogin;
@@ -165,10 +190,12 @@ final class StarAsks {
   /// Done once its file holds what it keeps now.
   Future<void> get written => _writes.idle;
 
-  /// Done once each look, the read of GitHub and each write under way are.
+  /// Done once each look, the reads of GitHub and each write under way are.
   Future<void> get settled async {
     await _looks.idle;
-    await _lastRead;
+    while (_reading != null) {
+      await _reading;
+    }
     await written;
   }
 
@@ -184,12 +211,12 @@ final class StarAsks {
   }
 
   /// A message or an answer of yours went: counted until [asksAfter], and
-  /// looked at while it may still change what's asked.
+  /// looked at while it may still change what's told.
   void _yoursWent() {
-    if (_kept.over) return;
-    if (_kept.sent < asksAfter) {
+    if (_kept.starred == true) return;
+    if (!_kept.closed && _kept.sent < asksAfter) {
       _keep(_kept.copyWith(sent: _kept.sent + 1));
-    } else if (_told.asks && _login != null) {
+    } else if ((_told.asks || _kept.closed) && _login != null) {
       return;
     }
     unawaited(_look());
@@ -197,8 +224,9 @@ final class StarAsks {
 
   /// Looks at what the ask rests on besides what's kept: the login `gh`
   /// has now, and, once enough of yours went, your second day. Then it's
-  /// told, and GitHub read where that's all it waits for.
+  /// told, and GitHub read where a read is due.
   Future<void> _look() => _looks.run(() async {
+    if (_closed) return;
     _login = await github?.loginHere();
     if (_kept.sent >= asksAfter && !_kept.over && _secondDay == null) {
       try {
@@ -225,8 +253,8 @@ final class StarAsks {
         null => false,
       };
 
-  /// Tells the apps what's asked now, where it changed; then waits for
-  /// what's next, your second day or GitHub's next read, or reads it now.
+  /// Tells the apps what's asked now, where it changed; then reads GitHub
+  /// where that's due, or waits for what's next.
   void _tell() {
     if (_closed) return;
     final starred = _kept.starred;
@@ -242,24 +270,35 @@ final class StarAsks {
     }
     _next?.cancel();
     _next = null;
-    if (_kept.over || _kept.sent < asksAfter) return;
-    if (!_due) {
-      if (_secondDay case final day?) _tellAt(day);
-    } else if (_login != null && starred == null && !_reading) {
-      switch (_readAgainAt) {
-        case final at? when _now().isBefore(at):
-          _tellAt(at);
-        case _:
-          _lastRead = _read();
-      }
+    // Each of these tells again as it ends.
+    if (starred == true || _giving || _reading != null) return;
+    final next = _nextRead;
+    if (_login case final login? when !_now().isBefore(next)) {
+      _reading = _readAs(login);
+      return;
     }
+    final day = _kept.over || _due ? null : _secondDay;
+    final at = day != null && day.isBefore(next) ? day : next;
+    _next = _timer(at.difference(_now()), () => unawaited(_look()));
   }
 
-  void _tellAt(DateTime at) => _next = _timer(at.difference(_now()), _tell);
+  /// When GitHub is read next, now where that's due: for a login it wasn't
+  /// read as, and, before the ask first shows, once more as all else holds.
+  /// With no login, when one is looked for again.
+  DateTime get _nextRead {
+    final now = _now();
+    if (_login == null) return now.add(readAgainAfter);
+    final read = _read;
+    if (read == null || read.login != _login) return now;
+    if (read.answered && _due && _kept.starred == null) return now;
+    return read.next;
+  }
 
-  /// Reads from GitHub whether you've starred Ruddr, and keeps its answer.
-  Future<void> _read() async {
-    _reading = true;
+  /// Reads from GitHub whether you've starred Ruddr, as [login], and keeps
+  /// that you have; that you haven't, only once it's all the ask waited
+  /// for, since a star may come before that.
+  Future<void> _readAs(String login) async {
+    final beforeAsking = _due;
     bool? starred;
     try {
       await github!.read(_starred);
@@ -273,14 +312,20 @@ final class StarAsks {
           'whether you\'ve starred Ruddr couldn\'t be read, and is read '
           'again in an hour: ${error.message}',
         );
-        _readAgainAt = _now().add(readAgainAfter);
       }
     } finally {
-      _reading = false;
+      _reading = null;
+      _read = (
+        login: login,
+        answered: starred != null,
+        next: _now().add(starred == null ? readAgainAfter : readEvery),
+      );
     }
     if (_closed) return;
     // A star given meanwhile stands.
-    if (starred != null && _kept.starred == null) {
+    if (_kept.starred != true &&
+        (starred == true ||
+            starred == false && beforeAsking && _kept.starred == null)) {
       _keep(_kept.copyWith(starred: starred));
     } else {
       _tell();
@@ -337,7 +382,8 @@ final class _Kept {
   /// Whether you closed the ask.
   final bool closed;
 
-  /// Whether you've starred Ruddr; null until it's known.
+  /// Whether you've starred Ruddr: false once GitHub said you haven't as
+  /// all else the ask waits for held, null until then.
   final bool? starred;
 
   /// Whether it's never asked again.
