@@ -433,7 +433,8 @@ class OnItsWayFace extends HookConsumerWidget {
 
 /// [child], the line under a face's words, [gap] below them. One that
 /// [hangs] takes no room of its own, so that a face centred with its words
-/// stays where it stood as the line comes under them (page 115's n4).
+/// stays where it stood as the line comes under them (page 115's n4), and
+/// wraps [_aside] short of its view's edges, as on a phone.
 class _Under extends StatelessWidget {
   const _Under({required this.gap, required this.hangs, required this.child});
 
@@ -441,10 +442,13 @@ class _Under extends StatelessWidget {
   final bool hangs;
   final Widget child;
 
+  static const _aside = 32.0;
+
   @override
   Widget build(BuildContext context) {
+    final aside = hangs ? _aside : 0.0;
     final line = Padding(
-      padding: EdgeInsets.only(top: gap),
+      padding: EdgeInsets.fromLTRB(aside, gap, aside, 0),
       child: child,
     );
     return hangs

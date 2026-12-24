@@ -345,6 +345,7 @@ class ProjectDecisions extends HookConsumerWidget {
                   key: ValueKey((shown.tab, shown.finding, shown.everywhere)),
                   child: _DecisionsIn(
                     waits: !shown.finding,
+                    none: _noneUnder(shown.tab, decisions),
                     // It builds only the rows that show, however many
                     // decisions it holds (L236).
                     child: GlideScrollView.slivers(
@@ -461,6 +462,7 @@ class ChatDecisions extends HookConsumerWidget {
               key: ValueKey(shown.finding),
               child: _DecisionsIn(
                 waits: !shown.finding,
+                none: _noneUnder(shown.tab, decisions),
                 child: GlideScrollView.slivers(
                   padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
                   // The list stands where you left it, what Find finds from
@@ -555,12 +557,11 @@ class _RowLook {
 /// (navigation.md, *Every list in three groups*), each while it holds any:
 /// Waiting on you, the oldest first, Not blocking ones among them; Answered,
 /// waiting on its agent; and Settled, built ones among them; each but the
-/// first newest first. The tabs narrow them: Open to the first two,
-/// Settled to the settled, and Built to the built, under Settled. A list
-/// with nothing at all has its one line: that nothing waits on you, or
-/// under Built that nothing is built. Settled goes
-/// by topic, the latest first, each closed until a click opens it with its
-/// three newest rows, and the rest of its rows a click away (design page
+/// first newest first. The tabs narrow them ([_under]): Open to the first
+/// two, Settled to the settled, and Built to the built, under Settled. A
+/// tab with none has no list, but the face at rest ([_noneUnder]). Settled
+/// goes by topic, the latest first, each closed until a click opens it with
+/// its three newest rows, and the rest of its rows a click away (design page
 /// 14). A page's questions stand under their page, in page order, where its
 /// oldest stands (round 2 of design page 2, rview 3).
 class _DecisionList extends ConsumerWidget {
@@ -578,16 +579,9 @@ class _DecisionList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tab = shown.tab;
     final listed = _newestFirst([
       for (final decision in decisions)
-        if (switch (tab) {
-          DecisionsTab.all => true,
-          DecisionsTab.open => decision.open,
-          DecisionsTab.settled => decision.state == DecisionState.settled,
-          DecisionsTab.built => decision.state == DecisionState.built,
-        })
-          decision,
+        if (_under(shown.tab, decision)) decision,
     ]);
     Widget row(Decision decision, {double indent = 0}) => _DecisionRow(
       key: ValueKey(decision.id),
@@ -596,39 +590,51 @@ class _DecisionList extends ConsumerWidget {
       indent: indent,
     );
     return GlideList(
-      children: [
-        if (listed.isEmpty)
-          ?switch (tab) {
-            DecisionsTab.built => const NoneLine(
-              'Nothing built yet. A settled decision moves here once one of '
-              'its commits is on main.',
-              key: ValueKey('none built'),
-            ),
-            DecisionsTab.settled => null,
-            _ => const NoneLine(
-              'Nothing waits on you.',
-              key: ValueKey('no waiting'),
-            ),
-          },
-        ..._grouped(
-          ref,
-          listed,
-          row: row,
-          settled: (settled) => _byTopic(settled, row, shown, views, look.now),
-        ),
-      ],
+      children: _grouped(
+        ref,
+        listed,
+        row: row,
+        settled: (settled) => _byTopic(settled, row, shown, views, look.now),
+      ),
     );
   }
 }
 
+/// Whether [tab] lists [decision].
+bool _under(DecisionsTab tab, Decision decision) => switch (tab) {
+  DecisionsTab.all => true,
+  DecisionsTab.open => decision.open,
+  DecisionsTab.settled => decision.state == DecisionState.settled,
+  DecisionsTab.built => decision.state == DecisionState.built,
+};
+
+/// What [tab] says while it lists none of [decisions], over the face at
+/// rest (github.md, *A view that holds nothing says so with its face at
+/// rest*; A474); null while it lists any.
+ViewNone? _noneUnder(DecisionsTab tab, List<Decision> decisions) =>
+    decisions.any((decision) => _under(tab, decision))
+    ? null
+    : switch (tab) {
+        DecisionsTab.all ||
+        DecisionsTab.open => const ViewNone('Nothing waits on you'),
+        DecisionsTab.settled => const ViewNone('Nothing settled yet'),
+        DecisionsTab.built => const ViewNone(
+          'Nothing built yet',
+          where:
+              'A settled decision moves here once one of its commits is on '
+              'main',
+        ),
+      };
+
 /// [child], a list of the decisions, once they've come, while it [waits]
 /// on them; until then Ruddr's face, once they've been on their way a
-/// while, and no line that nothing waits on you before the server knows
-/// (loading.md).
+/// while, and nothing said of there being none before the server knows
+/// (loading.md). Once they've come with [none] to list, the face says so.
 class _DecisionsIn extends ConsumerWidget {
-  const _DecisionsIn({required this.waits, required this.child});
+  const _DecisionsIn({required this.waits, this.none, required this.child});
 
   final bool waits;
+  final ViewNone? none;
   final Widget child;
 
   @override
@@ -637,11 +643,12 @@ class _DecisionsIn extends ConsumerWidget {
     return WaitsFor(
       wait: waits
           ? waitOf(
-              read,
-              reading: 'Reading the decisions',
-              failed: "Couldn't read the decisions",
-              again: () => ref.invalidate(decisionsProvider),
-            )
+                  read,
+                  reading: 'Reading the decisions',
+                  failed: "Couldn't read the decisions",
+                  again: () => ref.invalidate(decisionsProvider),
+                ) ??
+                none
           : null,
       builder: (_) => child,
     );
@@ -843,7 +850,7 @@ class _FoundList extends ConsumerWidget {
     return GlideList(
       children: [
         if (found.isEmpty)
-          NoneLine(
+          _NoneFound(
             'No decision holds “$find”.',
             key: const ValueKey('none found'),
           ),
@@ -861,10 +868,9 @@ class _FoundList extends ConsumerWidget {
   }
 }
 
-/// A part's line while it holds nothing (the decisions page's `.dv-none`),
-/// as a project's Terminals' with none (A258).
-class NoneLine extends StatelessWidget {
-  const NoneLine(this.words, {super.key});
+/// Find's line while it found nothing (the decisions page's `.dv-none`).
+class _NoneFound extends StatelessWidget {
+  const _NoneFound(this.words, {super.key});
 
   final String words;
 
