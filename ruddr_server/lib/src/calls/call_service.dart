@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:ruddr_client/call_words.dart' as words;
+import 'package:ruddr_client/message_words.dart' show ChatNames;
 import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 
 import '../agents/agent_machine.dart' show ForYouKind;
@@ -122,9 +124,9 @@ final class CallService {
   /// without it, a member's Allow? and stop call as anyone's do.
   final MemberAsks? asks;
 
-  /// Pushes a call to the phones ([FcmSender.push]), giving the ids of the
-  /// devices it reached; none without it.
-  final Future<List<int>> Function(PushData data)? push;
+  /// Pushes a call to the phones ([FcmSender.push]) with its words, giving
+  /// the ids of the devices it reached; none without it.
+  final Future<List<int>> Function(PushData data, PushWords? words)? push;
 
   /// Tells the devices of the ids given, those a call's push reached, that
   /// it's gone ([FcmSender.gone]); none without it.
@@ -806,10 +808,8 @@ final class CallService {
       }
       return;
     }
-    final event = CallEvent(
-      kind: CallEventKind.call,
-      call: await _viewOf(row, CallShow.notification),
-    );
+    final view = await _viewOf(row, CallShow.notification);
+    final event = CallEvent(kind: CallEventKind.call, call: view);
     for (final watcher in _watchers) {
       // A phone's push stands for it.
       if (watcher.onDesktop) watcher.add(event);
@@ -818,7 +818,7 @@ final class CallService {
     if (push != null) {
       _pushed[row.id!] = row;
       _inTurn('push', () async {
-        final reached = await push(_dataOf(row));
+        final reached = await push(_dataOf(row), _wordsOf(view));
         if (reached.isEmpty) {
           _pushed.remove(row.id);
           return;
@@ -921,6 +921,42 @@ final class CallService {
     approvalId: row.approvalId,
   );
 
+  /// What [view]'s push says of it, as the app's notification of it does
+  /// (A386; the phone's `pushedWords`): its chat and its kind over its
+  /// title, each chat its title numbers by the name the view gives it; none
+  /// for a type the app doesn't know.
+  static PushWords? _wordsOf(CallView view) {
+    final type = switch (view.type) {
+      CallType.decision => words.CallType.decision,
+      CallType.finished => words.CallType.finished,
+      CallType.approval => words.CallType.approval,
+      CallType.stopped => words.CallType.stopped,
+      CallType.reply => words.CallType.reply,
+      CallType.review => words.CallType.review,
+      CallType.github => words.CallType.github,
+      CallType.unknown => null,
+    };
+    if (type == null) return null;
+    final decision = switch (view.decisionKind) {
+      DecisionKind.one => words.DecisionKind.one,
+      DecisionKind.several => words.DecisionKind.several,
+      DecisionKind.check => words.DecisionKind.check,
+      DecisionKind.unknown || null => null,
+    };
+    return (
+      heading: words.headingOf(
+        type,
+        decision: decision,
+        chatName: view.chatName,
+      ),
+      title: words.notifiedTitleOf(
+        type,
+        view.title,
+        chats: ChatNames.byNumber(view.titleChats ?? const {}),
+      ),
+    );
+  }
+
   /// [row] as an app shows it, [showAs], its words read now.
   Future<CallView> _viewOf(Call row, CallShow? showAs) async {
     final listed = list.rowOf(row.chatId);
@@ -1010,7 +1046,10 @@ final class CallService {
     }
   }
 
-  /// [text]'s first line that has any, at most 200 characters.
+  /// [text]'s first line that has any, at most 200 characters, counted
+  /// and cut as code points, so a cut never splits one in two halves: an
+  /// emoji's lone half is no Unicode, and an iPhone opens no note that
+  /// holds one (S557).
   static String? _lineOf(String? text) {
     final line = text
         ?.split('\n')
@@ -1018,7 +1057,10 @@ final class CallService {
         .where((line) => line.isNotEmpty)
         .firstOrNull;
     if (line == null) return null;
-    return line.length <= 200 ? line : '${line.substring(0, 199)}…';
+    final characters = line.runes;
+    return characters.length <= 200
+        ? line
+        : '${String.fromCharCodes(characters.take(199))}…';
   }
 
   static String _key(CallType type, String item) => '${type.name} $item';

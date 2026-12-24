@@ -6,8 +6,8 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import '../generated/protocol.dart';
 import 'devices.dart';
 
-/// What a push carries (SPEC §24): no content, only the call's type and the
-/// ids of what it names, which a tap opens.
+/// What a push names (SPEC §24): the call's type and the ids of what it
+/// names, which a tap opens, and which its gone names again.
 typedef PushData = ({
   CallType type,
   int? chatId,
@@ -15,10 +15,18 @@ typedef PushData = ({
   String? approvalId,
 });
 
+/// A call's words, as its notification says them (A386; calls.md, *A42's
+/// answers*): its [heading], its chat and its kind, over its [title], which
+/// a call's push carries sealed beside its [PushData], so that an iPhone
+/// shows them before Ruddr opens (S557). A gone carries none.
+typedef PushWords = ({String heading, String? title});
+
 /// Pushes calls to the phones (S51; SPEC §24), through Anywhere's relay
 /// alone (S449): to each device that gave its note key, the push's data
-/// sealed to that key ([PushNote]), which the cloud sends on as an FCM data
-/// message, while this machine is signed in to it. Nothing configures it,
+/// sealed to that key ([PushNote]), a call's with its words, which the
+/// cloud sends on as an FCM data message, while this machine is signed in
+/// to it. The words are cut so that no note is over [noteLimit], its type
+/// and ids whole (S557). Nothing configures it,
 /// and nothing else pushes: a device with no note key gets nothing, as
 /// every device does while the machine is signed out.
 ///
@@ -63,6 +71,11 @@ final class FcmSender {
   final Duration Function(int retry) _backoff;
   final void Function(String message) _log;
 
+  /// The most characters a push's note may be: 3 KB, well under the 4 KB
+  /// APNs takes for a push's whole payload, beside the `aps` the relay adds
+  /// and FCM's own keys (S557).
+  static const noteLimit = 3072;
+
   /// Why the last push couldn't go through the relay, as logged once; null
   /// once one went.
   String? _cannot;
@@ -71,15 +84,16 @@ final class FcmSender {
   var _closed = false;
   final _closing = Completer<void>();
 
-  /// Pushes [data] to every device, after the pushes before it. Returns
-  /// the ids of the devices the relay sent it to, the call's gone's
-  /// ([gone]).
-  Future<List<int>> push(PushData data) =>
-      _inTurn(() => _sendAll(data, gone: false));
+  /// Pushes [data] to every device, with its call's [words], after the
+  /// pushes before it. Returns the ids of the devices the relay sent it to,
+  /// the call's gone's ([gone]).
+  Future<List<int>> push(PushData data, [PushWords? words]) =>
+      _inTurn(() => _sendAll(data, words: words, gone: false));
 
   /// Tells the devices of the ids in [reached], those still registered,
   /// that [data]'s call is gone (S112), after the pushes before it: its
-  /// push's data with `gone: "1"`, which takes its notification down.
+  /// push's data with `gone: "1"`, and none of its words, which takes its
+  /// notification down.
   Future<void> gone(PushData data, List<int> reached) =>
       _inTurn(() => _sendAll(data, gone: true, to: reached.toSet()));
 
@@ -90,12 +104,13 @@ final class FcmSender {
     return sent;
   }
 
-  /// Sends [data], or its [gone], to every device, or to those whose ids
-  /// are [to], one after another; returns the ids of those the relay sent
-  /// it to.
+  /// Sends [data], with its [words], or its [gone], to every device, or to
+  /// those whose ids are [to], one after another; returns the ids of those
+  /// the relay sent it to.
   Future<List<int>> _sendAll(
     PushData data, {
     required bool gone,
+    PushWords? words,
     Set<int>? to,
   }) async {
     if (_closed) return const [];
@@ -109,13 +124,17 @@ final class FcmSender {
       _log('could not read the devices to push to: $error');
       return const [];
     }
-    final fields = {
+    final fields = _withinLimit({
       'type': data.type.name,
       'chatId': ?data.chatId?.toString(),
       'decisionId': ?data.decisionId?.toString(),
       'approvalId': ?data.approvalId,
       if (gone) 'gone': '1',
-    };
+      if (words != null && !gone) ...{
+        'heading': words.heading,
+        'title': ?words.title,
+      },
+    });
     final what = gone
         ? 'a ${data.type.name} call\'s gone'
         : 'a ${data.type.name} call';
@@ -205,6 +224,42 @@ final class FcmSender {
           return _Took.not;
       }
     }
+  }
+
+  /// [fields] with their words cut so that their note is at most
+  /// [noteLimit] (PushNote.lengthOf): the title first, to as many of its
+  /// first characters as fit, then an ellipsis, or left out when none fit,
+  /// then the heading so; its type and ids whole.
+  static Map<String, String> _withinLimit(Map<String, String> fields) {
+    var within = fields;
+    for (final name in const ['title', 'heading']) {
+      if (PushNote.lengthOf(within) <= noteLimit) return within;
+      final words = within[name];
+      if (words == null) continue;
+      final characters = words.runes.toList();
+      Map<String, String> keeping(int count) => {
+        ...within,
+        name: '${String.fromCharCodes(characters.take(count))}…',
+      };
+      // The most characters that fit, by halves, below all of them, which
+      // don't fit even without the ellipsis: none when the first doesn't.
+      var fit = 0;
+      var over = characters.length;
+      while (over - fit > 1) {
+        final middle = (fit + over) ~/ 2;
+        if (PushNote.lengthOf(keeping(middle)) <= noteLimit) {
+          fit = middle;
+        } else {
+          over = middle;
+        }
+      }
+      if (fit > 0) {
+        within = keeping(fit);
+      } else {
+        within = {...within}..remove(name);
+      }
+    }
+    return within;
   }
 
   /// Logs [reason] unless it was the last one logged; stops the push.

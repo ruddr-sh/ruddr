@@ -201,6 +201,35 @@ void main() {
     );
 
     test(
+      "when a finished turn's gone, a decision's note with its words, Observações's, and an Allow?'s are sealed to its key, "
+      'then each note is as long as PushNote.lengthOf says of its fields, 124, 207 and 146 characters (S557).',
+      () {
+        // Sealed, they are 93, 155 and 109 bytes, which three divides with
+        // no remainder, two and one, as base64url writes each.
+        final notes = [
+          {'type': 'finished', 'chatId': '123', 'gone': '1'},
+          {
+            'type': 'decision',
+            'chatId': '12',
+            'decisionId': '7',
+            'heading': 'Observações · Decision',
+            'title': 'Ship it?',
+          },
+          {'type': 'approval', 'chatId': '12', 'approvalId': 'ask-17656128'},
+        ];
+
+        final sealed = [
+          for (final fields in notes)
+            PushNote.seal(fields, phone.publicKey).length,
+        ];
+        final said = [for (final fields in notes) PushNote.lengthOf(fields)];
+
+        expect(sealed, [124, 207, 146]);
+        expect(said, [124, 207, 146]);
+      },
+    );
+
+    test(
       'when the pair is kept as text and read back, '
       'then the pair read has its public key.',
       () {
@@ -221,7 +250,7 @@ void main() {
   );
 
   test(
-    'Given the largest note, an Allow?\'s gone with 6-digit ids and a 40-character approvalId, '
+    'Given the largest gone, an Allow?\'s with 6-digit ids and a 40-character approvalId, '
     'when it is sealed, '
     'then it is under 300 characters, against FCM\'s 4,096.',
     () {

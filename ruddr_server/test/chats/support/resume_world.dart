@@ -298,7 +298,7 @@ final class ResumeWorld {
         transcripts: chats.transcripts,
         projects: decisions.projects,
         asks: chats.asks,
-        push: (_) async => const [],
+        push: (_, _) async => const [],
         gone: (_, _) async {},
         now: clock.now,
         log: logLines.add,
