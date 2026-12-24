@@ -801,9 +801,14 @@ final class TranscriptService {
   /// (CodexCommands); and, in the same read, the wakes it set for itself
   /// that haven't come, Claude's (S452). Its transcript is the one hc
   /// labels it with; for one hc lists no more, as one a restart lost, the
-  /// chat's newest, which it wrote last (S452). Null for one hc names no
-  /// transcript of yet, or that isn't the chat's.
-  Future<LeftRunning?> leftRunning(int chatId, String terminal) async {
+  /// one its record says it was on last, [on] (S707), as another agent the
+  /// chat had may have written since; else the chat's newest (S452). Null
+  /// for one hc names no transcript of yet, or that isn't the chat's.
+  Future<LeftRunning?> leftRunning(
+    int chatId,
+    String terminal, {
+    String? on,
+  }) async {
     final chat = chatOf(chatId);
     if (chat == null) return null;
     final String? path;
@@ -811,7 +816,7 @@ final class TranscriptService {
       if (chatIdOf(named) != chatId) return null;
       path = named.labels['ruddr.transcript'];
     } else {
-      path = (await transcriptsOf(chatId)).lastOrNull?.path;
+      path = on ?? (await transcriptsOf(chatId)).lastOrNull?.path;
     }
     if (path == null) return null;
     return _readerAt(chat, path, await _agentAt(chat, path))?.left();

@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/units/ci_deal.dart';
+import 'package:ruddr_server/src/units/dealt_here.dart';
+import 'package:ruddr_server/src/units/try_deal.dart';
 import 'package:test/test.dart';
 
-import '../../tool/ci_flakes.dart';
 import '../../tool/ci_try.dart';
 import '../projects/support/folders.dart';
 import 'support/app_suite.dart';
@@ -58,7 +60,7 @@ void main() {
         'when a try of three server files and one app file is dealt, 20 machines at most, '
         'then the server\'s take 2 machines, 2 files a machine as in a check, and the app\'s 1, each with its part\'s setup.',
         () {
-          final (:jobs, left: _) = tryDeal(repository, (
+          final (:jobs, left: _) = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/chats/s10_test.dart',
@@ -87,7 +89,7 @@ void main() {
         'when a try of the app\'s whole folder and one server file is dealt, 5 machines at most, '
         'then it takes 5, the app\'s 39 files over 4 of them, each file once.',
         () {
-          final (:jobs, left: _) = tryDeal(repository, (
+          final (:jobs, left: _) = _dealt(repository, (
             machines: 5,
             paths: [
               'ruddr_flutter/test/shell/',
@@ -142,7 +144,7 @@ void main() {
         'when a try of ruddr_server/test/reviews/a_test.dart is dealt, '
         'then a machine runs it as the server part\'s, with that part\'s setup.',
         () {
-          final (:jobs, left: _) = tryDeal(repository, (
+          final (:jobs, left: _) = _dealt(repository, (
             machines: 20,
             paths: ['ruddr_server/test/reviews/a_test.dart'],
           ));
@@ -158,7 +160,7 @@ void main() {
         'when a try of ruddr_flutter/test/names_test.dart is dealt, '
         'then a machine runs it as the app part\'s, with that part\'s setup.',
         () {
-          final (:jobs, left: _) = tryDeal(repository, (
+          final (:jobs, left: _) = _dealt(repository, (
             machines: 20,
             paths: ['ruddr_flutter/test/names_test.dart'],
           ));
@@ -174,7 +176,7 @@ void main() {
         'when a try of ruddr_server/test is dealt, '
         'then the server part\'s machines run its own file and the two no part runs, and the units part\'s its own.',
         () {
-          final (:jobs, left: _) = tryDeal(repository, (
+          final (:jobs, left: _) = _dealt(repository, (
             machines: 20,
             paths: ['ruddr_server/test'],
           ));
@@ -194,7 +196,7 @@ void main() {
         'when a try of a file of each part\'s and of each no part runs is dealt, '
         'then each file is run once, by its package\'s part.',
         () {
-          final (:jobs, left: _) = tryDeal(repository, (
+          final (:jobs, left: _) = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/chats/a_test.dart',
@@ -254,7 +256,7 @@ void main() {
         'when a try of ruddr_flutter/integration_test/rail_test.dart and ruddr_flutter/test/names_test.dart is dealt, '
         'then a machine runs names_test.dart, and rail_test.dart is left out, as it\'s in no package\'s tests.',
         () {
-          final (:jobs, :left) = tryDeal(repository, (
+          final (:jobs, :left) = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_flutter/integration_test/rail_test.dart',
@@ -282,7 +284,7 @@ void main() {
         late TryDeal deal;
 
         setUpAll(() {
-          deal = tryDeal(repository, (machines: 20, paths: ['ruddr_flutter']));
+          deal = _dealt(repository, (machines: 20, paths: ['ruddr_flutter']));
         });
 
         test('then the app part\'s machines run its package\'s tests.', () {
@@ -334,7 +336,7 @@ void main() {
         'when a try of built_test.dart and pairs_test.dart is dealt, '
         'then a machine runs pairs_test.dart, and built_test.dart is left out, with the tag that keeps it from there.',
         () {
-          final (:jobs, :left) = tryDeal(repository, (
+          final (:jobs, :left) = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/pairing/built_test.dart',
@@ -361,7 +363,7 @@ void main() {
         'when a try of here_test.dart and pairs_test.dart is dealt, '
         'then a machine runs pairs_test.dart, and here_test.dart is left out, as it runs on a machine of yours alone.',
         () {
-          final (:jobs, :left) = tryDeal(repository, (
+          final (:jobs, :left) = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/pairing/here_test.dart',
@@ -388,7 +390,7 @@ void main() {
         'when a try of here_test.dart, built_test.dart and the folder ruddr_server/test/chats is dealt, '
         'then a machine runs the folder\'s file, and the two are left out, each with why.',
         () {
-          final (:jobs, :left) = tryDeal(repository, (
+          final (:jobs, :left) = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/pairing/here_test.dart',
@@ -435,6 +437,21 @@ void main() {
       );
 
       test(
+        'when a try of ruddr_server/test/pairing is dealt by the workflow\'s first job, as for one that came with no deal, '
+        'then it\'s what the server deals (S733).',
+        () {
+          const asked = (machines: 20, paths: ['ruddr_server/test/pairing']);
+
+          final there = tryDeal(repository, asked, read: readByBatches);
+
+          expect(
+            tryDealLine(there),
+            tryDealLine(_dealt(repository, asked)),
+          );
+        },
+      );
+
+      test(
         'when a try of built_test.dart, pairs_test.dart and a file that isn\'t there is dealt, '
         'then it\'s refused, naming the one that isn\'t there alone.',
         () {
@@ -453,7 +470,7 @@ void main() {
         'when a try of its four files, each by its name, is dealt, '
         'then what it came to names the three left out, each with why.',
         () async {
-          final deal = tryDeal(repository, (
+          final deal = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/pairing/pairs_test.dart',
@@ -483,7 +500,7 @@ void main() {
         'when a try of mac_test.dart and pairs_test.dart is dealt, '
         'then a machine runs pairs_test.dart, and mac_test.dart is left out, with the system it runs on (L563).',
         () {
-          final (:jobs, :left) = tryDeal(repository, (
+          final (:jobs, :left) = _dealt(repository, (
             machines: 20,
             paths: [
               'ruddr_server/test/pairing/mac_test.dart',
@@ -522,7 +539,7 @@ void main() {
         late TryDeal deal;
 
         setUpAll(() {
-          deal = tryDeal(repository, (
+          deal = _dealt(repository, (
             machines: 20,
             paths: ['ruddr_server/test/pairing'],
           ));
@@ -588,7 +605,7 @@ void main() {
         'when a try of both_test.dart is dealt, '
         'then a machine runs it as the server part\'s, and one of hc\'s own too, set up as the job hc is (S704).',
         () {
-          final (:jobs, :left) = tryDeal(repository, (
+          final (:jobs, :left) = _dealt(repository, (
             machines: 20,
             paths: ['ruddr_server/test/pairing/both_test.dart'],
           ));
@@ -618,7 +635,7 @@ void main() {
         late TryDeal deal;
 
         setUpAll(() {
-          deal = tryDeal(repository, (
+          deal = _dealt(repository, (
             machines: 20,
             paths: ['ruddr_server/test/pairing'],
           ));
@@ -655,7 +672,7 @@ void main() {
         'when a try of core_test.dart alone is dealt, '
         'then hc\'s machine runs it, and no other machine starts (S704).',
         () {
-          final (:jobs, :left) = tryDeal(repository, (
+          final (:jobs, :left) = _dealt(repository, (
             machines: 20,
             paths: ['ruddr_server/test/pairing/core_test.dart'],
           ));
@@ -676,7 +693,7 @@ void main() {
         'when a try of ruddr_server/test/chats and both_test.dart is dealt, 5 machines at most, '
         'then it takes 5, hc\'s one of them and the server part\'s 17 files over the other 4 (S704).',
         () {
-          final (:jobs, left: _) = tryDeal(repository, (
+          final (:jobs, left: _) = _dealt(repository, (
             machines: 5,
             paths: [
               'ruddr_server/test/chats',
@@ -1081,9 +1098,13 @@ String? _refusalOf(
   int machines = 20,
 }) {
   try {
-    tryDeal(repository, (machines: machines, paths: paths));
+    _dealt(repository, (machines: machines, paths: paths));
   } on FlakesException catch (error) {
     return error.message;
   }
   return null;
 }
+
+/// How [asked] is dealt in [repository], as the server deals it.
+TryDeal _dealt(String repository, TryAsked asked) =>
+    tryDeal(repository, asked, read: readHere);

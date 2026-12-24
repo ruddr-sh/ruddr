@@ -392,7 +392,7 @@ void main() {
 
       group(
         'Given a project for which GitHub runs 7 machines at once, a try of two tests on GitHub, which may take 3, '
-        'one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:06, another of four asked for then, and S80 in its reviewer\'s hands,',
+        'and one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:06, another of four asked for then, and S80 in its reviewer\'s hands,',
         () {
           late TryTeam team;
           late DateTime clock;
@@ -728,6 +728,65 @@ void main() {
       );
 
       group(
+        'Given a project for which GitHub runs 20 machines at once, whose land of S80, of its server part, was dealt 3 jobs, its land of S81, of its app part, 16 after it, '
+        'and S82, of its server part, landed since, its run listing its first job alone,',
+        () {
+          late TryTeam team;
+
+          setUp(() async {
+            team = await _team(
+              sessionBuilder,
+              machines: 20,
+              parts: {'server': 'server/', 'app': 'app/'},
+              passed: {
+                'S80': {'server/s80.txt': 'S80\n'},
+                'S81': {'app/s81.txt': 'S81\n'},
+                'S82': {'server/s82.txt': 'S82\n'},
+              },
+            );
+            await team.lands.land('S80');
+            await _fails(team, 'S80', jobs: 3);
+            await team.lands.land('S81');
+            await _fails(team, 'S81', jobs: 16);
+            await team.lands.land('S82');
+            await team.gh.checksOn(await team.lands.headOf('unit/S82'), {
+              'project': 'running',
+            }, run: '82');
+            await team.lands.aMinutePasses();
+          });
+
+          test(
+            'when three tries of four tests each are asked for, '
+            'then the three go, S82\'s run counted as the server part\'s last 3 (S733).',
+            () async {
+              final tries = [
+                _branchOf(await _ask(team, 'lands', tests: 4)),
+                _branchOf(await _ask(team, 'lands-2', tests: 4)),
+                _branchOf(await _ask(team, 'lands-3', tests: 4)),
+              ];
+
+              expect(_pushed(team, tries), [true, true, true]);
+            },
+          );
+
+          test(
+            'when the server starts again, and three tries of four tests each are asked for before it reads a land, '
+            'then the three go, S82\'s run counted so still (S733).',
+            () async {
+              await team.world.restart();
+              final tries = [
+                _branchOf(await _ask(team, 'lands', tests: 4)),
+                _branchOf(await _ask(team, 'lands-2', tests: 4)),
+                _branchOf(await _ask(team, 'lands-3', tests: 4)),
+              ];
+
+              expect(_pushed(team, tries), [true, true, true]);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a project for which GitHub runs 20 machines at once, S80\'s land under way with 16 jobs to end, and no try on GitHub,',
         () {
           late TryTeam team;
@@ -782,18 +841,23 @@ void main() {
 /// A team whose tries run by `try.yml`, GitHub running [machines] at once
 /// for it, four lands of its at once, main holding that workflow, five
 /// tests, 1 to 5, and [many] more in a folder of their own, [passed]
-/// passed, and its clock [now].
+/// passed, its [parts], each its name and its folder, and its clock [now].
 Future<TryTeam> _team(
   TestSessionBuilder sessionBuilder, {
   required int machines,
   Map<String, Map<String, String>> passed = const {},
+  Map<String, String> parts = const {},
   int many = 0,
   DateTime Function()? now,
 }) => TryTeam.start(
   sessionBuilder,
-  tries:
-      'prs_at_once: 4\n'
-      '    tries: { workflow: try.yml, machines: $machines }',
+  tries: [
+    'prs_at_once: 4',
+    'tries: { workflow: try.yml, machines: $machines }',
+    if (parts.isNotEmpty) 'parts:',
+    for (final MapEntry(key: name, value: folder) in parts.entries)
+      '  $name: { paths: [$folder], check: \'true\' }',
+  ].join('\n    '),
   committed: {
     '.github/workflows/try.yml': 'name: Try\n',
     for (var at = 1; at <= 5; at++) 'test/${at}_test.dart': '$at\n',

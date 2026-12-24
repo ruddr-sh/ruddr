@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../../../tool/ci_part_tests.dart';
+import 'package:ruddr_server/src/units/ci_jobs.dart';
 import '../../support/executables.dart';
 import '../../team/support/team_support.dart' show gitRepository;
 

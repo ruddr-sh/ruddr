@@ -16,30 +16,17 @@
 // ([flakesTable]), from the reports tool/ci/flakes.sh wrote, each job's
 // in <reports' folder>/<job's folder>.
 //
-// It imports nothing of the server's beyond the paths' reading, so it
-// starts in seconds (ci_touched.dart).
+// It imports nothing of the server's beyond how the checks deal
+// (ci_deal.dart), so it starts in seconds.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:yaml/yaml.dart';
+import 'package:ruddr_server/src/units/ci_deal.dart';
+import 'package:ruddr_server/src/units/ci_jobs.dart';
 
-import 'ci_part_tests.dart';
 import 'ci_reports.dart';
 import 'ci_touched.dart';
-
-/// The workflow whose jobs the hunt's machines are set up as.
-const ciWorkflow = '.github/workflows/ci.yml';
-
-/// What the hunt can't deal, in words for whoever started it.
-final class FlakesException implements Exception {
-  FlakesException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
 
 /// How many of GitHub's machines a hunt takes at most (L525, L541), of the
 /// 60 the organization's plan runs at once: it leaves 20 for what runs
@@ -49,23 +36,6 @@ const huntMachines = 40;
 /// The company a hunt's files run in: each alone, or together in one run,
 /// as a land runs its failing files again (tool/ci/flakes.sh).
 enum FlakeCompany { alone, batch }
-
-/// One machine of the hunt: its [part], its [place] among its part's, from
-/// 1, the package's folder the part's tests run [from], what its setup
-/// takes, as the part's job in [ciWorkflow] gives it ([needs] and
-/// [packages]), and its [runs], in order, each a word of
-/// tool/ci/flakes.sh's.
-typedef FlakeJob = ({
-  String part,
-  int place,
-  String from,
-  String needs,
-  String packages,
-  List<String> runs,
-});
-
-/// A [job]'s folder in the hunt's reports, and its artifact's name.
-String flakeFolder(FlakeJob job) => '${job.part}-${job.place}';
 
 /// The hunt's jobs in the repository at [root], at most [huntMachines]
 /// (L525).
@@ -170,88 +140,6 @@ _Runs _filesRuns(
         part: (machines: min(share, runs.length), runs: runs),
   };
 }
-
-/// [files], each from [root], by the part that runs it, as [partOf] names
-/// it, each from its package's folder.
-///
-/// Throws [FlakesException] for one that's no test file of a part's.
-Map<String, List<String>> ciFilesByPart(
-  String root,
-  Iterable<String> files, {
-  required String? Function(String file) partOf,
-}) {
-  final ofPart = <String, List<String>>{};
-  for (final file in {...files}) {
-    final part = partOf(file);
-    if (part == null ||
-        !file.endsWith('_test.dart') ||
-        !File('$root/$file').existsSync()) {
-      throw FlakesException(
-        'no part runs $file: give a test file of a part\'s from the '
-        'repository\'s root, as ruddr_server/test/chats/a_test.dart',
-      );
-    }
-    ofPart
-        .putIfAbsent(part, () => [])
-        .add(file.substring(file.indexOf('/') + 1));
-  }
-  return ofPart;
-}
-
-/// What each job of [ciWorkflow] in the repository at [root] gives its
-/// setup, by the job's name, so the hunt's machines are the check's.
-Map<String, ({String needs, String packages})> ciSetupsIn(String root) {
-  final workflow =
-      loadYaml(File('$root/$ciWorkflow').readAsStringSync()) as YamlMap;
-  return {
-    for (final MapEntry(:key, :value) in (workflow['jobs'] as YamlMap).entries)
-      for (final step in value['steps'] as YamlList)
-        if (step case {
-          'uses': './.github/actions/setup',
-          'with': final YamlMap given,
-        })
-          '$key': (
-            needs: '${given['needs'] ?? ''}',
-            packages: '${given['packages'] ?? ''}',
-          ),
-  };
-}
-
-/// [jobs] as the workflow's matrix takes them, on one line: each its
-/// [FlakeJob]'s fields, its runs apart by a space, with its folder.
-String flakeMatrix(List<FlakeJob> jobs) => jsonEncode([
-  for (final job in jobs)
-    {
-      'name': '${job.part} ${job.place}',
-      'folder': flakeFolder(job),
-      'part': job.part,
-      'from': job.from,
-      'needs': job.needs,
-      'packages': job.packages,
-      'runs': job.runs.join(' '),
-    },
-]);
-
-/// The jobs [matrix], [flakeMatrix]'s, gives.
-List<FlakeJob> flakeJobsOf(String matrix) => [
-  for (final job in jsonDecode(matrix) as List<Object?>)
-    if (job case {
-      'folder': final String folder,
-      'part': final String part,
-      'from': final String from,
-      'needs': final String needs,
-      'packages': final String packages,
-      'runs': final String runs,
-    })
-      (
-        part: part,
-        place: int.parse(folder.substring(part.length + 1)),
-        from: from,
-        needs: needs,
-        packages: packages,
-        runs: runs.split(' '),
-      ),
-];
 
 /// One run of the hunt: [job]'s [at]th, from 1, [run] as
 /// tool/ci/flakes.sh takes it; its [exit] and its [seconds], null for one

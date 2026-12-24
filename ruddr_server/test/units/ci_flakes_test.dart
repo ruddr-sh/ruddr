@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/units/ci_deal.dart';
 import 'package:test/test.dart';
 
 import '../../tool/ci_flakes.dart';

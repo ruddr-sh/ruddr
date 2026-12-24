@@ -58,6 +58,13 @@ fields:
   ### When its first message went into [to], the note ahead of it
   ### (S650, page 112's `#gets-a`); null while it's owed.
   notedAt: DateTime?
+  ### The commands [from] had left running, which ended with its terminal
+  ### (S707), as its record names each, oldest first: what the note tells
+  ### [to] of them. Null for none.
+  ended: List<String>?
+  ### When that terminal ended, where that was before the move, as one you
+  ### paused; null for one the move itself stopped, at [at].
+  endedAt: DateTime?
 indexes:
   chat_handover_chat_idx:
     fields: chatId
