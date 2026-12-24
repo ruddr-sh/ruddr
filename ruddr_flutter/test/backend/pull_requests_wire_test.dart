@@ -256,6 +256,131 @@ void main() {
       },
     );
 
+    test(
+      'when the snapshot of a copy read on December 3, with no row, says GitHub is out of reach, '
+      'then the app has it read, out of reach since then.',
+      () async {
+        api.pullRequestStreams[harbor]!.last.add(
+          wire.PullRequestEvent(
+            kind: wire.PullRequestEventKind.snapshot,
+            rows: [],
+            readAt: DateTime.utc(2026, 12, 3, 7),
+            reached: false,
+          ),
+        );
+        final told = await pulls.next;
+
+        expect(
+          (read: told.read, since: told.outOfReachSince),
+          (read: true, since: DateTime.utc(2026, 12, 3, 7)),
+        );
+      },
+    );
+
+    test(
+      'when its snapshot of #11 comes, a read of GitHub ends out of its reach, and the next one reaches it on December 4, '
+      'then the app has #11 out of reach since December 3, then reached.',
+      () async {
+        api.pullRequestStreams[harbor]!.last
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              rows: [
+                pullRow(
+                  11,
+                  title: 'Moor the ferries',
+                  author: 'mira',
+                  lane: wire.PullRequestLane.collaborators,
+                  move: 'Review requested',
+                ),
+              ],
+              readAt: DateTime.utc(2026, 12, 3, 7),
+              reached: true,
+            ),
+          )
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.reach,
+              readAt: DateTime.utc(2026, 12, 3, 7),
+              reached: false,
+            ),
+          )
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.reach,
+              readAt: DateTime.utc(2026, 12, 4, 7),
+              reached: true,
+            ),
+          );
+        await pumpEventQueue();
+
+        expect(
+          [
+            for (final each in pulls.said)
+              (each.rows.length, each.outOfReachSince, each.readAt),
+          ],
+          [
+            (1, null, DateTime.utc(2026, 12, 3, 7)),
+            (1, DateTime.utc(2026, 12, 3, 7), DateTime.utc(2026, 12, 3, 7)),
+            (1, null, DateTime.utc(2026, 12, 4, 7)),
+          ],
+        );
+      },
+    );
+
+    test(
+      'when the snapshot of a copy never read comes with no row, and its first read of GitHub ends out of its reach, '
+      'then the app has it as never read, with no time it stands since.',
+      () async {
+        api.pullRequestStreams[harbor]!.last
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              rows: [],
+            ),
+          )
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.reach,
+              reached: false,
+            ),
+          );
+        await pumpEventQueue();
+
+        expect(
+          [
+            for (final each in pulls.said)
+              (neverRead: each.neverRead, since: each.outOfReachSince),
+          ],
+          [(neverRead: false, since: null), (neverRead: true, since: null)],
+        );
+      },
+    );
+
+    test(
+      'when a server from before S672 sends its snapshot and that its reading ended, neither with a reach, '
+      'then the app has them reached, read once the reading ended.',
+      () async {
+        api.pullRequestStreams[harbor]!.last
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              rows: [],
+            ),
+          )
+          ..add(wire.PullRequestEvent(kind: wire.PullRequestEventKind.read));
+        await pumpEventQueue();
+
+        expect(
+          [
+            for (final each in pulls.said)
+              (read: each.read, reached: each.reached),
+          ],
+          [(read: false, reached: true), (read: true, reached: true)],
+        );
+      },
+    );
+
     test('when a row of a lane the app doesn\'t know comes, '
         'then the app passes it by.', () async {
       api.pullRequestStreams[harbor]!.last

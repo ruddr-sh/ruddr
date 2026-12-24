@@ -10,10 +10,12 @@ import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 import 'package:ruddr_flutter/src/phone/page_screen.dart'
     show ReviewOnItsWayScreen;
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
+import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
+import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 import 'package:ruddr_flutter/src/widgets/popover.dart'
     show SheetGrab, SheetHead;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -944,6 +946,63 @@ void main() {
       greaterThanOrEqualTo(of('Review requested again').bottom),
     );
   });
+
+  testWidgets(
+    "Given harbor's PRs read from GitHub 5 minutes before, and GitHub out of reach since, "
+    'when its Collaborators shows on the phone, '
+    'then a line says as read 5 min ago, under the switch and over its first row, from where its face stands.',
+    (tester) async {
+      final backend = HarborPulls.backend(HarborPulls.all)
+        ..pullRequestsOutOfReach(
+          _harbor,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+
+      await startOnHarborPhone(tester, backend);
+
+      final line = tester.getRect(find.text(GitHubOutOfReach.labelOf('5 min')));
+      final face = tester.getRect(
+        find
+            .descendant(of: prRow(5007), matching: find.byType(GitHubFace))
+            .first,
+      );
+      expect(
+        {
+          'under the switch':
+              tester.getRect(find.byType(PullRequestLaneSwitch)).bottom <=
+              line.top,
+          'over its first row': line.bottom <= tester.getRect(prRow(5007)).top,
+          "from its face's edge": (line.left - face.left).abs() < 1,
+        },
+        {
+          'under the switch': true,
+          'over its first row': true,
+          "from its face's edge": true,
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given harbor with no open PR as GitHub was read 5 minutes before, and GitHub out of reach since, '
+    'when its Collaborators shows on the phone, '
+    'then it says No open PRs, harbor-dev/harbor, and that GitHub is out of reach, as read 5 min ago.',
+    (tester) async {
+      final backend = HarborPulls.backend(const [])
+        ..pullRequestsOutOfReach(
+          _harbor,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+
+      await startOnHarborPhone(tester, backend);
+
+      expect(columnsRead(tester), [
+        'No open PRs',
+        'harbor-dev/harbor',
+        GitHubOutOfReach.labelOf('5 min'),
+      ]);
+    },
+  );
 }
 
 /// The chat that holds PR #5602's review on [backend]; null for none.

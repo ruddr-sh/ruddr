@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/issues.dart';
 
 import '../support/captures.dart';
+import '../support/fixtures.dart';
 import '../support/issues.dart';
 import '../support/system.dart';
 
@@ -147,4 +148,47 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    "Given harbor's open issues, none yours, GitHub out of reach since it was read 5 minutes before, and the light theme, "
+    'when its Yours is chosen and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = HarborIssues.backend(issues: [HarborIssues.grpc])
+        ..issuesOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborIssues.ago(const Duration(minutes: 5)),
+        );
+      await startOnIssues(tester, backend);
+      await showIssueTab(tester, IssueTab.yours);
+
+      final size = await captureWindow(tester, 'project-issues-none-unreached');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's open issues, none yours, GitHub out of reach since it was read 5 minutes before, and the dark theme, "
+    'when its Yours is chosen and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = HarborIssues.backend(issues: [HarborIssues.grpc])
+        ..issuesOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborIssues.ago(const Duration(minutes: 5)),
+        );
+      await startOnIssues(tester, backend);
+      await showIssueTab(tester, IssueTab.yours);
+
+      final size = await captureWindow(
+        tester,
+        'project-issues-none-unreached.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
 }
