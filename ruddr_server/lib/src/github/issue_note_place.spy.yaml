@@ -1,0 +1,19 @@
+### Where a note's words on an issue stand since an edit on GitHub moved
+### them, or since when they're gone (S591; github.md, *An issue, opened*;
+### docs.md, *A note on words*). One whose words stand as written has none.
+class: IssueNotePlace
+serverOnly: true
+table: issue_note_place
+fields:
+  pageId: int, relation(parent=page, onDelete=Cascade)
+  ### The note, by its id on its page, as `n3`.
+  note: String
+  ### Where its words start now in their post or comment; null once gone.
+  movedTo: int?
+  ### When its words, or the comment they were in, were found gone, in
+  ### UTC; null while they're there.
+  goneAt: DateTime?
+indexes:
+  issue_note_place_idx:
+    fields: pageId, note
+    unique: true

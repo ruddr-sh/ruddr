@@ -29,6 +29,10 @@ final class _ReviewGives {
 
   PageService get _pages => _reviews._pages;
 
+  /// Each review's starts of a reviewer, one after another: the same start
+  /// again while the first is under way finds the chat it made (S591).
+  final _starts = KeyedSerial<int>('reviewer starts');
+
   /// The line on changes, after the notes that go with an ask: which of
   /// them the agent acts on alone (n25).
   static const changesLine =
@@ -65,9 +69,10 @@ final class _ReviewGives {
     final review = await _reviews._pullReview(address, topic);
     final opened = await _decisions._write(() async {
       if (_pages._pageOf(projectId, topic) != null) return null;
-      return _pages._openReviewIn(
+      return _pages._openWithNoFile(
         projectId,
         topic,
+        kind: PageKind.review,
         chatId: null,
         beside: (inserted) async {
           final pageId = inserted.id!;
@@ -190,6 +195,12 @@ final class _ReviewGives {
   /// ([takeBack]); so does a message that doesn't go. Returns the new
   /// chat's agent.
   ///
+  /// With the app's [sendId], it starts once (S591), its chat's row keeping
+  /// the id, as any launch's does (S629; [AgentService.launch]): the same
+  /// start again, as after an answer lost on the way, or a restart, answers
+  /// with the agent the first started, for as long as its chat holds the
+  /// review.
+  ///
   /// Throws [AgentException]: `notFound` for no review [pageId]; `invalid`
   /// for a review of no PR, one a chat holds, a server that starts no
   /// agents, a project with no folder, and as `agents.launch`.
@@ -197,11 +208,29 @@ final class _ReviewGives {
     int pageId,
     LaunchRequest request, {
     bool keepAsk = true,
+    String? sendId,
+  }) => _starts.run(
+    pageId,
+    () => _startReviewer(pageId, request, keepAsk: keepAsk, sendId: sendId),
+  );
+
+  /// [startReviewer], in review [pageId]'s turn of [_starts].
+  Future<AgentView> _startReviewer(
+    int pageId,
+    LaunchRequest request, {
+    required bool keepAsk,
+    required String? sendId,
   }) async {
     final review = await _pullReviewOf(pageId);
     final agents = _decisions.agents;
     final page = _pages._rows[pageId]!;
     if (page.holder case final holder?) {
+      if (agents != null &&
+          sendId != null &&
+          review.reviewerChatId == holder &&
+          agents.chat(holder)?.sendId == sendId) {
+        return agents.launch(request, sendId: sendId);
+      }
       throw DecisionService._invalid(
         'chat $holder holds review ${page.topic}: one review a PR, given '
         'to the chat that holds it',
@@ -233,6 +262,7 @@ final class _ReviewGives {
         stop: null,
         coordinatorChatId: null,
       ),
+      sendId: sendId,
     );
     final chatId = started.chatId;
     final String message;

@@ -181,7 +181,7 @@ final class PageService {
   Future<void> _hold(Page row) async {
     try {
       await _threadOf(row);
-      if (row.kind != PageKind.review) {
+      if (row.hasFile) {
         final read = await _versionRead(row, row.latestVersion);
         // One published meanwhile is the newer.
         _versions.putIfAbsent('$_directory/${row.folder}', () => read);
@@ -289,9 +289,9 @@ final class PageService {
             named: named,
           ),
           check: (held) {
-            if (held.kind == PageKind.review) {
+            if (!held.hasFile) {
               throw DecisionService._invalid(
-                '$topic\'s page is a review: one topic has one page',
+                '$topic\'s page is ${held.whatItIs}: one topic has one page',
               );
             }
             if (held.file != path) {
@@ -432,8 +432,10 @@ final class PageService {
           'no page on $topic in your project: name its file',
         );
       }
-      if (row.kind == PageKind.review) {
-        throw DecisionService._invalid('$topic is a review: it draws nothing');
+      if (!row.hasFile) {
+        throw DecisionService._invalid(
+          '$topic is ${row.whatItIs}: it draws nothing',
+        );
       }
       page = row.file;
     } else {
@@ -675,18 +677,29 @@ final class PageService {
     _Caller caller,
     String topic, {
     required Future<void> Function(Page inserted) beside,
-  }) =>
-      _openReviewIn(caller.place, topic, chatId: caller.chatId, beside: beside);
+  }) => _openWithNoFile(
+    caller.place,
+    topic,
+    kind: PageKind.review,
+    chatId: caller.chatId,
+    beside: beside,
+  );
 
-  /// Opens a new review's page under [topic] in place [place], as
-  /// [_openReview] does, on chat [chatId]; with none, held by no chat
-  /// (S567; github-prs/p3 A), a PR's review opened from its row: its card
-  /// in no chat, and no news. Returns its row.
-  Future<Page> _openReviewIn(
+  /// Opens a new page of [kind], one with no file, under [topic] in place
+  /// [place], a review's as [_openReview] does, or [issue]'s (S591), on
+  /// chat [chatId]; with none, held by no chat (S567; github-prs/p3 A), a
+  /// PR's review opened from its row, or an issue no chat works on: its
+  /// card in no chat, and no news. [beside] writes what stands beside its
+  /// row before any device is told of it. An issue's notes go to its agent
+  /// at once, as Send note says (github.md, *An issue, opened*). Returns
+  /// its row.
+  Future<Page> _openWithNoFile(
     int place,
     String topic, {
+    required PageKind kind,
     required int? chatId,
-    required Future<void> Function(Page inserted) beside,
+    _IssueKey? issue,
+    Future<void> Function(Page inserted)? beside,
   }) async {
     final now = _decisions._now().toUtc();
     final inserted = await _decisions.withSession(
@@ -696,21 +709,23 @@ final class PageService {
           projectId: place,
           topic: topic,
           chatId: chatId ?? noChat,
-          kind: PageKind.review,
+          kind: kind,
+          issue: issue?.number,
+          repository: issue?.repository,
           file: '',
           folder: 'pages/$place/$topic',
           latestVersion: 0,
           openedAt: now,
           heldSince: now,
           notesReadUpTo: 0,
-          notes: newPageNotes,
+          notes: kind == PageKind.issue ? PageNotes.atOnce : newPageNotes,
         ),
       ),
     );
-    await beside(inserted);
+    await beside?.call(inserted);
     _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
     final row = await _told(inserted);
-    if (row.holder case final holder?) {
+    if (row.holder case final holder? when row.hasCard) {
       _tellChat(row, _cardOf(row));
       unawaited(_decisions.agents?.forYou(holder, ForYouKind.page, now));
     }
@@ -769,7 +784,7 @@ final class PageService {
           );
         }
       }
-      _tellChat(moved, _cardOf(moved));
+      if (moved.hasCard) _tellChat(moved, _cardOf(moved));
     }
     // Its entry keeps when the chat it left took it, where its line stands
     // there (S114).
@@ -784,10 +799,13 @@ final class PageService {
     }
     if (chatId == null) return moved;
     _decisions._noteCame(chatId);
-    // Opened on that chat, it's an event for you there (S89, S211).
-    unawaited(
-      _decisions.agents?.forYou(chatId, ForYouKind.page, moved.heldSince),
-    );
+    // Opened on that chat, it's an event for you there (S89, S211), but an
+    // issue's, which your Start gave it (S591).
+    if (moved.hasCard) {
+      unawaited(
+        _decisions.agents?.forYou(chatId, ForYouKind.page, moved.heldSince),
+      );
+    }
     return moved;
   }
 
@@ -914,12 +932,13 @@ final class PageService {
 
   /// The caller's page on [topic], to publish a version of ([publish]).
   ///
-  /// Throws [AgentException]: as [_heldBy]; `invalid` for a review.
+  /// Throws [AgentException]: as [_heldBy]; `invalid` for a review, or an
+  /// issue's page (S591).
   Page _publishedBy(_Caller caller, String topic) {
     final row = _heldBy(caller, topic);
-    if (row.kind == PageKind.review) {
+    if (!row.hasFile) {
       throw DecisionService._invalid(
-        '$topic is a review: it has no versions to publish; answer its '
+        '$topic is ${row.whatItIs}: it has no versions to publish; answer its '
         'notes with `ruddr note reply`',
       );
     }
@@ -1101,9 +1120,9 @@ final class PageService {
     // written before the decisions' line is taken (S600).
     return _decisions._making.run(folder, () async {
       final row = _undropped(await _pageById(pageId));
-      if (row.kind == PageKind.review) {
+      if (!row.hasFile) {
         throw DecisionService._invalid(
-          '${row.topic} is a review: it has no file of yours to save',
+          '${row.topic} is ${row.whatItIs}: it has no file of yours to save',
         );
       }
       if (!isMarkdownFile(row.file)) {
@@ -1242,6 +1261,12 @@ final class PageService {
     final caller = await _decisions._callerOf(token);
     return _decisions._write(() async {
       final row = _heldBy(caller, topic);
+      if (row.kind == PageKind.issue) {
+        throw DecisionService._invalid(
+          '$topic holds the owner\'s notes on an issue: it leaves your chat '
+          'with their Undo, never with a drop',
+        );
+      }
       final questions = _openQuestionsOf(row);
       for (final question in questions) {
         final id = DecisionService._idOf(question);
@@ -1397,22 +1422,39 @@ final class PageService {
   ///
   /// Throws [AgentException]: as [reply] does, and `invalid` for a page of
   /// no PR's review, or a note on the review itself.
-  Future<String> draft(String token, String note, String markdown) => _answer(
-    token,
-    note,
-    markdown,
-    kind: 'draft',
-    starterOf: (row, thread, id) {
-      if (row.kind != PageKind.review ||
-          _decisions.reviews._rows[row.id]?.source != ReviewSource.pr) {
-        throw DecisionService._invalid(
-          '${row.topic} reviews no PR: a draft goes to GitHub, from a '
-          'PR\'s review',
-        );
-      }
-      return _PullGitHub._draftThreadOf(row, thread, id);
-    },
-  );
+  ///
+  /// On an issue's page (S591), it's the issue's one reply, in place of the
+  /// one before it, which waits for Post reply: no entry of the thread
+  /// ([_IssuePages._drafted]). Returns the note's full id then, as
+  /// `issue-harbor-5/n3`.
+  Future<String> draft(String token, String note, String markdown) async {
+    final caller = await _decisions._callerOf(token);
+    final (topic, id) = _fullIdOf(note);
+    if (_pageOf(caller.place, topic)?.kind == PageKind.issue) {
+      return _decisions.reviews._issuePages._drafted(
+        caller,
+        _heldBy(caller, topic),
+        id,
+        markdown,
+      );
+    }
+    return _answer(
+      token,
+      note,
+      markdown,
+      kind: 'draft',
+      starterOf: (row, thread, id) {
+        if (row.kind != PageKind.review ||
+            _decisions.reviews._rows[row.id]?.source != ReviewSource.pr) {
+          throw DecisionService._invalid(
+            '${row.topic} reviews no PR: a draft goes to GitHub, from a '
+            'PR\'s review or an issue',
+          );
+        }
+        return _PullGitHub._draftThreadOf(row, thread, id);
+      },
+    );
+  }
 
   /// Opens its agent's own note on the caller's review [topic], as `ruddr
   /// note open` does (S333; review.md: as yours are): [markdown] on [on],
@@ -1652,12 +1694,15 @@ final class PageService {
   /// Every page's row, then each change, as `pages.watch` streams them.
   /// A review no chat holds (S567) is on it only with [holdsNone], as an
   /// app since S567 asks: an app before it reads [Page.chatId] as a chat's,
-  /// and is sent no page with none ([PageHolder]).
-  Stream<PageEvent> watch({bool holdsNone = false}) {
+  /// and is sent no page with none ([PageHolder]). An issue's page (S591) is
+  /// on it only with [issues], as an app since S591 asks: an app before it
+  /// reads a kind it doesn't know as a file's page.
+  Stream<PageEvent> watch({bool holdsNone = false, bool issues = false}) {
     StreamSubscription<PageEvent>? changes;
     var cancelled = false;
     late final StreamController<PageEvent> controller;
-    bool sent(Page row) => holdsNone || row.holder != null;
+    bool sent(Page row) =>
+        row.kind == PageKind.issue ? issues : holdsNone || row.holder != null;
     void follow() {
       controller.add(
         PageEvent(
@@ -1725,10 +1770,13 @@ final class PageService {
             final snapshot = PageViewEvent(
               kind: PageViewEventKind.snapshot,
               // A review has no versions (S115).
-              version: row.kind == PageKind.review && version == null
-                  ? null
-                  : await _versionOf(row, version ?? row.latestVersion),
-              thread: [for (final line in thread) _entryOf(line)],
+              version: switch (row.kind) {
+                PageKind.review when version == null => null,
+                // An issue's page has none, whichever is asked (S591).
+                PageKind.issue => null,
+                _ => await _versionOf(row, version ?? row.latestVersion),
+              },
+              thread: _entriesOf(row, thread),
               seenVersion: row.seenVersion,
               unread: _unreadIn(thread, row),
             );
@@ -1782,11 +1830,9 @@ final class PageService {
       final thread = await _threadOf(row);
       state = ChatPageState(
         page: row,
-        // A review has no versions (S115).
-        version: row.kind == PageKind.review
-            ? null
-            : await _versionOf(row, row.latestVersion),
-        thread: [for (final line in thread) _entryOf(line)],
+        // A review has no versions (S115), nor has an issue's page (S591).
+        version: row.hasFile ? await _versionOf(row, row.latestVersion) : null,
+        thread: _entriesOf(row, thread),
         unread: _unreadIn(thread, row),
         questions: questions,
       );
@@ -1840,14 +1886,16 @@ final class PageService {
   /// The pages of project [projectId] that their agents haven't dropped
   /// (S173), by id, in the order they were opened, once the rows kept were
   /// read: its kept list holds each of them ([ProjectPages]), its chat
-  /// archived or not; none a chat doesn't hold (S567).
+  /// archived or not; none a chat doesn't hold (S567), nor an issue's
+  /// (S591), as no chat's model holds one ([ChatModels.shows]).
   Future<List<int>> ofProject(int projectId) async {
     await _decisions._read.future;
     return [
       for (final row in _rows.values)
         if (row.projectId == projectId &&
             row.droppedAt == null &&
-            row.holder != null)
+            row.holder != null &&
+            row.hasCard)
           row.id!,
     ]..sort();
   }
@@ -1862,9 +1910,7 @@ final class PageService {
     await _decisions._read.future;
     await _decisions._writes.idle;
     final row = _rows[pageId];
-    if (row == null || row.droppedAt != null || row.kind == PageKind.review) {
-      return null;
-    }
+    if (row == null || row.droppedAt != null || !row.hasFile) return null;
     final questions = [
       for (final question in _decisions._rows.values)
         if (_isQuestionOf(question, row)) question,
@@ -2043,6 +2089,11 @@ final class PageService {
   /// asks its agent for your comment on GitHub on them, and [text] may be
   /// blank. It's on lines, never on the review itself.
   ///
+  /// An issue's note (S591) is on [element], its post, a comment or the
+  /// whole issue ([_IssuePages._placeFor]), on the [words] you selected in
+  /// it; [version] and [path] count for nothing. One on the whole issue is
+  /// its box's, whose words go with it ([_IssueBoxes.cleared]).
+  ///
   /// Throws [AgentException]: `notFound` for no such page or version;
   /// `invalid` for blank [text] with no image and no [draft], an image
   /// refused, a blank [path], a chip refused, or a page its agent dropped;
@@ -2061,6 +2112,41 @@ final class PageService {
     String? sendId,
     bool draft = false,
   }) async {
+    final noted = await _noted(
+      pageId,
+      version: version,
+      path: path,
+      element: element,
+      address: address,
+      words: words,
+      text: text,
+      images: images,
+      chips: chips,
+      sendId: sendId,
+      draft: draft,
+    );
+    if (_rows[pageId] case final page?
+        when noted.taken && page.kind == PageKind.issue) {
+      await _decisions.reviews._issuePages._boxSent(page, noted.entry);
+    }
+    return noted.entry;
+  }
+
+  /// [note], and whether it was taken now: false for one whose [sendId]
+  /// was taken before.
+  Future<({PageEntry entry, bool taken})> _noted(
+    int pageId, {
+    required int version,
+    required String path,
+    required String element,
+    String? address,
+    QuotedWords? words,
+    required String text,
+    required List<ChatImage> images,
+    required List<MessageChip> chips,
+    String? sendId,
+    required bool draft,
+  }) async {
     if (text.trim().isEmpty && images.isEmpty && !draft) {
       throw DecisionService._invalid('a note needs its text');
     }
@@ -2071,13 +2157,21 @@ final class PageService {
     _noCommand(chips);
     await _decisions._read.future;
     Map<String, Object?>? lines;
-    if (_rows[pageId] case final page? when page.kind == PageKind.review) {
+    if (_rows[pageId] case final page? when !page.hasFile) {
       final thread = await _threadOf(page);
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
-        return _entryOf(sent);
+        return (entry: _entryOf(sent), taken: false);
       }
-      // A review's lines, which git reads, before the write (S600).
-      lines = path.trim() == reviewItselfPath && !draft
+      // A review's lines, which git reads, or an issue's words, which
+      // GitHub gives, before the write (S600).
+      lines = page.kind == PageKind.issue
+          ? await _decisions.reviews._issuePages._placeFor(
+              page,
+              element,
+              words,
+              draft: draft,
+            )
+          : path.trim() == reviewItselfPath && !draft
           ? const {'path': reviewItselfPath}
           : await _decisions.reviews._linesOf(
               _undropped(page),
@@ -2089,34 +2183,30 @@ final class PageService {
       final page = await _pageById(pageId);
       final thread = await _threadOf(page);
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
-        return _entryOf(sent);
+        return (entry: _entryOf(sent), taken: false);
       }
       final row = _undropped(page);
       final yours = _yours(row, text, chips);
-      if (row.kind == PageKind.review) {
-        return _addWithImages(row, images, {
-          'kind': 'note',
-          'id': 'n${_nextNumber(thread)}',
-          ...?lines,
-          if (draft) 'draft': true,
-          ...yours,
-          'sendId': ?sendId,
-        });
-      }
-      if (version < 1 || version > row.latestVersion) {
+      if (row.hasFile && (version < 1 || version > row.latestVersion)) {
         throw DecisionService._notFound('${row.topic} has no v$version');
       }
-      return _addWithImages(row, images, {
+      final entry = await _addWithImages(row, images, {
         'kind': 'note',
         'id': 'n${_nextNumber(thread)}',
-        'version': version,
-        'path': path,
-        'element': element,
-        if (address != null && address.isNotEmpty) 'address': address,
-        'words': ?wordsKept(words),
+        if (row.hasFile) ...{
+          'version': version,
+          'path': path,
+          'element': element,
+          if (address != null && address.isNotEmpty) 'address': address,
+          'words': ?wordsKept(words),
+        } else ...{
+          ...?lines,
+          if (draft) 'draft': true,
+        },
         ...yours,
         'sendId': ?sendId,
       });
+      return (entry: entry, taken: true);
     });
   }
 
@@ -2376,11 +2466,19 @@ final class PageService {
         '${row.topic}/$note went to its agent: only one that waits is deleted',
       );
     }
-    await _addToThread(row, {
-      'kind': 'delete',
-      'note': yours['kind'] == 'note' ? note : yours['note'],
-      'deletes': note,
-    });
+    await _deleteFrom(
+      row,
+      note,
+      of: yours['kind'] == 'note' ? note : '${yours['note']}',
+    );
+  });
+
+  /// Deletes [note], a note or a write of yours in the thread of note [of],
+  /// from [row]'s thread, with what hangs on it: its writes and its images
+  /// (S84).
+  Future<void> _deleteFrom(Page row, String note, {required String of}) async {
+    final gone = _deletedIn(await _threadOf(row));
+    await _addToThread(row, {'kind': 'delete', 'note': of, 'deletes': note});
     final after = await _threadOf(row);
     final goneNow = _deletedIn(after).difference(gone);
     _decisions._dropPageImages(row, [
@@ -2388,7 +2486,7 @@ final class PageService {
         if (goneNow.contains(entry['id'])) ...DecisionService._imagesIn(entry),
     ]);
     _lastYours[row.id!] = _lastYoursIn(after);
-  });
+  }
 
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
   /// while it waits to be sent (S136): [text], [images] and [chips] in
@@ -2651,11 +2749,12 @@ final class PageService {
   }
 
   /// Whether your note or write numbered [number] on [row] waits to be
-  /// sent: its notes go together, it came after the last Send notes, and
-  /// its agent wasn't given it.
+  /// sent: its notes go together, or no chat holds it, as an issue no agent
+  /// works on (S591), it came after the last Send notes, and its agent
+  /// wasn't given it.
   static bool _waits(Page row, int number) => waitsToBeSent(
     number,
-    together: row.notes == PageNotes.together,
+    together: row.notes == PageNotes.together || row.holder == null,
     sentUpTo: row.sentUpTo,
     watchedUpTo: row.watchedUpTo,
   );
@@ -3294,8 +3393,11 @@ final class PageService {
   static String _watchedLineOf(Page row, Map<String, Object?> entry) {
     final line = _noteLineOf(row, entry);
     if (entry['draft'] != true) return line;
-    // Draft comment (S258): the call that answers it, on its own line.
     final thread = entry['kind'] == 'write' ? entry['note'] : entry['id'];
+    if (row.kind == PageKind.issue) {
+      return '$line${_IssuePages._draftAskOf(row, entry, thread)}';
+    }
+    // Draft comment (S258): the call that answers it, on its own line.
     return '$line\n  Draft comment: draft it for GitHub with `ruddr note '
         'draft ${row.topic}/$thread`; it waits for the owner\'s Post review.';
   }
@@ -3329,6 +3431,10 @@ final class PageService {
       return '${row.topic} page note ${entry['id']} on ${entry['path']} at '
           '${ReviewService._short('${entry['address']}')}$said'
           '${ReviewService._linesShown(entry)}';
+    }
+    if (row.kind == PageKind.issue) {
+      return '${row.topic} page note ${entry['id']} on '
+          '${_IssuePages._onOf(entry)}$said';
     }
     final version = entry['version'] as int? ?? row.latestVersion;
     final seen = version < row.latestVersion ? ' at v$version' : '';
@@ -3409,7 +3515,7 @@ final class PageService {
   ) {
     final lines = <_Placed>[];
     final holds = row.holder == chatId;
-    if (holds) lines.add((line: _cardOf(row), place: null));
+    if (holds && row.hasCard) lines.add((line: _cardOf(row), place: null));
     final gone = _deletedIn(thread);
     final sends = DecisionService._sendsIn(thread);
     final told = <PageEntryKind, int>{};
@@ -3644,6 +3750,13 @@ final class PageService {
     return all.length - after.length;
   }
 
+  /// [row]'s [thread], as the app gets it, each note on an issue's words
+  /// with where they stand now (S591).
+  List<PageEntry> _entriesOf(Page row, List<Map<String, Object?>> thread) =>
+      row.kind == PageKind.issue
+      ? _decisions.reviews._issuePages._entriesOf(row, thread)
+      : [for (final line in thread) _entryOf(line)];
+
   /// A line of a thread, as the app gets it.
   static PageEntry _entryOf(Map<String, Object?> line) => PageEntry(
     id: line['id'] as String?,
@@ -3725,6 +3838,9 @@ final class PageService {
         waits: waits?.why,
         waitsSince: waits?.since,
       );
+    }
+    if (row.kind == PageKind.issue) {
+      return row.copyWith(title: _decisions.reviews._issuePages._titleOf(row));
     }
     return row.copyWith(
       title: await _titleHeld(
@@ -3978,9 +4094,10 @@ final class PageService {
 
   /// The page [row]'s version [version] draws, as [_statesFor] reads its
   /// states: the file the app opens of it ([_openedAs]), the page the
-  /// server drew for a Markdown file. Empty for a review's, which has none.
+  /// server drew for a Markdown file. Empty for a review's or an issue's,
+  /// which has none.
   Future<String> _drawnOf(Page row, int version) async {
-    if (row.kind == PageKind.review) return '';
+    if (!row.hasFile) return '';
     final file = File(
       '$_directory/${row.folder}/v$version/files/${_openedAs(row.file)}',
     );
@@ -4325,6 +4442,22 @@ const noChat = 0;
 /// so no list, stream or delivery takes [noChat] for a chat.
 extension PageHolder on Page {
   /// The chat that holds this page, whose agent its notes go to and whose
-  /// chat shows its card; null for a review no chat holds.
+  /// chat shows its card; null for a review no chat holds, or an issue's
+  /// page no chat works on (S591).
   int? get holder => chatId == noChat ? null : chatId;
+
+  /// Whether it's its agent's file, with versions: a review (S115) and an
+  /// issue's page (S591) have neither.
+  bool get hasFile => kind == PageKind.file;
+
+  /// Whether the chat that holds it shows its card: every page's but an
+  /// issue's, whose number the chat's head names (S579, S591).
+  bool get hasCard => kind != PageKind.issue;
+
+  /// What it is, as a refusal says it: `a review`.
+  String get whatItIs => switch (kind) {
+    PageKind.review => 'a review',
+    PageKind.issue => 'an issue\'s',
+    PageKind.file || PageKind.unknown => 'a page',
+  };
 }

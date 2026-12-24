@@ -125,7 +125,9 @@ class PagesEndpoint extends Endpoint {
 
   /// `ruddr note draft`: drafts your reply for GitHub in [note]'s thread,
   /// as `pr-rocket-sled-7/n3`, with [markdown], on a PR's review (S258),
-  /// which only your Post review sends. Returns the draft's full id.
+  /// which only your Post review sends. Returns the draft's full id. On an
+  /// issue's note, as `issue-harbor-5/n3`, it's your one reply on the issue
+  /// (S591), which only your Post reply sends. Returns the note's full id.
   Future<String> draft(
     Session session,
     String token,
@@ -173,11 +175,15 @@ class PagesEndpoint extends Endpoint {
 
   /// Every page's pointer row, then each change. With [holdsNone], as an
   /// app since S567 sends it, a review no chat holds is among them, its
-  /// `chatId` 0; an app before it is sent none.
-  Stream<PageEvent> watch(Session session, {bool? holdsNone}) =>
+  /// `chatId` 0; an app before it is sent none. With [issues], as an app
+  /// since S591 sends it, so are the issues' pages ([PageKind.issue]).
+  Stream<PageEvent> watch(Session session, {bool? holdsNone, bool? issues}) =>
       RuddrServices.ownerVoice.checkedStream(
         session,
-        () => RuddrServices.pages.watch(holdsNone: holdsNone ?? false),
+        () => RuddrServices.pages.watch(
+          holdsNone: holdsNone ?? false,
+          issues: issues ?? false,
+        ),
       );
 
   /// The bytes of image [imageId] of a note on page [pageId] (S567),

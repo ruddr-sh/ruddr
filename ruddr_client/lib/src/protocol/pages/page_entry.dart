@@ -52,6 +52,8 @@ abstract class PageEntry
     this.sent,
     this.changes,
     this.sendId,
+    this.movedTo,
+    this.goneAt,
   });
 
   factory PageEntry({
@@ -85,6 +87,8 @@ abstract class PageEntry
     String? sent,
     List<_i721k7ri.MarkdownChange>? changes,
     String? sendId,
+    int? movedTo,
+    DateTime? goneAt,
   }) = _PageEntryImpl;
 
   factory PageEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -153,6 +157,10 @@ abstract class PageEntry
               jsonSerialization['changes'],
             ),
       sendId: jsonSerialization['sendId'] as String?,
+      movedTo: jsonSerialization['movedTo'] as int?,
+      goneAt: jsonSerialization['goneAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['goneAt']),
     );
   }
 
@@ -291,6 +299,16 @@ abstract class PageEntry
   /// Null for any other entry.
   String? sendId;
 
+  /// A note's on an issue's words (S591): where they start now in their
+  /// post or comment, found again after an edit on GitHub; null where
+  /// they stand as written, or are gone.
+  int? movedTo;
+
+  /// A note's on an issue's words that are gone from GitHub (S591), or
+  /// whose comment is: when they were found so, in UTC. Its thread stays,
+  /// and says so. Null while they're there.
+  DateTime? goneAt;
+
   /// Returns a shallow copy of this [PageEntry]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -327,6 +345,8 @@ abstract class PageEntry
     List<_i721k7ri.MarkdownChange>? changes =
         const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
     String? sendId,
+    int? movedTo,
+    DateTime? goneAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -363,6 +383,8 @@ abstract class PageEntry
       if (changes != null)
         'changes': changes?.toJson(valueToJson: (v) => v.toJson()),
       if (sendId != null) 'sendId': sendId,
+      if (movedTo != null) 'movedTo': movedTo,
+      if (goneAt != null) 'goneAt': goneAt?.toJson(),
     };
   }
 
@@ -402,6 +424,8 @@ abstract class PageEntry
       if (changes != null)
         'changes': changes?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (sendId != null) 'sendId': sendId,
+      if (movedTo != null) 'movedTo': movedTo,
+      if (goneAt != null) 'goneAt': goneAt?.toJson(),
     };
   }
 
@@ -450,6 +474,8 @@ class _PageEntryImpl extends PageEntry {
     String? sent,
     List<_i721k7ri.MarkdownChange>? changes,
     String? sendId,
+    int? movedTo,
+    DateTime? goneAt,
   }) : super._(
          id: id,
          kind: kind,
@@ -481,6 +507,8 @@ class _PageEntryImpl extends PageEntry {
          sent: sent,
          changes: changes,
          sendId: sendId,
+         movedTo: movedTo,
+         goneAt: goneAt,
        );
 
   /// Returns a shallow copy of this [PageEntry]
@@ -520,6 +548,8 @@ class _PageEntryImpl extends PageEntry {
     List<_i721k7ri.MarkdownChange>? changes =
         const _isc.$UndefinedList<_i721k7ri.MarkdownChange>(),
     Object? sendId = _Undefined,
+    Object? movedTo = _Undefined,
+    DateTime? goneAt = const _isc.$UndefinedDateTime(),
   }) {
     return PageEntry(
       id: id is String? ? id : this.id,
@@ -564,6 +594,8 @@ class _PageEntryImpl extends PageEntry {
           ? this.changes?.map((e0) => e0.copyWith()).toList()
           : changes,
       sendId: sendId is String? ? sendId : this.sendId,
+      movedTo: movedTo is int? ? movedTo : this.movedTo,
+      goneAt: goneAt is _isc.UndefinedSentinel ? this.goneAt : goneAt,
     );
   }
 }

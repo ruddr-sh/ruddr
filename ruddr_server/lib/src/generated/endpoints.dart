@@ -3958,6 +3958,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3970,6 +3975,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['number'],
                     params['chatId'],
                     params['ask'],
+                    sendId: params['sendId'],
                   ),
         ),
         'startCoordinator': _is.MethodConnector(
@@ -3990,6 +3996,41 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_iu2qilf2.LaunchRequest>(),
               nullable: false,
             ),
+            'element': _is.ParameterDescription(
+              name: 'element',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<_i4vdkbz7.QuotedWords?>(),
+              nullable: true,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'draft': _is.ParameterDescription(
+              name: 'draft',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4001,6 +4042,13 @@ class Endpoints extends _is.EndpointDispatch {
                     params['projectId'],
                     params['number'],
                     params['request'],
+                    element: params['element'],
+                    text: params['text'],
+                    words: params['words'],
+                    images: params['images'],
+                    chips: params['chips'],
+                    draft: params['draft'],
+                    sendId: params['sendId'],
                   ),
         ),
         'takeBack': _is.MethodConnector(
@@ -4026,6 +4074,213 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['projectId'],
                     params['number'],
+                  ),
+        ),
+        'open': _is.MethodConnector(
+          name: 'open',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).open(
+                session,
+                params['projectId'],
+                params['number'],
+              ),
+        ),
+        'noteTo': _is.MethodConnector(
+          name: 'noteTo',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'element': _is.ParameterDescription(
+              name: 'element',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<_i4vdkbz7.QuotedWords?>(),
+              nullable: true,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'draft': _is.ParameterDescription(
+              name: 'draft',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).noteTo(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    params['chatId'],
+                    params['element'],
+                    params['text'],
+                    words: params['words'],
+                    images: params['images'],
+                    chips: params['chips'],
+                    draft: params['draft'],
+                    sendId: params['sendId'],
+                  ),
+        ),
+        'askDraft': _is.MethodConnector(
+          name: 'askDraft',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).askDraft(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    params['note'],
+                    params['text'],
+                    sendId: params['sendId'],
+                  ),
+        ),
+        'seen': _is.MethodConnector(
+          name: 'seen',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).seen(
+                session,
+                params['projectId'],
+                params['number'],
+                params['upTo'],
+              ),
+        ),
+        'setDraft': _is.MethodConnector(
+          name: 'setDraft',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).setDraft(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    params['text'],
+                    note: params['note'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(
@@ -5488,6 +5743,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'issues': _is.ParameterDescription(
+              name: 'issues',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -5499,6 +5759,7 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).watch(
                 session,
                 holdsNone: params['holdsNone'],
+                issues: params['issues'],
               ),
         ),
         'get': _is.MethodStreamConnector(
@@ -6395,6 +6656,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6406,6 +6672,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['request'],
                     keepAsk: params['keepAsk'],
+                    sendId: params['sendId'],
                   ),
         ),
         'takeBack': _is.MethodConnector(

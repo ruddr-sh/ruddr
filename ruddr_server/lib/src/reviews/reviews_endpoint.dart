@@ -86,17 +86,21 @@ class ReviewsEndpoint extends Endpoint {
   /// in PR review [pageId]'s project's folder, named after its PR, and
   /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
   /// ask, its first message, and [keepAsk] as it takes it. Returns the new
-  /// chat's agent. An agent's process is refused.
+  /// chat's agent. With the app's [sendId] for it, it starts once (S591):
+  /// the same start again answers as the first did. An agent's process is
+  /// refused.
   Future<AgentView> startReviewer(
     Session session,
     int pageId,
     LaunchRequest request, {
     bool? keepAsk,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.startReviewer(
       pageId,
       request,
       keepAsk: keepAsk ?? true,
+      sendId: sendId,
     );
   });
 

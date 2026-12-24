@@ -26,6 +26,8 @@ abstract class IssueChat
     required this.chatId,
     bool? started,
     required this.at,
+    this.givenBefore,
+    this.firstNote,
   }) : started = started ?? false;
 
   factory IssueChat({
@@ -36,6 +38,8 @@ abstract class IssueChat
     required int chatId,
     bool? started,
     required DateTime at,
+    int? givenBefore,
+    String? firstNote,
   }) = _IssueChatImpl;
 
   factory IssueChat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +53,8 @@ abstract class IssueChat
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['started']),
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      givenBefore: jsonSerialization['givenBefore'] as int?,
+      firstNote: jsonSerialization['firstNote'] as String?,
     );
   }
 
@@ -76,6 +82,15 @@ abstract class IssueChat
 
   DateTime at;
 
+  /// Where your notes on the issue's page stood as Start gave them, the
+  /// number of the latest an agent was given (`Page.watchedUpTo`; S591):
+  /// Undo owes those after it again. Null for an issue with no page then.
+  int? givenBefore;
+
+  /// The note New coordinator started with (S591), by its id on the
+  /// issue's page, which its Undo takes back too; null for none.
+  String? firstNote;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -90,6 +105,8 @@ abstract class IssueChat
     int? chatId,
     bool? started,
     DateTime? at,
+    int? givenBefore,
+    String? firstNote,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -102,6 +119,8 @@ abstract class IssueChat
       'chatId': chatId,
       'started': started,
       'at': at.toJson(),
+      if (givenBefore != null) 'givenBefore': givenBefore,
+      if (firstNote != null) 'firstNote': firstNote,
     };
   }
 
@@ -149,6 +168,8 @@ class _IssueChatImpl extends IssueChat {
     required int chatId,
     bool? started,
     required DateTime at,
+    int? givenBefore,
+    String? firstNote,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -157,6 +178,8 @@ class _IssueChatImpl extends IssueChat {
          chatId: chatId,
          started: started,
          at: at,
+         givenBefore: givenBefore,
+         firstNote: firstNote,
        );
 
   /// Returns a shallow copy of this [IssueChat]
@@ -171,6 +194,8 @@ class _IssueChatImpl extends IssueChat {
     int? chatId,
     bool? started,
     DateTime? at,
+    Object? givenBefore = _Undefined,
+    Object? firstNote = _Undefined,
   }) {
     return IssueChat(
       id: id is int? ? id : this.id,
@@ -180,6 +205,8 @@ class _IssueChatImpl extends IssueChat {
       chatId: chatId ?? this.chatId,
       started: started ?? this.started,
       at: at ?? this.at,
+      givenBefore: givenBefore is int? ? givenBefore : this.givenBefore,
+      firstNote: firstNote is String? ? firstNote : this.firstNote,
     );
   }
 }
@@ -216,6 +243,16 @@ class IssueChatUpdateTable extends _is.UpdateTable<IssueChatTable> {
     table.at,
     value,
   );
+
+  _is.ColumnValue<int, int> givenBefore(int? value) => _is.ColumnValue(
+    table.givenBefore,
+    value,
+  );
+
+  _is.ColumnValue<String, String> firstNote(String? value) => _is.ColumnValue(
+    table.firstNote,
+    value,
+  );
 }
 
 class IssueChatTable extends _is.Table<int?> {
@@ -246,6 +283,14 @@ class IssueChatTable extends _is.Table<int?> {
       'at',
       this,
     );
+    givenBefore = _is.ColumnInt(
+      'givenBefore',
+      this,
+    );
+    firstNote = _is.ColumnString(
+      'firstNote',
+      this,
+    );
   }
 
   late final IssueChatUpdateTable updateTable;
@@ -267,6 +312,15 @@ class IssueChatTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime at;
 
+  /// Where your notes on the issue's page stood as Start gave them, the
+  /// number of the latest an agent was given (`Page.watchedUpTo`; S591):
+  /// Undo owes those after it again. Null for an issue with no page then.
+  late final _is.ColumnInt givenBefore;
+
+  /// The note New coordinator started with (S591), by its id on the
+  /// issue's page, which its Undo takes back too; null for none.
+  late final _is.ColumnString firstNote;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -276,6 +330,8 @@ class IssueChatTable extends _is.Table<int?> {
     chatId,
     started,
     at,
+    givenBefore,
+    firstNote,
   ];
 }
 

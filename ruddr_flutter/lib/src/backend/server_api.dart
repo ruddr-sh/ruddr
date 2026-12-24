@@ -604,6 +604,9 @@ abstract interface class ServerApi {
   /// `issues.discardReply(projectId, number)` (S569).
   Future<void> discardIssueReply(int projectId, int number);
 
+  /// `issues.seen(projectId, number, upTo)` (S591).
+  Future<void> seenIssue(int projectId, int number, int upTo);
+
   /// `issues.postSheet(projectId, number)` (S569).
   Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number);
 
@@ -2562,6 +2565,10 @@ class ClientApi implements ServerApi {
   @override
   Future<void> discardIssueReply(int projectId, int number) =>
       client.issues.discardReply(projectId, number);
+
+  @override
+  Future<void> seenIssue(int projectId, int number, int upTo) =>
+      client.issues.seen(projectId, number, upTo);
 
   @override
   Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number) =>

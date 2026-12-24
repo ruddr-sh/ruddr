@@ -21,6 +21,9 @@ fields:
   words: String
   ### When it was last written.
   writtenAt: DateTime
+  ### The chat whose agent wrote its words (S591); null for yours, written
+  ### or changed by you. Last, as a migration adds its column.
+  byChatId: int?
 indexes:
   issue_reply_draft_idx:
     fields: projectId, repository, number
