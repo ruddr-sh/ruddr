@@ -1097,6 +1097,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-star` (the stars page): a star for Ruddr on GitHub, drawn in ink,
+  /// as gold is for what needs you (stars.md).
+  static const star = GlyphData([
+    PathMark(
+      'M8 2.1l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.3l-3.6 1.9.7-4L2.2 6.4l4-.6z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-start`: what an agent goes on with.
   static const start = GlyphData([
     PathMark('M5.2 3.6l6.6 4.4-6.6 4.4z', stroke: 1.4, join: StrokeJoin.round),

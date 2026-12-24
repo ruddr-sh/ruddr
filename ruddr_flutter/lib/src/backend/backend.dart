@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/call.dart';
@@ -1605,6 +1606,21 @@ abstract interface class Backend {
   /// card. One the server refuses, as Ruddr's cloud out of reach, is
   /// [Refused], in its words.
   Future<String> planPageLink();
+
+  /// Whether Ruddr asks you for a star on GitHub (stars.md; S642), now,
+  /// then again at each change; null where the server asks nothing, as one
+  /// before S642 does, and the demo.
+  Stream<StarAsk?> watchStarAsk();
+
+  /// Stars Ruddr on GitHub as the login [watchStarAsk] names, by your
+  /// click alone (S642): what came of it. Starred once, the server never
+  /// asks again.
+  Future<StarOutcome> star();
+
+  /// The ask goes for good (S642), by its card's ✕ or once its button
+  /// opened Ruddr's page on GitHub: the server keeps it, so that a
+  /// reinstalled app doesn't ask again.
+  Future<void> closeStar();
 
   /// The app's reach of its server, as every stream it reads tells it
   /// (loading.md, *Out of reach*).

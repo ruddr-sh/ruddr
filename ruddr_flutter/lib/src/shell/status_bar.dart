@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
@@ -36,6 +37,7 @@ import 'pause_all.dart';
 import 'pc_network.dart';
 import 'providers_panel.dart';
 import 'quick_note.dart';
+import 'star_ask.dart' show starCardProvider;
 import 'startup.dart';
 import 'time.dart';
 import 'window_bar.dart' show WaitingMark;
@@ -1141,6 +1143,10 @@ class _AccountEnd extends HookConsumerWidget {
           onFeedback: () {
             close();
             ref.read(feedbackAsksProvider).ask();
+          },
+          onStar: () {
+            close();
+            unawaited(ref.read(starCardProvider.notifier).star());
           },
         ),
       ),
