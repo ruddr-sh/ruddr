@@ -111,10 +111,12 @@ Usage:
       the check under way, ahead even of lands moved or called first,
       when it touches none, on the branch the lands before it moved, so
       no land meets a branch that moved. What you
-      stage after it stays staged. Prints its place at once; a check that
-      fails wakes you, your files staged still. With --pr, or the
-      project's `prs: true`, it lands by pull request, from
-      `commit/<id>`, as `unit land --pr` does; one that fails is closed.
+      stage after it stays staged. Prints its place at once, or, while a
+      land brings its files to your tree, once they came, so it never
+      takes them back; a check that fails wakes you, your files staged
+      still. With --pr, or the project's `prs: true`, it lands by pull
+      request, from `commit/<id>`, as `unit land --pr` does; one that
+      fails is closed.
   ruddr unit show <unit>
       Prints a unit of your team, for anyone in it: its status, its member
       and reviewer, its steps and its brief.

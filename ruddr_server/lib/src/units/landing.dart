@@ -358,7 +358,7 @@ final class Landing {
 
   /// [tree] with [paths] as [tip] holds them, gone where it has none
   /// (S670): in [worktree]'s index and files too, whose other changes stay.
-  /// Returns that tree.
+  /// Returns that tree ([treeWith]).
   ///
   /// Throws [LandException] with git's words.
   Future<String> asOnTip(
@@ -368,36 +368,59 @@ final class Landing {
     List<String> paths,
   ) async {
     if (paths.isEmpty) return tree;
-    Future<void> run(List<String> args, [String? index]) async {
-      final ran = await _git(worktree, args, {'GIT_INDEX_FILE': ?index});
-      if (ran.exitCode != 0) throw LandException(_words(ran));
-    }
+    final restored = await _git(
+      worktree,
+      _restored(tip, paths, const ['--staged', '--worktree']),
+    );
+    if (restored.exitCode != 0) throw LandException(_words(restored));
+    return treeWith(worktree, tree, tip, paths);
+  }
 
-    List<String> restore(List<String> where) => [
-      '--literal-pathspecs',
-      'restore',
-      '--source=$tip',
-      ...where,
-      '--',
-      ...paths,
-    ];
-    await run(restore(['--staged', '--worktree']));
+  /// [tree], a tree or a commit, with [paths], from its root, as [tip]
+  /// holds them, gone where it has none: a tree written to the objects of
+  /// the worktree whose top is [top], whose index and files stay as they
+  /// are (S689).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> treeWith(
+    String top,
+    String tree,
+    String tip,
+    List<String> paths,
+  ) async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-index.');
     try {
-      final index = '${scratch.path}/index';
-      await run(['read-tree', tree], index);
-      await run(restore(['--staged']), index);
-      final written = await _git(
-        worktree,
-        ['write-tree'],
-        {'GIT_INDEX_FILE': index},
-      );
-      if (written.exitCode != 0) throw LandException(_words(written));
-      return '${written.stdout}'.trim();
+      final index = {'GIT_INDEX_FILE': '${scratch.path}/index'};
+      Future<String> must(List<String> args) async {
+        final ran = await _git(top, args, index);
+        if (ran.exitCode != 0) throw LandException(_words(ran));
+        return '${ran.stdout}'.trim();
+      }
+
+      await must(['read-tree', tree]);
+      if (paths.isNotEmpty) {
+        await must(_restored(tip, paths, const ['--staged']));
+      }
+      return await must(['write-tree']);
     } finally {
       await scratch.delete(recursive: true);
     }
   }
+
+  /// git's arguments that give [paths] [tip]'s in each of [where], an
+  /// index or a worktree's files.
+  static List<String> _restored(
+    String tip,
+    List<String> paths,
+    List<String> where,
+  ) => [
+    '--literal-pathspecs',
+    'restore',
+    '--source=$tip',
+    ...where,
+    '--',
+    ...paths,
+  ];
 
   /// Commits [tree] over [parent] with [message] in [cwd]'s repository, on
   /// no branch, as your git commits but unsigned, by its plumbing, so no
@@ -812,6 +835,147 @@ final class Landing {
       to: to,
     );
     return (changed: changed, already: already);
+  }
+
+  /// The paths [from] to [to] changes that [tree]'s index hasn't as [to]
+  /// does (S689): those it has as [from] still, in [before], and those it
+  /// has as neither, a change you staged, in [yours], or, staged away, in
+  /// [gone].
+  ///
+  /// Throws [LandException] with git's words.
+  Future<({List<String> before, List<String> yours, List<String> gone})>
+  lackingIn(
+    String tree, {
+    required String from,
+    required String to,
+  }) async {
+    final (:taken, :kept, already: _, changed: _) = await _sorted(
+      tree,
+      from: from,
+      to: to,
+    );
+    final there = kept.isEmpty
+        ? const <String>{}
+        : {
+            for (final path
+                in '${(await _git(tree, ['ls-files', '-z'])).stdout}'.split(
+                  '\u0000',
+                ))
+              path,
+          };
+    return (
+      before: [
+        for (final line in taken) line.substring(line.indexOf('\t') + 1),
+      ],
+      yours: kept.where(there.contains).toList(),
+      gone: [
+        for (final path in kept)
+          if (!there.contains(path)) path,
+      ],
+    );
+  }
+
+  /// Whether [path] as [tree]'s index stages it lacks what [from] to [to]
+  /// changed in it (S689), by git's own line merge of the two changes of
+  /// [from]'s: where they meet nowhere, it lacks it when the merge gives
+  /// another file. Where they meet, at a line you both changed or at lines
+  /// side by side, it holds it once it has each line [to] put there, and
+  /// none [to] took away. One that wasn't there before is read as empty
+  /// then, and one [to] took away is lacking while it's there. Null for one
+  /// that isn't text, which git merges no lines of.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<bool?> lacksIn(
+    String tree,
+    String path, {
+    required String from,
+    required String to,
+  }) async {
+    final scratch = await Directory.systemTemp.createTemp('ruddr-merge.');
+    try {
+      final files = <String>[];
+      for (final (name, object) in [
+        ('staged', ':$path'),
+        ('from', '$from:$path'),
+        ('to', '$to:$path'),
+      ]) {
+        final read = await _starts.run(
+          git,
+          ['-C', tree, 'cat-file', 'blob', object],
+          environment: environment,
+          stdoutEncoding: null,
+        );
+        if (read.exitCode != 0 && name == 'to') return true;
+        final file = File('${scratch.path}/$name');
+        await file.writeAsBytes(read.stdout as List<int>);
+        files.add(file.path);
+      }
+      final merged = await _starts.run(
+        git,
+        [
+          '-C',
+          tree,
+          'merge-file',
+          '-p',
+          '-q',
+          '--diff3',
+          '--marker-size=$_marks',
+          ...files,
+        ],
+        environment: environment,
+        stdoutEncoding: latin1,
+      );
+      // How many conflicts it left, or past 127 that it can't merge them.
+      if (merged.exitCode > 127) return null;
+      final held = _heldIn('${merged.stdout}');
+      if (held == null) return true;
+      // A side of a conflict ends its last line, whether its file does.
+      String ended(String text) => text.endsWith('\n') ? text : '$text\n';
+      return ended(held) !=
+          ended(latin1.decode(await File(files.first).readAsBytes()));
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+
+  /// How long each mark of a conflict in [lacksIn]'s merge is: longer than
+  /// one a file of yours holds as its own text.
+  static const _marks = 60;
+
+  /// [merged], a `git merge-file --diff3` of the staged file, with each
+  /// conflict that holds the land's change as it's staged; null once one
+  /// lacks it ([lacksIn]).
+  static String? _heldIn(String merged) {
+    final held = StringBuffer();
+    // The conflict under way's three sides, the staged one first, and the
+    // one its lines go to.
+    List<List<String>>? sides;
+    var side = 0;
+    for (final line in merged.split(RegExp('(?<=\n)'))) {
+      final mark = line.length > _marks ? line.substring(0, _marks) : '';
+      if (mark == '<' * _marks) {
+        sides = [[], [], []];
+        side = 0;
+      } else if (sides != null && mark == '|' * _marks) {
+        side = 1;
+      } else if (sides != null && mark == '=' * _marks) {
+        side = 2;
+      } else if (sides != null && mark == '>' * _marks) {
+        final [staged, from, to] = sides;
+        int count(List<String> lines, String line) =>
+            lines.where((each) => each == line).length;
+        for (final line in {...from, ...to}) {
+          final (was, now) = (count(from, line), count(to, line));
+          final here = count(staged, line);
+          if (now > was && here < now || now < was && here > now) return null;
+        }
+        held.writeAll(staged);
+        sides = null;
+      } else {
+        sides == null ? held.write(line) : sides[side].add(line);
+      }
+    }
+    return '$held';
   }
 
   /// The files [from] to [to] changes in [tree]'s index, sorted as a sync

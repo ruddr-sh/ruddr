@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart' show scratchFolder;
+import 'support/land_pool.dart';
 import 'support/land_pulls.dart';
 
 /// A land by pull request whose branch is ahead on its remote (S687;
@@ -395,6 +396,79 @@ exec git upload-pack "\$1"''');
               expect(onto, [theirs, theirs]);
             });
           });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80 and S81, writing server/s80.txt and server/s81.txt, passed, S80 landed by pull request, main moved to its merge here and your index not yet, '
+        'and someone else\'s commit "Names the buoys", writing server/s80.txt its own way, over it on its remote\'s main,',
+        () {
+          late PullLands lands;
+          late HeldLand s80;
+          late String theirs;
+
+          setUpAll(() async {
+            lands = await _started(sessionBuilder, _onMain, {
+              'S80': {'server/s80.txt': 'S80\n'},
+              'S81': {'server/s81.txt': 'S81\n'},
+            });
+            s80 = await lands.pool.holdLand(
+              'S80',
+              (land) => land.syncStartedAt != null,
+            );
+            await lands.land('S80');
+            await lands.gh.checksOn(await lands.headOf('unit/S80'), {
+              'project': 'pass',
+            });
+            lands.aMinuteTicks();
+            await s80.reached();
+            theirs = await lands.theirCommit(
+              'Names the buoys',
+              path: 'server/s80.txt',
+              text: 'north\n',
+            );
+            await lands.theyPush(theirs);
+          });
+
+          group(
+            'when you land S81 by pull request, and S80\'s land goes on once S81\'s waits for its files,',
+            () {
+              late LandPhase phase;
+              late String onto;
+              late List<String> staged;
+
+              setUpAll(() async {
+                final called = lands.land('S81');
+                // One that failed instead ends the wait too, for the thens
+                // to say so.
+                await until(
+                  () async =>
+                      lands.pool.world.logLines.any(
+                        (line) => line.contains('waits for the files of S80'),
+                      ) ||
+                      (await lands.pool.world.landsOf(
+                        lands.pool.coordinator,
+                      )).any((land) => land.phase == LandPhase.failed),
+                  what: 'S81\'s land to wait',
+                );
+                s80.goOn();
+                await called;
+                phase = (await lands.pool.landOf('S81')).phase;
+                onto = await lands.headOf('unit/S81^');
+                staged = await _stagedIn(lands);
+              });
+
+              test('then S81\'s pull request is made on their commit.', () {
+                expect(phase, LandPhase.queued);
+                expect(onto, theirs);
+              });
+
+              test('then nothing is left staged in its checkout.', () {
+                expect(staged, isEmpty);
+              });
+            },
+          );
         },
       );
 
