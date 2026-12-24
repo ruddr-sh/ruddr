@@ -461,7 +461,9 @@ final class Landing {
 
   /// Commits [tree] over [parent] with [message] in [cwd]'s repository, on
   /// no branch, as your git commits but unsigned, by its plumbing, so no
-  /// hook of the project's runs. Returns the commit.
+  /// hook of the project's runs. git reads the message from a file, as one
+  /// that deals a try's thousand files is too long for its arguments (S733).
+  /// Returns the commit.
   ///
   /// Throws [LandException] with git's words.
   Future<String> committedOn(
@@ -470,17 +472,40 @@ final class Landing {
     String parent,
     String message,
   ) async {
-    final made = await _git(cwd, [
-      'commit-tree',
-      '--no-gpg-sign',
-      '-p',
-      parent,
-      '-m',
-      message,
-      tree,
-    ]);
-    if (made.exitCode != 0) throw LandException(_words(made));
-    return '${made.stdout}'.trim();
+    final scratch = await Directory.systemTemp.createTemp('ruddr-message.');
+    try {
+      final file = File('${scratch.path}/message');
+      await file.writeAsString('${message.trimRight()}\n');
+      final made = await _git(cwd, [
+        'commit-tree',
+        '--no-gpg-sign',
+        '-p',
+        parent,
+        '-F',
+        file.path,
+        tree,
+      ]);
+      if (made.exitCode != 0) throw LandException(_words(made));
+      return '${made.stdout}'.trim();
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+
+  /// The message of [commit] in [cwd]'s repository (S733).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String> messageOf(String cwd, String commit) async {
+    final read = await _git(cwd, ['show', '-s', '--format=%B', commit]);
+    if (read.exitCode != 0) throw LandException(_words(read));
+    return '${read.stdout}'.trim();
+  }
+
+  /// The text of [path] in [tree] of [cwd]'s repository (S733); null for one
+  /// it doesn't hold.
+  Future<String?> textAt(String cwd, String tree, String path) async {
+    final read = await _git(cwd, ['show', '$tree:$path']);
+    return read.exitCode == 0 ? '${read.stdout}' : null;
   }
 
   /// The top folder of the worktree [folder] is in, and [folder] from it,

@@ -29,9 +29,9 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:ruddr_client/local_server.dart';
+import 'package:ruddr_server/src/units/ci_jobs.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 
-import 'ci_part_tests.dart';
 import 'ci_touched.dart' show ciPartsFile, ciPartsIn;
 
 /// The project whose parts the CI runs: this repository's, in team.yaml.

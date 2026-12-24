@@ -1033,7 +1033,7 @@ packages:
     source: hosted
     version: "1.33.0"
   test_api:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: test_api
       sha256: "47481c58bb92d0b1d218f0510ff5647e768f8e1256d07077a151fb520923b51d"
