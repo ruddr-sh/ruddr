@@ -1025,22 +1025,10 @@ final class _PullLanes {
     }
   }
 
-  /// [head]'s CI in [repository]: its check runs, the latest of each, and
-  /// its commit statuses.
-  Future<PullChecks> _checksOf(String repository, String head) async {
-    final github = _decisions.github!;
-    final runs = await github.readPages(
-      '/repos/$repository/commits/$head/check-runs?per_page=100',
-      listOf: 'check_runs',
-    );
-    final status = await github.read(
-      '/repos/$repository/commits/$head/status?per_page=100',
-    );
-    return checksOf(runs.items, switch (status.json) {
-      {'statuses': final List<Object?> statuses} => statuses,
-      _ => const [],
-    });
-  }
+  /// [head]'s CI in [repository], as its PR's review reads its checks
+  /// ([_PullChecks.readHead]).
+  Future<PullChecks> _checksOf(String repository, String head) async =>
+      checksOf(await _reviews._checks.readHead(repository, head));
 
   /// Whether issue cards [a] and [b] read the same, in the same order.
   static bool _sameIssues(List<PullRequestIssue> a, List<PullRequestIssue> b) =>
@@ -1238,6 +1226,24 @@ final class _PullLanes {
       if (pull == null || pull.reviewPending == pending) continue;
       pull.reviewPending = pending;
       _tellRow(projectId, project, pull);
+    }
+  }
+
+  /// The checks of [head], a PR's in [repository], were read for its
+  /// review (S698; [_PullChecks.read]): the PR's row, in each project of
+  /// its repository, takes [checks] as its own read of them would, and is
+  /// told again on every device when they moved, so a row and its review
+  /// count alike.
+  void checksRead(String repository, String head, PullChecks checks) {
+    for (final MapEntry(key: projectId, value: project) in _projects.entries) {
+      if (project.repository.toLowerCase() != repository.toLowerCase()) {
+        continue;
+      }
+      for (final pull in project.pulls.values) {
+        if (pull.head != head || pull.checks == checks) continue;
+        pull.checks = checks;
+        _tellRow(projectId, project, pull);
+      }
     }
   }
 

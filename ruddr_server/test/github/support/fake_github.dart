@@ -366,16 +366,20 @@ final class FakeGitHub {
 
   final _resources = <String, ({String body, DateTime modified})>{};
   final _lists = <String, ({List<Object?> items, DateTime modified})>{};
-  final _compares =
-      <String, ({Map<String, Object?> compare, DateTime modified})>{};
+  final _paged =
+      <
+        String,
+        ({
+          Map<String, Object?> object,
+          String list,
+          int perPage,
+          int most,
+          DateTime modified,
+        })
+      >{};
   final _next =
       <
-        ({
-          String? path,
-          int status,
-          Map<String, String> headers,
-          String? body,
-        })
+        ({String? path, int status, Map<String, String> headers, String? body})
       >[];
 
   /// GitHub's 401 body.
@@ -422,7 +426,28 @@ final class FakeGitHub {
     String path,
     Map<String, Object?> compare, {
     required DateTime modified,
-  }) => _compares[path] = (compare: compare, modified: modified);
+  }) => _paged[path] = (
+    object: compare,
+    list: 'commits',
+    perPage: 250,
+    most: 250,
+    modified: modified,
+  );
+
+  /// Puts [runs], a head's check runs in GitHub's shape, at [path], its
+  /// `commits/{sha}/check-runs` with no query, last modified at [modified],
+  /// with how many they are, read a page at a time (S698).
+  void putCheckRuns(
+    String path,
+    List<Map<String, Object?>> runs, {
+    required DateTime modified,
+  }) => _paged[path] = (
+    object: {'total_count': runs.length, 'check_runs': runs},
+    list: 'check_runs',
+    perPage: 30,
+    most: 100,
+    modified: modified,
+  );
 
   /// Answers the next request, or the next to [path] (with its query), with
   /// [status], [headers] and [body], as GitHub's secondary limit might.
@@ -648,19 +673,19 @@ final class FakeGitHub {
                     notifications: false,
                   ),
                 },
-                (null, null) => switch (_compares[request.uri.path]) {
-                  final compare? => switch (_page(
+                (null, null) => switch (_paged[request.uri.path]) {
+                  final paged? => switch (_page(
                     request.uri,
-                    compare.compare['commits'] as List<Object?>? ?? const [],
-                    perPage: 250,
-                    most: 250,
+                    paged.object[paged.list] as List<Object?>? ?? const [],
+                    perPage: paged.perPage,
+                    most: paged.most,
                   )) {
                     final page => (
                       body: jsonEncode({
-                        ...compare.compare,
-                        'commits': jsonDecode(page.body),
+                        ...paged.object,
+                        paged.list: jsonDecode(page.body),
                       }),
-                      modified: compare.modified,
+                      modified: paged.modified,
                       link: page.link,
                       notifications: false,
                     ),
@@ -711,11 +736,7 @@ final class FakeGitHub {
   /// Makes [repository]'s next issue of [body], a request's, and answers
   /// 201 with it; 422 for a body with no title, as GitHub does. Its caller
   /// closes the answer.
-  void _postIssue(
-    HttpResponse response,
-    String repository,
-    String body,
-  ) {
+  void _postIssue(HttpResponse response, String repository, String body) {
     final fields = jsonDecode(body) as Map<String, Object?>;
     remaining--;
     _rateLimit(response);
@@ -769,9 +790,7 @@ final class FakeGitHub {
       _ => 'COMMENTED',
     };
     final user = {'login': login, 'id': 1, 'type': 'User'};
-    if (RegExp(
-          r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/reviews$',
-        ).firstMatch(path)
+    if (RegExp(r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/reviews$').firstMatch(path)
         case final review?) {
       final written = {
         'id': id,
@@ -839,9 +858,7 @@ final class FakeGitHub {
       _listed(comments, (items) => [...items, written]);
       return (status: HttpStatus.created, body: written);
     }
-    if (RegExp(
-          r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/comments$',
-        ).firstMatch(path)
+    if (RegExp(r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/comments$').firstMatch(path)
         case final single?) {
       final written = {
         'id': id,
@@ -865,9 +882,7 @@ final class FakeGitHub {
       _listed(path, (items) => [...items, written]);
       return (status: HttpStatus.created, body: written);
     }
-    if (RegExp(
-          r'^/repos/([^/]+/[^/]+)/issues/(\d+)/comments$',
-        ).firstMatch(path)
+    if (RegExp(r'^/repos/([^/]+/[^/]+)/issues/(\d+)/comments$').firstMatch(path)
         case final comment?) {
       // As GitHub takes it (S569): into the issue's comments, the issue's
       // count and update moving with it.
@@ -1113,9 +1128,7 @@ final class FakeGitHub {
       if (page > 1) '<${pageUrl(1)}>; rel="first"',
     ];
     return (
-      body: jsonEncode(
-        items.skip((page - 1) * perPage).take(perPage).toList(),
-      ),
+      body: jsonEncode(items.skip((page - 1) * perPage).take(perPage).toList()),
       link: links.isEmpty ? null : links.join(', '),
     );
   }

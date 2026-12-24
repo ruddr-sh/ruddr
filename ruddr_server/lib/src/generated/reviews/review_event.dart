@@ -12,6 +12,8 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_checks.dart' as _i8hn4phy;
+import '../reviews/review_checks_move.dart' as _iwqjnxhr;
 import '../reviews/review_code.dart' as _iunitmmt;
 import '../reviews/review_event_kind.dart' as _isi8meq7;
 import '../reviews/review_github.dart' as _i297h423;
@@ -31,6 +33,8 @@ abstract class ReviewEvent
     this.viewMove,
     this.code,
     this.github,
+    this.checks,
+    this.checksMove,
   });
 
   factory ReviewEvent({
@@ -41,6 +45,8 @@ abstract class ReviewEvent
     _iy1glb7i.ReviewViewMove? viewMove,
     _iunitmmt.ReviewCode? code,
     _i297h423.ReviewGitHub? github,
+    _i8hn4phy.ReviewChecks? checks,
+    _iwqjnxhr.ReviewChecksMove? checksMove,
   }) = _ReviewEventImpl;
 
   factory ReviewEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -78,6 +84,16 @@ abstract class ReviewEvent
           : _i9eg9cwp.Protocol().deserialize<_i297h423.ReviewGitHub>(
               jsonSerialization['github'],
             ),
+      checks: jsonSerialization['checks'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i8hn4phy.ReviewChecks>(
+              jsonSerialization['checks'],
+            ),
+      checksMove: jsonSerialization['checksMove'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_iwqjnxhr.ReviewChecksMove>(
+              jsonSerialization['checksMove'],
+            ),
     );
   }
 
@@ -104,6 +120,13 @@ abstract class ReviewEvent
   /// event's, read again.
   _i297h423.ReviewGitHub? github;
 
+  /// A PR's checks (S698): a snapshot's, as last read, null before a read,
+  /// and a `checks` event's, whole.
+  _i8hn4phy.ReviewChecks? checks;
+
+  /// What moved of them: a `checksMoved` event's (S698).
+  _iwqjnxhr.ReviewChecksMove? checksMove;
+
   /// Returns a shallow copy of this [ReviewEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -115,6 +138,9 @@ abstract class ReviewEvent
     _iy1glb7i.ReviewViewMove? viewMove = const _UndefinedReviewEvent$viewMove(),
     _iunitmmt.ReviewCode? code = const _UndefinedReviewEvent$code(),
     _i297h423.ReviewGitHub? github = const _UndefinedReviewEvent$github(),
+    _i8hn4phy.ReviewChecks? checks = const _UndefinedReviewEvent$checks(),
+    _iwqjnxhr.ReviewChecksMove? checksMove =
+        const _UndefinedReviewEvent$checksMove(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -127,6 +153,8 @@ abstract class ReviewEvent
       if (viewMove != null) 'viewMove': viewMove?.toJson(),
       if (code != null) 'code': code?.toJson(),
       if (github != null) 'github': github?.toJson(),
+      if (checks != null) 'checks': checks?.toJson(),
+      if (checksMove != null) 'checksMove': checksMove?.toJson(),
     };
   }
 
@@ -141,6 +169,8 @@ abstract class ReviewEvent
       if (viewMove != null) 'viewMove': viewMove?.toJsonForProtocol(),
       if (code != null) 'code': code?.toJsonForProtocol(),
       if (github != null) 'github': github?.toJsonForProtocol(),
+      if (checks != null) 'checks': checks?.toJsonForProtocol(),
+      if (checksMove != null) 'checksMove': checksMove?.toJsonForProtocol(),
     };
   }
 
@@ -180,6 +210,16 @@ class _UndefinedReviewEvent$github extends _is.UndefinedSentinel
   const _UndefinedReviewEvent$github();
 }
 
+class _UndefinedReviewEvent$checks extends _is.UndefinedSentinel
+    implements _i8hn4phy.ReviewChecks {
+  const _UndefinedReviewEvent$checks();
+}
+
+class _UndefinedReviewEvent$checksMove extends _is.UndefinedSentinel
+    implements _iwqjnxhr.ReviewChecksMove {
+  const _UndefinedReviewEvent$checksMove();
+}
+
 class _ReviewEventImpl extends ReviewEvent {
   _ReviewEventImpl({
     required _isi8meq7.ReviewEventKind kind,
@@ -189,6 +229,8 @@ class _ReviewEventImpl extends ReviewEvent {
     _iy1glb7i.ReviewViewMove? viewMove,
     _iunitmmt.ReviewCode? code,
     _i297h423.ReviewGitHub? github,
+    _i8hn4phy.ReviewChecks? checks,
+    _iwqjnxhr.ReviewChecksMove? checksMove,
   }) : super._(
          kind: kind,
          view: view,
@@ -197,6 +239,8 @@ class _ReviewEventImpl extends ReviewEvent {
          viewMove: viewMove,
          code: code,
          github: github,
+         checks: checks,
+         checksMove: checksMove,
        );
 
   /// Returns a shallow copy of this [ReviewEvent]
@@ -211,6 +255,9 @@ class _ReviewEventImpl extends ReviewEvent {
     _iy1glb7i.ReviewViewMove? viewMove = const _UndefinedReviewEvent$viewMove(),
     _iunitmmt.ReviewCode? code = const _UndefinedReviewEvent$code(),
     _i297h423.ReviewGitHub? github = const _UndefinedReviewEvent$github(),
+    _i8hn4phy.ReviewChecks? checks = const _UndefinedReviewEvent$checks(),
+    _iwqjnxhr.ReviewChecksMove? checksMove =
+        const _UndefinedReviewEvent$checksMove(),
   }) {
     return ReviewEvent(
       kind: kind ?? this.kind,
@@ -224,6 +271,12 @@ class _ReviewEventImpl extends ReviewEvent {
       github: github is _is.UndefinedSentinel
           ? this.github?.copyWith()
           : github,
+      checks: checks is _is.UndefinedSentinel
+          ? this.checks?.copyWith()
+          : checks,
+      checksMove: checksMove is _is.UndefinedSentinel
+          ? this.checksMove?.copyWith()
+          : checksMove,
     );
   }
 }
