@@ -1,0 +1,49 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/captures.dart';
+import '../support/pull_checks.dart';
+import '../support/reviews.dart';
+import '../support/system.dart';
+import '../support/threads.dart' show restOn;
+
+// Captures of a PR's checks in its review (A488), for the coordinator to hold
+// to design page 98's `#pr-checks`: PR #212 given the window, one of its
+// checks failed and rested on, one running. The phone's are in
+// test/phone/review_checks_captures_test.dart.
+
+void main() {
+  testWidgets(
+    "Given PR #212's review given the window, on its checks, the mouse on the one that failed, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithReview(tester, PullChecks.backend(PullChecks.drawn));
+      await openReviewExpanded(tester);
+      await openChecks(tester);
+      await restOn(tester, checkLine(PullChecks.failedName));
+
+      final size = await captureWindow(tester, 'review-checks.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, on its checks, the mouse on the one that failed, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startWithReview(tester, PullChecks.backend(PullChecks.drawn));
+      await openReviewExpanded(tester);
+      await openChecks(tester);
+      await restOn(tester, checkLine(PullChecks.failedName));
+
+      final size = await captureWindow(tester, 'review-checks.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+}

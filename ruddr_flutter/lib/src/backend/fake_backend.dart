@@ -7915,6 +7915,11 @@ class FakeBackend implements Backend {
   @override
   Future<void> setReviewAsk(PageId page, String ask) async {
     reviewAsksSet.add((page, ask));
+    _keepAsk(page, ask);
+  }
+
+  /// Keeps [ask] on review [page], as a give keeps its own (S567).
+  void _keepAsk(PageId page, String ask) {
     final review = _reviews[page];
     if (review == null || review.state.ask == ask) return;
     final state = review.state;
@@ -7956,13 +7961,19 @@ class FakeBackend implements Backend {
   Future<void>? givenAnswerAfter;
 
   @override
-  Future<AgentPage> giveReview(PageId page, ChatId chat, String ask) async {
+  Future<AgentPage> giveReview(
+    PageId page,
+    ChatId chat,
+    String ask, {
+    bool keepAsk = true,
+  }) async {
     reviewsGiven.add((page, chat, ask));
     await givesAfter;
     if (reviewGiveRefusal case final refusal?) {
       reviewGiveRefusal = null;
       throw refusal;
     }
+    if (keepAsk) _keepAsk(page, ask);
     final message = _givingOf(page, ask);
     await send(chat, message);
     final given = _given(page, chat);
@@ -7982,6 +7993,7 @@ class FakeBackend implements Backend {
     String? role,
     String? model,
     String? effort,
+    bool keepAsk = true,
   }) async {
     final row = _pages.firstWhere((each) => each.id == page);
     final project = _projects.firstWhere((each) => each.id == row.project);
@@ -7999,6 +8011,7 @@ class FakeBackend implements Backend {
       },
     );
     reviewersStarted.add((page, chat));
+    if (keepAsk) _keepAsk(page, ask);
     _given(page, chat);
     return chat;
   }

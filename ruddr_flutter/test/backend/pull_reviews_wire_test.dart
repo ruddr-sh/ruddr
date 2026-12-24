@@ -103,6 +103,30 @@ void main() {
   );
 
   test(
+    "Given the server giving PR #5602's review to Docs pass, "
+    'when the app gives it with an ask about one of its checks, '
+    "then the server is asked to, and to leave the review's own ask as it was (S698).",
+    () async {
+      final api = FakeApi()..pullPage = reviewRow(chatId: 72);
+
+      await backendOver(api).giveReview(
+        const PageId(review),
+        const ChatId(72),
+        'App tests failed on #5602: find why.',
+        keepAsk: false,
+      );
+
+      expect(api.calls.last, [
+        'giveReview',
+        review,
+        72,
+        'App tests failed on #5602: find why.',
+        'its own ask kept',
+      ]);
+    },
+  );
+
+  test(
     "Given the server starting a reviewer for PR #5602's review, "
     'when the app starts one on Claude in the reviewer role, on Opus 5.5 at high, '
     'then the server is asked to, with the ask as the box has it, and the app has its new chat.',
@@ -135,6 +159,35 @@ void main() {
           'chat': const ChatId(9),
         },
       );
+    },
+  );
+
+  test(
+    "Given the server starting a reviewer for PR #5602's review, "
+    'when the app starts one with an ask about one of its checks, '
+    "then the server is asked to, and to leave the review's own ask as it was (S698).",
+    () async {
+      final api = FakeApi();
+
+      await backendOver(api).startReviewer(
+        const PageId(review),
+        kind: AgentKind.claude,
+        ask: 'App tests failed on #5602: find why.',
+        seed: 'ab90',
+        keepAsk: false,
+      );
+
+      expect(api.calls.last, [
+        'startReviewer',
+        review,
+        wire.AgentKind.claude,
+        'App tests failed on #5602: find why.',
+        'ab90',
+        null,
+        null,
+        null,
+        'its own ask kept',
+      ]);
     },
   );
 

@@ -2578,14 +2578,18 @@ final class ServerBackend implements Backend {
           :final view?,
           :final state?,
         ):
-          // A PR's own parts (S258) as a snapshot last read them; a new
-          // head's event carries none, and they stay.
-          review = reviewOf(view, state).keepingCodeOf(shown).withGitHub(
-            switch (event.github) {
-              final github? => reviewGitHubOf(github),
-              null => shown?.github,
-            },
-          );
+          // A PR's own parts (S258) and its checks (S698) as a snapshot
+          // last read them; a new head's event carries none, and they stay.
+          review = reviewOf(view, state)
+              .keepingCodeOf(shown)
+              .withGitHub(switch (event.github) {
+                final github? => reviewGitHubOf(github),
+                null => shown?.github,
+              })
+              .withChecks(switch (event.checks) {
+                final checks? => reviewChecksOf(checks),
+                null => shown?.checks,
+              });
         case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
             when shown != null:
           review = shown.standing(reviewStateOf(state));
@@ -2602,6 +2606,21 @@ final class ServerBackend implements Backend {
         case wire.ReviewEvent(kind: wire.ReviewEventKind.github, :final github?)
             when shown != null:
           final given = shown.withGitHub(reviewGitHubOf(github));
+          if (identical(given, shown)) return;
+          review = given;
+        // A PR's checks once they're read, a new commit's too, then what
+        // moves of them (S698).
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.checks, :final checks?)
+            when shown != null:
+          final given = shown.withChecks(reviewChecksOf(checks));
+          if (identical(given, shown)) return;
+          review = given;
+        case wire.ReviewEvent(
+              kind: wire.ReviewEventKind.checksMoved,
+              :final checksMove?,
+            )
+            when shown != null:
+          final given = shown.withChecksMoved(reviewChecksMoveOf(checksMove));
           if (identical(given, shown)) return;
           review = given;
         default:
@@ -2934,11 +2953,16 @@ final class ServerBackend implements Backend {
       _refusedIn(() => _api.setReviewAsk(page.value, ask));
 
   @override
-  Future<AgentPage> giveReview(PageId page, ChatId chat, String ask) =>
-      _refusedIn(
-        () async =>
-            _givenPageOf(await _api.giveReview(page.value, chat.value, ask)),
-      );
+  Future<AgentPage> giveReview(
+    PageId page,
+    ChatId chat,
+    String ask, {
+    bool keepAsk = true,
+  }) => _refusedIn(
+    () async => _givenPageOf(
+      await _api.giveReview(page.value, chat.value, ask, keepAsk: keepAsk),
+    ),
+  );
 
   @override
   Future<ChatId> startReviewer(
@@ -2949,6 +2973,7 @@ final class ServerBackend implements Backend {
     String? role,
     String? model,
     String? effort,
+    bool keepAsk = true,
   }) => _refusedIn(() async {
     // The server sets its folder, its name and its message, from the ask
     // as the box has it (S567).
@@ -2963,6 +2988,7 @@ final class ServerBackend implements Backend {
         model: model,
         effort: effort,
       ),
+      keepAsk: keepAsk,
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
     return ChatId(agent.chatId);

@@ -368,6 +368,83 @@ void main() {
     expect(next, DateTime(2026, 3, 9));
   });
 
+  test('Given a check that took 22.4 seconds, '
+      'when its row says how long it took, '
+      'then it says 22 s.', () {
+    final label = tookLabel(const Duration(seconds: 22, milliseconds: 400));
+
+    expect(label, '22 s');
+  });
+
+  test('Given a check that took 6 minutes and 12 seconds, '
+      'when its row says how long it took, '
+      'then it says 6 min 12 s.', () {
+    final label = tookLabel(const Duration(minutes: 6, seconds: 12));
+
+    expect(label, '6 min 12 s');
+  });
+
+  test('Given a check that took an hour, 4 minutes and 40 seconds, '
+      'when its row says how long it took, '
+      'then it says 1 h 4 min.', () {
+    final label = tookLabel(const Duration(hours: 1, minutes: 4, seconds: 40));
+
+    expect(label, '1 h 4 min');
+  });
+
+  test('Given a check that ended as it began, '
+      'when its row says how long it took, '
+      'then it says 1 s.', () {
+    final label = tookLabel(Duration.zero);
+
+    expect(label, '1 s');
+  });
+
+  test('Given a check that began 22 seconds ago, '
+      'when its row says how long it has run and when that next changes, '
+      'then it says 22 s so far, until a second later.', () {
+    final began = DateTime(2026, 11, 6, 14, 31);
+    final now = began.add(const Duration(seconds: 22, milliseconds: 300));
+
+    final changes = soFarLabelChanges(began, now);
+
+    expect(
+      [soFarLabel(began, now), soFarLabel(began, changes)],
+      ['22 s so far', '23 s so far'],
+    );
+  });
+
+  test('Given a check that began 4 minutes and 10 seconds ago, '
+      'when its row says how long it has run and when that next changes, '
+      'then it says 4 min so far, until its fifth minute is up.', () {
+    final began = DateTime(2026, 11, 6, 14, 31);
+    final now = began.add(const Duration(minutes: 4, seconds: 10));
+
+    final changes = soFarLabelChanges(began, now);
+
+    expect(
+      [
+        soFarLabel(began, now),
+        soFarLabel(began, changes.subtract(const Duration(milliseconds: 1))),
+        soFarLabel(began, changes),
+      ],
+      ['4 min so far', '4 min so far', '5 min so far'],
+    );
+  });
+
+  test(
+    'Given a check that began a little after now, as GitHub\'s clock had it, '
+    'when its row says how long it has run, '
+    'then it says 1 s so far.',
+    () {
+      final now = DateTime(2026, 11, 6, 14, 31);
+
+      final label = soFarLabel(now.add(const Duration(seconds: 3)), now);
+
+      expect(label, '1 s so far');
+    },
+  );
+
   test('Given a note updated this morning, '
       'when Notes says when it was updated, '
       'then it gives the day alone, as for any day this year.', () {

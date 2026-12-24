@@ -39,6 +39,8 @@ import 'page_pane.dart' show ThreadReplies, reviewThreadStandsOf;
 import 'pages_state.dart'
     show agentPageProvider, noteStandingOf, pageThreadLateProvider;
 import 'path_tree.dart';
+import 'project_prs.dart' show checksOf;
+import 'review_checks.dart' show CheckMark;
 import 'review_code.dart' show CodeLines, ReviewCheck, pathAt;
 import 'review_history.dart';
 import 'review_conversation.dart' show DraftChip;
@@ -157,6 +159,7 @@ class ReviewList extends HookConsumerWidget {
     this.newNote,
     this.yourMarks = 0,
     this.onConversation,
+    this.onChecks,
     this.onTests,
     this.footRoom = 0,
   });
@@ -173,6 +176,11 @@ class ReviewList extends HookConsumerWidget {
   /// A PR's Conversation, its row first in the list (S258; review.md, *The
   /// list*), which shows it in the code's place.
   final VoidCallback? onConversation;
+
+  /// A PR's checks, a row under Conversation in the lane's own words
+  /// ([checksOf]; github-prs/p5 A), which shows them in the code's place; a PR
+  /// with none has no row, nor has one whose checks were never read.
+  final VoidCallback? onChecks;
 
   /// The review's Tests, its row above the keys (A364; review.md, *Tests
   /// as sentences*), which shows them in the code's place; a review with
@@ -626,6 +634,42 @@ class ReviewList extends HookConsumerWidget {
                               _ => null,
                             },
                             child: const Text('Conversation'),
+                          ),
+                      // Its checks under it (A488; page 98's `.ckr`), how many
+                      // failed in the negative's ink.
+                      if (onChecks case final onChecks?)
+                        if (review.checks case final checks?
+                            when checks.checks > 0)
+                          _Row(
+                            key: const ValueKey('checks'),
+                            label: 'Checks',
+                            group: null,
+                            selected: shows is ReviewChecksShows,
+                            onTap: onChecks,
+                            // As wide as Conversation's glyph, so that the two
+                            // names start as one.
+                            leading: SizedBox(
+                              width: 14,
+                              child: Center(
+                                child: CheckMark(
+                                  checks.failedChecks > 0
+                                      ? ReviewChecksState.failed
+                                      : checks.runningChecks > 0
+                                      ? ReviewChecksState.running
+                                      : ReviewChecksState.passed,
+                                ),
+                              ),
+                            ),
+                            trailing: Text(
+                              checksOf(checks).line,
+                              style: TextStyle(
+                                fontSize: phone ? 13 : FontSizes.xs,
+                                color: checks.failedChecks > 0
+                                    ? palette.negative
+                                    : palette.ink3,
+                              ),
+                            ),
+                            child: const Text('Checks'),
                           ),
                       // The unit it's narrowed to, over its progress and its keys
                       // (A297; page 72's `.scope`).

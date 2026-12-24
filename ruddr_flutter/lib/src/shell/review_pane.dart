@@ -55,6 +55,8 @@ import 'review_code.dart';
 import 'kept_views.dart' show KeptSwitcher;
 import 'review_threads.dart';
 import 'sent_once.dart';
+import '../phone/app_bar.dart';
+import 'review_checks.dart';
 import 'review_conversation.dart';
 import 'review_go_to.dart';
 import 'review_history.dart';
@@ -1313,6 +1315,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ReviewCommitShows() ||
     ReviewUnitShows() ||
     ReviewHistoryShows() ||
+    ReviewChecksShows() ||
     ReviewTestsShows() ||
     ReviewSinceShows() ||
     ReviewLandedShows() => true,
@@ -4935,6 +4938,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                 // (S258).
                                 (ReviewConversationShows(), final review?) =>
                                   _conversationOf(review, threads, agent),
+                                // A PR's checks in the code's place (A488).
+                                (ReviewChecksShows(), final review?) =>
+                                  ReviewChecksView(review: review),
                                 // The review's Tests in the code's place
                                 // (A364).
                                 (ReviewTestsShows(), final review?) => _testsOf(
@@ -5071,6 +5077,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ? () => _openOnGitHub(review)
                 : () {
                     places.showConversation();
+                    _foldBesideChat();
+                  },
+            // A PR's checks under it, in the code's place (A488).
+            onChecks: !review.ofPull || review.closed != null
+                ? null
+                : () {
+                    places.showChecks();
                     _foldBesideChat();
                   },
             // Tests, above the keys, in the code's place (A364).
@@ -5349,7 +5362,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // A commit held while the sheet shows a thread or a new note's box
     // says it waits (review/p5 D; A213): the bar hears it alone, as the
     // desktop's does (A321).
-    final bar = Consumer(
+    final reviewBar = Consumer(
+      key: const ValueKey('review'),
       builder: (context, ref, _) => PagePhoneBar(
         page: page,
         shown: null,
@@ -5368,6 +5382,29 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           if (_commitWaitsIn(ref, version)) 'a commit waits',
         ].join(' · '),
       ),
+    );
+    // A PR's checks stand on a screen of their own (A488; design page 116's
+    // `#ph-checks`): their name over how they stand and the commit they're
+    // of, ← back to the review's list, the bar crossing into it as the list
+    // does into them.
+    final onChecks = shows is ReviewChecksShows && review != null;
+    final bar = AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      child: onChecks
+          ? PhoneAppBar(
+              key: const ValueKey('checks'),
+              onBack: ref.read(reviewPlaceProvider(widget.page).notifier).back,
+              title: PhoneBarTitle(
+                title: 'Checks',
+                detail: switch (review.checks) {
+                  final checks? => checksUnderOf(checks),
+                  null => null,
+                },
+              ),
+            )
+          : reviewBar,
     );
     // Your open threads' lines, ringed, a tap opening their thread.
     final noted = _standingLines();
@@ -5533,6 +5570,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     )
                   : list,
             )
+          : onChecks
+          ? ReviewChecksView(key: const ValueKey('checks'), review: review)
           : KeyedSubtree(key: const ValueKey('code'), child: code),
     );
     return PopScope(
@@ -6651,6 +6690,20 @@ class _CodeHead extends StatelessWidget {
             null => '',
           },
         );
+      // The commit a PR's checks are of, and how many failed and run (A488;
+      // page 98's `#pr-checks`).
+      case ReviewChecksShows():
+        what = (
+          name: 'Checks',
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: switch (review) {
+            Review(:final checks?, :final head) => checksHeadOf(
+              checks,
+              head: head,
+            ),
+            _ => '',
+          },
+        );
       case ReviewConversationShows():
         what = (
           name: 'Conversation',
@@ -6666,11 +6719,12 @@ class _CodeHead extends StatelessWidget {
       case null:
         what = null;
     }
-    // History and Conversation stand in the code's place, with no code to
-    // wrap nor a file to open.
+    // History, Conversation and Checks stand in the code's place, with no code
+    // to wrap nor a file to open.
     final codeless =
         shows is ReviewHistoryShows ||
         shows is ReviewConversationShows ||
+        shows is ReviewChecksShows ||
         shows is ReviewTestsShows;
     final onBack = this.onBack;
     if (alone case (:final path)) {

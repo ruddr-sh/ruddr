@@ -11,7 +11,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
-import '../model/review.dart' show linesLabel;
+import '../model/review.dart' show CheckCounts, linesLabel;
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -33,7 +33,7 @@ import 'issue_glance.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
-import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
+import 'ask_agent.dart' show AskAgentButton, AskRowMenu;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'project_work.dart' show WorkChip;
@@ -752,7 +752,7 @@ class ColumnName extends StatelessWidget {
 /// age; its byline and its checks on one line ([ChecksLine]); its tag, and
 /// its review load on one line; and your review, pending, on a line under
 /// them. A long press opens what its hover holds, in
-/// a sheet ([_PullRequestMenu]).
+/// a sheet ([AskRowMenu]).
 class PullRequestTile extends HookWidget {
   const PullRequestTile({
     super.key,
@@ -829,10 +829,23 @@ class PullRequestTile extends HookWidget {
     final palette = Palette.of(context);
     return RightClickMenu(
       enabled: FormFactor.of(context) == FormFactor.phone,
-      menu: (context, asked) => _PullRequestMenu(
-        row: row,
+      menu: (context, asked) => AskRowMenu(
         openOn: asked,
-        onPin: onPin,
+        title: '#${row.number} · ${row.byYou ? 'you' : row.author}',
+        under: TextSpan(
+          children: gitHubTitleSpans(
+            row.title,
+            palette: palette,
+            fontSize: SheetTitle.underSize,
+          ),
+        ),
+        items: [
+          (
+            glyph: Glyphs.pin,
+            label: row.pin == null ? 'Pin' : 'Unpin',
+            onTap: onPin,
+          ),
+        ],
         onGitHub: onGitHub,
         ask: switch (ask) {
           final ask? => (openOn) => ask(openOn: openOn),
@@ -1055,87 +1068,6 @@ class _Age extends StatelessWidget {
       color: Palette.of(context).ink3,
     ),
   );
-}
-
-/// A row's menu on the phone, which a long press on it opens in a sheet as
-/// [openOn] changes, its number and its author over its title: what the
-/// desktop's row shows on a hover, Ask an agent, then Pin, or Unpin once
-/// pinned, then GitHub's door (github.md, *Pull requests on the phone*;
-/// design page 116). Ask an agent opens its own sheet as this one goes.
-class _PullRequestMenu extends HookWidget {
-  const _PullRequestMenu({
-    required this.row,
-    required this.openOn,
-    required this.onPin,
-    this.onGitHub,
-    this.ask,
-  });
-
-  final PullRequest row;
-  final Object openOn;
-  final VoidCallback onPin;
-  final VoidCallback? onGitHub;
-
-  /// Ask an agent's sheet, given what it opens on.
-  final Widget Function(Object openOn)? ask;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final asked = useState(0);
-    final ask = this.ask;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Popover(
-          openOn: openOn,
-          anchor: (context, toggle) => const SizedBox.shrink(),
-          panel: (context, close) {
-            VoidCallback then(VoidCallback does) => () {
-              close();
-              does();
-            };
-            return MenuPanel(
-              sheetTitle: SheetTitle(
-                title: Text(
-                  '#${row.number} · ${row.byYou ? 'you' : row.author}',
-                ),
-                under: TextSpan(
-                  children: gitHubTitleSpans(
-                    row.title,
-                    palette: palette,
-                    fontSize: SheetTitle.underSize,
-                  ),
-                ),
-              ),
-              children: [
-                if (ask != null)
-                  MenuItem(
-                    glyph: Glyphs.agent,
-                    label: AskAgentSheet.title,
-                    onTap: then(() => asked.value++),
-                  ),
-                MenuItem(
-                  glyph: Glyphs.pin,
-                  label: row.pin == null ? 'Pin' : 'Unpin',
-                  onTap: then(onPin),
-                ),
-                if (onGitHub case final open?)
-                  MenuItem(
-                    glyph: Glyphs.external,
-                    label: 'Open on GitHub',
-                    onTap: then(open),
-                  ),
-              ],
-            );
-          },
-        ),
-        // Its sheet, built once it's chosen (A318).
-        if (ask != null)
-          AskedFor(asked: asked.value, builder: (context, asked) => ask(asked)),
-      ],
-    );
-  }
 }
 
 /// A row's title, a draft's in the lighter weight and ink
@@ -1846,17 +1778,18 @@ class MoveTag extends StatelessWidget {
   }
 }
 
-/// What a row's checks say (the GitHub page's `.pr-ci`): ✓ Passed over how
+/// What a PR's checks say, on its lane's row and in its review alike, so that
+/// the two never disagree (the GitHub page's `.pr-ci`): ✓ Passed over how
 /// many checks ran, ✕ and the first that failed over how many of how many
 /// failed, even while others still run, Running over how many of how many
 /// are done while they run and none has failed (A385), or No checks over
 /// none ran. On one [line], the phone's, it says how many failed, or are
 /// done while they run, else that they passed or that there are none
-/// (github.md, *Pull requests on the phone*).
+/// (github.md, *Pull requests on the phone*), as its review's list does.
 ({String? mark, String words, String under, String line}) checksOf(
-  PullRequest row,
+  CheckCounts row,
 ) {
-  final PullRequest(:checks, :failedChecks, :runningChecks) = row;
+  final CheckCounts(:checks, :failedChecks, :runningChecks) = row;
   if (checks == 0) {
     return (
       mark: null,

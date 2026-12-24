@@ -66,6 +66,7 @@ class NoteToastLayer extends ConsumerWidget {
                     mode: LaunchMode.externalApplication,
                   ),
                 ),
+                null when !deleted.undoes => null,
                 null => switch ((deleted.review, deleted.issue)) {
                   (final review?, _) =>
                     () => ref.read(noteToastProvider.notifier).takeBack(review),

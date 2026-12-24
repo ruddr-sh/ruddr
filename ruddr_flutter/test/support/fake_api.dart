@@ -2049,16 +2049,28 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.Page> giveReview(int pageId, int chatId, String ask) async {
-    calls.add(['giveReview', pageId, chatId, ask]);
+  Future<wire.Page> giveReview(
+    int pageId,
+    int chatId,
+    String ask, {
+    required bool keepAsk,
+  }) async {
+    calls.add([
+      'giveReview',
+      pageId,
+      chatId,
+      ask,
+      if (!keepAsk) 'its own ask kept',
+    ]);
     return _pullPageOr('giveReview');
   }
 
   @override
   Future<wire.AgentView> startReviewer(
     int pageId,
-    wire.LaunchRequest request,
-  ) async {
+    wire.LaunchRequest request, {
+    required bool keepAsk,
+  }) async {
     calls.add([
       'startReviewer',
       pageId,
@@ -2068,6 +2080,7 @@ class FakeApi implements ServerApi {
       request.role,
       request.model,
       request.effort,
+      if (!keepAsk) 'its own ask kept',
     ]);
     return wire.AgentView(
       id: 't9',

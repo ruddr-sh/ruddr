@@ -3,6 +3,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
 import '../support/app.dart';
 import '../support/pages.dart';
+import '../support/pull_checks.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
@@ -126,6 +127,35 @@ void main() {
           expect(codeShown(tester).first, '1 + void main() {');
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, on its checks, in a desktop window with another build installed, "
+    'when Reopen is clicked and the app it starts comes up, '
+    'then the review shows its checks (A488).',
+    (tester) async {
+      final backend = PullChecks.backend(PullChecks.drawn);
+      final install = FakeInstall(build: 'b2');
+      await startWithReview(
+        tester,
+        backend,
+        frame: FakeFrame(),
+        overrides: runningBuild('b1', install: install),
+      );
+      await openReviewExpanded(tester);
+      await openChecks(tester);
+
+      final args = await clickReopen(tester, install);
+      await startReopened(
+        tester,
+        args,
+        backend: backend,
+        frame: FakeFrame(),
+        web: FakePageWeb(),
+      );
+
+      expect(inChecks(find.text('6 min 12 s')), findsOneWidget);
     },
   );
 }
