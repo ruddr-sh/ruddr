@@ -311,4 +311,60 @@ void main() {
       },
     );
   });
+
+  group('Given a chat that moved from Claude at 14:31 on 24 December,', () {
+    final at = DateTime(2026, 12, 24, 14, 31);
+
+    test(
+      'when `npm run dev` and `sleep 300` ended with the move, '
+      'then the note of it names both.',
+      () {
+        expect(
+          movedEndingLine(
+            from: 'Claude',
+            at: at,
+            now: at,
+            commands: const ['npm run dev', 'sleep 300'],
+            before: false,
+          ),
+          'As the chat moved at 14:31, `npm run dev` and `sleep 300` ended.',
+        );
+      },
+    );
+
+    test(
+      'when a command nothing names ended with the move, '
+      'then the note of it says it was the one Claude had running.',
+      () {
+        expect(
+          movedEndingLine(
+            from: 'Claude',
+            at: at,
+            now: at,
+            commands: const [''],
+            before: false,
+          ),
+          'As the chat moved at 14:31, the command Claude had running ended.',
+        );
+      },
+    );
+
+    test(
+      'when `npm run dev` and `sleep 300` had ended with its terminal at 01:10 the day before, '
+      'then the note of it says so, with that day.',
+      () {
+        expect(
+          movedEndingLine(
+            from: 'Claude',
+            at: DateTime(2026, 12, 23, 1, 10),
+            now: at,
+            commands: const ['npm run dev', 'sleep 300'],
+            before: true,
+          ),
+          'Claude\'s terminal ended at 01:10 on 23 December, and with it the '
+          '2 commands it had running, `npm run dev` and `sleep 300`.',
+        );
+      },
+    );
+  });
 }

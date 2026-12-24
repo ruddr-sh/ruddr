@@ -1095,6 +1095,42 @@ String codexCommandOutput(String callId, String output, DateTime at) =>
       },
     });
 
+/// Codex's lines of [command], left running in the background as
+/// process [process] at [at]: its call, and that call's result, which the
+/// command outlived (S452's probe, codex/background_commands.jsonl).
+List<String> codexLeftRunning(int process, String command, DateTime at) => [
+  jsonEncode({
+    'timestamp': at.toUtc().toIso8601String(),
+    'type': 'response_item',
+    'payload': {
+      'type': 'custom_tool_call',
+      'call_id': 'call_$process',
+      'name': 'exec',
+      'input':
+          'const r = await tools.exec_command({cmd: ${jsonEncode(command)}, '
+          'yield_time_ms: 1000});\ntext(JSON.stringify(r));\n',
+    },
+  }),
+  jsonEncode({
+    'timestamp': at.toUtc().toIso8601String(),
+    'type': 'response_item',
+    'payload': {
+      'type': 'custom_tool_call_output',
+      'call_id': 'call_$process',
+      'output': [
+        {
+          'type': 'input_text',
+          'text': 'Script completed\nWall time 1.2 seconds\nOutput:\n',
+        },
+        {
+          'type': 'input_text',
+          'text': jsonEncode({'session_id': process, 'output': ''}),
+        },
+      ],
+    },
+  }),
+];
+
 /// Codex's reading of its context at [at]: its last request's [tokens], of
 /// a window of 258,400, with its [output] tokens and the session's [total]
 /// so far when given.

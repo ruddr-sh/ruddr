@@ -11,6 +11,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
 
@@ -48,6 +49,8 @@ abstract class ChatHandover
     this.failure,
     this.toldAt,
     this.notedAt,
+    this.ended,
+    this.endedAt,
   }) : fromLaunchKept = fromLaunchKept ?? false;
 
   factory ChatHandover({
@@ -78,6 +81,8 @@ abstract class ChatHandover
     String? failure,
     DateTime? toldAt,
     DateTime? notedAt,
+    List<String>? ended,
+    DateTime? endedAt,
   }) = _ChatHandoverImpl;
 
   factory ChatHandover.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -126,6 +131,14 @@ abstract class ChatHandover
       notedAt: jsonSerialization['notedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['notedAt']),
+      ended: jsonSerialization['ended'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['ended'],
+            ),
+      endedAt: jsonSerialization['endedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
     );
   }
 
@@ -214,6 +227,15 @@ abstract class ChatHandover
   /// (S650, page 112's `#gets-a`); null while it's owed.
   DateTime? notedAt;
 
+  /// The commands [from] had left running, which ended with its terminal
+  /// (S707), as its record names each, oldest first: what the note tells
+  /// [to] of them. Null for none.
+  List<String>? ended;
+
+  /// When that terminal ended, where that was before the move, as one you
+  /// paused; null for one the move itself stopped, at [at].
+  DateTime? endedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -248,6 +270,8 @@ abstract class ChatHandover
     String? failure,
     DateTime? toldAt = const _is.$UndefinedDateTime(),
     DateTime? notedAt = const _is.$UndefinedDateTime(),
+    List<String>? ended = const _is.$UndefinedList<String>(),
+    DateTime? endedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -281,6 +305,8 @@ abstract class ChatHandover
       if (failure != null) 'failure': failure,
       if (toldAt != null) 'toldAt': toldAt?.toJson(),
       if (notedAt != null) 'notedAt': notedAt?.toJson(),
+      if (ended != null) 'ended': ended?.toJson(),
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
     };
   }
 
@@ -348,6 +374,8 @@ class _ChatHandoverImpl extends ChatHandover {
     String? failure,
     DateTime? toldAt,
     DateTime? notedAt,
+    List<String>? ended,
+    DateTime? endedAt,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -376,6 +404,8 @@ class _ChatHandoverImpl extends ChatHandover {
          failure: failure,
          toldAt: toldAt,
          notedAt: notedAt,
+         ended: ended,
+         endedAt: endedAt,
        );
 
   /// Returns a shallow copy of this [ChatHandover]
@@ -410,6 +440,8 @@ class _ChatHandoverImpl extends ChatHandover {
     Object? failure = _Undefined,
     DateTime? toldAt = const _is.$UndefinedDateTime(),
     DateTime? notedAt = const _is.$UndefinedDateTime(),
+    List<String>? ended = const _is.$UndefinedList<String>(),
+    DateTime? endedAt = const _is.$UndefinedDateTime(),
   }) {
     return ChatHandover(
       id: id is int? ? id : this.id,
@@ -454,6 +486,10 @@ class _ChatHandoverImpl extends ChatHandover {
       failure: failure is String? ? failure : this.failure,
       toldAt: toldAt is _is.UndefinedSentinel ? this.toldAt : toldAt,
       notedAt: notedAt is _is.UndefinedSentinel ? this.notedAt : notedAt,
+      ended: ended is _is.UndefinedSentinel
+          ? this.ended?.map((e0) => e0).toList()
+          : ended,
+      endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
     );
   }
 }
@@ -605,6 +641,18 @@ class ChatHandoverUpdateTable extends _is.UpdateTable<ChatHandoverTable> {
         table.notedAt,
         value,
       );
+
+  _is.ColumnValue<List<String>, List<String>> ended(List<String>? value) =>
+      _is.ColumnValue(
+        table.ended,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> endedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.endedAt,
+        value,
+      );
 }
 
 class ChatHandoverTable extends _is.Table<int?> {
@@ -717,6 +765,14 @@ class ChatHandoverTable extends _is.Table<int?> {
       'notedAt',
       this,
     );
+    ended = _is.ColumnSerializable<List<String>>(
+      'ended',
+      this,
+    );
+    endedAt = _is.ColumnDateTime(
+      'endedAt',
+      this,
+    );
   }
 
   late final ChatHandoverUpdateTable updateTable;
@@ -799,6 +855,15 @@ class ChatHandoverTable extends _is.Table<int?> {
   /// (S650, page 112's `#gets-a`); null while it's owed.
   late final _is.ColumnDateTime notedAt;
 
+  /// The commands [from] had left running, which ended with its terminal
+  /// (S707), as its record names each, oldest first: what the note tells
+  /// [to] of them. Null for none.
+  late final _is.ColumnSerializable<List<String>> ended;
+
+  /// When that terminal ended, where that was before the move, as one you
+  /// paused; null for one the move itself stopped, at [at].
+  late final _is.ColumnDateTime endedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -828,6 +893,8 @@ class ChatHandoverTable extends _is.Table<int?> {
     failure,
     toldAt,
     notedAt,
+    ended,
+    endedAt,
   ];
 }
 
