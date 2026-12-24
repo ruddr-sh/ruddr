@@ -49,6 +49,33 @@ void main() {
       },
     );
 
+    test(
+      'when it is asked for WSL, '
+      "then Windows' own wsl.exe is asked to install it, with no distro.",
+      () async {
+        await pc.put('powershell.exe', r"printf 'refused 1223\r\n'");
+
+        await installer.ask();
+
+        expect(
+          pc.calls.first,
+          r"powershell.exe -NoProfile -NonInteractive -Command $how = '--install --no-distribution'",
+        );
+      },
+    );
+
+    test("when it is asked for WSL on a PC with Windows' old one, "
+        "then Windows' own wsl.exe is asked to update it (A508).", () async {
+      await pc.put('powershell.exe', r"printf 'refused 1223\r\n'");
+
+      await installer.ask(updates: true);
+
+      expect(
+        pc.calls.first,
+        r"powershell.exe -NoProfile -NonInteractive -Command $how = '--update'",
+      );
+    });
+
     test('when you say No to Windows, '
         "then it is refused, with Windows' error 1223.", () async {
       await pc.put('powershell.exe', r"printf 'refused 1223\r\n'");
@@ -201,18 +228,46 @@ void main() {
 
     test("when Ubuntu's installer is kept as process 5230, and read back, "
         'then both are as they were.', () async {
-      await kept.write((process: 5230, ubuntu: UbuntuLeft.begun));
+      await kept.write((
+        process: 5230,
+        ubuntu: UbuntuLeft.begun,
+        restart: null,
+      ));
 
       final left = await kept.read();
 
-      expect(left, (process: 5230, ubuntu: UbuntuLeft.begun));
+      expect(left, (process: 5230, ubuntu: UbuntuLeft.begun, restart: null));
     });
+
+    test(
+      'when the restart a Windows that started at 8:15 on 24 December needs is kept, and read back, '
+      'then it is as it was (A508).',
+      () async {
+        await kept.write((
+          process: null,
+          ubuntu: UbuntuLeft.asked,
+          restart: DateTime(2026, 12, 24, 8, 15),
+        ));
+
+        final left = await kept.read();
+
+        expect(left, (
+          process: null,
+          ubuntu: UbuntuLeft.asked,
+          restart: DateTime(2026, 12, 24, 8, 15),
+        ));
+      },
+    );
 
     test('when nothing is left of it, '
         'then its file is gone.', () async {
-      await kept.write((process: null, ubuntu: UbuntuLeft.ready));
+      await kept.write((
+        process: null,
+        ubuntu: UbuntuLeft.ready,
+        restart: null,
+      ));
 
-      await kept.write((process: null, ubuntu: null));
+      await kept.write((process: null, ubuntu: null, restart: null));
 
       expect(kept.file.existsSync(), isFalse);
     });
@@ -224,7 +279,7 @@ void main() {
 
       final left = await kept.read();
 
-      expect(left, (process: null, ubuntu: null));
+      expect(left, (process: null, ubuntu: null, restart: null));
     });
   });
 

@@ -155,7 +155,7 @@ void main() {
             );
             final settings = await fileOf(
               'settings.json',
-              '{"model": "opus", "effortLevel": "xhigh"}',
+              '{"model": "opus", "modelSettings": {"claude-opus-5-6": {"effortLevel": "xhigh"}}}',
             );
             world = await PauseWorld.start(
               builder,
@@ -695,7 +695,7 @@ grok:
             );
             final settings = await fileOf(
               'settings.json',
-              '{"model": "claude-opus-5-5", "effortLevel": "xhigh"}',
+              '{"model": "claude-opus-5-5", "modelSettings": {"claude-opus-5-5": {"effortLevel": "xhigh"}}}',
             );
             final roles = await scratchFolder();
             await File(

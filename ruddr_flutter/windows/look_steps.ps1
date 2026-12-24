@@ -289,6 +289,49 @@ function Get-Ask([string] $program, [string] $arguments) {
   ) -join "`r`n"
 }
 
+# Keeps who signs in at a computer where Windows does, as they're named:
+# Remote Desktop found nothing of what `cmdkey.exe` kept for a name with a
+# space and an accent, and asked for it in a window nobody answers (A508).
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class SignIns {
+  // CREDENTIALW.
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  struct Credential {
+    public uint Flags, Type;
+    public string Target, Comment;
+    public long Written;
+    public uint Size;
+    public IntPtr Blob;
+    public uint Persist, AttributeCount;
+    public IntPtr Attributes;
+    public string Alias, User;
+  }
+
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern bool CredWriteW(ref Credential credential, uint flags);
+
+  // A generic one (1), for this computer alone (2).
+  public static void Keep(string target, string user, string password) {
+    var bytes = Encoding.Unicode.GetBytes(password);
+    var blob = Marshal.AllocHGlobal(bytes.Length);
+    try {
+      Marshal.Copy(bytes, 0, blob, bytes.Length);
+      var kept = new Credential {
+        Type = 1, Target = target, User = user, Size = (uint)bytes.Length, Blob = blob, Persist = 2
+      };
+      if (!CredWriteW(ref kept, 0)) throw new Win32Exception(Marshal.GetLastWin32Error());
+    } finally {
+      Marshal.FreeHGlobal(blob);
+    }
+  }
+}
+'@
+
 # Signs $name in over Remote Desktop, from the runner to itself, which only
 # a Windows Server takes. Returns the window it's in.
 function Open-SignIn([string] $name) {
@@ -298,16 +341,23 @@ function Open-SignIn([string] $name) {
   if (-not (Test-Path $client)) { New-Item $client | Out-Null }
   Set-ItemProperty $client AuthenticationLevelOverride 0 -Type DWord
   $there = $people[$name].Credential.GetNetworkCredential()
-  & cmdkey.exe /generic:TERMSRV/127.0.0.2 "/user:$($there.Domain)\$($there.UserName)" "/pass:$($there.Password)" | Out-Null
+  [SignIns]::Keep('TERMSRV/127.0.0.2', "$($there.Domain)\$($there.UserName)", $there.Password)
   Hide-Windows
   return Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2 /w:1000 /h:700' -PassThru
 }
 
+# The sessions $name is signed in to, by whose shell runs there: what `quser`
+# writes of a name with a space or an accent can't be read back.
+function Get-SessionsOf([string] $name) {
+  $whose = (Get-LocalUser $name).SID.Value
+  Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" |
+    Where-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -eq $whose } |
+    ForEach-Object { $_.SessionId } | Select-Object -Unique
+}
+
 # Signs $name out, and closes $desktop, the window they were in.
 function Close-SignIn([string] $name, $desktop) {
-  foreach ($line in @(& cmd.exe /c 'quser 2>&1')) {
-    if ($line -match "^\s*$name\s+(?:\S+\s+)?(\d+)\s") { & cmd.exe /c "logoff $($Matches[1]) 2>&1" | Out-Null }
-  }
+  Get-SessionsOf $name | ForEach-Object { & cmd.exe /c "logoff $_ 2>&1" | Out-Null }
   Start-Sleep -Seconds 5
   Stop-Step $desktop
 }

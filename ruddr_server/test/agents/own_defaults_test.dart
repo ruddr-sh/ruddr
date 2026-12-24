@@ -8,10 +8,13 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 /// Each agent's own default, as its own settings name it (S98; picker.md,
-/// A new chat, p2): Claude's `model` and `effortLevel` in its
-/// settings.json, Codex's top-level `model` and `model_reasoning_effort` in
-/// its config.toml, read again whenever they change, each model by its name
-/// in the server's lists; none while neither says.
+/// A new chat, p2): Claude's `model` in its settings.json and the effort
+/// they save for that model, `modelSettings.<model>.effortLevel`, else the
+/// top-level `effortLevel` for a model before Opus 5.5, Sonnet 5.5, Haiku
+/// 5.5 and Fable 5.2, as Claude reads them (S716); Codex's top-level
+/// `model` and `model_reasoning_effort` in its config.toml. They're read
+/// again whenever they change, each model by its name in the server's lists;
+/// none while neither says.
 void main() {
   late Directory folder;
 
@@ -55,25 +58,191 @@ void main() {
   }
 
   test(
-    'Given the lists naming claude-opus-5-5 Opus, and Claude\'s settings naming opus at max, '
+    'Given the lists naming claude-opus-5-5 Opus, and Claude\'s settings naming opus, with xhigh saved for claude-opus-5-5 and low at their top, '
     'when the lists are read, '
-    'then Claude\'s own is Opus at max, by its name in the lists.',
+    'then Claude\'s own is Opus at xhigh, by its name in the lists, the effort saved for it.',
     () async {
       final lists = listsReading(
         models: '''
 claude:
   models:
     Opus: claude-opus-5-5
-  efforts: [high, max]
+  efforts: [low, xhigh]
 ''',
         claude: fileOf(
           'settings.json',
-          '{"model": "opus", "effortLevel": "max", "theme": "dark"}',
+          '{"model": "opus", "effortLevel": "low", "theme": "dark", '
+              '"modelSettings": {"claude-opus-5-5": {"effortLevel": "xhigh"}}}',
         ),
         codex: '${folder.path}/config.toml',
       );
 
-      expect(await ownOf(lists, AgentKind.claude), ('Opus', 'max'));
+      expect(await ownOf(lists, AgentKind.claude), ('Opus', 'xhigh'));
+    },
+  );
+
+  test(
+    'Given the lists naming claude-opus-5-5 Opus, and Claude\'s settings naming claude-opus-5-5[1m], with xhigh saved for claude-opus-5-5, '
+    'when the lists are read, '
+    'then Claude\'s own is Opus at xhigh, its context no part of its name.',
+    () async {
+      final lists = listsReading(
+        models: '''
+claude:
+  models:
+    Opus: claude-opus-5-5
+  efforts: [xhigh]
+''',
+        claude: fileOf(
+          'settings.json',
+          '{"model": "claude-opus-5-5[1m]", '
+              '"modelSettings": {"claude-opus-5-5": {"effortLevel": "xhigh"}}}',
+        ),
+        codex: '${folder.path}/config.toml',
+      );
+
+      expect(await ownOf(lists, AgentKind.claude), ('Opus', 'xhigh'));
+    },
+  );
+
+  test(
+    'Given the lists naming claude-opus-5-5 Opus and claude-sonnet-5-5 Sonnet, and Claude\'s settings naming opus, with low saved for claude-sonnet-5-5 alone, '
+    'when the lists are read, '
+    'then Claude has no own, no effort saved for the model it starts on.',
+    () async {
+      final lists = listsReading(
+        models: '''
+claude:
+  models:
+    Opus: claude-opus-5-5
+    Sonnet: claude-sonnet-5-5
+  efforts: [low, xhigh]
+''',
+        claude: fileOf(
+          'settings.json',
+          '{"model": "opus", '
+              '"modelSettings": {"claude-sonnet-5-5": {"effortLevel": "low"}}}',
+        ),
+        codex: '${folder.path}/config.toml',
+      );
+
+      expect(await ownOf(lists, AgentKind.claude), isNull);
+    },
+  );
+
+  test(
+    'Given the lists naming claude-opus-5-5 Opus, and Claude\'s settings naming opus, with xhigh at their top alone, '
+    'when the lists are read, '
+    'then Claude has no own, as Claude takes no effort at their top for Opus 5.5.',
+    () async {
+      final lists = listsReading(
+        models: '''
+claude:
+  models:
+    Opus: claude-opus-5-5
+  efforts: [xhigh]
+''',
+        claude: fileOf(
+          'settings.json',
+          '{"model": "opus", "effortLevel": "xhigh"}',
+        ),
+        codex: '${folder.path}/config.toml',
+      );
+
+      expect(await ownOf(lists, AgentKind.claude), isNull);
+    },
+  );
+
+  test(
+    'Given the lists naming claude-opus-5-5 Opus, and Claude\'s settings naming best, its newest whichever it is, with xhigh at their top alone, '
+    'when the lists are read, '
+    'then Claude has no own, as Claude takes no effort at their top for its newest.',
+    () async {
+      final lists = listsReading(
+        models: '''
+claude:
+  models:
+    Opus: claude-opus-5-5
+  efforts: [xhigh]
+''',
+        claude: fileOf(
+          'settings.json',
+          '{"model": "best", "effortLevel": "xhigh"}',
+        ),
+        codex: '${folder.path}/config.toml',
+      );
+
+      expect(await ownOf(lists, AgentKind.claude), isNull);
+    },
+  );
+
+  test(
+    'Given the lists naming claude-fable-5-2 Fable, and Claude\'s settings naming fable, with xhigh at their top alone, '
+    'when the lists are read, '
+    'then Claude has no own, as Claude takes no effort at their top for Fable 5.2.',
+    () async {
+      final lists = listsReading(
+        models: '''
+claude:
+  models:
+    Fable: claude-fable-5-2
+  efforts: [xhigh]
+''',
+        claude: fileOf(
+          'settings.json',
+          '{"model": "fable", "effortLevel": "xhigh"}',
+        ),
+        codex: '${folder.path}/config.toml',
+      );
+
+      expect(await ownOf(lists, AgentKind.claude), isNull);
+    },
+  );
+
+  test(
+    'Given the lists naming claude-fable-5-1 Fable, a version before Fable 5.2, and Claude\'s settings naming fable, with xhigh at their top alone, '
+    'when the lists are read, '
+    'then Claude\'s own is Fable at xhigh, the effort at their top.',
+    () async {
+      final lists = listsReading(
+        models: '''
+claude:
+  models:
+    Fable: claude-fable-5-1
+  efforts: [xhigh]
+''',
+        claude: fileOf(
+          'settings.json',
+          '{"model": "fable", "effortLevel": "xhigh"}',
+        ),
+        codex: '${folder.path}/config.toml',
+      );
+
+      expect(await ownOf(lists, AgentKind.claude), ('Fable', 'xhigh'));
+    },
+  );
+
+  test(
+    'Given the lists naming claude-opus-5 Opus, a version before Opus 5.5, and Claude\'s settings naming claude-opus-5, with xhigh at their top and high saved for claude-opus-5, '
+    'when the lists are read, '
+    'then Claude\'s own is Opus at high, the effort saved for it over the one at their top.',
+    () async {
+      final lists = listsReading(
+        models: '''
+claude:
+  models:
+    Opus: claude-opus-5
+  efforts: [high, xhigh]
+''',
+        claude: fileOf(
+          'settings.json',
+          '{"model": "claude-opus-5", "effortLevel": "xhigh", '
+              '"modelSettings": {"claude-opus-5": {"effortLevel": "high"}}}',
+        ),
+        codex: '${folder.path}/config.toml',
+      );
+
+      expect(await ownOf(lists, AgentKind.claude), ('Opus', 'high'));
     },
   );
 
@@ -197,7 +366,7 @@ model_reasoning_effort = "high"
   );
 
   group(
-    'Given the lists naming claude-haiku-5-5 Haiku and claude-opus-5-5 Opus, and Claude\'s settings naming opus at max, read once,',
+    'Given the lists naming claude-haiku-5-5 Haiku and claude-opus-5-5 Opus, and Claude\'s settings naming opus, with xhigh saved for claude-opus-5-5, read once,',
     () {
       late String settings;
       late ModelLists lists;
@@ -205,7 +374,8 @@ model_reasoning_effort = "high"
       setUp(() async {
         settings = fileOf(
           'settings.json',
-          '{"model": "opus", "effortLevel": "max"}',
+          '{"model": "opus", '
+              '"modelSettings": {"claude-opus-5-5": {"effortLevel": "xhigh"}}}',
         );
         lists = listsReading(
           models: '''
@@ -213,7 +383,7 @@ claude:
   models:
     Haiku: claude-haiku-5-5
     Opus: claude-opus-5-5
-  efforts: [low, max]
+  efforts: [low, xhigh]
 ''',
           claude: settings,
           codex: '${folder.path}/config.toml',
@@ -222,12 +392,15 @@ claude:
       });
 
       test(
-        'when the owner changes them to haiku at low, '
+        'when the owner changes them to haiku, with low saved for claude-haiku-5-5, '
         'then the next read gives Haiku at low, with no restart.',
         () async {
           await File(
             settings,
-          ).writeAsString('{"model": "haiku", "effortLevel": "low", "x": 1}');
+          ).writeAsString(
+            '{"model": "haiku", '
+            '"modelSettings": {"claude-haiku-5-5": {"effortLevel": "low"}}}',
+          );
 
           expect(await ownOf(lists, AgentKind.claude), ('Haiku', 'low'));
         },

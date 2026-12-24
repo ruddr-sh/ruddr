@@ -11,8 +11,10 @@ import 'claude_select.dart';
 /// "No", where the cursor reaches it neither resting on nor crossing an
 /// option that agrees, so a key lost on its way never makes it an Allow;
 /// else it presses Esc where the dialog names Esc its cancel, "Esc to
-/// cancel" under its options or "(esc)" on one. The keys move the cursor from where it rests to that
-/// option, then press Enter. A dialog that shows neither takes no key.
+/// cancel" under its options, as 2.1.332 writes it, or "esc to cancel", as
+/// 2.1.358 does (S716), or "(esc)" on one. The keys move the cursor from
+/// where it rests to that option, then press Enter. A dialog that shows
+/// neither takes no key.
 final class ClaudeDialog {
   const ClaudeDialog();
 
@@ -22,8 +24,11 @@ final class ClaudeDialog {
   /// An option that refuses.
   static final _refuses = RegExp(r'^No\b');
 
-  /// A dialog's own words for Esc as its cancel.
-  static final _escCancels = RegExp(r'\bEsc to cancel\b|\(esc\)');
+  /// A dialog's own words for Esc as its cancel, in capitals or not.
+  static final _escCancels = RegExp(
+    r'\besc to cancel\b|\(esc\)',
+    caseSensitive: false,
+  );
 
   /// The keys, by hc's names, that answer the dialog open at [screen]'s
   /// foot, Claude's as hc reads it, as [allow] says; null when it shows no

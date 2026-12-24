@@ -44,13 +44,20 @@ void main() {
       Future<T> withSession<T>(Future<T> Function(Session) action) =>
           action(builder.build());
 
-      /// The server's lists, [text], each agent's own read from settings
-      /// that aren't there and from what its sessions told, none before
-      /// (mechanics only).
-      Future<(ModelLists, OwnDefaults)> listsTold(String text) async {
+      /// The server's lists, [text], each agent's own read from its
+      /// settings, Claude's [claude], or those at [settings], and else none,
+      /// and from what its sessions told, none before (mechanics only).
+      Future<(ModelLists, OwnDefaults)> listsTold(
+        String text, {
+        String? claude,
+        String? settings,
+      }) async {
         final folder = await Directory.systemTemp.createTemp('own.');
         addTearDown(() => folder.delete(recursive: true));
         await File('${folder.path}/models.yaml').writeAsString(text);
+        if (claude != null) {
+          await File('${folder.path}/settings.json').writeAsString(claude);
+        }
         await SessionDefault.db.deleteWhere(
           builder.build(),
           where: (t) => t.id.notEquals(null),
@@ -58,7 +65,7 @@ void main() {
         final own = OwnDefaults(
           settings: {
             AgentKind.claude: ClaudeSettings(
-              claudeSettingsFile('${folder.path}/settings.json'),
+              claudeSettingsFile(settings ?? '${folder.path}/settings.json'),
             ),
             AgentKind.codex: CodexSettings(
               codexConfigFile('${folder.path}/config.toml'),
@@ -206,6 +213,199 @@ void main() {
               test('then Claude has no own: its launch named its model.', () {
                 expect(own, isNull);
               });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat launched with no model or effort named, on a server whose lists name claude-opus-5-5 Opus and whose Claude settings name it, with xhigh at their top alone, which Claude takes none of for Opus 5.5,',
+        () {
+          late PauseWorld world;
+          late ModelLists lists;
+          late AgentView agent;
+
+          setUpAll(() async {
+            (lists, _) = await listsTold(
+              listed,
+              claude: '{"model": "claude-opus-5-5", "effortLevel": "xhigh"}',
+            );
+            world = await PauseWorld.start(builder, models: lists);
+            agent = await world.launch();
+          });
+
+          group(
+            'when its status line names claude-opus-5-5 at medium,',
+            () {
+              late (String, String)? own;
+
+              setUpAll(() async {
+                await statusLine(
+                  world,
+                  agent,
+                  model: 'claude-opus-5-5',
+                  effort: 'medium',
+                );
+                own = await ownOf(lists, AgentKind.claude);
+              });
+
+              test(
+                'then Claude\'s own is Opus at medium, as it starts, never the xhigh at their top.',
+                () {
+                  expect(own, ('Opus', 'medium'));
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat launched on claude-haiku-5-5 with no effort named, as an app from before S716 sends a pick, on a server whose lists name claude-opus-5-5 Opus and whose Claude settings name it, with no effort,',
+        () {
+          late PauseWorld world;
+          late ModelLists lists;
+          late AgentView agent;
+
+          setUpAll(() async {
+            (lists, _) = await listsTold(
+              listed,
+              claude: '{"model": "claude-opus-5-5"}',
+            );
+            world = await PauseWorld.start(builder, models: lists);
+            agent = await claudeIn(
+              world,
+              session: 's716-picked',
+              model: 'claude-haiku-5-5',
+              state: 'idle',
+            );
+          });
+
+          group(
+            'when its status line names claude-haiku-5-5 at medium, the effort Claude keeps for it,',
+            () {
+              late (String, String)? own;
+              late String? runsAt;
+
+              setUpAll(() async {
+                world.terminals.label(agent.id, {
+                  'ruddr.model': 'claude-haiku-5-5',
+                  'ruddr.effort': 'medium',
+                });
+                await until(
+                  () => world.chatOf(agent.chatId).effort != null,
+                  what: 'its row at the effort its session named',
+                );
+                runsAt = world.chatOf(agent.chatId).effort;
+                own = await ownOf(lists, AgentKind.claude);
+              });
+
+              test('then its row runs at medium.', () {
+                expect(runsAt, 'medium');
+              });
+
+              test(
+                'then Claude has no own still: medium is Haiku\'s, never Opus\'s.',
+                () {
+                  expect(own, isNull);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a server whose lists name claude-opus-5-5 Opus and whose Claude settings name it, with no effort, where a session started with none named told medium, '
+        'and a second Claude chat started so, launched on Opus\'s tab, the one it starts on by itself,',
+        () {
+          late PauseWorld world;
+          late ModelLists lists;
+          late AgentView second;
+
+          setUpAll(() async {
+            (lists, _) = await listsTold(
+              listed,
+              claude: '{"model": "claude-opus-5-5"}',
+            );
+            world = await PauseWorld.start(builder, models: lists);
+            final first = await world.launch();
+            await statusLine(
+              world,
+              first,
+              model: 'claude-opus-5-5',
+              effort: 'medium',
+            );
+            second = await world.launch();
+          });
+
+          group('when its status line names claude-opus-5-5 at high,', () {
+            late (String, String)? own;
+
+            setUpAll(() async {
+              world.terminals.label(second.id, {
+                'ruddr.model': 'claude-opus-5-5',
+                'ruddr.effort': 'high',
+              });
+              await until(
+                () => world.chatOf(second.chatId).effort != null,
+                what: 'its row at the effort its session named',
+              );
+              own = await ownOf(lists, AgentKind.claude);
+            });
+
+            test('then Claude\'s own is Opus at high, as it starts now.', () {
+              expect(own, ('Opus', 'high'));
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a server whose lists name claude-haiku-5-5 Haiku and claude-opus-5-5 Opus, whose Claude settings name opus, with no effort, and a session started with none named that told claude-opus-5-5 at high,',
+        () {
+          late PauseWorld world;
+          late ModelLists lists;
+          late File settings;
+
+          setUp(() async {
+            final folder = await Directory.systemTemp.createTemp('own.');
+            addTearDown(() => folder.delete(recursive: true));
+            settings = File('${folder.path}/settings.json');
+            await settings.writeAsString('{"model": "opus"}');
+            (lists, _) = await listsTold(listed, settings: settings.path);
+            world = await PauseWorld.start(builder, models: lists);
+            await statusLine(
+              world,
+              await world.launch(),
+              model: 'claude-opus-5-5',
+              effort: 'high',
+            );
+          });
+
+          test(
+            'when you change Claude\'s settings to haiku, with no effort saved for it, '
+            'then Claude has no own: high is Opus\'s, and Haiku starts at its own.',
+            () async {
+              await settings.writeAsString('{"model": "haiku"}');
+
+              expect(await ownOf(lists, AgentKind.claude), isNull);
+            },
+          );
+
+          test(
+            'when you change Claude\'s settings to haiku, with no effort saved for it, and a session started with none named tells claude-haiku-5-5 at low, '
+            'then Claude\'s own is Haiku at low.',
+            () async {
+              await settings.writeAsString('{"model": "haiku"}');
+              await statusLine(
+                world,
+                await world.launch(),
+                model: 'claude-haiku-5-5',
+                effort: 'low',
+              );
+
+              expect(await ownOf(lists, AgentKind.claude), ('Haiku', 'low'));
             },
           );
         },

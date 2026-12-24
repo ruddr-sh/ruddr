@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -34,6 +35,11 @@ abstract interface class Wsl {
   /// among them, as while it's exported, converted or put in; null where WSL
   /// can't say. It starts nothing.
   Future<List<String>?> distros();
+
+  /// Whether WSL says that it can do nothing without its own part of Windows,
+  /// as it does before Windows 11 until that part, once turned on, has started
+  /// with Windows (A508). It starts nothing.
+  Future<bool> lacksPart();
 
   /// Starts [distro], else WSL's default, and returns once it runs, held up
   /// long enough for a slow start to reach the server, which holds it from
@@ -76,6 +82,10 @@ abstract interface class Wsl {
 
   /// How [distro] stands by WSL's own marks. It's read, and starts nothing.
   Future<DistroStand> standOf(String distro);
+
+  /// Whether [distro] is of WSL's version 1, which has no systemd, by WSL's
+  /// own marks too.
+  Future<bool> isVersion1(String distro);
 
   /// Opens [distro] in a window of its own, as you do from Start: a new one
   /// asks its first questions there.
@@ -122,14 +132,12 @@ final wslProvider = Provider<Wsl?>((ref) => null);
 /// which never takes the focus (A179's probe): its words in UTF-8, as
 /// `WSL_UTF8` asks ([wslText]). None of its calls runs `wsl.exe` until
 /// WSL is here ([installed]): one made before throws [WslFailed], and a list
-/// names none. A test names another [executable], [program], [tar] and
-/// [folder].
+/// names none. A test names another [executable], [program] and [folder].
 final class WslExe implements Wsl {
   const WslExe({
     required this.registry,
     this.executable = 'wsl.exe',
     this.program,
-    this.tar,
     this.reg,
     this.cmd,
     this.folder,
@@ -144,10 +152,6 @@ final class WslExe implements Wsl {
   /// Program Files. A WSL without it is Windows' older one, whose distros
   /// have no systemd, which the server runs on.
   final String? program;
-
-  /// Windows' own `tar.exe`, else by its path in System32: another on the
-  /// PATH, as Git's, takes `C:` for a computer's name.
-  final String? tar;
 
   /// Windows' own `reg.exe` and `cmd.exe`, else by their paths in System32.
   final String? reg;
@@ -195,6 +199,18 @@ final class WslExe implements Wsl {
     if (!await installed()) return const [];
     final ran = await _run(['--list', '--all', '--quiet']);
     return ran.code == 0 ? [...distrosIn(ran.out)] : null;
+  }
+
+  /// By the name of WSL's own error (`LxssUserSessionFactory.cpp`), which no
+  /// language changes, and which every call of `wsl.exe` ends with there.
+  @override
+  Future<bool> lacksPart() async {
+    if (!await installed()) return false;
+    final ran = await _run(['--list', '--all', '--quiet']);
+    return ran.code != 0 &&
+        '${ran.out}${ran.err}'.contains(
+          'WSL_E_WSL_OPTIONAL_COMPONENT_REQUIRED',
+        );
   }
 
   /// How long a start's `wsl.exe` stays in the distro: WSL stops one 15 s
@@ -267,8 +283,7 @@ final class WslExe implements Wsl {
   /// How long WSL's machine has to start, the first time.
   static const _tryWithin = Duration(minutes: 2);
 
-  /// The distro is an archive of an empty `etc`, all WSL asks of one
-  /// (S636's report). One left by a try cut short goes first.
+  /// The distro is [_emptyDistro]. One left by a try cut short goes first.
   @override
   Future<CommandRun?> tryMachine() async {
     await _here();
@@ -276,13 +291,8 @@ final class WslExe implements Wsl {
     final slash = Platform.pathSeparator;
     final archive = '${work.path}${slash}empty.tar';
     try {
-      await Directory('${work.path}${slash}etc').create(recursive: true);
-      final packed = await runWithin(
-        tar ?? _under('SystemRoot', r'C:\Windows', r'\System32\tar.exe'),
-        ['-cf', archive, '-C', work.path, 'etc'],
-        within: _tryWithin,
-      );
-      if (packed == null || packed.code != 0) return packed;
+      await work.create(recursive: true);
+      await File(archive).writeAsBytes(_emptyDistro());
       await _run(['--unregister', tried]);
       return await runWithin(
         executable,
@@ -308,11 +318,48 @@ final class WslExe implements Wsl {
     }
   }
 
+  /// An archive of an empty `etc`, all WSL asks of a distro (S636's report),
+  /// as `tar` writes one: a header of 512 bytes, then two blocks of zeros.
+  ///
+  /// It's made here since Windows' `tar.exe` reads a path in the PC's code
+  /// page, where a letter of your Windows name may not be, and never reached
+  /// such a person's folder (A508).
+  static Uint8List _emptyDistro() {
+    const block = 512;
+    final archive = Uint8List(3 * block);
+    void put(int at, String field) => archive.setAll(at, ascii.encode(field));
+    put(0, 'etc/');
+    // Its mode, its owner and group, root's, its size and its time, in octal.
+    put(100, '0000755');
+    put(108, '0000000');
+    put(116, '0000000');
+    put(124, '00000000000');
+    put(136, '00000000000');
+    // A folder, in the format of POSIX, whose version is 00.
+    put(156, '5');
+    put(257, 'ustar\x0000');
+    // The sum of the header's bytes, this field's taken as spaces.
+    put(148, ' ' * 8);
+    final sum = archive.take(block).fold(0, (all, byte) => all + byte);
+    put(148, '${sum.toRadixString(8).padLeft(6, '0')}\x00');
+    return archive;
+  }
+
+  /// It goes in as version 2, whose systemd the server runs on: where this
+  /// person's default is 1, as an older Windows leaves it, WSL is given 2
+  /// first, as Microsoft's own steps for one do (A508). `--version`, which an
+  /// install takes, came too late for a WSL of before 2025.
   @override
   Future<CommandRun> install(
     String distro, {
     required void Function(int process) started,
-  }) => _run(['--install', distro, '--no-launch'], started: started);
+  }) async {
+    final version = await _reg(['query', _entries, '/v', 'DefaultVersion']);
+    if (version != null && version.out.contains(RegExp(r'\b0x1\b'))) {
+      await _run(['--set-default-version', '2']);
+    }
+    return _run(['--install', distro, '--no-launch'], started: started);
+  }
 
   /// WSL keeps the mark itself, `OOBEComplete`, and opens its welcome where
   /// it has none (`LxssUserSession.cpp`, `_LaunchOOBEIfNeeded`). It's no
@@ -342,6 +389,12 @@ final class WslExe implements Wsl {
   Future<DistroStand> standOf(String distro) async {
     final ran = await _reg(['query', _entries, '/s']);
     return distroStandIn(ran?.out ?? '', distro);
+  }
+
+  @override
+  Future<bool> isVersion1(String distro) async {
+    final ran = await _reg(['query', _entries, '/s']);
+    return distroIsVersion1In(ran?.out ?? '', distro);
   }
 
   /// Runs Windows' `reg.exe` with [arguments]; null where it can't.
@@ -526,9 +579,28 @@ const _tools = {
 const _podman = 'podman-machine-';
 
 /// How [distro] stands by [text], WSL's entries as `reg.exe query` writes
-/// them: a key on a line of its own, then a line for each of its values, its
-/// name, its kind and what it holds.
-DistroStand distroStandIn(String text, String distro) {
+/// them.
+DistroStand distroStandIn(String text, String distro) =>
+    switch (_entryIn(text, distro)) {
+      {'State': '0x3'} => DistroStand.goingIn,
+      {'DefaultUid': final uid} when uid != '0x0' => DistroStand.opened,
+      {'RunOOBE': '0x1'} => DistroStand.unopened,
+      _ => DistroStand.opened,
+    };
+
+/// Whether [distro] is of version 1 by [text], as [distroStandIn] reads it:
+/// 8 among its `Flags` says version 2 (`LXSS_DISTRO_FLAGS_VM_MODE`). One with
+/// none that can be read is taken for version 2, as WSL makes them.
+bool distroIsVersion1In(String text, String distro) =>
+    switch (int.tryParse(_entryIn(text, distro)?['Flags'] ?? '')) {
+      final flags? => flags & 8 == 0,
+      null => false,
+    };
+
+/// The values of [distro]'s entry in [text]: a key on a line of its own, then
+/// a line for each of its values, its name, its kind and what it holds; null
+/// for none.
+Map<String, String>? _entryIn(String text, String distro) {
   final entries = <Map<String, String>>[];
   for (final line in const LineSplitter().convert(text)) {
     if (line.startsWith('HKEY_')) entries.add({});
@@ -536,15 +608,9 @@ DistroStand distroStandIn(String text, String distro) {
       entries.last[value[1]!] = value[2]!.trim();
     }
   }
-  final entry = entries
+  return entries
       .where((entry) => entry['DistributionName'] == distro)
       .firstOrNull;
-  return switch (entry) {
-    {'State': '0x3'} => DistroStand.goingIn,
-    {'DefaultUid': final uid} when uid != '0x0' => DistroStand.opened,
-    {'RunOOBE': '0x1'} => DistroStand.unopened,
-    _ => DistroStand.opened,
-  };
 }
 
 final _value = RegExp(r'^ {4}(\S+) {4}REG_\w+ {4}(.*)$');

@@ -9,7 +9,10 @@ final class AntigravitySettings implements AgentSettings {
   const AntigravitySettings();
 
   @override
-  ({String? model, String? effort}) get named => (model: null, effort: null);
+  String? get model => null;
+
+  @override
+  String? effortOf(String? model) => null;
 
   @override
   int? windowOf(String? model) => null;

@@ -41,12 +41,13 @@ void main() {
     );
 
     test(
-      'then the environment marks the agent, names the hooks\' folder and turns Claude\'s prompt suggestions off (S680).',
+      'then the environment marks the agent, names the hooks\' folder, turns Claude\'s prompt suggestions off (S680) and names its 10 tries of a request that fails (S716).',
       () {
         expect(recipe.env, {
           'RUDDR_AGENT': '1',
           'RUDDR_HOOKS': '/srv/ruddr/hooks',
           'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION': 'false',
+          'CLAUDE_CODE_MAX_RETRIES': '10',
         });
       },
     );
@@ -134,6 +135,7 @@ void main() {
               'RUDDR_HOOKS': '/srv/ruddr/hooks',
               'ENABLE_CLAUDEAI_MCP_SERVERS': 'false',
               'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION': 'false',
+              'CLAUDE_CODE_MAX_RETRIES': '10',
             });
           },
         );
@@ -349,9 +351,9 @@ void main() {
   );
 
   test(
-    'Given launch 46 (S705), '
+    'Given launch 47 (S716), '
     'when its recipes are built for Claude and Codex with all they take, '
-    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 46\'s, so a change to them bumps the version.',
+    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 47\'s, so a change to them bumps the version.',
     () {
       LaunchRecipe recipeOf(AgentKind kind) => LaunchRecipe.forAgent(
         kind: kind,
@@ -391,12 +393,13 @@ void main() {
           hashOf('hooks/quiet/skills/quiet/SKILL.md'),
         ],
         [
-          46,
+          47,
           [
             'RUDDR_AGENT',
             'RUDDR_HOOKS',
             'RUDDR_TOKEN',
             'CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION',
+            'CLAUDE_CODE_MAX_RETRIES',
           ],
           ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN', 'RUDDR_TEXT_WAY'],
           [

@@ -25,7 +25,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/picker_fixtures.dart';
-import '../shell/new_chat_runs_on_test.dart' show chooseRole, inNewCard;
+import '../shell/new_chat_runs_on_test.dart'
+    show chooseRole, inNewCard, tapInCard;
 import 'compaction_test.dart' show openOnPhone;
 
 // The agent's card on the phone (design page 12, the phone; design page
@@ -316,6 +317,32 @@ void main() {
       expect(
         tester.getRect(inNewCard('Agent')).left,
         tester.getRect(inNewCard('Model')).left,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a new chat in no role on the phone, its server's Claude on Opus · high by itself, "
+    'when Sonnet is tapped in its card and its first message is sent, '
+    'then its agent starts on Sonnet · high, as its card shows it.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: backend);
+      await chooseNewChat(tester);
+      await settle(tester);
+
+      await tapInCard(tester, 'Sonnet');
+      final shown = [for (final row in rowsOf(tester)) row.chosen];
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await settle(tester);
+
+      expect(
+        [shown, backend.launchedOn],
+        [
+          ['Sonnet', 'high'],
+          [('Sonnet', 'high')],
+        ],
       );
     },
   );

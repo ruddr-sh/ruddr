@@ -81,10 +81,18 @@ bool TakeOpenAgain() {
   return ::DeleteFileW((KeepsIn() + L"\\open-again").c_str()) != 0;
 }
 
-// Whether WSL is on this PC, by its own file alone (wsl.dart's
-// WslExe.installed): with none, any call of wsl.exe opens a window of
-// Windows' own, "Press any key to install...", and each try would open one.
+// Whether WSL is on this PC, by its own file and its service, which its
+// installer puts in after it (wsl.dart's WslExe.installed): with either
+// missing, any call of wsl.exe reaches Windows' small one, which opens a
+// window of Windows' own, "Press any key to install...", at each try.
 bool HasWsl() {
+  HKEY service = nullptr;
+  if (::RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                      L"SYSTEM\\CurrentControlSet\\Services\\WSLService", 0,
+                      KEY_QUERY_VALUE, &service) != ERROR_SUCCESS) {
+    return false;
+  }
+  ::RegCloseKey(service);
   wchar_t path[MAX_PATH];
   const DWORD length = ::ExpandEnvironmentStringsW(
       L"%ProgramFiles%\\WSL\\wsl.exe", path, MAX_PATH);

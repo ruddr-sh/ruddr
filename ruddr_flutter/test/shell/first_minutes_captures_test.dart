@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show tryDemoProvider;
 import 'package:ruddr_flutter/src/shell/mac_install.dart';
 import 'package:ruddr_flutter/src/shell/windows_processor.dart';
+import 'package:ruddr_flutter/src/shell/windows_version.dart';
 
 import '../support/captures.dart';
 import '../support/desktop_roots.dart' show startFirstRoots;
@@ -922,6 +923,49 @@ void main() {
       await openOn(tester, pc, overrides: [triesDemo]);
 
       final size = await captureWindow(tester, 'first-arm.windows.dark');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, whose Windows 10 has had no update since November 2022, and the light theme, "
+    'when it says so and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(
+        withWsl: false,
+        defaultName: null,
+        version: const WindowsVersion(19045, 2006),
+      );
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(tester, 'first-old-windows.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with no WSL, whose Windows 10 has had no update since November 2022, and the dark theme, "
+    'when it says so and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(
+        withWsl: false,
+        defaultName: null,
+        version: const WindowsVersion(19045, 2006),
+      );
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(
+        tester,
+        'first-old-windows.windows.dark',
+      );
 
       expect(size, desktopDrawing);
     },

@@ -338,7 +338,10 @@ final class ModelLists {
 
   /// [agent]'s own default ([own]), its model by its name; null while its
   /// model or its effort is unknown.
-  RunsOn? ownOf(AgentKind agent) => switch (own?.of(agent)) {
+  RunsOn? ownOf(AgentKind agent) => switch (own?.of(
+    agent,
+    idOf: (model) => modelIdOf(agent, model),
+  )) {
     (model: final model?, effort: final effort?) => RunsOn(
       model: nameOf(agent, model),
       effort: effort,
@@ -346,6 +349,14 @@ final class ModelLists {
     ),
     _ => null,
   };
+
+  /// Whether [model], by its id or its name, is the one [agent] starts on
+  /// with none named ([own]), whatever its effort there (S716).
+  bool isOwnModel(AgentKind agent, String model) {
+    String idOf(String model) => modelIdOf(agent, model);
+    final own = this.own?.of(agent, idOf: idOf).model;
+    return own != null && idOf(own) == idOf(model);
+  }
 
   /// [role] as the app gets it (S98): its model by its name as a chat's
   /// card shows it ([nameOf]), so the app keeps no copy of that rule.

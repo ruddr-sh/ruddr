@@ -395,6 +395,79 @@ void main() {
     });
   });
 
+  group(
+    "Given a new chat in no role, its server's Claude on Opus · high by itself, on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = FakeBackend(chats: ChatState.atRest));
+
+      testWidgets(
+        'when you pick Sonnet in its card and send its first message, '
+        'then its agent starts on Sonnet · high, as its card shows it.',
+        (tester) async {
+          await openNewChat(tester, backend);
+          await tapInCard(tester, 'Sonnet');
+
+          final shown = [for (final row in rowsOf(tester)) row.chosen];
+          await sendFromComposer(tester, 'Next: the empty state for Search.');
+          await tester.pump();
+
+          expect(
+            [shown, backend.launchedOn],
+            [
+              ['Sonnet', 'high'],
+              [('Sonnet', 'high')],
+            ],
+          );
+        },
+      );
+
+      testWidgets('when you send its first message with nothing picked, '
+          "then its agent starts with neither named, on Claude's own.", (
+        tester,
+      ) async {
+        await openNewChat(tester, backend);
+
+        await sendFromComposer(tester, 'Next: the empty state for Search.');
+        await tester.pump();
+
+        expect(backend.launchedOn, [(null, null)]);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given a new chat chosen as its coordinator, whose coordinator's file names Sonnet and no effort, its server's Claude on Opus · high by itself, on the desktop, "
+    'when you send its first message with nothing picked, '
+    "then its agent starts on its role's model at high, as its card shows it.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: const [
+          Role(
+            name: Role.coordinator,
+            agent: AgentKind.claude,
+            model: 'Sonnet',
+          ),
+        ],
+      );
+      await openCoordinatorChat(tester, backend);
+
+      final shown = [for (final row in rowsOf(tester)) row.chosen];
+      await sendFromComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump();
+
+      expect(
+        [shown, backend.launchedOn],
+        [
+          ['Sonnet', 'high'],
+          [(null, 'high')],
+        ],
+      );
+    },
+  );
+
   group("Given a new chat, and a server that lists no agent's models yet,", () {
     late FakeBackend backend;
 

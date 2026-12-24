@@ -156,6 +156,16 @@ class NewChat {
     pickedEffort ?? roleFile?.effort ?? lists.own?.effort,
   );
 
+  /// The effort its start names, given [kind]'s models and efforts
+  /// [lists] as its card shows them ([effortToName]).
+  String? effortNamed(AgentModels? lists) => effortToName(
+    lists,
+    file: roleFile,
+    pickedModel: pickedModel,
+    pickedEffort: pickedEffort,
+    model: modelOf(lists),
+  );
+
   /// Its role's file while it names [kind], whose model and effort, each
   /// alone, it starts on unless you pick others.
   Role? get roleFile {
@@ -366,6 +376,33 @@ Project? projectOfChat(Ref ref, Chat? chat) {
               palette: chat.palette,
             ));
 }
+
+/// The effort a start names where a card shows what it runs on (S716), a
+/// new chat's or a team's agent's, given its agent's [lists], [model] the
+/// one the card shows: the one you picked, or a template names; else, on a
+/// [pickedModel] or the one its role's [file] names, with no effort beside
+/// it, the one the card shows ([AgentModels.effortShownOn]). Null for its
+/// role's, which the server takes from its file, and for the agent's own
+/// model at its own effort, which it starts on by itself.
+String? effortToName(
+  AgentModels? lists, {
+  required Role? file,
+  required String? pickedModel,
+  required String? pickedEffort,
+  required String? model,
+}) {
+  if (pickedEffort != null || file?.effort != null) return pickedEffort;
+  if (model == null || (pickedModel ?? file?.model) == null) return null;
+  return lists?.effortShownOn(model);
+}
+
+/// The models and efforts the server lists for [agent] as they stand now,
+/// which a start names its effort by as its card shows it; null for none.
+AgentModels? listsNow(Ref ref, AgentKind agent) => ref
+    .read(agentModelsProvider)
+    .value
+    ?.where((each) => each.agent == agent)
+    .firstOrNull;
 
 /// What a new chat's card picks on its draft (A392): its role, its agent,
 /// its model and its effort, until it starts. The new chat's own
@@ -809,11 +846,12 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
         task: text,
         seed: settled.seed,
         role: settled.role,
-        // What you picked alone: the server takes the rest from the role's
+        // What you picked, and the effort its card shows beside a model
+        // named with none (S716): the server takes the rest from the role's
         // file, else the agent's own. A pick by the id its tab showed
         // (L428; A350).
         model: settled.pickedModel,
-        effort: settled.pickedEffort,
+        effort: settled.effortNamed(listsNow(ref, kind)),
         images: images,
         name: draft.name,
         chips: chips,

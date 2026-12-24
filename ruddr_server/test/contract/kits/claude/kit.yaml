@@ -48,7 +48,10 @@ recordings:
   models.jsonl: {cli: 2.1.358, sha256: 0ff5f8b0e028e4de2913c8ef3715bfe73eaf34fb2f3f8b095ed1b15305ae902a}
   pick.json: {cli: 2.1.358, sha256: 8db1e1dccb59b469aee06bedfd27dbbd89f7a19a82b4dea151643d73b5ca094b}
   resume.json: {cli: 2.1.358, sha256: c9b833f7cdcef459b5ba9956c22b7704466b07c8e8ecd05d6179c6b094537835}
-  screens/permission.json: {cli: 2.1.332, sha256: c7da2c92036dbb3e0cfc7c2b0abe762bea267fc05b32bb84cbd5b39a2950b719}
+  screens/2.1.332/permission.json: {cli: 2.1.332, sha256: c7da2c92036dbb3e0cfc7c2b0abe762bea267fc05b32bb84cbd5b39a2950b719}
+  screens/2.1.332/switch_model.json: {cli: 2.1.332, sha256: 2f61fdc10a16ce2606b80819cb02d5745d73461ba28508a5c91fb550cbbc878e}
+  screens/2.1.332/trust.json: {cli: 2.1.332, sha256: 82f1df7efdd4e015bacf626c3dad019dbe271b005d076baa998c596939793a29}
+  screens/permission.json: {cli: 2.1.358, sha256: 8db6b684241f73d4b4a10c12e05a64e90fe8c01c2b9c426ed9d247b5f2e9afa6}
   screens/question.json: {cli: 2.1.358, sha256: 208c152eb7c73d9171a8926d7aa3cf5e1a6c2d44334c10b996df4c3cf0273de9}
   screens/switch_model.json: {cli: 2.1.358, sha256: 76ed9cb29f9dbd61fccd421d26e8223b2bfb558fe0948b7c1bb6dc35c7cff52c}
   screens/trust.json: {cli: 2.1.358, sha256: 9febcfb75038ec0cbf8f10fa68e598d4604ff6409f2980ceb8ab15d25c6a80f3}

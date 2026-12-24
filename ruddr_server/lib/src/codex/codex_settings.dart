@@ -29,10 +29,11 @@ final class CodexSettings implements AgentSettings {
   final SettingsFile<Map<String, String>> file;
 
   @override
-  ({String? model, String? effort}) get named => (
-    model: settingText(file.current['model']),
-    effort: settingText(file.current['model_reasoning_effort']),
-  );
+  String? get model => settingText(file.current['model']);
+
+  @override
+  String? effortOf(String? model) =>
+      settingText(file.current['model_reasoning_effort']);
 
   @override
   int? windowOf(String? model) => null;

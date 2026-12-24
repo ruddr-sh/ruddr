@@ -214,10 +214,9 @@ class ReviewerDraft extends AskDraft {
         ask: ask,
         seed: draft.seed,
         role: draft.role,
-        // What you picked alone: the server takes the rest from the role's
-        // file, else the agent's own, as a new chat's start does.
+        // As a new chat's start names them ([NewChat.effortNamed]).
         model: draft.pickedModel,
-        effort: draft.pickedEffort,
+        effort: draft.effortNamed(listsNow(ref, kind)),
         keepAsk: key.about == null,
       );
 }
@@ -1098,7 +1097,7 @@ class CoordinatorDraft extends AskDraft {
         seed: draft.seed,
         role: draft.role,
         model: draft.pickedModel,
-        effort: draft.pickedEffort,
+        effort: draft.effortNamed(listsNow(ref, kind)),
         sendId: sendId,
       );
 }
