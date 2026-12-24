@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../hc/support/waits.dart' show until;
 import '../../projects/support/folders.dart';
 import '../../support/executables.dart' show writeExecutable;
 
@@ -21,7 +22,10 @@ import '../../support/executables.dart' show writeExecutable;
 /// `run view --log-failed` in `runs/<run>.log`, none until the run ended;
 /// a run's artifacts the folders of `artifacts/<run>/`, which `api` lists
 /// and `run download` copies (S619), unless `artifacts-fail-once` makes
-/// the first list fail; `run rerun` and `run cancel` only noted; `read-fails-once` making
+/// the first list fail, each of 1000 bytes unless `sizes/<run>/` says, made
+/// when its folder was; a download waits while `downloads-held` is there,
+/// and fails while `downloads-fail` is, its unfinished zip's path noted in
+/// `zips` (L590); `run rerun` and `run cancel` only noted; `read-fails-once` making
 /// the first read of a merged pull request fail, as GitHub briefly
 /// unreachable; a pull request's `shown` holding the head GitHub
 /// shows for it yet, as just after a push; `merge-hangs` making a
@@ -167,6 +171,19 @@ case "$1 $2" in
     pattern=$(option --pattern "$@")
     folder=$(option --dir "$@")
     mkdir -p "$folder"
+    # What came of it so far, as gh keeps it: left there when it's killed.
+    zip=${TMPDIR:-/tmp}/gh-artifact.$$.zip
+    echo 'what came so far' > "$zip"
+    echo "$zip" >> "$here/zips"
+    # The calls after it go on as it comes.
+    flock -u 9
+    while [[ -f $here/downloads-held ]]; do sleep 0.05; done
+    if [[ -f $here/downloads-fail ]]; then
+      rm "$zip"
+      echo 'error downloading try-result: unexpected EOF' >&2
+      exit 1
+    fi
+    rm "$zip"
     if [[ -n $name ]]; then
       cp -R "$here/artifacts/$3/$name/." "$folder/"
     else
@@ -189,7 +206,10 @@ case "$1 $2" in
     for artifact in "$here/artifacts/$run"/*; do
       [[ -d $artifact ]] || continue
       [[ -z $name || ${artifact##*/} == "$name" ]] || continue
-      listed+="${listed:+,}{\"name\":\"${artifact##*/}\",\"expired\":false}"
+      bytes=$(cat "$here/sizes/$run/${artifact##*/}" 2> /dev/null || echo 1000)
+      made=$(date -u -r "$artifact" +%FT%TZ)
+      listed+="${listed:+,}{\"name\":\"${artifact##*/}\",\"expired\":false"
+      listed+=",\"size_in_bytes\":$bytes,\"created_at\":\"$made\"}"
     done
     printf '{"artifacts":[%s]}\n' "$listed"
     ;;
@@ -576,6 +596,45 @@ final class StandInGh {
       await kept.writeAsString(text);
     }
   }
+
+  /// Has GitHub say that artifact [name] of run [run] is [bytes] to fetch
+  /// (L590).
+  Future<void> sizeOf(String run, String name, int bytes) async {
+    final kept = File('$folder/sizes/$run/$name');
+    await kept.create(recursive: true);
+    await kept.writeAsString('$bytes\n');
+  }
+
+  /// Has each download asked from now on not come until [downloadsCome], as
+  /// on a slow connection (L590).
+  Future<void> downloadsWait() => File('$folder/downloads-held').create();
+
+  /// Has the downloads that wait come.
+  Future<void> downloadsCome() => File('$folder/downloads-held').delete();
+
+  /// Has each download fail as it comes, until [downloadsPass] (L590).
+  Future<void> downloadsFail() => File('$folder/downloads-fail').create();
+
+  /// Has the downloads pass again.
+  Future<void> downloadsPass() => File('$folder/downloads-fail').delete();
+
+  /// The files where gh kept what came of each download so far that are
+  /// there still.
+  List<String> get unfinishedZips {
+    final zips = File('$folder/zips');
+    if (!zips.existsSync()) return const [];
+    return [
+      for (final zip in zips.readAsLinesSync())
+        if (File(zip).existsSync()) zip,
+    ];
+  }
+
+  /// Waits until [count] downloads were asked for and started (mechanics
+  /// only).
+  Future<void> downloadsStarted(int count) => until(() {
+    final zips = File('$folder/zips');
+    return zips.existsSync() && zips.readAsLinesSync().length >= count;
+  }, what: '$count downloads to start');
 
   /// Has a push of [commit] have started run [run] of the workflow
   /// [workflow], a file in `.github/workflows/` (S679).

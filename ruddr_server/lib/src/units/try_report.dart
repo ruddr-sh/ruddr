@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'landing.dart' show Landing;
 
@@ -27,6 +28,40 @@ const tryFailureLines = 25;
 /// How long a line of it is at most, as a matcher prints a long value whole
 /// on one: the rest of it is in the report too.
 const tryLineChars = 300;
+
+/// How large a try's report is before its mail says so (L590).
+const tryLargeReport = 50 * _mb;
+
+const _mb = 1024 * 1024;
+
+/// [bytes] as a try's mail says them: `187 MB`, `1 MB` at least.
+String megabytes(int bytes) => '${max(1, (bytes / _mb).round())} MB';
+
+/// How large the report in [folder] is, [bytes] to fetch, and what most of
+/// what it holds is, for one over [tryLargeReport], so the next is smaller
+/// (L590): `it's 187 MB to fetch, and holds 201 MB, 190 MB of it captures`;
+/// null for a smaller one. What each machine left counts by its name in
+/// that machine's folder, the machines' together.
+Future<String?> trySize(String folder, int bytes) async {
+  if (bytes <= tryLargeReport) return null;
+  final byName = <String, int>{};
+  await for (final entry in Directory(
+    folder,
+  ).list(recursive: true, followLinks: false)) {
+    if (entry is! File) continue;
+    final name = switch (entry.path.substring(folder.length + 1).split('/')) {
+      ['machines', _, final left, ...] => left,
+      [final first, ...] => first,
+      _ => '',
+    };
+    byName[name] = (byName[name] ?? 0) + await entry.length();
+  }
+  final [largest, ...] = byName.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  final all = byName.values.fold(0, (sum, each) => sum + each);
+  return 'it\'s ${megabytes(bytes)} to fetch, and holds ${megabytes(all)}, '
+      '${megabytes(largest.value)} of it ${largest.key}';
+}
 
 /// How many of its last lines a machine whose run failed with no test
 /// failing gives, as one whose tests didn't compile.

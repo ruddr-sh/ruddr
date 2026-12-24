@@ -28,6 +28,14 @@ final class LandException implements Exception {
   String toString() => message;
 }
 
+/// A download from GitHub that didn't come in its time, [waited] (L590;
+/// [Landing.downloadWait]): another go would take as long.
+final class LateDownload extends LandException {
+  const LateDownload(super.message, this.waited);
+
+  final Duration waited;
+}
+
 /// What a land's command did: its exit and its output's last lines.
 typedef LandRun = ({int exit, String tail});
 
@@ -64,6 +72,10 @@ typedef PullRun = ({
   int listed,
   int going,
 });
+
+/// An artifact a run on GitHub keeps still: its [name], how many [bytes] it
+/// is to fetch, and when GitHub had it whole, [madeAt] (L590).
+typedef RunArtifact = ({String name, int bytes, DateTime madeAt});
 
 /// What a job of a pull request's CI kept of its tests that failed, then
 /// passed as they ran once more (S619; job_flakes.dart): its [flakes], and
@@ -1588,46 +1600,62 @@ final class Landing {
   ///
   /// Throws [LandException] with gh's words.
   Future<List<PullFlakes>> flakesOf(String cwd, String run) async {
-    final names = [
-      for (final name in await _artifactsOf(cwd, run))
-        if (name.startsWith(jobFlakesPrefix)) name,
-    ]..sort();
-    if (names.isEmpty) return const [];
+    final kept = [
+      for (final artifact in await _artifactsOf(cwd, run))
+        if (artifact.name.startsWith(jobFlakesPrefix)) artifact,
+    ]..sort((a, b) => a.name.compareTo(b.name));
+    if (kept.isEmpty) return const [];
     final folder = await Directory.systemTemp.createTemp('ruddr-flakes.');
     try {
-      await _download(cwd, run, '$jobFlakesPrefix*', folder.path);
+      await _download(
+        cwd,
+        run,
+        '$jobFlakesPrefix*',
+        kept.fold(0, (sum, artifact) => sum + artifact.bytes),
+        folder.path,
+      );
       return [
-        for (final name in names) ?await _flakesIn('${folder.path}/$name'),
+        for (final (:name, bytes: _, madeAt: _) in kept)
+          ?await _flakesIn('${folder.path}/$name'),
       ];
     } finally {
       await folder.delete(recursive: true);
     }
   }
 
-  /// Fetches artifact [name] of run [run] of [cwd]'s repository on GitHub
-  /// into [folder], made new, whole or not at all (S679). Returns whether
-  /// it did: a run that keeps no such artifact, or no more, gives none.
+  /// Artifact [name] of run [run] of [cwd]'s repository on GitHub (S679);
+  /// null for a run that keeps no such artifact, or no more.
   ///
   /// Throws [LandException] with gh's words.
-  Future<bool> artifactOf(
+  Future<RunArtifact?> artifactOf(String cwd, String run, String name) async {
+    for (final artifact in await _artifactsOf(cwd, run)) {
+      if (artifact.name == name) return artifact;
+    }
+    return null;
+  }
+
+  /// Fetches [artifact] of run [run] of [cwd]'s repository on GitHub into
+  /// [folder], made new, whole or not at all (S679).
+  ///
+  /// Throws [LateDownload] for one that didn't come in its time, and
+  /// [LandException] with gh's words.
+  Future<void> fetchArtifact(
     String cwd,
     String run,
-    String name,
+    RunArtifact artifact,
     String folder,
   ) async {
-    if (!(await _artifactsOf(cwd, run)).contains(name)) return false;
     final part = Directory('$folder.part');
     if (await part.exists()) await part.delete(recursive: true);
     await part.create(recursive: true);
     try {
-      await _download(cwd, run, name, part.path);
+      await _download(cwd, run, artifact.name, artifact.bytes, part.path);
       final into = Directory(folder);
       if (await into.exists()) await into.delete(recursive: true);
-      await Directory('${part.path}/$name').rename(folder);
+      await Directory('${part.path}/${artifact.name}').rename(folder);
     } finally {
       await part.delete(recursive: true);
     }
-    return true;
   }
 
   /// The run a push of [commit] started of the workflow [workflow], a file
@@ -1666,11 +1694,10 @@ final class Landing {
     throw LandException(_words(listed));
   }
 
-  /// The names of the artifacts run [run] of [cwd]'s repository on GitHub
-  /// keeps still.
+  /// The artifacts run [run] of [cwd]'s repository on GitHub keeps still.
   ///
   /// Throws [LandException] with gh's words.
-  Future<List<String>> _artifactsOf(String cwd, String run) async {
+  Future<List<RunArtifact>> _artifactsOf(String cwd, String run) async {
     final listed = await _gh(cwd, [
       'api',
       'repos/{owner}/{repo}/actions/runs/$run/artifacts?per_page=100',
@@ -1685,31 +1712,69 @@ final class Landing {
     if (json case {'artifacts': final List<Object?> artifacts}) {
       return [
         for (final artifact in artifacts)
-          if (artifact case {'name': final String name, 'expired': false}) name,
+          if (artifact case {
+            'name': final String name,
+            'expired': false,
+            'size_in_bytes': final int bytes,
+            'created_at': final String madeAt,
+          })
+            (name: name, bytes: bytes, madeAt: DateTime.parse(madeAt)),
       ];
     }
     throw LandException(_words(listed));
   }
 
+  /// How long a download of [bytes] from GitHub may take (L590): [ghWait],
+  /// and a second more for each half MB.
+  Duration downloadWait(int bytes) =>
+      ghWait + Duration(seconds: (bytes / (512 * 1024)).ceil());
+
+  /// The downloads under way.
+  final _downloads = <Process>{};
+  var _downloadsStopped = false;
+
+  /// Ends the downloads under way and starts no more, as the server stops
+  /// (L590): one may take minutes, and is asked for again once it's back.
+  void stopDownloads() {
+    _downloadsStopped = true;
+    for (final process in _downloads) {
+      process.kill(ProcessSignal.sigkill);
+    }
+  }
+
   /// Downloads the artifacts of run [run] of [cwd]'s repository on GitHub
-  /// that [pattern] names, each into a folder of its name in [folder].
+  /// that [pattern] names, [bytes] between them, each into a folder of its
+  /// name in [folder], in [downloadWait] at most. What gh keeps as they
+  /// come is in [folder] too, so it goes with it, whatever ends the
+  /// download.
   ///
-  /// Throws [LandException] with gh's words.
+  /// Throws [LateDownload] for one that didn't come in its time, and
+  /// [LandException] with gh's words, or once [stopDownloads] was called.
   Future<void> _download(
     String cwd,
     String run,
     String pattern,
+    int bytes,
     String folder,
   ) async {
-    final got = await _gh(cwd, [
-      'run',
-      'download',
-      run,
-      '--pattern',
-      pattern,
-      '--dir',
-      folder,
-    ]);
+    const stopped = LandException('its download ended, as the server stops');
+    final coming = await Directory('$folder/.coming').create();
+    if (_downloadsStopped) throw stopped;
+    final got = await _gh(
+      cwd,
+      ['run', 'download', run, '--pattern', pattern, '--dir', folder],
+      wait: downloadWait(bytes),
+      environment: {'TMPDIR': coming.path},
+      started: (process) {
+        // Stopped as it was starting.
+        if (_downloadsStopped) process.kill(ProcessSignal.sigkill);
+        _downloads.add(process);
+        unawaited(
+          process.exitCode.whenComplete(() => _downloads.remove(process)),
+        );
+      },
+    );
+    if (_downloadsStopped) throw stopped;
     if (got.exitCode != 0) throw LandException(_words(got));
   }
 
@@ -1949,10 +2014,19 @@ final class Landing {
   final Timer Function(Duration duration, void Function() callback) _timer;
 
   /// Runs [gh] in [cwd] with [args], never asking, as the server runs it,
-  /// for [ghWait] at most.
+  /// for [ghWait] at most, or [wait], with [environment] beside its own, its
+  /// process given to [started].
   ///
-  /// Throws [LandException] with no [gh], or one that didn't end in time.
-  Future<ProcessResult> _gh(String cwd, List<String> args) async {
+  /// Throws [LandException] with no [gh], or [LateDownload] for one that
+  /// didn't end in time.
+  Future<ProcessResult> _gh(
+    String cwd,
+    List<String> args, {
+    Duration? wait,
+    Map<String, String> environment = const {},
+    void Function(Process process)? started,
+  }) async {
+    final most = wait ?? ghWait;
     final gh =
         this.gh ?? (throw const LandException('gh isn\'t on this machine'));
     final Process process;
@@ -1962,7 +2036,8 @@ final class Landing {
         args,
         workingDirectory: cwd,
         environment: {
-          ...?environment,
+          ...?this.environment,
+          ...environment,
           'GH_PROMPT_DISABLED': '1',
           'GH_NO_UPDATE_NOTIFIER': '1',
           'NO_COLOR': '1',
@@ -1971,6 +2046,7 @@ final class Landing {
     } on ProcessException catch (error) {
       throw LandException('gh didn\'t run: ${error.message}');
     }
+    started?.call(process);
     unawaited(process.stdin.close());
     final output = process.stdout
         .transform(const Utf8Decoder(allowMalformed: true))
@@ -1979,7 +2055,7 @@ final class Landing {
         .transform(const Utf8Decoder(allowMalformed: true))
         .join();
     var late = false;
-    final waited = _timer(ghWait, () {
+    final waited = _timer(most, () {
       late = true;
       process.kill(ProcessSignal.sigkill);
     });
@@ -1987,10 +2063,10 @@ final class Landing {
     waited.cancel();
     final (out, err) = await (output, errors).wait;
     if (late) {
-      throw LandException(
-        'gh ${args.take(2).join(' ')} didn\'t answer within '
-        '${ghWait.inSeconds} s',
-      );
+      final words =
+          'gh ${args.take(2).join(' ')} didn\'t answer within '
+          '${most.inSeconds} s';
+      throw wait == null ? LandException(words) : LateDownload(words, most);
     }
     return ProcessResult(process.pid, exit, out, err);
   }
