@@ -848,6 +848,13 @@ final class _IssueLists {
       repository,
       () => _write(copy, gone, issues, comments, kept, moved, since),
     );
+    // What's yours in each keeps its title and its state (S709).
+    _reviews._issueBoxes.issuesRead(
+      repository,
+      read: out.open,
+      closed: out.closed,
+      whole: out.whole,
+    );
     for (final number in gone) {
       for (final projectId in _watchedOn(copy)) {
         _shown[projectId]?.rows.remove(number);

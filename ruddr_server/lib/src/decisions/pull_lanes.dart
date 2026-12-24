@@ -248,6 +248,9 @@ final class _PullLanes {
     final held = _projects[projectId];
     if (held == null || held.repository == repository) return;
     _projects.remove(projectId);
+    for (final pull in held.pulls.values) {
+      if (pull.reviewPending) _unpostedMoved(projectId, held, pull.number);
+    }
     if (_watchers.containsKey(projectId)) {
       _unsent.add(projectId);
       _rereading.add(projectId);
@@ -541,7 +544,7 @@ final class _PullLanes {
         await _reviews._issueLists.pullsOf(session, repository.toLowerCase()),
       ),
     );
-    return _projects[projectId] ??=
+    final project = _projects[projectId] ??=
         _ProjectPulls(
             repository,
             copiedYou: copy.read?.login,
@@ -557,6 +560,11 @@ final class _PullLanes {
                 at: login.movedAt,
               ),
           });
+    // Your reviews begun there, as the copy keeps them (S709).
+    for (final pull in project.pulls.values) {
+      if (pull.reviewPending) _unpostedMoved(projectId, project, pull.number);
+    }
+    return project;
   }
 
   /// Reads project [projectId]'s PRs again, after the read under way, once
@@ -1041,6 +1049,7 @@ final class _PullLanes {
       failedChecks: ci.failed,
       failingCheck: ci.failing,
       reviewPending: reviewPending,
+      pendingComments: reviewPending ? held?.pendingComments : null,
       whole: whole,
       readAs: you.login,
       rules: _rules,
@@ -1353,15 +1362,30 @@ final class _PullLanes {
   /// repository, takes it as its own read of the PR would, and is told
   /// again on every device when it moved, with no wait for the next read
   /// of the list, and its copy keeps it. So Post review clears "your
-  /// review, pending" as it goes.
-  void pendingRead(_PullAddress address, {required bool pending}) {
+  /// review, pending" as it goes. It holds [comments] there, as that read
+  /// told (S709).
+  void pendingRead(
+    _PullAddress address, {
+    required bool pending,
+    int? comments,
+  }) {
     final repository = '${address.owner}/${address.repository}'.toLowerCase();
     for (final MapEntry(key: projectId, value: project) in _projects.entries) {
       if (project.repository.toLowerCase() != repository) continue;
       final pull = project.pulls[address.number];
-      if (pull == null || pull.reviewPending == pending) continue;
-      pull.reviewPending = pending;
-      _tellRow(projectId, project, pull);
+      if (pull == null ||
+          (pull.reviewPending == pending && pull.pendingComments == comments)) {
+        continue;
+      }
+      final moved = pull.reviewPending != pending;
+      pull
+        ..reviewPending = pending
+        ..pendingComments = comments;
+      if (moved) {
+        _tellRow(projectId, project, pull);
+      } else {
+        _unpostedMoved(projectId, project, pull.number);
+      }
       _keepMoved(projectId, project, pull);
     }
   }
@@ -1405,6 +1429,36 @@ final class _PullLanes {
             }),
       );
 
+  // ---- What you haven't posted (S709; [_Unposted]).
+
+  /// The PRs your review is begun on, on GitHub, as each project's were last
+  /// read.
+  Iterable<_IssueKey> get begun => [
+    for (final MapEntry(key: projectId, value: project) in _projects.entries)
+      for (final pull in project.pulls.values)
+        if (pull.reviewPending)
+          _IssueGlances._keyOf(projectId, project.repository, pull.number),
+  ];
+
+  /// PR [key] as its project's PRs were last read; null for one they don't
+  /// hold open, or of a repository the project doesn't read now.
+  PullCopy? heldOf(_IssueKey key) => switch (_projects[key.projectId]) {
+    final project? when project.repository.toLowerCase() == key.repository =>
+      project.pulls[key.number],
+    _ => null,
+  };
+
+  /// Your login as project [projectId]'s PRs were last read by it.
+  String? youIn(int projectId) => switch (_projects[projectId]) {
+    final project? => project.you ?? project.copiedYou,
+    null => null,
+  };
+
+  void _unpostedMoved(int projectId, _ProjectPulls project, int number) =>
+      _reviews._unposted.pullMoved(
+        _IssueGlances._keyOf(projectId, project.repository, number),
+      );
+
   /// The number of the PR of [repository] that review [pageId] is of;
   /// null for a review of none, or of another repository's.
   int? _numberIn(int pageId, String repository) {
@@ -1434,8 +1488,13 @@ final class _PullLanes {
 
   /// Tells project [projectId]'s watches [event] of [project]'s PRs, but
   /// once its repository moved, when they hold another's rows ([_movedTo]).
+  /// What you haven't posted on the PR it's of is read again (S709).
   void _tell(int projectId, _ProjectPulls project, PullRequestEvent event) {
-    if (_holds(projectId, project)) _feed.tell(projectId, event);
+    if (!_holds(projectId, project)) return;
+    if (event.row?.number ?? event.number case final number?) {
+      _unpostedMoved(projectId, project, number);
+    }
+    _feed.tell(projectId, event);
   }
 
   /// Whether project [projectId]'s PRs are [project]'s still, its

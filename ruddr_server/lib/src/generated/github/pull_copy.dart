@@ -51,6 +51,7 @@ abstract class PullCopy
     required this.failedChecks,
     this.failingCheck,
     required this.reviewPending,
+    this.pendingComments,
     required this.whole,
     this.readAs,
     required this.rules,
@@ -83,6 +84,7 @@ abstract class PullCopy
     required int failedChecks,
     String? failingCheck,
     required bool reviewPending,
+    int? pendingComments,
     required bool whole,
     String? readAs,
     required int rules,
@@ -129,6 +131,7 @@ abstract class PullCopy
       reviewPending: _is.BoolJsonExtension.fromJson(
         jsonSerialization['reviewPending'],
       ),
+      pendingComments: jsonSerialization['pendingComments'] as int?,
       whole: _is.BoolJsonExtension.fromJson(jsonSerialization['whole']),
       readAs: jsonSerialization['readAs'] as String?,
       rules: jsonSerialization['rules'] as int,
@@ -208,6 +211,10 @@ abstract class PullCopy
   /// Whether your review begun on GitHub waits there unsubmitted.
   bool reviewPending;
 
+  /// How many comments that review holds, as a read of its own told (S709);
+  /// null where none did.
+  int? pendingComments;
+
   /// Whether each part read well: false as one stands as last read, as
   /// GitHub failed to give it, so the next read reads it again.
   bool whole;
@@ -253,6 +260,7 @@ abstract class PullCopy
     int? failedChecks,
     String? failingCheck,
     bool? reviewPending,
+    int? pendingComments,
     bool? whole,
     String? readAs,
     int? rules,
@@ -287,6 +295,7 @@ abstract class PullCopy
       'failedChecks': failedChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'reviewPending': reviewPending,
+      if (pendingComments != null) 'pendingComments': pendingComments,
       'whole': whole,
       if (readAs != null) 'readAs': readAs,
       'rules': rules,
@@ -356,6 +365,7 @@ class _PullCopyImpl extends PullCopy {
     required int failedChecks,
     String? failingCheck,
     required bool reviewPending,
+    int? pendingComments,
     required bool whole,
     String? readAs,
     required int rules,
@@ -386,6 +396,7 @@ class _PullCopyImpl extends PullCopy {
          failedChecks: failedChecks,
          failingCheck: failingCheck,
          reviewPending: reviewPending,
+         pendingComments: pendingComments,
          whole: whole,
          readAs: readAs,
          rules: rules,
@@ -422,6 +433,7 @@ class _PullCopyImpl extends PullCopy {
     int? failedChecks,
     Object? failingCheck = _Undefined,
     bool? reviewPending,
+    Object? pendingComments = _Undefined,
     bool? whole,
     Object? readAs = _Undefined,
     int? rules,
@@ -453,6 +465,9 @@ class _PullCopyImpl extends PullCopy {
       failedChecks: failedChecks ?? this.failedChecks,
       failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
       reviewPending: reviewPending ?? this.reviewPending,
+      pendingComments: pendingComments is int?
+          ? pendingComments
+          : this.pendingComments,
       whole: whole ?? this.whole,
       readAs: readAs is String? ? readAs : this.readAs,
       rules: rules ?? this.rules,
@@ -595,6 +610,11 @@ class PullCopyUpdateTable extends _is.UpdateTable<PullCopyTable> {
     value,
   );
 
+  _is.ColumnValue<int, int> pendingComments(int? value) => _is.ColumnValue(
+    table.pendingComments,
+    value,
+  );
+
   _is.ColumnValue<bool, bool> whole(bool value) => _is.ColumnValue(
     table.whole,
     value,
@@ -714,6 +734,10 @@ class PullCopyTable extends _is.Table<int?> {
       'reviewPending',
       this,
     );
+    pendingComments = _is.ColumnInt(
+      'pendingComments',
+      this,
+    );
     whole = _is.ColumnBool(
       'whole',
       this,
@@ -796,6 +820,10 @@ class PullCopyTable extends _is.Table<int?> {
   /// Whether your review begun on GitHub waits there unsubmitted.
   late final _is.ColumnBool reviewPending;
 
+  /// How many comments that review holds, as a read of its own told (S709);
+  /// null where none did.
+  late final _is.ColumnInt pendingComments;
+
   /// Whether each part read well: false as one stands as last read, as
   /// GitHub failed to give it, so the next read reads it again.
   late final _is.ColumnBool whole;
@@ -836,6 +864,7 @@ class PullCopyTable extends _is.Table<int?> {
     failedChecks,
     failingCheck,
     reviewPending,
+    pendingComments,
     whole,
     readAs,
     rules,
