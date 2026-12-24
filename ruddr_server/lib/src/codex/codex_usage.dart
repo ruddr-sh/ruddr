@@ -14,7 +14,10 @@ import '../transcripts/pager.dart' show ReadBudget, linesBefore, linesIn;
 abstract final class CodexUsage {
   /// Codex's windows from a rollout's `event_msg/token_count` line:
   /// `rate_limits.primary`, and `secondary` when there is one, each with
-  /// `used_percent`, `window_minutes` and `resets_at` in epoch seconds.
+  /// `used_percent`, `window_minutes` and `resets_at` in epoch seconds,
+  /// on the plan its `plan_type` names, as an account's `planType` is
+  /// named (A449's round 1; 0.180's `RateLimitSnapshot`), none where it
+  /// names none, as the snapshots Codex reads from its answers' headers.
   /// Null for any other line, or one without them.
   static UsageReading? ofRollout(Map<String, Object?>? line) {
     final payload = line?['payload'];
@@ -26,6 +29,10 @@ abstract final class CodexUsage {
     final limits = payload['rate_limits'];
     final at = UsageReading.date(line?['timestamp']);
     if (limits is! Map || at == null) return null;
+    final plan = switch (limits['plan_type']) {
+      final String plan when plan.isNotEmpty => _planNamed(plan),
+      _ => null,
+    };
     final windows = [
       ?_window(
         limits['primary'],
@@ -33,6 +40,7 @@ abstract final class CodexUsage {
         used: 'used_percent',
         minutes: 'window_minutes',
         resets: 'resets_at',
+        plan: plan,
       ),
       ?_window(
         limits['secondary'],
@@ -40,6 +48,7 @@ abstract final class CodexUsage {
         used: 'used_percent',
         minutes: 'window_minutes',
         resets: 'resets_at',
+        plan: plan,
       ),
     ];
     return windows.isEmpty ? null : UsageReading(at, windows);
@@ -56,10 +65,10 @@ abstract final class CodexUsage {
   /// count. Null for an answer that holds neither windows nor resets.
   static UsageReading? ofAccount(Map<String, Object?> read, DateTime at) {
     final limits = read['rateLimits'];
-    // Its login's plan, as `planType` names it, plus (S572): what its part
-    // of Codex's combined row weighs.
+    // Its login's plan, as `planType` reads it (S572), by OpenAI's name
+    // for it (A449): what its part of Codex's combined row weighs.
     final plan = switch (limits) {
-      {'planType': final String plan} when plan.isNotEmpty => plan,
+      {'planType': final String plan} when plan.isNotEmpty => _planNamed(plan),
       _ => null,
     };
     final windows = limits is! Map
@@ -107,6 +116,36 @@ abstract final class CodexUsage {
             }),
     );
   }
+
+  /// The name of the plan an account's `planType` reads as [read], as
+  /// Codex's own `/status` names it (A449; 0.180's
+  /// `tui/src/subscription.rs`, `SubscriptionDisplay::Status`), as Pro 200
+  /// for `pro`; one it doesn't name is carried as read.
+  static String _planNamed(String read) => switch (read) {
+    'free' => 'Free',
+    'go' => 'Go',
+    'plus' => 'Plus',
+    'prolite' => 'Pro 100',
+    'pro' => 'Pro 200',
+    'promax' => 'Pro 500',
+    'team' || 'self_serve_business_usage_based' => 'Business',
+    'self_serve_business_prolite' => 'Business Premium',
+    'business' ||
+    'enterprise' ||
+    'ent26' ||
+    'enterprise_cbp_usage_based' ||
+    'hc_consumption' ||
+    'law' ||
+    'finserv' => 'Enterprise',
+    'enterprise_cbp_automation' => 'Enterprise (Automation)',
+    'edu' => 'Edu',
+    'edu_plus' => 'Edu Plus',
+    'edu_pro' => 'Edu Pro',
+    'sci' => 'Academic Researchers',
+    'sci_plus' => 'Academic Researchers Plus',
+    'unknown' => 'Unknown',
+    _ => read,
+  };
 
   /// One of Codex's windows in [value], its fields named [used], [minutes]
   /// and [resets]: the five hours or the week by its length, else unknown;

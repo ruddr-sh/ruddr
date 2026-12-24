@@ -493,11 +493,13 @@ enum ProviderReadState { read, failed, notHere }
 const _grok = AgentKind('grok');
 
 /// A subscription's plan (S222; subscriptions.md, *Providers*, *Grok's
-/// subscriptions*), its agent's, and its week in its agent's first plan's:
-/// what its part of its agent's combined bar weighs. This is the one place
-/// the weights live (the owner's plans page, providers/p1; Grok's pricing,
-/// grok-subs/p2 A): Claude's, set on a token's row, and Grok's, its tier as
-/// its account reads it (S411).
+/// subscriptions*, *Codex's subscriptions*), its agent's, and its week in
+/// its agent's first plan's: what its part of its agent's combined bar
+/// weighs. This is the one place the weights live (the owner's plans page,
+/// providers/p1; Grok's pricing, grok-subs/p2 A): Claude's, set on a
+/// token's row, and Grok's and Codex's, its tier as its account reads it
+/// (S411, A449). A tier none of its agent's plans names has no published
+/// figure, and stands apart.
 enum SubscriptionPlan {
   pro(AgentKind.claude, 'Pro', 1),
   max(AgentKind.claude, 'Max', 5),
@@ -505,7 +507,18 @@ enum SubscriptionPlan {
   grokPlus(_grok, 'Plus', 1),
   grokPremium(_grok, 'Premium', 4),
   grokSuper(_grok, 'Super', 15),
-  grokUltra(_grok, 'Ultra', 50);
+  grokUltra(_grok, 'Ultra', 50),
+
+  // Codex's, by OpenAI's names for them as the server carries them (A449),
+  // each with Plus's room, as OpenAI's Codex pricing page has them
+  // (learn.chatgpt.com/docs/pricing, read 2026-12-23): "Plus and Standard
+  // Business" share one table, and "Enterprise and Edu plans without
+  // flexible pricing have the same per-seat usage limits as Plus". Free,
+  // Go and the Pro plans have no figure there.
+  codexPlus(AgentKind.codex, 'Plus', 1),
+  codexBusiness(AgentKind.codex, 'Business', 1),
+  codexEnterprise(AgentKind.codex, 'Enterprise', 1),
+  codexEdu(AgentKind.codex, 'Edu', 1);
 
   const SubscriptionPlan(this.vendor, this.label, this.weeks);
 
@@ -513,7 +526,7 @@ enum SubscriptionPlan {
   final AgentKind vendor;
 
   /// Its name, as Add and a subscription's row say it, and as Grok's
-  /// account names its tier.
+  /// account names its tier, and OpenAI Codex's plan.
   final String label;
 
   /// Its week, in its agent's first plan's: Pro's, Plus's.
@@ -527,7 +540,8 @@ enum SubscriptionPlan {
   ];
 
   /// [vendor]'s plan named [name], case aside, as Grok's account names its
-  /// tier (grok-subs/p2 A); null for none of its plans' names.
+  /// tier (grok-subs/p2 A), and Codex's its plan (A449); null for none of
+  /// its plans' names.
   static SubscriptionPlan? named(AgentKind vendor, String? name) {
     final lower = name?.toLowerCase();
     if (lower == null) return null;

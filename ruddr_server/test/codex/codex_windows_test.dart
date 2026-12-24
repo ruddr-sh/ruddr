@@ -38,6 +38,23 @@ void main() {
       ],
   ];
 
+  /// Codex's subscriptions in [machine]'s Providers, each its name and its
+  /// windows' used shares and plans.
+  List<List<Object?>> codexPlansOf(Machine machine) => [
+    for (final row
+        in machine.providers!
+                .singleWhere((row) => row.vendor == AgentKind.codex)
+                .loginSubscriptions ??
+            const <ProviderSubscription>[])
+      [
+        row.name,
+        [
+          for (final window in row.windows ?? const <UsageWindow>[])
+            (window.usedPercent, window.plan),
+        ],
+      ],
+  ];
+
   withServerpod(
     'Codex\'s logins\' windows',
     (builder, _) {
@@ -257,6 +274,145 @@ void main() {
                       (window.kind, window.usedPercent),
                 ],
                 [(UsageWindowKind.week, 90.0)],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex\'s Main alone, its account reading its week 30% used on Plus at 08:50, and second@example.org\'s account reading its own week 0% used on Plus,',
+        () {
+          late MachineWorld world;
+          late List<MachineEvent> events;
+          late Subscriptions subscriptions;
+
+          setUp(() async {
+            subscriptions = await keptSubscriptions(builder, now: () => readAt);
+            world = await MachineWorld.start(
+              now: () => readAt,
+              subscriptions: subscriptions,
+              meminfo: meminfoOf(total: 60, available: 47),
+              accounts:
+                  GivenAccounts(
+                      codex: [
+                        weekWindow(
+                          used: 30,
+                          resetsAt: resetsAt,
+                        ).copyWith(plan: 'Plus'),
+                      ],
+                      at: () => readAt,
+                    )
+                    ..logins[login] = [
+                      weekWindow(
+                        used: 0,
+                        resetsAt: resetsAt,
+                      ).copyWith(plan: 'Plus'),
+                    ],
+            );
+            events = world.watching();
+          });
+
+          test(
+            'when Providers reads, a rollout written at 09:00 reads its week 31% used and names no plan, and second@example.org is added, '
+            'then Codex\'s row lists Main with its week 31% used on Plus, then second@example.org with its own 0% on Plus (A449\'s round 1).',
+            () async {
+              await world.machine.readProviders();
+              await world.rollout('2026/12/23', 'rollout-a.jsonl', [
+                tokenCount(
+                  DateTime.utc(2026, 12, 23, 9),
+                  used: 31,
+                  resetsAt: resetsAt,
+                ),
+              ], modified: DateTime.utc(2026, 12, 23, 9));
+              await until(
+                () =>
+                    events.lastOrNull?.machine?.remaining?.any(
+                      (window) =>
+                          window.vendor == AgentKind.codex &&
+                          window.usedPercent == 31,
+                    ) ??
+                    false,
+                what: 'the rollout\'s week',
+              );
+              await subscriptions.addLogin(
+                AgentKind.codex,
+                'second@example.org',
+                login,
+              );
+              await until(
+                () =>
+                    codexPlansOf(world.machine.machine).length == 2 &&
+                    (codexPlansOf(world.machine.machine)[1][1]! as List)
+                        .isNotEmpty,
+                what: 'second@example.org\'s windows',
+              );
+
+              expect(codexPlansOf(world.machine.machine), [
+                [
+                  'Main',
+                  [(31.0, 'Plus')],
+                ],
+                [
+                  'second@example.org',
+                  [(0.0, 'Plus')],
+                ],
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex\'s Main alone, its account not read,',
+        () {
+          late MachineWorld world;
+          late List<MachineEvent> events;
+
+          setUp(() async {
+            world = await MachineWorld.start(
+              now: () => readAt,
+              subscriptions: await keptSubscriptions(
+                builder,
+                now: () => readAt,
+              ),
+              meminfo: meminfoOf(total: 60, available: 47),
+            );
+            events = world.watching();
+          });
+
+          test(
+            'when a rollout written at 09:00 reads its week 31% used on the plan prolite, '
+            'then Codex\'s week reads 31% used on Pro 100 (A449\'s round 1).',
+            () async {
+              await world.rollout('2026/12/23', 'rollout-a.jsonl', [
+                tokenCount(
+                  DateTime.utc(2026, 12, 23, 9),
+                  used: 31,
+                  resetsAt: resetsAt,
+                  plan: 'prolite',
+                ),
+              ], modified: DateTime.utc(2026, 12, 23, 9));
+              await until(
+                () =>
+                    events.lastOrNull?.machine?.remaining?.any(
+                      (window) =>
+                          window.vendor == AgentKind.codex &&
+                          window.usedPercent == 31,
+                    ) ??
+                    false,
+                what: 'the rollout\'s week',
+              );
+
+              expect(
+                [
+                  for (final window
+                      in world.machine.machine.remaining ??
+                          const <UsageWindow>[])
+                    if (window.vendor == AgentKind.codex)
+                      (window.usedPercent, window.plan),
+                ],
+                [(31.0, 'Pro 100')],
               );
             },
           );

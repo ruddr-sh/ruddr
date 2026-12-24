@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/shell/providers_panel.dart'
     show AddSubscription;
 
 import '../shell/grok_subscription_add_test.dart'
-    show addOn, grokLogin, grokMain, grokWeek;
+    show grokLogin, grokMain, grokWeek;
 import '../shell/grok_subscriptions_test.dart' show grokFigure, withGrok;
 import '../support/app.dart' show deliver, openChat;
 import '../support/ask_once.dart';

@@ -209,14 +209,14 @@ void main() {
 
       testWidgets(
         'when you open Providers, '
-        "then Add a subscription stands on Claude's head and on Grok's (grok-subs/p1 A).",
+        "then Add a subscription stands on Claude's head, on Codex's and on Grok's (grok-subs/p1 A; A449).",
         (tester) async {
           await showDesktop(tester, backend);
 
           await shiftClickProviders(tester, claudeMark);
 
           final heads = [
-            for (final vendor in ['Claude', 'Grok'])
+            for (final vendor in ['Claude', 'Codex', 'Grok'])
               tester.getRect(inProvidersPanel(find.text(vendor))),
           ];
           expect(
@@ -231,7 +231,7 @@ void main() {
                   return y >= head.top && y <= head.bottom;
                 }),
             ],
-            [0, 1],
+            [0, 1, 2],
           );
         },
       );

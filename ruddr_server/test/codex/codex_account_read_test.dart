@@ -95,14 +95,14 @@ void main() {
         });
 
         test(
-          'then its week reads 60% used, on the plan its account names, plus.',
+          'then its week reads 60% used, on the plan its account names, as OpenAI names it, Plus (A449).',
           () {
             expect(
               [
                 for (final window in read?.windows ?? const <UsageWindow>[])
                   (window.kind, window.usedPercent, window.plan),
               ],
-              [(UsageWindowKind.week, 60.0, 'plus')],
+              [(UsageWindowKind.week, 60.0, 'Plus')],
             );
           },
         );
@@ -148,6 +148,102 @@ void main() {
           ).signedInAs(AgentKind.codex, file: '$home/auth.json');
 
           expect((read?.loggedIn, read?.account), (true, null));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s app server reading a login\'s week 30% used on the plan `prolite`, and a login\'s home beside Main\'s,',
+    () {
+      late FakeAccounts accounts;
+      late String main;
+      late String home;
+
+      setUp(() async {
+        final folder = (await scratchFolder()).path;
+        main = '$folder/main';
+        home = '$folder/logins/codex/0123456789abcdef';
+        await Directory(main).create();
+        await Directory(home).create(recursive: true);
+        accounts = await FakeAccounts.start();
+        await accounts.codexHolds(
+          rateLimits: {
+            'primary': codexWindow(
+              used: 30,
+              minutes: 10080,
+              resetsAt: resetsAt,
+            ),
+            'planType': 'prolite',
+          },
+          resetsLeft: 0,
+        );
+      });
+
+      test(
+        'when the login\'s windows are read, '
+        'then its week is on Pro 100, as Codex\'s own /status names that plan (A449).',
+        () async {
+          final read = await readsOf(
+            accounts,
+            main,
+          ).readLogin(AgentKind.codex, '$home/auth.json');
+
+          expect(
+            [
+              for (final window in read?.windows ?? const <UsageWindow>[])
+                (window.kind, window.plan),
+            ],
+            [(UsageWindowKind.week, 'Pro 100')],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s app server reading a login\'s week 30% used on the plan `ent99`, which Codex 0.180 names none, and a login\'s home beside Main\'s,',
+    () {
+      late FakeAccounts accounts;
+      late String main;
+      late String home;
+
+      setUp(() async {
+        final folder = (await scratchFolder()).path;
+        main = '$folder/main';
+        home = '$folder/logins/codex/0123456789abcdef';
+        await Directory(main).create();
+        await Directory(home).create(recursive: true);
+        accounts = await FakeAccounts.start();
+        await accounts.codexHolds(
+          rateLimits: {
+            'primary': codexWindow(
+              used: 30,
+              minutes: 10080,
+              resetsAt: resetsAt,
+            ),
+            'planType': 'ent99',
+          },
+          resetsLeft: 0,
+        );
+      });
+
+      test(
+        'when the login\'s windows are read, '
+        'then its week is on ent99, carried as read (A449).',
+        () async {
+          final read = await readsOf(
+            accounts,
+            main,
+          ).readLogin(AgentKind.codex, '$home/auth.json');
+
+          expect(
+            [
+              for (final window in read?.windows ?? const <UsageWindow>[])
+                (window.kind, window.plan),
+            ],
+            [(UsageWindowKind.week, 'ent99')],
+          );
         },
       );
     },
