@@ -11,7 +11,8 @@
 #   tool/ci/hc.sh 1 1 test/chats/a_test.dart
 #
 # Files given after its job, as a job's run again gives those whose tests
-# failed (S619), are its files in place of them all.
+# failed (S619), or a member's try those it asks for (S704), are its files in
+# place of them all.
 #
 # Its jobs are RUDDR_TEST_JOBS, a runner's cores unless set, as its tests
 # mostly wait: for a core, a terminal or a server. With RUDDR_TESTS_REPORT,

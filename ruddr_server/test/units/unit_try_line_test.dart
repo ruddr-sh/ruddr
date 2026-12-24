@@ -17,8 +17,8 @@ void main() {
     'The line of the members\' tries',
     (sessionBuilder, _) {
       group(
-        'Given a project for which GitHub runs 5 machines at once, a try of three on GitHub, '
-        'and one of four waiting since 10:00,',
+        'Given a project for which GitHub runs 7 machines at once, a try of two tests on GitHub, which may take 3, '
+        'and one of four, which may take 5, waiting since 10:00,',
         () {
           late TryTeam team;
           late DateTime clock;
@@ -27,8 +27,8 @@ void main() {
 
           setUp(() async {
             clock = DateTime.utc(2026, 12, 24, 10);
-            team = await _team(sessionBuilder, machines: 5, now: () => clock);
-            running = _branchOf(await _ask(team, 'lands', tests: 3));
+            team = await _team(sessionBuilder, machines: 7, now: () => clock);
+            running = _branchOf(await _ask(team, 'lands', tests: 2));
             large = _branchOf(await _ask(team, 'lands-2', tests: 4));
           });
 
@@ -153,7 +153,7 @@ void main() {
 
       group(
         'Given a project for which GitHub runs 20 machines at once, four lands under way with four jobs each to end, '
-        'and three tries of five machines each asked for since,',
+        'and three tries of four tests each, which may take five machines, asked for since,',
         () {
           late TryTeam team;
           late List<String> tries;
@@ -175,9 +175,9 @@ void main() {
             }
             await team.lands.aMinutePasses();
             tries = [
-              _branchOf(await _ask(team, 'lands', tests: 5)),
-              _branchOf(await _ask(team, 'lands-2', tests: 5)),
-              _branchOf(await _ask(team, 'lands-3', tests: 5)),
+              _branchOf(await _ask(team, 'lands', tests: 4)),
+              _branchOf(await _ask(team, 'lands-2', tests: 4)),
+              _branchOf(await _ask(team, 'lands-3', tests: 4)),
             ];
           });
 
@@ -231,14 +231,14 @@ void main() {
           });
 
           test(
-            'when the server starts again, and three tries of five machines each are asked for before it reads a land, '
+            'when the server starts again, and three tries of four tests each are asked for before it reads a land, '
             'then the three go, in the 16 machines the lands leave.',
             () async {
               await team.world.restart();
               final tries = [
-                _branchOf(await _ask(team, 'lands', tests: 5)),
-                _branchOf(await _ask(team, 'lands-2', tests: 5)),
-                _branchOf(await _ask(team, 'lands-3', tests: 5)),
+                _branchOf(await _ask(team, 'lands', tests: 4)),
+                _branchOf(await _ask(team, 'lands-2', tests: 4)),
+                _branchOf(await _ask(team, 'lands-3', tests: 4)),
               ];
 
               expect(_pushed(team, tries), [true, true, true]);
@@ -277,13 +277,13 @@ void main() {
           });
 
           test(
-            'when three tries of five machines each are asked for, '
+            'when three tries of four tests each are asked for, '
             'then the third waits, S80\'s run counted as its last one\'s 16.',
             () async {
               final tries = [
-                _branchOf(await _ask(team, 'lands', tests: 5)),
-                _branchOf(await _ask(team, 'lands-2', tests: 5)),
-                _branchOf(await _ask(team, 'lands-3', tests: 5)),
+                _branchOf(await _ask(team, 'lands', tests: 4)),
+                _branchOf(await _ask(team, 'lands-2', tests: 4)),
+                _branchOf(await _ask(team, 'lands-3', tests: 4)),
               ];
 
               expect(_pushed(team, tries), [true, true, false]);
@@ -291,7 +291,7 @@ void main() {
           );
 
           test(
-            'when that job ends, alone still, a minute passes and three tries of five machines each are asked for, '
+            'when that job ends, alone still, a minute passes and three tries of four tests each are asked for, '
             'then the third waits, S80\'s run still counted as its last one\'s 16.',
             () async {
               await team.gh.checksOn(
@@ -302,9 +302,9 @@ void main() {
               );
               await team.lands.aMinutePasses();
               final tries = [
-                _branchOf(await _ask(team, 'lands', tests: 5)),
-                _branchOf(await _ask(team, 'lands-2', tests: 5)),
-                _branchOf(await _ask(team, 'lands-3', tests: 5)),
+                _branchOf(await _ask(team, 'lands', tests: 4)),
+                _branchOf(await _ask(team, 'lands-2', tests: 4)),
+                _branchOf(await _ask(team, 'lands-3', tests: 4)),
               ];
 
               expect(_pushed(team, tries), [true, true, false]);
@@ -312,15 +312,15 @@ void main() {
           );
 
           test(
-            'when S80\'s run is dealt 3 jobs, one to end, a minute passes and three tries of five machines each are asked for, '
+            'when S80\'s run is dealt 3 jobs, one to end, a minute passes and three tries of four tests each are asked for, '
             'then the three go.',
             () async {
               await _jobs(team, 'S80', going: 1, run: '82');
               await team.lands.aMinutePasses();
               final tries = [
-                _branchOf(await _ask(team, 'lands', tests: 5)),
-                _branchOf(await _ask(team, 'lands-2', tests: 5)),
-                _branchOf(await _ask(team, 'lands-3', tests: 5)),
+                _branchOf(await _ask(team, 'lands', tests: 4)),
+                _branchOf(await _ask(team, 'lands-2', tests: 4)),
+                _branchOf(await _ask(team, 'lands-3', tests: 4)),
               ];
 
               expect(_pushed(team, tries), [true, true, true]);
@@ -349,7 +349,7 @@ void main() {
           });
 
           group(
-            'when a try of 161 files, which would take 13 machines, is asked for,',
+            'when a try of 161 files, which would take 14 machines, is asked for,',
             () {
               late String message;
 
@@ -405,8 +405,9 @@ Future<TryTeam> _team(
   now: now,
 );
 
-/// server-implementer's try of the first [tests] tests, a machine each,
-/// from [folder], one of its own at main; returns its line.
+/// server-implementer's try of the first [tests] tests, which may take a
+/// machine each and one more, from [folder], one of its own at main; returns
+/// its line.
 Future<String> _ask(TryTeam team, String folder, {required int tests}) async =>
     team.world.tries.ask(
       team.implementer.token,

@@ -49,6 +49,15 @@
 //
 //   dart run tool/test_batches.dart --not-run linux test/a_test.dart
 //
+// With --apart and two tags before its files, it prints too, by its name
+// alone, each that holds a test of the first tag and not of the second, which
+// a script of their own runs there (S704; tool/ci/hc.sh). A file may have
+// both lines: its tests are all of the first tag, so only that script runs
+// them. One whose library is of the second has the first line alone, whose
+// why names that one.
+//
+//   dart run tool/test_batches.dart --not-run linux --apart hc suite test/a_test.dart
+//
 // With --tagged, it writes no batch either, and prints the folders' test
 // files that hold a test of the tag given, sorted by path: those tagged
 // `here` need this machine, so the night keeps them on it (S635;
@@ -179,25 +188,27 @@ List<String> testFilesTagged(String root, List<String> folders, String tag) => [
 ];
 
 /// Whether the test file at [path], which holds [text], holds a test tagged
-/// [tag] ([testFilesTagged]).
-bool _tagged(String path, String text, String tag) {
+/// [tag] ([testFilesTagged]), and not [but] in the same place, unless null.
+bool _tagged(String path, String text, String tag, {String? but}) {
   final tags = _TagsWritten();
   parseString(
     content: text,
     path: path,
     throwIfDiagnostics: false,
   ).unit.accept(tags);
-  return tags.written.contains(tag);
+  return tags.written.any(
+    (given) => given.contains(tag) && !given.contains(but),
+  );
 }
 
-/// The tags a test file gives its tests, wherever it does.
+/// The tags a test file gives its tests, those of each place it does.
 final class _TagsWritten extends RecursiveAstVisitor<void> {
-  final written = <String>{};
+  final written = <Set<String>>[];
 
-  void _take(Expression tags) => written.addAll([
+  void _take(Expression tags) => written.add({
     for (final each in tags is ListLiteral ? tags.elements : [tags])
       if (each case StringLiteral(:final String stringValue)) stringValue,
-  ]);
+  });
 
   @override
   void visitAnnotation(Annotation node) {
@@ -228,7 +239,8 @@ const _hereTag = 'here';
 /// dart test runs no test of on a vm on the system [os], named as
 /// [Platform.operatingSystem] names it, as tool/ci's scripts run it, by
 /// their library's annotations, each with why, in words that follow its name
-/// (S686).
+/// (S686); with [but], a tag, a library of that one is told by it, over any
+/// other it's skipped by.
 ///
 /// Throws [TestBatchesException] for a `@Tags` or a `@TestOn` dart test
 /// couldn't read either.
@@ -236,6 +248,7 @@ Map<String, String> testFilesNotRun(
   String root,
   List<String> files, {
   required String os,
+  String? but,
 }) {
   final platform = _vmOn(os);
   final skipped = _skippedTags(root);
@@ -244,6 +257,9 @@ Map<String, String> testFilesNotRun(
     final tags = _tagsOf(path, text);
     if (tags.contains(_hereTag)) {
       return 'is tagged $_hereTag, so it runs on a machine of yours alone';
+    }
+    if (tags.contains(but)) {
+      return 'is tagged $but, which the night alone runs';
     }
     for (final tag in tags) {
       if (skipped[tag] case final words?) {
@@ -258,6 +274,31 @@ Map<String, String> testFilesNotRun(
   }
 
   return {for (final path in files) path: ?whyNot(path)};
+}
+
+/// Of [files], test files from [root], the package's folder, those that
+/// hold a test tagged [tag] and not [but], as [testFilesTagged] finds them,
+/// which a script of that tag's own runs on the system [os], as
+/// tool/ci/hc.sh does (S704): none whose library's annotations keep it from
+/// there, by its `@TestOn`, [but] or the tag of this machine.
+///
+/// Throws [TestBatchesException] as [testFilesNotRun] does.
+List<String> testFilesApart(
+  String root,
+  List<String> files, {
+  required String os,
+  required String tag,
+  required String but,
+}) {
+  final platform = _vmOn(os);
+  return [
+    for (final path in files)
+      if (File('$root/$path').readAsStringSync() case final text
+          when text.contains(tag) && _tagged(path, text, tag, but: but))
+        if (_tagsOf(path, text).intersection({but, _hereTag}).isEmpty &&
+            (_testOn(path, text)?.evaluate(platform) ?? true))
+          path,
+  ];
 }
 
 /// A vm on the system [os], named as [Platform.operatingSystem] names it.
@@ -695,6 +736,22 @@ String _quoted(String value) => [
   "'",
 ].join();
 
+/// What `--not-run` prints of [files], test files from the package's folder,
+/// on the system [os] ([testFilesNotRun]).
+List<String> _notRunLines(
+  List<String> files, {
+  required String os,
+  String? but,
+}) => [
+  for (final MapEntry(key: path, value: why) in testFilesNotRun(
+    Directory.current.path,
+    files,
+    os: os,
+    but: but,
+  ).entries)
+    '$path\t${why.replaceAll(RegExp(r'\s+'), ' ')}',
+];
+
 /// Ends it on a call it doesn't take, saying what it does.
 Never _usage(String takes) {
   stderr.writeln('usage: dart run tool/test_batches.dart $takes');
@@ -709,17 +766,31 @@ void main(List<String> args) {
     ),
     ['--tagged', final tag, final folder, ...final more] =>
       () => testFilesTagged(Directory.current.path, [folder, ...more], tag),
-    ['--not-run', final system, final file, ...final more] => () => [
-      for (final MapEntry(key: path, value: why) in testFilesNotRun(
-        Directory.current.path,
-        [file, ...more],
-        os: system,
-      ).entries)
-        '$path\t${why.replaceAll(RegExp(r'\s+'), ' ')}',
-    ],
+    [
+      '--not-run',
+      final system,
+      '--apart',
+      final tag,
+      final but,
+      final file,
+      ...final more,
+    ] =>
+      () => [
+        ..._notRunLines([file, ...more], os: system, but: but),
+        ...testFilesApart(
+          Directory.current.path,
+          [file, ...more],
+          os: system,
+          tag: tag,
+          but: but,
+        ),
+      ],
+    ['--not-run', final system, final file, ...final more]
+        when file != '--apart' =>
+      () => _notRunLines([file, ...more], os: system),
     ['--here' || '--tagged' || '--not-run', ...] => _usage(
       '--here <folder>... | --tagged <tag> <folder>... | '
-      '--not-run <system> <file>...',
+      '--not-run <system> [--apart <tag> <but>] <file>...',
     ),
     _ => null,
   };

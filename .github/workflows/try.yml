@@ -1,9 +1,10 @@
 # A member's tests on GitHub's machines, before its unit is handed in (S675):
 # the test files and folders the last commit of a try/ branch names, dealt
 # over as many machines as it says it may take, each part's by its own script
-# (tool/ci/flakes.sh), and one no part runs by its package's (S686). Ruddr
-# pushes the branch, waits for the run and takes the branch away once it
-# ended.
+# (tool/ci/flakes.sh), and one no part runs by its package's (S686). The
+# server's tests that start hc's core have a machine of their own, set up as
+# the check's hc job is (S704). Ruddr pushes the branch, waits for the run and
+# takes the branch away once it ended.
 #
 # What it came to is its artifact, try-result: result.json, what Ruddr tells
 # the member (ruddr_server/tool/ci_try.dart), and in machines/ what each
