@@ -94,15 +94,23 @@ extension PullRunAgain on PullRun {
 /// [setup]'s, as [Landing.runOf] tells one, and that step's own [lines].
 typedef JobStop = ({String step, bool setup, List<String> lines});
 
+/// Where a job failed, as a land's findings and a try's mail say it.
+extension JobStopWords on JobStop {
+  /// Job [name], and where it failed: `app 3 of 19: its setup failed at
+  /// Flutter fetched once more`.
+  String wordsOf(String name) =>
+      '$name: ${setup ? 'its setup' : 'it'} failed at $step';
+}
+
 /// What a job of a pull request's CI kept of its tests that failed, then
 /// passed as they ran once more (S619; job_flakes.dart): its [flakes], and
 /// its [firstRun]'s output.
 typedef PullFlakes = ({List<JobFlake> flakes, String firstRun});
 
 /// A failed job's lines for a land's findings (S431; [Landing.failedLog]):
-/// its name's line, its failures, each a failed test's block or its last
-/// lines, [fromEnd] for those, which a cut keeps the end of, and its
-/// `##[error]` lines after them.
+/// its name's line, its failures, each a failed test's block or the last
+/// lines of the step that failed, [fromEnd] for those, which a cut keeps the
+/// end of, and its `##[error]` lines after them.
 typedef _JobFailures = ({
   List<String> head,
   List<List<String>> failures,
@@ -1480,7 +1488,11 @@ final class Landing {
   /// lines say only that another failed, gives its name, then:
   /// - each of its failed tests' blocks whole, from its `##[group]❌` to its
   ///   `##[endgroup]`, then its `##[error]` lines;
-  /// - with no such block, its last [jobTailLines] lines;
+  /// - with no such block, the last [jobTailLines] lines of the step that
+  ///   failed ([stopsOf]), never those GitHub writes after it as it cleans
+  ///   the job up, and for one of its setup, that step on its name's line
+  ///   (S721): `app 3 of 19: its setup failed at Flutter fetched once more`;
+  ///   the job's last, in a log that marks no failure;
   /// - with no log, as one cancelled, how it ended, on its name's line:
   ///   `app 7 of 8 · cancelled`.
   ///
@@ -1495,9 +1507,9 @@ final class Landing {
     final read = await _gh(cwd, ['run', 'view', run, '--json', 'jobs']);
     if (read.exitCode != 0) throw LandException(_words(read));
     return _fitted([
-      for (final (:name, :conclusion) in _jobsOf(read))
+      for (final (:name, :conclusion, :failed) in _jobsOf(read))
         if (name != gateJob && _failedJob.contains(conclusion))
-          _failuresOf(name, conclusion, logs[name] ?? const []),
+          _failuresOf(name, conclusion, logs[name] ?? const [], failed),
     ]).join('\n').trim();
   }
 
@@ -1529,34 +1541,9 @@ final class Landing {
   Future<Map<String, JobStop>> stopsOf(String cwd, String run) async {
     final read = await _gh(cwd, ['run', 'view', run, '--json', 'jobs']);
     if (read.exitCode != 0) throw LandException(_words(read));
-    final Object? json;
-    try {
-      json = jsonDecode('${read.stdout}');
-    } on FormatException {
-      throw LandException(_words(read));
-    }
-    final failed = <String, ({String step, bool setup})>{};
-    if (json case {'jobs': final List<Object?> jobs}) {
-      for (final job in jobs) {
-        if (job case {
-          'name': final String name,
-          'conclusion': 'failure',
-          'steps': final List<Object?> steps,
-        }) {
-          for (final step in steps) {
-            if (step case {
-              'name': final String at,
-              'conclusion': 'failure',
-            }) {
-              failed[name] = (step: at, setup: _unread(steps));
-              break;
-            }
-          }
-        }
-      }
-    } else {
-      throw LandException(_words(read));
-    }
+    final failed = {
+      for (final job in _jobsOf(read)) job.name: ?job.failed,
+    };
     if (failed.isEmpty) return const {};
     var logs = const <String, List<String>>{};
     try {
@@ -1964,8 +1951,13 @@ final class Landing {
   };
 
   /// The jobs of a run, in its order, as `gh run view --json jobs` gives
-  /// them (S431).
-  static List<({String name, String conclusion})> _jobsOf(ProcessResult read) {
+  /// them (S431), each with the first of its own steps that [failed], and
+  /// whether that's its setup ([_unread]); null for one that didn't fail, or
+  /// with no such step, as one GitHub lost.
+  static List<
+    ({String name, String conclusion, ({String step, bool setup})? failed})
+  >
+  _jobsOf(ProcessResult read) {
     final Object? json;
     try {
       json = jsonDecode('${read.stdout}');
@@ -1976,10 +1968,29 @@ final class Landing {
       return [
         for (final job in jobs)
           if (job case {'name': final String name})
-            (name: name, conclusion: job['conclusion'] as String? ?? ''),
+            (
+              name: name,
+              conclusion: job['conclusion'] as String? ?? '',
+              failed: _failedStepOf(job),
+            ),
       ];
     }
     throw LandException(_words(read));
+  }
+
+  /// The step [job], a run's as gh gives one, failed at ([_jobsOf]).
+  static ({String step, bool setup})? _failedStepOf(Object? job) {
+    if (job case {
+      'conclusion': 'failure',
+      'steps': final List<Object?> steps,
+    }) {
+      for (final step in steps) {
+        if (step case {'name': final String at, 'conclusion': 'failure'}) {
+          return (step: at, setup: _unread(steps));
+        }
+      }
+    }
+    return null;
   }
 
   /// [line] as its job wrote it: without the time GitHub stamps it with,
@@ -1995,13 +2006,14 @@ final class Landing {
     r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z ?',
   );
 
-  /// Job [name]'s failures, which ended as [conclusion], from its [lines]:
-  /// its failed tests' blocks, else its last [jobTailLines] lines, else how
-  /// it ended ([failedLog]).
+  /// Job [name]'s failures, which ended as [conclusion], at its step
+  /// [failed], from its [lines]: its failed tests' blocks, else the last
+  /// [jobTailLines] lines of that step, else how it ended ([failedLog]).
   static _JobFailures _failuresOf(
     String name,
     String conclusion,
     List<String> lines,
+    ({String step, bool setup})? failed,
   ) {
     final blocks = <List<String>>[];
     final errors = <String>[];
@@ -2030,13 +2042,13 @@ final class Landing {
         tail: const [],
       );
     }
+    final stop = failed == null
+        ? null
+        : _stopIn(failed.step, lines, setup: failed.setup);
+    final own = stop == null || stop.lines.isEmpty ? lines : stop.lines;
     return (
-      head: [name],
-      failures: [
-        lines
-            .skip(lines.length > jobTailLines ? lines.length - jobTailLines : 0)
-            .toList(),
-      ],
+      head: [stop != null && stop.setup ? stop.wordsOf(name) : name],
+      failures: [own.sublist(max(0, own.length - jobTailLines))],
       fromEnd: true,
       tail: const [],
     );

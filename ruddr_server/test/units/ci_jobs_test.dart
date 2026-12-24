@@ -725,7 +725,7 @@ for _ in \$(seq 300); do [ -e "$let" ] && break; sleep 0.1; done
         });
 
         test(
-          'then together they run each of the five batches the tool writes, and test/machine/core_test.dart, once (S457).',
+          'then together they run each of the five batches the tool writes once (S457), and leave test/machine/core_test.dart to the job with hc (S721).',
           () {
             expect(files, [
               '.dart_tool/test_batches/batch_000_test.dart',
@@ -733,7 +733,6 @@ for _ in \$(seq 300); do [ -e "$let" ] && break; sleep 0.1; done
               '.dart_tool/test_batches/batch_002_test.dart',
               '.dart_tool/test_batches/batch_003_test.dart',
               '.dart_tool/test_batches/batch_004_test.dart',
-              'test/machine/core_test.dart',
             ]);
           },
         );
@@ -777,6 +776,59 @@ void main() {
               [
                 'test/contract/live_test.dart starts a core, live: success',
                 'test/machine/core_test.dart starts a core: success',
+              ],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a server checkout whose test/machine/core_start_bounds_test.dart holds a test with no tag and one tagged hc whose own `skip:` is false, beside a file in each other folder of the server\'s job,',
+    () {
+      late ServerSuite suite;
+
+      setUp(() async {
+        suite = await serverSuite({
+          'test/transcripts/a_test.dart': _passes,
+          'test/chats/b_test.dart': _passes,
+          'test/agents/d_test.dart': _passes,
+          'test/machine/core_start_bounds_test.dart': '''
+import 'package:test/test.dart';
+
+void main() {
+  test('starts no core', () {});
+
+  test('starts a core', () {}, tags: ['hc'], skip: false);
+}
+''',
+        });
+      });
+
+      test(
+        'when a land\'s job of the server\'s tests and its job of those tagged hc run, '
+        'then each of the two tests ran once, the one tagged hc in hc\'s job (S721).',
+        () async {
+          const bounds = 'core_start_bounds_test.dart';
+          List<String> ofBounds() => [
+            for (final test in suite.tests())
+              if (test.contains(bounds)) test.substring(test.indexOf(bounds)),
+          ];
+
+          final server = await suite.job('server.sh', shard: 1, total: 1);
+          final byServer = ofBounds();
+          final hc = await suite.job('hc.sh', shard: 1, total: 1);
+
+          expect(
+            [server.exitCode, byServer, hc.exitCode, ofBounds()],
+            [
+              0,
+              ['$bounds starts no core: success'],
+              0,
+              [
+                '$bounds starts no core: success',
+                '$bounds starts a core: success',
               ],
             ],
           );

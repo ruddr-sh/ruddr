@@ -13567,8 +13567,10 @@ class _UnitsEndpoint {
   _ida.Future<String> drop(
     _ist.TestSessionBuilder sessionBuilder,
     String token,
-    String unit,
-  ) async {
+    String unit, {
+    String? to,
+    bool? unbuilt,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -13583,6 +13585,8 @@ class _UnitsEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'unit': unit,
+            'to': to,
+            'unbuilt': unbuilt,
           }),
           serializationManager: _serializationManager,
         );

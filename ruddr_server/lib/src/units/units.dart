@@ -1936,12 +1936,31 @@ final class Units implements OwedLines, TeamUnits {
   /// `S81 stays held, as it waited for S80's land · ruddr unit release
   /// S81`.
   ///
+  /// One that a unit not landed yet names in what it leaves ([_leavingTo])
+  /// goes only once you say what becomes of that (S721): [to], the unit that
+  /// takes it over, or [unbuilt], as it won't be built. Either is written
+  /// into that unit's `Leaves:`, beside the dropped one's name, in the drop's
+  /// transaction, so it lands with no new round, and the CLI's line says so.
+  ///
   /// When those it asks to remove what they made start fresh is read
   /// before the units' lock, and what it made goes after it (S613).
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for a
-  /// unit landed or dropped; `notFound` for a unit the team hasn't.
-  Future<String> drop(String token, String unit) async {
+  /// unit landed or dropped, one others leave work to, with their lines, or
+  /// a [to] that can't take it over ([_takesOver]); `notFound` for a unit
+  /// the team hasn't.
+  Future<String> drop(
+    String token,
+    String unit, {
+    String? to,
+    bool unbuilt = false,
+  }) async {
+    if (to != null && unbuilt) {
+      throw _invalid(
+        'give --to, the unit that takes over what was left to $unit, or '
+        '--unbuilt, never both',
+      );
+    }
     final caller = await _coordinator(token);
     final fresh = switch (_named(caller.id!, unit)) {
       final named? => await _freshOf(caller.id!, [
@@ -1966,6 +1985,22 @@ final class Units implements OwedLines, TeamUnits {
               : '${dropped.name} lands now: drop it once its land ends',
         );
       }
+      final leaving = await _leavingTo(dropped);
+      final takes = to == null ? null : _takesOver(dropped, to, leaving);
+      if (leaving.isNotEmpty && takes == null && !unbuilt) {
+        throw _invalid(
+          [
+            '${dropped.name} isn\'t dropped, as it\'s to take what others '
+                'leave:',
+            for (final each in leaving)
+              '${each.unit.name} leaves '
+                  '${wordList([for (final words in each.left) '"$words"'])}',
+            'say what becomes of it: ruddr unit drop ${dropped.name} --to '
+                '<unit>, which takes it over, or --unbuilt, as it won\'t be '
+                'built',
+          ].join('\n'),
+        );
+      }
       final rows = this.rows;
       // Those held until it lands stay held, as a plain hold holds, first,
       // so a stop between leaves none waiting for a unit dropped; its
@@ -1988,17 +2023,23 @@ final class Units implements OwedLines, TeamUnits {
           handedAt: null,
         ),
         steps: [_stepOf(UnitStepKind.dropped, TeamService.coordinator)],
-        also: rows == null
-            ? null
-            : (session, transaction) async {
-                await rows.dropped(
-                  session,
-                  transaction,
-                  teamId: caller.id!,
-                  unit: dropped.name,
-                );
-                return const [];
-              },
+        also: (session, transaction) async {
+          for (final note in leaving.expand((each) => each.notes)) {
+            await UnitStep.db.updateRow(
+              session,
+              note.copyWith(text: _leftOn(note.text!, dropped, takes)),
+              columns: (t) => [t.text],
+              transaction: transaction,
+            );
+          }
+          await rows?.dropped(
+            session,
+            transaction,
+            teamId: caller.id!,
+            unit: dropped.name,
+          );
+          return const [];
+        },
       );
       _coded.remove(saved.id);
       _changed(saved);
@@ -2026,6 +2067,10 @@ final class Units implements OwedLines, TeamUnits {
       final names = waiting.join(' ');
       return [
         '${saved.name} · dropped',
+        if (leaving.isNotEmpty)
+          'what ${wordList([for (final each in leaving) each.unit.name])} '
+              '${leaving.length > 1 ? 'leave' : 'leaves'} to it '
+              '${takes == null ? 'won\'t be built' : 'goes to ${takes.name}'}',
         if (waiting.isNotEmpty)
           '$names ${waiting.length > 1 ? 'stay' : 'stays'} held, as '
               '${waiting.length > 1 ? 'they' : 'it'} waited for '
@@ -2044,6 +2089,113 @@ final class Units implements OwedLines, TeamUnits {
     }
     return line;
   }
+
+  /// The units of [unit]'s team not landed yet that name it in what they
+  /// leave, as their land reads it ([_notesOf]; S721): each with those
+  /// `Leaves:` lines, [left], and the steps whose notes hold them. Read
+  /// within the units' lock.
+  Future<List<({TeamUnit unit, List<String> left, List<UnitStep> notes})>>
+  _leavingTo(TeamUnit unit) async {
+    final open = {
+      for (final each in _units.openIn(unit.coordinatorChatId))
+        if (each.id != unit.id) each.id!: each,
+    };
+    if (open.isEmpty) return const [];
+    final word = _wordOf(unit);
+    List<String> naming(UnitStep note) => [
+      for (final words in labelledIn(note.text ?? '', 'Leaves'))
+        if (word.hasMatch(words)) words,
+    ];
+    final found = [
+      for (final MapEntry(key: id, value: notes) in (await _notesOf(
+        open.keys.toSet(),
+      )).entries)
+        (
+          unit: open[id]!,
+          left: [for (final note in notes) ...naming(note)],
+          notes: [
+            for (final note in notes)
+              if (naming(note).isNotEmpty) note,
+          ],
+        ),
+    ];
+    return [
+      for (final each in found)
+        if (each.notes.isNotEmpty) each,
+    ];
+  }
+
+  /// What units [ids] leave is in (S373; checks.md, check 2): each one's
+  /// last done and last pass, by its id.
+  Future<Map<int, List<UnitStep>>> _notesOf(Set<int> ids) async {
+    final steps = await withSession(
+      (session) => UnitStep.db.find(
+        session,
+        where: (t) =>
+            t.unitId.inSet(ids) &
+            t.kind.inSet({UnitStepKind.done, UnitStepKind.passed}),
+        orderBy: (t) => t.id,
+      ),
+    );
+    final last = <int, Map<UnitStepKind, UnitStep>>{};
+    for (final step in steps) {
+      (last[step.unitId] ??= {})[step.kind] = step;
+    }
+    return {
+      for (final MapEntry(key: id, value: notes) in last.entries)
+        id: [...notes.values],
+    };
+  }
+
+  /// The unit [to] names, which takes over what [leaving] leave to
+  /// [dropped] (S721): one landed already too, which took it, as for a
+  /// `Leaves:` that names it (L474).
+  ///
+  /// Throws [AgentException]: `invalid` for [dropped] itself, one dropped
+  /// already, or one of [leaving]; `notFound` for one the team hasn't.
+  TeamUnit _takesOver(
+    TeamUnit dropped,
+    String to,
+    List<({TeamUnit unit, List<String> left, List<UnitStep> notes})> leaving,
+  ) {
+    final unit = _unitIn(dropped.coordinatorChatId, to);
+    final not = switch (unit) {
+      _ when unit.id == dropped.id => 'it\'s the one you drop',
+      _ when unit.status == UnitStatus.dropped => 'it\'s dropped itself',
+      _ when leaving.any((each) => each.unit.id == unit.id) =>
+        'it\'s what leaves it',
+      _ => null,
+    };
+    if (not == null) return unit;
+    throw _invalid(
+      '${unit.name} can\'t take over what\'s left to ${dropped.name}: $not',
+    );
+  }
+
+  /// Unit [unit]'s name as a word of a `Leaves:` line ([_unitWord]).
+  static RegExp _wordOf(TeamUnit unit) => RegExp(
+    '(?<![\\w/-])${RegExp.escape(unit.name)}(?![\\w/-])',
+    caseSensitive: false,
+  );
+
+  /// [note] with what its `Leaves:` lines leave to [dropped] taken over by
+  /// [takes], or never built without one, said beside its name (S721):
+  /// `the phone's half, S81 (dropped, now S82)`.
+  static String _leftOn(String note, TeamUnit dropped, TeamUnit? takes) {
+    final how = takes == null ? _unbuilt : '(dropped, now ${takes.name})';
+    return withLabelled(
+      note,
+      'Leaves',
+      (words) => words.replaceFirstMapped(
+        _wordOf(dropped),
+        (name) => '${name[0]} $how',
+      ),
+    );
+  }
+
+  /// What a drop writes beside its unit's name in a `Leaves:` line for what
+  /// won't be built ([_leftOn]), which a land then takes as it is.
+  static const _unbuilt = '(dropped, won\'t be built)';
 
   /// Closes pull request [number], unit [name]'s, in [coordinator]'s place,
   /// with nothing said on it, while it's open (S425): a dropped unit's,
@@ -3157,11 +3309,20 @@ final class Units implements OwedLines, TeamUnits {
   /// The words of each `Leaves:` line of [notes], [unit]'s done's or
   /// pass's, that names no other unit of its team that takes it, one not
   /// dropped (S373; checks.md, check 2), as the line has them: `Leaves:
-  /// none` or `Leaves: nothing` alone leaves nothing (L358).
-  List<String> _leftToNone(TeamUnit unit, Iterable<String?> notes) => [
+  /// none` or `Leaves: nothing` alone leaves nothing (L358). [kept], it's
+  /// what a land reads, where the drop of the unit a line names may have
+  /// written that it won't be built (S721; [_unbuilt]).
+  List<String> _leftToNone(
+    TeamUnit unit,
+    Iterable<String?> notes, {
+    bool kept = false,
+  }) => [
     for (final note in notes)
       for (final words in labelledIn(note ?? '', 'Leaves'))
-        if (!saysNothing(words) && !_namesTakingUnit(unit, words)) words,
+        if (!saysNothing(words) &&
+            !_namesTakingUnit(unit, words) &&
+            !(kept && words.contains(_unbuilt)))
+          words,
   ];
 
   /// Whether [words] name a unit of [unit]'s team but [unit] that takes
@@ -3459,9 +3620,10 @@ final class Units implements OwedLines, TeamUnits {
       }
       // What it leaves (S373; checks.md, check 2): its done's and its
       // pass's lines, as they are now.
-      final done = await _lastStep(unit, UnitStepKind.done);
-      final passed = await _lastStep(unit, UnitStepKind.passed);
-      final left = _leftToNone(unit, [done?.text, passed?.text]);
+      final notes = (await _notesOf({unit.id!}))[unit.id] ?? const [];
+      final left = _leftToNone(unit, [
+        for (final note in notes) note.text,
+      ], kept: true);
       if (left.isNotEmpty) {
         throw _invalid(
           '${_leavesWords(unit.name, left)}: add the unit that takes it, '
@@ -9882,8 +10044,9 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Refuses to land [land] once one of its units isn't passed with the
-  /// patch it was called with, or leaves what no unit takes now, so
-  /// nothing is [what], `committed`, or `merged` by pull request (S425).
+  /// patch it was called with, so nothing is [what], `committed`, or
+  /// `merged` by pull request (S425). What each leaves was read as it was
+  /// called, and a drop since says what becomes of it ([drop]; S721).
   ///
   /// Throws [LandException] saying which.
   Future<void> _stillToLand(UnitLand land, String what) async {
@@ -9896,20 +10059,6 @@ final class Units implements OwedLines, TeamUnits {
         throw LandException(
           '${current.name} is ${_statusOf(current)} now, so nothing was '
           '$what',
-        );
-      }
-      // What it leaves, as its check began, may have lost its unit
-      // since, dropped while it ran (S373; checks.md, check 2).
-      final left = _leftToNone(current, [
-        (await _lastStep(current, UnitStepKind.done))?.text,
-        (await _lastStep(current, UnitStepKind.passed))?.text,
-      ]);
-      if (left.isNotEmpty) {
-        throw LandException(
-          '${_leavesWords(current.name, left)} now, so nothing was '
-          '$what: add the unit that takes it, then give '
-          '${current.name} back for a done that names it: ruddr unit '
-          'findings ${current.name}',
         );
       }
     }

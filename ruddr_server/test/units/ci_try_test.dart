@@ -887,32 +887,10 @@ ruddr_flutter/test/shell
       late Map<String, Object?> result;
 
       setUpAll(() async {
-        final checkout = await JobCheckout.make(
-          tests: {
-            for (final folder in ['transcripts', 'chats', 'agents', 'machine'])
-              'ruddr_server/test/$folder/a_test.dart': testPasses,
-            'ruddr_server/test/pairing/both_test.dart': _startsNoCore,
-          },
-          changes: const {},
+        result = await _onBothMachines(
+          'test/pairing/both_test.dart',
+          _startsNoCore,
         );
-        FlakeJob machine(String part) => (
-          part: part,
-          place: 1,
-          from: 'ruddr_server',
-          needs: '',
-          packages: '',
-          runs: ['files:test/pairing/both_test.dart'],
-        );
-        final jobs = [machine('server'), machine('hc')];
-        late Directory reports;
-        for (final job in jobs) {
-          reports = await checkout.machineRuns(
-            job.part,
-            flakeFolder(job),
-            job.runs,
-          );
-        }
-        result = tryResult((jobs: jobs, left: const {}), reports);
       });
 
       test('then each of its two tests ran once (S704).', () {
@@ -937,6 +915,66 @@ ruddr_flutter/test/shell
             ],
           );
         },
+      );
+    },
+  );
+
+  group(
+    'Given the server\'s test/contract/cores_test.dart, whose one group is tagged hc, with no tag on its library, and whose test in it passes, '
+    'when a try\'s two machines of it run, the server part\'s and hc\'s, and what it came to is told,',
+    () {
+      late Map<String, Object?> result;
+
+      setUpAll(() async {
+        result = await _onBothMachines('test/contract/cores_test.dart', """
+import 'package:test/test.dart';
+
+void main() {
+  group('Given a core,', () {
+    test('it starts', () {});
+  }, tags: ['hc']);
+}
+""");
+      });
+
+      test('then it passed, its test run once (S721).', () {
+        expect([result['passed'], result['tests']], [true, 1]);
+      });
+
+      test('then no machine is told to have run none of its tests (S721).', () {
+        expect(result['outside'], isEmpty);
+      });
+    },
+  );
+
+  test(
+    'Given the server\'s test/chats/none_test.dart, which holds no test, '
+    'when a try\'s machine runs it alone, and what it came to is told, '
+    'then it didn\'t pass, as that machine ran none of its tests.',
+    () async {
+      final checkout = await JobCheckout.make(
+        tests: {
+          for (final folder in ['transcripts', 'chats', 'agents', 'machine'])
+            'ruddr_server/test/$folder/a_test.dart': testPasses,
+          'ruddr_server/test/chats/none_test.dart': 'void main() {}\n',
+        },
+        changes: const {},
+      );
+      final job = _machine('server', 'test/chats/none_test.dart');
+
+      final result = tryResult((
+        jobs: [job],
+        left: const {},
+      ), await checkout.machineRuns(job.part, flakeFolder(job), job.runs));
+
+      expect(
+        [result['passed'], result['outside']],
+        [
+          false,
+          [
+            {'machine': 'server-1', 'why': 'it ran none of its tests'},
+          ],
+        ],
       );
     },
   );
@@ -993,6 +1031,36 @@ ruddr_flutter/test/shell
     },
   );
 }
+
+/// What a try of the server's test file [path], which holds [text], came to,
+/// run by the server part's machine and by hc's (mechanics only).
+Future<Map<String, Object?>> _onBothMachines(String path, String text) async {
+  final checkout = await JobCheckout.make(
+    tests: {
+      for (final folder in ['transcripts', 'chats', 'agents', 'machine'])
+        'ruddr_server/test/$folder/a_test.dart': testPasses,
+      'ruddr_server/$path': text,
+    },
+    changes: const {},
+  );
+  final jobs = [_machine('server', path), _machine('hc', path)];
+  late Directory reports;
+  for (final job in jobs) {
+    reports = await checkout.machineRuns(job.part, flakeFolder(job), job.runs);
+  }
+  return tryResult((jobs: jobs, left: const {}), reports);
+}
+
+/// A try's first machine of [part], which runs the server's test file [path]
+/// alone.
+FlakeJob _machine(String part, String path) => (
+  part: part,
+  place: 1,
+  from: 'ruddr_server',
+  needs: '',
+  packages: '',
+  runs: ['files:$path'],
+);
 
 /// [startsACoreToo] whose test tagged hc fails, saying "no core".
 const _startsNoCore = """

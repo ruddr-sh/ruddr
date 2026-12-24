@@ -17,7 +17,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// A run of a folder's tests on GitHub's machines (S679; team/p33 A), asked
 /// for by `ruddr unit try`: the folder's change as one commit, pushed as
 /// [branch], whose push starts the project's workflow. Its id is its number,
-/// as `try 12`. Its report is fetched and its asker woken once its run
+/// as `try 12`. Its report is fetched and each who asked woken once its run
 /// ended, then its branch goes, each kept as it's done, so a restart takes
 /// it up where it stood.
 abstract class UnitTry
@@ -180,15 +180,18 @@ abstract class UnitTry
 
   String? url;
 
-  /// When its asker's wake was fired with what it came to, or when it was
-  /// taken back, by its asker or by a newer one in its place, and tells no
-  /// one (L595): what's left is its run's stop and its branch's end.
+  /// When its askers' wakes were fired with what it came to, or when nobody
+  /// waited for it any more, each having taken it back, by itself or by a
+  /// newer one in its place, or gone, and it tells no one (L595, S721):
+  /// what's left is its run's stop and its branch's end.
   DateTime? endedAt;
 
   /// When its branch was gone from GitHub.
   DateTime? branchGoneAt;
 
-  /// Its asker's wake; null once it's gone, with its chat.
+  /// The wake of who asked for it first; null once it's gone, with its
+  /// chat. Who waits for it is told by their asks, each of which names it
+  /// (S721); this one is what a server from before reads.
   int? wakeId;
 
   @override
@@ -658,15 +661,18 @@ class UnitTryTable extends _is.Table<int?> {
 
   late final _is.ColumnString url;
 
-  /// When its asker's wake was fired with what it came to, or when it was
-  /// taken back, by its asker or by a newer one in its place, and tells no
-  /// one (L595): what's left is its run's stop and its branch's end.
+  /// When its askers' wakes were fired with what it came to, or when nobody
+  /// waited for it any more, each having taken it back, by itself or by a
+  /// newer one in its place, or gone, and it tells no one (L595, S721):
+  /// what's left is its run's stop and its branch's end.
   late final _is.ColumnDateTime endedAt;
 
   /// When its branch was gone from GitHub.
   late final _is.ColumnDateTime branchGoneAt;
 
-  /// Its asker's wake; null once it's gone, with its chat.
+  /// The wake of who asked for it first; null once it's gone, with its
+  /// chat. Who waits for it is told by their asks, each of which names it
+  /// (S721); this one is what a server from before reads.
   late final _is.ColumnInt wakeId;
 
   @override

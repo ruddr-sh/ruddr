@@ -1277,16 +1277,21 @@ final class UnitWorld {
             t.name.equals(name),
       ))!;
 
-  /// Rewrites the note of [coordinator]'s unit [name]'s last done as
-  /// [note], as a server from before S373 kept a done whose `Leaves:` and
-  /// `Changes:` lines it never read (mechanics only).
-  Future<void> doneNoted(Teammate coordinator, String name, String note) async {
+  /// Rewrites the note of [coordinator]'s unit [name]'s last done, or of its
+  /// last step of [kind], as [note], as a server from before S373 kept a done
+  /// whose `Leaves:` and `Changes:` lines it never read, or one from before
+  /// S721 a line naming a unit dropped since (mechanics only).
+  Future<void> doneNoted(
+    Teammate coordinator,
+    String name,
+    String note, {
+    UnitStepKind kind = UnitStepKind.done,
+  }) async {
     final unit = await unitOf(coordinator, name);
     final session = _sessionBuilder.build();
     final done = (await UnitStep.db.find(
       session,
-      where: (t) =>
-          t.unitId.equals(unit.id!) & t.kind.equals(UnitStepKind.done),
+      where: (t) => t.unitId.equals(unit.id!) & t.kind.equals(kind),
       orderBy: (t) => t.id,
     )).last;
     await UnitStep.db.updateRow(session, done.copyWith(text: note));
