@@ -19,6 +19,11 @@ function Hide-Windows {
   Start-Sleep -Seconds 1
 }
 
+# The runner's own message, on its paging file, and the window it comes from:
+# up before any look begins, over what opens, and MinimizeAll leaves it
+# (A476).
+Get-Process -Name SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force
+
 function Save-Screen([string] $as) {
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height

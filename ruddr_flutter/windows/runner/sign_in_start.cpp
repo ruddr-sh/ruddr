@@ -215,13 +215,18 @@ bool RunSignInStart(const std::vector<std::string>& arguments) {
   ::SetEnvironmentVariableW(L"WSL_UTF8", L"1");
   const std::wstring folder = KeepsIn();
   ::CreateDirectoryW(folder.c_str(), nullptr);
-  std::ofstream said((folder + L"\\" + kSaid).c_str(),
-                     std::ios::binary | std::ios::trunc);
+  // Open for a line at a time: each wsl.exe takes along whatever file is open
+  // as it starts, and holding this one for its ten minutes, it would keep the
+  // folder of a Ruddr removed meanwhile (A476).
+  const std::wstring said = folder + L"\\" + kSaid;
+  std::ofstream(said.c_str(), std::ios::binary | std::ios::trunc);
   StartWslAndHold({
       [&distro](int seconds) { return RunWsl(distro, seconds); },
       [](int seconds) { ::Sleep(static_cast<DWORD>(seconds) * 1000); },
       Now,
-      [&said](const std::string& words) { said << words << std::flush; },
+      [&said](const std::string& words) {
+        std::ofstream(said.c_str(), std::ios::binary | std::ios::app) << words;
+      },
   });
   return true;
 }

@@ -21,6 +21,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, Syste
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 [ComImport, Guid("53E31837-6600-4A81-9395-75CFFE746F94")]
@@ -54,6 +55,23 @@ public static class Hand {
     SetCursorPos(x, y);
     mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
     mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+  }
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int what, out int value, int size);
+
+  // Each window that shows, Windows' own shell's among them, in their order:
+  // one that's cloaked (DWMWA_CLOAKED, 14) is up, but not on the screen.
+  public static List<IntPtr> ShownWindows() {
+    var shown = new List<IntPtr>();
+    var window = IntPtr.Zero;
+    while ((window = FindWindowEx(IntPtr.Zero, window, null, null)) != IntPtr.Zero) {
+      int cloaked;
+      DwmGetWindowAttribute(window, 14, out cloaked, 4);
+      if (IsWindowVisible(window) && cloaked == 0) shown.Add(window);
+    }
+    return shown;
   }
 
   // Win and N, which open the notification centre, and shut an open one.
@@ -132,21 +150,25 @@ function Get-OtherWindows {
     Where-Object { $ids -notcontains $_.Current.ProcessId }
 }
 
-# The window that stands at $x and $y of the screen; none where nothing
-# reads there. Windows leaves its notifications, and the centre that holds
-# them, out of the desktop's own windows: they're found by their place.
-function Get-WindowAt([int] $x, [int] $y) {
-  try {
-    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-    $desktop = [System.Windows.Automation.AutomationElement]::RootElement
-    $found = [System.Windows.Automation.AutomationElement]::FromPoint(
-      (New-Object System.Windows.Point $x, $y))
-    while ($true) {
-      $over = $walker.GetParent($found)
-      if ($null -eq $over -or $over -eq $desktop) { return $found }
-      $found = $over
-    }
-  } catch { return $null }
+# The windows of Windows' own shell that show, a notification's and their
+# centre's: by their handles, since neither the desktop's list of windows nor
+# what stands at a place on it names them (A476).
+function Get-ShellWindows {
+  foreach ($handle in [Hand]::ShownWindows()) {
+    try {
+      $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+      if ((Get-Process -Id $window.Current.ProcessId).ProcessName -eq 'ShellExperienceHost') { $window }
+    } catch { continue }
+  }
+}
+
+# What $window holds under $id, the name its program gives it, which no
+# language changes; none where it has none.
+function Find-ById($window, [string] $id) {
+  if ($null -eq $window) { return $null }
+  $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+    (New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)))
 }
 
 # What stands in $windows and has a place on the screen, each with its name.
@@ -218,7 +240,16 @@ function Save-Settings([string] $page, [string] $as) {
   try {
     Hide-Windows
     Start-Process "ms-settings:$page"
-    Wait-Until 30 { Find-Shown (& $settings) 'Ruddr' } | Out-Null
+    # Installed apps draws only the rows that show, of a list longer than its
+    # window: its own search box, which Startup hasn't, brings Ruddr's up.
+    $search = 'SystemSettings_StorageSense_AppSizesListFilter_DisplayStringValue'
+    Wait-Until 30 {
+      $box = & $settings | ForEach-Object { Find-ById $_ $search } | Select-Object -First 1
+      if ($box) {
+        $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('Ruddr')
+      }
+      Find-Shown (& $settings) 'Ruddr'
+    } | Out-Null
     foreach ($row in Get-Shown (& $settings) | Where-Object { $_.Name -like '*Ruddr*' }) {
       $pattern = $null
       if ($row.Element.TryGetCurrentPattern(
@@ -435,16 +466,9 @@ function Get-Toast {
   }
 }
 
-# Where Windows shows a notification: over the taskbar's right end; and
-# where its notification centre stands, once opened, at the screen's right:
-# known by its head, "Notifications", which stands there with Do not disturb
-# on or off, and with nothing in it.
-$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-function Get-Banner { Get-WindowAt ($bounds.Width - 190) ($bounds.Height - 110) }
-function Get-CentrePlace { Get-WindowAt ($bounds.Width - 170) ([int] ($bounds.Height / 2)) }
+# The notification centre, while it's open.
 function Get-Centre {
-  $window = Get-CentrePlace
-  if (Find-Shown $window 'Notifications') { $window }
+  Get-ShellWindows | Where-Object { Find-ById $_ 'NotificationCenterGrid' } | Select-Object -First 1
 }
 
 # Opens the notification centre, or shuts it, where it isn't so already, and
@@ -456,7 +480,7 @@ function Set-Centre([bool] $open) {
   $so = Wait-Until 10 { [bool] (Get-Centre) -eq $open }
   if (-not $so -and $open) {
     Save-Screen 'centre-not-known'
-    Save-Shown "The notification centre's place, with no centre known there" (Get-CentrePlace)
+    Save-Shown "The shell's windows, with no centre known among them" (Get-ShellWindows)
     [Hand]::TurnCentre()
   }
   Start-Sleep -Seconds 1
@@ -468,15 +492,12 @@ function Set-Centre([bool] $open) {
 function Stop-DoNotDisturb {
   try {
     if (-not (Set-Centre $true)) { throw "the notification centre couldn't be opened" }
-    $switch = $null
-    foreach ($each in Get-Shown (Get-Centre) | Where-Object { $_.Name -like '*Do not disturb*' }) {
-      if ($each.Element.TryGetCurrentPattern(
-          [System.Windows.Automation.TogglePattern]::Pattern, [ref] $switch)) { break }
-    }
-    if (-not $switch) {
+    $button = Find-ById (Get-Centre) 'DoNotDisturbButton'
+    if (-not $button) {
       Save-Shown 'The notification centre, with no switch for Do not disturb' (Get-Centre)
       throw 'its switch was not found'
     }
+    $switch = $button.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
     if ($switch.Current.ToggleState -eq 'On') { $switch.Toggle() }
     Start-Sleep -Seconds 1
     Save-Screen 'do-not-disturb'
@@ -492,7 +513,7 @@ function Stop-DoNotDisturb {
 # neither shows it.
 function Invoke-Toast {
   $heading = (Get-Toast).Heading
-  $found = Find-Shown (Get-Banner) $heading
+  $found = Find-Shown (Get-ShellWindows) $heading
   $where = 'on the screen'
   if (-not $found) {
     $where = 'in the notification centre'
@@ -501,7 +522,7 @@ function Invoke-Toast {
   $script:clicks++
   Save-Screen "click-$($script:clicks)"
   if (-not $found) {
-    Save-Shown "No notification to click that says '$heading'" @(Get-Banner; Get-Centre)
+    Save-Shown "No notification to click that says '$heading'" (Get-ShellWindows)
     Set-Centre $false | Out-Null
     return ''
   }
@@ -717,9 +738,23 @@ Test-Firewall '1.0.2'
 Test-Public '1.0.2'
 
 # Taken out.
+if ($Distro) {
+  $holds = @(Get-CimInstance Win32_Process -Filter "Name = 'wsl.exe'" |
+      Where-Object { $_.CommandLine -like '*--exec /bin/sleep *' }).Count -gt 0
+  Note 'note' "As it's removed, the wsl.exe its start at sign-in holds WSL with still runs: $("$holds".ToLower())."
+}
 Get-AppxPackage -Name $name | Remove-AppxPackage
 Test-Held 'Removed, it leaves no app, no files and no startup task.' {
-  Wait-Until 60 { -not (Get-AppxPackage -Name $name) -and -not (Test-Path $data) -and -not (Test-Path $task) }
+  $left = {
+    if (Get-AppxPackage -Name $name) { 'the app' }
+    if (Test-Path $task) { 'its startup task' }
+    if (Test-Path $data) {
+      $data
+      Get-ChildItem $data -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($data.Length) }
+    }
+  }
+  if (-not (Wait-Until 60 { -not (& $left) })) { throw "left: $((& $left) -join ', ')" }
+  $true
 }
 Test-Held "It leaves no rule in Windows' firewall." {
   Wait-Until 60 { -not (Get-FirewallRules 'PersistentStore') -and -not (Get-FirewallRules 'ActiveStore') }
