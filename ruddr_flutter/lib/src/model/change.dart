@@ -33,10 +33,22 @@ enum ChangeKind {
   };
 }
 
-/// The one platform a change ships on, when the commit that landed it
-/// changed what that platform alone ships: the phone, Android or iOS, whose
-/// apps share their code (S272, S548); Windows, macOS or Linux.
-enum ChangeOnly { phone, windows, macOS, linux }
+/// Where a change shows alone, as its entry says, or else as the commit that
+/// landed it changed what one platform alone ships (S593): the phone, Android
+/// or iOS, whose apps share their code (S272, S548); the desktop, each of its
+/// three; Windows, macOS or Linux.
+enum ChangeOnly {
+  phone,
+  desktop,
+  windows,
+  macOS,
+  linux;
+
+  /// The one a build or the server names [name]; null for none, and for one
+  /// this app doesn't know, which then shows everywhere.
+  static ChangeOnly? of(Object? name) =>
+      values.where((only) => only.name == name).firstOrNull;
+}
 
 /// Where a release has one of its changes (changelog.md, *Releases*): among
 /// its own lines, in sight and written for the people who use Ruddr, or in
@@ -73,7 +85,7 @@ class Change {
   final String? commit;
   final DateTime? at;
 
-  /// The one platform it ships on, or null for both.
+  /// The one it shows on alone, or null for everywhere.
   final ChangeOnly? only;
 
   /// Whether it is the server's, as the server lists what it runs, marked
@@ -96,12 +108,13 @@ class Change {
   /// about keys: a phone has it first under the rest ([changesHere]).
   final bool desktopLine;
 
-  /// Whether it ships on [platform]: one for the phone alone on Android and
-  /// iOS ([isPhone]), one for Windows, macOS or Linux alone there, and any
-  /// other on all.
+  /// Whether it shows on [platform]: one for the phone alone on Android and
+  /// iOS ([isPhone]), one for the desktop alone on any other, one for
+  /// Windows, macOS or Linux alone there, and any other on all.
   bool shipsOn(TargetPlatform platform) => switch (only) {
     null => true,
     ChangeOnly.phone => isPhone(platform),
+    ChangeOnly.desktop => !isPhone(platform),
     ChangeOnly.windows => platform == TargetPlatform.windows,
     ChangeOnly.macOS => platform == TargetPlatform.macOS,
     ChangeOnly.linux => platform == TargetPlatform.linux,
@@ -176,6 +189,14 @@ class ServerChanges {
   final int? buildNumber;
   final String? version;
   final List<Change> changes;
+
+  /// It with the changes that show on [platform] alone ([Change.shipsOn]).
+  ServerChanges on(TargetPlatform platform) => ServerChanges(
+    build: build,
+    buildNumber: buildNumber,
+    version: version,
+    changes: [...changes.where((change) => change.shipsOn(platform))],
+  );
 }
 
 /// [changes] in the order they landed, the newest first, one not landed yet
@@ -232,13 +253,7 @@ List<Change> changesOf(List<Object?> entries) => [
         at: entry['at'] is String
             ? DateTime.tryParse(entry['at'] as String)
             : null,
-        only: switch (entry['only']) {
-          'phone' => ChangeOnly.phone,
-          'windows' => ChangeOnly.windows,
-          'macOS' => ChangeOnly.macOS,
-          'linux' => ChangeOnly.linux,
-          _ => null,
-        },
+        only: ChangeOnly.of(entry['only']),
         version: entry['version'] is String ? entry['version'] as String : null,
         release: switch (entry['release']) {
           'line' => ReleasePart.line,

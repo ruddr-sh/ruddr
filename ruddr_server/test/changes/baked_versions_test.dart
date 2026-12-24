@@ -64,6 +64,34 @@ void main() {
     },
   );
 
+  // Each change says where it shows alone, as its entry does (S593).
+  test(
+    "Given a bundle baked with S88's fix for the phone alone and S90's feature for every system, "
+    'when the server reads it, '
+    "then S88's change is the phone's alone, and S90's everywhere's.",
+    () async {
+      final path = '${(await scratchFolder()).path}/changes.json';
+      await File(path).writeAsString(
+        '{"build": "68e26d5", "changes": ['
+        '{"file": "20261112210000-S90.md", "unit": "S90", "type": "feat", '
+        '"text": "Tells its build.", "commit": null, "at": null, '
+        '"only": null, "version": null}, '
+        '{"file": "20261112192552-S88.md", "unit": "S88", "type": "fix", '
+        '"text": "Reads a message.", "commit": "68e26d5", '
+        '"at": "2026-11-12T19:25:52.000Z", "only": "phone", '
+        '"version": "0.2.0"}'
+        ']}\n',
+      );
+
+      final changes = await BakedChanges(path: path).read();
+
+      expect(
+        [for (final change in changes.changes) '${change.unit} ${change.only}'],
+        ['S90 null', 'S88 phone'],
+      );
+    },
+  );
+
   // The server says its version, the newest its bake holds (S590).
   test(
     "Given an install's bundle baked with changes in 1.1.0-4, 1.1.0-14 and 1.0.1-3, and one pending, "

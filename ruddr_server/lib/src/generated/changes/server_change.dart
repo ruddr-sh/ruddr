@@ -25,6 +25,7 @@ abstract class ServerChange
     required this.text,
     this.commit,
     this.at,
+    this.only,
     this.version,
   });
 
@@ -35,6 +36,7 @@ abstract class ServerChange
     required String text,
     String? commit,
     DateTime? at,
+    String? only,
     String? version,
   }) = _ServerChangeImpl;
 
@@ -48,6 +50,7 @@ abstract class ServerChange
       at: jsonSerialization['at'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      only: jsonSerialization['only'] as String?,
       version: jsonSerialization['version'] as String?,
     );
   }
@@ -71,6 +74,11 @@ abstract class ServerChange
 
   DateTime? at;
 
+  /// Where its entry says it shows alone (S593): `phone`, `desktop`,
+  /// `windows`, `macOS` or `linux`. Null for one that shows everywhere, and
+  /// from a server from before it said.
+  String? only;
+
   /// The version of `CHANGELOG.md` that holds it; null while its file is
   /// pending (L282).
   String? version;
@@ -85,6 +93,7 @@ abstract class ServerChange
     String? text,
     String? commit,
     DateTime? at = const _is.$UndefinedDateTime(),
+    String? only,
     String? version,
   });
   @override
@@ -97,6 +106,7 @@ abstract class ServerChange
       'text': text,
       if (commit != null) 'commit': commit,
       if (at != null) 'at': at?.toJson(),
+      if (only != null) 'only': only,
       if (version != null) 'version': version,
     };
   }
@@ -111,6 +121,7 @@ abstract class ServerChange
       'text': text,
       if (commit != null) 'commit': commit,
       if (at != null) 'at': at?.toJson(),
+      if (only != null) 'only': only,
       if (version != null) 'version': version,
     };
   }
@@ -131,6 +142,7 @@ class _ServerChangeImpl extends ServerChange {
     required String text,
     String? commit,
     DateTime? at,
+    String? only,
     String? version,
   }) : super._(
          file: file,
@@ -139,6 +151,7 @@ class _ServerChangeImpl extends ServerChange {
          text: text,
          commit: commit,
          at: at,
+         only: only,
          version: version,
        );
 
@@ -153,6 +166,7 @@ class _ServerChangeImpl extends ServerChange {
     String? text,
     Object? commit = _Undefined,
     DateTime? at = const _is.$UndefinedDateTime(),
+    Object? only = _Undefined,
     Object? version = _Undefined,
   }) {
     return ServerChange(
@@ -162,6 +176,7 @@ class _ServerChangeImpl extends ServerChange {
       text: text ?? this.text,
       commit: commit is String? ? commit : this.commit,
       at: at is _is.UndefinedSentinel ? this.at : at,
+      only: only is String? ? only : this.only,
       version: version is String? ? version : this.version,
     );
   }

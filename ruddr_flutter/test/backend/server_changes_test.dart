@@ -72,6 +72,54 @@ void main() {
     expect(runs.version, '1.1.0-14');
   });
 
+  test('Given the server saying S89\'s change shows on the phone alone (S593), '
+      'when the app asks what it runs, '
+      'then the change is the phone\'s alone.', () async {
+    final api = FakeApi()
+      ..serverChanges = wire.ServerChanges(
+        build: '88be31a',
+        changes: [
+          wire.ServerChange(
+            file: '20261112191803-S89.md',
+            unit: 'S89',
+            type: 'fix',
+            text: 'Sends the phone each note once.',
+            only: 'phone',
+          ),
+        ],
+      );
+
+    final runs = await ServerBackend(api).serverChanges();
+
+    expect(
+      [for (final change in runs.changes) change.only],
+      [ChangeOnly.phone],
+    );
+  });
+
+  test('Given a server from before it said where a change shows, with S89\'s, '
+      'when the app asks what it runs, '
+      'then the change shows everywhere.', () async {
+    final api = FakeApi()
+      ..serverChanges = wire.ServerChanges.fromJson({
+        '__className__': 'ServerChanges',
+        'build': '88be31a',
+        'changes': [
+          {
+            '__className__': 'ServerChange',
+            'file': '20261112191803-S89.md',
+            'unit': 'S89',
+            'type': 'fix',
+            'text': 'Sends the phone each note once.',
+          },
+        ],
+      });
+
+    final runs = await ServerBackend(api).serverChanges();
+
+    expect([for (final change in runs.changes) change.only], [null]);
+  });
+
   test('Given a server from before it said its version, running 88be31a, '
       'when the app asks what it runs, '
       'then it is 88be31a, of no version.', () async {

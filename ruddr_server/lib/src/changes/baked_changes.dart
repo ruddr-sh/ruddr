@@ -83,6 +83,7 @@ final class BakedChanges {
         text: text,
         commit: commit,
         at: at == null ? null : DateTime.parse(at).toUtc(),
+        only: change['only'] as String?,
         version: change['version'] as String?,
       ),
     _ => throw FormatException('not a change: $change'),
