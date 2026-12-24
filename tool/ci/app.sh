@@ -410,12 +410,13 @@ run_batches() {
     fi
     started=$SECONDS
     # Its flutter test's pid, given before it starts, for a failed page
-    # check to end it by; none starts once the check failed.
+    # check to end it by; none starts once the check failed, nor once a stop
+    # came as the batch was taken, which its flutter test wouldn't have got.
     ran=0
     (
       cd "$folder" &&
         echo "$BASHPID" > "$work/$name.pid" &&
-        [ ! -e "$work/page.failed" ] &&
+        [ "$stop" = 0 ] && [ ! -e "$work/page.failed" ] &&
         exec flutter test --no-pub --experimental-faster-testing -j 1 \
           "${captures[@]}" "${reporter[@]}" "${part[@]}"
     ) 2>&1 | relay "$name" "$folder" || ran=$?
