@@ -35,6 +35,7 @@ import 'package:flutter/foundation.dart'
     show SynchronousFuture, ValueNotifier, immutable, listEquals, protected;
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
+import 'package:ruddr_client/standing.dart' show PageStanding, Standing;
 
 import '../model/star.dart';
 import '../model/account.dart';
@@ -61,6 +62,7 @@ import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/project_kept.dart';
+import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
@@ -2271,6 +2273,9 @@ class FakeBackend implements Backend {
   /// Each watch of a project's kept list, by the project, in order.
   final artifactsWatched = <ProjectId>[];
 
+  /// The projects whose kept list something follows now, one each watch.
+  final artifactsFollowed = <ProjectId>[];
+
   /// The projects whose artifacts [tellArtifacts] told anew.
   final _artifactsTold = StreamController<ProjectId>.broadcast(sync: true);
 
@@ -2286,6 +2291,7 @@ class FakeBackend implements Backend {
     listener,
   ) {
     artifactsWatched.add(project);
+    artifactsFollowed.add(project);
     ProjectKept now() {
       final pages = <PageId, ChatPageState>{
         for (final page in _pages)
@@ -2325,6 +2331,7 @@ class FakeBackend implements Backend {
     var cancelled = false;
     listener.onCancel = () async {
       cancelled = true;
+      artifactsFollowed.remove(project);
       for (final change in changes) {
         await change.cancel();
       }
@@ -2349,6 +2356,106 @@ class FakeBackend implements Backend {
     if (held == null) return start();
     unawaited(held.then((_) => start()));
   });
+
+  /// Whether the server counts its projects' numbers (S621): one from
+  /// before them says null, and no more.
+  var countsNumbers = true;
+
+  /// Project [project]'s numbers as the server counts them now (S621): its
+  /// pages that wait on you by the server's own rule ([PageStanding]), none
+  /// its agent dropped and none a review, its decisions, the rows of its
+  /// work, none until [_work] holds some, and whether a terminal printed.
+  ProjectNumbers numbersOf(ProjectId project) {
+    final asked = {for (final decision in _decisions) decision.id: decision};
+    int toSendOn(AgentPage page, Iterable<Decision> questions) =>
+        page.notes != PageNotes.together
+        ? 0
+        : (_pageViews[page.id]?.waitingOn(page).length ?? 0) +
+              [
+                for (final question in questions)
+                  for (final entry
+                      in _views[question.id]?.thread ?? const <DecisionEntry>[])
+                    if ((entry.kind == DecisionEntryKind.note ||
+                            entry.kind == DecisionEntryKind.answer) &&
+                        question.unsent(entryNumberOf(entry.id)))
+                      entry,
+              ].length;
+    bool waits(AgentPage page) {
+      final questions = [
+        for (final id in _pageStateOf(page).questions) ?asked[id],
+      ];
+      return PageStanding.of(
+            threads: [
+              for (final note
+                  in _pageViews[page.id]?.notes ?? const <PageNote>[])
+                note.standing,
+            ],
+            questions: questions.map((question) => question.turn),
+            toSend: toSendOn(page, questions),
+          ).standing ==
+          Standing.waiting;
+    }
+
+    final chats = {
+      for (final chat in _chats)
+        if (chat.projectId == project) chat.id,
+    };
+    return ProjectNumbers(
+      pages: _pages
+          .where(
+            (page) =>
+                page.project == project &&
+                !page.dropped &&
+                !page.review &&
+                waits(page),
+          )
+          .length,
+      decisions: _decisions
+          .where((decision) => decision.project == project && decision.onYou)
+          .length,
+      work: _work[project]?.where((row) => row.waitsOnYou).length,
+      printed: _chatTerminals.any(
+        (each) => chats.contains(each.chat) && each.unseen,
+      ),
+    );
+  }
+
+  /// Watches [project]'s numbers ([numbersOf]): at once, then again as one
+  /// moves.
+  @override
+  Stream<ProjectNumbers?> watchProjectNumbers(ProjectId project) =>
+      Stream.multi((listener) {
+        if (!countsNumbers) {
+          listener
+            ..add(null)
+            ..close();
+          return;
+        }
+        ProjectNumbers? told;
+        void tell() {
+          final numbers = numbersOf(project);
+          if (numbers != told) listener.add(told = numbers);
+        }
+
+        tell();
+        final changes = [
+          for (final moved in <Stream<Object?>>[
+            _changes.stream,
+            _decisionChanges.stream,
+            _viewChanges.stream,
+            _pageChanges.stream,
+            _pageViewChanges.stream,
+            _workChanges.stream,
+            _chatTerminalsChanged.stream,
+          ])
+            moved.listen((_) => tell()),
+        ];
+        listener.onCancel = () async {
+          for (final change in changes) {
+            await change.cancel();
+          }
+        };
+      });
 
   /// What every watch of a project's kept list waits for, while it's set,
   /// before the server sends it, as from a slow server.
@@ -3158,6 +3265,12 @@ class FakeBackend implements Backend {
   /// waited for; none once it's spent.
   final projectTerminalsWait = <Future<void>>[];
 
+  /// Each watch of a project's terminals, by the project, in order.
+  final projectTerminalsWatched = <ProjectId>[];
+
+  /// The projects whose terminals something follows now, one each watch.
+  final projectTerminalsFollowed = <ProjectId>[];
+
   /// What every watch of a project's terminals fails with, while it's set,
   /// as a server that can't list them.
   Object? projectTerminalsFailure;
@@ -3170,6 +3283,8 @@ class FakeBackend implements Backend {
   @override
   Stream<List<ChatTerminal>> watchProjectTerminals(ProjectId project) =>
       Stream.multi((listener) {
+        projectTerminalsWatched.add(project);
+        projectTerminalsFollowed.add(project);
         List<ChatTerminal> listed() => List.unmodifiable([
           for (final each in _chatTerminals)
             if (_chats.where((chat) => chat.id == each.chat).firstOrNull
@@ -3181,6 +3296,7 @@ class FakeBackend implements Backend {
         var cancelled = false;
         listener.onCancel = () {
           cancelled = true;
+          projectTerminalsFollowed.remove(project);
           return changes?.cancel();
         };
         void start() {
@@ -8131,6 +8247,9 @@ class FakeBackend implements Backend {
   /// Each watch of a project's work opened, in order, as often as it was.
   final watchedWork = <ProjectId>[];
 
+  /// The projects whose work something follows now, one each watch.
+  final workFollowed = <ProjectId>[];
+
   /// What every watch of a project's work fails with, while it's set, as a
   /// server that can't read it, or refuses to.
   Object? workFailure;
@@ -8138,10 +8257,12 @@ class FakeBackend implements Backend {
   @override
   Stream<WorkRows> watchWork(ProjectId project) => Stream.multi((listener) {
     watchedWork.add(project);
+    workFollowed.add(project);
     StreamSubscription<ProjectId>? changes;
     var cancelled = false;
     listener.onCancel = () {
       cancelled = true;
+      workFollowed.remove(project);
       return changes?.cancel();
     };
     WorkRows now() => WorkRows(

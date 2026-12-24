@@ -29,6 +29,7 @@ import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
+import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
@@ -1708,6 +1709,33 @@ final class ServerBackend implements Backend {
         }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });
+
+  /// The server's `projects.watchNumbers` (S621), opened again as it
+  /// drops; null once from a server from before it.
+  @override
+  Stream<ProjectNumbers?> watchProjectNumbers(ProjectId project) =>
+      _watched(
+        () => _api.watchProjectNumbers(project.value),
+        last: (event) => event == null,
+      ).expand(
+        (event) => switch (event) {
+          null => const [null],
+          wire.ProjectNumbersEvent(
+            kind: wire.ProjectNumbersEventKind.snapshot ||
+                wire.ProjectNumbersEventKind.changed,
+            :final numbers?,
+          ) =>
+            [
+              ProjectNumbers(
+                pages: numbers.pages,
+                decisions: numbers.decisions,
+                work: numbers.work,
+                printed: numbers.printed,
+              ),
+            ],
+          _ => const [],
+        },
+      );
 
   /// Read once, and once again after the server is back from a drop: a
   /// first read that fails is asked again, by the chat list as it changes

@@ -40,8 +40,8 @@ final workKeptProvider = Provider<Map<ProjectId, WorkRows>>((_) => {});
 
 /// Project [id]'s work, as the server tells it (S130's reviews.work): a row
 /// for each chat's work, each team's and each PR's review a chat holds,
-/// read while Code or its count shows, the rows it last told standing from
-/// its first frame (S159).
+/// read while Code or a chat's door on it shows, the rows it last told
+/// standing from its first frame (S159).
 final projectWorkProvider = NotifierProvider.autoDispose
     .family<ProjectWorkRows, AsyncValue<WorkRows>, ProjectId>(
       ProjectWorkRows.new,
@@ -60,9 +60,9 @@ class ProjectWorkRows extends KeptFollow<ProjectId, WorkRows> {
   Stream<WorkRows> follow() => ref.watch(backendProvider).watchWork(key);
 }
 
-/// How many rows of project [id]'s work wait on you, as Code's row in the
-/// project's views counts them: those under Waiting on you, and a closed
-/// review's under Reviewed with a thread for you ([WorkRow.waitsOnYou]).
+/// How many rows of project [id]'s work wait on you, by the rows it holds:
+/// those under Waiting on you, and a closed review's under Reviewed with a
+/// thread for you ([WorkRow.waitsOnYou]).
 final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
   (ref, project) => ref.watch(
     projectWorkProvider(project).select(
@@ -297,13 +297,13 @@ Chat? _chatOf(AsyncValue<List<Chat>> chats, ChatId id) =>
 /// reading not ended (S159), Ruddr's face stands in its middle once it has
 /// been on its way a while, Find coming with the rows, which fade in as it
 /// goes; one that failed says why, and reads again on a click (loading.md).
-/// A project's folder in no repository says, under the still face, that
-/// Work has no changes to show (S212), while no chat of it opened another
-/// repository's branch (S283). Narrowed to [chat], it is that chat's work
-/// in its Code door (A156): its rows alone, under its own Find, as every
-/// list has (navigation.md, *Doors, menus and keys*, rule 4; doors/p2 A),
-/// without the switch, which the door has, a row opening its review in the
-/// door.
+/// A project's folder in no repository says, under the still face, that Work
+/// has no changes to show (S212), once the reading ended with no chat of it
+/// having opened another repository's branch (S283). Narrowed to [chat], it is
+/// that chat's work in its Code door (A156): its rows alone, under its own
+/// Find, as every list has (navigation.md, *Doors, menus and keys*, rule 4;
+/// doors/p2 A), without the switch, which the door has, a row opening its
+/// review in the door.
 class ProjectWork extends HookConsumerWidget {
   const ProjectWork({super.key, required this.project, this.chat});
 
@@ -324,25 +324,29 @@ class ProjectWork extends HookConsumerWidget {
         if (chat == null || row.chat == chat) row,
     ];
     // Nothing yet, and its reading not ended (S159): no empty list before
-    // the server knows, but page 26's face in its place. A folder in no
-    // repository has no changes to show, which its still face says, with
-    // nothing to try again (S212; loading.md, Out of reach), unless a chat
-    // of it opened another repository's branch (S283), whose rows stand.
-    final wait = rows.isNotEmpty
-        ? null
-        : !project.repository
-        ? ViewFailed(
-            "${project.name} isn't a git repository, "
-            'so Work has no changes to show',
-          )
-        : work?.read == true
-        ? null
-        : waitOf(
-            work == null ? read : const AsyncLoading<WorkRows>(),
-            reading: "Reading ${project.name}'s work",
-            failed: "Couldn't read ${project.name}'s work",
-            again: () => ref.invalidate(projectWorkProvider(project.id)),
-          );
+    // the server knows, but page 26's face in its place. Once it ended with
+    // none, a folder in no repository has no changes to show, which its
+    // still face says, with nothing to try again (S212; loading.md, Out of
+    // reach): until then, a chat of it may have opened another repository's
+    // branch (S283), whose rows stand.
+    final ViewWait? wait;
+    if (rows.isNotEmpty) {
+      wait = null;
+    } else if (work?.read != true) {
+      wait = waitOf(
+        work == null ? read : const AsyncLoading<WorkRows>(),
+        reading: "Reading ${project.name}'s work",
+        failed: "Couldn't read ${project.name}'s work",
+        again: () => ref.invalidate(projectWorkProvider(project.id)),
+      );
+    } else if (!project.repository) {
+      wait = ViewFailed(
+        "${project.name} isn't a git repository, "
+        'so Work has no changes to show',
+      );
+    } else {
+      wait = null;
+    }
     final find = ref.watch(workFindProvider((project.id, chat)));
     final finding = find.trim().isNotEmpty;
     final groups = workByGroup(rows, workNames(ref, rows), find: find);

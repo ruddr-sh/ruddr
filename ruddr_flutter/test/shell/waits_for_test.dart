@@ -362,6 +362,32 @@ void main() {
   );
 
   testWidgets(
+    "Given Projects open on kestrel's Overview on the desktop, kestrel a folder in no git repository, the server holding its work, "
+    'when Code is clicked and 600 ms pass, '
+    'then its Work says it is reading it, and nothing yet of having no changes to show (S283).',
+    (tester) async {
+      final backend = CodeWork.backend(
+        work: const [],
+        projects: Projects.allKestrelInNoRepository,
+      );
+      holdWork(backend);
+      await startOnKestrel(tester, backend);
+
+      await clickCode(tester, const Duration(milliseconds: 600));
+
+      expect(
+        (
+          reading: faceSays("Reading kestrel's work…").evaluate().length,
+          why: faceSays(
+            "kestrel isn't a git repository, so Work has no changes to show",
+          ).evaluate().length,
+        ),
+        (reading: 1, why: 0),
+      );
+    },
+  );
+
+  testWidgets(
     "Given Projects open on kestrel's Overview on the desktop, kestrel a folder in no git repository, "
     "and its work Optimizer's review of the branch pebble-sync of basalt, another repository, "
     'when Code is clicked, '

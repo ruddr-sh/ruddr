@@ -8,9 +8,9 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project_kept.dart';
-import 'package:ruddr_flutter/src/shell/chat_doors.dart'
-    show projectPagesWaitingProvider;
 import 'package:ruddr_flutter/src/shell/project_kept.dart';
+import 'package:ruddr_flutter/src/shell/project_numbers.dart'
+    show projectPagesWaitingProvider;
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../support/app.dart';
@@ -357,12 +357,13 @@ void main() {
   test(
     "Given Design pages, archived, holding the decisions page, at v2 with P9 open, and Where things stand, its agent's reply the last word in your first note, "
     "and the window's list of the pages' rows still saying Where things stand's agent dropped it, as it stood before its agent brought it back, "
+    'and a server from before it counted a project\'s numbers, '
     "when kestrel's kept list comes, holding it, "
     "then Projects' Pages counts both pages.",
     () async {
       final backend = archivedDesignPages(
         stateThread: KestrelPages.stateReplied,
-      );
+      )..countsNumbers = false;
       final container = ProviderContainer(
         overrides: [
           backendProvider.overrideWithValue(backend),

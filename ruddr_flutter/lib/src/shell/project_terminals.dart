@@ -35,17 +35,6 @@ final projectTerminalsProvider = StreamProvider.autoDispose
       retry: (_, _) => null,
     );
 
-/// Whether one of project [ProjectId]'s terminals printed since you last
-/// looked at it, which its Terminals' dot says, as a chat's door's does.
-final projectTerminalsUnseenProvider = Provider.autoDispose
-    .family<bool, ProjectId>(
-      (ref, project) => ref.watch(
-        projectTerminalsProvider(
-          project,
-        ).select((listed) => listed.value?.any((each) => each.unseen) ?? false),
-      ),
-    );
-
 /// A chat in its project's Terminals, with its terminals under it, its
 /// own and its team's, as the server lists them.
 typedef ChatTerminals = (Chat, List<ChatTerminal>);
