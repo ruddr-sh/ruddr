@@ -58,10 +58,11 @@ import 'word_list.dart';
 
 /// A step written with a unit's row: its kind, who took it, its text, its
 /// patch's sha256, and a done's base and the units it was checked over
-/// ([UnitStep.base], [UnitStep.over]).
+/// ([UnitStep.base], [UnitStep.over]); its round, null for the row's.
 typedef _Step = ({
   UnitStepKind kind,
   String by,
+  int? round,
   String? text,
   String? patchSha,
   String? base,
@@ -129,6 +130,7 @@ const _Chosen _noneChosen = (project: false, parts: <String>{});
 _Step _stepOf(
   UnitStepKind kind,
   String by, {
+  int? round,
   String? text,
   String? patchSha,
   String? base,
@@ -136,6 +138,7 @@ _Step _stepOf(
 }) => (
   kind: kind,
   by: by,
+  round: round,
   text: text,
   patchSha: patchSha,
   base: base,
@@ -2458,20 +2461,23 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Hands the caller's unit [unit] on, done with its patch at [patch], an
   /// absolute path, and [note]: to its reviewer, or the coordinator for a
-  /// light one. The patch must apply, as it stands or three-way (S298), on
-  /// the coordinator's HEAD, or its team's worktree's when its settings
-  /// give it one ([_placeOf]), over the patches of the units it's built
-  /// over, the whole chain of those not landed yet ([_overChain]). Returns the CLI's line, as
+  /// light one. One still queued is started and handed on in one step
+  /// (S688), whichever unit the caller has in hand, which stays there. The
+  /// patch must apply, as it stands or three-way (S298), on the
+  /// coordinator's HEAD, or its team's worktree's when its settings give it
+  /// one ([_placeOf]), over the patches of the units it's built over, the
+  /// whole chain of those not landed yet ([_overChain]), passed or still in
+  /// review. Returns the CLI's line, as
   /// `S79 · to server-reviewer, round 1 · sha256 3b10923f1846 · end your
   /// turn: your next comes as a line`, its last words from what the member
   /// takes up next ([_aheadOf]): the unit it holds to go on with, a line to
   /// come, or `ruddr unit next`'s words for nothing to take.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for a unit not the caller's, one not worked on or
-  /// fixed now, a patch that can't be read or doesn't apply, or a team
-  /// whose settings put it where it can't be ([_placeOf]); `notFound` for
-  /// a unit the team hasn't.
+  /// chat; `invalid` for a unit not the caller's, one it can't hand in now
+  /// ([_notHandedIn]), a patch that can't be read or doesn't apply, or a
+  /// team whose settings put it where it can't be ([_placeOf]); `notFound`
+  /// for a unit the team hasn't.
   Future<String> done(
     String token,
     String unit,
@@ -2482,12 +2488,8 @@ final class Units implements OwedLines, TeamUnits {
     final teamId = caller.coordinatorChatId!;
     final named = _unitIn(teamId, unit);
     _mustBeMembers(named, caller);
-    if (named.status != UnitStatus.working &&
-        named.status != UnitStatus.fixing) {
-      throw _invalid(
-        '${named.name} is ${_statusOf(named)}: done follows '
-        'its work or its findings',
-      );
+    if (_notHandedIn(named) case final why?) {
+      throw _invalid('${named.name} is ${_statusOf(named)}: $why');
     }
     if (!await File(patch).exists() || await File(patch).length() == 0) {
       throw _invalid('no patch at $patch');
@@ -2564,12 +2566,16 @@ final class Units implements OwedLines, TeamUnits {
     var keptIt = false;
     return _locked(() async {
       final current = _units[named.id]!;
+      // One still queued may have gone to another member meanwhile (S688).
+      _mustBeMembers(current, agents.chat(caller.id!) ?? caller);
       // A hand-in its checks held while another took the next round, and
       // that round's findings came, goes no further: it was made for the
-      // round it saw (S599).
-      if (current.status != named.status || current.round != named.round) {
+      // round it saw (S599). One handed to its member meanwhile is the
+      // same round's.
+      if (current.round != named.round || _notHandedIn(current) != null) {
         throw _invalid('${current.name} is ${_statusOf(current)} now');
       }
+      final starts = current.status == UnitStatus.queued;
       final round = current.round + 1;
       final kept = (
         path: files.patchOf(teamId, current.name, round),
@@ -2583,10 +2589,17 @@ final class Units implements OwedLines, TeamUnits {
           status: UnitStatus.review,
           round: round,
           patchSha: kept.sha,
+          startedAt: starts ? at : current.startedAt,
           doneAt: at,
           handedAt: null,
         ),
         steps: [
+          if (starts)
+            _stepOf(
+              UnitStepKind.started,
+              current.member,
+              round: current.round,
+            ),
           _stepOf(
             UnitStepKind.done,
             current.member,
@@ -2629,10 +2642,26 @@ final class Units implements OwedLines, TeamUnits {
     });
   }
 
-  /// Asks the coordinator [text] on unit [unit], the caller's or one it
-  /// reviews: a question its member goes on with its default for, or with
-  /// [block] one it can't go on without. Returns the CLI's line, as
-  /// `S79 · asked the coordinator`.
+  /// Why its member can't hand [unit] in now, after what it is
+  /// ([_statusOf]): held, or queued until a land, it goes once `ruddr unit
+  /// next` could start it, and one it neither builds nor is to build has
+  /// nothing to hand in. Null for one it works on or fixes, or one queued
+  /// that nothing holds, which its done starts (S688).
+  String? _notHandedIn(TeamUnit unit) => switch (unit.status) {
+    UnitStatus.working || UnitStatus.fixing => null,
+    UnitStatus.queued when !_waitsForLand(unit) => null,
+    UnitStatus.queued => 'hand it in after it',
+    UnitStatus.held when _toBuild(unit) =>
+      unit.heldUntil == null
+          ? 'hand it in once it\'s released'
+          : 'hand it in then',
+    _ => 'done follows its work or its findings',
+  };
+
+  /// Asks the coordinator [text] on unit [unit], the caller's, queued or in
+  /// hand, or one it reviews: a question its member goes on with its default
+  /// for, or with [block] one it can't go on without. Returns the CLI's
+  /// line, as `S79 · asked the coordinator`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a blank question, or a unit neither the caller's
@@ -11875,7 +11904,7 @@ final class Units implements OwedLines, TeamUnits {
                 at: at,
                 kind: step.kind,
                 by: step.by,
-                round: saved.round,
+                round: step.round ?? saved.round,
                 text: step.text,
                 patchSha: step.patchSha,
                 base: step.base,
@@ -12725,19 +12754,21 @@ final class Units implements OwedLines, TeamUnits {
     return landed?.status != UnitStatus.landed || _landEnding(landed!.id!);
   }
 
+  /// Whether [unit] is its member's to build, now or in its turn: not in
+  /// review or after it, nor held there.
+  static bool _toBuild(TeamUnit unit) => switch (unit.status) {
+    UnitStatus.queued || UnitStatus.working || UnitStatus.fixing => true,
+    UnitStatus.held =>
+      unit.heldFrom != UnitStatus.review &&
+          unit.heldFrom != UnitStatus.passed &&
+          unit.heldFrom != UnitStatus.parked,
+    _ => false,
+  };
+
   /// Member [name]'s queue in team [teamId]: what it has in hand, then the
   /// units it builds in their order, then those it reviews as they came.
   List<TeamUnit> _queueOf(int teamId, String name) {
-    bool builds(TeamUnit unit) =>
-        unit.member == name &&
-        switch (unit.status) {
-          UnitStatus.queued || UnitStatus.working || UnitStatus.fixing => true,
-          UnitStatus.held =>
-            unit.heldFrom != UnitStatus.review &&
-                unit.heldFrom != UnitStatus.passed &&
-                unit.heldFrom != UnitStatus.parked,
-          _ => false,
-        };
+    bool builds(TeamUnit unit) => unit.member == name && _toBuild(unit);
     bool reviews(TeamUnit unit) =>
         unit.reviewer == name &&
         (unit.status == UnitStatus.review ||

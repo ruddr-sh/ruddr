@@ -54,8 +54,9 @@ A member's:
 
 - `ruddr unit next` prints your unit, the one you work on (its findings first) or your next,
   which you start, then your queue. After a compaction, it brings your unit back.
-- `ruddr unit done <unit> --patch <file> <<'MD'` hands it on with its patch, which must apply on
-  the coordinator's HEAD, and your note, its flags too. It prints where it went, then:
+- `ruddr unit done <unit> --patch <file> <<'MD'` hands on any unit of yours once it's finished,
+  whichever you have in hand, with its patch, which must apply on the coordinator's HEAD, and your
+  note, its flags too. It prints where it went, then:
   - `go on with S80 · ruddr unit next` for a unit still in hand: go on with it;
   - else `end your turn: your next comes as a line`;
   - else that nothing waits.
