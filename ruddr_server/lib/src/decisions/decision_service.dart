@@ -46,6 +46,7 @@ import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
 import '../reviews/review_same.dart';
 import '../reviews/review_state_moves.dart';
+import '../reviews/review_view_moves.dart';
 import '../reviews/review_symbols.dart';
 import '../reviews/review_test_files.dart';
 import '../reviews/review_tokens.dart';

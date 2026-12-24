@@ -6,8 +6,12 @@ fields:
   view: ReviewView?
   ### A snapshot's, a new head's and a state's.
   state: ReviewState?
-  ### A move's (S626): what moved of its state since the one told before.
+  ### A move's (S626): what moved of its state since the one told before;
+  ### a moved head's (S665), over its view's new rows.
   move: ReviewStateMove?
+  ### A moved head's (S665): what moved of its view since the one told
+  ### before.
+  viewMove: ReviewViewMove?
   ### A file's code (S116).
   code: ReviewCode?
   ### A PR's own parts (S258): a snapshot's, as last read, and a GitHub

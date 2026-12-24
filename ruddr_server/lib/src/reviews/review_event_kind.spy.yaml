@@ -20,4 +20,8 @@ values:
   ### told before it (S626; [ReviewEvent.move]): to an app that reads
   ### moves alone.
   - moved
+  ### A new head, told by what moved since the view and the state told
+  ### before it (S665; [ReviewEvent.viewMove], [ReviewEvent.move]): to an
+  ### app that reads the view's moves alone.
+  - headMoved
   - unknown
