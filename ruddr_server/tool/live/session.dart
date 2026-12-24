@@ -182,6 +182,7 @@ Future<void> recordSession(
       null => null,
     };
     final keptBefore = kept == null ? null : _keyIn(kept.file, kept.key);
+    settings?.runs(agent.model);
     var terminal = await probe.run(recipeOf(agent.model, 'low'));
     await write(
       'launch.json',
@@ -389,6 +390,7 @@ Future<void> recordSession(
       // its own reviewer, where the owner's config may name one that
       // decides before you (LiveAgent.askingFlags).
       final recipe = recipeOf(agent.model, 'low', mode: agent.askingMode);
+      settings?.runs(agent.model);
       terminal = await probe.run(
         LaunchRecipe(
           argv: [...recipe.argv, ...agent.askingFlags],

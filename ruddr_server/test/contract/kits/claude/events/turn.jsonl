@@ -1,6 +1,6 @@
-{"type":"status","data":{"records":{},"reported":true,"status":{"app":"claude-code","state":"working"}}}
-{"type":"title","data":{"title":"Bash ls entry count"}}
-{"type":"labels","data":{"labels":{"app":"ruddr","ruddr.agent":"claude","ruddr.chat":"1","ruddr.effort":"low","ruddr.launch":"29","ruddr.model":"claude-haiku-5-5","ruddr.s.7db97679-2c78-46db-a16c-7902740e102e":"{\"path\":\"/home/someone/.claude/projects/-tmp-hc-QZCYSB-work/7db97679-2c78-46db-a16c-7902740e102e.jsonl\",\"source\":\"startup\",\"at\":1796051290024}","ruddr.session":"7db97679-2c78-46db-a16c-7902740e102e","ruddr.source":"startup","ruddr.transcript":"/home/someone/.claude/projects/-tmp-hc-QZCYSB-work/7db97679-2c78-46db-a16c-7902740e102e.jsonl"}}}
-{"type":"status","data":{"records":{},"reported":true,"status":{"app":"claude-code","msg":"Listing entries in working directory","state":"working"}}}
-{"type":"status","data":{"records":{},"reported":true,"status":{"app":"claude-code","state":"done"}}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"claude-code","state":"working"},"status_ms":1798132814369}}
+{"type":"title","data":{"title":"Counting ls entries"}}
+{"type":"labels","data":{"labels":{"app":"ruddr","ruddr.agent":"claude","ruddr.chat":"1","ruddr.effort":"low","ruddr.launch":"45","ruddr.model":"claude-haiku-5-5","ruddr.s.e711e470-7333-421b-8249-df97a5f5f917":"{\"session_id\":\"e711e470-7333-421b-8249-df97a5f5f917\",\"transcript_path\":\"/home/someone/.claude/projects/-tmp-hc-MUZRHB-work/e711e470-7333-421b-8249-df97a5f5f917.jsonl\",\"cwd\":\"/tmp/hc.MUZRHB/work\",\"scratchpad_dir\":\"/tmp/claude-1000/s/282702380506/scratchpad\",\"hook_event_name\":\"SessionStart\",\"source\":\"startup\",\"model\":\"claude-haiku-5-5\"}","ruddr.started":"e711e470-7333-421b-8249-df97a5f5f917"}}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"claude-code","msg":"Listing entries in working directory","state":"working"},"status_ms":1798132814369}}
+{"type":"status","data":{"records":{},"reported":true,"status":{"app":"claude-code","state":"done"},"status_ms":1798132817549}}
 {"type":"turn","data":{"state":"done","turn":1}}
