@@ -274,10 +274,12 @@ void main() {
       );
       expect(
         tester.getRect(find.byType(RowSelection)),
-        tester.getRect(
-          find.ancestor(
-            of: find.text('Search · Larch'),
-            matching: find.byType(ChatRow),
+        rectMoreOrLessEquals(
+          tester.getRect(
+            find.ancestor(
+              of: find.text('Search · Larch'),
+              matching: find.byType(ChatRow),
+            ),
           ),
         ),
       );

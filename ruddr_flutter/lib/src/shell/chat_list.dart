@@ -255,14 +255,24 @@ class ChatList extends HookConsumerWidget {
         grouped && (run.first.project.isNotEmpty || run.first.inNoProject);
     // The open chat's row stands where the list last placed it, from where
     // you opened it until you leave it (chat-list/p1 A; [keptIn]), and in
-    // Focus, in its part, though it leaves it ([keptInParts]).
-    final placed = useRef<({bool grouped, bool focus, List<List<Chat>> runs})?>(
-      null,
-    );
+    // Focus, in its part, though it leaves it ([keptInParts]). Chats and
+    // each project keep their own place for it, which the list you come back
+    // to holds until you leave that chat, in whichever list (L530): as
+    // another chat opens, or none, every list's place ends but the one it
+    // opened in, which keeps its rows as you saw them as you opened it.
+    final placed = useRef(<ProjectId?, PlacedRows>{});
+    final drawn = useRef(project);
+    final placedWith = useRef(shows);
+    if (placedWith.value != shows) {
+      placed.value.removeWhere(
+        (list, _) => list != project || drawn.value != project,
+      );
+      placedWith.value = shows;
+    }
     final keeping = drafted == null && rowed.contains(selected?.id)
         ? selected
         : null;
-    final last = placed.value;
+    final last = placed.value[project];
     final List<List<Chat>> rows;
     if (focus) {
       rows = keeping == null
@@ -285,7 +295,8 @@ class ChatList extends HookConsumerWidget {
         _ => runs,
       };
     }
-    placed.value = (grouped: grouped, focus: focus, runs: rows);
+    placed.value[project] = (grouped: grouped, focus: focus, runs: rows);
+    drawn.value = project;
     final kept = switch (this.keeping) {
       final chats? => {
         for (final chat in chats)
@@ -568,6 +579,9 @@ List<List<Chat>> keptInParts(
   }
   return parts;
 }
+
+/// The runs of rows a list last placed: [grouped], or in [focus]'s parts.
+typedef PlacedRows = ({bool grouped, bool focus, List<List<Chat>> runs});
 
 /// Where a row stands in the list's runs: the groups of the runs above
 /// its own ([chatGroupOf]), how many of their names and rows stand above
