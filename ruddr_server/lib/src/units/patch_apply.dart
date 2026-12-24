@@ -62,6 +62,10 @@ final class PatchConflict implements Exception {
 /// person wrote SQL in conflicts, saying so. Its [AppliedPatch.migration]
 /// says what was made of it.
 ///
+/// [under] is the patches applied there before it, in their order: the
+/// migration its own follows may be one of theirs, which was made again
+/// under another name as they applied (S719).
+///
 /// An empty file applies as nothing: a land's unit's patch, made again,
 /// whose whole change a sibling's land made (S496), as a hand-in's never
 /// is (`Units.done`). Any other text in which git reads no change is
@@ -77,6 +81,7 @@ Future<AppliedPatch> applyPatch(
   bool cached = false,
   MigrationRemake migrations = MigrationRemake.none,
   MigrationRemakeFolder? remakes,
+  List<String> under = const [],
 }) async {
   if (await File(patch).length() == 0) {
     return (threeWay: false, migration: null);
@@ -118,6 +123,7 @@ Future<AppliedPatch> applyPatch(
           cached: cached,
           migrations: migrations,
           remakes: remakes,
+          under: under,
           scratch: scratch.path,
         ),
       };
@@ -167,6 +173,7 @@ Future<RemadeMigration?> _migrationOf(
   required bool cached,
   required MigrationRemake migrations,
   required MigrationRemakeFolder remakes,
+  required List<String> under,
   required String scratch,
 }) async {
   final registry = switch (conflict.files) {
@@ -256,6 +263,7 @@ Future<RemadeMigration?> _migrationOf(
         conflict,
         own,
         remakes,
+        under: under,
         tree: tree,
         sha: sha,
         known: verdict != null,
@@ -278,7 +286,8 @@ Future<RemadeMigration?> _migrationOf(
 /// migrations judged on their own files unless their verdict is [known],
 /// and the project's `create-migration` run there. [before] is the index
 /// from before [patch], which its own migrations' files are read on in
-/// [scratch].
+/// [scratch]. The migration its first follows is looked for in the
+/// patches [under] it too ([MigrationRemakeFolder.predecessorOf]).
 ///
 /// Throws [PatchConflict] for one that isn't the generator's output, or
 /// can't be made here, saying why; [RemakeStopped] when the server's stop
@@ -290,6 +299,7 @@ Future<RemadeMigration> _madeAgain(
   PatchConflict conflict,
   PatchMigration own,
   MigrationRemakeFolder remakes, {
+  required List<String> under,
   required String tree,
   required String sha,
   required bool known,
@@ -342,12 +352,13 @@ Future<RemadeMigration> _madeAgain(
           ], index: read);
     if (written.exitCode != 0) throw cannot(_words(written));
     final predecessor =
-        await remakes.predecessorOf(own) ??
+        await remakes.predecessorOf(own, under: under) ??
         (throw cannot(
           own.predecessor == null
               ? 'its registry\'s lines name no migration it follows'
-              : 'the migration it follows, ${own.predecessor}, is in '
-                    'neither this tree nor a land that made it again',
+              : 'the migration it follows, ${own.predecessor}, isn\'t in '
+                    'this tree, in a patch before it or in a land that made '
+                    'it again',
         ));
     String? failure;
     final verdict = await remakes.judge(

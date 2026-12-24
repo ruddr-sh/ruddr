@@ -86,7 +86,7 @@ void main() {
 
               test(
                 'when S81 is handed in with that patch, '
-                'then it\'s refused, saying the migration it follows, S80\'s, is in neither main nor a land that made it again (S496; S496\'s ruling of round 4, 3).',
+                'then it\'s refused, saying the migration it follows, S80\'s, isn\'t in main, in a patch before it or in a land that made it again (S496; S496\'s ruling of round 4, 3; S719).',
                 () async {
                   final refused = await _refusal(
                     pool.world.units.done(
@@ -99,10 +99,11 @@ void main() {
 
                   expect(
                     refused,
-                    endsWith(
+                    // S80, which it applies over, may be named after it.
+                    contains(
                       'and its migration can\'t be made again here: the '
-                      'migration it follows, $s80, is in neither this tree '
-                      'nor a land that made it again',
+                      'migration it follows, $s80, isn\'t in this tree, in a '
+                      'patch before it or in a land that made it again',
                     ),
                   );
                 },

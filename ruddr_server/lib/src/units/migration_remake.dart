@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:yaml/yaml.dart';
@@ -162,6 +163,27 @@ final class PatchMigration {
   }
 }
 
+/// The text of the file at [path], from the repository's top, as the patch
+/// at [patch] adds it, new there: null for a patch that adds none there, or
+/// can't be read.
+Future<String?> addedBy(String patch, String path) async {
+  final String text;
+  try {
+    text = utf8.decode(await File(patch).readAsBytes(), allowMalformed: true);
+  } on FileSystemException {
+    return null;
+  }
+  for (final file in patchedFilesOf(text)) {
+    if (file.from == null && file.to == path) {
+      return [
+        for (final hunk in file.hunks)
+          for (final line in hunk.lines) line.text,
+      ].join('\n');
+    }
+  }
+  return null;
+}
+
 /// Where Serverpod's own tools make a patch's migration again, and judge
 /// it, for the repositories it's asked of (S496): a folder for each
 /// ([of]), its `remake/` beside its review worktrees in `.ruddr/`, or
@@ -178,10 +200,11 @@ final class MigrationRemakes {
   final String? root;
 
   /// The `definition.json` of migration `version` under the registry
-  /// `registry`, from the top, as the patch a land made again over holds
-  /// it, for a migration a sibling's land replaced (S496;
-  /// `LandRemade.replaced`): the units give it once they start, null for
-  /// none.
+  /// `registry`, from the top, for one no tree holds any more: as the patch
+  /// a land made again over holds it, a migration a sibling's land replaced
+  /// (S496; `LandRemade.replaced`), or as an earlier round of a unit that
+  /// another is built over does (S719). The units give it once they start,
+  /// null for none.
   Future<String?> Function(String registry, String version)? replaced;
 
   final _makes = KeyedSerial<String>('migrations');
@@ -333,16 +356,25 @@ final class MigrationRemakeFolder {
   }
 
   /// The `definition.json` of [own]'s predecessor, the migration its
-  /// first follows: the tree's, else, for one a sibling's land replaced,
-  /// as the patch that land made again over holds it
-  /// ([MigrationRemakes.replaced]), written here; null when neither has
-  /// it, or its registry's lines name none.
-  Future<String?> predecessorOf(PatchMigration own) async {
+  /// first follows: the tree's; else, for one made again under another name
+  /// as its patch applied, as that patch holds it, the last of those
+  /// [under] this one first, in the order they applied (S719); else as
+  /// [MigrationRemakes.replaced] gives it. One the tree doesn't hold is
+  /// written here. Null when none has it, or its registry's lines name
+  /// none.
+  Future<String?> predecessorOf(
+    PatchMigration own, {
+    List<String> under = const [],
+  }) async {
     final version = own.predecessor;
     if (version == null) return null;
-    final there = '$tree/${own.folder}$version/definition.json';
-    if (await File(there).exists()) return there;
-    final text = await _remakes.replaced?.call(own.registry, version);
+    final definition = '${own.folder}$version/definition.json';
+    if (await File('$tree/$definition').exists()) return '$tree/$definition';
+    String? text;
+    for (final patch in under.reversed) {
+      if ((text = await addedBy(patch, definition)) != null) break;
+    }
+    text ??= await _remakes.replaced?.call(own.registry, version);
     if (text == null) return null;
     final written = File('$path/before/$version.json');
     await written.parent.create(recursive: true);

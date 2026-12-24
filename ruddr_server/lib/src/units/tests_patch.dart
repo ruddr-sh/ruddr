@@ -1,4 +1,6 @@
-import '../reviews/review_diff.dart' show patchedFilesOf;
+import 'dart:convert';
+
+import '../reviews/review_diff.dart' show patchBlocksOf, patchedFilesOf;
 
 /// Why a reviewer's tests patch doesn't go with its unit's patch (S513):
 /// the file it names, and how.
@@ -57,4 +59,30 @@ List<String> testedFilesOf(String patch, String tests) {
     }
   }
   return [...theirs];
+}
+
+/// [patch], a unit's, to the byte, without its blocks of [files], from the
+/// repository's top (S719): what a pass with its reviewer's tests keeps of
+/// it ([ReviewWorktrees.withTests]). With it, the files left out: [files],
+/// and the other path of each of them that [patch] renames.
+({List<int> kept, Set<String> out}) patchWithout(
+  List<int> patch,
+  List<String> files,
+) {
+  // A character a byte, so what isn't UTF-8 comes back as it was.
+  final blocks = patchBlocksOf(latin1.decode(patch));
+  final named = patchedFilesOf(utf8.decode(patch, allowMalformed: true));
+  final out = {...files};
+  final kept = StringBuffer();
+  for (final (nth, block) in blocks.indexed) {
+    final paths = {?named[nth].from, ?named[nth].to};
+    if (paths.any(files.contains)) {
+      out.addAll(paths);
+      continue;
+    }
+    kept.write(block.join('\n'));
+    // The newline its last line ended with, or the patch's, when it has one.
+    if (nth < blocks.length - 1 || block.last.isNotEmpty) kept.write('\n');
+  }
+  return (kept: latin1.encode('$kept'), out: out);
 }
