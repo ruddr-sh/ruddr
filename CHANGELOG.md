@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0-22
+<!-- at 6370138e -->
+
+- fix: Makes a Codex or Antigravity chat at its limit wait and go on as a Claude chat does, its line naming the window that ran out and Providers showing that window out until it resets. <!-- 20261223160149-S640.md -->
+- fix: A thread you start or resolve, and a new chat's first message, go again by themselves when their answer is lost on the way, and the server takes each once. <!-- 20261223215504-A445.md -->
+- fix: Two threads started with the same words, or a new chat beside another device's with the same face, each stand in their own place as the server tells them, where one could take the other's. <!-- 20261223215504-A445.md -->
+- fix: The window you set for Claude's compaction reaches the chats already running, and each says the one it runs with. <!-- 20261224000836-S596.md -->
+- fix: A coordinator's chat no longer lists each of its agents' pauses. <!-- 20261224073901-A482.md -->
+- fix: In Pause all's sheet, the first agent's ring is whole. <!-- 20261224073901-A482.md -->
+- fix: Prevents `ruddr unit commit`, called as a land moves your branch, from taking back what that land brought. <!-- 20261224084138-S689.md -->
+- fix: A video in a page plays on from where you click on its bar. <!-- 20261224093918-L557.md -->
+- fix: A link to your local app opens its page again in place of a second tab. <!-- 20261224094121-L552.md -->
+
 ## 1.1.0-21
 <!-- at d73535d1 -->
 
