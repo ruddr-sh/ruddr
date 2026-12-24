@@ -13,6 +13,8 @@
 # what they built, which tool/release.sh takes from the run, signs, and puts
 # in a draft of the GitHub Release with the Mac's, built on a Mac.
 #
+#   webkit   the WebKit Linux's app draws its pages with, kept from the run
+#            that compiled it until what it's made from changes;
 #   linux    Linux's app, Ruddr-linux-x64.tar.gz;
 #   server   the server it carries, for 64-bit Linux, which Windows' package
 #            carries too, never a build of its own;
@@ -79,9 +81,46 @@ jobs:
           RUDDR_RELEASE: ${{ inputs.version }}
         run: tool/ci/release_commit.sh
 
+  # The WebKit that Linux's app carries (A485). It takes 1.5 hours or more to
+  # compile, so GitHub keeps it by what it's made from: its version, our
+  # changes to it, and how it's built. Each night's rehearsal asks for it, so
+  # it stays kept, and one that changed is compiled by that night, before the
+  # release that takes it.
+  webkit:
+    name: webkit
+    needs: commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    continue-on-error: ${{ inputs.rehearsal }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The one kept
+        id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/webkit/webkit-dev.tar.xz
+          key: webkit-${{ hashFiles('ruddr_flutter/linux/webkit/Containerfile', 'ruddr_flutter/linux/webkit/build.sh', 'ruddr_flutter/linux/webkit/build_in.sh', 'ruddr_flutter/linux/webkit/*.patch') }}
+      - name: Compile it
+        if: steps.kept.outputs.cache-hit != 'true'
+        run: ruddr_flutter/linux/webkit/build.sh build/webkit
+      - name: Keep it for the runs to come
+        if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/webkit/webkit-dev.tar.xz
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+      - name: Give it to Linux's app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: webkit
+          path: build/webkit/webkit-dev.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   linux:
     name: linux
-    needs: commit
+    needs: [commit, webkit]
     runs-on: ubuntu-latest
     # The oldest Ubuntu Ruddr runs on: a program runs on the C library it was
     # built on or a later one.
@@ -108,10 +147,15 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup
+      - name: The WebKit it carries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webkit
+          path: build/webkit
       - name: Linux's app and its server
         env:
           RUDDR_RELEASE: ${{ inputs.version }}
-        run: tool/ci/release_linux.sh build/release
+        run: tool/ci/release_linux.sh build/release build/webkit/webkit-dev.tar.xz
       - name: Keep the app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

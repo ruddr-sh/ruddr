@@ -31,6 +31,7 @@ import '../model/pull_request.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
+import '../model/routine.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/star.dart';
@@ -264,6 +265,7 @@ Chat chatOf(
     // Whether it has threads and how many wait on you, for its Threads
     // door until its model brings them (S377): none from a server before.
     hasThreads: row.hasThreads ?? false,
+    hasRoutines: row.hasRoutines ?? false,
     threadsWaiting: row.threadsWaiting ?? 0,
     // Brought in, how its session is coming until its agent is in (S100).
     comingIn: comingInOf(row.comingIn),
@@ -3297,8 +3299,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       HouseKind.recolouredProject,
     ),
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
-    // A routine's line and its run's (S682), which its door's unit draws.
-    wire.ChatItemKind.routine || wire.ChatItemKind.routineRun => null,
+    wire.ChatItemKind.routine => routineLineOf(item),
+    wire.ChatItemKind.routineRun => routineRunOf(item),
     // A chat's move to another agent (S650): drawn once A458's line is in,
     // as a line the app doesn't know until then.
     wire.ChatItemKind.switchedAgent ||
@@ -3306,6 +3308,59 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.unknown => null,
   };
 }
+
+/// [routine], a chat's as the server tells it (S682); null for one with no
+/// id, which the server never sends.
+Routine? routineOf(wire.Routine routine) => switch (routine.id) {
+  final id? => Routine(
+    id: RoutineId(id),
+    chat: ChatId(routine.chatId),
+    name: routine.name,
+    instructions: routine.instructions,
+    runs: routine.runs ?? '',
+    nextAt: routine.nextAt,
+    active: routine.active,
+  ),
+  null => null,
+};
+
+/// [item], a step of a chat's routine (S682), as its line draws it; null for
+/// a step this app doesn't know, from a later server.
+RoutineLine? routineLineOf(wire.ChatItem item) {
+  final line = item.routine;
+  final step = switch (line?.step) {
+    wire.RoutineStep.wasSet => RoutineStep.set,
+    wire.RoutineStep.changed => RoutineStep.changed,
+    wire.RoutineStep.turnedOff => RoutineStep.off,
+    wire.RoutineStep.turnedOn => RoutineStep.on,
+    wire.RoutineStep.deleted => RoutineStep.deleted,
+    wire.RoutineStep.unknown || null => null,
+  };
+  if (line == null || step == null) return null;
+  return RoutineLine(
+    id: item.id,
+    at: item.at,
+    runId: item.runId,
+    runAt: item.runAt,
+    step: step,
+    name: line.name,
+    runs: line.runs ?? '',
+    yours: line.by == wire.GoalActor.you,
+  );
+}
+
+/// [item], a run of a chat's routine (S682), as its line draws it.
+RoutineRun? routineRunOf(wire.ChatItem item) => switch (item.routine) {
+  final run? => RoutineRun(
+    id: item.id,
+    at: item.at,
+    runId: item.runId,
+    runAt: item.runAt,
+    name: run.name,
+    dueAt: run.dueAt,
+  ),
+  null => null,
+};
 
 /// [item], a change of [kind] an agent made on your ask, as its line draws
 /// it: the chat or project it names, and the name, colour or title it gave.

@@ -80,9 +80,10 @@ ruddr_server/tool/build_iroh.sh
 ruddr_flutter/tool/stage_server.sh
 openssl ecparam -name prime256v1 -genkey -noout -out "$work/key.pem"
 openssl pkey -in "$work/key.pem" -pubout -out "$work/key.pub"
-# Both stay on this machine, whose C library they're built on.
+# Both stay on this machine, whose C library they're built on, and carry no
+# WebKit, whose build takes hours: linux/webkit/try.sh looks at its pages.
 RUDDR_LIBC=$(getconf GNU_LIBC_VERSION | cut -d ' ' -f 2)
-export RUDDR_LIBC
+export RUDDR_LIBC RUDDR_WEBKIT=none
 ruddr_flutter/linux/release.sh "$work/first"
 first=$(git rev-parse HEAD)
 git -c user.name=look -c user.email=look@localhost commit -q --allow-empty \

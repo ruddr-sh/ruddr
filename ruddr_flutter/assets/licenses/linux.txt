@@ -1,6 +1,6 @@
 JSON for Modern C++
 
-Of JSON for Modern C++ 3.11.2, in flutter_secure_storage_linux 3.0.3:
+Of JSON for Modern C++ 3.11.2, in flutter_secure_storage_linux 3.0.3; JSON for Modern C++ 3.11.3, in flutter_inappwebview_linux 0.1.0-beta.1:
 
 MIT License 
 

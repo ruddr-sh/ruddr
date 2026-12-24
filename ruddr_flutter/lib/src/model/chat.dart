@@ -872,6 +872,7 @@ class Chat {
     this.hasArtifacts = false,
     this.hasThreads = false,
     this.threadsWaiting = 0,
+    this.hasRoutines = false,
     this.interruption,
     this.agentVersion,
     this.subscription,
@@ -1251,6 +1252,10 @@ class Chat {
   final bool hasThreads;
   final int threadsWaiting;
 
+  /// Whether it has a routine, on or off (S682), which its clock stands on
+  /// from the first frame. None from a server before it.
+  final bool hasRoutines;
+
   /// Its agent's turn that ended short, which Ruddr resumes (S146), as its
   /// row tells it; null for none.
   final Interruption? interruption;
@@ -1509,6 +1514,7 @@ class Chat {
     bool? hasArtifacts,
     bool? hasThreads,
     int? threadsWaiting,
+    bool? hasRoutines,
     Object? interruption = _same,
     Object? agentVersion = _same,
     Object? subscription = _same,
@@ -1602,6 +1608,7 @@ class Chat {
     hasArtifacts: hasArtifacts ?? this.hasArtifacts,
     hasThreads: hasThreads ?? this.hasThreads,
     threadsWaiting: threadsWaiting ?? this.threadsWaiting,
+    hasRoutines: hasRoutines ?? this.hasRoutines,
     interruption: identical(interruption, _same)
         ? this.interruption
         : interruption as Interruption?,
@@ -1674,6 +1681,7 @@ class Chat {
     hasArtifacts: hasArtifacts,
     hasThreads: hasThreads,
     threadsWaiting: threadsWaiting,
+    hasRoutines: hasRoutines,
     agentVersion: agentVersion,
     subscription: subscription,
     subscriptionPick: subscriptionPick,

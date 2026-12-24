@@ -33,6 +33,7 @@ import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/linux_notifications.dart';
 import 'src/shell/linux_presence.dart';
+import 'src/shell/linux_web_kit.dart';
 import 'src/shell/mac_notifications.dart';
 import 'src/shell/mac_presence.dart';
 import 'src/shell/out_of_reach.dart';
@@ -142,6 +143,17 @@ Future<void> main(List<String> args) async {
     TargetPlatform.linux => LinuxNotifications(),
     _ => null,
   };
+  // The WebKit beside the executable, which draws pages and sites on Linux
+  // where a page's sandbox holds (A485).
+  final webKit = defaultTargetPlatform == TargetPlatform.linux
+      ? LinuxWebKit(
+          executable: Platform.resolvedExecutable,
+          keeps:
+              keptFileHere('pages')?.path ??
+              '${Directory.systemTemp.path}/ruddr-pages',
+          home: Platform.environment['HOME'],
+        )
+      : null;
   // The distro its server last named, which Start the WSL starts, on
   // Windows, where this machine's server runs in WSL (startup.md); none for
   // a build that names its server.
@@ -246,8 +258,9 @@ Future<void> main(List<String> args) async {
   // (other-agents.md, *Usage, read alike*).
   final barWindows = BarWindowsFile.here();
   // What the build brought that this device hadn't shown, for What's new to
-  // show as the window does (design page 13).
-  final builds = offer == null ? BuildsFile.here() : null;
+  // show as the window does (design page 13). A Mac's Ruddr that offers to
+  // install itself keeps none, and only reads whether one ran here (L561).
+  final builds = BuildsFile.here();
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
   // the launch (A387).
@@ -258,13 +271,14 @@ Future<void> main(List<String> args) async {
     railChoices: railChoices,
     planTold: planTold,
     barWindows: barWindows,
-    builds: builds,
+    builds: offer == null ? builds : null,
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),
       kept: builds,
       now: DateTime.now(),
       platform: defaultTargetPlatform,
+      keeps: offer == null,
     ),
   );
   final keep = KeychainTokens();
@@ -394,6 +408,7 @@ Future<void> main(List<String> args) async {
     pcNetworkProvider.overrideWithValue(network),
     wifiForwardProvider.overrideWithValue(forward),
     systemNotificationsProvider.overrideWithValue(notifications),
+    linuxWebKitProvider.overrideWithValue(webKit),
     // WSL, which the foot asks whether it runs, and starts (A179).
     wslProvider.overrideWithValue(wsl),
     wslSetUpProvider.overrideWithValue(wslSetUp),

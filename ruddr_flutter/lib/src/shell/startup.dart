@@ -10,6 +10,7 @@ import '../widgets/buttons.dart';
 import 'carried_server.dart';
 import 'changes_state.dart';
 import 'first_minutes.dart' show FirstStop, firstMinutesProvider;
+import 'mac_install.dart' show installOfferProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
@@ -142,6 +143,22 @@ final class StartupCoreRefused extends Startup {
 /// one on 8740 to 8742, which `main` sets: with none found, WSL is asked
 /// at once (startup.md; the map's answer 3). Found, unless one says.
 final serverFoundAtStartProvider = Provider<bool>((ref) => true);
+
+/// Whether this start came before its first server, so that until one
+/// answers there's nothing of it to read (startup.md, *The first minutes*;
+/// L561): the look as the window started found none, and the first minutes
+/// stand. A later start shows none of them before its server answers, but
+/// for a Mac's Ruddr that offers to install itself, which stands whatever
+/// ran here: that one came before its first server only where no build of
+/// Ruddr did.
+final beforeFirstServerProvider = Provider<bool>((ref) {
+  if (ref.watch(serverFoundAtStartProvider)) return false;
+  if (ref.watch(firstMinutesProvider.select((first) => first == null))) {
+    return false;
+  }
+  return ref.watch(installOfferProvider) == null ||
+      ref.watch(changesAtStartProvider).firstHere;
+});
 
 /// The way back, for the whole window (startup.md, *The app, on Windows*),
 /// which keeps the distro each machine reading names for it (S250).

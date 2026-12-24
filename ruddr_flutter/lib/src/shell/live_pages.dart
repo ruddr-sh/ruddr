@@ -14,6 +14,7 @@ import 'decisions_state.dart';
 import 'menu_toast.dart';
 import 'page_life.dart';
 import 'page_web.dart';
+import 'pages_elsewhere.dart';
 import 'time.dart';
 import 'window_place.dart';
 
@@ -450,7 +451,8 @@ final webShutProvider = Provider<String?>((ref) => null);
 /// its own screen (A93). It opens where this device does ([addressHere]).
 ///
 /// Where the app opens no web page, as in the demo ([webShutProvider]), it
-/// opens nothing and its toast says so.
+/// opens nothing and its toast says so; on a Linux that has it draw none, the
+/// page opens in your browser too ([openElsewhere]; A485).
 void openLivePage(
   T Function<T>(ProviderListenable<T> provider) read,
   Uri url, {
@@ -465,6 +467,7 @@ void openLivePage(
     livePagesProvider.notifier,
   ).open(addressHere(url), chat: from, next: next);
   read(sidePanelProvider.notifier).openWeb(at, from: from);
+  openElsewhere(read, () => at);
 }
 
 /// Every chat's live pages ([LivePages]), and each awake one's view's

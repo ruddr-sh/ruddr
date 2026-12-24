@@ -34,6 +34,7 @@ import 'projects_rail.dart';
 import 'rail_choices.dart';
 import 'rail_state.dart';
 import 'star_ask.dart' show StarFoot;
+import 'startup.dart' show beforeFirstServerProvider;
 import 'whats_new.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
@@ -420,20 +421,23 @@ class RailViewLink extends HookWidget {
 /// project's views and the projects at the foot in their places. Either way
 /// the list scrolls back to its top. Until the chats are in, Ruddr's face,
 /// once they've been on their way a while, and they fade in as it goes
-/// (loading.md).
+/// (loading.md). Before a first start's server answers there's nothing to
+/// read ([beforeFirstServerProvider]), so it's the list with no chats, which
+/// the first ones open into (startup.md, *The first minutes*; L561).
 class _Views extends ConsumerWidget {
   const _Views();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final listed = ref.watch(chatsProvider);
+    final wait = waitOf(
+      ref.watch(chatsProvider),
+      reading: 'Reading your chats',
+      failed: "Couldn't read your chats",
+      again: () => ref.invalidate(chatsProvider),
+    );
+    final none = ref.watch(beforeFirstServerProvider);
     return WaitsFor(
-      wait: waitOf(
-        listed,
-        reading: 'Reading your chats',
-        failed: "Couldn't read your chats",
-        again: () => ref.invalidate(chatsProvider),
-      ),
+      wait: none && wait is ViewReading ? null : wait,
       builder: (context) => const _ViewsOf(),
     );
   }

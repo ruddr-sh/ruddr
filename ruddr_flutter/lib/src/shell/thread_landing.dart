@@ -95,7 +95,8 @@ class ThreadLandingNotifier extends Notifier<ThreadLanding?> {
 /// [page]'s, which rings (navigation.md, *A thing's head carries its
 /// links*), in a window that shows decisions as [shows] says. Beside the
 /// chat, the panel keeps what it showed, docked so that the chat shows:
-/// another chat's opens, it in that chat's panel. In the chat's place, or
+/// another chat's opens, it in that chat's panel, coming along with the chat
+/// you clicked for. In the chat's place, or
 /// on the phone, the chat comes over what stood over it.
 void landOnCard(
   BuildContext context,
@@ -114,8 +115,10 @@ void landOnCard(
     final owner = ref.read(panelOwnerProvider);
     if (owner is! ChatId || owner != chat) {
       ref.read(openChatIdProvider.notifier).open(chat);
-      if (decision != null) panel.open(decision);
-      if (page != null) panel.openPage(page, shows: was.pageShows);
+      if (decision != null) panel.open(decision, clicked: false);
+      if (page != null) {
+        panel.openPage(page, shows: was.pageShows, clicked: false);
+      }
     }
     final now = ref.read(sidePanelProvider);
     if (now.expanded) panel.collapse();

@@ -129,3 +129,6 @@ endif()
 
 # The server the app carries, beside the executable in server/ (S282).
 include("${CMAKE_CURRENT_SOURCE_DIR}/../tool/carry_server.cmake")
+
+# The WebKit it carries, beside the executable in webkit-*/ (A485).
+include("${CMAKE_CURRENT_SOURCE_DIR}/../tool/carry_webkit.cmake")

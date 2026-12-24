@@ -379,6 +379,11 @@ List<String> _panelArgs(
       flag('terminals-of', chat.value),
       if (terminals[chat] case final address?) flag('terminal', address),
     ],
+    // A chat's routines, and the one opened, by its name (A477).
+    if (panel.routines case (:final of, :final name)) ...[
+      flag('routines-of', of.value),
+      if (name != null) flag('routine', name),
+    ],
     // What Code holds (A156): the chat's code, its files, and its review,
     // with what shows beside it; not one on its way, which the window
     // that asked for it answers.
@@ -614,6 +619,7 @@ SidePanel? _panelOf(
   final webFrom = number('web-from');
   final codeOf = number('code-of');
   final terminalsOf = number('terminals-of');
+  final routinesOf = number('routines-of');
   final codeFrom = number('code-from');
   final review = number('review');
   final reviewNote = named['review-note'];
@@ -667,6 +673,9 @@ SidePanel? _panelOf(
       from: review == null || codeFrom == null ? null : ChatId(codeFrom),
     ),
     terminalsOf: terminalsOf == null ? null : ChatId(terminalsOf),
+    routines: routinesOf == null
+        ? null
+        : (of: ChatId(routinesOf), name: named['routine']),
   );
   return panel.open ? panel : null;
 }

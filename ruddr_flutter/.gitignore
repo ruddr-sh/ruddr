@@ -51,3 +51,7 @@ app.*.map.json
 # stages (S282).
 /server/
 /server.part/
+
+# The WebKit the Linux app is built against and carries, which
+# linux/webkit/stage.sh stages (A485).
+/webkit/

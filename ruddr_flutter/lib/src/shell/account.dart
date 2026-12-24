@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -14,6 +13,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/turning.dart';
 import '../widgets/view_swap.dart';
+import 'copy_well.dart';
 import 'feedback.dart' show AnswerSheet;
 import 'message_text.dart' show launchLinkProvider;
 import 'pair_phone.dart' show thisPcProvider;
@@ -577,7 +577,7 @@ class _Waits extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),
-          child: _Link(link),
+          child: CopyWell(link, label: 'Copy link'),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
@@ -601,52 +601,6 @@ class _Waits extends ConsumerWidget {
           onTap: () => ref.read(signInAskProvider.notifier).cancel(),
         ),
       ],
-    );
-  }
-}
-
-/// The link a sign-in opened (the page's `.si-link`), cut short where it's
-/// longer than its well, with Copy link, which puts it on the clipboard.
-class _Link extends StatelessWidget {
-  const _Link(this.link);
-
-  final String link;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 3, 3, 3),
-      decoration: BoxDecoration(
-        color: palette.well,
-        borderRadius: BorderRadius.circular(Radii.control(30)),
-      ),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: Text(
-              link,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: 11.5,
-                color: palette.ink2,
-              ),
-            ),
-          ),
-          Button(
-            label: 'Copy link',
-            glyph: Glyphs.copy,
-            look: ButtonLook.ghost,
-            small: true,
-            onPressed: () =>
-                Clipboard.setData(ClipboardData(text: link)).ignore(),
-          ),
-        ],
-      ),
     );
   }
 }

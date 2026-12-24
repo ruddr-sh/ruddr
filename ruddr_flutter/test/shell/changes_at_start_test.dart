@@ -201,6 +201,69 @@ void main() {
     });
   });
 
+  group(
+    "Given a Mac that ran no build yet, and b1's download, which keeps nothing,",
+    () {
+      late KnownChanges start;
+
+      setUp(() async {
+        start = await KnownChanges.load(
+          build: 'b1',
+          asset: bakedAsset([l80]),
+          kept: kept,
+          now: firstRan,
+          platform: TargetPlatform.macOS,
+          keeps: false,
+        );
+      });
+
+      test('when it starts from Downloads, '
+          "then it's the first here (L561).", () {
+        expect(start.firstHere, isTrue);
+      });
+
+      test('when it starts from Downloads, '
+          'then the device keeps no build of it (A408).', () async {
+        expect((await kept.read()).builds, isEmpty);
+      });
+    },
+  );
+
+  group(
+    "Given a Mac that ran b1, which carried L80, and b2's download, which keeps nothing,",
+    () {
+      final b1 = RanBuild(build: 'b1', firstRan: firstRan, files: [l80.file]);
+      late KnownChanges start;
+
+      setUp(() async {
+        await kept.write(KeptBuilds(builds: [b1]));
+        start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l81, l80]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.macOS,
+          keeps: false,
+        );
+      });
+
+      test('when it starts from Downloads carrying L81 and L80, '
+          "then it isn't the first here (L561).", () {
+        expect(start.firstHere, isFalse);
+      });
+
+      test('when it starts from Downloads carrying L81 and L80, '
+          "then What's new shows nothing (A408).", () {
+        expect(start.newsNode, isNull);
+      });
+
+      test('when it starts from Downloads carrying L81 and L80, '
+          'then the device keeps b1 alone, as it was (A408).', () async {
+        expect((await kept.read()).builds, [b1]);
+      });
+    },
+  );
+
   group('Given a device that ran b1, which carried L80,', () {
     setUp(() async {
       await kept.write(
