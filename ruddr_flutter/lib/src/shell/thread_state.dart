@@ -72,7 +72,14 @@ class Thread {
     this.caughtUp = 0,
     this.failed,
     this.rereads = false,
+    this.sends = 0,
   });
+
+  /// How many times you sent a message from its box, or sent one again, in
+  /// this window: each time, it goes on its way at the thread's foot, and
+  /// the view goes there with it (A514). A note's send, which goes from its
+  /// own place, moves no view.
+  final int sends;
 
   /// How many times the newest page brought what came while the chat was
   /// closed, read as a kept chat opens at its foot (L186): each time, what
@@ -208,7 +215,9 @@ class Thread {
     int? caughtUp,
     Object? failed = _asItWas,
     bool? rereads,
+    int? sends,
   }) => Thread(
+    sends: sends ?? this.sends,
     caughtUp: caughtUp ?? this.caughtUp,
     failed: identical(failed, _asItWas) ? this.failed : failed,
     rereads: rereads ?? this.rereads,
@@ -1078,11 +1087,15 @@ class ThreadNotifier extends Notifier<Thread> {
     );
   }
 
-  /// [items] with the window's own [pieces] in place of those they had. An
-  /// Allow? that waits for your answer sits under everything, since what it
-  /// asks about can come after it, until its line comes, which takes its
-  /// place at once, whether or not its row still lists it; a stop sits where
-  /// its time puts it.
+  /// [items], each where the chat's transcript has it, with the window's own
+  /// [pieces] in place of those they had. What of yours waits to go in
+  /// ([_waitsToGoIn]) stands under all the rest, in the order you sent it:
+  /// its line comes after every line the thread holds, so what its agent
+  /// writes meanwhile comes in above it, and the thread reads as it will
+  /// when the chat opens again (A514). An Allow? that waits for your answer
+  /// sits under everything, since what it asks about can come after it,
+  /// until its line comes, which takes its place at once, whether or not its
+  /// row still lists it; a stop sits where its time puts it.
   static List<ThreadItem> _place(
     List<ThreadItem> items,
     List<ThreadItem> pieces,
@@ -1097,7 +1110,8 @@ class ThreadNotifier extends Notifier<Thread> {
           for (final item in items)
             if (item is! Asked &&
                 item is! Stopped &&
-                !(item is Pause && item.starting))
+                !(item is Pause && item.starting) &&
+                !_waitsToGoIn(item))
               item,
         ],
         [
@@ -1105,11 +1119,24 @@ class ThreadNotifier extends Notifier<Thread> {
             if (piece is Stopped || piece is Pause) piece,
         ]..sort((a, b) => a.at.compareTo(b.at)),
       ),
+      ...items.where(_waitsToGoIn),
       for (final piece in pieces)
         if (piece case Asked(:final approval) when !lined.contains(approval.id))
           piece,
     ];
   }
+
+  /// Whether [item] is a message of yours with no line yet, which waits to
+  /// go in: on its way from this window, kept by the server for its agent, or
+  /// in its agent's queue, one its agent took among them until its line
+  /// comes. One that says it wasn't sent waits no more, and stays where it is
+  /// as the chat goes on under it, but one sent behind its agent's turn,
+  /// which stands at the thread's foot until it goes ([entriesOf]).
+  static bool _waitsToGoIn(ThreadItem item) => switch (item) {
+    YourMessage(queued: true) => true,
+    YourMessage(:final sending?) => sending.behind || !sending.notSent,
+    _ => false,
+  };
 
   /// [items] in their order, and each of [others], in theirs, just before the
   /// first of [items] later than it comes.
@@ -1350,17 +1377,20 @@ class ThreadNotifier extends Notifier<Thread> {
     final fromQueue = {...state.fromQueue};
     final taken = {...left};
     state = state.copyWith(
-      items: _pair(
-        [...items, ...came],
-        fresh: {
-          for (final item in came)
-            if (!known.contains(item.id)) item.id,
-        },
-        inPlace: true,
-        drawn: known,
-        fromQueue: fromQueue,
-        arrived: arrived,
-        taken: taken,
+      items: _place(
+        _pair(
+          [...items, ...came],
+          fresh: {
+            for (final item in came)
+              if (!known.contains(item.id)) item.id,
+          },
+          inPlace: true,
+          drawn: known,
+          fromQueue: fromQueue,
+          arrived: arrived,
+          taken: taken,
+        ),
+        _pieces,
       ),
       arrived: arrived,
       fromQueue: fromQueue,
@@ -1386,8 +1416,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// they came, takes the oldest waiting copy with its words, the first
   /// from the top as [_matchOf] finds it, that was sent no later than it
   /// (Claude's queued copy, for its line, no later than [_queuedFirst] after
-  /// it), each taken once; and a message taken means every one waiting above it
-  /// went in too, matched or not, which then shows as sent. A copy takes
+  /// it), each taken once; and a message taken means every one waiting above
+  /// it went in too, matched or not, which then shows as sent, right above
+  /// it. A copy takes
   /// its message once, and later only a copy of it from a stage it went
   /// past, which came after it ([_tookTo]); one on its way from this window
   /// only a copy new to the thread, of [sendable] when given, takes, since
@@ -1395,11 +1426,14 @@ class ThreadNotifier extends Notifier<Thread> {
   /// as sent waits again ([_gone]), though one shown as sent is still its
   /// own line's to take when that line comes later ([_sentAlone]).
   ///
-  /// A new copy of the [fresh] ones goes where the one it took was, [inPlace],
-  /// when that one was on its way from this window or it is Claude's queued
-  /// one, so that the waiting stay in the order they were sent; else it
-  /// stays where it came. One that takes one [drawn] before is drawn as that
-  /// one was ([fromQueue]) and doesn't open in ([arrived]); one taken no
+  /// A new copy of the [fresh] ones that waits too goes where the one it
+  /// took was, [inPlace], when that one was on its way from this window or
+  /// it is Claude's queued one, so that the waiting stay in the order they
+  /// were sent; else, and a line always, it stays where it came, which is
+  /// where the transcript has it (A514). One that takes one [drawn] before is
+  /// drawn as that one was ([fromQueue]) and doesn't open in ([arrived]),
+  /// unless its place is past others of those drawn ([_passes]): that one
+  /// folds away where it was, and it opens in where it stands. One taken no
   /// longer waits for its line ([taken]), nor for its send's answer.
   List<ThreadItem> _pair(
     List<ThreadItem> items, {
@@ -1503,15 +1537,18 @@ class ThreadNotifier extends Notifier<Thread> {
       // too; one already Not sent stopped waiting, and stays so, to send
       // again; and one whose send's answer was lost may never have gone
       // (S301). One that says which send it is took that one alone.
-      for (var above = 0; byId == null && above < at; above++) {
-        if (list[above] case final YourMessage other
-            when mayTake(other) &&
-                !_sentAlone.contains(other.id) &&
-                !_unanswered.contains(other.id) &&
-                !(other.sending?.notSent ?? false)) {
-          list[above] = _wentIn(other, taken);
-        }
-      }
+      final wentIn = [
+        for (var above = 0; byId == null && above < at; above++)
+          if (list[above] case final YourMessage other
+              when mayTake(other) &&
+                  !_sentAlone.contains(other.id) &&
+                  !_unanswered.contains(other.id) &&
+                  !(other.sending?.notSent ?? false))
+            _wentIn(other, taken),
+      ];
+      final went = {for (final each in wentIn) each.id};
+      final elsewhere =
+          stage == 3 && _passes(list, item, picked, drawn.difference(went));
       // A line that takes one shown as sent took its message whole.
       _tookTo[item.id] = _sentAlone.remove(pick) ? 2 : _stageOf(picked)!;
       _gone.add(pick);
@@ -1520,19 +1557,51 @@ class ThreadNotifier extends Notifier<Thread> {
       taken.remove(pick);
       // It arrived when the one it took did ([Thread.fromQueue]).
       if (isNew &&
+          !elsewhere &&
           !fromQueue.containsKey(item.id) &&
           (drawn.contains(pick) || fromQueue.containsKey(pick))) {
         fromQueue[item.id] = fromQueue[pick] ?? pick;
         arrived.remove(item.id);
       }
-      if (isNew && inPlace && (picked.sending != null || stage == 2)) {
+      if (isNew &&
+          inPlace &&
+          (stage == 2 || (stage < 3 && picked.sending != null))) {
         list.removeWhere((each) => each.id == item.id);
         list[list.indexWhere((each) => each.id == pick)] = item;
       } else {
         list.removeWhere((each) => each.id == pick);
       }
+      if (wentIn.isNotEmpty) {
+        list
+          ..removeWhere((each) => went.contains(each.id))
+          ..insertAll(list.indexWhere((each) => each.id == item.id), wentIn);
+      }
     }
     return list;
+  }
+
+  /// Whether [line], a line of yours, stands among [list] past one of those
+  /// [drawn] from where [copy], the copy of it it takes, stands: above one
+  /// of yours sent before it that still waits, as one whose send never
+  /// reached the server; or under what came since one that waited no more.
+  static bool _passes(
+    List<ThreadItem> list,
+    YourMessage line,
+    YourMessage copy,
+    Set<String> drawn,
+  ) {
+    final at = list.indexWhere((each) => each.id == copy.id);
+    final came = list.indexWhere((each) => each.id == line.id);
+    final waited = _waitsToGoIn(copy);
+    for (final (index, each) in list.indexed) {
+      if (index == at || index == came || !drawn.contains(each.id)) continue;
+      if (each is Asked) continue;
+      final waits = _waitsToGoIn(each);
+      // What waits stands under all the rest ([_place]).
+      final above = waited == waits ? index < at : waited;
+      if (above != (!waits && index < came)) return true;
+    }
+    return false;
   }
 
   /// [message], a copy of yours that went in with no copy of it to take its
@@ -2040,16 +2109,10 @@ class ThreadNotifier extends Notifier<Thread> {
         // time (threads.md, *The chat shows its line alone*), and a page's
         // move to another chat where its card stood (S114).
         lines.add(item);
-      } else if (item is AgentSwitch) {
-        // A move to another agent stands just before the first message of
-        // yours that waits to go in, which moved the chat and is typed
-        // after it, live as in its history (A458): what's above gives way,
-        // and your message stays where it is.
-        final first = next.indexWhere(
-          (old) => (_stageOf(old) ?? 3) < 3 && !_gone.contains(old.id),
-        );
-        first < 0 ? next.add(item) : next.insert(first, item);
       } else {
+        // What of yours waits stands under it ([_place]), as under a move to
+        // another agent, which your message moved the chat to and is typed
+        // after (A458).
         next.add(item);
       }
       // A message shows once, by its id, whichever of the page and the
@@ -2260,15 +2323,6 @@ class ThreadNotifier extends Notifier<Thread> {
     }
     final id = 'sending:${_sent++}';
     final sendId = newSendId();
-    // Behind the turn its agent is at, as its machine tells it (chat-list/
-    // p2 A; A162), or the one its pause waits to end ([Chat.turnOpen];
-    // S379): a command left in the background keeps none.
-    final working =
-        ref
-            .read(chatsProvider)
-            .value
-            ?.any((each) => each.id == chat && each.turnOpen) ??
-        false;
     final kind = ref
         .read(chatsProvider)
         .value
@@ -2285,13 +2339,7 @@ class ThreadNotifier extends Notifier<Thread> {
           : writtenFor(shown, shownChips, ref.read(agentProvider(kind))),
       goal: goal,
       sending: Sending(
-        behind:
-            working ||
-            state.items.any(
-              (item) =>
-                  item is YourMessage &&
-                  (item.queued || (item.sending?.behind ?? false)),
-            ),
+        behind: _behind(state.items),
         images: images,
         words: text,
         chips: chips,
@@ -2303,6 +2351,7 @@ class ThreadNotifier extends Notifier<Thread> {
     state = state.copyWith(
       items: _place([...state.items, message], _pieces),
       arrived: {...state.arrived, if (state.loaded) id},
+      sends: keepsDraft ? null : state.sends + 1,
     );
     await _sendOut(
       id,
@@ -2314,27 +2363,87 @@ class ThreadNotifier extends Notifier<Thread> {
     );
   }
 
+  /// Whether a message you send now waits behind the turn its agent is at,
+  /// as its machine tells it (chat-list/p2 A; A162), or the one its pause
+  /// waits to end ([Chat.turnOpen]; S379), since a command left in the
+  /// background keeps none; or behind others of yours among [items].
+  bool _behind(List<ThreadItem> items) =>
+      (ref
+              .read(chatsProvider)
+              .value
+              ?.any((each) => each.id == chat && each.turnOpen) ??
+          false) ||
+      items.any(
+        (item) =>
+            item is YourMessage &&
+            (item.queued || (item.sending?.behind ?? false)),
+      );
+
   /// Sends [id], a message of yours on its way that wasn't sent, again as it
-  /// was, where it is, its images and its send's id too, which the server
-  /// types once (S301): its line goes, and the first of yours with its
-  /// words has 10 s again once the send went through. A send the server
-  /// refuses leaves none of it, and throws.
+  /// was, its images and its send's id too, which the server types once
+  /// (S301): its line goes, and the first of yours with its words has 10 s
+  /// again once the send went through. It goes on its way at the thread's
+  /// end ([_againAtTheEnd]). A send the server refuses leaves none of it,
+  /// and throws.
   Future<void> sendAgain(String id) async {
     final message = state.items
         .whereType<YourMessage>()
         .where((item) => item.id == id && (item.sending?.notSent ?? false))
         .firstOrNull;
     if (message == null) return;
-    _restate(id, notSent: false);
     final sending = message.sending!;
     await _sendOut(
-      id,
+      _againAtTheEnd(message),
       sending.words ?? message.text,
       sending.images,
       chips: sending.chips,
       sendId: sending.sendId,
       keepsDraft: sending.keepsDraft,
     );
+  }
+
+  /// Puts [message], one that wasn't sent, on its way again, and returns the
+  /// id it goes by: where it is when it ends the thread, else at its end, as
+  /// one you send now, since its line comes after all that came under it
+  /// (A514): it folds away where it was and opens in there, and the view
+  /// goes with it ([Thread.sends]).
+  String _againAtTheEnd(YourMessage message) {
+    state = state.copyWith(sends: state.sends + 1);
+    final under = state.items
+        .skipWhile((item) => item.id != message.id)
+        .skip(1)
+        .any((item) => item is! Asked);
+    if (!under) {
+      _restate(message.id, notSent: false);
+      return message.id;
+    }
+    final sending = message.sending!;
+    final others = [
+      for (final item in state.items)
+        if (item.id != message.id) item,
+    ];
+    final id = 'sending:${_sent++}';
+    state = state.copyWith(
+      items: _place([
+        ...others,
+        YourMessage(
+          id: id,
+          at: ref.read(clockProvider).now(),
+          text: message.text,
+          goal: message.goal,
+          sending: Sending(
+            behind: _behind(others),
+            images: sending.images,
+            words: sending.words,
+            chips: sending.chips,
+            sendId: sending.sendId,
+            keepsDraft: sending.keepsDraft,
+          ),
+        ),
+      ], _pieces),
+      arrived: {...state.arrived, if (state.loaded) id},
+    );
+    return id;
   }
 
   /// Gives [text] and [images], the message [id] on its way, to the server,

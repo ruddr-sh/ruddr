@@ -341,7 +341,7 @@ void main() {
 
       test(
         'when the stream brings its model with the reply Done. after Halfway., '
-        'then the thread shows each once, by their time.',
+        'then the thread shows each once, by their time, yours that waits at its foot (A514).',
         () async {
           await tell(api, [
             broughtBy(
@@ -359,8 +359,8 @@ void main() {
             'Reading.',
             'Is it done?',
             'Halfway.',
-            'Ship it.',
             'Done.',
+            'Ship it.',
           ]);
         },
       );
@@ -382,7 +382,7 @@ void main() {
 
       test(
         'when the stream brings its model, built before your question went in, then what came since, and the reply Done., '
-        'then the thread shows each once, by their time.',
+        'then the thread shows each once, by their time, yours that waits at its foot (A514).',
         () async {
           await tell(api, [
             builtBefore,
@@ -402,8 +402,8 @@ void main() {
             'Reading.',
             'Is it done?',
             'Halfway.',
-            'Ship it.',
             'Done.',
+            'Ship it.',
           ]);
         },
       );

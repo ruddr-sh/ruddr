@@ -1312,7 +1312,7 @@ void main() {
 
       testWidgets(
         'when you send a message the server never gets, its answer lost, the server then catches up with Search, you send another that the transcript records, and 10 s pass, '
-        'then the first says Not sent, with Send again, and the second shows sent.',
+        'then the first says Not sent, with Send again, under the second, which shows sent (A514).',
         (tester) async {
           const first = 'First request misses the server.';
           const second = 'Second request reaches the agent.';
@@ -1344,8 +1344,8 @@ void main() {
               'Typed: ${backend.typed.map((each) => each.$2).join(' | ')}',
             ],
             [
-              '$first Not sent: true',
               '$second Not sent: null',
+              '$first Not sent: true',
               'Send again: 1',
               'Typed: $second',
             ],
@@ -1355,7 +1355,7 @@ void main() {
 
       testWidgets(
         'when you send a message the server is slow to get, as a restart holds it up, the server then catches up with Search, you send another that the transcript records, the first\'s answer is then lost, nothing typed, and 10 s pass, '
-        'then the first says Not sent, with Send again, and the second shows sent.',
+        'then the first says Not sent, with Send again, under the second, which shows sent (A514).',
         (tester) async {
           const first = 'First request is held up.';
           const second = 'Second request reaches the agent.';
@@ -1388,8 +1388,8 @@ void main() {
               'Typed: ${backend.typed.map((each) => each.$2).join(' | ')}',
             ],
             [
-              '$first Not sent: true',
               '$second Not sent: null',
+              '$first Not sent: true',
               'Send again: 1',
               'Typed: $second',
             ],
