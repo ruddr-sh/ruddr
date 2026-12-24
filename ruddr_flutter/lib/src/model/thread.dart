@@ -1667,47 +1667,57 @@ final class Attention extends ThreadEntry {
 /// for the chat's own (S94), whose view draws the line (rule 6).
 @immutable
 sealed class LiveStep {
-  const LiveStep({this.thread});
+  const LiveStep({this.thread, this.since});
 
   final ChatThreadId? thread;
+
+  /// Since when its agent is on it (S699), which Pause all's sheet counts
+  /// from; null from a server before it.
+  final DateTime? since;
 }
 
 /// Its agent's words for what it does now: its newest progress note, as
 /// Codex labels them, or what it reports to hc, as Claude does.
 final class StepWords extends LiveStep {
-  const StepWords(this.text, {super.thread});
+  const StepWords(this.text, {super.thread, super.since});
 
   final String text;
 
   @override
   bool operator ==(Object other) =>
-      other is StepWords && other.text == text && other.thread == thread;
+      other is StepWords &&
+      other.text == text &&
+      other.thread == thread &&
+      other.since == since;
 
   @override
-  int get hashCode => Object.hash(text, thread);
+  int get hashCode => Object.hash(text, thread, since);
 }
 
 /// The call it runs, or ran last, until its next step, as the thread draws
 /// it, with no output: a [ToolCall], or the line drawn in place of its call
 /// of the agents' CLI, a [StateChange] or a [TeamCall] (quiet.md).
 final class StepCall extends LiveStep {
-  const StepCall(this.item, {super.thread});
+  const StepCall(this.item, {super.thread, super.since});
 
   final ThreadItem item;
 
   @override
   bool operator ==(Object other) =>
-      other is StepCall && other.item == item && other.thread == thread;
+      other is StepCall &&
+      other.item == item &&
+      other.thread == thread &&
+      other.since == since;
 
   @override
-  int get hashCode => Object.hash(item, thread);
+  int get hashCode => Object.hash(item, thread, since);
 }
 
 /// A poll of a command it left running: that command, as the call that
 /// left it running names it (S58), and marks it, code or words ([code];
 /// S426).
 final class StepWaits extends LiveStep {
-  const StepWaits(this.command, {this.code, super.thread});
+  const StepWaits(this.command, {this.code, super.thread, super.since});
 
   final String command;
 
@@ -1720,35 +1730,36 @@ final class StepWaits extends LiveStep {
       other is StepWaits &&
       other.command == command &&
       other.code == code &&
-      other.thread == thread;
+      other.thread == thread &&
+      other.since == since;
 
   @override
-  int get hashCode => Object.hash(command, code, thread);
+  int get hashCode => Object.hash(command, code, thread, since);
 }
 
 /// Thinking, before its first step since it went to work.
 final class StepThinking extends LiveStep {
-  const StepThinking({super.thread});
+  const StepThinking({super.thread, super.since});
 
   @override
   bool operator ==(Object other) =>
-      other is StepThinking && other.thread == thread;
+      other is StepThinking && other.thread == thread && other.since == since;
 
   @override
-  int get hashCode => Object.hash(StepThinking, thread);
+  int get hashCode => Object.hash(StepThinking, thread, since);
 }
 
 /// Working, before its first step since it went to work, or once it gave
 /// its answer.
 final class StepWorking extends LiveStep {
-  const StepWorking({super.thread});
+  const StepWorking({super.thread, super.since});
 
   @override
   bool operator ==(Object other) =>
-      other is StepWorking && other.thread == thread;
+      other is StepWorking && other.thread == thread && other.since == since;
 
   @override
-  int get hashCode => Object.hash(StepWorking, thread);
+  int get hashCode => Object.hash(StepWorking, thread, since);
 }
 
 /// What the agent does now, which ends the thread while it works, above what

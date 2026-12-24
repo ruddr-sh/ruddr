@@ -68,6 +68,7 @@ import '../model/machine.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
+import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
@@ -153,6 +154,7 @@ class FakeBackend implements Backend {
     this._machine = const Machine(),
     this._account = const SignedIn(plan: 'anywhere'),
     this._starAsk,
+    this._pauseAllTold,
     this._disk,
     this.serverRuns,
     Clock? clock,
@@ -5311,6 +5313,55 @@ class FakeBackend implements Backend {
   /// How many times Resume all, or Pause all's Cancel, was asked.
   var resumeAlls = 0;
 
+  /// What the server tells of Pause all, which its stream starts with:
+  /// nothing, as one from before S699, unless a test gives what a server
+  /// that stops each agent at its step tells, which [pauseAll], [turnsEnd]
+  /// and [resumeAll] then keep as that server does.
+  PauseAllTold? _pauseAllTold;
+  final _pauseAllChanges = StreamController<PauseAllTold?>.broadcast();
+
+  @override
+  Stream<PauseAllTold?> watchPauseAll() => Stream.multi((listener) {
+    listener.add(_pauseAllTold);
+    final changes = _pauseAllChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// What the server tells of Pause all now.
+  PauseAllTold? get pauseAllTold => _pauseAllTold;
+
+  /// Tells each watch of Pause all what the server says now.
+  set pauseAllTold(PauseAllTold? told) {
+    _pauseAllTold = told;
+    _pauseAllChanges.add(told);
+  }
+
+  /// Each turn of the switch the window asked for, in order; and what each
+  /// throws, while it's set.
+  final resumesAfterRestartAsks = <bool>[];
+  Exception? resumesAfterRestartFails;
+
+  @override
+  Future<void> setResumesAfterRestart(bool on) async {
+    resumesAfterRestartAsks.add(on);
+    if (resumesAfterRestartFails case final failure?) throw failure;
+    pauseAllTold = _pauseAllTold?.resumingAfterRestart(on);
+  }
+
+  /// Tells when the last agent Pause all stops does at the latest, on a
+  /// server that stops each at its step: a minute after its pull at [at],
+  /// or none once none is left to stop.
+  void _tellStops({DateTime? at}) {
+    final told = _pauseAllTold;
+    if (told == null) return;
+    final left = _chats.any((chat) => chat.inPauseAll && chat.pausing);
+    pauseAllTold = told.pausing(
+      stopsBy: left
+          ? at?.add(const Duration(minutes: 1)) ?? told.stopsBy
+          : null,
+    );
+  }
+
   /// Pause all as the server does it (S95): refused, its words naming each,
   /// while a live agent is blocked, on an Allow? or its own dialog; else
   /// every live agent's row is held by it, an agent at rest paused at once
@@ -5360,16 +5411,18 @@ class FakeBackend implements Backend {
     for (final chat in stopping) {
       _lines(chat, at: at, resumed: false);
     }
+    _tellStops(at: at);
   }
 
-  /// Ends the turns and compactions Pause all waits for: each agent it
-  /// holds that is still pausing pauses, as the server's does once its turn
-  /// or compaction has ended.
-  void turnsEnd() {
+  /// Ends the turns and compactions Pause all waits for, [of]'s alone when
+  /// given: each agent it holds that is still pausing pauses, as the
+  /// server's does once its turn or compaction has ended.
+  void turnsEnd({Set<ChatId>? of}) {
     final at = _clock.now();
     final ending = [
       for (final chat in _chats)
-        if (chat.inPauseAll && chat.pausing) chat,
+        if (chat.inPauseAll && chat.pausing && (of?.contains(chat.id) ?? true))
+          chat,
     ];
     chats = [
       for (final each in _chats)
@@ -5387,6 +5440,7 @@ class FakeBackend implements Backend {
     for (final chat in ending) {
       _lines(chat, at: at, resumed: false);
     }
+    _tellStops();
   }
 
   /// Resume all, and Pause all's Cancel, as the server does it once each
@@ -5396,6 +5450,7 @@ class FakeBackend implements Backend {
   @override
   Future<List<ChatId>> resumeAll() async {
     resumeAlls++;
+    pauseAllTold = _pauseAllTold?.bringing(const []);
     final held = [
       for (final chat in _chats)
         if (chat.inPauseAll) chat,

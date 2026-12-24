@@ -1,0 +1,307 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/pause_steps.dart';
+
+import '../support/app.dart';
+import '../support/fixtures.dart' show ChatState;
+import '../support/keys.dart' show tipSays;
+import '../support/machine.dart' show inMachinePanel, onFoot, openMachineSheet;
+import '../support/motion.dart';
+import '../support/pause_all.dart';
+import '../support/pause_steps.dart';
+import '../support/pause_steps_fixtures.dart';
+import '../support/phone.dart';
+
+// Pause all's sheet on the phone, on a server that stops each agent at its
+// step (A489; design page 119, `#phone-a` and `#phone-go`): the desktop's
+// sheet, word for word, pulled at the machine's sheet's foot, each face's
+// name at a tap.
+
+/// Starts the app on a phone [size] large on [chats], on [backend], and
+/// holds Pause all at the machine's sheet's foot for its whole second.
+Future<T> pullOnPhone<T extends FakeBackend>(
+  WidgetTester tester,
+  List<Chat> chats, {
+  required Size size,
+  required T Function(List<Chat> chats, Clock clock) backend,
+}) async {
+  setWindowSize(tester, size);
+  final made = await showSteps(tester, chats, backend: backend);
+  await openMachineSheet(tester);
+  await pullHold(
+    tester,
+    inMachinePanel(holdButton('Hold to pause all')),
+    kind: PointerDeviceKind.touch,
+  );
+  return made;
+}
+
+/// Whether what reads [words] on the sheet stands whole on one line.
+bool onOneLine(WidgetTester tester, String words) {
+  final drawn = tester.renderObject<RenderParagraph>(
+    find.descendant(of: onSheet(words), matching: find.byType(RichText)),
+  );
+  return drawn.getMaxIntrinsicWidth(double.infinity) <= drawn.size.width;
+}
+
+void main() {
+  group(
+    'Given the phone, five of sixteen agents at work at 18:42, on a server that stops each at its step,',
+    () {
+      testWidgets(
+        "when Pause all is held its whole second at the machine's sheet's foot, "
+        "then its sheet says the desktop's words: eleven of sixteen stopped, each by 18:43 at the latest, and a row for each at work.",
+        (tester) async {
+          await pullOnPhone(
+            tester,
+            PauseStepsPage.running,
+            size: phoneDrawing,
+            backend: PauseStepsPage.backend,
+          );
+
+          expect(onSheet('Pausing all'), findsOneWidget);
+          expect(countOnSheet(tester), '11 of 16 stopped');
+          expect(
+            onSheet('Each finishes its current step, by 18:43 at the latest.'),
+            findsOneWidget,
+          );
+          expect(atWorkRows(tester), [
+            'prototyper · Search | flutter test test/search | 24 s',
+            'implementer · Contagens | Thinking | 3 s',
+            'reviewer · Contagens | count_page.dart | lib | 2 s',
+            'triager · Triage | gh issue list --label bug | 5 s',
+            'tester · Retry fix | dart test | 41 s',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when Pause all is held and Retry fix's tester's face is tapped, "
+        'then its name shows, with its chat.',
+        (tester) async {
+          await pullOnPhone(
+            tester,
+            PauseStepsPage.running,
+            size: phoneDrawing,
+            backend: PauseStepsPage.backend,
+          );
+
+          await tester.tap(faceNamed('tester · Retry fix'));
+          await tester.pump(motionLimit);
+
+          expect(
+            tipSays(faceNamed('tester · Retry fix'), 'tester · Retry fix'),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when Pause all is held and the count goes back on the wire for a moment, '
+        "then the sheet and the foot still count eleven of sixteen.",
+        (tester) async {
+          final backend = await pullOnPhone(
+            tester,
+            PauseStepsPage.running,
+            size: phoneDrawing,
+            backend: PauseStepsPage.backend,
+          );
+
+          await tellRow(
+            tester,
+            backend,
+            ChatState.home.id,
+            (chat) => chat.copyWith(
+              pausedAt: null,
+              pausing: true,
+              state: AgentState.working,
+            ),
+          );
+
+          expect(countOnSheet(tester), '11 of 16 stopped');
+          expect(
+            onFoot(find.text('Pausing · 11 of 16 stopped')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Pause all is held, every agent stops, the sheet is closed and the foot's Paused tapped, "
+        'then the sheet opens again at All paused.',
+        (tester) async {
+          final backend = await pullOnPhone(
+            tester,
+            PauseStepsPage.running,
+            size: phoneDrawing,
+            backend: PauseStepsPage.backend,
+          );
+          backend.turnsEnd();
+          await deliver(tester);
+          await settle(tester);
+          await tester.tap(onSheet('Close'));
+          await settle(tester);
+
+          await tester.tap(
+            onFoot(find.text('Paused at 18:42 · 16 agents in 8 chats')),
+          );
+          await settle(tester);
+
+          expect(onSheet('All paused'), findsOneWidget);
+          expect(
+            onSheet('Every session is kept, and nothing is running.'),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Pause all is held, every agent stops and the sheet's Resume all is held, "
+        'then the sheet goes on to Coming back.',
+        (tester) async {
+          final backend = await pullOnPhone(
+            tester,
+            PauseStepsPage.running,
+            size: phoneDrawing,
+            backend: LateReturn.new,
+          );
+          backend.turnsEnd();
+          await deliver(tester);
+          await settle(tester);
+
+          await pullHold(
+            tester,
+            find.descendant(
+              of: pausingSheet,
+              matching: holdButton('Resume all'),
+            ),
+            kind: PointerDeviceKind.touch,
+          );
+          await settle(tester);
+
+          expect(onSheet('Coming back'), findsOneWidget);
+          expect(countOnSheet(tester), '0 of 16 back');
+        },
+      );
+
+      testWidgets('when Pause all is held and the switch turned off, '
+          'then it reads off, and the server is asked so once.', (
+        tester,
+      ) async {
+        final backend = await pullOnPhone(
+          tester,
+          PauseStepsPage.running,
+          size: phoneDrawing,
+          backend: PauseStepsPage.backend,
+        );
+
+        await tester.tap(resumesSwitch);
+        await tester.pump(motionLimit);
+
+        expect(resumesReadsOn(tester), isFalse);
+        expect(backend.resumesAfterRestartAsks, [false]);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given the phone, 47 agents in 16 chats, six at work, on a server that stops each at its step, '
+    "when Pause all is held its whole second at the machine's sheet's foot, "
+    "then every face stands inside the sheet, apart from the others, each switch's line is whole on one, and Cancel stands on the screen.",
+    (tester) async {
+      await pullOnPhone(
+        tester,
+        PauseStepsPage.many,
+        size: phoneDrawing,
+        backend: PauseStepsPage.backend,
+      );
+
+      final sheet = tester.getRect(pausingSheet);
+      final faces = [
+        for (final name in faceNames(tester)) tester.getRect(faceNamed(name)),
+      ];
+      expect(faces, hasLength(47));
+      expect(
+        faces.every(
+          (face) => sheet.left < face.left && face.right < sheet.right,
+        ),
+        isTrue,
+      );
+      expect([
+        for (final (at, face) in faces.indexed)
+          for (final other in faces.skip(at + 1))
+            if (face.overlaps(other)) (face, other),
+      ], isEmpty);
+      expect(countOnSheet(tester), '41 of 47 stopped');
+      expect(find.byType(AtWorkRow), findsNWidgets(6));
+      expect(onOneLine(tester, ResumesAfterRestart.label), isTrue);
+      expect(onOneLine(tester, ResumesAfterRestart.note), isTrue);
+      expect(
+        (Offset.zero & phoneDrawing).contains(
+          tester.getBottomRight(onSheet('Cancel')),
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the narrowest phone, 47 agents in 16 chats, six at work, on a server that stops each at its step, '
+    "when Pause all is held its whole second at the machine's sheet's foot, "
+    'then the switch and Cancel stand whole on the screen under the faces and their rows, which scroll.',
+    (tester) async {
+      await pullOnPhone(
+        tester,
+        PauseStepsPage.many,
+        size: narrowPhone,
+        backend: PauseStepsPage.backend,
+      );
+
+      final rows = find.descendant(
+        of: pausingSheet,
+        matching: find.byType(Scrollable),
+      );
+      final screen = Offset.zero & narrowPhone;
+      final toggle = tester.getRect(resumesSwitch);
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(rows).bottom, lessThanOrEqualTo(toggle.top));
+      expect(toggle.bottom, lessThan(tester.getRect(onSheet('Cancel')).top));
+      expect(screen.contains(tester.getBottomRight(onSheet('Cancel'))), isTrue);
+      expect(onOneLine(tester, ResumesAfterRestart.label), isTrue);
+    },
+  );
+
+  testWidgets(
+    "Given the phone paired with a PC called Desk, every agent paused by Pause all, "
+    'when the PC restarts at 18:51, seven agents are back and the foot\'s Resuming is tapped, '
+    'then the sheet stands at Coming back, seven of sixteen, saying Desk restarted at 18:51.',
+    (tester) async {
+      setWindowSize(tester, phoneDrawing);
+      final backend = await showSteps(
+        tester,
+        PauseStepsPage.paused,
+        backend: LateReturn.new,
+      );
+      backend
+        ..restarts(PauseStepsPage.restartedAt)
+        ..comeBack(PauseStepsPage.paused, back: PauseStepsPage.back);
+      await deliver(tester);
+      await settle(tester);
+
+      await tester.tap(onFoot(find.text('Resuming · 7 of 16 back')));
+      await settle(tester);
+
+      expect(onSheet('Coming back'), findsOneWidget);
+      expect(countOnSheet(tester), '7 of 16 back');
+      expect(
+        onSheet('Desk restarted at 18:51. Each resumes where it stopped.'),
+        findsOneWidget,
+      );
+    },
+  );
+}

@@ -45,6 +45,7 @@ class Avatar extends StatefulWidget {
     this.ring,
     this.ringed = false,
     this.dim = false,
+    this.dimTo = faded,
     this.ball,
   });
 
@@ -84,6 +85,9 @@ class Avatar extends StatefulWidget {
   /// team's avatars (app.css's `.av.dim`). It fades as a small change of
   /// state does (motion.md).
   final bool dim;
+
+  /// How much of it shows while it is [dim]: [faded] unless given.
+  final double dimTo;
 
   /// How much of a faded avatar shows (app.css's `.av.dim`), as of what
   /// fades with it.
@@ -295,7 +299,7 @@ class _AvatarState extends State<Avatar> {
       // at a time (A50). Under the fade, the rise is drawn into the
       // layer's picture, through fractions of a pixel.
       AnimatedOpacity(
-        opacity: widget.dim ? Avatar.faded : 1,
+        opacity: widget.dim ? widget.dimTo : 1,
         duration: Motion.of(context).short,
         curve: Motion.curve,
         child: AnimatedBuilder(

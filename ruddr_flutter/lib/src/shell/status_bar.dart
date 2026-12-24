@@ -907,8 +907,9 @@ class _Item extends StatelessWidget {
 /// Pause all at the bar's end (the shell page's `.btn.hold`, and its
 /// pausing and paused states' `.sb-it`): Pause all, held for a second to
 /// pull it; while it pauses, how many have stopped, a click on which shows
-/// its sheet again; once paused, when and what it paused, and Resume all,
-/// held as long; while it resumes, how many are back ([pauseAllWords]);
+/// its sheet again; once paused, when and what it paused, whose click shows
+/// its sheet too where the server stops each agent at its step, and Resume
+/// all, held as long; while it resumes, how many are back ([pauseAllWords]);
 /// and before them, while any agent is interrupted, how many, and the next
 /// try, which opens its panel at them ([interruptedWords]).
 class _PauseAllEnd extends HookConsumerWidget {
@@ -929,6 +930,9 @@ class _PauseAllEnd extends HookConsumerWidget {
           : interruptedWordsChange(interrupted, now),
     );
     final words = pauseAllWords(all, now);
+    final stays = ref.watch(
+      pauseAllToldProvider.select((told) => told.value != null),
+    );
     final interruptedLine = interruptedWords(interrupted, now);
     final style = TextStyle(
       fontSize: FontSizes.s,
@@ -960,6 +964,15 @@ class _PauseAllEnd extends HookConsumerWidget {
               tip: 'Show the agents coming back',
               onTap: pulls.sheet,
               children: [Text(words, style: style)],
+            ),
+            // Where its sheet stays, and its switch with it (A489).
+            PauseAllStep.paused when stays => _Item(
+              tip: 'Show the agents paused',
+              onTap: pulls.sheet,
+              children: [
+                Glyph(Glyphs.pause, size: _Item.glyph, color: palette.ink2),
+                Text(words, style: style),
+              ],
             ),
             _ => Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
