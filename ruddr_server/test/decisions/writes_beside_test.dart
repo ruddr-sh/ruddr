@@ -181,7 +181,7 @@ void main() {
 
         test(
           'when its agent publishes it twice at once, '
-          'then v2 and v3 are published in order, each in the page\'s thread.',
+          'then one publish is v2 and the other v3, whichever comes first, each in the page\'s thread in order.',
           () async {
             final lines = await Future.wait([
               world.pages.publish(chat.token, topic: 'plan'),
@@ -198,7 +198,8 @@ void main() {
                 versions(),
               ],
               [
-                ['plan · v2', 'plan · v3'],
+                // Neither call comes before the other (S668).
+                unorderedEquals(['plan · v2', 'plan · v3']),
                 [2, 3],
                 ['v1', 'v2', 'v3'],
               ],
@@ -299,7 +300,9 @@ void main() {
               await commitIn(repository, 'Go left', branch: 'left'),
             ]);
             question = await asked(world, chat, way);
-            await git.holdLast('refs/heads/main');
+            // Every ask of main, the show's and one the follow of main has
+            // under way as its link left it (S668).
+            await git.holdEach('refs/heads/main');
           });
 
           group(

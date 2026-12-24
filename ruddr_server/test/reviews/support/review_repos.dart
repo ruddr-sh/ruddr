@@ -94,7 +94,8 @@ String numberedLines(int count, {Map<int, String> replaced = const {}}) => [
 /// `cat-file --batch <name>`, and the first one a hold names, or the next
 /// one when the hold names `--batch`, waits so too, before git reads it
 /// (S205): as a review reads its objects through one long-lived batch.
-/// Every call naming last what [fail] names fails (S517).
+/// Every call naming last what [fail] names fails (S517), and every one
+/// naming last what [holdEach] names waits until [release] (S668).
 final class HeldGit {
   HeldGit._(this._folder);
 
@@ -166,6 +167,14 @@ final class HeldGit {
           '  cat "\$RUDDR_HOLD/answer"\n'
           '  exit \$status\n'
           'fi\n'
+          '# Every call whose last argument "each" names waits for "go".\n'
+          'each=\$(cat "\$RUDDR_HOLD/each" 2>/dev/null)\n'
+          'if [ -n "\$each" ] && [ "\$last" = "\$each" ]; then\n'
+          '  echo \$\$ > "\$RUDDR_HOLD/held"\n'
+          '  while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
+          '    sleep 0.01\n'
+          '  done\n'
+          'fi\n'
           'listed=\n'
           'case " \$* " in\n'
           '  *" --name-only "*) ;;\n'
@@ -212,6 +221,13 @@ final class HeldGit {
   /// name, as a blob's id, its next read by a batch (S205).
   Future<void> holdLast(String last) =>
       File('$_folder/armed').writeAsString(last);
+
+  /// Holds every call from now on whose last argument is [last], until
+  /// [release]d, whoever makes it: as git slow to say what is on main
+  /// holds the server's follow of main as much as a show (S668), so no
+  /// call one of them had under way takes a hold meant for the other.
+  Future<void> holdEach(String last) =>
+      File('$_folder/each').writeAsString(last);
 
   /// Holds what the next call whose last argument is [last] answers, git
   /// run already: it's given once [release]d, as a read of a state that
