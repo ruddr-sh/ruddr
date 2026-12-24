@@ -1,14 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import '../claude/claude_sessions.dart';
+import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../machine/folder_paths.dart';
 import '../machine/system_reader.dart';
+import '../serial.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/session_titles.dart';
-import '../transcripts/summary.dart' show titleOf;
+import '../transcripts/file_tail.dart' show FileTail;
+import '../transcripts/summary.dart' show TitleRead, titleOf;
 import 'agent_programs.dart';
 
 /// A session of a folder whose transcript the server found (SPEC §8.5),
@@ -60,8 +64,25 @@ typedef HeadFolder = ({bool its, String? folder, bool consumed});
 typedef NamedSession = ({String folder, String? title});
 
 /// What the start of a session's transcript tells (OutsideSessions):
-/// the folder its own lines name, its first message, and its title.
-typedef _Head = ({String? cwd, String? firstMessage, String? title});
+/// the folder its own lines name, and its first message.
+typedef _Head = ({String? cwd, String? firstMessage});
+
+/// What [OutsideSessions.all] read of a transcript (L594): its size and
+/// time then; [mark], its first bytes', up to [marked]; what its start
+/// told, null for one that didn't read as its session's; whether that was
+/// read for its [words] too, not its folder alone, and whether it's all
+/// [told], so that what's written after it tells no more; and its title,
+/// for an agent that keeps it there.
+typedef _Kept = ({
+  int size,
+  DateTime modified,
+  int mark,
+  int marked,
+  _Head? head,
+  bool words,
+  bool told,
+  TitleRead? title,
+});
 
 /// The sessions the agents ran outside the app (SPEC §8.5), read from
 /// their homes, never written, each by its agent's store
@@ -268,8 +289,7 @@ final class OutsideSessions {
             kind,
             id,
             file,
-            until: named == null ? folder : null,
-            withTitle: withTitle && index == null,
+            wants: named == null ? (cwd) => _sameFolder(cwd, folder) : null,
             named: named != null,
           );
     if (head == null) return null;
@@ -278,12 +298,15 @@ final class OutsideSessions {
         (cwd == null ? store.namesItsFolder : !_sameFolder(cwd, folder))) {
       return null;
     }
+    final told = withTitle && index == null && record?.title == null
+        ? await titleOf(file, adapterFor(kind))
+        : null;
     await index?.read;
     return (
       id: id,
       path: file.path,
       firstMessage: head.firstMessage,
-      title: _besideTitle(index, id) ?? record?.title ?? head.title,
+      title: _besideTitle(index, id) ?? record?.title ?? _toldTitle(told),
       lastActivityAt: await _modified(file),
     );
   }
@@ -292,7 +315,7 @@ final class OutsideSessions {
   /// (S388): nothing its record doesn't name, its folder and its title,
   /// which come before its first message, as a session's name, so its
   /// start isn't read, as Grok's store is only through its reader.
-  static const _Head _titled = (cwd: null, firstMessage: null, title: null);
+  static const _Head _titled = (cwd: null, firstMessage: null);
 
   /// Whether [record], a store's record of a session, names [folder] as
   /// the one it ran in ([_sameFolder]).
@@ -315,28 +338,31 @@ final class OutsideSessions {
         null => null,
       };
 
+  /// The title a transcript [told], on one line; null for none.
+  static String? _toldTitle(TitleRead? told) => switch (told?.title) {
+    final title? => oneLine(title),
+    null => null,
+  };
+
   /// What the start of [file], [id]'s transcript, tells: the folder its
-  /// own lines name, as its store reads them; its first message, yours or a
-  /// task another agent sent it (SPEC §9.4); and, [withTitle], the title it
-  /// tells, the newest ([titleOf]), Claude's last AI title. Null for a
-  /// transcript that doesn't read as [id]'s, as a rollout that isn't, or a
-  /// file that can't be read. With [until], the read stops at a folder that
-  /// isn't it, as no session of that folder's. For a store whose records
-  /// name its sessions' folders, [named] (S388), none is read from its
-  /// lines, and the read stops at its first message.
+  /// own lines name, as its store reads them, and its first message, yours
+  /// or a task another agent sent it (SPEC §9.4). Null for a transcript
+  /// that doesn't read as [id]'s, as a rollout that isn't, or a file that
+  /// can't be read. The read stops at a folder whose sessions' words
+  /// aren't wanted, as [wants] tells of it. For a store whose records name
+  /// its sessions' folders, [named] (S388), none is read from its lines,
+  /// and the read stops at its first message.
   Future<_Head?> _headOf(
     AgentKind kind,
     String id,
     File file, {
-    String? until,
-    bool withTitle = false,
+    bool Function(String cwd)? wants,
     bool named = false,
   }) async {
     final store = storeOf(kind)!;
     final adapter = adapterFor(kind);
     String? cwd;
     String? firstMessage;
-    String? title;
     var first = true;
     try {
       await for (final line in store.linesOf(id, file)) {
@@ -351,9 +377,7 @@ final class OutsideSessions {
           if (!its) return null;
           if (folder != null || consumed) {
             cwd = folder;
-            if (until != null && (cwd == null || !_sameFolder(cwd, until))) {
-              break;
-            }
+            if (wants != null && (cwd == null || !wants(cwd))) break;
           }
           if (consumed) continue;
         }
@@ -370,26 +394,45 @@ final class OutsideSessions {
     } on FileSystemException {
       return null;
     }
-    if (withTitle) {
-      if (await titleOf(file, adapter) case final told?) title = oneLine(told);
-    }
-    return (cwd: cwd, firstMessage: firstMessage, title: title);
+    return (cwd: cwd, firstMessage: firstMessage);
   }
 
-  /// Every session the agents' homes hold, in any folder (S100;
-  /// agents.md, A first start shows your running agents): its folder as
-  /// its own lines name it, or as its store's record of it names it, as
-  /// Grok's and Antigravity's (S388), its title, and when it was last
-  /// written. Its title is the newest its agent keeps beside its
-  /// transcript (S197), else the one its store's record names, else, for
-  /// an agent that keeps none there, the newest its transcript tells,
-  /// Claude's last AI title ([titleOf]), else its first message. Each
-  /// transcript is read once while its size and time stay as they were;
-  /// one that names no folder is left out, as is one its store keeps no
-  /// record of.
-  Future<List<OutsideSession>> all() async {
+  /// Every session the agents' homes hold, in any folder that's still
+  /// there, but the [held] (S100; agents.md, A first start shows your
+  /// running agents): its folder as its own lines name it, or as its
+  /// store's record of it names it, as Grok's and Antigravity's (S388),
+  /// its title, and when it was last written. Its title is the newest its
+  /// agent keeps beside its transcript (S197), else the one its store's
+  /// record names, else, for an agent that keeps none there, the newest
+  /// its transcript tells, Claude's last AI title ([titleOf]), else its
+  /// first message; without [words], for who asks for the folders and the
+  /// times alone, as New project does, none is read. One that names no
+  /// folder is left out, as is one its store keeps no record of.
+  ///
+  /// A transcript's start is read once (L594): one at least as long as it
+  /// was, its first bytes the same, was written on, and is read only for a
+  /// title in what it gained. One shorter, or whose first bytes changed,
+  /// is read anew, as is one whose start hadn't told all it tells. Nothing
+  /// is read of one [held], and no more than its folder of one whose
+  /// folder is gone.
+  Future<List<OutsideSession>> all({
+    Set<String> held = const {},
+    bool words = true,
+  }) => _reads.run(() => _all(held, words));
+
+  /// The reads of [all], one at a time, so that each finds what the one
+  /// before it read.
+  final _reads = Serial('outside sessions');
+
+  /// How many transcripts [all] reads at once, at most.
+  final _files = filesBound();
+
+  Future<List<OutsideSession>> _all(Set<String> held, bool words) async {
     final found = <OutsideSession>[];
     final seen = <String>{};
+    final there = <String, bool>{};
+    bool isThere(String folder) =>
+        there[folder] ??= Directory(folder).existsSync();
     for (final MapEntry(key: kind, value: store) in _stores.entries) {
       final index = titles?.indexOf(kind);
       await index?.read;
@@ -397,63 +440,147 @@ final class OutsideSessions {
       // later name, or a store's record of it, comes with no line in the
       // transcript.
       final named = await store.named();
-      for (final (:id, :file) in await store.allTranscripts()) {
-        seen.add(file.path);
-        final FileStat stat;
-        try {
-          stat = await file.stat();
-        } on FileSystemException {
-          continue;
-        }
-        if (stat.type != FileSystemEntityType.file) continue;
-        final record = named?[id];
-        final kept = _heads[file.path];
-        final _Head? head;
-        if (record?.title != null) {
-          head = _titled;
-        } else if (kept != null &&
-            kept.size == stat.size &&
-            kept.modified == stat.modified) {
-          head = kept.head;
-        } else {
-          head = await _headOf(
-            kind,
-            id,
-            file,
-            withTitle: index == null,
-            named: named != null,
-          );
-          _heads[file.path] = (
-            size: stat.size,
-            modified: stat.modified,
-            head: head,
-          );
-        }
-        if (head == null) continue;
-        final folder = named == null ? head.cwd : record?.folder;
-        if (folder == null) continue;
-        found.add((
-          kind: kind,
-          id: id,
-          path: file.path,
-          folder: FolderPaths.plain(folder),
-          title:
-              _besideTitle(index, id) ??
-              record?.title ??
-              head.title ??
-              head.firstMessage,
-          lastActivityAt: stat.modified.toUtc(),
-        ));
-      }
+      final transcripts = await store.allTranscripts();
+      seen.addAll([for (final (id: _, :file) in transcripts) file.path]);
+      final sessions = await Future.wait([
+        for (final (:id, :file) in transcripts)
+          if (!held.contains(id) && (named == null || named.containsKey(id)))
+            _files.withResource(
+              () => _sessionOf(
+                kind,
+                id,
+                file,
+                record: named?[id],
+                index: index,
+                wants: (folder) => words && isThere(folder),
+              ),
+            ),
+      ]);
+      found.addAll(
+        sessions.nonNulls.where((session) => isThere(session.folder)),
+      );
     }
     _heads.removeWhere((path, _) => !seen.contains(path));
     return found;
   }
 
-  /// What [all] read of each transcript's start, by its path: its size and
-  /// time then, and what its start told, null for one that didn't read as
-  /// its session's.
-  final _heads = <String, ({int size, DateTime modified, _Head? head})>{};
+  /// [id]'s session for [all], from [file], its transcript, [record], its
+  /// store's record of it, and [index], its agent's titles, with its words
+  /// when its folder [wants] them; null for none there.
+  Future<OutsideSession?> _sessionOf(
+    AgentKind kind,
+    String id,
+    File file, {
+    required NamedSession? record,
+    required TitleIndex? index,
+    required bool Function(String folder) wants,
+  }) async {
+    final FileStat stat;
+    try {
+      stat = await file.stat();
+    } on FileSystemException {
+      return null;
+    }
+    if (stat.type != FileSystemEntityType.file) return null;
+    final title = _besideTitle(index, id) ?? record?.title;
+    // One titled beside its transcript is named by that, its words unread.
+    bool wantsWords(String folder) => title == null && wants(folder);
+    final kept = record != null && !wantsWords(record.folder)
+        ? null
+        : _heads[file.path] = await _keptOf(
+            kind,
+            id,
+            file,
+            stat,
+            wants: wantsWords,
+            named: record != null,
+            titled: index == null,
+          );
+    final folder = record?.folder ?? kept?.head?.cwd;
+    if (folder == null || (kept != null && kept.head == null)) return null;
+    return (
+      kind: kind,
+      id: id,
+      path: file.path,
+      folder: FolderPaths.plain(folder),
+      title: title ?? _toldTitle(kept?.title) ?? kept?.head?.firstMessage,
+      lastActivityAt: stat.modified.toUtc(),
+    );
+  }
+
+  /// What [all] read of each transcript, by its path.
+  final _heads = <String, _Kept>{};
+
+  /// What [all] keeps of [file], [id]'s transcript, as long and written
+  /// when [stat] says: what it kept of it, while that still holds and
+  /// tells what's asked of it, else read now. Its words, its first message
+  /// and its title, for an agent that keeps it there, [titled], are read
+  /// when its folder [wants] them.
+  Future<_Kept> _keptOf(
+    AgentKind kind,
+    String id,
+    File file,
+    FileStat stat, {
+    required bool Function(String folder) wants,
+    required bool named,
+    required bool titled,
+  }) async {
+    /// Whether [head] tells enough, read with its [words] or not.
+    bool enough(_Head? head, {required bool words}) =>
+        words || (head?.cwd != null && !wants(head!.cwd!));
+    final was = _heads[file.path];
+    final same =
+        was != null && was.size == stat.size && was.modified == stat.modified;
+    if (same && enough(was.head, words: was.words)) return was;
+    // Written on: its start tells what it told.
+    final stands =
+        was != null &&
+        was.told &&
+        was.size <= stat.size &&
+        (same || await _markOf(file, was.marked) == was.mark);
+    final keeps = stands && enough(was.head, words: was.words);
+    final head = keeps
+        ? was.head
+        : await _headOf(kind, id, file, wants: wants, named: named);
+    final cwd = head?.cwd;
+    final words = keeps ? was.words : named || cwd == null || wants(cwd);
+    final marked = stands ? was.marked : min(stat.size, FileTail.checked);
+    return (
+      size: stat.size,
+      modified: stat.modified,
+      mark: stands ? was.mark : await _markOf(file, marked) ?? 0,
+      marked: marked,
+      head: head,
+      words: words,
+      told:
+          head != null &&
+          (stat.size >= headBytes ||
+              ((named || cwd != null) &&
+                  (!words || head.firstMessage != null))),
+      title: titled && words && head != null
+          ? await titleOf(
+              file,
+              adapterFor(kind),
+              told: stands ? was.title : null,
+            )
+          : null,
+    );
+  }
+
+  /// The mark of [file]'s first [count] bytes ([FileTail.markOf]); null
+  /// when they can't be read.
+  static Future<int?> _markOf(File file, int count) async {
+    try {
+      final raf = await file.open();
+      try {
+        return FileTail.markOf(await raf.read(count));
+      } finally {
+        await raf.close();
+      }
+    } on FileSystemException {
+      return null;
+    }
+  }
 
   /// Process [pid]'s command line, its arguments in order; null when it's
   /// gone or can't be read.

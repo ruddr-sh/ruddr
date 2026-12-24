@@ -631,9 +631,9 @@ Future<Serverpod> run(
   // the agents' homes, git and Orca's CLI, never written. Orca's worktrees
   // are read in the background from the start, so that Bring in never
   // waits on its CLI (S123), and so are New project's folders, so that the
-  // first New project rarely waits on them (S126), and Bring in's list, so
-  // that the first look rarely does (S174): once the first snapshots can
-  // be served (S545), below.
+  // first New project rarely waits on them (S126): once the first
+  // snapshots can be served (S545), below. Bring in's list is read once it
+  // looks (L594).
   final found = switch (agents.outside) {
     final outside? => RuddrServices.found = FoundAgents(
       agents: agents,
@@ -1860,8 +1860,7 @@ Future<Serverpod> run(
       unawaited(decisions.follow());
       found
         ?..readWorktrees().ignore()
-        ..readFolders().ignore()
-        ..readFound().ignore();
+        ..readFolders().ignore();
     }),
   );
   // Each subscription no chat runs on and none of whose windows are known

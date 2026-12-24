@@ -276,38 +276,62 @@ Future<TranscriptSummary> summarize(
   return read();
 }
 
+/// The title a transcript told ([titleOf]), null for none, and where its
+/// whole lines ended as it was read, null when that wasn't found.
+typedef TitleRead = ({String? title, WholeLines? lines});
+
 /// The title [file], a transcript, tells (S197): the newest [TitleEntry]
 /// its end tells, read back up to [maxScan] bytes as [summarize] reads
 /// it, else, when that read stopped short of its start, the last its start
 /// tells ([titleAtStart]); null for none, or a file that can't be read.
-Future<String?> titleOf(
+///
+/// Given what it [told] before, a transcript written on since
+/// ([FileTail.linesOf]) is read back only to where it ended then, and with
+/// no title there tells the one it told (L594).
+Future<TitleRead> titleOf(
   File file,
   TranscriptAdapter adapter, {
   int maxScan = summaryScan,
+  TitleRead? told,
 }) async {
+  const none = (title: null, lines: null);
   final budget = ReadBudget(maxScan);
   final RandomAccessFile raf;
   try {
     raf = await file.open();
   } on FileSystemException {
-    return null;
+    return none;
   }
   var start = 0;
+  WholeLines? lines;
   try {
-    final end = await FileTail.wholeToOf(file.path, budget: budget) ?? 0;
-    start = end;
-    await for (final line in linesBefore(raf, end, budget: budget)) {
+    lines = await FileTail.linesOf(file.path, budget: budget);
+    final before = told?.lines;
+    final wentOn = before != null && before.writing == lines?.writing;
+    final end = start = lines?.to ?? 0;
+    await for (final line in linesBefore(
+      raf,
+      end,
+      budget: budget,
+      floor: wentOn ? before.to : 0,
+    )) {
       start = line.offset;
       final text = line.text;
       if (text == null) continue;
-      if (adapter.parse(text) case TitleEntry(:final title)) return title;
+      if (adapter.parse(text) case TitleEntry(:final title)) {
+        return (title: title, lines: lines);
+      }
     }
+    if (wentOn) return (title: told?.title, lines: lines);
   } on FileSystemException {
-    return null;
+    return none;
   } finally {
     await raf.close();
   }
-  return start > 0 && budget.spent ? titleAtStart(file, adapter) : null;
+  return (
+    title: start > 0 && budget.spent ? await titleAtStart(file, adapter) : null,
+    lines: lines,
+  );
 }
 
 /// The last title the start of [file], a transcript, tells, in its first
