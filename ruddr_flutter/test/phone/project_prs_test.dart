@@ -400,7 +400,7 @@ void main() {
             for (final words in tester.widgetList<Text>(
               find.descendant(of: rowMenu, matching: find.byType(Text)),
             ))
-              words.data,
+              words.data ?? words.textSpan!.toPlainText(),
           ],
           [
             '#5602 · mira-k',

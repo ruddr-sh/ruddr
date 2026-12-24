@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show titleWordsOf;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -642,7 +643,7 @@ class IssueTile extends HookConsumerWidget {
 
   /// A row's label, as its semantics say it: its number and its title.
   static String labelOf(ProjectIssue row) =>
-      'Issue #${row.number}, ${row.title}';
+      'Issue #${row.number}, ${titleWordsOf(row.title)}';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

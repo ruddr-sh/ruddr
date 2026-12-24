@@ -244,16 +244,29 @@ class PageCardView extends ConsumerWidget {
                           color: palette.ink3,
                         ),
                         Expanded(
-                          child: Text(
+                          child: Text.rich(
                             // A review's PR title, or its branch against its
                             // base.
-                            switch (review) {
-                              Review(:final title?) => title,
-                              final review? =>
-                                '${review.branch} against ${review.baseBranch}',
-                              null when page.review => page.topicLabel,
-                              null => page.file,
-                            },
+                            TextSpan(
+                              children: switch (review) {
+                                Review(:final title?) => gitHubTitleSpans(
+                                  title,
+                                  palette: palette,
+                                  fontSize: FontSizes.s,
+                                ),
+                                final review? => [
+                                  TextSpan(
+                                    text:
+                                        '${review.branch} against '
+                                        '${review.baseBranch}',
+                                  ),
+                                ],
+                                null when page.review => [
+                                  TextSpan(text: page.topicLabel),
+                                ],
+                                null => [TextSpan(text: page.file)],
+                              },
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

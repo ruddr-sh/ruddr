@@ -57,7 +57,7 @@ class ProjectMenuPanel extends ConsumerWidget {
     return MenuPanel(
       sheetTitle: SheetTitle(
         title: Text(project.name),
-        under: homeShortened(project.folder),
+        under: TextSpan(text: homeShortened(project.folder)),
       ),
       children: [
         MenuItem(

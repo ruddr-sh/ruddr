@@ -2138,8 +2138,11 @@ class SheetTitle extends StatelessWidget {
     this.trailing = const [],
   });
 
+  /// How large its words under its title stand.
+  static const underSize = 13.0;
+
   final Widget title;
-  final String? under;
+  final TextSpan? under;
   final List<Widget> trailing;
 
   @override
@@ -2170,13 +2173,13 @@ class SheetTitle extends StatelessWidget {
                     child: title,
                   ),
                   if (under case final under?)
-                    Text(
+                    Text.rich(
                       under,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: underSize,
                         height: 1.3,
                         color: palette.ink3,
                       ),

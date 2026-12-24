@@ -191,8 +191,17 @@ List<TextSpan> gitHubTitleSpans(
   String title, {
   required Palette palette,
   required double fontSize,
+}) => titleSpansOf(titleRunsOf(title), palette: palette, fontSize: fontSize);
+
+/// A title's [runs], GitHub's ([titleRunsOf]) or a page's own
+/// ([AgentPage.titleRuns]), drawn in a type of [fontSize] as
+/// [messageLineSpans] draws a line's.
+List<TextSpan> titleSpansOf(
+  List<LineRun> runs, {
+  required Palette palette,
+  required double fontSize,
 }) => [
-  for (final run in titleRunsOf(title))
+  for (final run in runs)
     TextSpan(text: run.words, style: run.marks.style(palette, fontSize)),
 ];
 

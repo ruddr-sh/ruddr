@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// [text] on one line, cut in its middle with … when it doesn't fit, so that
@@ -17,15 +19,51 @@ class MiddleCut extends StatelessWidget {
 /// with … when both don't fit, so that what [kept] says always shows, as a
 /// Work row's close after its PR's title (A202).
 class EndCut extends StatelessWidget {
-  const EndCut(this.text, {super.key, required this.kept, this.style});
+  const EndCut(this.text, {super.key, required this.kept, this.style})
+    : spans = const [];
 
-  final String text;
+  /// The words of [spans], each drawn in its own style over [style], as a
+  /// PR's title's code is, and cut where they stand as they're drawn.
+  const EndCut.spans(this.spans, {super.key, required this.kept, this.style})
+    : text = null;
+
+  final String? text;
+  final List<TextSpan> spans;
   final String kept;
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) =>
-      _Cut(style: style, cut: (fits) => endCut(text, kept, fits));
+  Widget build(BuildContext context) {
+    final text = this.text ?? [for (final span in spans) span.text].join();
+    return _Cut(
+      style: style,
+      cut: (fits) => endCut(text, kept, fits),
+      draw: spans.isEmpty ? null : (shown) => _drawn(text, shown),
+    );
+  }
+
+  /// [shown], what [endCut] made of [text], as its spans draw what it
+  /// keeps of [text].
+  TextSpan _drawn(String text, String shown) {
+    var left = shown == '$text$kept'
+        ? text.length
+        : math.max(0, shown.length - '…$kept'.length);
+    final after = shown.substring(left);
+    final children = <TextSpan>[];
+    for (final span in spans) {
+      final words = span.text ?? '';
+      final here = math.min(left, words.length);
+      if (here == 0) continue;
+      left -= here;
+      children.add(TextSpan(text: words.substring(0, here), style: span.style));
+    }
+    return TextSpan(
+      children: [
+        ...children,
+        TextSpan(text: after),
+      ],
+    );
+  }
 }
 
 /// [text] on one line, cut at its start with … when it doesn't fit, so that
@@ -42,21 +80,34 @@ class StartCut extends StatelessWidget {
 }
 
 /// One line of what [cut] makes of a text, given whether a text fits its
-/// place in [style], as [MiddleCut], [EndCut] and [StartCut] cut theirs.
+/// place in [style], as [MiddleCut], [EndCut] and [StartCut] cut theirs, and
+/// as [draw] draws a text, when given.
 class _Cut extends StatelessWidget {
-  const _Cut({required this.style, required this.cut});
+  const _Cut({required this.style, required this.cut, this.draw});
 
   final TextStyle? style;
   final String Function(bool Function(String text) fits) cut;
+  final TextSpan Function(String text)? draw;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      bool fits(String text) =>
-          lineWidthOf(context, text, style: style) <= constraints.maxWidth;
-
+      final width = constraints.maxWidth;
+      if (draw case final draw?) {
+        return Text.rich(
+          draw(
+            cut(
+              (text) => spanWidthOf(context, draw(text), style: style) <= width,
+            ),
+          ),
+          style: style,
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.clip,
+        );
+      }
       return Text(
-        cut(fits),
+        cut((text) => lineWidthOf(context, text, style: style) <= width),
         style: style,
         maxLines: 1,
         softWrap: false,
@@ -69,9 +120,16 @@ class _Cut extends StatelessWidget {
 /// How wide [text] stands on one line in [style], over the context's own,
 /// as the context scales its text.
 double lineWidthOf(BuildContext context, String text, {TextStyle? style}) =>
-    lineWidthIn(
-      text,
-      DefaultTextStyle.of(context).style.merge(style),
+    spanWidthOf(context, TextSpan(text: text), style: style);
+
+/// How wide [span] stands on one line over [style], as [lineWidthOf]
+/// measures a text.
+double spanWidthOf(BuildContext context, TextSpan span, {TextStyle? style}) =>
+    _widthIn(
+      TextSpan(
+        style: DefaultTextStyle.of(context).style.merge(style),
+        children: [span],
+      ),
       scaler: MediaQuery.textScalerOf(context),
       direction: Directionality.of(context),
     );
@@ -83,9 +141,19 @@ double lineWidthIn(
   TextStyle style, {
   required TextScaler scaler,
   TextDirection direction = TextDirection.ltr,
+}) => _widthIn(
+  TextSpan(text: text, style: style),
+  scaler: scaler,
+  direction: direction,
+);
+
+double _widthIn(
+  TextSpan span, {
+  required TextScaler scaler,
+  required TextDirection direction,
 }) {
   final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
+    text: span,
     textDirection: direction,
     textScaler: scaler,
     maxLines: 1,
