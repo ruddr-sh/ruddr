@@ -5,7 +5,7 @@ import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/agents/restart_words.dart' show restartLine;
 import 'package:ruddr_server/src/transcripts/adapter.dart'
-    show resumeNoteOf, typedNote;
+    show resumeNoteOf, routineNote, typedNote;
 import 'package:ruddr_server/src/transcripts/said_files.dart';
 import 'package:test/test.dart';
 
@@ -653,6 +653,42 @@ void main() {
             '\n'
             '**Claude, ${clock(at(4))}**\n'
             'Two files.\n',
+          );
+        },
+      );
+
+      test(
+        'Given an idle Claude chat, its transcript holding a run of its routine "The week\'s posts" at 15:01 UTC, whose instructions are two lines, and its answer "The posts are ready to read." at 15:02, '
+        'when its said file is written, '
+        'then the run stands by its routine\'s name and its first line, Ruddr\'s (S682).',
+        () async {
+          final world = await ThreadWorld.start(builder, now: () => at(0));
+          final chat = await world.claudeChat();
+          final said = saidIn(
+            world,
+            directory: '${(await scratchFolder()).path}/said',
+          );
+          await appendLines(chat.path, [
+            claudePrompt(
+              'p1',
+              routineNote(
+                name: 'The week\'s posts',
+                instructions: 'Write the week\'s posts.\nThree of them.',
+              ),
+              at(1),
+            ),
+            claudeReply('r1', 'The posts are ready to read.', at(2), tokens: 9),
+            claudeTurnEnd('e1', at(2)),
+          ]);
+
+          await said.write(chat.chatId);
+
+          expect(
+            await fileOf(said, chat.chatId),
+            '- Ruddr: The week\'s posts · Write the week\'s posts.\n'
+            '\n'
+            '**Claude, ${dated(at(2))}**\n'
+            'The posts are ready to read.\n',
           );
         },
       );

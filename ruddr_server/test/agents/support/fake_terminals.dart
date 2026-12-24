@@ -285,6 +285,18 @@ final class FakeTerminals {
     _letGo(terminal);
   }
 
+  /// Ends [terminal] while the server listens, as a core started again
+  /// does: [finishedAway], and hc's event of it.
+  void stoppedByRestart(String terminal) {
+    finishedAway(terminal, reason: 'stopped_by_restart');
+    push(terminal, 'finished', {
+      'exit_code': null,
+      'finished_ms': records[terminal]!['finished_ms'],
+      'reason': 'stopped_by_restart',
+      'signal': null,
+    });
+  }
+
   /// The session [argv] resumes, with its agent's kind, or null.
   static ({AgentKind agent, String session})? _resumeIn(List<Object?> argv) {
     final args = argv.whereType<String>().toList();

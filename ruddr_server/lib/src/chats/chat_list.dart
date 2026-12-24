@@ -8,6 +8,7 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../keyed_reads.dart';
+import '../routines/routines.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../transcripts/adapter.dart';
@@ -114,6 +115,10 @@ final class ChatList {
   /// The chats' state, whose headlines the rows carry (quiet.md, The row
   /// shows the headline); none without it.
   final StateService? state;
+
+  /// The routines agents set, which each row's door stands on (S682;
+  /// [Routines.any]); none without it. Set before the rows are.
+  Routines? routines;
 
   /// Each agent's own settings, by its kind, for the context windows they
   /// give its models (§22; AgentProgram.windowInSettings); none without.
@@ -321,6 +326,7 @@ final class ChatList {
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<ChatChange>? _chatChanges;
   StreamSubscription<int>? _headlines;
+  StreamSubscription<int>? _routines;
   StreamSubscription<LiveLine>? _ruddrLines;
   StreamSubscription<int>? _asked;
   StreamSubscription<int>? _answers;
@@ -559,6 +565,7 @@ final class ChatList {
     _moved = agents.moved.listen(_onMoved);
     _retypes = agents.sendOnce.retypes.listen(_tellTailMoved);
     _headlines = state?.headlineChanges.listen(_onHeadline);
+    _routines = routines?.moved.listen(_onRoutines);
     _ruddrLines = agents.liveLines.listen(_onRuddrLine);
     _asked = asks?.changes.listen(_onAsk);
     _models = agents.models?.reads?.changes.listen(_onModels);
@@ -643,6 +650,7 @@ final class ChatList {
     await _models?.cancel();
     await _retypes?.cancel();
     await _headlines?.cancel();
+    await _routines?.cancel();
     await _ruddrLines?.cancel();
     await _asked?.cancel();
     await _answers?.cancel();
@@ -994,6 +1002,15 @@ final class ChatList {
       if (row == null) return;
       _update(chatId, row.copyWith(answeredThreads: threads));
     });
+  }
+
+  /// Puts whether chat [chatId] has a routine, as it stands now, on its row
+  /// (S682): it moves no row.
+  void _onRoutines(int chatId) {
+    final row = _rows[chatId];
+    final any = routines?.any(chatId) ?? false;
+    if (row == null || row.hasRoutines == any) return;
+    _update(chatId, row.copyWith(hasRoutines: any));
   }
 
   void _onHeadline(int chatId) {
@@ -2730,6 +2747,7 @@ final class ChatList {
         newsThread: _threadsOf[chat.id]?.news,
         hasThreads: _threadsOf[chat.id]?.any ?? false,
         threadsWaiting: _threadsOf[chat.id]?.waiting ?? 0,
+        hasRoutines: routines?.any(chat.id!) ?? false,
         answeredThreads: _answeredThreads[chat.id] ?? const [],
         archivedAt: columns.archivedAt,
         interruption: columns.interruption,

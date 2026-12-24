@@ -49,6 +49,11 @@ Usage: ruddr <group> <command> …, a line each below.
   wake at           Wakes you at a set time.
   wake list         Lists your wakes that wait.
   wake drop         Drops a wake that waits.
+  routine set       Sets what you do by yourself at a time that comes back.
+  routine ls        Lists your routines.
+  routine off       Turns a routine off.
+  routine on        Turns a routine on again.
+  routine drop      Deletes a routine.
   decision open     Opens a decision or a check, or a question on a page.
   decision show     Prints a decision back, its state and a version.
   decision list     Lists your project's open decisions.

@@ -252,6 +252,7 @@ void main() {
         'project new': ['/work/harbor'],
         'project rename': ['harbor'],
         'project note': ['harbor'],
+        'routine set': ['The inbox', '--cron', '0 8 * * *'],
         'rows add': ['calls.md'],
         'rows mark': ['r1', 'built'],
         'state reply': ['s79', 'q1'],

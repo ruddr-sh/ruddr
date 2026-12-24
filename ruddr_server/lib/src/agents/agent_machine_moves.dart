@@ -87,6 +87,11 @@ enum ResumeCause {
   /// Its move to another agent failed after it stopped (S650): it comes
   /// back on its own session, as it was.
   handback,
+
+  /// A run of a routine its agent set (S682; routines.md, *A run*): it ends
+  /// Ruddr's own pause, the weekly one's and a restart's, and nobody
+  /// else's.
+  routine,
 }
 
 /// Why the server relaunches a running agent at its next rest (S156).
@@ -1382,6 +1387,7 @@ final class Resume extends AgentMove {
       Asker.server,
       'its next agent didn\'t come in',
     ),
+    ResumeCause.routine => const Cause(Asker.server, 'its routine runs'),
   };
 
   @override

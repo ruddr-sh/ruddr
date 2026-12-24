@@ -126,7 +126,8 @@ final class LeadReader {
 /// newest first, as the app reads turns (S74; thread.dart, entriesOf).
 ///
 /// Your message starts a turn of yours (quiet.md: a turn is whoever wrote
-/// its first user line). Ruddr's resume starts none: it goes on with the
+/// its first user line), and so does a run of a routine you asked for
+/// (S682; routines.md, *A run*). Ruddr's resume starts none: it goes on with the
 /// turn it cut short, whoever started it (team/p29 A). Another agent's
 /// mail, a notice of the transcript's, or your note or answer on a decision
 /// or your note or write on a page starts one when the agent's words come
@@ -232,6 +233,9 @@ enum _Step {
 /// one it doesn't draw changes nothing.
 _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.userText => item.queued ? _Step.none : _Step.yours,
+  // A run of a routine, which you asked for: what its agent says then is
+  // its reply (S682; routines.md, *A run*).
+  ChatItemKind.routineRun => item.routine == null ? _Step.none : _Step.yours,
   ChatItemKind.assistantText => _Step.words,
   ChatItemKind.fromAgent => _Step.mayStart,
   // Only the live tail brings an item whose id starts with `live:`.
@@ -291,6 +295,9 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.renamedProject ||
   ChatItemKind.recolouredProject ||
   ChatItemKind.wroteNote ||
+  // A routine set, changed, turned off or on, or deleted is the server's
+  // record too (S682).
+  ChatItemKind.routine ||
   // A run's rest never comes on a page, which a lead is read from.
   ChatItemKind.runRest ||
   ChatItemKind.unknown => _Step.none,
@@ -480,6 +487,11 @@ final class ThreadFold {
         _lines++;
         _inRun = false;
         _joins = null;
+        if (_stepOf(item) == _Step.yours) {
+          _yours = true;
+          _turnEnded = false;
+          _turnStart = item.id;
+        }
         step = FoldStep.alone;
       case _Drawn.line when item.kind == ChatItemKind.runRest:
         step = _line();
@@ -649,6 +661,9 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   // A move's line (S147), as the app draws it where a pick's goes.
   ChatItemKind.lostConnection =>
     item.lostConnection == null ? _Drawn.none : _Drawn.alone,
+  // A routine's line, and a run's, which opens its turn (S682).
+  ChatItemKind.routine ||
+  ChatItemKind.routineRun => item.routine == null ? _Drawn.none : _Drawn.alone,
   // A move's line (S147), as the app draws it where a pick's goes.
   ChatItemKind.newVersion => item.text == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.decisionCard =>

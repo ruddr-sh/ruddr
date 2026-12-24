@@ -36,6 +36,7 @@ import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'projects/rail_numbers.dart';
 import 'roles/roles.dart';
+import 'routines/routines.dart';
 import 'star/star_asks.dart';
 import 'state/state_service.dart';
 import 'team/housekeeping.dart';
@@ -275,6 +276,15 @@ abstract final class RuddrServices {
       _deletes ?? (throw StateError('delete is not set up'));
 
   static set deletes(ChatDeletes? deletes) => _deletes = deletes;
+
+  static Routines? _routines;
+
+  /// The routines agents set (S682). Throws [StateError] before `run` set
+  /// them up.
+  static Routines get routines =>
+      _routines ?? (throw StateError('the routines are not set up'));
+
+  static set routines(Routines? routines) => _routines = routines;
 
   static Housekeeping? _housekeeping;
 

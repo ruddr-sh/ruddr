@@ -4959,6 +4959,166 @@ void main() {
   );
 
   test(
+    "Given instructions piped in, when routine set succeeds, then its request carries its name, its cron and them, and its printed result matches the golden.",
+    () async {
+      final result = await cli.run(
+        ["routine", "set", "The week's posts", "--cron", "0 10 * * 0"],
+        replies: ["The week's posts · Sundays at 10:00, next on 27 December"],
+        input: "Write the week's posts.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "The week's posts · Sundays at 10:00, next on 27 December\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/routines/set",
+            "body": {
+              "token": "test-token",
+              "name": "The week's posts",
+              "cron": "0 10 * * 0",
+              "instructions": "Write the week's posts.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given routine set without its cron, when the command line is invalid, then the help of routine set is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["routine", "set", "The week's posts"],
+        replies: [],
+        input: "Write the week's posts.\n",
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("routine", "set"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given routines set, when routine ls succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["routine", "ls"],
+        replies: [
+          "The week's posts · Sundays at 10:00, next on 27 December\n"
+              "The inbox · Every day at 08:00, off",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "The week's posts · Sundays at 10:00, next on 27 December\n"
+            "The inbox · Every day at 08:00, off\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/routines/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a routine that runs, when routine off succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["routine", "off", "The inbox"],
+        replies: ["The inbox · Every day at 08:00, off"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "The inbox · Every day at 08:00, off\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/routines/turn",
+            "body": {"token": "test-token", "name": "The inbox", "on": false},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a routine turned off, when routine on succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["routine", "on", "The inbox"],
+        replies: ["The inbox · Every day at 08:00, next on 25 December"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "The inbox · Every day at 08:00, next on 25 December\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/routines/turn",
+            "body": {"token": "test-token", "name": "The inbox", "on": true},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given another chat's routine, when routine drop is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["routine", "drop", "The inbox"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "notFound",
+            "message": "you have no routine \"The inbox\"",
+          },
+        ],
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: you have no routine \"The inbox\"\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/routines/drop",
+            "body": {"token": "test-token", "name": "The inbox"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given routine without a subcommand, when the command line is invalid, then the routine group's help is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["routine"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.group("routine"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given wake land without its unit, when the command line is invalid, then the help of wake land is printed with exit code 2.",
     () async {
       final result = await cli.run(["wake", "land"], replies: []);

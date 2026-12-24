@@ -33,6 +33,7 @@ import '../transcripts/adapter.dart'
         resumeNoteOf,
         roleLine,
         roleNote,
+        routineRunIn,
         skillsNote,
         spacedLineForm,
         typedNote,
@@ -5175,6 +5176,18 @@ final class AgentService {
   /// come in (§8.5), and a second agent on a chat's session, stopped.
   Stream<LiveLine> get liveLines => _liveLines.stream;
 
+  /// Shows [line], a record of the server's own that another service keeps,
+  /// as a routine's (S682), in chat [chatId] now ([liveLines]).
+  void tellLine(int chatId, ChatItem line) {
+    if (!_liveLines.isClosed) _liveLines.add((chatId: chatId, line: line));
+  }
+
+  /// Takes line [id], told by [tellLine], out of chat [chatId]
+  /// ([linesGone]).
+  void tellLineGone(int chatId, String id) {
+    if (!_linesGone.isClosed) _linesGone.add((chatId: chatId, id: id));
+  }
+
   /// The line a chat bringing a session in shows in its `resync` (§8.5):
   /// while the session stops outside, that it waits; once the chat ended
   /// before its agent ran, as after a restart during the wait, that the
@@ -10161,6 +10174,17 @@ final class AgentService {
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
         );
+        // The routines its agent set, and their lines (S682).
+        await Routine.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
+        await RoutineMove.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
         await HeldMessage.db.deleteWhere(
           db,
           where: (t) => t.chatId.inSet(ids),
@@ -14366,7 +14390,8 @@ final class AgentService {
   /// agent's, the server's resume as it was typed ([resumeNoteOf]), by its
   /// line's label ([ChatItem.ruddrResume]), the role it typed
   /// (other-agents/p8 B), whose line reads [roleLine], as [_lineOf] reads
-  /// it typed, or the goal's or loop's command its line stands for, as the
+  /// it typed, a routine's run (S682), by its name and its instructions, or
+  /// the goal's or loop's command its line stands for, as the
   /// box typed it (S531; GoalLine.typedAs): a `/goal` or `/loop` writes no
   /// line of its words, but its agent's own trace (S529, D2); null for any
   /// other line.
@@ -14375,6 +14400,12 @@ final class AgentService {
     ChatItem(kind: ChatItemKind.notice, ruddrResume: true, :final text?) =>
       resumeNoteOf(text),
     ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,
+    ChatItem(
+      kind: ChatItemKind.routineRun,
+      routine: RoutineLine(:final name),
+      :final text?,
+    ) =>
+      _runForm(name, text),
     ChatItem(
       kind: ChatItemKind.userText || ChatItemKind.fromAgent,
       :final text?,
@@ -14485,15 +14516,24 @@ final class AgentService {
 
   /// [text], typed into chat [chatId]'s agent, before it's read in a
   /// line's form ([_lineOf]).
-  String _typedText(int chatId, String text) => isRoleNote(text)
-      ? roleLine
-      : switch (images?.readBack(chatId, text)) {
-          (text: final words, :final ids) => withImageMarks(
-            untagged(words),
-            ids.length,
-          ),
-          null => untagged(text),
-        };
+  String _typedText(int chatId, String text) {
+    if (isRoleNote(text)) return roleLine;
+    if (routineRunIn(text) case final run?) {
+      return _runForm(run.name, run.instructions);
+    }
+    return switch (images?.readBack(chatId, text)) {
+      (text: final words, :final ids) => withImageMarks(
+        untagged(words),
+        ids.length,
+      ),
+      null => untagged(text),
+    };
+  }
+
+  /// What a run of routine [name] with [instructions] is known by, typed
+  /// and as its line reads alike (S682).
+  static String _runForm(String name, String instructions) =>
+      '$name\n$instructions';
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
   /// message its enqueue let go (HeldDequeue): it lets none go, and the

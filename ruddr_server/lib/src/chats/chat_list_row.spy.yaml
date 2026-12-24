@@ -215,6 +215,12 @@ fields:
   ### from a server before it.
   hasThreads: bool?
   threadsWaiting: int?
+  ### Whether its agent has a routine set, on or off (S682; routines.md, *In
+  ### its chat*): what its Routines door stands on until `routines.watch`
+  ### brings them, so a chat opened on a fresh connection has it from its
+  ### first frame. False while it's archived, as its routines stop. Null
+  ### from a server before it.
+  hasRoutines: bool?
   ### Its agent's turn that ended short and Ruddr resumes (S146;
   ### Chat.interruption): why, since when, how many tries, the next try,
   ### a usage limit's reset, and since when it waits for you, past the 6
