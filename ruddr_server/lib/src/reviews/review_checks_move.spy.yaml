@@ -1,0 +1,14 @@
+### What moved of a PR's checks (S698) since those its review's devices
+### were told before, on the same commit: a new commit's come whole.
+class: ReviewChecksMove
+fields:
+  ### As [ReviewChecks] has them, told always.
+  head: String
+  checks: int
+  runningChecks: int
+  failedChecks: int
+  failingCheck: String?
+  ### Each check that's new or moved, whole, in place of its id's.
+  moved: List<ReviewChecksRow>
+  ### The ids of those gone.
+  gone: List<String>

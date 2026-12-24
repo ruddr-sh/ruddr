@@ -6358,6 +6358,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'keepAsk': _is.ParameterDescription(
+              name: 'keepAsk',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6369,6 +6374,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['chatId'],
                     params['ask'],
+                    keepAsk: params['keepAsk'],
                   ),
         ),
         'startReviewer': _is.MethodConnector(
@@ -6384,6 +6390,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_iu2qilf2.LaunchRequest>(),
               nullable: false,
             ),
+            'keepAsk': _is.ParameterDescription(
+              name: 'keepAsk',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6394,6 +6405,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['request'],
+                    keepAsk: params['keepAsk'],
                   ),
         ),
         'takeBack': _is.MethodConnector(

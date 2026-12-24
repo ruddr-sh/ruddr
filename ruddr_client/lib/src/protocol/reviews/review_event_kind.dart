@@ -41,6 +41,14 @@ enum ReviewEventKind implements _isc.SerializableModel {
   /// before it (S665; [ReviewEvent.viewMove], [ReviewEvent.move]): to an
   /// app that reads the view's moves alone.
   headMoved,
+
+  /// A PR's checks, whole ([ReviewEvent.checks]; S698): once they're first
+  /// read, and once a new commit's are.
+  checks,
+
+  /// A PR's checks moved on the same commit ([ReviewEvent.checksMove];
+  /// S698).
+  checksMoved,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -59,6 +67,10 @@ enum ReviewEventKind implements _isc.SerializableModel {
         return ReviewEventKind.moved;
       case 'headMoved':
         return ReviewEventKind.headMoved;
+      case 'checks':
+        return ReviewEventKind.checks;
+      case 'checksMoved':
+        return ReviewEventKind.checksMoved;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:

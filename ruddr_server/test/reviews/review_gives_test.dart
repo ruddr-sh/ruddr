@@ -537,6 +537,98 @@ void main() {
     );
 
     group(
+      'Given harbor\'s PR #11 "Moor the ferry", its review opened from its row, '
+      'and the review\'s own ask "Look at the moorings", '
+      'and harbor\'s coordinator,',
+      () {
+        const aboutCheck = 'App tests failed on #11: find why.';
+        late HarborPulls harbor;
+        late Page page;
+        late Teammate coordinator;
+
+        /// The review's own ask, as a device that opens it now reads it.
+        Future<String?> askNow() async =>
+            (await harbor.world.reviewViewing(page.id!)).first.state!.ask;
+
+        setUp(() async {
+          harbor = await harborWithMooring(roles: await teamRoles());
+          page = await harbor.world.reviews.openPull(harbor.projectId, 11);
+          await harbor.world.reviews.setAsk(page.id!, 'Look at the moorings');
+          coordinator = await harbor.world.coordinatorInRepository(
+            harbor.checkout,
+          );
+        });
+
+        group(
+          'when you ask the coordinator about one of its checks,',
+          () {
+            late String message;
+            late String? ask;
+
+            setUp(() async {
+              await harbor.world.reviews.giveTo(
+                page.id!,
+                coordinator.chatId,
+                aboutCheck,
+                keepAsk: false,
+              );
+              message = await nextAsk(harbor, coordinator);
+              ask = await askNow();
+            });
+
+            test('then its agent gets that ask, and the PR.', () {
+              expect(message, [aboutCheck, url].join(typedBlank));
+            });
+
+            test('then the review\'s own ask stays.', () {
+              expect(ask, 'Look at the moorings');
+            });
+          },
+        );
+
+        test(
+          'when you ask the coordinator about one of its checks, and take the review back, '
+          'then the review\'s own ask is what stood there before.',
+          () async {
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              aboutCheck,
+              keepAsk: false,
+            );
+            await nextAsk(harbor, coordinator);
+            await harbor.world.reviews.takeBack(page.id!);
+            final ask = await askNow();
+
+            expect(ask, 'Look at the moorings');
+          },
+        );
+
+        test(
+          'when you start a reviewer about one of its checks, '
+          'then the review\'s own ask stays.',
+          () async {
+            await harbor.world.reviews.startReviewer(
+              page.id!,
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: '',
+                model: 'sonnet',
+                effort: 'low',
+                role: 'reviewer',
+                task: aboutCheck,
+              ),
+              keepAsk: false,
+            );
+            final ask = await askNow();
+
+            expect(ask, 'Look at the moorings');
+          },
+        );
+      },
+    );
+
+    group(
       'Given harbor\'s PR #11 "Moor the ferry", its review opened from its row, your note "Why moor here?" on lib/dock.dart line 1, '
       'and the reviewer role on Codex,',
       () {

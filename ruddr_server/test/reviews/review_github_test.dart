@@ -648,18 +648,21 @@ void main() {
             test(
               'then the second device\'s reads of the timeline, the comments and the reviews are each answered 304, costing none of the rate limit.',
               () {
+                const parts = [
+                  '$api/issues/7/timeline?per_page=100',
+                  '$api/pulls/7/comments?per_page=100',
+                  '$api/pulls/7/reviews?per_page=100',
+                ];
                 expect(
                   [
+                    // Its PR's checks are read beside them (S698).
                     for (final answer in pull.github.answered.skip(
                       answeredBefore,
                     ))
-                      if (answer.method == 'GET') (answer.path, answer.status),
+                      if (parts.contains(answer.path))
+                        (answer.path, answer.status),
                   ].take(3).toList(),
-                  [
-                    ('$api/issues/7/timeline?per_page=100', 304),
-                    ('$api/pulls/7/comments?per_page=100', 304),
-                    ('$api/pulls/7/reviews?per_page=100', 304),
-                  ],
+                  [for (final part in parts) (part, 304)],
                 );
               },
             );

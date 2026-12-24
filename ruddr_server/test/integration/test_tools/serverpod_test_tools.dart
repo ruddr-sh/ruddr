@@ -8772,8 +8772,9 @@ class _ReviewsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
     int chatId,
-    String ask,
-  ) async {
+    String ask, {
+    bool? keepAsk,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8789,6 +8790,7 @@ class _ReviewsEndpoint {
             'pageId': pageId,
             'chatId': chatId,
             'ask': ask,
+            'keepAsk': keepAsk,
           }),
           serializationManager: _serializationManager,
         );
@@ -8808,8 +8810,9 @@ class _ReviewsEndpoint {
   _ida.Future<_ilf6m0r6.AgentView> startReviewer(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    _iu2qilf2.LaunchRequest request,
-  ) async {
+    _iu2qilf2.LaunchRequest request, {
+    bool? keepAsk,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8824,6 +8827,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'request': request,
+            'keepAsk': keepAsk,
           }),
           serializationManager: _serializationManager,
         );
