@@ -2855,6 +2855,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'bool?',
         ),
+        _isp.ColumnDefinition(
+          name: 'freshName',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(

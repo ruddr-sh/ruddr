@@ -554,12 +554,14 @@ final class PauseWorld {
   }
 
   /// Starts [name], a member of [coordinator]'s team, reporting [session]
-  /// with a transcript of one turn, idle, and pauses it (SPEC §21).
-  /// Returns its chat as it was before the pause.
+  /// with a transcript of one turn, idle, and pauses it (SPEC §21), its
+  /// session titled [title] when given. Returns its chat as it was before
+  /// the pause.
   Future<Chat> pausedMember(
     AgentView coordinator, {
     required String name,
     required String session,
+    String? title,
   }) async {
     final started = await team.start(
       tokenOf(core, coordinator.chatId),
@@ -581,6 +583,7 @@ final class PauseWorld {
     await labelSession(agent.id, sessionId: session, path: path);
     final ended = DateTime.now().toUtc();
     await appendLines(path, [
+      if (title != null) jsonEncode({'type': 'ai-title', 'aiTitle': title}),
       claudePrompt('task', 'Review the change', ended),
       claudeReply('reviewed', 'Reviewed.', ended, tokens: 40000),
       claudeTurnEnd('reviewed-end', ended),

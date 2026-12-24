@@ -65,6 +65,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.wroteAt,
     this.followsTab,
     this.followsKept,
+    this.freshName,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -113,6 +114,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? wroteAt,
     String? followsTab,
     bool? followsKept,
+    String? freshName,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -204,6 +206,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       followsKept: jsonSerialization['followsKept'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['followsKept']),
+      freshName: jsonSerialization['freshName'] as String?,
     );
   }
 
@@ -230,7 +233,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// Your name for it (SPEC §19, chats.rename), which the rail shows over
   /// its agent's titles; null shows the latest title. A session brought in
   /// takes the name you typed in Bring in, else none when its agent titled
-  /// it, else its first message (SPEC §8.5, S197).
+  /// it, else its first message (SPEC §8.5, S197). One with none takes its
+  /// title as it starts fresh.
   String? name;
 
   /// The session it brings in (SPEC §8.5), or resumes once paused (§21):
@@ -452,6 +456,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// Last, as a migration adds its column.
   bool? followsKept;
 
+  /// The title its latest Start fresh kept as [name] (L553), which Undo
+  /// takes back while it's still its name; null where it had a name of
+  /// yours, or no title. Last, as a migration adds its column.
+  String? freshName;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -505,6 +514,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? wroteAt = const _is.$UndefinedDateTime(),
     String? followsTab,
     bool? followsKept,
+    String? freshName,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -557,6 +567,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (wroteAt != null) 'wroteAt': wroteAt?.toJson(),
       if (followsTab != null) 'followsTab': followsTab,
       if (followsKept != null) 'followsKept': followsKept,
+      if (freshName != null) 'freshName': freshName,
     };
   }
 
@@ -670,6 +681,7 @@ class _ChatImpl extends Chat {
     DateTime? wroteAt,
     String? followsTab,
     bool? followsKept,
+    String? freshName,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -714,6 +726,7 @@ class _ChatImpl extends Chat {
          wroteAt: wroteAt,
          followsTab: followsTab,
          followsKept: followsKept,
+         freshName: freshName,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -767,6 +780,7 @@ class _ChatImpl extends Chat {
     DateTime? wroteAt = const _is.$UndefinedDateTime(),
     Object? followsTab = _Undefined,
     Object? followsKept = _Undefined,
+    Object? freshName = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -842,6 +856,7 @@ class _ChatImpl extends Chat {
       wroteAt: wroteAt is _is.UndefinedSentinel ? this.wroteAt : wroteAt,
       followsTab: followsTab is String? ? followsTab : this.followsTab,
       followsKept: followsKept is bool? ? followsKept : this.followsKept,
+      freshName: freshName is String? ? freshName : this.freshName,
     );
   }
 }
@@ -1076,6 +1091,11 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.followsKept,
     value,
   );
+
+  _is.ColumnValue<String, String> freshName(String? value) => _is.ColumnValue(
+    table.freshName,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1253,6 +1273,10 @@ class ChatTable extends _is.Table<int?> {
       'followsKept',
       this,
     );
+    freshName = _is.ColumnString(
+      'freshName',
+      this,
+    );
   }
 
   late final ChatUpdateTable updateTable;
@@ -1273,7 +1297,8 @@ class ChatTable extends _is.Table<int?> {
   /// Your name for it (SPEC §19, chats.rename), which the rail shows over
   /// its agent's titles; null shows the latest title. A session brought in
   /// takes the name you typed in Bring in, else none when its agent titled
-  /// it, else its first message (SPEC §8.5, S197).
+  /// it, else its first message (SPEC §8.5, S197). One with none takes its
+  /// title as it starts fresh.
   late final _is.ColumnString name;
 
   /// The session it brings in (SPEC §8.5), or resumes once paused (§21):
@@ -1495,6 +1520,11 @@ class ChatTable extends _is.Table<int?> {
   /// Last, as a migration adds its column.
   late final _is.ColumnBool followsKept;
 
+  /// The title its latest Start fresh kept as [name] (L553), which Undo
+  /// takes back while it's still its name; null where it had a name of
+  /// yours, or no title. Last, as a migration adds its column.
+  late final _is.ColumnString freshName;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1540,6 +1570,7 @@ class ChatTable extends _is.Table<int?> {
     wroteAt,
     followsTab,
     followsKept,
+    freshName,
   ];
 }
 

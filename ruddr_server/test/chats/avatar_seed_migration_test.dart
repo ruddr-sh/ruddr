@@ -100,7 +100,13 @@ VALUES (11, ${ids[0]}, 'session-a', '/scratch/a.jsonl', 'startup', 1794031258001
         test(
           'then the migrated columns agree with a fresh generated schema.',
           () {
-            expect(columns, expectedColumns, reason: output);
+            expect(
+              columns,
+              expectedColumns,
+              reason:
+                  'A new column goes last in its table\'s .spy.yaml, since '
+                  'SQLite adds it at the table\'s end.\n$output',
+            );
           },
         );
 
