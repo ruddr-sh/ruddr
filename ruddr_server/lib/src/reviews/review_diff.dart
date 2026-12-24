@@ -131,6 +131,50 @@ List<DiffFile> _filesOf(
   return files;
 }
 
+/// [listed]'s files, a diff's as [parseRawLeading] lists them, each with
+/// the hunks of its blocks of [blocks], the diff's whole patch's in
+/// [listed]'s order as [PatchBlocks] cuts them (S606), as [parseDiffBlocks]
+/// reads them: decoded one file at a time, so no more than one file's lines
+/// are ever held at once. One [read] says no to comes as [listed] gives it,
+/// none of its blocks decoded.
+Iterable<DiffFile> diffFilesOf(
+  List<DiffFile> listed,
+  List<Uint8List?> blocks, {
+  required bool Function(DiffFile file) read,
+}) sync* {
+  var next = 0;
+  for (final file in listed) {
+    final taken = <Uint8List?>[];
+    final count = file.status == 'T' ? 2 : 1;
+    for (var i = 0; i < count && next < blocks.length; i++) {
+      taken.add(blocks[next++]);
+    }
+    if (!read(file)) {
+      yield file;
+      continue;
+    }
+    final whole = [
+      for (final block in taken)
+        if (block != null) blockLinesOf(_utf8.decode(block)),
+    ];
+    final cut = whole.length < taken.length;
+    yield DiffFile(
+      status: file.status,
+      path: file.path,
+      from: file.from,
+      oldBlob: file.oldBlob,
+      newBlob: file.newBlob,
+      binary: !cut && whole.any(_isBinary),
+      hunks: cut ? const [] : [for (final block in whole) ..._hunksOf(block)],
+      cut: cut,
+    );
+  }
+}
+
+/// How git's patches are decoded: as ReviewGit reads them, a byte that's
+/// no UTF-8's its replacement.
+const _utf8 = Utf8Codec(allowMalformed: true);
+
 /// A block's lines, from its text: split at newlines alone, as
 /// [patchBlocksOf] splits a patch, its last line's newline ending it.
 List<String> blockLinesOf(String text) =>
@@ -218,8 +262,19 @@ final class PatchBlocks {
     if (_matched < 0) _give(chunk, from, chunk.length);
   }
 
-  /// The blocks read, once the patch ended: each one's bytes, or null for
-  /// one cut.
+  /// The blocks that ended since the last taken (S606), in order, each
+  /// one's bytes or null for one cut, let go here: what a read that takes
+  /// a patch's blocks as they come holds of them. The one being read
+  /// isn't, until the next begins or the patch ends ([close]).
+  List<Uint8List?> takeEnded() {
+    if (_blocks.length < 2) return const [];
+    final ended = _blocks.sublist(0, _blocks.length - 1);
+    _blocks.removeRange(0, _blocks.length - 1);
+    return ended;
+  }
+
+  /// The blocks read, once the patch ended, but those taken already
+  /// ([takeEnded]): each one's bytes, or null for one cut.
   List<Uint8List?> close() {
     if (_matched > 0) _give(_marker, 0, _matched);
     _matched = -1;
@@ -588,6 +643,15 @@ List<String> changeIdsOf(DiffFile file, {List<String>? lines}) {
     }
   }
   return ids;
+}
+
+/// The ids of [file]'s changes, as [changeIdsOf] gives them, each hashed
+/// once (S606), while no two of them are alike ([hasAlikeChanges]); null
+/// when two are, whose ids take the lines above them.
+List<String>? changeIdsUnlessAlike(DiffFile file) {
+  if (file.hunks.isEmpty) return changeIdsOf(file);
+  final ids = [for (final hunk in file.hunks) _idOf(_partsOf(file, hunk))];
+  return ids.toSet().length < ids.length ? null : ids;
 }
 
 /// What [hunk]'s id is made of: [file]'s path, and each of its lines with
