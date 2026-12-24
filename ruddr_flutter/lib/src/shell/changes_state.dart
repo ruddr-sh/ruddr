@@ -200,7 +200,8 @@ class KnownChanges {
   /// one from a checkout.
   final String? serverVersion;
 
-  /// The changes the server runs, as it said last, each the server's.
+  /// The changes the server runs that show on this platform, as it said
+  /// last, each the server's.
   final List<Change> server;
 
   /// How many times the server brought news that opens What's new: once
@@ -698,7 +699,8 @@ class ChangesKnown extends Notifier<KnownChanges> {
     final ask = _asks.begin(#runs);
     final ServerChanges said;
     try {
-      said = await ref.read(backendProvider).serverChanges();
+      final runs = await ref.read(backendProvider).serverChanges();
+      said = runs.on(defaultTargetPlatform);
     } catch (_) {
       // A server older than changes.list: the app's own stand alone, and
       // what a later one says, as once it's installed anew, waits for the

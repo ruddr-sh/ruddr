@@ -94,6 +94,12 @@ const l91 = Change(
   text: 'Keeps the window\'s size between starts on Linux.',
   only: ChangeOnly.linux,
 );
+const l92 = Change(
+  file: '20261111150000-L92.md',
+  kind: ChangeKind.added,
+  text: 'Opens the chat you\'re on in a window of its own.',
+  only: ChangeOnly.desktop,
+);
 
 /// The server's, as it says it runs them: S86 and S83 new, and S72, which
 /// landed with the client too, so the app carries it as well.
@@ -299,6 +305,36 @@ void main() {
 
       expect(start.newsNode?.changes, [l81]);
     });
+
+    test('when b2 starts on the phone carrying L92, for the desktop alone, '
+        'and L81, '
+        'then What\'s new shows L81 alone (S593).', () async {
+      final start = await KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([l92, l81, l80]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.android,
+      );
+
+      expect(start.newsNode?.changes, [l81]);
+    });
+
+    test(
+      'when b2 starts on a Mac carrying L92, for the desktop alone, and L81, '
+      'then What\'s new shows L92 and L81 (S593).',
+      () async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l92, l81, l80]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.macOS,
+        );
+
+        expect(start.newsNode?.changes, [l92, l81]);
+      },
+    );
 
     test('when b2 starts on the phone carrying L56, for the phone alone, and '
         'L81, '

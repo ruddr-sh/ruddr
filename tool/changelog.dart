@@ -63,15 +63,17 @@ Future<void> main(List<String> arguments) async {
   await command.run(options);
 }
 
-const _usage =
+final _usage =
     '''
 Manages the pending changelog entries in $_changelogDir.
 
 Usage: dart run tool/changelog.dart <command> [options]
 
 Commands:
-  add --unit <unit> [--entry '<type>: <Description>']...
-      Add changelog entries for a unit to $_changelogDir.
+  add --unit <unit> [--only <where>] [--entry '<type>: <Description>']...
+      Add changelog entries for a unit to $_changelogDir. With --only, each
+      shows on ${_onlyNames.keys.join(', ')} alone, whatever its commit's
+      files say.
   check
       Validate the pending entry files in $_changelogDir.
   preview
@@ -145,9 +147,10 @@ final _commands = <String, _Command>{
   'add': _Command(
     (options) => _add(
       unit: options['unit']?.single,
+      only: options['only']?.single,
       entries: options['entry'] ?? const [],
     ),
-    single: {'unit'},
+    single: {'unit', 'only'},
     multi: {'entry'},
   ),
   'check': _Command((_) => _check()),
@@ -267,8 +270,12 @@ final _fileNamePattern = RegExp(r'^(\d{14})-([A-Z][1-9]\d*[a-z]?)\.md$');
 
 Future<void> _add({
   required String? unit,
+  required String? only,
   required List<String> entries,
 }) async {
+  if (only != null && !_onlyNames.containsKey(only)) {
+    _fail('Pass --only ${_onlyNames.keys.join('|')}.');
+  }
   // Dart reports `/dev/null` as a terminal, so stdout has to be one too.
   final interactive = stdin.hasTerminal && stdout.hasTerminal;
 
@@ -283,8 +290,8 @@ Future<void> _add({
 
   final added = <String>[];
   for (final entry in entries) {
-    final normalized = _normalizeEntry(entry);
-    final error = _validateEntry(normalized);
+    final normalized = _marked(_normalizeEntry(entry), _onlyNames[only]);
+    final (_, error) = _readChange(normalized);
     if (error != null) _fail('Invalid entry "$entry": $error');
     added.add(normalized);
   }
@@ -293,7 +300,7 @@ Future<void> _add({
     if (!interactive) {
       _fail('No entries given. Pass at least one --entry "<type>: <Text>".');
     }
-    added.addAll(_promptEntries());
+    added.addAll(_promptEntries(on: _onlyNames[only]));
   }
 
   if (added.isEmpty) _fail('No entries added.');
@@ -385,10 +392,7 @@ Future<({_Version version, int build})> _collect({
 /// once one is cut, the one it gives every change since the last release,
 /// counted, as `1.1.0-14` for the fourteenth install since (S590;
 /// first-release/c1).
-_Version _nextInstall(
-  List<_Section> sections,
-  Iterable<({String type, String text})> entries,
-) {
+_Version _nextInstall(List<_Section> sections, Iterable<_Change> entries) {
   final last = sections.indexWhere((section) => section.isRelease);
   if (last == -1) return _Version.after(_newestOf(sections), entries);
   final since = sections.take(last);
@@ -550,7 +554,7 @@ Future<void> _cut({
 /// the last release, [since], [brought], or that another line tells.
 List<_ReleaseLine> _linesIn(
   String path, {
-  required Map<String, List<({String type, String text})>> brought,
+  required Map<String, List<_Change>> brought,
   required String? since,
 }) {
   final file = File(path);
@@ -603,13 +607,11 @@ List<_ReleaseLine> _linesIn(
 /// The changes [installs] brought, by their entry files, each file's in the
 /// order it was collected, which places them, and each once: a file a merge
 /// brought back is collected again.
-Map<String, List<({String type, String text})>> _changesIn(
-  List<_Section> installs,
-) {
-  final changes = <String, Set<({String type, String text})>>{};
+Map<String, List<_Change>> _changesIn(List<_Section> installs) {
+  final changes = <String, Set<_Change>>{};
   for (final install in installs.reversed) {
-    for (final (:file, :type, :text) in install.entries) {
-      (changes[file] ??= {}).add((type: type, text: text));
+    for (final (:file, :change) in install.entries) {
+      (changes[file] ??= {}).add(change);
     }
   }
   return changes.map((file, changes) => MapEntry(file, [...changes]));
@@ -861,7 +863,7 @@ Future<List<Map<String, Object?>>> _installs(String part) async => [
         entry,
         landing,
         version: file.version,
-        only: part == 'app' && landing != null ? _platformOf(landing) : null,
+        files: part == 'app' && landing != null ? _platformOf(landing) : null,
       ),
 ];
 
@@ -928,7 +930,7 @@ Future<List<Map<String, Object?>>> _restOf(
             landing,
             version: release.version,
             // One the server's install brings too shows wherever it runs.
-            only: landing == null || _shipped('server', landing).isNotEmpty
+            files: landing == null || _shipped('server', landing).isNotEmpty
                 ? null
                 : _platformOf(landing),
           ),
@@ -987,13 +989,14 @@ List<String> _shipped(String part, _Landing landing) => [
       path,
 ];
 
-/// [entry] of [file] as a build carries it.
+/// [entry] of [file] as a build carries it: for where it says it shows
+/// alone, else for [files], the one platform its commit's files are of.
 Map<String, Object?> _bakedEntry(
   _Source file,
-  ({String type, String text}) entry,
+  _Change entry,
   _Landing? landing, {
   required String? version,
-  required String? only,
+  required String? files,
 }) => {
   'file': file.name,
   'unit': file.unit,
@@ -1001,7 +1004,7 @@ Map<String, Object?> _bakedEntry(
   'text': entry.text,
   'commit': landing?.commit,
   'at': landing?.at.toIso8601String(),
-  'only': only,
+  'only': entry.on ?? files,
   'version': version,
 };
 
@@ -1185,7 +1188,8 @@ String _sectionOf(
     ?note,
     for (final file in files)
       for (final entry in file.entries)
-        '- ${entry.type}: ${entry.text} <!-- ${_basename(file.file)} -->',
+        '- ${_marked('${entry.type}: ${entry.text}', entry.on)} '
+            '<!-- ${_basename(file.file)} -->',
   ];
   return '## $version\n${_installedLine(at)}\n\n${lines.join('\n')}\n';
 }
@@ -1219,19 +1223,14 @@ List<_Section> _readSections() {
         continue;
       }
       final match = _foldedPattern.firstMatch(line.trimRight());
-      final entry = match?.group(1);
-      final error = entry == null
-          ? 'expected "- <type>: <Description> <!-- <entry file> -->".'
-          : _validateEntry(entry);
-      if (error != null) {
+      final (change, error) = match == null
+          ? (null, 'expected "- <type>: <Description> <!-- <entry file> -->".')
+          : _readChange(match.group(1)!);
+      if (change == null) {
         errors.add('$_changelogFile:$number: $error');
         continue;
       }
-      section.entries.add((
-        file: match!.group(2)!,
-        type: entry!.substring(0, entry.indexOf(':')),
-        text: entry.substring(entry.indexOf(':') + 1).trim(),
-      ));
+      section.entries.add((file: match!.group(2)!, change: change));
     }
   }
   if (errors.isNotEmpty) {
@@ -1312,6 +1311,16 @@ List<_EntryFile> _loadEntryFiles() {
 
     final (:entries, errors: wrong) = _readEntries(entity.readAsStringSync());
     final lines = [for (final entry in entries) ...entry.lines];
+    final changes = <_Change>[];
+    for (final (:line, lines: written) in entries) {
+      final (change, error) = _readChange(_joined(written).single);
+      if (change != null) {
+        changes.add(change);
+      } else {
+        wrong.add((line: line, error: error!));
+      }
+    }
+    wrong.sort((a, b) => a.line.compareTo(b.line));
     errors.addAll([for (final (:line, :error) in wrong) '$name:$line: $error']);
 
     if (lines.isEmpty && !errors.any((e) => e.startsWith('$name:'))) {
@@ -1324,6 +1333,7 @@ List<_EntryFile> _loadEntryFiles() {
         timestamp: timestamp,
         unit: match.group(2)!,
         lines: lines,
+        entries: changes,
       ),
     );
   }
@@ -1419,7 +1429,8 @@ String _normalizeEntry(String entry) {
   return trimmed.startsWith('- ') ? trimmed.substring(2).trim() : trimmed;
 }
 
-List<String> _promptEntries() {
+/// Asks for entries, one a line, each showing on [on] alone when given.
+List<String> _promptEntries({String? on}) {
   stdout.writeln(
     'Enter the changelog entries, one per line, as "<type>: <Description>" '
     '(e.g. "feat: Adds X"). Leave empty to finish.',
@@ -1431,8 +1442,8 @@ List<String> _promptEntries() {
     final line = stdin.readLineSync();
     if (line == null || line.trim().isEmpty) return entries;
 
-    final entry = _normalizeEntry(line);
-    final error = _validateEntry(entry);
+    final entry = _marked(_normalizeEntry(line), on);
+    final (_, error) = _readChange(entry);
     if (error != null) {
       stderr.writeln('Invalid entry: $error');
       continue;
@@ -1511,6 +1522,7 @@ class _EntryFile {
     required this.timestamp,
     required this.unit,
     required this.lines,
+    required this.entries,
   });
 
   final File file;
@@ -1521,13 +1533,7 @@ class _EntryFile {
   final List<String> lines;
 
   /// Its entries, each with its continuing lines joined to it.
-  List<({String type, String text})> get entries => [
-    for (final entry in _joined(lines))
-      (
-        type: entry.substring(0, entry.indexOf(':')),
-        text: entry.substring(entry.indexOf(':') + 1).trim(),
-      ),
-  ];
+  final List<_Change> entries;
 }
 
 class _Landing {
@@ -1566,10 +1572,7 @@ class _Version implements Comparable<_Version> {
   /// The version after [last] that [entries] make, by semver: a breaking
   /// one bumps the major, under 1.0.0 the minor; a `feat` the minor; and
   /// fixes alone the patch. [first] with no [last].
-  static _Version after(
-    _Version? last,
-    Iterable<({String type, String text})> entries,
-  ) {
+  static _Version after(_Version? last, Iterable<_Change> entries) {
     if (last == null) return first;
     final breaking = entries.any((entry) => entry.text.startsWith('BREAKING.'));
     if (breaking && last.major > 0) return _Version(last.major + 1, 0, 0);
@@ -1624,7 +1627,7 @@ class _Section {
   DateTime? get released => _read.released;
   bool get isRelease => _read.isRelease;
 
-  final entries = <({String file, String type, String text})>[];
+  final entries = <({String file, _Change change})>[];
 
   /// A release's own lines, in their order; none for an install's version.
   final lines = <_ReleaseLine>[];
@@ -1633,9 +1636,9 @@ class _Section {
 
   /// Its entries, by their files.
   List<_Source> get sources {
-    final byFile = <String, List<({String type, String text})>>{};
-    for (final (:file, :type, :text) in entries) {
-      (byFile[file] ??= []).add((type: type, text: text));
+    final byFile = <String, List<_Change>>{};
+    for (final (:file, :change) in entries) {
+      (byFile[file] ??= []).add(change);
     }
     return [
       for (final MapEntry(key: name, value: entries) in byFile.entries)
@@ -1644,13 +1647,33 @@ class _Section {
   }
 }
 
-/// Where a line of a release can show alone: on the desktop, as one about
-/// keys does, on the phone, or on one system, as `only` marks a change.
+/// Where an entry or a line of a release can show alone: on the desktop, as
+/// one about keys does, on the phone, or on one system.
 const _desktop = 'desktop';
 final _alone = [_desktop, ..._platforms.keys];
 
-/// What a line of a release may end in, a comment the changelog's page
-/// doesn't show.
+/// Each of [_alone] by its name in `add --only`, which has a Mac's as `mac`.
+final _onlyNames = {for (final on in _alone) on == 'macOS' ? 'mac' : on: on};
+
+/// A change as an entry writes it: its type, its words, and the one of
+/// [_alone] it shows on, when it says one ([_marked]); null where its
+/// commit's files decide.
+typedef _Change = ({String type, String text, String? on});
+
+/// [entry], ending in the comment that says it shows on [on] alone; as it is
+/// for null.
+String _marked(String entry, String? on) =>
+    on == null ? entry : '$entry <!-- on $on -->';
+
+/// [entry] as a change, or what is wrong with it.
+(_Change?, String?) _readChange(String entry) {
+  final (line, error) = _ReleaseLine.read(entry, telling: false);
+  if (line == null) return (null, error);
+  return ((type: line.type, text: line.text, on: line.on), null);
+}
+
+/// What an entry or a line of a release may end in, a comment the
+/// changelog's page doesn't show.
 final _asidePattern = RegExp(r'^(.*\S)\s*<!--\s*(.*?)\s*-->$');
 
 /// A change by its entry file and its place in it, for a file of several.
@@ -1671,8 +1694,9 @@ class _ReleaseLine {
     required this.tells,
   });
 
-  /// [entry] as a line, or what is wrong with it.
-  static (_ReleaseLine?, String?) read(String entry) {
+  /// [entry] as a line, or what is wrong with it; not [telling], as an entry
+  /// of `changelog.d`, which is a change itself and tells none.
+  static (_ReleaseLine?, String?) read(String entry, {bool telling = true}) {
     var words = entry.trim();
     String? on;
     var tells = const <({String file, int? place})>[];
@@ -1696,18 +1720,20 @@ class _ReleaseLine {
           named.length == 1 &&
           _alone.contains(named.single)) {
         on = named.single;
-      } else if (says == 'tells' &&
+      } else if (telling &&
+          says == 'tells' &&
           tells.isEmpty &&
           told.isNotEmpty &&
           told.length == named.length) {
         tells = told;
       } else {
-        return (null, _unread('<!-- ${aside.group(2)} -->'));
+        return (null, _unread('<!-- ${aside.group(2)} -->', telling: telling));
       }
     }
     if (_validateEntry(words) case final error?) return (null, error);
     if (words.contains('<!--')) {
-      return (null, _unread(words.substring(words.indexOf('<!--'))));
+      final said = words.substring(words.indexOf('<!--'));
+      return (null, _unread(said, telling: telling));
     }
     return (
       _ReleaseLine(
@@ -1720,10 +1746,16 @@ class _ReleaseLine {
     );
   }
 
-  static String _unread(String said) =>
-      '"$said" says neither where the line shows alone, as '
-      '<!-- on ${_alone.join('|')} -->, nor the changes it tells, as '
-      '<!-- tells <entry file>, <entry file>#2 -->, each once, at its end.';
+  static String _unread(String said, {required bool telling}) {
+    final alone = '<!-- on ${_alone.join('|')} -->';
+    return telling
+        ? '"$said" says neither where the line shows alone, as $alone, nor '
+              'the changes it tells, as '
+              '<!-- tells <entry file>, <entry file>#2 -->, each once, at its '
+              'end.'
+        : '"$said" doesn\'t say where the entry shows alone, as $alone, once, '
+              'at its end.';
+  }
 
   final String type;
   final String text;
@@ -1746,8 +1778,7 @@ class _ReleaseLine {
         place == null ? file : '$file#$place',
     ];
     return [
-      '$type: $text',
-      if (on != null) '<!-- on $on -->',
+      _marked('$type: $text', on),
       if (told.isNotEmpty) '<!-- tells ${told.join(', ')} -->',
     ].join(' ');
   }
@@ -1767,7 +1798,7 @@ class _Source {
   /// The entry file [name]'s, which says its unit and its time.
   factory _Source.named(
     String name,
-    List<({String type, String text})> entries, {
+    List<_Change> entries, {
     required String version,
   }) {
     final match = _fileNamePattern.firstMatch(name)!;
@@ -1783,7 +1814,7 @@ class _Source {
   final String name;
   final String unit;
   final String timestamp;
-  final List<({String type, String text})> entries;
+  final List<_Change> entries;
 
   /// The version that holds it, or the release that brings it; null while
   /// pending.

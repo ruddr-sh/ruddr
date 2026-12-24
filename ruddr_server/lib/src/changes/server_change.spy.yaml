@@ -17,6 +17,10 @@ fields:
   ### the install found not committed yet.
   commit: String?
   at: DateTime?
+  ### Where its entry says it shows alone (S593): `phone`, `desktop`,
+  ### `windows`, `macOS` or `linux`. Null for one that shows everywhere, and
+  ### from a server from before it said.
+  only: String?
   ### The version of `CHANGELOG.md` that holds it; null while its file is
   ### pending (L282).
   version: String?

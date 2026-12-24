@@ -33,6 +33,24 @@ The script creates the file with the current UTC timestamp. Running it again for
 
 Creating the file by hand is also fine, as long as it follows the rules below.
 
+### Entries for one system
+
+When what changed shows on one system alone, whatever file holds it, say so with `--only`:
+
+```bash
+dart run tool/changelog.dart add --unit L82 --only phone --entry 'fix: Fixes Y on the phone.'
+```
+
+It takes `phone`, `desktop` (Windows, Mac and Linux), `windows`, `mac` or `linux`, marks each entry it adds, and that entry shows there alone. In the file, the mark is a comment at the entry's end, on its last line when it's wrapped:
+
+```markdown
+- fix: Fixes Y on the phone. <!-- on phone -->
+```
+
+By hand, a Mac's is `<!-- on macOS -->`; the rest are as in the command. `check` refuses any other.
+
+An entry with no mark shows where its commit's files say: on one system when all the app's files it changed are that system's own, such as `ruddr_flutter/lib/src/phone/`, and everywhere otherwise. So a phone's change in a file every system ships, as most are, needs the mark. An entry that names one system but shows on others too, such as one about pairing a phone from your desktop, takes none.
+
 ### Entry rules
 
 - One entry per line, as a list item: `- <type>: <Description>`.
@@ -90,7 +108,7 @@ Prints the pending entries, the oldest first.
 dart run tool/changelog.dart bake --for app --out build/changes.json
 ```
 
-Prints the entries of the app (`--for app`, those whose file landed in a commit that touched `ruddr_flutter`) or of the server (`--for server`, `ruddr_server` or `ruddr_client`) as JSON, the newest landing first: those `CHANGELOG.md`'s versions hold and the pending files'. Each has its `file`, `unit`, `type` and `text`, the `commit` that added its file and its time `at`, both null for a file not committed yet (a version's entry whose landing isn't in this repository's history is left out), `only`: `phone`, `windows`, `macOS` or `linux` when that commit changed what that platform alone ships, else null (`phone` is Android's), and its `version`, the one of `CHANGELOG.md` that holds it, null while pending. A collected entry names its file after it, so the bake finds its landing in the history as it does a pending file's. A server unit's entry bakes once, for the server, even when its commit changed the client the app uses too: the server's install is what brings it. A file added on its own, after its change landed, stands for that landing when its name's time is the second that landing's commit was made, and so does a version's entry whose file no commit here added. The builds bundle it for What's new and the Changes timeline. A release's lines aren't in it, since an install has each change already; a release's own build bakes with `--release` (see [Baking a release](#baking-a-release)).
+Prints the entries of the app (`--for app`, those whose file landed in a commit that touched `ruddr_flutter`) or of the server (`--for server`, `ruddr_server` or `ruddr_client`) as JSON, the newest landing first: those `CHANGELOG.md`'s versions hold and the pending files'. Each has its `file`, `unit`, `type` and `text`, the `commit` that added its file and its time `at`, both null for a file not committed yet (a version's entry whose landing isn't in this repository's history is left out), `only`, where it shows alone: the entry's own mark (see [Entries for one system](#entries-for-one-system)), or with none `phone`, `windows`, `macOS` or `linux` when that commit changed what that platform alone ships, else null (`phone` is Android's and the iPhone's), and its `version`, the one of `CHANGELOG.md` that holds it, null while pending. A collected entry names its file after it, so the bake finds its landing in the history as it does a pending file's. A server unit's entry bakes once, for the server, even when its commit changed the client the app uses too: the server's install is what brings it. A file added on its own, after its change landed, stands for that landing when its name's time is the second that landing's commit was made, and so does a version's entry whose file no commit here added. The builds bundle it for What's new and the Changes timeline. A release's lines aren't in it, since an install has each change already; a release's own build bakes with `--release` (see [Baking a release](#baking-a-release)).
 
 ## Collecting
 
@@ -100,7 +118,7 @@ Every install is a version (changelog/p4 D). Before an install builds, the pendi
 dart run tool/changelog.dart collect
 ```
 
-It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. Once a release is cut, it counts towards the next one instead: the number semver gives every change since the last release, and which install since then it is, so `1.1.0-14` is the fourteenth. The count goes on as the number rises, `1.0.1-3` then `1.1.0-4`. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, its heading followed by the commit it is installed from as a comment of its first 8 characters, `<!-- at 1a2b3c4d -->`, HEAD's unless `--at <commit>` names another (L309: the last release is the newest version, which names the commit it was installed from), each entry on one line naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number as `0.2.0+1212`. The build number counts the commits in the history of the commit it is installed from, raised by `tool/build_offset`'s number when that commit's tree holds the file. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
+It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. Once a release is cut, it counts towards the next one instead: the number semver gives every change since the last release, and which install since then it is, so `1.1.0-14` is the fourteenth. The count goes on as the number rises, `1.0.1-3` then `1.1.0-4`. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, its heading followed by the commit it is installed from as a comment of its first 8 characters, `<!-- at 1a2b3c4d -->`, HEAD's unless `--at <commit>` names another (L309: the last release is the newest version, which names the commit it was installed from), each entry on one line, its mark kept, naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number as `0.2.0+1212`. The build number counts the commits in the history of the commit it is installed from, raised by `tool/build_offset`'s number when that commit's tree holds the file. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
 
 The install runs it through `release`, in the tree at the commit it builds (L334):
 
@@ -148,7 +166,7 @@ Prints the releases alone, the newest first, down to the first, as a release's b
 - `release`: `line` or `rest`. An install's bake has no such field.
 - `shows`: `desktop`, on a line for the desktop alone. One for the phone or for one system has that in `only`.
 
-A line has its release's version as its `file`, an empty `unit`, and the release's commit and date as its `commit` and `at`. A change of the rest that the server's install brought too has no `only`, since it shows wherever that server runs.
+A line has its release's version as its `file`, an empty `unit`, and the release's commit and date as its `commit` and `at`. A change of the rest that the server's install brought too has no `only` but its entry's own mark, since it shows wherever that server runs.
 
 ## Rebuilding
 

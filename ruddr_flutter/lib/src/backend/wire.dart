@@ -2612,6 +2612,7 @@ ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
         text: change.text,
         commit: change.commit,
         at: change.at,
+        only: ChangeOnly.of(change.only),
         server: true,
         version: change.version,
       ),
