@@ -884,6 +884,7 @@ class Chat {
     this.wroteAt,
     this.machineAtWork,
     this.machineTurnOpen,
+    this.machineWaitsOnYou,
     this.turnSince,
     this.turnOverAt,
     this.unit,
@@ -1211,6 +1212,12 @@ class Chat {
   /// from a server before it ([turnOpen]).
   final bool? machineTurnOpen;
 
+  /// Whether its agent's turn waits on you, as its machine tells it (L603;
+  /// ChatListRow.waitsOnYou): on an Allow?, a question or a sign-in, and
+  /// after your answer until it's at work again. Null from a server before
+  /// it.
+  final bool? machineWaitsOnYou;
+
   /// While its turn is open, when its agent went to work on it, as its
   /// machine tells it (S404; ChatListRow.turnSince; chat.md, *Its next
   /// step*, 4): the turn's start, or its return from a wait on you. Its live
@@ -1446,7 +1453,9 @@ class Chat {
   /// never calls*): as its machine tells it ([machineAtWork]; chat-list/p2
   /// A), at rest, whatever hc says, its working the command's (A162); from
   /// a server before it, while hc says it's done or idle. One paused,
-  /// pausing or resuming, stopped or waiting on an Allow? runs none. Its
+  /// pausing or resuming, stopped or waiting on you runs none: what runs
+  /// then is its turn's, as the command you just allowed, until its machine
+  /// tells it at work again ([machineWaitsOnYou]; L603). Its
   /// row's line, its thread's live line and its step in the team's strip
   /// name the command, and its team's word reads running, its avatar moving
   /// ([works]; team-words/p1 A), but it holds no place in the list, which
@@ -1455,6 +1464,7 @@ class Chat {
     Chat(paused: true) || Chat(pausing: true) || Chat(resuming: true) => false,
     Chat(running: false) ||
     Chat(approvals: [_, ...]) ||
+    Chat(machineWaitsOnYou: true) ||
     Chat(state: AgentState.stopped) => false,
     Chat(machineAtWork: final atWork?) => !atWork,
     Chat(state: AgentState.idle, word: 'done' || 'idle') => true,
@@ -1545,6 +1555,7 @@ class Chat {
     DateTime? wroteAt,
     bool? machineAtWork,
     bool? machineTurnOpen,
+    bool? machineWaitsOnYou,
     Object? turnSince = _same,
     DateTime? turnOverAt,
     Object? unit = _same,
@@ -1630,6 +1641,7 @@ class Chat {
     wroteAt: wroteAt ?? this.wroteAt,
     machineAtWork: machineAtWork ?? this.machineAtWork,
     machineTurnOpen: machineTurnOpen ?? this.machineTurnOpen,
+    machineWaitsOnYou: machineWaitsOnYou ?? this.machineWaitsOnYou,
     turnSince: identical(turnSince, _same)
         ? this.turnSince
         : turnSince as DateTime?,
