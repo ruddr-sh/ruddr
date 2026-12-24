@@ -62,25 +62,42 @@ class ReviewsEndpoint extends Endpoint {
   /// kept as [setAsk] keeps it, the PR's URL, your notes no agent was given
   /// with their images, then the line on changes when notes go. The review
   /// becomes that chat's page, and its later notes go there. Returns its
-  /// page. One another chat holds is refused, as one review a PR. An
-  /// agent's process is refused.
-  Future<Page> giveTo(Session session, int pageId, int chatId, String ask) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        return RuddrServices.reviews.giveTo(pageId, chatId, ask);
-      });
+  /// page. With [keepAsk] false, as an ask about one of its checks sends
+  /// it (S698), the review's own ask stays as it was; none given keeps
+  /// [ask], as before. One another chat holds is refused, as one review a
+  /// PR. An agent's process is refused.
+  Future<Page> giveTo(
+    Session session,
+    int pageId,
+    int chatId,
+    String ask, {
+    bool? keepAsk,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.giveTo(
+      pageId,
+      chatId,
+      ask,
+      keepAsk: keepAsk ?? true,
+    );
+  });
 
   /// New reviewer's Start reviewer (S567): launches [request] as
   /// `agents.launch` takes it, the card's role, agent, model and effort,
   /// in PR review [pageId]'s project's folder, named after its PR, and
   /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
-  /// ask, its first message. Returns the new chat's agent. An agent's
-  /// process is refused.
+  /// ask, its first message, and [keepAsk] as it takes it. Returns the new
+  /// chat's agent. An agent's process is refused.
   Future<AgentView> startReviewer(
     Session session,
     int pageId,
-    LaunchRequest request,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.reviews.startReviewer(pageId, request);
+    LaunchRequest request, {
+    bool? keepAsk,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.startReviewer(
+      pageId,
+      request,
+      keepAsk: keepAsk ?? true,
+    );
   });
 
   /// Undo of [giveTo] or [startReviewer] (S567): PR review [pageId] is

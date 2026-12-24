@@ -1,0 +1,23 @@
+### One check of a PR's last commit (S698): a check run, or a commit
+### status, GitHub's older kind.
+class: ReviewChecksRow
+fields:
+  ### Its key among its commit's checks. A check run that runs again comes
+  ### under a new one, and the one before it goes; a commit status posted
+  ### again keeps its own.
+  id: String
+  ### As GitHub names it, a matrix's job with its own part.
+  name: String
+  state: ReviewChecksState
+  ### When it began, in UTC. Null while it waits its turn, and for a commit
+  ### status that ended, as GitHub keeps no start of one.
+  startedAt: DateTime?
+  ### When it ended, in UTC; null while it runs.
+  endedAt: DateTime?
+  ### Its page: a check run's on GitHub, or where a commit status links to.
+  ### Null for a status that links nowhere.
+  url: String?
+  ### The step a failed job of Actions failed at, by its name. It's read
+  ### after the failure is told, for the first ten that failed: null until
+  ### then, past the tenth, and for any other check.
+  step: String?

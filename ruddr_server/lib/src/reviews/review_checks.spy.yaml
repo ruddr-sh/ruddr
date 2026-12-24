@@ -1,0 +1,17 @@
+### The checks of a PR's last commit (S698; github.md, *PR lanes and a
+### project's PRs*): its check runs, the latest of each, and its commit
+### statuses, as last read from GitHub.
+class: ReviewChecks
+fields:
+  ### The commit they're of: the one before the review's head for a moment,
+  ### as a new commit's are read.
+  head: String
+  ### As [PullRequestRow] counts them, by the same rule: how many, none for
+  ### none, how many of them still run, how many failed, and the first that
+  ### failed, by its name; null while none did.
+  checks: int
+  runningChecks: int
+  failedChecks: int
+  failingCheck: String?
+  ### Each check, in no order the app keeps.
+  rows: List<ReviewChecksRow>
