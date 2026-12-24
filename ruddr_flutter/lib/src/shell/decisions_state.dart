@@ -18,7 +18,8 @@ import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
-import 'pages_elsewhere.dart' show openPageElsewhere;
+import 'pages_elsewhere.dart'
+    show PagesElsewhere, openPageElsewhere, pagesThereProvider;
 import 'pages_state.dart';
 import 'phone_decision.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
@@ -1133,13 +1134,29 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// was opened ([decisionsBackOf]; L175). [atThread], it brings its
   /// thread's newest reply into sight, as a chip of a chat's answers does
   /// (A236): expanded, its thread's column opens, and docked, its view goes
-  /// to its foot ([footAsksProvider]). Its page is as [clicked] as it is
-  /// ([openPage]).
+  /// to its foot ([footAsksProvider]).
+  ///
+  /// It's your click on [decision], or on what names it, so a page's
+  /// question opens its page as your click does ([openPage]); where the
+  /// panel goes by itself, it's [bring].
   void open(
     DecisionId decision, {
     bool keepList = false,
     bool atThread = false,
-    bool clicked = true,
+  }) => _show(decision, openPage, keepList: keepList, atThread: atThread);
+
+  /// Shows [decision] as [open] does, as the panel goes to it by itself:
+  /// past one you answered ([passOn]), or along with the chat you clicked
+  /// for ([landOnCard]). A page's question brings its page ([bringPage]).
+  void bring(DecisionId decision, {bool keepList = false}) =>
+      _show(decision, bringPage, keepList: keepList);
+
+  /// [open] and [bring], a page's question going to its page by [toPage].
+  void _show(
+    DecisionId decision,
+    void Function(PageId page, {PageShows shows}) toPage, {
+    bool keepList = false,
+    bool atThread = false,
   }) {
     if (atThread) {
       ref.read(footAsksProvider.notifier).ask(decisionThread(decision));
@@ -1158,11 +1175,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           )
           .firstOrNull;
       if (page != null) {
-        return openPage(
-          page.id,
-          shows: PageQuestionShows(decision),
-          clicked: clicked,
-        );
+        return toPage(page.id, shows: PageQuestionShows(decision));
       }
     }
     _panel = SidePanel(
@@ -1283,7 +1296,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       return leaves;
     }
     // It goes back where the one you answered would have (L175).
-    open(next.id, keepList: true);
+    bring(next.id, keepList: true);
     // Once the panel shows it, as the band goes once it shows another.
     final pages = ref.read(agentPagesProvider).value;
     passed.state = PassedOn(
@@ -1373,16 +1386,19 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// [shows] names open beside it, and the page going to its element when
   /// that is a note or a question. Opened from anywhere but a chat's list,
   /// it goes back to the list of the chat whose panel it is in, or, in a
-  /// project view's, of the chat it belongs to ([pagesBackOf]). Not
-  /// [clicked], it only comes along with what you clicked for, as with its
-  /// chat ([landOnCard]), so it opens in no browser ([_clicked]).
-  void openPage(
-    PageId page, {
-    PageShows shows = const PageList(),
-    bool clicked = true,
-  }) => clicked
-      ? _clicked(page, shows: shows, pagesOf: null)
-      : _openPage(page, shows: shows, pagesOf: null);
+  /// project view's, of the chat it belongs to ([pagesBackOf]).
+  ///
+  /// It's your click on the page, or on what names it, so on a Linux that
+  /// has the app draw no pages it opens in your browser too ([_clicked]);
+  /// where the panel goes by itself, it's [bringPage].
+  void openPage(PageId page, {PageShows shows = const PageList()}) =>
+      _clicked(page, shows: shows, pagesOf: null);
+
+  /// Shows page [page] as [openPage] does, as the panel goes to it by itself
+  /// ([bring]): it opens in no browser, and where the app draws none, its
+  /// place offers to ([PagesElsewhere]; A491).
+  void bringPage(PageId page, {PageShows shows = const PageList()}) =>
+      _openPage(page, shows: shows, pagesOf: null);
 
   /// Lists [chat]'s pages under Pages, docked beside the chat, in place of
   /// the page it held (design page 9, *The chat's pages*, How it behaves
@@ -1932,15 +1948,18 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   }
 
   /// [_openPage], as you clicked it: on a Linux that has the app draw no
-  /// pages, one that wasn't on screen already opens in your browser too
-  /// ([openPageElsewhere]; A485).
+  /// pages, it opens in your browser too ([openPageElsewhere]; A485), but one
+  /// on screen already that went there, whose place opens it again.
   void _clicked(
     PageId page, {
     required PageShows shows,
     required ChatId? pagesOf,
   }) {
     final stood =
-        state.open && state.shows == PanelKind.pages && state.agentPage == page;
+        state.open &&
+        state.shows == PanelKind.pages &&
+        state.agentPage == page &&
+        ref.read(pagesThereProvider).contains(page);
     _openPage(page, shows: shows, pagesOf: pagesOf);
     if (!stood && !_isReview(page)) openPageElsewhere(ref.container, page);
   }

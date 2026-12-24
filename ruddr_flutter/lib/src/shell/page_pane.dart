@@ -1747,6 +1747,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                     ),
                                     widget.page,
                                   ),
+                                  page: widget.page,
                                   ground: palette.well,
                                   chat: ref
                                       .watch(drawnChatOf(page?.chat))

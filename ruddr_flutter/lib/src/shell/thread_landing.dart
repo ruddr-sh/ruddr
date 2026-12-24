@@ -115,10 +115,8 @@ void landOnCard(
     final owner = ref.read(panelOwnerProvider);
     if (owner is! ChatId || owner != chat) {
       ref.read(openChatIdProvider.notifier).open(chat);
-      if (decision != null) panel.open(decision, clicked: false);
-      if (page != null) {
-        panel.openPage(page, shows: was.pageShows, clicked: false);
-      }
+      if (decision != null) panel.bring(decision);
+      if (page != null) panel.bringPage(page, shows: was.pageShows);
     }
     final now = ref.read(sidePanelProvider);
     if (now.expanded) panel.collapse();

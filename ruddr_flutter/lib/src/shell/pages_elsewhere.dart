@@ -20,35 +20,57 @@ import 'web_page_pane.dart' show quietly;
 
 // Where a page goes on a Linux that has the app draw none (A485;
 // linux_web_kit.dart): to your browser, once, as you click it, never by
-// itself as you come back to where it would stand, which says why.
+// itself, as you come back to where it would stand or as the panel goes to
+// it past what you answered (A491). Its place says which, and why.
 
 /// Opens the page [at] gives in your browser, as you clicked it, where the
-/// app draws none here, then does what's due [once] it opened; nothing where
-/// it draws them.
+/// app draws none here, [then] does what's due, whether it [opened] there or
+/// not, as where it draws them; nothing on any other system.
 void openElsewhere(
   T Function<T>(ProviderListenable<T> provider) read,
   FutureOr<Uri?> Function() at, {
-  Future<void> Function()? once,
+  FutureOr<void> Function({required bool opened})? then,
 }) {
   final webKit = read(linuxWebKitProvider);
   if (webKit == null) return;
   final launch = read(launchLinkProvider);
-  Future<void> opened() async {
-    if (await webKit.answer == null) return;
-    if (await at() case final url?) {
-      if (await launch(url, mode: LaunchMode.externalApplication)) {
-        await once?.call();
+  Future<void> goes() async {
+    var opened = false;
+    try {
+      if (await webKit.answer == null) return;
+      if (await at() case final url?) {
+        opened = await launch(url, mode: LaunchMode.externalApplication);
       }
+    } finally {
+      await then?.call(opened: opened);
     }
   }
 
-  quietly(opened(), 'while opening a page in the browser');
+  quietly(goes(), 'while opening a page in the browser');
+}
+
+/// The pages you had go to your browser in this window ([openPageElsewhere]),
+/// which their places say; one that no browser took isn't among them.
+final pagesThereProvider = NotifierProvider<PagesThere, Set<PageId>>(
+  PagesThere.new,
+);
+
+class PagesThere extends Notifier<Set<PageId>> {
+  @override
+  Set<PageId> build() => const {};
+
+  void _goes(PageId page) => state = {...state, page};
+
+  void _stays(PageId page) => state = {...state}..remove(page);
 }
 
 /// Opens page [page]'s latest version in your browser, once its view has
-/// come, as [openElsewhere] does; that version is seen as it opens, since
-/// that's where it's read.
+/// come, as [openElsewhere] does, its place saying so from your click on
+/// ([pagesThereProvider]); that version is seen as it opens, since that's
+/// where it's read.
 void openPageElsewhere(ProviderContainer container, PageId page) {
+  if (container.read(linuxWebKitProvider) == null) return;
+  final there = container.read(pagesThereProvider.notifier).._goes(page);
   int? version;
   openElsewhere(
     container.read,
@@ -69,39 +91,53 @@ void openPageElsewhere(ProviderContainer container, PageId page) {
         heard.close();
       }
     },
-    once: () =>
-        container.read(backendProvider).seeAgentPage(page, version: version),
+    then: ({required opened}) => opened
+        ? container.read(backendProvider).seeAgentPage(page, version: version)
+        : there._stays(page),
   );
 }
 
 /// Over the place of a page the app draws none of here: a still face, under
-/// it [words], the button that [open]s the page in your browser, and why, with
-/// the command that has it draw here, where there's one (loading.md). As the
-/// window comes to the front while it stands, WebKit is tried again, so that
-/// a page draws in its place once you ran that; nothing where pages draw.
+/// it its [words], the button that [open]s the page in your browser, and why,
+/// with the command that has it draw here, where there's one (loading.md). As
+/// the window comes to the front while it stands, WebKit is tried again, so
+/// that a page draws in its place once you ran that; nothing where pages draw.
 class PagesElsewhere extends HookConsumerWidget {
   const PagesElsewhere({
     super.key,
     required this.open,
     required this.ground,
     this.words = opened,
+    this.page,
     this.chat,
   });
 
   /// What it says of a page that went to your browser as you clicked it.
   static const opened = 'Opened in your browser';
 
-  /// And of one that waits for your click, as a file you read in Files.
+  /// And of one that waits for your click, as a file you read in Files, or
+  /// one the panel went to by itself.
   static const opens = 'Open in your browser';
 
   final VoidCallback open;
   final Color ground;
   final String words;
+
+  /// The page of Ruddr's it stands for, whose words are by whether it went to
+  /// your browser ([pagesThereProvider]); null for any other.
+  final PageId? page;
   final Chat? chat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final refused = ref.watch(pagesRefusedProvider);
+    final words = switch (page) {
+      final page? =>
+        ref.watch(pagesThereProvider.select((there) => there.contains(page)))
+            ? opened
+            : opens,
+      null => this.words,
+    };
     final focused = WindowFocus.of(context);
     final palette = Palette.of(context);
     useEffect(() {
@@ -118,6 +154,7 @@ class PagesElsewhere extends HookConsumerWidget {
             : ViewElsewhere(
                 words,
                 open: open,
+                again: words == opened,
                 why: refused.words,
                 command: refused.command,
                 // Over a ground that is a well's own, it stands on the page's.

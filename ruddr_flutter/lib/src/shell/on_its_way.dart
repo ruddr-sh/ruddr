@@ -238,6 +238,7 @@ final class ViewElsewhere extends ViewWait {
   const ViewElsewhere(
     this.words, {
     required this.open,
+    this.again = true,
     this.why,
     this.command,
     this.well,
@@ -245,6 +246,10 @@ final class ViewElsewhere extends ViewWait {
 
   final String words;
   final VoidCallback open;
+
+  /// Whether it went there already, which its tip says; its [words] say it
+  /// all otherwise.
+  final bool again;
   final String? why;
   final String? command;
   final Color? well;
@@ -460,7 +465,11 @@ class OnItsWayFace extends HookConsumerWidget {
           child: switch (again) {
             final again? => _Again(
               onTap: again,
-              tip: wait is ViewElsewhere ? 'Open it there again' : 'Try again',
+              tip: switch (wait) {
+                ViewElsewhere(again: true) => 'Open it there again',
+                ViewElsewhere() => null,
+                _ => 'Try again',
+              },
               child: said,
             ),
             null => said,
@@ -554,16 +563,17 @@ class _Again extends StatelessWidget {
   });
 
   final VoidCallback onTap;
-  final String tip;
+
+  /// Null for one whose words say it all.
+  final String? tip;
 
   /// Whether it's a line's, which keeps its own room.
   final bool line;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Tip(
-    tip: tip,
-    child: TouchTarget(
+  Widget build(BuildContext context) {
+    final button = TouchTarget(
       child: Semantics(
         button: true,
         child: MouseRegion(
@@ -583,8 +593,10 @@ class _Again extends StatelessWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
+    final tip = this.tip;
+    return tip == null ? button : Tip(tip: tip, child: button);
+  }
 }
 
 /// [child] in the middle of the room it's given, [lift] above it, or less
