@@ -51,6 +51,7 @@ final class AgentWorld {
     this.projectHeld = false,
     this.teamPausing = false,
     this.membersPausing = false,
+    this.allPaused = false,
     this.hadTurn = false,
     this.turnsRead = true,
     this.compacts = true,
@@ -85,6 +86,11 @@ final class AgentWorld {
   /// Whether a coordinator's members still pause for it (S168): its own
   /// pause, but Pause all's, marks once they're paused.
   final bool membersPausing;
+
+  /// Whether Pause all stands (S696; §21): from its pull until the last
+  /// agent it holds is let go. What runs meanwhile is what you let go or
+  /// started yourself: every other start and resume waits for Resume all.
+  final bool allPaused;
 
   /// Whether its session has had a turn, as its transcripts tell (S85):
   /// a pick compacts first only then, as Claude refuses to compact none,
@@ -232,19 +238,63 @@ abstract final class AgentMachine {
       'moved';
 
   /// A record's first move: a launch or a bring-in, refused while a rename
-  /// holds its project.
+  /// holds its project. One you didn't ask yourself waits while Pause all
+  /// stands (S696): it's Paused for it, nothing launched, and starts as it's
+  /// resumed, a session coming in from where it waits.
   static Asked first(FirstMove move, AgentWorld world) {
     if (world.projectHeld) {
       return const Refused(
         'its project is being renamed: start it once its folder moved',
       );
     }
-    final record = AgentRecord(
-      since: world.now,
-      cause: move.cause,
-      kind: move.kind,
-      nextId: 2,
-      launches: [
+    if (world.allPaused && move.cause.who != Asker.you) {
+      final waits = _first(move, world, launches: move is BringIn);
+      final held = _Step(waits, const Pause(why: PauseCause.pauseAll), world);
+      _Commands.holdForAll(held);
+      return Moved(
+        held.record,
+        logs: [
+          MoveLog(
+            move: move is BringIn ? 'bringIn' : 'launch',
+            cause: move.cause,
+            at: world.now,
+            from: null,
+            to: AgentPhase.paused,
+          ),
+        ],
+        effects: const [],
+        stores: true,
+      );
+    }
+    return Moved(
+      _first(move, world, launches: true),
+      logs: [
+        MoveLog(
+          move: move is BringIn ? 'bringIn' : 'launch',
+          cause: move.cause,
+          at: world.now,
+          from: null,
+          to: AgentPhase.starting,
+        ),
+      ],
+      effects: [if (move is FirstLaunch) const Launch(1, LaunchKind.first)],
+      stores: true,
+    );
+  }
+
+  /// The record [move] makes, its first launch sent, or, with no
+  /// [launches], none yet.
+  static AgentRecord _first(
+    FirstMove move,
+    AgentWorld world, {
+    required bool launches,
+  }) => AgentRecord(
+    since: world.now,
+    cause: move.cause,
+    kind: move.kind,
+    nextId: 2,
+    launches: [
+      if (launches)
         LaunchRec(
           1,
           attempt: 1,
@@ -259,23 +309,8 @@ abstract final class AgentMachine {
             FirstLaunch(:final session) => session,
           },
         ),
-      ],
-    );
-    return Moved(
-      record,
-      logs: [
-        MoveLog(
-          move: move is BringIn ? 'bringIn' : 'launch',
-          cause: move.cause,
-          at: world.now,
-          from: null,
-          to: AgentPhase.starting,
-        ),
-      ],
-      effects: [if (move is FirstLaunch) const Launch(1, LaunchKind.first)],
-      stores: true,
-    );
-  }
+    ],
+  );
 
   /// Whether [move] is a report, hc's word, the lane's, the transcript's
   /// or a wait's end, or the records squared with hc, rather than a
@@ -333,11 +368,12 @@ abstract final class AgentMachine {
   /// later tells nothing more. A turn open, or its own work left running
   /// past its turn ([TerminalRec.leftRunning]), opens the restart's
   /// interruption for what it ended, its try resuming it from the pause,
-  /// while nothing came after that loss but the server's pause of it and
-  /// no other interruption is open, unless that terminal last waited on
-  /// you, as on your Allow? ([TerminalRec.waitedOnYou]): its turn goes on
-  /// once you answer, never by itself. Else it stays paused, and so does
-  /// one a pause ended (S683), whose read its resume tells of.
+  /// while nothing came after that loss but the server's pause of it, or
+  /// Pause all's hold (S696), and no other interruption is open, unless
+  /// that terminal last waited on you, as on your Allow?
+  /// ([TerminalRec.waitedOnYou]): its turn goes on once you answer, never
+  /// by itself. Else it stays paused, and so does one a pause ended (S683),
+  /// whose read its resume tells of.
   static void _readAfterLoss(
     _Step step,
     String lost, {
@@ -382,8 +418,12 @@ abstract final class AgentMachine {
         !t.firstStatus ||
         t.waitedOnYou ||
         record.moves.any((it) => it.id > closed) ||
+        // Pause all's hold leaves it to be told, its try waiting (S696).
         record.pauses.any(
-          (it) => it.id > closed && it.cause != PauseCause.server,
+          (it) =>
+              it.id > closed &&
+              it.cause != PauseCause.server &&
+              it.cause != PauseCause.pauseAll,
         )) {
       return;
     }
@@ -499,12 +539,13 @@ abstract final class AgentMachine {
       },
       resuming: launching,
       inPauseAll: switch (stand) {
-        Pausing(cause: PauseCause.pauseAll, :final goal) =>
-          goal != PauseGoal.resume,
+        Pausing(:final cause, goal: PauseGoal.paused) =>
+          cause == PauseCause.pauseAll || record.openPause!.thenAll,
         // Resume all let go of it: paused, held no longer.
         Paused(cause: PauseCause.pauseAll) =>
           !(record.donePause?.letGo ?? false),
-        Moving(from: Paused(cause: PauseCause.pauseAll)) => launching,
+        Moving(from: Paused(cause: PauseCause.pauseAll)) =>
+          launching && !(record.donePause?.letGo ?? false),
         _ => false,
       },
       comingIn: stand is Starting ? stand.comingIn : null,

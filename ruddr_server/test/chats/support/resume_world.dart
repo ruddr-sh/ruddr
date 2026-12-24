@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/chats/auto_resume.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
+import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/chats/picks.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -45,6 +46,7 @@ final class ResumeWorld {
     this.calls,
     this.picks,
     this.threads,
+    this._compactor,
   );
 
   /// Starts the services, on a new fake core, or on [core] and its
@@ -67,7 +69,7 @@ final class ResumeWorld {
   /// kept once the server's state is whole (S216). With [onWsl], it runs as a server in WSL does (S233).
   /// With [keepsReads] and [keepsScans], it keeps its rows' reads and its
   /// transcripts' scans, as the server does (S301, S354; ChatWorld.start).
-  /// With `checks`, its chats start in [roles] when given, and with
+  /// Its chats start in [roles] when given. With `checks`, and with
   /// [calls] too, the calls run on its chats as `run` wires them, a
   /// member's stop its coordinator's line (S55). With [tailPace], each
   /// chat's tail opens once the future it gives for that chat completes,
@@ -228,6 +230,7 @@ final class ResumeWorld {
         credentials: credentials,
         startsOn: startsOn,
         models: models,
+        roles: roles,
         images: images,
         // Its pauses' and resumes' lines and its switches', as `run` gives
         // its pages (§21, S204).
@@ -319,8 +322,22 @@ final class ResumeWorld {
       calling,
       picks,
       threading,
+      compactor,
     );
   }
+
+  final Compactor _compactor;
+
+  /// The pauses of its chats (Pauses), as `run` wires them, by its clock:
+  /// Pause all, Resume all and one chat's Pause, made at their first use.
+  late final Pauses pauses = Pauses(
+    agents: chats.agents,
+    list: chats.list,
+    compactor: _compactor,
+    team: chats.team,
+    now: clock.now,
+    logLine: logLines.add,
+  );
 
   /// Its chats' threads, with [ResumeWorld.start]'s `threads`.
   final ThreadService? threads;

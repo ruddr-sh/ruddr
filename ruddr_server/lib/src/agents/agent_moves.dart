@@ -146,15 +146,17 @@ final class AgentMoves {
   /// A record's first move, its chat's row inserted with it by [insert],
   /// which returns the chat's id: refused there and then, as while a
   /// rename holds its project ([held]), or stored, then its effects run.
+  /// [allPaused] is whether Pause all stands (S696; [AgentWorld.allPaused]).
   Future<(int?, Asked)> first(
     FirstMove move, {
     required bool held,
+    required bool allPaused,
     required Future<int> Function(Moved moved) insert,
   }) async {
     final now = _clock();
     final asked = AgentMachine.first(
       move,
-      AgentWorld(now: now, projectHeld: held),
+      AgentWorld(now: now, projectHeld: held, allPaused: allPaused),
     );
     if (asked is! Moved) return (null, asked);
     final chatId = await insert(asked);

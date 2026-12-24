@@ -11283,7 +11283,9 @@ final class Units implements OwedLines, TeamUnits {
         await _idleWake(chatId, teamId, name);
         return;
       }
-      if (!_rests(chatId)) {
+      // One you pause takes no unit more: it's handed once it's back and
+      // rests (S685).
+      if (!_rests(chatId) || _pausesHolding(chatId)) {
         await _wake(chatId, next);
         return;
       }
@@ -11295,6 +11297,11 @@ final class Units implements OwedLines, TeamUnits {
       if (_again.remove(chatId)) unawaited(_consider(chatId));
     }
   }
+
+  /// Whether chat [chatId]'s agent pauses, what others send it waiting
+  /// until it's back (S685; [m.PauseRec.holdsTheirs]).
+  bool _pausesHolding(int chatId) =>
+      agents.recordOf(chatId)?.openPause?.holdsTheirs ?? false;
 
   /// Resumes member chat [chatId], paused while [unit] waits for it, as
   /// another agent's message to it does (S344; SPEC §21): on its session,
@@ -11309,9 +11316,14 @@ final class Units implements OwedLines, TeamUnits {
   /// asked, so a stop between the two asks it never rather than twice.
   /// [unit] is handed once it rests, or its line typed once it's ready,
   /// whatever way it came to wait: a hand-in, a release, a land's bounce,
-  /// findings, an answer or the next after a pass.
+  /// findings, an answer or the next after a pass. One that comes as its
+  /// member pauses is asked then, and refused, so it wakes it no more once
+  /// it's paused (S685): it goes in as you bring it back.
   Future<void> _wake(int chatId, TeamUnit unit) async {
-    if (agents.recordOf(chatId)?.stand is! m.Paused) return;
+    if (agents.recordOf(chatId)?.stand is! m.Paused &&
+        !_pausesHolding(chatId)) {
+      return;
+    }
     final marked = await _locked(() async {
       final current = _units[unit.id];
       if (current == null || current.wokeAt != null) return false;

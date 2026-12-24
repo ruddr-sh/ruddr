@@ -91,7 +91,14 @@ enum ResumeCause {
   /// A run of a routine its agent set (S682; routines.md, *A run*): it ends
   /// Ruddr's own pause, the weekly one's and a restart's, and nobody
   /// else's.
-  routine,
+  routine;
+
+  /// Whether it's your word, which brings one back while Pause all stands
+  /// (S696; §21): Ruddr's own resumes wait for Resume all.
+  bool get isYours => switch (this) {
+    you || all || message || note => true,
+    restart || rename || unit || handback || routine => false,
+  };
 }
 
 /// Why the server relaunches a running agent at its next rest (S156).
@@ -380,9 +387,18 @@ final class Pulled extends TerminalMove {
 /// job's notice. Its newest is kept, which at work reads against its
 /// newest end ([TerminalRec.endedAt]).
 final class TurnBegan extends TerminalMove {
-  const TurnBegan(super.terminal, {required this.at, this.place});
+  const TurnBegan(
+    super.terminal, {
+    required this.at,
+    this.yours = false,
+    this.place,
+  });
 
   final DateTime at;
+
+  /// Whether that line is a message of yours (S685): the turn it starts
+  /// keeps a pausing agent up, as no other's does.
+  final bool yours;
 
   @override
   final TranscriptPlace? place;
@@ -1506,13 +1522,22 @@ final class YourMessage extends AgentMove {
 /// goes (S462; §21): it wakes what your message wakes, and holds nothing,
 /// as the note waits there, typed once its agent is ready.
 final class YourNote extends AgentMove {
-  const YourNote({this.sessionKept = false, this.handsOver = false});
+  const YourNote({
+    this.sessionKept = false,
+    this.handsOver = false,
+    this.goesIn = false,
+  });
 
   /// As [YourMessage.sessionKept].
   final bool sessionKept;
 
   /// As [YourMessage.handsOver].
   final bool handsOver;
+
+  /// Whether the server types it now into its agent, which pauses, short
+  /// of its mark (S685): as your message does, it goes in as an ask, whose
+  /// turn its pause waits for.
+  final bool goesIn;
 
   @override
   Cause get cause => const Cause(Asker.you, 'your note');
@@ -1542,7 +1567,11 @@ final class TheirMessage extends AgentMove {
 /// notes kept first, a message waiting for a member an @ named. It waits
 /// with the held ones, kept already: no [Hold] is asked.
 final class Held extends AgentMove {
-  const Held({this.handsOver = false});
+  const Held({this.yours = true, this.handsOver = false});
+
+  /// Whether it's a message of yours that a pausing agent still takes
+  /// (S685), where any other waits until it's back.
+  final bool yours;
 
   /// As [YourMessage.handsOver]: yours waiting for a member an @ named,
   /// asked as it came, as any of yours (S650).
@@ -1576,12 +1605,17 @@ final class CompactNow extends AgentMove {
   String get name => 'compactNow';
 }
 
-/// Start fresh, yours or, at its next rest, its role's (S125); or its
-/// routine's, before a run (S705), at its rest now or not at all.
+/// Start fresh, yours, its coordinator's (S101) or, at its next rest, its
+/// role's (S125); or its routine's, before a run (S705), at its rest now or
+/// not at all.
 final class StartFresh extends AgentMove {
-  const StartFresh({this.byRole = false}) : forRoutine = false;
+  const StartFresh({this.byRole = false, this.by = Asker.you})
+    : forRoutine = false;
 
-  const StartFresh.forRoutine() : byRole = false, forRoutine = true;
+  const StartFresh.forRoutine()
+    : byRole = false,
+      forRoutine = true,
+      by = Asker.server;
 
   final bool byRole;
 
@@ -1591,12 +1625,18 @@ final class StartFresh extends AgentMove {
   /// where a fresh start would end that.
   final bool forRoutine;
 
+  /// Who asked it: you, or its coordinator's agent, whose start of one
+  /// with nothing running waits while Pause all stands (S696).
+  final Asker by;
+
   @override
   Cause get cause => forRoutine
       ? const Cause(Asker.server, 'its routine starts fresh')
       : byRole
       ? const Cause(Asker.server, 'its role starts fresh')
-      : const Cause(Asker.you, 'Start fresh');
+      : by == Asker.you
+      ? const Cause(Asker.you, 'Start fresh')
+      : Cause(by, 'its coordinator starts it fresh');
 
   @override
   String get name => 'startFresh';

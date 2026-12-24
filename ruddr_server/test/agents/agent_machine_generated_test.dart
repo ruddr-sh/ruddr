@@ -40,14 +40,24 @@ sealed class _Spec {
 }
 
 final class _First extends _Spec {
-  const _First(this.kind, {this.bringIn = false});
+  const _First(
+    this.kind, {
+    this.bringIn = false,
+    this.by = Asker.you,
+    this.allPaused = false,
+  });
 
   final AgentKind kind;
   final bool bringIn;
 
+  /// Who asked it, and whether Pause all stands as they do (S696).
+  final Asker by;
+  final bool allPaused;
+
   @override
   String toString() =>
-      bringIn ? 'bring in ${kind.name}' : 'launch ${kind.name}';
+      '${bringIn ? 'bring in' : 'launch'} ${kind.name}, by ${by.name}'
+      '${allPaused ? ', Pause all standing' : ''}';
 }
 
 final class _Ask extends _Spec {
@@ -69,15 +79,24 @@ final class _Pass extends _Spec {
 }
 
 final class _World extends _Spec {
-  const _World({required this.projectHeld, required this.teamPausing});
+  const _World({
+    required this.projectHeld,
+    required this.teamPausing,
+    required this.membersPausing,
+    required this.allPaused,
+  });
 
   final bool projectHeld;
   final bool teamPausing;
+  final bool membersPausing;
+  final bool allPaused;
 
   @override
   String toString() =>
       'world: rename ${projectHeld ? 'holds' : 'off'}, '
-      'team ${teamPausing ? 'pausing' : 'not pausing'}';
+      'team ${teamPausing ? 'pausing' : 'not pausing'}, '
+      'members ${membersPausing ? 'pausing' : 'not pausing'}, '
+      'Pause all ${allPaused ? 'stands' : 'off'}';
 }
 
 final class _Restart extends _Spec {
@@ -182,6 +201,8 @@ final class _Generator {
     final first = _First(
       pick(const [AgentKind.claude, AgentKind.codex]),
       bringIn: chance(30),
+      by: chance(30) ? Asker.agent : Asker.you,
+      allPaused: chance(20),
     );
     if (_take(first) case final broken?) return _Played(steps, broken);
     for (var step = 0; step < count; step++) {
@@ -195,6 +216,10 @@ final class _Generator {
           _World(
             projectHeld: chance(25) ? !agent.projectHeld : agent.projectHeld,
             teamPausing: chance(25) ? !agent.teamPausing : agent.teamPausing,
+            membersPausing: chance(25)
+                ? !agent.membersPausing
+                : agent.membersPausing,
+            allPaused: chance(25) ? !agent.allPaused : agent.allPaused,
           ),
         );
       }
@@ -298,6 +323,8 @@ final class _Generator {
       ),
       Queued(terminal, queued: chance(30)),
       TurnBegan(terminal, at: agent.now),
+      // A message of yours beginning it, typed in its terminal (S685).
+      TurnBegan(terminal, at: agent.now, yours: true),
       TurnEnded(terminal),
       TurnEnded(terminal, at: agent.now),
       VersionRead(
@@ -346,12 +373,15 @@ final class _Generator {
       YourMessage(handsOver: chance(30)),
       YourMessage(handsOver: chance(30)),
       YourNote(handsOver: chance(30)),
+      const YourNote(goesIn: true),
       TheirMessage(handsOver: chance(30)),
       Held(handsOver: chance(20)),
+      Held(yours: false, handsOver: chance(20)),
       const CompactNow(),
       CompactNow(focus: pick(const ['', 'the review']), by: Asker.agent),
       const IdleCompact(),
       StartFresh(byRole: chance(50)),
+      const StartFresh(by: Asker.agent),
       const UndoFresh(),
       Pick(
         RunsOn(model: pick(['opus', 'sonnet']), effort: pick(['high', 'low'])),
@@ -602,10 +632,15 @@ final class _Player {
 
   String? apply(_Spec spec) {
     switch (spec) {
-      case _First(:final kind, :final bringIn):
+      case _First(:final kind, :final bringIn, :final by, :final allPaused):
         agent = bringIn
-            ? AgentRun.broughtIn(ComingIn.loading, kind: kind)
-            : AgentRun.launched(kind: kind);
+            ? AgentRun.broughtIn(
+                ComingIn.loading,
+                kind: kind,
+                by: by,
+                allPaused: allPaused,
+              )
+            : AgentRun.launched(kind: kind, by: by, allPaused: allPaused);
         return _Rules.check(
           before: null,
           move: null,
@@ -616,10 +651,17 @@ final class _Player {
       case _Pass(:final by):
         agent.pass(by);
         return null;
-      case _World(:final projectHeld, :final teamPausing):
+      case _World(
+        :final projectHeld,
+        :final teamPausing,
+        :final membersPausing,
+        :final allPaused,
+      ):
         agent
           ..projectHeld = projectHeld
-          ..teamPausing = teamPausing;
+          ..teamPausing = teamPausing
+          ..membersPausing = membersPausing
+          ..allPaused = allPaused;
         return null;
       case _Restart(:final terminals, :final sessionHeld):
         return _restart(terminals, sessionHeld: sessionHeld);
@@ -675,16 +717,17 @@ final class _Player {
     if (before.deleted && asked is! Refused) return 'a deleted record moved';
     switch (asked) {
       case Refused():
-        return null;
+        return _Rules.passedBy(before, move);
       case final Moved moved:
         agent.ask(move);
-        return _Rules.check(
-          before: before,
-          move: move,
-          world: world,
-          moved: moved,
-          after: moved.record,
-        );
+        return _Rules.passedBy(moved.record, move) ??
+            _Rules.check(
+              before: before,
+              move: move,
+              world: world,
+              moved: moved,
+              after: moved.record,
+            );
     }
   }
 }
@@ -710,9 +753,110 @@ abstract final class _Rules {
       (before == null ? null : _forYou(before, after)) ??
       (before == null || move == null || moved == null
           ? null
-          : _reportOwn(before, move, moved) ??
+          : _pulled(before, move, moved) ??
+                _allPaused(before, move, world, moved) ??
+                _reportOwn(before, move, moved) ??
                 _logged(before, move, moved) ??
                 _effects(before, move, world, moved));
+
+  /// From a pull on (S685): nothing goes into its agent but yours and the
+  /// pause's own `/compact`, and its turn, once over, never opens again.
+  static String? _pulled(AgentRecord before, AgentMove move, Moved moved) {
+    final after = moved.record;
+    final (was, now) = (before.openPause, after.openPause);
+    if (was == null || now == null || was.id != now.id) return null;
+    if (was.turnOver && !now.turnOver) return 'its pulled turn opened again';
+    if (!was.holdsTheirs || !now.holdsTheirs) return null;
+    for (final effect in moved.effects) {
+      if (effect is! TypeIn || effect.what == Typing.compact) continue;
+      final yours = switch (effect.what) {
+        Typing.message => move is YourMessage || move is YourNote,
+        Typing.held => after.batches.any(
+          (it) => it.id == effect.batch && it.yours,
+        ),
+        _ => false,
+      };
+      if (!yours) return '$effect went into a pausing agent';
+    }
+    return null;
+  }
+
+  /// Pause all, as it's pulled, passes nobody by (S696): whatever of
+  /// [after] runs, is on its way or comes back by itself is held or pauses
+  /// for it, but one your archive stops, or that ends with no session.
+  static String? passedBy(AgentRecord after, AgentMove move) {
+    if (move is! Pause || move.why != PauseCause.pauseAll) return null;
+    final pause = after.pauses.lastOrNull;
+    if (!after.goesOn ||
+        AgentMachine.rowOf(after).inPauseAll ||
+        pause?.goal == PauseGoal.archived ||
+        (pause?.phase == PausePhase.ended && pause!.marked)) {
+      return null;
+    }
+    return 'Pause all passed it by, ${after.phase.name}: ${after.stand}';
+  }
+
+  /// Under Pause all (S696): what it holds runs nothing and is held until
+  /// your word, what it pulls ends held or ended, and while it stands
+  /// nothing of Ruddr's own brings a paused one back.
+  static String? _allPaused(
+    AgentRecord before,
+    AgentMove move,
+    AgentWorld world,
+    Moved moved,
+  ) {
+    final after = moved.record;
+    final launches = moved.effects.any((it) => it is Launch);
+    if (after.heldByAll && after.openMove == null && after.live != null) {
+      return 'held by Pause all with a terminal';
+    }
+    final yours = switch (move) {
+      StartFresh(:final by, :final byRole) => !byRole && by == Asker.you,
+      Resume(:final why) => why.isYours,
+      UndoFresh() ||
+      YourMessage() ||
+      YourNote() ||
+      Held(yours: true) ||
+      LetGo() ||
+      CancelPause() ||
+      Archive() ||
+      Reopen() ||
+      Detach() ||
+      Stop() ||
+      Delete() => true,
+      _ => false,
+    };
+    if (yours) return null;
+    // A restart's try of one you let go by name goes on: only one held
+    // waits.
+    if (world.allPaused &&
+        launches &&
+        move is! NextTry &&
+        (before.stand is Paused || before.stand is Ended)) {
+      return 'launched by ${move.name} while Pause all stands';
+    }
+    if (before.heldByAll && before.openMove == null) {
+      if (launches) return 'launched by ${move.name} under Pause all\'s hold';
+      if (!after.heldByAll) return 'let go by ${move.name}';
+    }
+    final pull = before.openPause;
+    if (pull == null ||
+        pull.cause != PauseCause.pauseAll ||
+        pull.goal != PauseGoal.paused) {
+      return null;
+    }
+    if (launches) return 'launched by ${move.name} as Pause all pulls it';
+    // With no session in time, its terminal ends as Stop ends one (S168).
+    final stops =
+        after.pauses.lastOrNull?.phase == PausePhase.ended &&
+        after.pauses.last.marked;
+    return after.stand is Pausing ||
+            after.heldByAll ||
+            after.stand is Ended ||
+            stops
+        ? null
+        : 'pulled by Pause all, and ${after.phase.name} by ${move.name}';
+  }
 
   /// Each rule above: none is left due once a step ends. A report that
   /// changes nothing finds nothing for the rules to carry on.
@@ -776,7 +920,9 @@ abstract final class _Rules {
       }
     }
     for (final it in after.pauses) {
-      if (it.open && !after.hasSession) {
+      // One Pause all met on its way waits for no session: it stops as it's
+      // up (S696).
+      if (it.open && !after.hasSession && !it.onItsWay) {
         if (wrong(it.deadline, NoSession(it.attempt), 'pause ${it.id}')
             case final broken?) {
           return broken;
@@ -849,6 +995,10 @@ abstract final class _Rules {
   /// One state, with its own data.
   static String? _shape(AgentRecord after) {
     final stand = after.stand;
+    // Pulled by Pause all before hc answered its launch, it pauses with no
+    // terminal, its try kept for Resume all; and one it holds may never
+    // have come up (S696).
+    final onItsWay = after.openPause?.onItsWay ?? false;
     final live = after.live;
     final shape = switch (stand) {
       Starting(:final comingIn) when comingIn != null && live != null =>
@@ -866,10 +1016,14 @@ abstract final class _Rules {
       Moving(step: MoveStep.stopping || MoveStep.joining || MoveStep.typing)
           when live == null =>
         'moving with no terminal',
-      Pausing() when live == null => 'pausing with no terminal',
+      Pausing() when live == null && !onItsWay => 'pausing with no terminal',
       Pausing(:final back) when back is Moving || back is Pausing =>
         'pausing back to $back',
-      Paused() when live != null || !after.hasSession =>
+      Paused()
+          when live != null ||
+              (!after.hasSession &&
+                  !after.yetToBegin &&
+                  after.donePause?.cause != PauseCause.pauseAll) =>
         'paused with a terminal or no session',
       Ended() when live != null => 'ended with a terminal',
       // A restart's pause keeps what was under way, which goes on from it
@@ -878,6 +1032,8 @@ abstract final class _Rules {
       Paused(cause: PauseCause.server)
           when after.interruption != null && !after.archived =>
         null,
+      Pausing() when onItsWay => null,
+      Paused() when after.heldByAll => null,
       Pausing() ||
       Paused() ||
       Ended() when after.interruption != null => 'its interruption kept',
@@ -942,7 +1098,9 @@ abstract final class _Rules {
           stand is! Pausing)
         'compactingSince',
       if (wire.inPauseAll &&
-          !(stand is Pausing && stand.cause == PauseCause.pauseAll) &&
+          !(stand is Pausing &&
+              (stand.cause == PauseCause.pauseAll ||
+                  after.openPause!.thenAll)) &&
           !(stand is Paused && stand.cause == PauseCause.pauseAll) &&
           !(stand is Moving &&
               stand.from is Paused &&
@@ -953,12 +1111,14 @@ abstract final class _Rules {
       if (after.live != null && !after.hadTerminal) 'a terminal never had',
       // A launch stopped with no status, or at a question of its own as it
       // starts, is told alone, its interruption kept in the record for the
-      // next try (S604, S677).
+      // next try (S604, S677), as one Pause all holds is (S696).
       if (jsonEncode(wire.interruption?.toJson()) !=
           jsonEncode(
             stand == const Stopped(StopWhy.noStatus) ||
                     (stand == const Stopped(StopWhy.asks) &&
-                        AgentMachine.stopOf(after) == AgentStop.ownDialog)
+                        AgentMachine.stopOf(after) == AgentStop.ownDialog) ||
+                    after.heldByAll ||
+                    (after.openPause?.onItsWay ?? false)
                 ? null
                 : after.interruption?.toJson(),
           ))
@@ -1173,13 +1333,21 @@ abstract final class _Rules {
             if (it.open && it.terminal == terminal) key(it),
         // The turn typings asked on it that hc hasn't answered: the turn
         // each began ended or failed with it (S168); and each it took: its
-        // turn is over (S207), as the terminal's newest end says.
+        // turn is over (S207), as the terminal's newest end says. One left
+        // waiting in its agent's queue with no line of its own is gone by a
+        // dated end (S220).
         if (move is TurnEnded || move is TurnFailed) ...[
           for (final it in before.asks)
             if (it.open &&
                 it.terminal == terminal &&
                 it.isTurn &&
-                (it.phase == AskPhase.asked || it.takenAt != null))
+                (it.phase == AskPhase.asked ||
+                    it.takenAt != null ||
+                    (it.waiting &&
+                        switch (move) {
+                          TurnEnded(at: _?) => true,
+                          _ => false,
+                        })))
               key(it),
           for (final it in before.terminals)
             if (it.live && it.address == terminal) key(it),
@@ -1275,7 +1443,7 @@ abstract final class _Rules {
         if (move is RoleCompactSkipped)
           for (final it in before.compactions)
             if (it.phase == CompactionPhase.owed &&
-                it.cause == CompactionFor.role &&
+                it.asked(CompactionFor.role) &&
                 it.attempt == attempt)
               key(it),
         if (move is CompactionLate)
@@ -1379,6 +1547,12 @@ abstract final class _Rules {
         // Your message, or your note, pauses an ended one at its end, its
         // resume asked once that's stored (S111, S168: as before; S462).
         !((move is YourMessage || move is YourNote) && before.stand is Ended) &&
+        // Its coordinator's fresh start of an ended one waits for Resume
+        // all (S696).
+        !(move is StartFresh && world.allPaused) &&
+        // Ruddr's own resume waits for Resume all, which its hold brings
+        // (S696).
+        !(move is Resume && !move.why.isYours && world.allPaused) &&
         before.stand is! Moving &&
         // A move's agent that ends before it said a word leaves it paused on
         // its session, silent or not (S604).
@@ -1414,7 +1588,10 @@ String _describe(AgentMove move) => switch (move) {
   Pulled(:final terminal, :final form) => 'pulled($terminal, $form)',
   TurnEnded(:final terminal, at: _?) => 'turnEnded($terminal, dated)',
   Queued(:final terminal, :final queued) => 'queued($terminal, $queued)',
-  TurnBegan(:final terminal) => 'turnBegan($terminal)',
+  TurnBegan(:final terminal, :final yours) =>
+    'turnBegan($terminal${yours ? ', yours' : ''})',
+  Held(:final yours) => 'held(${yours ? 'yours' : 'theirs'})',
+  YourNote(goesIn: true) => 'yourNote(goes in)',
   TurnFailed(:final terminal, :final interruption) =>
     'turnFailed($terminal, ${interruption.cause?.name})',
   BackgroundRead(:final terminal, :final running, :final wakes, :final crons) =>
@@ -1429,7 +1606,8 @@ String _describe(AgentMove move) => switch (move) {
   AttemptMove(:final attempt) => '${move.name}($attempt)',
   Pause(:final why, :final now) => 'pause(${why.name}${now ? ', now' : ''})',
   Resume(:final why) => 'resume(${why.name})',
-  StartFresh(:final byRole) => 'startFresh(${byRole ? 'by role' : 'yours'})',
+  StartFresh(:final byRole, :final by) =>
+    'startFresh(${byRole ? 'by role' : by.name})',
   Pick(:final choice, :final runsOnIt) =>
     'pick(${choice.model} ${choice.effort}${runsOnIt ? ', runs on it' : ''})',
   TakeRole(:final role, :final hasIt) =>

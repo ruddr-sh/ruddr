@@ -19,7 +19,7 @@ abstract final class _Recovery {
       // its own holds are, kept already (S168).
       if (s.stand is! Ended) {
         for (var i = 0; i < move.held; i++) {
-          _Commands.hold(s, kept: true);
+          _Commands.hold(s, yours: true, kept: true);
         }
       }
       _windowUnproven(s);
@@ -277,24 +277,14 @@ abstract final class _Recovery {
         s.effect(EndTerminal(live.address));
         return;
       }
-      final again =
-          pause.goal == PauseGoal.archived ||
-          switch (pause.cause) {
-            PauseCause.pauseAll ||
-            PauseCause.archive ||
-            PauseCause.weekly ||
-            PauseCause.rename => true,
-            _ => false,
-          };
-      // Its compaction handed to hc stays open till its proof or its
-      // limit, its deadline as it was, as every record a restart reads
-      // (compaction.md, One path): the pause goes on from it. Else it asks
-      // its turn's end again: what the server typed went with it, its
-      // compaction's asks back to what waits above.
+      // Whoever pulled it, it goes on (S685): what you asked to stop stops,
+      // whatever restarts in between. Its compaction handed to hc stays
+      // open till its proof or its limit, its deadline as it was, as every
+      // record a restart reads (compaction.md, One path): the pause goes on
+      // from it. Else it asks its turn's end again: what the server typed
+      // went with it, its compaction's asks back to what waits above.
       final handed = s.record.pauseCompaction?.handed ?? false;
-      if (!again) {
-        s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
-      } else if (!handed) {
+      if (!handed) {
         s.pause(
           pause.copyWith(
             step: PauseStep.turnEnd,
@@ -397,7 +387,9 @@ abstract final class _Recovery {
       }
     } else {
       if (launch != null) s.launch(launch.copyWith(over: true, deadline: null));
-      _Commands.launch(s);
+      // One Pause all met on its way isn't launched to be stopped: it's
+      // paused as it is (S696).
+      if (!(record.openPause?.onItsWay ?? false)) _Commands.launch(s);
     }
   }
 

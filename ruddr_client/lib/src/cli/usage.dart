@@ -203,7 +203,9 @@ const commandHelps = [
       or from its first turn on --model, by its name in its agent's list,
       and --effort, as `agent pick` takes them: one its agent doesn't
       have is refused, and nothing starts. Only a coordinator starts
-      members.
+      members. While the owner has everything paused, it waits, as its
+      answer says, and starts by itself as they resume all: go on with
+      nothing more to do for it.
   $cliName agent start <role> --name <name> --session <id> [--agent <agent>] [--stop]
       Brings a session from outside Ruddr in as a member of your team, named
       <name> in <role>: Claude's, or the agent's --agent names, as codex
@@ -344,7 +346,9 @@ const commandHelps = [
       Starts a member of yours fresh: a new session in its chat, its name,
       role, model and effort kept, from its role's instructions alone,
       ended at once if it works. Its earlier session stays, and the owner
-      can undo it: `started <name> fresh, chat <id>`.''',
+      can undo it: `started <name> fresh, chat <id>`. One that runs
+      nothing while the owner has everything paused waits, as `agent
+      start` does.''',
   ),
   CommandHelp(
     'agent',

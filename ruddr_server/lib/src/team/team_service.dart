@@ -1,7 +1,15 @@
 import 'dart:async';
 
 import '../agents/agent_machine.dart'
-    show Archive, Asker, Launched, Paused, Refusal, Refused;
+    show
+        Archive,
+        Asker,
+        Launched,
+        PauseCause,
+        Paused,
+        Pausing,
+        Refusal,
+        Refused;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart' show agentNames;
 import '../agents/agent_service.dart';
@@ -16,7 +24,7 @@ import '../roles/roles.dart';
 import '../said_duration.dart';
 import '../serial.dart' show KeyedSerial;
 import '../transcripts/team_calls.dart'
-    show chatNumberOf, freshAtRestLine, freshLine;
+    show chatNumberOf, freshAtRestLine, freshLine, startWaitsLine;
 import 'worktrees.dart';
 
 /// The agents' team, as the agents' CLI drives it (SPEC §19, §20): a
@@ -62,7 +70,8 @@ final class TeamService {
   /// The renames of each member, by its chat, one at a time (S525).
   final _renames = KeyedSerial<int>('member renames');
 
-  /// The coordinators pausing (§21), which start no more members.
+  /// The coordinators whose pause is being asked, its members' first
+  /// (§21, A coordinator's pause), which start no more members ([_pausing]).
   final _closed = <int>{};
 
   /// Each team's starts settling, by coordinator chat: completed once the
@@ -71,15 +80,28 @@ final class TeamService {
 
   /// Refuses new starts from [coordinatorChatId] (§21, A coordinator's
   /// pause) and completes once those it accepted have ended, each started
-  /// or failed. [open] takes new ones again.
+  /// or failed. Once its record has its pause, that refuses them
+  /// ([_pausing]), and [openStarts] ends this.
   Future<void> closeStarts(int coordinatorChatId) {
     _closed.add(coordinatorChatId);
     if (_starting[coordinatorChatId]?.isEmpty ?? true) return Future.value();
     return (_settled[coordinatorChatId] ??= Completer<void>()).future;
   }
 
-  /// Takes new starts from [coordinatorChatId] again.
+  /// Refuses starts from [coordinatorChatId] no more for a pause being
+  /// asked: from here its record says.
   void openStarts(int coordinatorChatId) => _closed.remove(coordinatorChatId);
+
+  /// Whether coordinator [team] pauses, or its pause is being asked: it
+  /// starts and brings in no more members (§21). Its record says so, after
+  /// a restart too (S685). Pause all isn't its own pause, and closes none
+  /// of its starts.
+  bool _pausing(int team) =>
+      _closed.contains(team) ||
+      switch (agents.recordOf(team)?.stand) {
+        Pausing(:final cause) => cause != PauseCause.pauseAll,
+        _ => false,
+      };
 
   /// Starts a member of the caller's team, as [startMember] does, and
   /// returns its name.
@@ -108,7 +130,9 @@ final class TeamService {
   /// the worktree of [worktree]. Its name is [name],
   /// else the role, numbered when taken (`implementer-2`); a member that
   /// ended under it leaves the team for Archived once this one is in
-  /// ([settleNames]). Returns it, and the member's chat.
+  /// ([settleNames]). Returns it, and the member's chat. While Pause all
+  /// stands it waits for Resume all, as every start an agent asks does
+  /// (S696; §21; [AgentService.heldByAll]), its worktree made.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, or one in no project (S353),
@@ -143,7 +167,7 @@ final class TeamService {
     }
     if (name != null) _checkName(name);
     final team = caller.chat.id!;
-    if (_closed.contains(team)) {
+    if (_pausing(team)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: 'you are pausing: you start no more members',
@@ -218,6 +242,8 @@ final class TeamService {
   /// already in, or replayed when its launch got stuck. A member that
   /// ended under [name] leaves the team for Archived once this one is in
   /// ([settleNames]). Returns what it did, the member's name and its chat.
+  /// While Pause all stands it waits for Resume all, as [startMember]'s
+  /// does, its session left where it is till then (S696).
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, or one in no project (S353),
@@ -251,7 +277,7 @@ final class TeamService {
     }
     _checkName(name);
     final team = caller.chat.id!;
-    if (_closed.contains(team)) {
+    if (_pausing(team)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: 'you are pausing: you bring in no more members',
@@ -349,7 +375,7 @@ final class TeamService {
         'bring it in alone',
       );
     }
-    if (_closed.contains(team)) {
+    if (_pausing(team)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
         message: 'chat $team is pausing: it takes no more members',
@@ -441,6 +467,7 @@ final class TeamService {
   /// with how it's coming: a Claude session that runs is stopped there
   /// once idle, and a Codex one comes in once nothing holds it. Returns
   /// that, and the name it's told by: [name], else its title, else its id.
+  /// While Pause all stands it waits, as [bringInMember]'s does (S696).
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, one in no project (S353), or
@@ -551,10 +578,12 @@ final class TeamService {
     }
     final target = chatReached(caller.chat, name);
     // Ended: its row's end and pause its record's (S169), whether its
-    // terminal runs hc's word, as the fleet has it (AgentWire's rule).
+    // terminal runs hc's word, as the fleet has it (AgentWire's rule). One
+    // Pause all met on its way takes it once it's resumed (S696).
     final agent = agents.agentOf(target.id!);
     final row = agents.rowOf(target.id!);
     if (row?.pausedAt == null &&
+        !(row?.inPauseAll ?? false) &&
         (row?.endedAt != null || agent == null || !agent.live)) {
       throw AgentException(
         kind: AgentErrorKind.stopped,
@@ -675,7 +704,8 @@ final class TeamService {
   /// session in its chat, from its role's instructions alone. Returns the
   /// CLI's line, as `started review fresh, chat 18`; for one whose own
   /// work runs on, `review starts fresh once its shells end, chat 18`
-  /// (L445).
+  /// (L445); and for one with none running while Pause all stands, that it
+  /// waits for Resume all (S696).
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller; `notFound` for no member
@@ -687,7 +717,10 @@ final class TeamService {
     }
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
-    final agent = await agents.startFresh(member.id!);
+    final agent = await agents.startFresh(member.id!, by: Asker.agent);
+    if (agents.heldByAll(member.id!)) {
+      return startWaitsLine(name, member.id!, fresh: true);
+    }
     if (agent.freshAtRest ?? false) return freshAtRestLine(name, member.id!);
     return freshLine(name, member.id!);
   }

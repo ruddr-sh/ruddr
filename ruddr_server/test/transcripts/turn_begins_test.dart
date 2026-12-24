@@ -23,7 +23,8 @@ import 'support/fixtures.dart';
 /// A line that starts its agent's turn, as at work reads it (S211;
 /// AgentRecord.atWork, rule 1): the tail tells each as it reads it, and,
 /// as it follows a transcript from its end, the turn under way's newest
-/// start when that turn is still open (rule 4).
+/// start when that turn is still open (rule 4). Each says whether your own
+/// message began it, which a pause waits for as no other (S685).
 void main() {
   const claude = ClaudeAdapter();
   const codex = CodexAdapter();
@@ -33,6 +34,11 @@ void main() {
   /// The times of the turn starts [events] told, in order.
   List<DateTime> begun(List<TailEvent> events) => [
     for (final event in events.whereType<TailTurnBegan>()) event.at,
+  ];
+
+  /// Whether each turn start [events] told is yours, in order.
+  List<bool> yours(List<TailEvent> events) => [
+    for (final event in events.whereType<TailTurnBegan>()) event.yours,
   ];
 
   group(
@@ -95,6 +101,65 @@ void main() {
     },
   );
 
+  group(
+    'Given a Claude transcript whose open turn your prompt "Check the parser." began, a background job\'s notice read in it since,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/open.jsonl';
+        await writeLines(path, [
+          claudePrompt('u1', 'Check the parser.', second(1)),
+          claudeTaskNotice('n1', 'First job completed.', second(2)),
+        ]);
+      });
+
+      test(
+        'when a tail follows it from its end, as at a restart, '
+        'then that turn is yours still (S685).',
+        () async {
+          final tail = ChatTail(adapter: claude, key: 'open', path: path);
+          final events = tailEventsOf(tail);
+          await tail.ready;
+
+          expect(yours(events), [true]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript whose turn of your prompt "Check the parser." ended, and whose open one another agent\'s message "Check the lexer." began,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/theirs.jsonl';
+        await writeLines(path, [
+          claudePrompt('u1', 'Check the parser.', second(1)),
+          claudeTurnEnd('e1', second(2)),
+          claudePrompt(
+            'm1',
+            '<hc from="t7 review">Check the lexer.</hc>',
+            second(3),
+          ),
+        ]);
+      });
+
+      test(
+        'when a tail follows it from its end, as at a restart, '
+        'then that turn isn\'t yours (S685).',
+        () async {
+          final tail = ChatTail(adapter: claude, key: 'theirs', path: path);
+          final events = tailEventsOf(tail);
+          await tail.ready;
+
+          expect(yours(events), [false]);
+        },
+      );
+    },
+  );
+
   group('Given a tail following an empty Claude transcript,', () {
     late String path;
     late List<TailEvent> events;
@@ -125,6 +190,44 @@ void main() {
         ]);
 
         expect(begun(events), [second(1)]);
+      },
+    );
+
+    test(
+      'when your prompt "Check the parser." is read, '
+      'then the turn it begins is yours (S685).',
+      () async {
+        await append([claudePrompt('u1', 'Check the parser.', second(1))]);
+
+        expect(yours(events), [true]);
+      },
+    );
+
+    test(
+      'when another agent\'s message "Check the lexer." is read, '
+      'then the turn it begins isn\'t yours (S685).',
+      () async {
+        await append([
+          claudePrompt(
+            'm1',
+            '<hc from="t7 review">Check the lexer.</hc>',
+            second(1),
+          ),
+        ]);
+
+        expect(yours(events), [false]);
+      },
+    );
+
+    test(
+      'when a background job\'s notice is read, '
+      'then the turn it begins isn\'t yours (S685).',
+      () async {
+        await append([
+          claudeTaskNotice('n1', 'First job completed.', second(1)),
+        ]);
+
+        expect(yours(events), [false]);
       },
     );
 

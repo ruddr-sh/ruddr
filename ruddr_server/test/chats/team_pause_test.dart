@@ -90,6 +90,237 @@ void main() {
       );
 
       group(
+        'Given a coordinator, idle, starting its member "writer", hc not having run it yet, and which you paused since,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late Completer<void> run;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder, roles: await teamRoles());
+            (coordinator, _) = await idleChat(world, 'tp-starting');
+            run = Completer<void>();
+            final asked = Completer<void>();
+            final answer = world.core.onCall;
+            world.core.onCall = (method, params) {
+              if (method != 'terminal.run') return answer(method, params);
+              if (!asked.isCompleted) asked.complete();
+              return run.future.then((_) => answer(method, params));
+            };
+            final starting = outcomeOf(
+              world.team.start(
+                tokenOf(world.core, coordinator.chatId),
+                role: 'implementer',
+                name: 'writer',
+                task: 'Write the docs',
+              ),
+            );
+            addTearDown(() async {
+              if (!run.isCompleted) run.complete();
+              await starting;
+            });
+            await asked.future.timeout(hangAfter);
+            unawaited(outcomeOf(world.pauses.begin(coordinator.chatId)));
+            await until(
+              () => world.list.rowOf(coordinator.chatId)?.pausing ?? false,
+              what: 'the coordinator\'s row pausing',
+            );
+          });
+
+          test(
+            'when it starts another member, '
+            'then that start is refused: it is pausing.',
+            () async {
+              final failure = await outcomeOf(
+                world.team.start(
+                  tokenOf(world.core, coordinator.chatId),
+                  role: 'implementer',
+                  name: 'reader',
+                  task: 'Read the docs',
+                ),
+              ).timeout(hangAfter);
+
+              expect(
+                failure,
+                isA<AgentException>().having(
+                  (e) => e.message,
+                  'message',
+                  'you are pausing: you start no more members',
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      group('Given a coordinator and its member "implementer", both idle,', () {
+        late PauseWorld world;
+        late AgentView coordinator;
+
+        setUp(() async {
+          world = await PauseWorld.start(builder, roles: await teamRoles());
+          (coordinator, _) = await teamOf(world, 'tp-again');
+        });
+
+        test(
+          'when you pause the coordinator, resume it, and it starts a member, '
+          'then the member starts.',
+          () async {
+            await world.pauses.pause(coordinator.chatId).timeout(hangAfter);
+            await world.agents.resume(coordinator.chatId);
+            final name = await world.team.start(
+              tokenOf(world.core, coordinator.chatId),
+              role: 'implementer',
+              name: 'writer',
+              task: 'Write the docs',
+            );
+
+            expect(name, 'writer');
+          },
+        );
+
+        test(
+          'when you archive the coordinator, reopen and resume it, and it starts a member, '
+          'then the member starts.',
+          () async {
+            await world.pauses.archive(coordinator.chatId);
+            await world.agents.until(
+              coordinator.chatId,
+              (record) => record.archived && record.liveTerminal == null,
+              timeout: hangAfter,
+            );
+            await world.pauses.reopen(coordinator.chatId);
+            await world.agents.resume(coordinator.chatId);
+            final name = await world.team.start(
+              tokenOf(world.core, coordinator.chatId),
+              role: 'implementer',
+              name: 'writer',
+              task: 'Write the docs',
+            );
+
+            expect(name, 'writer');
+          },
+        );
+      });
+
+      group(
+        'Given a coordinator in its turn on "Split the work.", which you paused, and the server restarted since,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+
+          setUp(() async {
+            final before = await PauseWorld.start(
+              builder,
+              roles: await teamRoles(),
+            );
+            final String path;
+            (coordinator, path) = await idleChat(before, 'tp-restart');
+            await typedTurn(before, coordinator, path, 'Split the work.');
+            await before.pauses.begin(coordinator.chatId);
+            await before.close();
+            world = await PauseWorld.start(
+              builder,
+              core: before.core,
+              terminals: before.terminals,
+              roles: await teamRoles(),
+            );
+            await world.agents.ready;
+          });
+
+          test(
+            'when it starts a member, '
+            'then the start is refused: it is pausing (S685).',
+            () async {
+              final failure = await outcomeOf(
+                world.team.start(
+                  tokenOf(world.core, coordinator.chatId),
+                  role: 'implementer',
+                  task: 'Write the docs',
+                ),
+              );
+
+              expect(
+                failure,
+                isA<AgentException>().having(
+                  (e) => e.message,
+                  'message',
+                  'you are pausing: you start no more members',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when it brings a session in, '
+            'then that is refused: it is pausing (S685).',
+            () async {
+              final failure = await outcomeOf(
+                world.team.bringInMember(
+                  tokenOf(world.core, coordinator.chatId),
+                  role: 'implementer',
+                  name: 'writer',
+                  session: 'tp-outside',
+                  kind: AgentKind.claude,
+                ),
+              );
+
+              expect(
+                failure,
+                isA<AgentException>().having(
+                  (e) => e.message,
+                  'message',
+                  'you are pausing: you bring in no more members',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when you drop a session onto it, '
+            'then that is refused: it is pausing (S685).',
+            () async {
+              final failure = await outcomeOf(
+                world.team.bringInDropped(
+                  LaunchRequest(
+                    kind: AgentKind.claude,
+                    cwd: world.agents.chat(coordinator.chatId)!.cwd,
+                    session: 'tp-outside',
+                    name: 'writer',
+                    coordinatorChatId: coordinator.chatId,
+                  ),
+                ),
+              );
+
+              expect(
+                failure,
+                isA<AgentException>().having(
+                  (e) => e.message,
+                  'message',
+                  'chat ${coordinator.chatId} is pausing: it takes no more members',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when you resume it before its turn ends, and it starts a member, '
+            'then the member starts.',
+            () async {
+              await world.agents.resume(coordinator.chatId);
+              final name = await world.team.start(
+                tokenOf(world.core, coordinator.chatId),
+                role: 'implementer',
+                task: 'Write the docs',
+              );
+
+              expect(name, 'implementer');
+            },
+          );
+        },
+      );
+
+      group(
         'Given a coordinator that reports no session yet and its member "implementer", idle with its session, the coordinator\'s pause waiting for its session after its member paused,',
         () {
           late PauseWorld world;

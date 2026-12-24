@@ -242,10 +242,7 @@ abstract final class _Commands {
     ),
     // Paused by a restart with what was under way kept (S233): its try
     // resumes it from that pause, on its session.
-    Paused() when _goesOnFromPause(s.record) => _try(
-      s,
-      restart: (s.move as NextTry).restart,
-    ),
+    Paused() when _goesOnFromPause(s.record) => _tryFromPause(s),
     Moving(kind: MoveKind.tryAgain) => const Refused(
       'its try goes on',
       kind: Refusal.shares,
@@ -257,10 +254,14 @@ abstract final class _Commands {
   /// Whether [record], paused, keeps an interruption open: only a
   /// restart's pause does, its agent's turn or its interruption under way
   /// as hc lost its terminal (S233; startup/p2 A). One that waits for you
-  /// waits still.
+  /// waits still, and so does one Pause all holds, for Resume all (S696).
   static bool _goesOnFromPause(AgentRecord record) =>
       !record.archived &&
+      !record.heldByAll &&
       record.openInterruption?.phase == InterruptionPhase.trying;
+
+  /// The refusal of what isn't your word while Pause all holds it.
+  static const heldByAll = 'Pause all holds it: it waits for Resume all';
 
   /// An interruption's try: "Continue where you stopped." typed into its
   /// live session once its turn has ended and nothing waits; else, its
@@ -347,15 +348,30 @@ abstract final class _Commands {
     final stand = s.stand;
     if (stand is Pausing) {
       final open = record.openPause!;
+      if (open.onItsWay && !open.marked) {
+        return const Refused('it stops as it\'s up', kind: Refusal.shares);
+      }
       // Pause all takes the hold of a pause under way to Paused, as its row
-      // had it (S95): Resume all resumes it. The archive's and a rename's
-      // keep their own.
+      // had it (S95): Resume all resumes it. So it does of one that was to
+      // resume after its stop, and of a rename's once that's done, which
+      // would bring it back (S696). The archive's keeps its own.
+      final renames = open.cause == PauseCause.rename;
       final holds =
           why == PauseCause.pauseAll &&
-          open.goal == PauseGoal.paused &&
-          open.cause != PauseCause.pauseAll &&
-          open.cause != PauseCause.rename;
-      if (holds) s.pause(open.copyWith(cause: PauseCause.pauseAll));
+          (open.goal == PauseGoal.resume ||
+              (open.goal == PauseGoal.paused &&
+                  open.cause != PauseCause.pauseAll &&
+                  !open.thenAll));
+      if (holds) {
+        s.pause(
+          renames
+              ? open.copyWith(thenAll: true)
+              : open.copyWith(
+                  cause: PauseCause.pauseAll,
+                  goal: PauseGoal.paused,
+                ),
+        );
+      }
       if (!now) {
         return holds
             ? null
@@ -379,6 +395,7 @@ abstract final class _Commands {
     ) when live != null) {
       return const Refused('it ends: it reported no session to pause on');
     }
+    if (why == PauseCause.pauseAll && _holdsBack(s)) return null;
     switch (stand) {
       case Starting() when live == null:
         return const Refused('no agent running to pause yet');
@@ -401,21 +418,6 @@ abstract final class _Commands {
         return null;
       case Starting() || Running() || Compacting():
         return const Refused('no agent running to pause');
-      case Moving(from: Running(), step: MoveStep.stopping)
-          when why == PauseCause.pauseAll:
-        // Pause all's hold, taken while it moves from running: it stands
-        // beside the move, as its row has it (S167), until the move's in.
-        s.pause(
-          PauseRec(
-            s.id(),
-            attempt: record.attempt,
-            cause: PauseCause.pauseAll,
-            goal: PauseGoal.paused,
-            step: PauseStep.stop,
-            phase: PausePhase.done,
-          ),
-        );
-        return null;
       case Moving(step: MoveStep.joining || MoveStep.typing):
         // It takes over from the move.
         s.moveRec(record.openMove!.copyWith(phase: MovePhase.over));
@@ -430,6 +432,81 @@ abstract final class _Commands {
       case Pausing():
         return null;
     }
+  }
+
+  /// Pause all's hold on one with no agent at rest or at work to stop
+  /// (S696; §21), which it takes all the same, as nobody runs under it:
+  ///
+  /// - one on its way, its launch out or its terminal not heard of yet,
+  ///   stops as it's up ([_Rules._up]), what it was typed or on its way for
+  ///   waiting for its resume;
+  /// - one whose terminal ends for a move stays down once it has;
+  /// - one that comes back by itself, as by a restart's try, is held as it
+  ///   is, and so is a session coming in, where it waits to.
+  ///
+  /// False for any other, which pauses as ever.
+  static bool _holdsBack(_Step s) {
+    final record = s.record;
+    void onItsWay({PauseStep step = PauseStep.turnEnd}) => s.pause(
+      PauseRec(
+        s.id(),
+        attempt: record.attempt,
+        cause: PauseCause.pauseAll,
+        goal: PauseGoal.paused,
+        step: step,
+        at: s.now,
+        onItsWay: true,
+      ),
+    );
+    switch (s.stand) {
+      case Paused() || Interrupted() || Stopped() when record.comesBack:
+        holdForAll(s);
+      case Starting(comingIn: final wait?)
+          when wait != ComingIn.loading && record.liveTerminal == null:
+        holdForAll(s);
+      case Starting():
+        onItsWay();
+      case Moving(step: MoveStep.stopping):
+        moveWaits(s, record.openMove!);
+        onItsWay(step: PauseStep.stop);
+      case Moving(step: MoveStep.launching || MoveStep.joining):
+        onItsWay();
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  /// Holds one with nothing of it up for Pause all (S696), paused as it is,
+  /// an ended one's end its pause, until its resume: its interruption, its
+  /// choices and what's held for it stay.
+  static void holdForAll(_Step s) {
+    s.pause(
+      PauseRec(
+        s.id(),
+        attempt: s.record.attempt,
+        cause: PauseCause.pauseAll,
+        goal: PauseGoal.paused,
+        step: PauseStep.stop,
+        phase: PausePhase.done,
+      ),
+    );
+    s.record = s.record.copyWith(
+      endedAt: null,
+      pausedAt: s.record.pausedAt ?? s.now,
+    );
+  }
+
+  /// [move] is over, Pause all holding its agent (S696): a fresh start it
+  /// was for waits for its resume. Any other's next launch is what it moved
+  /// to: the version installed, its pick, its role, its login, and its next
+  /// agent, still picked until that one launches.
+  static void moveWaits(_Step s, MoveRec move) {
+    s.moveRec(move.copyWith(phase: MovePhase.over));
+    if (move.kind != MoveKind.fresh) return;
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(fresh: true),
+    );
   }
 
   /// A pause opens, and waits for its turn's end. The pause takes its
@@ -457,6 +534,8 @@ abstract final class _Commands {
         goal: why == PauseCause.archive ? PauseGoal.archived : PauseGoal.paused,
         phase: silent && !session ? PausePhase.ended : PausePhase.open,
         hurriedAt: now ? live.reports : null,
+        at: s.now,
+        pulledIn: s.place(),
         // Until its agent names its session, a resume's too, as before.
         deadline: s.record.liveTerminal!.named || silent
             ? null
@@ -484,9 +563,16 @@ abstract final class _Commands {
     }
   }
 
-  /// Its mark: nothing more is typed, its terminal ends.
+  /// Its mark: nothing more is typed, its terminal ends, cutting the turn
+  /// that began since the pull, if any ([PauseRec.cuts]; S685).
   static void mark(_Step s, PauseRec pause) {
-    s.pause(pause.copyWith(step: PauseStep.stop, compacts: null));
+    s.pause(
+      pause.copyWith(
+        step: PauseStep.stop,
+        compacts: null,
+        cuts: pause.turnOver && !s.record.turnOver,
+      ),
+    );
     s.effect(EndTerminal(s.record.liveTerminal!.address));
   }
 
@@ -506,7 +592,8 @@ abstract final class _Commands {
   }
 
   /// Cancel, Resume or Reopen during a pause: back where it was before its
-  /// mark; after it, a resume after the stop (rule 4).
+  /// mark, one on its way going on; after it, a resume after the stop (rule
+  /// 4).
   static void _unpause(_Step s, PauseRec pause) {
     if (pause.marked) {
       s.pause(pause.copyWith(goal: PauseGoal.resume));
@@ -549,14 +636,24 @@ abstract final class _Commands {
         if (why == ResumeCause.all && cause != PauseCause.pauseAll) {
           return const Refused('not paused by Pause all: Resume all leaves it');
         }
+        // Ruddr's own, a rename's, a restart's or a failed move's, brings
+        // none back while Pause all stands: Resume all does (S696).
+        if (!why.isYours) {
+          if (record.heldByAll) return const Refused(heldByAll);
+          if (s.world.allPaused) {
+            holdForAll(s);
+            return null;
+          }
+        }
         if (s.world.projectHeld && why != ResumeCause.rename) {
           return const Refused(AgentMachine.heldByRename);
         }
         // Yours, of one a restart paused with what was under way kept, is
         // its try now, as for an interrupted one, or one that waits for you
-        // (S233).
-        if (why == ResumeCause.you && record.openInterruption != null) {
-          return _try(s);
+        // (S233); and so is Resume all's, of one it held with its try to
+        // come (S696).
+        if (why.isYours && record.openInterruption != null) {
+          return _tryFromPause(s);
         }
         // Resume all lets go of Pause all's hold as it's pulled (S161, as
         // before): refused, it stays paused as yours, held no longer.
@@ -582,10 +679,19 @@ abstract final class _Commands {
       case Pausing():
         final pause = record.openPause!;
         if (pause.cause == PauseCause.rename) {
+          // Resume all lets go of it: the rename brings it back (S696).
+          if (why == ResumeCause.all && pause.thenAll) {
+            s.pause(pause.copyWith(thenAll: false));
+            return null;
+          }
           return const Refused(AgentMachine.heldByRename);
         }
         if (pause.goal == PauseGoal.archived) {
           return const Refused('archived: Reopen brings it back');
+        }
+        // Ruddr's own calls no Pause all off (S696).
+        if (!why.isYours && pause.cause == PauseCause.pauseAll) {
+          return const Refused(heldByAll);
         }
         _unpause(s, pause);
         return null;
@@ -597,6 +703,11 @@ abstract final class _Commands {
         if (!record.hasSession) {
           return const Refused('ended with no session to resume');
         }
+        // Ruddr's own waits for Resume all here too (S696).
+        if (!why.isYours && s.world.allPaused) {
+          holdForAll(s);
+          return null;
+        }
         if (s.world.projectHeld) {
           return const Refused(AgentMachine.heldByRename);
         }
@@ -604,6 +715,26 @@ abstract final class _Commands {
         return null;
       case Starting() || Running() || Compacting():
         return const Refused('it runs', kind: Refusal.shares);
+    }
+  }
+
+  /// The try of one paused with its interruption open: from the restart's
+  /// pause it had, Pause all's hold on it let go (S696).
+  static Refused? _tryFromPause(_Step s) {
+    if (s.record.donePause case final held?
+        when held.cause == PauseCause.pauseAll) {
+      s.pause(held.copyWith(cause: PauseCause.server));
+    }
+    return _try(s);
+  }
+
+  /// Brings back one whose pause ended to resume (rule 4), from [from]: its
+  /// try where Pause all held one to come (S696).
+  static void resumeAfterPause(_Step s, AgentStand from) {
+    if (s.record.openInterruption != null) {
+      _tryFromPause(s);
+    } else {
+      resumeFrom(s, from);
     }
   }
 
@@ -652,6 +783,14 @@ abstract final class _Commands {
   /// A resume: it launches on its session, its pending pick and role with
   /// it.
   static void resumeFrom(_Step s, AgentStand from, {Cause? cause}) {
+    // A session coming in, held where it waited, waits there again, its
+    // first launch to come (S696).
+    if (s.record.starting case final first?) {
+      s.dropPauses();
+      s.record = s.record.copyWith(pausedAt: null);
+      s.effect(Launch(first.attempt, LaunchKind.first));
+      return;
+    }
     // What a restart's pause kept and waits for you is yours now, as you
     // came (S233).
     if (s.record.openInterruption?.phase == InterruptionPhase.waiting) {
@@ -697,6 +836,11 @@ abstract final class _Commands {
       pick: pick,
       next: next,
       left: left,
+      anew:
+          left != null &&
+          from is Paused &&
+          !s.record.hasSession &&
+          s.record.yetToBegin,
     ),
   );
 
@@ -825,6 +969,9 @@ abstract final class _Commands {
           return const Refused(AgentMachine.heldByRename);
         }
         s.record = record.copyWith(archivedAt: null);
+        // One archived by a server from before S683 kept what its terminal
+        // ended: Reopen tells it of nothing, as ever (S685).
+        _Rules.dropLeft(s);
         resumeFrom(s, paused);
       // Its archive's pause goes on, and it resumes once paused, as
       // before (S168, archive_test).
@@ -846,24 +993,24 @@ abstract final class _Commands {
         // The role's compaction is its move's last step: it waits, as
         // during the move (v3 §8); and behind its coordinator's (S165),
         // whichever ask came first.
-        hold(s);
+        hold(s, yours: true);
       case Interrupted() || Stopped() when record.onModelNotInPlan:
         // Its agent's own screen of a model its plan doesn't include is
         // up, and a try on that model stops again (S506): it waits for the
         // model you pick, whose resume brings it, after its note, as a
         // held message goes in once its chat is ready.
-        hold(s);
+        hold(s, yours: true);
       case Stopped() when record.silentMove != null:
         // Never into the question its start may stand at (S604): it goes in
         // once its agent is ready, as while it was on its way.
-        hold(s);
+        hold(s, yours: true);
       case Stopped(why: StopWhy.asks):
         // Nor a first launch's (S677).
-        hold(s);
+        hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held > 0:
         // Behind what's held for it, in its line (§22).
-        hold(s);
+        hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null:
         typeIn(s, live.address, Typing.message);
@@ -873,55 +1020,71 @@ abstract final class _Commands {
       case Starting(comingIn: null) when live != null && record.held == 0:
         typeIn(s, live.address, Typing.message);
       case Interrupted() || Stopped():
-        hold(s);
+        hold(s, yours: true);
         if (!s.world.projectHeld) _try(s);
       case Starting() || Moving() || Running() || Compacting():
-        hold(s);
-      case Pausing() when !record.openPause!.marked:
-        final pause = record.openPause!;
-        typeIn(s, live!.address, Typing.message);
-        if (pause.cause == PauseCause.weekly &&
-            pause.goal != PauseGoal.archived) {
-          s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
-          s.cause = const Cause(
-            Asker.you,
-            'a turn called off the weekly pause',
-          );
-        } else if (pause.compaction == null) {
-          // It waits for that turn again.
-          s.pause(pause.copyWith(step: PauseStep.turnEnd, compacts: null));
-        }
+        hold(s, yours: true);
+      case Pausing()
+          when !record.openPause!.marked && !record.openPause!.onItsWay:
+        _intoPause(s);
       case Pausing() || Paused() || Ended():
         return _wakeAsleep(s, move, sessionKept: move.sessionKept);
     }
     return null;
   }
 
+  /// Types yours, your message or your note, into an agent pausing short of
+  /// its mark, which its pause waits for again (§21): the weekly pause's it
+  /// calls off.
+  static void _intoPause(_Step s) {
+    final pause = s.record.openPause!;
+    typeIn(s, s.record.liveTerminal!.address, Typing.message);
+    if (pause.cause == PauseCause.weekly && pause.goal != PauseGoal.archived) {
+      s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
+      s.cause = const Cause(Asker.you, 'a turn called off the weekly pause');
+    } else if (pause.compaction == null) {
+      // It waits for that turn again.
+      s.pause(pause.copyWith(step: PauseStep.turnEnd, compacts: null));
+    }
+  }
+
   /// Your note or answer on its decision, page or review, owed to it as it
   /// goes (S462; §21): it wakes what your message wakes, as your message
   /// does ([_wakeAsleep]), holding nothing. One awake takes it once it's
   /// ready, as it comes to be, or its resume brings it: the note shares
-  /// that, changing nothing. One that [YourNote.handsOver] moves the chat
-  /// to the agent picked for it ([_handOverFor]; S650).
-  static Refused? _yourNote(_Step s, YourNote move) =>
-      _handsOver(s, move.handsOver)
-      ? _handOverFor(s, move)
-      : switch (s.stand) {
-          Pausing() when s.record.openPause!.marked => _wakeAsleep(
-            s,
-            move,
-            sessionKept: move.sessionKept,
-          ),
-          Paused() || Ended() => _wakeAsleep(
-            s,
-            move,
-            sessionKept: move.sessionKept,
-          ),
-          _ => const Refused(
-            'awake: it takes your note once it\'s ready',
-            kind: Refusal.shares,
-          ),
-        };
+  /// that, changing nothing. One that [YourNote.goesIn] goes into an agent
+  /// pausing short of its mark as your message does (S685), and wakes none;
+  /// one that [YourNote.handsOver] moves the chat to the agent picked for
+  /// it ([_handOverFor]; S650).
+  static Refused? _yourNote(_Step s, YourNote move) {
+    if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
+    if (move.goesIn) {
+      if (s.record.openPause case final pause?
+          when !pause.marked && !pause.onItsWay) {
+        _intoPause(s);
+        return null;
+      }
+      return const Refused('it takes nothing more before it pauses');
+    }
+    return switch (s.stand) {
+      Pausing()
+          when s.record.openPause!.marked || s.record.openPause!.onItsWay =>
+        _wakeAsleep(
+          s,
+          move,
+          sessionKept: move.sessionKept,
+        ),
+      Paused() || Ended() => _wakeAsleep(
+        s,
+        move,
+        sessionKept: move.sessionKept,
+      ),
+      _ => const Refused(
+        'awake: it takes your note once it\'s ready',
+        kind: Refusal.shares,
+      ),
+    };
+  }
 
   /// [move], a message or a note, while another agent waits to take the
   /// chat over (S650; [Choices.next]): it moves the chat to that agent, and
@@ -942,7 +1105,7 @@ abstract final class _Commands {
     if (record.archived) {
       return const Refused('archived: Reopen brings it back');
     }
-    final theirs = move is TheirMessage;
+    final theirs = move is TheirMessage || (move is Held && !move.yours);
     if (stand is Ended && theirs) {
       return const Refused('ended: another agent\'s message wakes nothing');
     }
@@ -953,10 +1116,10 @@ abstract final class _Commands {
     switch (move) {
       case YourNote():
         break;
-      case Held():
-        hold(s, kept: true);
+      case final Held move:
+        hold(s, yours: move.yours, kept: true);
       default:
-        hold(s);
+        hold(s, yours: !theirs);
     }
     s.record = s.record.copyWith(
       choices: s.record.choices.copyWith(handover: true),
@@ -1017,10 +1180,11 @@ abstract final class _Commands {
 
   /// Wakes one asleep for yours, [move], your message or your note (§21):
   /// one pausing past its mark resumes after its pause, unless a rename or
-  /// an archive pauses it; a paused one resumes now, unless a rename holds
-  /// its project, whose resume brings it back; an ended one, on the
-  /// session it ran last or one [sessionKept] found, pauses at its end and
-  /// resumes once that's stored (S111). An archived one is refused, and so
+  /// an archive pauses it, and one Pause all met on its way goes on (S696);
+  /// a paused one resumes now, unless a rename holds its project, whose
+  /// resume brings it back; an ended one, on the session it ran last or
+  /// one [sessionKept] found, pauses at its end and resumes once that's
+  /// stored (S111). An archived one is refused, and so
   /// is an ended one with no session, or under a rename. Your message is
   /// held first, whatever it wakes; your note holds nothing, as it waits on
   /// its decision, page or review (S462), and is refused where it would
@@ -1047,8 +1211,8 @@ abstract final class _Commands {
             );
           }
         }
-        if (holds) hold(s);
-        if (wakes) s.pause(pause.copyWith(goal: PauseGoal.resume));
+        if (holds) hold(s, yours: true);
+        if (wakes) _unpause(s, pause);
       case final Paused paused:
         if (record.archived) {
           return const Refused('archived: Reopen brings it back');
@@ -1056,7 +1220,7 @@ abstract final class _Commands {
         if (!holds && s.world.projectHeld) {
           return const Refused(AgentMachine.heldByRename);
         }
-        if (holds) hold(s);
+        if (holds) hold(s, yours: true);
         if (!s.world.projectHeld) resumeFrom(s, paused);
       case Ended():
         if (record.archived) {
@@ -1068,7 +1232,7 @@ abstract final class _Commands {
         if (s.world.projectHeld) {
           return const Refused(AgentMachine.heldByRename);
         }
-        if (holds) hold(s);
+        if (holds) hold(s, yours: true);
         // Paused at its end on the session it ran last, it resumes as a
         // paused chat does (S111), once that pause is stored: its row reads
         // paused, then resuming, as before.
@@ -1101,16 +1265,16 @@ abstract final class _Commands {
     final live = record.liveTerminal;
     switch (s.stand) {
       case Compacting(holds: true):
-        hold(s);
+        hold(s, yours: false);
       // Never into its agent's own screen of a model its plan doesn't
       // include (S506): it waits, as yours does, for the try your pick
       // brings, and goes in once its chat is ready.
       case Interrupted() || Stopped() when record.onModelNotInPlan:
-        hold(s);
+        hold(s, yours: false);
       // Nor into the question its start may stand at (S604), as yours.
       case Stopped() when record.silentMove != null:
       case Stopped(why: StopWhy.asks):
-        hold(s);
+        hold(s, yours: false);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && record.held == 0:
         typeIn(s, live.address, Typing.message);
@@ -1125,9 +1289,9 @@ abstract final class _Commands {
           Stopped() ||
           Running() ||
           Compacting():
-        hold(s);
+        hold(s, yours: false);
       case final Paused paused:
-        hold(s);
+        hold(s, yours: false);
         if (_theirsWake(s, paused)) resumeFrom(s, paused);
       case Ended():
         return const Refused('ended: another agent\'s message wakes nothing');
@@ -1136,24 +1300,28 @@ abstract final class _Commands {
   }
 
   /// Whether another agent's write wakes [paused], its message or a unit
-  /// for it (S344): none archived, none Pause all holds, none while its
-  /// coordinator's pause takes its team, none while a rename holds its
+  /// for it (S344): none archived, none while Pause all stands, one you had
+  /// paused before it included (S685, S696), none while
+  /// its coordinator's pause takes its team, none while a rename holds its
   /// project (§21).
   static bool _theirsWake(_Step s, Paused paused) =>
       !s.record.archived &&
       paused.cause != PauseCause.pauseAll &&
+      !s.world.allPaused &&
       !s.world.teamPausing &&
       !s.world.projectHeld;
 
   /// Whether a run of its routine wakes [paused] (S682; routines.md, *A
   /// run*): one the weekly pause or a restart paused, in no archive, team's
-  /// pause or rename, with no turn cut short to go on with first, as a read
+  /// pause or rename, nor while Pause all stands, whose Resume all its run
+  /// waits for (S696), with no turn cut short to go on with first, as a read
   /// of its transcript tells of a restart's ([TerminalRec.lossUnread]).
   static bool _routineWakes(_Step s, Paused paused) =>
       (paused.cause == PauseCause.weekly ||
           paused.cause == PauseCause.server) &&
       !(s.record.latestTerminal?.lossUnread ?? false) &&
       s.record.openInterruption == null &&
+      !s.world.allPaused &&
       !s.world.teamPausing &&
       !s.world.projectHeld;
 
@@ -1189,16 +1357,18 @@ abstract final class _Commands {
     return ask;
   }
 
-  /// Holds the message just asked: it joins the batch still collecting, or
-  /// opens one. With [kept], it's kept already, and no [Hold] is asked.
-  static void hold(_Step s, {bool kept = false}) {
+  /// Holds the message just asked, [yours] or another's: it joins the
+  /// batch still collecting of the same, or opens one, as a pause lets
+  /// yours in and not theirs (S685). With [kept], it's kept already, and no
+  /// [Hold] is asked.
+  static void hold(_Step s, {required bool yours, bool kept = false}) {
     final collecting = s.record.batches
-        .where((it) => it.phase == BatchPhase.collecting)
+        .where((it) => it.phase == BatchPhase.collecting && it.yours == yours)
         .lastOrNull;
     if (collecting != null) {
       s.batch(collecting.copyWith(messages: collecting.messages + 1));
     } else {
-      s.batch(HeldBatch(s.id()));
+      s.batch(HeldBatch(s.id(), yours: yours));
     }
     if (!kept) s.effect(const Hold());
   }
@@ -1209,7 +1379,7 @@ abstract final class _Commands {
   static Refused? _held(_Step s, Held move) {
     if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
     if (s.stand is Ended) return const Refused('ended: nothing goes in');
-    hold(s, kept: true);
+    hold(s, yours: move.yours, kept: true);
     return null;
   }
 
@@ -1222,6 +1392,17 @@ abstract final class _Commands {
           'at work, or what it left running goes on: none starts it fresh',
         );
       }
+    } else if (move.by != Asker.you &&
+        s.world.allPaused &&
+        (s.stand is Paused || s.stand is Ended) &&
+        !s.record.archived) {
+      // Its coordinator's, of one with nothing of it up, waits while Pause
+      // all stands: Resume all, or your own resume, starts it fresh (S696).
+      if (!s.record.heldByAll) holdForAll(s);
+      s.record = s.record.copyWith(
+        choices: s.record.choices.copyWith(fresh: true),
+      );
+      return null;
     } else if (!move.byRole) {
       return _fresh(s, MoveKind.fresh);
     }
@@ -1496,6 +1677,7 @@ abstract final class _Commands {
             first.phase == LaunchPhase.sent ||
             first.phase == LaunchPhase.lost,
       Moving() => record.openMove?.step != MoveStep.joining,
+      Pausing() => record.launchOut,
       _ => false,
     };
     if (waits) {

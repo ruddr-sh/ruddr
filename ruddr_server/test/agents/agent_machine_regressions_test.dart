@@ -2189,4 +2189,68 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a paused Claude, moving to Codex for your message, whose first turn there failed on a lost connection before it was in,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.pausedFrom('t1')
+          ..ask(const PickAgent(NextChoice(AgentKind.codex)))
+          ..ask(const YourMessage(handsOver: true));
+        run
+          ..ask(Launched(run.attempt, 't2'))
+          ..ask(
+            TurnFailed(
+              't2',
+              interruptionOf(InterruptionCause.connection, machineEpoch),
+            ),
+          );
+      });
+
+      test(
+        'when Codex\'s terminal ends, '
+        'then the chat is Claude\'s again, ended for a message to wake, with no try of Codex\'s failure left (S685).',
+        () {
+          run.ask(const ProcessEnded('t2'));
+
+          expect(
+            [run.record.kind, run.record.stand, run.record.openInterruption],
+            [AgentKind.claude, isA<Ended>(), null],
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given an ended Claude with no session, moving to Codex for your message, whose first turn there failed on a lost connection before it was in, '
+    'when Codex\'s terminal ends and Pause all is pulled, '
+    'then the chat stays ended, Claude\'s again: it has nothing to pause (S685).',
+    () {
+      final run = AgentRun.launched()
+        ..ask(const Launched(1, 't1'))
+        ..ask(const TerminalLost('t1'))
+        ..ask(const PickAgent(NextChoice(AgentKind.codex)))
+        ..ask(const YourMessage(handsOver: true));
+      run
+        ..ask(Launched(run.attempt, 't2'))
+        ..ask(
+          TurnFailed(
+            't2',
+            interruptionOf(InterruptionCause.connection, machineEpoch),
+          ),
+        );
+
+      run
+        ..ask(const ProcessEnded('t2'))
+        ..ask(const Pause(why: PauseCause.pauseAll));
+
+      expect(
+        [run.record.kind, run.record.stand, run.record.openInterruption],
+        [AgentKind.claude, isA<Ended>(), null],
+      );
+    },
+  );
 }

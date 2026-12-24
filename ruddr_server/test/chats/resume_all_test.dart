@@ -102,6 +102,7 @@ void main() {
           late AgentView other;
 
           setUpAll(() async {
+            await noEarlierChats(builder);
             world = await PauseWorld.start(builder, roles: await teamRoles());
             (coordinator, member) = await teamOf(world, 'ra-team');
             (other, _) = await idleChat(world, 'ra-other');

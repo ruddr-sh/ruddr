@@ -161,6 +161,14 @@ final class Routines implements OwedRuns {
           agents.chatChanges,
           (it) => _chatMoved(it.chat.id!),
         ),
+      )
+      // A run that came while Pause all stood wakes its chat once the last
+      // agent is let go (S696).
+      ..add(
+        agents.followWhole<bool>(agents.pauseAllMoves, (holds) {
+          if (holds) return;
+          _rows.values.map((row) => row.chatId).toSet().forEach(_wake);
+        }),
       );
     try {
       await agents.ready;

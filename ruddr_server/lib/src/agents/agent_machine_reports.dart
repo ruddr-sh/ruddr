@@ -73,6 +73,10 @@ abstract final class _Reports {
   static _Found _find(AgentRecord record, AgentMove move, Place place) {
     if (_attemptOver(record, move) case final why?) return _NotFound(why);
     return switch (move) {
+      // Paused where it waits to come in, by Pause all: whatever fails
+      // meanwhile, it tries again as it's resumed (S696).
+      DidNotComeIn() || LaunchRefused() when record.comingPaused =>
+        const _NotFound('its session waits paused to come in'),
       final TerminalMove move => _onTerminal(record, move, place),
       final Launched move => _launched(record, move),
       LaunchRefused(:final attempt) => _one(
@@ -302,9 +306,9 @@ abstract final class _Reports {
       BlockLooked() => _Own([
         t,
       ], (_) => [t.blockedAt == null ? t : t.copyWith(blockLooked: true)]),
-      TurnBegan(:final at) => _Own(
+      TurnBegan(:final at, :final yours) => _Own(
         [t],
-        (_) => [_Handle.turnBegan(t, at, place)],
+        (_) => [_Handle.turnBegan(t, at, place, yours: yours)],
       ),
       TurnEnded(:final at, :final read) => _turnsEnded(
         record,
@@ -1083,7 +1087,8 @@ abstract final class _Reports {
   /// [TerminalRec.owesLine]): a launch that resumes its session, whose
   /// terminal before it, [record]'s latest, ended with commands its agent
   /// had left running, or lost its turn to a restart while a pause waited
-  /// for that turn's end, or owed such a line still, both told in one. One
+  /// for that turn's end, or had one a pause's mark cut (S685;
+  /// [PauseRec.cuts]), or owed such a line still, both told in one. One
   /// that waited on you, as on your Allow?, comes back as it did, with
   /// nothing told.
   static EndedWork? _owesLine(AgentRecord record, LaunchRec launch) {
@@ -1093,9 +1098,12 @@ abstract final class _Reports {
     }
     final kept = before.owesLine;
     final turn =
-        before.phase == TerminalPhase.lost &&
         before.inTurn &&
-        record.pauses.any((it) => it.took == before.id);
+        record.pauses.any(
+          (it) =>
+              it.took == before.id &&
+              (before.phase == TerminalPhase.lost || it.cuts),
+        );
     if (before.waitedOnYou || (before.tasks.isEmpty && !turn)) return kept;
     return EndedWork(
       commands: {...?kept?.commands, ...before.tasks},
@@ -1536,11 +1544,27 @@ abstract final class _Handle {
       t.copyWith(queued: queued);
 
   /// Its transcript read a line that starts a turn on [t], dated [at], at
-  /// [place] (S211): its newest, kept.
-  static TerminalRec turnBegan(TerminalRec t, DateTime at, Place place) =>
-      _newer((place: place, at: at), (place: t.begunIn, at: t.begunAt))
-      ? t.copyWith(begunAt: at, begunIn: place)
-      : t;
+  /// [place] (S211): its newest, kept, with whether that line, or one since
+  /// the newest end, is [yours] (S685): what waited in its agent's queue
+  /// starts its turn together, a line each.
+  static TerminalRec turnBegan(
+    TerminalRec t,
+    DateTime at,
+    Place place, {
+    required bool yours,
+  }) {
+    final begun = (place: t.begunIn, at: t.begunAt);
+    final ended = (place: t.endedIn, at: t.endedAt);
+    if (!_newer((place: place, at: at), begun)) return t;
+    final goesOn =
+        begun.at != null &&
+        (ended.at == null || _Reports._past(begun, ended, same: false));
+    return t.copyWith(
+      begunAt: at,
+      begunIn: place,
+      begunByYou: yours || (goesOn && t.begunByYou),
+    );
+  }
 
   static List<TurnRec> turnsEnded(List<TurnRec> turns) => [
     for (final it in turns) it.copyWith(phase: TurnPhase.ended),

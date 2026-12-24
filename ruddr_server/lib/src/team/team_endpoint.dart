@@ -14,7 +14,8 @@ class TeamEndpoint extends Endpoint {
   /// Starts a member in [role] with [task] as its first message, named
   /// [name] or after the role, in the worktree of [worktree] if given, on
   /// [model] and [effort] if given, else its role's (L351). Returns the
-  /// CLI's line, its name and its chat ([startedLine]).
+  /// CLI's line, its name and its chat ([startedLine]), or that it waits, as
+  /// all is paused ([startWaitsLine]; S696).
   Future<String> start(
     Session session,
     String token,
@@ -34,7 +35,9 @@ class TeamEndpoint extends Endpoint {
       model: model,
       effort: effort,
     );
-    return startedLine(started.name, started.chatId);
+    return RuddrServices.team.agents.heldByAll(started.chatId)
+        ? startWaitsLine(started.name, started.chatId)
+        : startedLine(started.name, started.chatId);
   }
 
   /// `ruddr agent start` with `--session`, `--name`, and `--agent` (or
@@ -60,6 +63,9 @@ class TeamEndpoint extends Endpoint {
       stop: stop,
     );
     final (who, chat) = (brought.name, brought.chatId);
+    if (RuddrServices.team.agents.heldByAll(chat)) {
+      return startWaitsLine(who, chat, comesIn: true);
+    }
     return switch (brought.outcome) {
       BringInOutcome.alreadyIn => '$who is in already, chat $chat',
       BringInOutcome.replayed => 'replayed $who, chat $chat',
@@ -93,7 +99,9 @@ class TeamEndpoint extends Endpoint {
       sessionId,
       name: name,
     );
-    return broughtLine(start, shown);
+    return RuddrServices.team.agents.heldByAll(start.chatId)
+        ? startWaitsLine(shown, start.chatId, comesIn: true)
+        : broughtLine(start, shown);
   }
 
   /// Types [text] into the agent of the team's [name], or of any chat by

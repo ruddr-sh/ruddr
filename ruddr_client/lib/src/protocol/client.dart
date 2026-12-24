@@ -6182,7 +6182,8 @@ class EndpointTeam extends _isc.EndpointRef {
   /// Starts a member in [role] with [task] as its first message, named
   /// [name] or after the role, in the worktree of [worktree] if given, on
   /// [model] and [effort] if given, else its role's (L351). Returns the
-  /// CLI's line, its name and its chat ([startedLine]).
+  /// CLI's line, its name and its chat ([startedLine]), or that it waits, as
+  /// all is paused ([startWaitsLine]; S696).
   _ida.Future<String> start(
     String token,
     String role,

@@ -940,6 +940,76 @@ final class AgentRecord {
 
   MoveRec? get openMove => moves.where((it) => it.open).lastOrNull;
 
+  /// Whether Pause all holds it paused (S696; §21): its done pause is Pause
+  /// all's, and Resume all hasn't let go of it. Nothing but your word
+  /// brings it back.
+  bool get heldByAll => pausedForAll && !archived;
+
+  /// Whether Pause all paused it and hasn't let go, archived since or not.
+  bool get pausedForAll => switch (donePause) {
+    PauseRec(cause: PauseCause.pauseAll, letGo: false) => true,
+    _ => false,
+  };
+
+  /// Whether its session, coming in, is paused where it waits to (S696):
+  /// whatever becomes of that wait, it's taken up again as it's resumed.
+  bool get comingPaused =>
+      starting?.comingIn != null && liveTerminal == null && donePause != null;
+
+  /// Whether its latest agent has begun nothing yet (S696): no turn, and no
+  /// session named, which Codex names only as its first turn begins. Paused
+  /// so, it starts anew as it's resumed.
+  bool get yetToBegin => switch (latestTerminal) {
+    final t? => !t.session && !turns.any((it) => it.terminal == t.address),
+    null => true,
+  };
+
+  /// Whether the first message of an agent that's up, another's, waits to go
+  /// in, and nothing else did (S696): a pause, which it waits through, stops
+  /// it as it is, as a session to wait for comes only with that message.
+  bool get waitsToBegin =>
+      yetToBegin &&
+      held > 0 &&
+      heldYours == 0 &&
+      !liveAsks.any((it) => it.isTurn);
+
+  /// Whether a launch of its waits for hc's answer, nothing of it up yet
+  /// (S696).
+  bool get launchOut =>
+      liveTerminal == null &&
+      launches.any((it) => it.waits && it.phase != LaunchPhase.launched);
+
+  /// Whether, with nothing of it up nor on its way, it comes back by itself
+  /// (S696): Resume all let go of it and is about to bring it back; a
+  /// rename paused it, and brings it back once its folder moved; its
+  /// interruption's try is to come, as a restart's that cut its turn short
+  /// (S233); or a terminal hc lost is still to be read, which may open that
+  /// interruption (S452). A pause that ended that terminal brings none
+  /// back.
+  bool get comesBack {
+    if (liveTerminal != null || archived || heldByAll) return false;
+    if (donePause case PauseRec(
+      :final letGo,
+      :final cause,
+    ) when letGo || cause == PauseCause.rename) {
+      return true;
+    }
+    if (openInterruption?.phase == InterruptionPhase.trying) return true;
+    final lost = latestTerminal;
+    return lost != null &&
+        lost.lossUnread &&
+        donePause != null &&
+        !pauses.any((it) => it.took == lost.id);
+  }
+
+  /// Whether its agent runs, is on its way, or comes back by itself: what
+  /// Pause all holds as it's pulled (S696).
+  bool get goesOn =>
+      liveTerminal != null ||
+      openMove != null ||
+      (starting != null && !comingPaused) ||
+      comesBack;
+
   /// Its open interruption: the latest, while open.
   InterruptionRec? get openInterruption => switch (interruptions.lastOrNull) {
     final InterruptionRec it when it.open => it,
@@ -1159,7 +1229,10 @@ final class AgentRecord {
   /// Where its own records put it, your moves aside (A3, 1's Starting, then
   /// 2 to 4).
   AgentStand get ownStand {
-    if (starting case final first?) {
+    // A session coming in that Pause all holds where it waits is Paused
+    // (S696), as is any other with nothing of it up.
+    final held = liveTerminal == null && donePause != null;
+    if (starting case final first? when !held) {
       final waits =
           first.phase == LaunchPhase.sent || first.phase == LaunchPhase.lost;
       return Starting(
@@ -1314,9 +1387,11 @@ final class AgentRecord {
   /// Its interruption as its chat's row holds it: none while its launch
   /// stands stopped with no status, or at a question of its own as it
   /// starts, a stop its row holds alone, so that no reader of the row
-  /// chooses between the two (S604, S677). The record keeps it, for the next
-  /// try, whose row holds it again.
+  /// chooses between the two (S604, S677), and none while Pause all holds
+  /// it, whose Resume all gives it its try (S696). The record keeps it, for
+  /// the next try, whose row holds it again.
   Interruption? get shownInterruption => switch (stand) {
+    _ when heldByAll || (openPause?.onItsWay ?? false) => null,
     Stopped(why: StopWhy.noStatus) => null,
     Stopped(why: StopWhy.asks)
         when liveTerminal?.blockedAt != null && blockIsLooked =>
@@ -1394,6 +1469,11 @@ final class AgentRecord {
   int get held =>
       batches.where((it) => it.open).fold(0, (sum, it) => sum + it.messages);
 
+  /// How many of them are yours, which its pause still lets in (S685).
+  int get heldYours => batches
+      .where((it) => it.open && it.yours)
+      .fold(0, (sum, it) => sum + it.messages);
+
   /// Its waits' timers.
   List<Deadline> get deadlines => [
     for (final it in launches) ?it.deadline,
@@ -1452,13 +1532,98 @@ final class AgentRecord {
         !liveTurns.any((it) => it.typed);
   }
 
+  /// Whether its turn is over, as its pause reads it (S685): hc's word
+  /// rests, as [settledWith] reads it, its commands running or not; or hc
+  /// calls it work still, but its transcript ended its newest turn
+  /// (compaction.md, At rest), nothing typed since and no turn begun that
+  /// hc told first: beside a command it left running, as hc has Codex's, or
+  /// since its pause was pulled ([endedSince]), hc's word a moment behind.
+  /// With neither, hc's work is a turn whose line isn't read yet.
+  bool get turnOver =>
+      settledWith(held: 0, failed: true, shells: true) || _overBesideWork;
+
+  /// Whether its transcript ended its newest turn while hc calls it work
+  /// still ([turnOver]).
+  bool get _overBesideWork {
+    final live = liveTerminal;
+    return live != null &&
+        live.status == AgentState.working &&
+        live.endedAt != null &&
+        !live.turnOpen &&
+        !live.asks &&
+        !live.queued &&
+        !liveAsks.any((it) => it.isTurn) &&
+        liveTurns.isEmpty &&
+        (live.tasks.isNotEmpty ||
+            (openPause != null && endedSince(openPause!)));
+  }
+
+  /// Whether hc's work is still the end of a compaction whose line came
+  /// (S685): Claude writes its summary after that line, and Codex ends the
+  /// compaction's turn, so ending its terminal between the two would lose
+  /// it. Until hc says it rests, its transcript ends a turn since that
+  /// `/compact` went in, or a turn begins.
+  bool get endsCompaction {
+    final live = liveTerminal;
+    if (live == null ||
+        live.status != AgentState.working ||
+        live.shells ||
+        live.turnOpen ||
+        liveTurns.isNotEmpty) {
+      return false;
+    }
+    final done = compactions
+        .where(
+          (it) =>
+              it.terminal == live.address &&
+              it.phase == CompactionPhase.compacted,
+        )
+        .lastOrNull;
+    if ((done?.typedIn, live.endedIn) case (final typed?, final ended?)) {
+      return typed.isAfter(ended);
+    }
+    final (typed, ended) = (done?.typedAt, live.endedAt);
+    return typed != null && (ended == null || ended.isBefore(typed));
+  }
+
+  /// Whether its transcript ended a turn since [pause] was pulled (S685):
+  /// the one it was pulled in, whatever began right after it. Its line
+  /// tells, past where that was pulled (S674), or, with either in no place,
+  /// its date.
+  bool endedSince(PauseRec pause) {
+    final live = liveTerminal;
+    if ((live?.endedIn, pause.pulledIn) case (final ended?, final pulled?)) {
+      return ended.isAfter(pulled);
+    }
+    final (ended, pulled) = (live?.endedAt, pause.at);
+    return ended != null && pulled != null && !ended.isBefore(pulled);
+  }
+
+  /// Whether a message of yours keeps its agent up through [pause] (S685):
+  /// one typed since it was pulled, until the turn that took it is over,
+  /// or the one that began the turn under way.
+  bool yoursSince(PauseRec pause) =>
+      liveAsks.any((it) => it.isTurn && it.id > pause.id) ||
+      ((liveTerminal?.turnOpen ?? false) && liveTerminal!.begunByYou);
+
   /// Whether its agent rests for [compaction]'s `/compact` (compaction.md,
   /// At rest): its turn ended, by its transcript or an interrupt, nothing
   /// typed since, no Allow? waiting, nothing queued or held for it but what
   /// waits behind it ([CompactionRec.ahead]), a turn's background shells
-  /// running or not.
-  bool restsFor(CompactionRec compaction) =>
-      settledWith(held: compaction.ahead ? 0 : held, shells: true);
+  /// running or not. A pause's reads its turn's end as the pause does
+  /// ([turnOver]), and waits for none of what the pause holds back (S685).
+  bool restsFor(CompactionRec compaction) {
+    final pausing =
+        compaction.asked(CompactionFor.pause) &&
+        (openPause?.holdsTheirs ?? false);
+    final waits = compaction.ahead
+        ? 0
+        : pausing
+        ? heldYours
+        : held;
+    return settledWith(held: waits, shells: true) ||
+        (pausing && waits == 0 && _overBesideWork);
+  }
 
   /// Whether it's archived.
   bool get archived => archivedAt != null;
@@ -1496,9 +1661,12 @@ final class AgentRecord {
   /// is open, as its transcript reads it, whatever hc says: a pause counts
   /// at rest, but the turn it waits on runs till its end is read. Not
   /// while that step waits on its team, its own turn ended, nor at its
-  /// compaction or its mark.
+  /// compaction or its mark; nor a turn that began since, of a command that
+  /// reported back, which its pause doesn't wait on: only one of yours
+  /// opens it again (S685; [PauseRec.turnOver]).
   bool get turnOpen => switch (stand) {
-    Pausing(step: PauseStep.turnEnd) => _turnOpen,
+    Pausing(step: PauseStep.turnEnd) =>
+      _turnOpen && (!openPause!.turnOver || yoursSince(openPause!)),
     _ => atWork,
   };
 
