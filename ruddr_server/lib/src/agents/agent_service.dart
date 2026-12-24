@@ -870,12 +870,53 @@ final class AgentService {
     _keepLeft(left);
     await _keepPauseRecords();
     await _giveProjects();
+    await _decideFollows();
     _isLoaded = true;
     if (!_loaded.isCompleted) _loaded.complete();
     // Closed while it read: nothing more starts. The sends a stop left go
     // once the server's state is whole, after [connect] (S307).
     if (_closed) return;
     unawaited(_retypeUnsent(unsent));
+  }
+
+  /// Decides, once, the tab each chat from before S568 follows, which kept
+  /// only an id ([Chat.followsKept]; other-agents.md, *Models from the
+  /// agent*): the one whose family its model is in, as each id of a family
+  /// was that tab's latest once ([ModelLists.familyTabOf]), so the chats on
+  /// Opus 5.5 move to 5.6, whatever tab its role names; none where its
+  /// role's file names a model with a version on its own agent, as
+  /// `gpt-6.2-sol`, which holds to it. Written at once, the rows a write
+  /// fails logged and decided again at the next start.
+  Future<void> _decideFollows() async {
+    final models = this.models;
+    if (models == null) return;
+    final decided = <Chat>[];
+    for (final chat in _chats.values.toList()) {
+      if (chat.followsKept ?? false) continue;
+      final role = chat.role == null ? null : (await _roleNow(chat)).role;
+      final named = role?.agent == chat.agentKind ? role?.model : null;
+      final pinned =
+          named != null && models.tabNamed(chat.agentKind, named) == null;
+      final model = chat.model;
+      final tab = pinned || model == null
+          ? null
+          : models.familyTabOf(chat.agentKind, model);
+      decided.add(
+        _chats[chat.id!] = chat.copyWith(followsTab: tab, followsKept: true),
+      );
+    }
+    if (decided.isEmpty) return;
+    try {
+      await withSession(
+        (db) => Chat.db.update(
+          db,
+          decided,
+          columns: (t) => [t.followsTab, t.followsKept],
+        ),
+      );
+    } on Object catch (error) {
+      _log('could not keep the tabs the chats from before follow: $error');
+    }
   }
 
   /// [record], chat [chatId]'s as it was kept, each open turn ask of a
@@ -5128,8 +5169,28 @@ final class AgentService {
         break;
     }
     final fresh = coming as _Coming?;
-    // What it runs on, which the row keeps for every launch after (§8.5).
-    final model = askedId ?? asked ?? (onRoleAgent ? role.role.model : null);
+    // The tab it follows, if any (S568; other-agents.md, *Models from the
+    // agent*): its card's pick's, by the tab's name or its latest's id;
+    // else its role's, by the tab's short name alone, as `opus`, a role
+    // that names a version holding to it; else its agent's own default's,
+    // as its card shows it, its model and its effort known; none for a
+    // session brought in, which ran on what it ran on, and a card that
+    // showed no tab.
+    final roleModel = onRoleAgent ? role.role.model : null;
+    final follows = session != null
+        ? null
+        : asked != null
+        ? models?.tabOf(request.kind, askedId ?? asked)
+        : roleModel != null
+        ? models?.tabNamed(request.kind, roleModel)
+        : models?.ownTabOf(request.kind);
+    // What it runs on, which the row keeps for every launch after (§8.5):
+    // the tab's latest for one that follows a tab, as each launch passes.
+    final model =
+        (follows == null ? null : models?.latestOf(request.kind, follows)) ??
+        askedId ??
+        asked ??
+        roleModel;
     final effort =
         _given(request.effort) ?? (onRoleAgent ? role.role.effort : null);
     // Its agent's calls of the agents' CLI carry a token made with the
@@ -5194,6 +5255,7 @@ final class AgentService {
                 secret: secret,
                 model: model,
                 effort: effort,
+                follows: follows,
                 skills: skills,
                 leaving: leaving,
                 subscription: subscription,
@@ -5412,6 +5474,7 @@ final class AgentService {
     required String secret,
     required String? model,
     required String? effort,
+    required String? follows,
     required String? skills,
     required _Leaving leaving,
     required int? subscription,
@@ -5445,6 +5508,9 @@ final class AgentService {
     model: model,
     effort: effort,
     launchKept: true,
+    // The tab it follows, kept from its start (S568).
+    followsTab: follows,
+    followsKept: true,
     // A Codex session's skills (S45) and what its launch leaves out (S121,
     // S124); an Antigravity session's role and skills are in its rules
     // (S337).
@@ -5649,7 +5715,20 @@ final class AgentService {
     if (!_views.containsKey(now.address)) _update(now);
     _reportTerminal(now);
     await _moves.idleOf(chatId);
+    // Back on its tab's latest (S568): Ruddr's line, "Now on Opus 5.6".
+    if (_ontoLatest.remove((chatId, attempt)) case final version?) {
+      await keepHouseLine(chatId, ChatItemKind.newVersion, text: version);
+    }
   }
+
+  /// Ruddr's line each launch onto its chat's tab's latest owes once it's
+  /// in (S568; [_joinedAs]), by chat and attempt: the tab and its version,
+  /// as "Opus 5.6".
+  final _ontoLatest = <(int, int), String>{};
+
+  /// Whether a launch of chat [chatId] onto its tab's latest is under way,
+  /// not in yet ([_ontoLatest]).
+  bool _movingOnto(int chatId) => _ontoLatest.keys.any((at) => at.$1 == chatId);
 
   /// The label naming the attempt a terminal was launched for (S156,
   /// ruling 5).
@@ -8008,15 +8087,17 @@ final class AgentService {
   }
 
   /// Whether a member of chat [chatId]'s team is away, or owes a move that
-  /// takes it away: behind the launch, coming back from its own relaunch,
-  /// its mark in, as its record has it (S169), or with a move onto a newer
-  /// Claude Code or Codex open (S147). A coordinator relaunches, and moves
+  /// takes it away: behind the launch, or its tab's latest (S568), coming
+  /// back from its own relaunch, its mark in, as its record has it (S169),
+  /// or with a move onto a newer Claude Code or Codex open (S147). A
+  /// coordinator relaunches, and moves
   /// onto a newer version, once none is: members first (§8.6).
   bool membersAway(int chatId) => _chats.values.any(
     (chat) =>
         chat.coordinatorChatId == chatId &&
         ((rowOf(chat.id!)?.relaunching ?? false) ||
             behind(chat.id!) ||
+            offItsTab(chat.id!) ||
             _moves.recordOf(chat.id!)?.openVersionMove != null),
   );
 
@@ -8853,7 +8934,10 @@ final class AgentService {
   /// pick of what it runs on takes away the one waiting, and otherwise
   /// changes nothing, but while a pick goes in: the newest choice waits
   /// then, to go in after it. Its row says it once this returns. A pick made as the
-  /// server starts waits for the chat rows to be read.
+  /// server starts waits for the chat rows to be read. Once its agent takes
+  /// it, the chat follows the tab whose latest it was as you picked it,
+  /// though that tab's latest moved meanwhile, and none for any other model
+  /// (S568; RunsOn.tab); a pick refused leaves what it follows.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `stopped` for one that ended; `invalid` for a model or an
@@ -8893,7 +8977,11 @@ final class AgentService {
     await _move(
       chatId,
       m.Pick(
-        RunsOn(model: id, effort: effort),
+        RunsOn(
+          model: id,
+          effort: effort,
+          tab: models?.tabOf(asked.agentKind, id),
+        ),
         runsOnIt: same,
         by: by,
         named: model,
@@ -8954,6 +9042,9 @@ final class AgentService {
     final (:taken, :why) = await type(chatId, terminal, pick);
     switch (taken) {
       case true:
+        // What it follows from here, before its record's pick ends, so
+        // nothing takes it back onto its old tab's latest meanwhile.
+        _followPicked(chatId, pick.tab);
         await _moves.ask(chatId, m.PickTaken(attempt));
         await _recordPick(chatId, (model: pick.model, effort: pick.effort));
         final name = _modelName(
@@ -9056,18 +9147,37 @@ final class AgentService {
   /// labels, at once ([_keepLabelled]); Codex's thread settings, as its
   /// transcript tells them. From then on its resumes and relaunches pass
   /// them (§8.5), and its row says them. What a session started with its
-  /// model or its effort unnamed first names is its agent's own (S98).
+  /// model or its effort unnamed first names is its agent's own (S98). A
+  /// chat that follows a tab stays its follower (S568) while its session
+  /// names what its launch passed, which its row holds once that launch is
+  /// in, or the tab's latest a launch under way moves it onto; one whose
+  /// session names another model with no pick of ours going in, as a
+  /// `/model` you typed in its terminal, is that model's from then, its
+  /// tab's latest among them.
   void runsOnRead(int chatId, {required String model, required String effort}) {
     final chat = _chats[chatId];
     if (chat == null || _stateOf(chatId).endedAt != null) return;
     _toldOwn(chat, model: model, effort: effort);
-    if (chat.model == model && chat.effort == effort && chat.launchKept) {
+    final id = _modelId(chat.agentKind, model);
+    final typed = switch ((chat.followsTab, chat.model)) {
+      (_?, final was?) =>
+        !picking(chatId) &&
+            id != _modelId(chat.agentKind, was) &&
+            !(_movingOnto(chatId) && id == _followedOf(chat)),
+      _ => false,
+    };
+    if (chat.model == model &&
+        chat.effort == effort &&
+        chat.launchKept &&
+        !typed) {
       return;
     }
     _chats[chatId] = chat.copyWith(
       model: model,
       effort: effort,
       launchKept: true,
+      followsTab: typed ? null : chat.followsTab,
+      followsKept: typed ? true : chat.followsKept,
     );
     unawaited(
       _writeRunsOn(
@@ -9092,6 +9202,24 @@ final class AgentService {
       chat.agentKind,
       model: chat.model == null ? model : null,
       effort: chat.effort == null ? effort : null,
+    );
+  }
+
+  /// Chat [chatId], whose session took a pick of yours, follows from here
+  /// [follows], the tab that pick stood for as you made it (S568;
+  /// RunsOn.tab; picker.md, When a pick applies), and none for a pick of
+  /// any other model: a pick its agent refused, or one still waiting,
+  /// leaves what it follows as it was.
+  void _followPicked(int chatId, String? follows) {
+    final chat = _chats[chatId];
+    if (chat == null) return;
+    if (chat.followsTab == follows && (chat.followsKept ?? false)) return;
+    _chats[chatId] = chat.copyWith(followsTab: follows, followsKept: true);
+    unawaited(
+      _writeRunsOn(
+        chatId,
+        failure: 'could not keep the tab chat $chatId follows',
+      ),
     );
   }
 
@@ -10321,7 +10449,14 @@ final class AgentService {
         return Chat.db.updateRow(
           db,
           chat,
-          columns: (t) => [t.model, t.effort, t.permissionMode, t.launchKept],
+          columns: (t) => [
+            t.model,
+            t.effort,
+            t.permissionMode,
+            t.launchKept,
+            t.followsTab,
+            t.followsKept,
+          ],
         );
       });
     }),
@@ -10733,6 +10868,26 @@ final class AgentService {
     // pick applies), and what its session runs from then.
     final pick = launch.pick;
     await _trust(chat.cwd);
+    // Else, for a chat that follows a tab, the tab's latest (S568;
+    // other-agents.md, *Models from the agent*): one that moved since it
+    // last ran comes back on it, at the effort nearest its own, and its
+    // line says so once it's in.
+    final followed = pick == null ? _followedOf(chat) : null;
+    final moved = switch ((followed, chat.model)) {
+      (final latest?, final was?) => _modelId(chat.agentKind, was) != latest,
+      _ => false,
+    };
+    final model = pick?.model ?? followed ?? chat.model;
+    final effort =
+        pick?.effort ??
+        switch ((moved, chat.effort)) {
+          (true, final was?) => models!.effortNear(
+            chat.agentKind,
+            followed!,
+            was,
+          ),
+          _ => chat.effort,
+        };
     // Its rules as its role's file holds it now, for an agent that reads
     // them in its folder (S337), written first, so one that fails leaves no
     // token's file behind; then the subscription it ran on (S203): a
@@ -10765,10 +10920,12 @@ final class AgentService {
       loginFlags: credential?.flags ?? const [],
       acrossLogins: subscriptions?.hadBesidesMain(chat.agentKind) ?? false,
       paths: launchPaths,
-      model: pick?.model ?? chat.model,
-      effort: pick?.effort ?? chat.effort,
+      model: model,
+      effort: effort,
       permissionMode: chat.permissionMode,
-      picked: pick != null,
+      // A move onto its tab's latest names it as a pick does, for an agent
+      // whose resume names none otherwise, Grok's (S568).
+      picked: pick != null || moved,
       session: session,
       newSession: made ? null : named,
       cwd: chat.cwd,
@@ -10814,9 +10971,13 @@ final class AgentService {
     // its own (S133).
     _launchRows[(chatId, attempt)] = (
       row: (chat) => chat.copyWith(
-        model: pick?.model ?? chat.model,
-        effort: pick?.effort ?? chat.effort,
-        launchKept: pick != null || chat.launchKept,
+        model: model,
+        effort: effort,
+        launchKept: pick != null || moved || chat.launchKept,
+        // On your pick, the tab it stood for as you made it, and none for
+        // any other model (S568; [_followPicked]).
+        followsTab: pick == null ? chat.followsTab : pick.tab,
+        followsKept: pick == null ? chat.followsKept : true,
         roleBody: body,
         tokenHash: tokenHashOf(token),
         skillsHash: fresh || !made
@@ -10829,6 +10990,8 @@ final class AgentService {
         t.model,
         t.effort,
         t.launchKept,
+        t.followsTab,
+        t.followsKept,
         t.roleBody,
         t.tokenHash,
         t.skillsHash,
@@ -10836,6 +10999,11 @@ final class AgentService {
         t.role,
       ],
     );
+    // Ruddr's line once it's in on its tab's latest (S568), as hc's answer
+    // or, that lost, its report of the terminal brings it ([_joinedAs]).
+    if (chat.followsTab case final tab? when moved) {
+      _ontoLatest[(chatId, attempt)] = ModelLists.withVersion(tab, followed!);
+    }
     final HcTerminal terminal;
     try {
       terminal = await gateway.run(
@@ -10852,6 +11020,7 @@ final class AgentService {
       if (_refused(error)) {
         await _dropCredential(chatId);
         _launchRows.remove((chatId, attempt));
+        _ontoLatest.remove((chatId, attempt));
         await _launchNotRun(chatId, launch, chat, error, byHc: true);
         return;
       }
@@ -10869,6 +11038,34 @@ final class AgentService {
     if (pick != null) {
       await _recordPick(chatId, (model: pick.model, effort: pick.effort));
     }
+  }
+
+  /// The id of the latest of the tab [chat] follows (S568; [Chat.followsTab],
+  /// [ModelLists.latestOf]), as its launch passes it; null for a chat that
+  /// follows none, and while its lists name no such tab.
+  String? _followedOf(Chat chat) => switch (chat.followsTab) {
+    final tab? => models?.latestOf(chat.agentKind, tab),
+    null => null,
+  };
+
+  /// Whether [chatId]'s live agent runs on another model than the latest of
+  /// the tab its chat follows (S568; other-agents.md, *Models from the
+  /// agent*), as once Opus's moved to `claude-opus-5-6`: it moves onto it
+  /// at its next rest, by a relaunch (Relaunches), never by a `/model`,
+  /// which would save your default for new sessions. Not while a pick of
+  /// yours waits or goes in: what it follows is that pick's once its agent
+  /// takes it ([_followPicked]).
+  bool offItsTab(int chatId) {
+    final chat = _chats[chatId];
+    final model = chat?.model;
+    final latest = chat == null ? null : _followedOf(chat);
+    return chat != null &&
+        model != null &&
+        latest != null &&
+        _liveAgentOf(chatId) != null &&
+        !picking(chatId) &&
+        _waitingOf(chatId) == null &&
+        _modelId(chat.agentKind, model) != latest;
   }
 
   /// Chat [chatId]'s [launch], of [chat], ran nothing, as [error] tells:

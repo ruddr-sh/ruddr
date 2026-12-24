@@ -63,6 +63,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.pinnedBy,
     this.subscriptionPickedAt,
     this.wroteAt,
+    this.followsTab,
+    this.followsKept,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -109,6 +111,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? pinnedBy,
     DateTime? subscriptionPickedAt,
     DateTime? wroteAt,
+    String? followsTab,
+    bool? followsKept,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -196,6 +200,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       wroteAt: jsonSerialization['wroteAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wroteAt']),
+      followsTab: jsonSerialization['followsTab'] as String?,
+      followsKept: jsonSerialization['followsKept'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['followsKept']),
     );
   }
 
@@ -424,6 +432,26 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// null before your first. Last, as a migration adds its column.
   DateTime? wroteAt;
 
+  /// The tab its model follows (S568; other-agents.md, *Models from the
+  /// agent*, picker/p10 A): a main model named with no version, as Opus or
+  /// astra, by its name in config/models.yaml, whose latest every launch
+  /// passes, and which it moves onto at its rest once that latest moves.
+  /// Set as it's made: the tab, or that tab's latest id, its card's pick
+  /// names, else the tab its role's file names by its short name, as
+  /// `opus`, else the tab its agent's own default is; and by each pick it
+  /// takes. Null for a model by its id: one picked under ⋯ that no tab's
+  /// latest is, a role's that names a version, as `gpt-6.1-terra`, a
+  /// session brought in, and a `/model` typed in its terminal. Last, as a
+  /// migration adds its column.
+  String? followsTab;
+
+  /// Whether [followsTab] holds what it follows (S568): true once it's
+  /// set, as it's made, and for a row from before it, which kept only an
+  /// id, once the server's start decided it: the tab whose family its id
+  /// is in, unless its role's file names a version; null until then.
+  /// Last, as a migration adds its column.
+  bool? followsKept;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -475,6 +503,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? pinnedBy,
     DateTime? subscriptionPickedAt = const _is.$UndefinedDateTime(),
     DateTime? wroteAt = const _is.$UndefinedDateTime(),
+    String? followsTab,
+    bool? followsKept,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -525,6 +555,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (subscriptionPickedAt != null)
         'subscriptionPickedAt': subscriptionPickedAt?.toJson(),
       if (wroteAt != null) 'wroteAt': wroteAt?.toJson(),
+      if (followsTab != null) 'followsTab': followsTab,
+      if (followsKept != null) 'followsKept': followsKept,
     };
   }
 
@@ -636,6 +668,8 @@ class _ChatImpl extends Chat {
     String? pinnedBy,
     DateTime? subscriptionPickedAt,
     DateTime? wroteAt,
+    String? followsTab,
+    bool? followsKept,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -678,6 +712,8 @@ class _ChatImpl extends Chat {
          pinnedBy: pinnedBy,
          subscriptionPickedAt: subscriptionPickedAt,
          wroteAt: wroteAt,
+         followsTab: followsTab,
+         followsKept: followsKept,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -729,6 +765,8 @@ class _ChatImpl extends Chat {
     Object? pinnedBy = _Undefined,
     DateTime? subscriptionPickedAt = const _is.$UndefinedDateTime(),
     DateTime? wroteAt = const _is.$UndefinedDateTime(),
+    Object? followsTab = _Undefined,
+    Object? followsKept = _Undefined,
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -802,6 +840,8 @@ class _ChatImpl extends Chat {
           ? this.subscriptionPickedAt
           : subscriptionPickedAt,
       wroteAt: wroteAt is _is.UndefinedSentinel ? this.wroteAt : wroteAt,
+      followsTab: followsTab is String? ? followsTab : this.followsTab,
+      followsKept: followsKept is bool? ? followsKept : this.followsKept,
     );
   }
 }
@@ -1026,6 +1066,16 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.wroteAt,
         value,
       );
+
+  _is.ColumnValue<String, String> followsTab(String? value) => _is.ColumnValue(
+    table.followsTab,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> followsKept(bool? value) => _is.ColumnValue(
+    table.followsKept,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1193,6 +1243,14 @@ class ChatTable extends _is.Table<int?> {
     );
     wroteAt = _is.ColumnDateTime(
       'wroteAt',
+      this,
+    );
+    followsTab = _is.ColumnString(
+      'followsTab',
+      this,
+    );
+    followsKept = _is.ColumnBool(
+      'followsKept',
       this,
     );
   }
@@ -1417,6 +1475,26 @@ class ChatTable extends _is.Table<int?> {
   /// null before your first. Last, as a migration adds its column.
   late final _is.ColumnDateTime wroteAt;
 
+  /// The tab its model follows (S568; other-agents.md, *Models from the
+  /// agent*, picker/p10 A): a main model named with no version, as Opus or
+  /// astra, by its name in config/models.yaml, whose latest every launch
+  /// passes, and which it moves onto at its rest once that latest moves.
+  /// Set as it's made: the tab, or that tab's latest id, its card's pick
+  /// names, else the tab its role's file names by its short name, as
+  /// `opus`, else the tab its agent's own default is; and by each pick it
+  /// takes. Null for a model by its id: one picked under ⋯ that no tab's
+  /// latest is, a role's that names a version, as `gpt-6.1-terra`, a
+  /// session brought in, and a `/model` typed in its terminal. Last, as a
+  /// migration adds its column.
+  late final _is.ColumnString followsTab;
+
+  /// Whether [followsTab] holds what it follows (S568): true once it's
+  /// set, as it's made, and for a row from before it, which kept only an
+  /// id, once the server's start decided it: the tab whose family its id
+  /// is in, unless its role's file names a version; null until then.
+  /// Last, as a migration adds its column.
+  late final _is.ColumnBool followsKept;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1460,6 +1538,8 @@ class ChatTable extends _is.Table<int?> {
     pinnedBy,
     subscriptionPickedAt,
     wroteAt,
+    followsTab,
+    followsKept,
   ];
 }
 

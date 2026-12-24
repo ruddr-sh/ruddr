@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_client/efforts.dart';
 import 'package:yaml/yaml.dart';
 
 import '../generated/protocol.dart';
@@ -7,6 +8,7 @@ import '../roles/roles.dart';
 import 'agent_programs.dart';
 import 'model_part.dart';
 import 'model_reads.dart';
+import 'no_effort.dart';
 import 'own_defaults.dart';
 import 'versioned_commands.dart';
 
@@ -429,6 +431,107 @@ final class ModelLists {
     }
     return _listedIdOf(agent, model);
   }
+
+  /// The tab [model] stands for (S568; other-agents.md, *Models from the
+  /// agent*, picker/p10 A): the main model named with no version whose
+  /// latest [model] is ([modelIdOf]), by its id or by that tab's name, as
+  /// `claude-opus-5-6` and `opus` are Opus once Claude lists Opus 5.6, by
+  /// its name in models.yaml; null for a model no such tab's latest is, as
+  /// an older version, one under ⋯, and a tab that names its version, as
+  /// Grok's 4.7 256k.
+  String? tabOf(AgentKind agent, String model) {
+    final id = modelIdOf(agent, model);
+    for (final tab in mainOf(agent)) {
+      if (!tab.name.contains(_digit) && tab.id == id) return tab.name;
+    }
+    return null;
+  }
+
+  /// The tab [agent]'s own default stands for as its card shows it
+  /// (S568; [tabOf]): none while its model or its effort is unknown, as the
+  /// card then shows no own default ([_ownOf]), and a card that showed no
+  /// tab promised none.
+  String? ownTabOf(AgentKind agent) => switch (_ownOf(agent)) {
+    final own? => tabOf(agent, own.id ?? own.model),
+    null => null,
+  };
+
+  /// The tab [name] is the short name of, as a role's file names it,
+  /// `opus` for Opus (S568): a main model named with no version, by its
+  /// name in models.yaml whatever its case; null for any other, an id
+  /// with its version among them, as `gpt-6.1-terra`, which a role holds
+  /// to.
+  String? tabNamed(AgentKind agent, String name) {
+    final lower = name.toLowerCase();
+    for (final tab in mainOf(agent)) {
+      if (!tab.name.contains(_digit) && tab.name.toLowerCase() == lower) {
+        return tab.name;
+      }
+    }
+    return null;
+  }
+
+  /// The id of tab [tab]'s latest, the main model named so with no version
+  /// ([mainOf]), as a chat that follows it launches (S568); null once no
+  /// main model goes by that name.
+  String? latestOf(AgentKind agent, String tab) {
+    for (final main in mainOf(agent)) {
+      if (!main.name.contains(_digit) && main.name == tab) return main.id;
+    }
+    return null;
+  }
+
+  /// The tab named with no version whose family [model], a model's id, is
+  /// in ([_modelVersionOf]), as `claude-opus-5-5` is Opus's whatever
+  /// Opus's latest is (S568): the tab a chat from before S568, which kept
+  /// only an id, follows, as each id of a family was that tab's latest
+  /// once; null for one of no such tab's family.
+  String? familyTabOf(AgentKind agent, String model) {
+    final family = _modelVersionOf(_bareOf(model)).family;
+    for (final tab in mainOf(agent)) {
+      if (!tab.name.contains(_digit) &&
+          _modelVersionOf(_bareOf(tab.id)).family == family) {
+        return tab.name;
+      }
+    }
+    return null;
+  }
+
+  /// The name of [tab]'s model [id] with its version, as a chat's line
+  /// says it once it moved onto it (S568): `Opus 5.6`, `astra 6.3`; [tab]
+  /// alone for an id with no version.
+  static String withVersion(String tab, String id) {
+    final version = _modelVersionOf(_bareOf(id)).version;
+    return version.isEmpty ? tab : '$tab $version';
+  }
+
+  /// [id] without its context, as `grok-4.7` for `grok-4.7[context=256k]`.
+  static String _bareOf(String id) => id.split('[').first;
+
+  /// The effort [model], a model of [agent]'s by its id, takes for
+  /// [effort], as a chat that moves onto it keeps it (S568): the rule a
+  /// card's pick follows ([nearestEffort]; picker.md, *Effort*; A191),
+  /// the efforts ranked as its models list them ([_levelsOf]); none
+  /// ([noEffort]) for one that takes none; [effort] itself while its
+  /// efforts aren't known.
+  String effortNear(AgentKind agent, String model, String effort) {
+    final name = nameOf(agent, model);
+    if (takesNoEffort(agent, name)) return noEffort;
+    final takes = effortsOf(agent, name);
+    if (takes.isEmpty) return effort;
+    return nearestEffort(takes, effort, _levelsOf(agent));
+  }
+
+  /// Every effort [agent]'s models take, lowest first ([effortLevels],
+  /// L274), as the app ranks them: its main models' together, models.yaml's
+  /// while its list was never read, settle only what no model's own list
+  /// does.
+  List<String> _levelsOf(AgentKind agent) => effortLevels(
+    [
+      for (final model in listedOf(agent) ?? const <ReadModel>[]) model.efforts,
+    ],
+    [for (final model in mainOf(agent)) ...effortsOf(agent, model.name)],
+  );
 
   /// The models the roles name that no main model is ([mainOf]), by agent,
   /// each once, by its name ([nameOf]), in the roles' order.

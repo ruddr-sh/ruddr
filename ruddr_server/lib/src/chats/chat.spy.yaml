@@ -182,3 +182,21 @@ fields:
   ### being made alone, a session brought in or anything an agent writes;
   ### null before your first. Last, as a migration adds its column.
   wroteAt: DateTime?, scope=serverOnly
+  ### The tab its model follows (S568; other-agents.md, *Models from the
+  ### agent*, picker/p10 A): a main model named with no version, as Opus or
+  ### astra, by its name in config/models.yaml, whose latest every launch
+  ### passes, and which it moves onto at its rest once that latest moves.
+  ### Set as it's made: the tab, or that tab's latest id, its card's pick
+  ### names, else the tab its role's file names by its short name, as
+  ### `opus`, else the tab its agent's own default is; and by each pick it
+  ### takes. Null for a model by its id: one picked under ⋯ that no tab's
+  ### latest is, a role's that names a version, as `gpt-6.1-terra`, a
+  ### session brought in, and a `/model` typed in its terminal. Last, as a
+  ### migration adds its column.
+  followsTab: String?, scope=serverOnly
+  ### Whether [followsTab] holds what it follows (S568): true once it's
+  ### set, as it's made, and for a row from before it, which kept only an
+  ### id, once the server's start decided it: the tab whose family its id
+  ### is in, unless its role's file names a version; null until then.
+  ### Last, as a migration adds its column.
+  followsKept: bool?, scope=serverOnly
