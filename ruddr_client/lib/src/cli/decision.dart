@@ -118,8 +118,12 @@ final class DecisionCommand extends RuddrFamily {
     action(
       'link',
       const ArgumentShape(positional: ['id'], rest: 'commits', minimumRest: 1),
-      (client, token, args) =>
-          client.decisions.link(token, args[0], args.tail(1)),
+      (client, token, args) => client.decisions.link(
+        token,
+        args[0],
+        args.tail(1),
+        folder: Directory.current.path,
+      ),
     );
     action(
       'reply',

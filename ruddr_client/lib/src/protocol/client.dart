@@ -1740,20 +1740,24 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr decision link`: links [commits] of the project's repository to
-  /// the caller's decision [id]. Returns the CLI's line, as
+  /// `ruddr decision link`: links [commits] to the caller's decision [id],
+  /// each of the project's repository, that of [folder], where the command
+  /// ran, or another its project's chats work in (S702); a CLI built
+  /// before it doesn't send [folder]. Returns the CLI's line, as
   /// `search/p2 · built · 3 commits`.
   _ida.Future<String> link(
     String token,
     String id,
-    List<String> commits,
-  ) => caller.callServerEndpoint<String>(
+    List<String> commits, {
+    String? folder,
+  }) => caller.callServerEndpoint<String>(
     'decisions',
     'link',
     {
       'token': token,
       'id': id,
       'commits': commits,
+      'folder': folder,
     },
   );
 

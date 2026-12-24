@@ -13,7 +13,8 @@
 import 'package:serverpod/serverpod.dart' as _is;
 
 /// A commit linked to a decision (decisions.md, The agent settles), as
-/// the project's repository has it when the app reads the decision.
+/// its repository, the project's own or another its project's chats work
+/// in (S702), has it when the app reads the decision.
 abstract class DecisionCommit
     implements _is.SerializableModel, _is.ProtocolSerialization {
   DecisionCommit._({
