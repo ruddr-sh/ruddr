@@ -202,6 +202,12 @@ final class ChatWarming {
   final _mapsToKeep = <int, int>{};
   var _keepingMaps = false;
 
+  /// Done once each chat whose map it was told to keep, as its tail read,
+  /// is: at once with none.
+  Future<void> get mapsCaughtUp =>
+      _mapsCaughtUp?.future ?? Future<void>.value();
+  Completer<void>? _mapsCaughtUp;
+
   /// Keeps chat [chatId]'s map as its tail reads (S519): what its
   /// transcript gained is cut onto it and kept, after the start's warming
   /// and one chat at a time, each at the server's pace, so that a start
@@ -213,6 +219,7 @@ final class ChatWarming {
     _mapsToKeep[chatId] = transcripts.mapReadsBegun(chatId);
     if (_keepingMaps) return;
     _keepingMaps = true;
+    final caughtUp = _mapsCaughtUp = Completer<void>();
     unawaited(() async {
       try {
         await _warmed.future;
@@ -233,6 +240,7 @@ final class ChatWarming {
         }
       } finally {
         _keepingMaps = false;
+        caughtUp.complete();
       }
     }());
   }
