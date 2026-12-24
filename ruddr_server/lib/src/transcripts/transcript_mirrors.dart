@@ -105,8 +105,8 @@ final class TranscriptMirrors {
   /// Each session's writes, its transcript's and its rest lines', and its
   /// rest reads, one at a time; and its rest reads in the order they came,
   /// each once its follow caught up.
-  final _writes = KeyedSerial<String>();
-  final _restReads = KeyedSerial<String>();
+  final _writes = KeyedSerial<String>('mirrors');
+  final _restReads = KeyedSerial<String>('mirror rests');
 
   /// The states hc reports an agent at rest in.
   static const _rests = {'done', 'idle', 'blocked'};

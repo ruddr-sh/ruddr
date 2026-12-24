@@ -212,7 +212,8 @@ class FilesEndpoint extends Endpoint {
   /// [path] of [worktree], with its [images] as a message takes them: a
   /// thread of chat [chatId], else of the chat whose agent last wrote
   /// there, titled [topic], else by your first words. Returns the thread. An agent's process is refused (§20, Only
-  /// the app speaks for you).
+  /// the app speaks for you). With the app's [sendId] for it, it starts its
+  /// thread once, as `threads.start` does (S629).
   Future<ChatThread> note(
     Session session,
     int projectId,
@@ -225,6 +226,7 @@ class FilesEndpoint extends Endpoint {
     int? chatId,
     List<ChatImage>? images,
     List<MessageChip>? chips,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.files.note(
       projectId,
@@ -237,6 +239,7 @@ class FilesEndpoint extends Endpoint {
       chatId: chatId,
       images: images ?? const [],
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 
@@ -284,6 +287,20 @@ class FilesEndpoint extends Endpoint {
     String worktree,
     String path,
   ) => RuddrServices.files.pageFile(projectId, worktree, path);
+
+  /// The part from byte [first] to byte [last] of the file [pageFile]
+  /// gives, as `pages.filePart` gives a page's version's (L557).
+  Future<PageFilePart> pageFilePart(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) => RuddrServices.files.pageFilePart(projectId, worktree, path, (
+    first: first,
+    last: last,
+  ));
 
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.

@@ -72,8 +72,8 @@ final class StarAsks {
   static const _starred = '/user/starred/ruddr-sh/ruddr';
 
   /// The looks, one after another, and the file's writes.
-  final _looks = Serial();
-  final _writes = Serial();
+  final _looks = Serial('star looks');
+  final _writes = Serial('star asks');
   final _changes = StreamController<StarAsk>.broadcast();
   final _following = <StreamSubscription<Object?>>[];
 

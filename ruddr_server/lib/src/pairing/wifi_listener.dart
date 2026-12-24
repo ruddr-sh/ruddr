@@ -49,7 +49,7 @@ final class WifiListener {
   /// Whether it listens on your network too.
   var _onNetwork = false;
   var _closed = false;
-  final _serial = Serial();
+  final _serial = Serial('wifi');
 
   /// The port it listens on, the same wherever it does.
   int get port => _server.port;

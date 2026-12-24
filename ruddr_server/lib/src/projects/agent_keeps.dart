@@ -189,7 +189,7 @@ abstract base class FolderKeeps {
   /// under its own lock, isn't waited for.
   static Future<T> writing<T>(String config, Future<T> Function() write) =>
       _writes.run(config, write);
-  static final _writes = KeyedSerial<String>();
+  static final _writes = KeyedSerial<String>('agent settings');
 
   /// Makes [file], an agent's config, holding [text], readable by its user
   /// alone, as Claude and Codex keep theirs, with the folders it's in

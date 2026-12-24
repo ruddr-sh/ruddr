@@ -58,7 +58,7 @@ final class HistoryExpiry {
   final _follows = <int, Set<_Follow>>{};
 
   /// Its looks, one after another ([_look]).
-  final _looks = Serial();
+  final _looks = Serial('history looks');
 
   /// How many settings changes the watch has told.
   var _changes = 0;

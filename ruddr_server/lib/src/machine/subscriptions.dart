@@ -85,7 +85,7 @@ final class Subscriptions {
   final _mains = <AgentKind, MainReading>{};
 
   final _changes = StreamController<void>.broadcast();
-  final _serial = Serial();
+  final _serial = Serial('subscriptions');
 
   /// The subscriptions other than Main, every agent's, in the order they
   /// were added.

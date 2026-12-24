@@ -237,7 +237,7 @@ final class SendOnce {
         final given = SendGiven.of(row);
         if (given == null) continue;
         try {
-          await _once(
+          await once(
             row.sendId,
             () => _sendSaved(
               row,
@@ -416,7 +416,7 @@ final class SendOnce {
     ) {
       await retyping.future;
     }
-    return _once(sendId, () async {
+    return once(sendId, () async {
       final kept = await withSession(
         (session) => SentMessage.db.findFirstRow(
           session,
@@ -506,8 +506,9 @@ final class SendOnce {
   }
 
   /// Runs [body] as the send of [sendId] going: after the one before it,
-  /// and before the next.
-  Future<T> _once<T>(String sendId, Future<T> Function() body) async {
+  /// and before the next. A launch goes through it too, its chat's row
+  /// keeping its id where a message's record would (S629; Chat.sendId).
+  Future<T> once<T>(String sendId, Future<T> Function() body) async {
     final before = _going[sendId] ?? Future<void>.value();
     final done = Completer<void>();
     _going[sendId] = done.future;
@@ -577,7 +578,10 @@ final class SendOnce {
       if (attempt.wentNowhere) {
         try {
           await _keep(
-            saved.copyWith(refused: _why(error), leftInBox: attempt.leftInBox),
+            saved.copyWith(
+              refused: whyOf(error),
+              leftInBox: attempt.leftInBox,
+            ),
             (t) => [t.refused, t.leftInBox],
           );
         } on Object {
@@ -615,7 +619,7 @@ final class SendOnce {
   }
 
   /// Why [error] refused a send, in its own words.
-  static String _why(Object error) => switch (error) {
+  static String whyOf(Object error) => switch (error) {
     AgentException(:final message) => message,
     _ => '$error',
   };

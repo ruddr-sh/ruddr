@@ -59,7 +59,7 @@ final class TeamService {
   final _starting = <int, Set<String>>{};
 
   /// The renames of each member, by its chat, one at a time (S525).
-  final _renames = KeyedSerial<int>();
+  final _renames = KeyedSerial<int>('member renames');
 
   /// The coordinators pausing (§21), which start no more members.
   final _closed = <int>{};

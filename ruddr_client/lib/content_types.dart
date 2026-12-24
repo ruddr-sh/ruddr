@@ -25,6 +25,13 @@ ContentType contentTypeOf(String path) {
     'woff2' => ContentType('font', 'woff2'),
     'ttf' => ContentType('font', 'ttf'),
     'otf' => ContentType('font', 'otf'),
+    'mp4' || 'm4v' => ContentType('video', 'mp4'),
+    'mov' => ContentType('video', 'quicktime'),
+    'webm' => ContentType('video', 'webm'),
+    'mp3' => ContentType('audio', 'mpeg'),
+    'm4a' => ContentType('audio', 'mp4'),
+    'wav' => ContentType('audio', 'wav'),
+    'ogg' => ContentType('audio', 'ogg'),
     'txt' || 'md' => ContentType.text,
     _ => ContentType.binary,
   };

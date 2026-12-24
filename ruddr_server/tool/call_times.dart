@@ -1,6 +1,11 @@
 // Each call's times, as the server kept them (S155; CallTimes): by call,
 // how many, the median, the 95th percentile and the slowest, in
-// milliseconds, the slowest first. Then the chats' models its devices'
+// milliseconds, the slowest first. Then the 20 slowest calls, each with
+// where its time went (S629; CallTime): each lock it waited for, by name,
+// its files, its wait for the database's writer, its own statements, what
+// none of them took, and how long the event loop was held meanwhile. Then
+// the 20 longest times the event loop was held: a call that came meanwhile
+// began only after, its own time short. Then the chats' models its devices'
 // streams built (S342; ModelBuild), the 20 slowest first, each with its
 // chat, its device and stream, its place in that stream, how its map's
 // read went, and its whole time and each part's, in milliseconds.
@@ -64,6 +69,37 @@ Future<void> main(List<String> args) async {
       '${ms(spread.slowest).padLeft(8)}',
     );
   }
+  String timeOf(DateTime at) =>
+      at.toLocal().toIso8601String().substring(11, 19);
+  final calls = await CallTimes.readCalls(folder, since: since);
+  if (calls.isNotEmpty) {
+    calls.sort((a, b) => b.call.took.compareTo(a.call.took));
+    stdout
+      ..writeln()
+      ..writeln('the slowest calls, and where each one\'s time went');
+    for (final (:at, :call) in calls.take(20)) {
+      stdout.writeln(
+        '${timeOf(at)}  ${call.call.padRight(width)}  '
+        '${'${call.took.inMilliseconds}'.padLeft(7)}  ${call.words}',
+      );
+    }
+  }
+  final stalls = await CallTimes.readStalls(folder, since: since);
+  if (stalls.isNotEmpty) {
+    final all = stalls.fold(Duration.zero, (sum, stall) => sum + stall.took);
+    stalls.sort((a, b) => b.took.compareTo(a.took));
+    stdout
+      ..writeln()
+      ..writeln(
+        'the event loop was held ${stalls.length} times, '
+        '${all.inMilliseconds} ms in all, the longest first',
+      );
+    for (final (:at, :took) in stalls.take(20)) {
+      stdout.writeln(
+        '${timeOf(at)}  ${'${took.inMilliseconds}'.padLeft(7)}',
+      );
+    }
+  }
   final builds = await CallTimes.readBuilds(folder, since: since);
   if (builds.isEmpty) return;
   final slowest = [...builds]
@@ -94,10 +130,9 @@ Future<void> main(List<String> args) async {
     )
     ..writeln(row([for (final (name, _) in columns) name]));
   for (final (:at, :build) in slowest.take(20)) {
-    final local = at.toLocal().toIso8601String();
     stdout.writeln(
       row([
-        local.substring(11, 19),
+        timeOf(at),
         '${build.chatId}',
         build.device ?? '-',
         '${build.stream}',

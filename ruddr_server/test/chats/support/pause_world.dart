@@ -13,6 +13,7 @@ import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/agents/version_moves.dart';
+import 'package:ruddr_server/src/agents/window_follow.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/picks.dart';
@@ -20,6 +21,7 @@ import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/chats/relaunches.dart';
 import 'package:ruddr_server/src/chats/skill_lines.dart';
+import 'package:ruddr_server/src/claude/claude_settings.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/late_start.dart';
@@ -166,6 +168,7 @@ final class PauseWorld {
     String? home,
     Duration? heartbeatTimeout,
     Duration attentionAfter = const Duration(seconds: 20),
+    String? claudeSettings,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -218,6 +221,14 @@ final class PauseWorld {
       log: logLines.add,
     );
     agents.subscriptions = subscriptions;
+    // Claude's own settings at [claudeSettings], whose auto-compact
+    // windows each running Claude chat takes at its rest, as the server
+    // reads them (S596).
+    final settings = {
+      if (claudeSettings != null)
+        AgentKind.claude: ClaudeSettings(claudeSettingsFile(claudeSettings)),
+    };
+    agents.settings = settings;
     if (startsOn != null) agents.startsOn = (_, {model}) => startsOn();
     final team = TeamService(
       agents: agents,
@@ -262,6 +273,7 @@ final class PauseWorld {
     final list = ChatList(
       agents: agents,
       transcripts: transcripts,
+      settings: settings,
       tailPace: tailPace,
     );
     final compactor = Compactor(
@@ -367,6 +379,19 @@ final class PauseWorld {
     list.start();
     compactor.start();
     addTearDown(world.close);
+    // Its windows followed as its file is written, as the server follows
+    // them (S596), read once it's been still for a moment.
+    if (claudeSettings != null) {
+      final windows = WindowFollow(
+        agents: agents,
+        list: list,
+        settings: settings,
+        settle: const Duration(milliseconds: 20),
+        log: logLines.add,
+      );
+      await windows.start();
+      addTearDown(windows.stop);
+    }
     if (waitForCore) await until(() => gateway.connected);
     if (allMoved != null) {
       final moves = pauses.allMoves.listen(allMoved);

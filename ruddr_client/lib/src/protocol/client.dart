@@ -112,6 +112,8 @@ import 'package:ruddr_client/src/protocol/pages/markdown_saved.dart'
 import 'package:ruddr_client/src/protocol/pages/page.dart' as _i2vynv2w;
 import 'package:ruddr_client/src/protocol/pages/page_entry.dart' as _ie1o6zhp;
 import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
+import 'package:ruddr_client/src/protocol/pages/page_file_part.dart'
+    as _iawcasvs;
 import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
@@ -359,13 +361,21 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
   /// with a session, resumes it in the new chat (§8.5). One with a first
   /// task, your first message, or its images (S72), refuses an agent's
-  /// process (§20, Only the app speaks for you).
-  _ida.Future<_igaqg2b9.AgentView> launch(_i0ppx3sh.LaunchRequest request) =>
-      caller.callServerEndpoint<_igaqg2b9.AgentView>(
-        'agents',
-        'launch',
-        {'request': request},
-      );
+  /// process (§20, Only the app speaks for you). With the app's [sendId]
+  /// for it, it launches once, through a restart (S629): a launch of an id
+  /// sent before returns its chat's agent, and the chat's row carries the
+  /// id, on every event of it.
+  _ida.Future<_igaqg2b9.AgentView> launch(
+    _i0ppx3sh.LaunchRequest request, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
+    'agents',
+    'launch',
+    {
+      'request': request,
+      'sendId': sendId,
+    },
+  );
 
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may
@@ -2361,7 +2371,8 @@ class EndpointFiles extends _isc.EndpointRef {
   /// [path] of [worktree], with its [images] as a message takes them: a
   /// thread of chat [chatId], else of the chat whose agent last wrote
   /// there, titled [topic], else by your first words. Returns the thread. An agent's process is refused (§20, Only
-  /// the app speaks for you).
+  /// the app speaks for you). With the app's [sendId] for it, it starts its
+  /// thread once, as `threads.start` does (S629).
   _ida.Future<_imjp6pcz.ChatThread> note(
     int projectId,
     String worktree,
@@ -2373,6 +2384,7 @@ class EndpointFiles extends _isc.EndpointRef {
     int? chatId,
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
+    String? sendId,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'files',
     'note',
@@ -2387,6 +2399,7 @@ class EndpointFiles extends _isc.EndpointRef {
       'chatId': chatId,
       'images': images,
       'chips': chips,
+      'sendId': sendId,
     },
   );
 
@@ -2447,6 +2460,26 @@ class EndpointFiles extends _isc.EndpointRef {
       'projectId': projectId,
       'worktree': worktree,
       'path': path,
+    },
+  );
+
+  /// The part from byte [first] to byte [last] of the file [pageFile]
+  /// gives, as `pages.filePart` gives a page's version's (L557).
+  _ida.Future<_iawcasvs.PageFilePart> pageFilePart(
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) => caller.callServerEndpoint<_iawcasvs.PageFilePart>(
+    'files',
+    'pageFilePart',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'first': first,
+      'last': last,
     },
   );
 
@@ -3305,6 +3338,29 @@ class EndpointPages extends _isc.EndpointRef {
       'pageId': pageId,
       'version': version,
       'path': path,
+    },
+  );
+
+  /// The part from byte [first] to byte [last] of the file [file] gives,
+  /// or to its end with no [last], or its [last] bytes with no [first]
+  /// (L557), for a video a page plays on from where you click: at most
+  /// 1 MiB, the rest asked again from there; null for a page drawn as it's
+  /// asked for, which comes whole.
+  _ida.Future<_iawcasvs.PageFilePart?> filePart(
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  ) => caller.callServerEndpoint<_iawcasvs.PageFilePart?>(
+    'pages',
+    'filePart',
+    {
+      'pageId': pageId,
+      'version': version,
+      'path': path,
+      'first': first,
+      'last': last,
     },
   );
 
@@ -5987,7 +6043,10 @@ class EndpointThreads extends _isc.EndpointRef {
   /// [chips] reach the agent in its own form (S230), as a message's do.
   /// On the [words] you selected in [fromItem] (S409; docs.md, A note on
   /// words), the thread keeps them and its agent is told them; null for
-  /// the whole message, as an app built before S409 calls.
+  /// the whole message, as an app built before S409 calls. With the app's
+  /// [sendId] for it, it starts once, through a restart (S629): a start of
+  /// an id sent before returns its thread, and the thread carries the id,
+  /// on every event of it.
   _ida.Future<_imjp6pcz.ChatThread> start(
     int chatId,
     String text, {
@@ -5996,6 +6055,7 @@ class EndpointThreads extends _isc.EndpointRef {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     _ix4mayzx.QuotedWords? words,
+    String? sendId,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'threads',
     'start',
@@ -6007,6 +6067,7 @@ class EndpointThreads extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'words': words,
+      'sendId': sendId,
     },
   );
 
@@ -6035,13 +6096,20 @@ class EndpointThreads extends _isc.EndpointRef {
   );
 
   /// Resolves thread [threadId]. Returns it. An agent's process is refused
-  /// (§20).
-  _ida.Future<_imjp6pcz.ChatThread> resolve(int threadId) =>
-      caller.callServerEndpoint<_imjp6pcz.ChatThread>(
-        'threads',
-        'resolve',
-        {'threadId': threadId},
-      );
+  /// (§20). With the app's [sendId] for it, it's taken once, through a
+  /// restart (S629): sent again, it changes nothing, the thread opened
+  /// again since or not, and returns the thread.
+  _ida.Future<_imjp6pcz.ChatThread> resolve(
+    int threadId, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+    'threads',
+    'resolve',
+    {
+      'threadId': threadId,
+      'sendId': sendId,
+    },
+  );
 
   /// Your read of thread [threadId], once the app showed it whole: its
   /// agent's messages up to its latest are no longer unread. Returns it.

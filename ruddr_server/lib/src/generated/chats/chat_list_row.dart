@@ -97,6 +97,7 @@ abstract class ChatListRow
     this.subscriptionPick,
     this.pinnedAt,
     this.pickStep,
+    this.sendId,
   });
 
   factory ChatListRow({
@@ -165,6 +166,7 @@ abstract class ChatListRow
     String? subscriptionPick,
     DateTime? pinnedAt,
     _iv0m2jqd.PickPhase? pickStep,
+    String? sendId,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -365,6 +367,7 @@ abstract class ChatListRow
           : _iv0m2jqd.PickPhase.fromJson(
               (jsonSerialization['pickStep'] as String),
             ),
+      sendId: jsonSerialization['sendId'] as String?,
     );
   }
 
@@ -718,6 +721,11 @@ abstract class ChatListRow
   /// never names is refused, and its move ends with it.
   _iv0m2jqd.PickPhase? pickStep;
 
+  /// The id the app sent its launch with (S629; agents.launch): by it the
+  /// app knows, before the launch answers, the chat it already shows.
+  /// Null for one launched with none, and from a server before it.
+  String? sendId;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -790,6 +798,7 @@ abstract class ChatListRow
     String? subscriptionPick,
     DateTime? pinnedAt = const _is.$UndefinedDateTime(),
     _iv0m2jqd.PickPhase? pickStep,
+    String? sendId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -866,6 +875,7 @@ abstract class ChatListRow
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
       if (pickStep != null) 'pickStep': pickStep?.toJson(),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -945,6 +955,7 @@ abstract class ChatListRow
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
       if (pickStep != null) 'pickStep': pickStep?.toJson(),
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -1058,6 +1069,7 @@ class _ChatListRowImpl extends ChatListRow {
     String? subscriptionPick,
     DateTime? pinnedAt,
     _iv0m2jqd.PickPhase? pickStep,
+    String? sendId,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -1124,6 +1136,7 @@ class _ChatListRowImpl extends ChatListRow {
          subscriptionPick: subscriptionPick,
          pinnedAt: pinnedAt,
          pickStep: pickStep,
+         sendId: sendId,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -1199,6 +1212,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? subscriptionPick = _Undefined,
     DateTime? pinnedAt = const _is.$UndefinedDateTime(),
     Object? pickStep = _Undefined,
+    Object? sendId = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -1318,6 +1332,7 @@ class _ChatListRowImpl extends ChatListRow {
           : this.subscriptionPick,
       pinnedAt: pinnedAt is _is.UndefinedSentinel ? this.pinnedAt : pinnedAt,
       pickStep: pickStep is _iv0m2jqd.PickPhase? ? pickStep : this.pickStep,
+      sendId: sendId is String? ? sendId : this.sendId,
     );
   }
 }

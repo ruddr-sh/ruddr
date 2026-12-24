@@ -102,7 +102,7 @@ final class Tries {
   final _trouble = <int, String>{};
 
   /// One write of the tries' rows after another.
-  final _writes = Serial();
+  final _writes = Serial('tries');
 
   Timer? _looks;
   var _closed = false;

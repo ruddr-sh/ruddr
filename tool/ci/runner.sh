@@ -3,10 +3,11 @@
 # them and the runner's image lacks (S399; docs/probes/s366-clean-runner.md
 # §1 and §2), each need named once:
 #
-#   hc        hc's core, 0.1.18 as SPEC.md has it, from its releases, its
-#             archive checked against the sum its manifest gave, on PATH
-#             and as HC_BIN, for the tests that start a scratch core of
-#             their own;
+#   hc        hc's core, the version Ruddr is tested with, as
+#             ruddr_server/config/hc.txt names it with its sums (S602),
+#             from its releases by ruddr_server/tool/hc_fetch.sh, its
+#             archive checked against that sum, on PATH and as HC_BIN, for
+#             the tests that start a scratch core of their own;
 #   grok      Grok's own Node, which Grok's reader runs on, as the runner's
 #             Node (24, at least the 22.13 the SDK needs), where Grok keeps
 #             its runtimes; the SDK it reads through comes with the
@@ -36,21 +37,14 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
   echo "runner.sh: it sets up a GitHub runner, and this isn't one" >&2
   exit 64
 fi
+root=$(cd "$(dirname "$0")/../.." && pwd)
 
 give_hc() {
-  version=0.1.18
-  sum=5b2f97cb4b2a9d7a6b2cc5942628203ed9fbb7cc0c2b4b09ad8a6f5648e246b7
   folder="$RUNNER_TEMP/hc"
-  mkdir -p "$folder"
-  curl -fsSL -o "$folder/hc.tar.gz" \
-    "https://releases.herdr.dev/core/$version/herdr-core-linux-x86_64.tar.gz"
-  echo "$sum  $folder/hc.tar.gz" | sha256sum -c -
-  tar -xzf "$folder/hc.tar.gz" -C "$folder"
-  rm "$folder/hc.tar.gz"
-  ln -sf herdr-core "$folder/hc"
-  "$folder/hc" --version
+  hc=$("$root/ruddr_server/tool/hc_fetch.sh" "$folder")
+  "$hc" --version
   echo "$folder" >> "$GITHUB_PATH"
-  echo "HC_BIN=$folder/hc" >> "$GITHUB_ENV"
+  echo "HC_BIN=$hc" >> "$GITHUB_ENV"
 }
 
 give_grok() {

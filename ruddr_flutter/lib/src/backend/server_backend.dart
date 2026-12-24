@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
 import 'package:ruddr_client/push_note.dart' show NoteKeyPair;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
@@ -2194,6 +2195,37 @@ final class ServerBackend implements Backend {
   }
 
   @override
+  Future<PagePart?> agentPageFilePart(
+    PageId id,
+    int version,
+    String path,
+    ByteRange range,
+  ) => _partIn(
+    () => _api.pageFilePart(id.value, version, path, range.first, range.last),
+  );
+
+  /// The part [call] gives, the server's refusal as [Refused], in its
+  /// words; null for none, as from a server before L557, which has no parts
+  /// to give.
+  static Future<PagePart?> _partIn(
+    Future<wire.PageFilePart?> Function() call,
+  ) async {
+    final wire.PageFilePart? part;
+    try {
+      part = await _refusedIn(call);
+    } on wire.ServerpodClientNotFound {
+      return null;
+    }
+    if (part == null) return null;
+    final wire.PageFilePart(:bytes, :size, :mark) = part;
+    return (
+      bytes: bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      size: size,
+      mark: mark,
+    );
+  }
+
+  @override
   Future<String?> markdownBlock(
     String markdown, {
     required int from,
@@ -3756,6 +3788,22 @@ final class ServerBackend implements Backend {
     );
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
+
+  @override
+  Future<PagePart?> filesPageFilePart(
+    ProjectId project,
+    String worktree,
+    String path,
+    ByteRange range,
+  ) => _partIn(
+    () => _api.filesPageFilePart(
+      project.value,
+      worktree,
+      path,
+      range.first,
+      range.last,
+    ),
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override

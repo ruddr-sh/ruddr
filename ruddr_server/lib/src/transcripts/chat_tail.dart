@@ -281,11 +281,15 @@ final class TailRunsOn extends TailEvent {
 }
 
 /// The context window the session runs with from here, none included
-/// (S348): [WindowEntry]'s.
+/// (S348): [WindowEntry]'s, written [at] where its line says (S596).
 final class TailWindow extends TailEvent {
-  const TailWindow(this.window);
+  const TailWindow(this.window, {this.at, this.auto = false});
 
   final int? window;
+  final DateTime? at;
+
+  /// Whether it's its agent's own default ([WindowEntry.auto]).
+  final bool auto;
 }
 
 /// Lines of one of the chat's threads (S94; [ThreadRouting]): the span of
@@ -1306,9 +1310,9 @@ final class ChatTail {
         case RunsOnEntry(:final model, :final effort):
           flush();
           _tell(TailRunsOn(model: model, effort: effort));
-        case WindowEntry(:final window):
+        case WindowEntry(:final window, :final at, :final auto):
           flush();
-          _tell(TailWindow(window));
+          _tell(TailWindow(window, at: at, auto: auto));
         // The server's typed note, which draws nothing, went in or was
         // taken into the turn under way: what proves the turn ask that
         // typed it, after what the lines before it drew (S296).

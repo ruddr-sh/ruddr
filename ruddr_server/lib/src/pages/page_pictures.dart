@@ -4,11 +4,24 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/content_types.dart';
+import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 
+import '../generated/protocol.dart' show PageFilePart;
 import '../machine/system_reader.dart';
+import '../serial.dart';
 import 'headless_chromium.dart';
 import 'page_shot.dart';
+
+/// The part [range] asks of [file], as the app is sent it (L557).
+Future<PageFilePart> pageFilePartOf(File file, ByteRange range) async {
+  final (:bytes, :size, :mark) = await partOfFile(file, range);
+  return PageFilePart(
+    bytes: ByteData.sublistView(bytes),
+    size: size,
+    mark: mark,
+  );
+}
 
 /// A page's pictures (S93; pages.md, A page's picture): each version
 /// pictured twice, light and dark, the page's top at 1,280 by 800 as WebP,
@@ -71,8 +84,8 @@ final class PagePictures {
   /// The version folders that couldn't be pictured.
   final _failed = <String>{};
 
-  /// The latest picture taken or waiting: each waits for the one before.
-  Future<void> _last = Future.value();
+  /// The pictures, taken one at a time.
+  final _turns = Serial('page pictures');
 
   /// The profiles left under [home] by servers that ended mid-picture,
   /// removed before the first picture ([HeadlessChromium.sweep]).
@@ -121,7 +134,7 @@ final class PagePictures {
     required ShotSize size,
     String? on,
   }) {
-    final shot = _last.then((_) async {
+    return _turns.run(() async {
       final program = chromium;
       if (program == null) {
         throw const ShotFault('no Chromium on this machine, to draw it in');
@@ -155,14 +168,12 @@ final class PagePictures {
         await server.close(force: true);
       }
     });
-    _last = shot.then((_) {}, onError: (Object _) {});
-    return shot;
   }
 
   /// Takes no picture from now on, and waits for the one being taken.
   Future<void> close() async {
     _closed = true;
-    await _last;
+    await _turns.idle;
   }
 
   Future<void> _taken(String folder, String page, {String? root}) {
@@ -170,7 +181,7 @@ final class PagePictures {
       return Future.value();
     }
     if (_taking[folder] case final taking?) return taking;
-    final taking = _last.then((_) async {
+    return _taking[folder] = _turns.run(() async {
       try {
         if (!_has(folder) && !_closed) {
           await _picture(folder, page, root);
@@ -179,8 +190,6 @@ final class PagePictures {
         _taking.removeWhere((taken, _) => taken == folder);
       }
     });
-    _last = taking;
-    return _taking[folder] = taking;
   }
 
   bool _has(String folder) =>
@@ -274,8 +283,12 @@ final class PagePictures {
           response.statusCode = HttpStatus.notFound;
         } else {
           // As the app serves it.
-          response.headers.contentType = contentTypeOf(segments.last);
-          await response.addStream(file.openRead());
+          await answerPageFile(
+            request,
+            segments.last,
+            whole: () async => file.openRead(),
+            part: (range) => partOfFile(file, range),
+          );
         }
       } on Object {
         response.statusCode = HttpStatus.internalServerError;

@@ -52,7 +52,7 @@ final class MemberAsks implements OwedLines {
 
   final _owed = StreamController<int>.broadcast(sync: true);
   final _changes = StreamController<int>.broadcast(sync: true);
-  final _writes = Serial();
+  final _writes = Serial('member asks');
 
   /// The coordinators' chats owed a new line, as it comes: their watch
   /// gives it, else it's typed in.

@@ -42,7 +42,10 @@ class ThreadsEndpoint extends Endpoint {
   /// [chips] reach the agent in its own form (S230), as a message's do.
   /// On the [words] you selected in [fromItem] (S409; docs.md, A note on
   /// words), the thread keeps them and its agent is told them; null for
-  /// the whole message, as an app built before S409 calls.
+  /// the whole message, as an app built before S409 calls. With the app's
+  /// [sendId] for it, it starts once, through a restart (S629): a start of
+  /// an id sent before returns its thread, and the thread carries the id,
+  /// on every event of it.
   Future<ChatThread> start(
     Session session,
     int chatId,
@@ -52,6 +55,7 @@ class ThreadsEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     QuotedWords? words,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.begin(
       chatId,
@@ -61,6 +65,7 @@ class ThreadsEndpoint extends Endpoint {
       words: words,
       images: images ?? const [],
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 
@@ -88,11 +93,16 @@ class ThreadsEndpoint extends Endpoint {
   });
 
   /// Resolves thread [threadId]. Returns it. An agent's process is refused
-  /// (§20).
-  Future<ChatThread> resolve(Session session, int threadId) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        return RuddrServices.threads.resolve(threadId);
-      });
+  /// (§20). With the app's [sendId] for it, it's taken once, through a
+  /// restart (S629): sent again, it changes nothing, the thread opened
+  /// again since or not, and returns the thread.
+  Future<ChatThread> resolve(
+    Session session,
+    int threadId, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.threads.resolve(threadId, sendId: sendId);
+  });
 
   /// Your read of thread [threadId], once the app showed it whole: its
   /// agent's messages up to its latest are no longer unread. Returns it.

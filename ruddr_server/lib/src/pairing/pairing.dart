@@ -135,7 +135,7 @@ final class Pairing {
   final Random _random;
   final DateTime Function() _now;
   final void Function(String message) _log;
-  final _serial = Serial();
+  final _serial = Serial('pairing');
   final _changes = StreamController<void>.broadcast(sync: true);
 
   /// Each code a paired app made that ended: claimed, by the platform that

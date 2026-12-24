@@ -217,9 +217,9 @@ void main() {
       });
 
       test(
-        'then the unavailable window is reported without copying settings content.',
+        'then the window is Claude\'s auto, 400000 tokens, as Claude runs without settings it can\'t read, and the unreadable file is reported without copying settings content.',
         () {
-          expect(window, isNull);
+          expect(window, 400000);
           expect(logged, isNotEmpty);
           expect(logged, isNot(contains(privateValue)));
         },

@@ -1,13 +1,15 @@
 import 'dart:async';
 
-/// Where one call's time went (S155): how long it waited for a service's
-/// lock, read and wrote files, and talked to the database, each summed
-/// over the call. The call's own work runs in its zone, so whatever it
-/// awaits counts for it; work it hands on after its reply doesn't.
+/// Where one call's time went (S155, S629): how long it waited for each
+/// lock, by its name, read and wrote files, waited for the database's one
+/// writer, and talked to the database, each summed over the call. The
+/// call's own work runs in its zone, so whatever it awaits counts for it;
+/// work it hands on after its reply doesn't.
 final class CallTiming {
   static const _key = #ruddr.callTiming;
 
   final _parts = <CallPart, Duration>{};
+  final _locks = <String, Duration>{};
 
   /// The timing of the call running now; null outside one, as for the
   /// server's own work.
@@ -69,11 +71,24 @@ final class CallTiming {
   /// What [part] took of this call so far.
   Duration of(CallPart part) => _parts[part] ?? Duration.zero;
 
+  /// How long this call waited so far for each lock it waited for, by the
+  /// lock's name ([Serial.name]).
+  Map<String, Duration> get locks => Map.unmodifiable(_locks);
+
+  /// How long it waited so far for the lock [name].
+  Duration lock(String name) => _locks[name] ?? Duration.zero;
+
   /// Counts [took] for [part] in the call running now, if any.
-  static void add(CallPart part, Duration took) {
+  static void add(CallPart part, Duration took) => current?.count(part, took);
+
+  /// Counts [took] for [part] in this call.
+  void count(CallPart part, Duration took) => _parts[part] = of(part) + took;
+
+  /// Counts [waited] for the lock [name] in the call running now, if any.
+  static void addLock(String name, Duration waited) {
     final timing = current;
     if (timing == null) return;
-    timing._parts[part] = timing.of(part) + took;
+    timing._locks[name] = timing.lock(name) + waited;
   }
 
   /// [work], its time counted for [part] in the call running now.
@@ -86,31 +101,20 @@ final class CallTiming {
       add(part, watch.elapsed);
     }
   }
-
-  /// Where a call that took [took] spent it, as its session's log says:
-  /// `lock 380 ms · files 12 ms · database 5 ms · the rest 14 ms`. The
-  /// parts are summed, so ones that overlap may add up to more.
-  String summary(Duration took) {
-    final parts = [for (final part in CallPart.values) of(part)];
-    final rest = parts.fold(took, (left, part) => left - part);
-    String ms(Duration duration) => '${duration.inMilliseconds} ms';
-    return [
-      for (final (index, part) in CallPart.values.indexed)
-        '${part.label} ${ms(parts[index])}',
-      'the rest ${ms(rest.isNegative ? Duration.zero : rest)}',
-    ].join(' · ');
-  }
 }
 
-/// What a call's time goes to (S155).
+/// What a call's time goes to, its waits for locks aside
+/// ([CallTiming.locks]; S155).
 enum CallPart {
-  /// Waiting for a service's lock, behind the writes before it.
-  lock('lock'),
-
   /// Reading and writing the data folder's files.
   files('files'),
 
-  /// The database's sessions.
+  /// Waiting for the database's one writer, behind the writes before it
+  /// (S629; TimedDatabase).
+  writer('writer'),
+
+  /// Its own statements in the database: its reads, and its writes from
+  /// when they have the writer.
   database('database'),
 
   /// Finding whether a call in your voice carries a paired app's token

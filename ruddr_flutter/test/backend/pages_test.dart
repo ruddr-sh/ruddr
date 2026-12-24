@@ -567,6 +567,47 @@ void main() {
     });
   });
 
+  group("Given the decisions page's v2 keeping clip.mp4 on the server,", () {
+    late FakeApi api;
+
+    setUp(() => api = FakeApi());
+
+    test('when the app reads its bytes from 6, '
+        'then it has the part the server gives.', () async {
+      api.fileParts[('clip.mp4', 6, null)] = wire.PageFilePart(
+        bytes: ByteData.sublistView(Uint8List.fromList('6789'.codeUnits)),
+        size: 10,
+        mark: '"a-1"',
+      );
+
+      final part = await backendOver(api).agentPageFilePart(
+        const PageId(1),
+        2,
+        'clip.mp4',
+        (first: 6, last: null),
+      );
+
+      expect(
+        (String.fromCharCodes(part!.bytes), part.size, part.mark),
+        ('6789', 10, '"a-1"'),
+      );
+    });
+
+    test('when the app reads a part of it from a server before L557, '
+        'then there is none, so the file comes whole.', () async {
+      api.fileParts[('clip.mp4', 6, null)] = wire.ServerpodClientNotFound();
+
+      final part = await backendOver(api).agentPageFilePart(
+        const PageId(1),
+        2,
+        'clip.mp4',
+        (first: 6, last: null),
+      );
+
+      expect(part, isNull);
+    });
+  });
+
   group("Given the decisions page's v2 pictured dark on the server,", () {
     late FakeApi api;
 

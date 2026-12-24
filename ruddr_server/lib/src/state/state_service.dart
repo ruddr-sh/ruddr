@@ -247,7 +247,7 @@ final class StateService {
   final _toldWaits = <int, StateWait?>{};
 
   /// The writes, one at a time, in the order the server took them.
-  final _writes = Serial();
+  final _writes = Serial('state');
 
   /// The reads of each row's versions under way, outside the writes, by
   /// the row's id (S349): its folder goes once they're done.

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:pool/pool.dart';
+import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart';
 import 'package:ruddr_client/standing.dart';
@@ -394,18 +395,22 @@ final class DecisionService {
   /// git, for an agent's typing, or for a file but its own record's (S600):
   /// what a write needs of those is read, or made, before it, so your
   /// answer waits for no publish and no agent's `decision show`.
-  final _writes = Serial();
+  final _writes = Serial(lockName);
+
+  /// What its writes' lock is called in a call's record ([Serial.name]), by
+  /// which a model's build tells its wait for it (BuildPart.lock).
+  static const lockName = 'decisions';
 
   /// The files made for a page or a decision before the write that names
   /// them (S600), one piece of work at a time for each, by its folder: a
   /// page's next version, and a decision's captures. It's held across that
   /// write, so versions are named in the order they were made; no write
   /// ever waits for it.
-  final _making = KeyedSerial<String>();
+  final _making = KeyedSerial<String>('page files');
 
   /// The reads of the projects' mains as they move, one at a time
   /// ([_mainMoved]), beside the writes.
-  final _mainReads = Serial();
+  final _mainReads = Serial('main reads');
 
   /// The server's bound on the files it reads at once (S352;
   /// [filesAtOnce]), which its state shares: the start reads each

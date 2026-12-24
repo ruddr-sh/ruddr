@@ -133,6 +133,7 @@ files:
   - save:
   - page:
   - pageFile:
+  - pageFilePart:
   - notes:
 issues:
   - watch:
@@ -185,6 +186,7 @@ pages:
   - image:
   - get:
   - file:
+  - filePart:
   - picture:
   - style:
   - setStyle:

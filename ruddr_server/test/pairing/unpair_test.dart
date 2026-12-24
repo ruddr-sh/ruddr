@@ -31,7 +31,7 @@ void main() {
     late DateTime now;
 
     // The test's database, whose one transaction takes one call at a time.
-    final database = Serial();
+    final database = Serial('the test database');
 
     /// The pairing on the test's database, at the test's [now].
     Pairing pairingHere() => Pairing(

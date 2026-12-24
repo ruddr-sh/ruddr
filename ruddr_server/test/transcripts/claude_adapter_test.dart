@@ -468,6 +468,128 @@ void main() {
     );
 
     test(
+      'when its /autocompact\'s output, "set to 100k tokens", is read, '
+      'then it is the window its session runs with from there, 100000 tokens, written at its line\'s time.',
+      () {
+        final entry = adapter.parse(
+          line({
+            'type': 'user',
+            'message': {
+              'role': 'user',
+              'content':
+                  '<local-command-stdout>Auto-compact window for Opus 5.6 '
+                  'set to 100k tokens</local-command-stdout>',
+            },
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            WindowEntry(:final window, :final at) => (window, at),
+            _ => entry,
+          },
+          (100000, DateTime.utc(2026, 11, 7, 8)),
+        );
+      },
+    );
+
+    test(
+      'when its /autocompact\'s output, "set to auto", is read, '
+      'then it is the window its session runs with from there, Claude\'s auto, with no tokens named.',
+      () {
+        final entry = adapter.parse(
+          line({
+            'type': 'user',
+            'message': {
+              'role': 'user',
+              'content':
+                  '<local-command-stdout>Auto-compact window for Opus 5.6 '
+                  'set to auto</local-command-stdout>',
+            },
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            WindowEntry(:final window, :final auto) => (window, auto),
+            _ => entry,
+          },
+          (null, true),
+        );
+      },
+    );
+
+    test(
+      'when its /autocompact\'s output naming its window unchanged, "auto (200k tokens)", is read, '
+      'then it is the window its session runs with, the 200000 tokens it names.',
+      () {
+        final entry = adapter.parse(
+          line({
+            'type': 'user',
+            'message': {
+              'role': 'user',
+              'content':
+                  '<local-command-stdout>Auto-compact window for Opus 4.6 '
+                  'unchanged: auto (200k tokens)</local-command-stdout>',
+            },
+          }),
+        );
+
+        expect(
+          switch (entry) {
+            WindowEntry(:final window, :final auto) => (window, auto),
+            _ => entry,
+          },
+          (200000, false),
+        );
+      },
+    );
+
+    test(
+      'when its /autocompact\'s output naming its window unchanged, "100k tokens (from settings)", is read, '
+      'then it is the window its session runs with, 100000 tokens.',
+      () {
+        final entry = adapter.parse(
+          line({
+            'type': 'user',
+            'message': {
+              'role': 'user',
+              'content':
+                  '<local-command-stdout>Auto-compact window for Opus 5.6 '
+                  'unchanged: 100k tokens (from settings)'
+                  '</local-command-stdout>',
+            },
+          }),
+        );
+
+        expect(switch (entry) {
+          WindowEntry(:final window) => window,
+          _ => entry,
+        }, 100000);
+      },
+    );
+
+    test(
+      'when its /model\'s output is read, '
+      'then it is skipped, as Claude\'s own record.',
+      () {
+        final entry = adapter.parse(
+          line({
+            'type': 'user',
+            'message': {
+              'role': 'user',
+              'content':
+                  '<local-command-stdout>Set model to Sonnet 5.6 and saved '
+                  'as your default for new sessions</local-command-stdout>',
+            },
+          }),
+        );
+
+        expect(entry, isA<Skipped>());
+      },
+    );
+
+    test(
       'when a meta user line is read, '
       'then it is skipped.',
       () {

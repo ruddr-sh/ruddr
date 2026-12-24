@@ -26,6 +26,28 @@ class _FailingBackend extends FakeBackend {
       Future.error(error);
 }
 
+/// What [url] answers [range] with: its status, its type, the part it says
+/// it is, and its body.
+Future<(int, String?, String?, String)> _fetchRange(
+  Uri url,
+  String range,
+) async {
+  final client = HttpClient();
+  try {
+    final request = await client.getUrl(url);
+    request.headers.set(HttpHeaders.rangeHeader, range);
+    final response = await request.close();
+    return (
+      response.statusCode,
+      response.headers.contentType?.mimeType,
+      response.headers.value(HttpHeaders.contentRangeHeader),
+      await utf8.decodeStream(response),
+    );
+  } finally {
+    client.close(force: true);
+  }
+}
+
 void main() {
   // The test binding answers every request a test makes with 400; these
   // ask the app's own server.
@@ -248,6 +270,81 @@ void main() {
           expect(fetched, (200, 'text/css', '.dp { color: teal; }'));
         },
       );
+    },
+  );
+
+  group(
+    'Given the app serving a page whose v1 keeps clip.mp4, "0123456789",',
+    () {
+      late FakeBackend backend;
+      late WebPageWeb web;
+      late Uri clip;
+
+      setUp(() async {
+        backend = PagesPage.backend()
+          ..setPageFile(PagesPage.id, 1, 'clip.mp4', utf8.encode('0123456789'));
+        web = WebPageWeb(backend);
+        clip = await web.urlOf(PagesPage.id, 1, 'clip.mp4');
+      });
+
+      tearDown(() => web.dispose());
+
+      test('when its bytes from 6 are asked, as a video moved on asks them, '
+          'then those are served, as a part of an MP4.', () async {
+        final answer = await _fetchRange(clip, 'bytes=6-');
+
+        expect(answer, (206, 'video/mp4', 'bytes 6-9/10', '6789'));
+      });
+
+      test('when its bytes from 6 are asked of a server that gives no parts, '
+          'then it is served whole.', () async {
+        backend.givesParts = false;
+
+        final answer = await _fetchRange(clip, 'bytes=6-');
+
+        expect(answer, (200, 'video/mp4', null, '0123456789'));
+      });
+
+      test('when a part of a file v1 never kept is asked, '
+          'then none is found.', () async {
+        final other = await web.urlOf(PagesPage.id, 1, 'other.mp4');
+
+        final (status, _, _, _) = await _fetchRange(other, 'bytes=6-');
+
+        expect(status, 404);
+      });
+    },
+  );
+
+  group(
+    'Given the app serving kestrel\'s notes.md for Files, which shows clip.mp4, "0123456789", beside it,',
+    () {
+      late WebPageWeb web;
+      late Uri clip;
+      const kestrel = '/home/you/code/kestrel';
+
+      setUp(() async {
+        web = WebPageWeb(
+          FakeBackend()
+            ..filesPageFiles[(kestrel, 'clip.mp4')] = utf8.encode('0123456789'),
+        );
+        final notes = web.fileRoot(
+          const ProjectId(3),
+          kestrel,
+          'notes.md',
+          drawn: (_) => '<p>Notes</p>',
+        );
+        clip = (await notes.urlOf(1, 'notes.md.html')).resolve('clip.mp4');
+      });
+
+      tearDown(() => web.dispose());
+
+      test('when its bytes 2 to 5 are asked, '
+          'then those are served, as a part of an MP4.', () async {
+        final answer = await _fetchRange(clip, 'bytes=2-5');
+
+        expect(answer, (206, 'video/mp4', 'bytes 2-5/10', '2345'));
+      });
     },
   );
 

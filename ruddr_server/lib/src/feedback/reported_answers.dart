@@ -43,7 +43,7 @@ final class ReportedAnswers {
 
   /// One call after another, so two at once never both print a report as
   /// new.
-  final _calls = Serial();
+  final _calls = Serial('reported answers');
 
   /// The reports ruddr.sh keeps, a line each, the newest day first: its id,
   /// its day, its agent and model, and the first words of what's wrong with

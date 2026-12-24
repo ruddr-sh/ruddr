@@ -124,6 +124,8 @@ import 'package:ruddr_server/src/generated/pages/markdown_saved.dart'
 import 'package:ruddr_server/src/generated/pages/page.dart' as _i6jhwx2h;
 import 'package:ruddr_server/src/generated/pages/page_entry.dart' as _imjfxj41;
 import 'package:ruddr_server/src/generated/pages/page_event.dart' as _iln3vrjj;
+import 'package:ruddr_server/src/generated/pages/page_file_part.dart'
+    as _id683qcd;
 import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
     as _im05syic;
@@ -834,8 +836,9 @@ class _AgentsEndpoint {
 
   _ida.Future<_ilf6m0r6.AgentView> launch(
     _ist.TestSessionBuilder sessionBuilder,
-    _iu2qilf2.LaunchRequest request,
-  ) async {
+    _iu2qilf2.LaunchRequest request, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -847,7 +850,10 @@ class _AgentsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'agents',
           methodName: 'launch',
-          parameters: _ist.testObjectToJson({'request': request}),
+          parameters: _ist.testObjectToJson({
+            'request': request,
+            'sendId': sendId,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -4839,6 +4845,7 @@ class _FilesEndpoint {
     int? chatId,
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -4862,6 +4869,7 @@ class _FilesEndpoint {
             'chatId': chatId,
             'images': images,
             'chips': chips,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -4986,6 +4994,47 @@ class _FilesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_idt.ByteData>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_id683qcd.PageFilePart> pageFilePart(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'pageFilePart',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'pageFilePart',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'first': first,
+            'last': last,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_id683qcd.PageFilePart>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -6653,6 +6702,47 @@ class _PagesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_idt.ByteData>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_id683qcd.PageFilePart?> filePart(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'filePart',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'filePart',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'version': version,
+            'path': path,
+            'first': first,
+            'last': last,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_id683qcd.PageFilePart?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -12001,6 +12091,7 @@ class _ThreadsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     _i4vdkbz7.QuotedWords? words,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -12021,6 +12112,7 @@ class _ThreadsEndpoint {
             'images': images,
             'chips': chips,
             'words': words,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -12080,8 +12172,9 @@ class _ThreadsEndpoint {
 
   _ida.Future<_ism7id8u.ChatThread> resolve(
     _ist.TestSessionBuilder sessionBuilder,
-    int threadId,
-  ) async {
+    int threadId, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -12093,7 +12186,10 @@ class _ThreadsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'threads',
           methodName: 'resolve',
-          parameters: _ist.testObjectToJson({'threadId': threadId}),
+          parameters: _ist.testObjectToJson({
+            'threadId': threadId,
+            'sendId': sendId,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

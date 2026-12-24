@@ -205,3 +205,7 @@ fields:
   ### takes back while it's still its name; null where it had a name of
   ### yours, or no title. Last, as a migration adds its column.
   freshName: String?, scope=serverOnly
+  ### The id the app sent its launch with (S629; ChatListRow.sendId), for
+  ### good: a launch of that id sent again starts no other. Null for one
+  ### launched with none. Last, as a migration adds its column.
+  sendId: String?, scope=serverOnly

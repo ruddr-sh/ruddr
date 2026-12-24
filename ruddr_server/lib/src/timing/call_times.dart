@@ -2,17 +2,21 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'call_time.dart';
 import 'model_build.dart';
 
 /// Every call's time (S155), the one thing Serverpod's session log can't
 /// keep on SQLite: one line per call in the hour's file of [folder],
 /// `2026-11-21T09.jsonl`, `{"at":…,"call":"decisions.answer","ms":412}`,
-/// written a second after the first line that waits, the files older than
-/// [kept] deleted as each new hour's begins. Read back by [read], for each
-/// call's median, 95th percentile and slowest (`tool/call_times.dart`).
+/// with where that time went (S629; [CallTime]), written a second after the
+/// first line that waits, the files older than [kept] deleted as each new
+/// hour's begins. Read back by [read], for each call's median, 95th
+/// percentile and slowest (`tool/call_times.dart`), and by [readCalls], for
+/// where each one's went.
 /// Each chat's model a device's stream builds keeps its time in the same
 /// files, a line of its own ([recordBuild]; S342), read back by
-/// [readBuilds].
+/// [readBuilds]; and so does each time the event loop was held
+/// ([recordStall]; S629), read back by [readStalls].
 final class CallTimes {
   CallTimes({
     required this.folder,
@@ -37,9 +41,14 @@ final class CallTimes {
   String? _hour;
   var _closed = false;
 
-  /// Keeps that [call], as `decisions.answer`, took [took], ending now.
-  void record(String call, Duration took) =>
-      _keep({'call': call, 'ms': took.inMicroseconds / 1000});
+  /// Keeps [time], a call's, ending now, and where it went.
+  void record(CallTime time) => _keep(time.toJson());
+
+  /// Keeps that the event loop was held for [took], ending now (S629;
+  /// [LoopWatch]): `{"at":…,"loop":5123.4}`. A call that came meanwhile
+  /// began only then, so its own line doesn't hold what it waited.
+  void recordStall(Duration took) =>
+      _keep({'loop': took.inMicroseconds / 1000});
 
   /// Keeps [build], a chat's model built for a device's stream, ending now
   /// (S342): `{"at":…,"model":26,"device":"desktop",…}`
@@ -115,13 +124,32 @@ final class CallTimes {
     required DateTime since,
   }) async {
     final times = <String, List<double>>{};
-    for (final (at: _, :json) in await _linesOf(folder, since: since)) {
-      if (json case {'call': final String call, 'ms': final num ms}) {
-        (times[call] ??= []).add(ms.toDouble());
-      }
+    for (final (at: _, :call) in await readCalls(folder, since: since)) {
+      (times[call.call] ??= []).add(call.took.inMicroseconds / 1000);
     }
     return times;
   }
+
+  /// The calls kept in [folder] since [since], each with when it ended and
+  /// where its time went (S629), in the order they came.
+  static Future<List<({DateTime at, CallTime call})>> readCalls(
+    String folder, {
+    required DateTime since,
+  }) async => [
+    for (final (:at, :json) in await _linesOf(folder, since: since))
+      if (CallTime.fromJson(json) case final call?) (at: at, call: call),
+  ];
+
+  /// How long the event loop was held each time, kept in [folder] since
+  /// [since] (S629), each with when it ended, in the order they came.
+  static Future<List<({DateTime at, Duration took})>> readStalls(
+    String folder, {
+    required DateTime since,
+  }) async => [
+    for (final (:at, :json) in await _linesOf(folder, since: since))
+      if (json case {'loop': final num ms} when !json.containsKey('call'))
+        (at: at, took: Duration(microseconds: (ms * 1000).round())),
+  ];
 
   /// The chats' models built kept in [folder] since [since] (S342), each
   /// with when it ended, in the order they came.

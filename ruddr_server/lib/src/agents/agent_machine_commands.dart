@@ -755,16 +755,19 @@ abstract final class _Commands {
     }
   }
 
-  /// A stuck first launch, brought in again: its lost launch runs again,
-  /// Starting, its terminal awaited as before its wait ran out.
+  /// A stuck first launch, brought in again, or sent again (S629): one
+  /// whose answer was lost, that a restart found hc never took, that hc
+  /// refused, or that Ruddr couldn't run, runs again, Starting, its
+  /// terminal awaited as before its wait ran out.
   static Refused? _rerun(_Step s) {
     final record = s.record;
     final first = record.launches.where((it) => it.first).lastOrNull;
-    if (s.stand is! Ended ||
-        first == null ||
-        first.phase != LaunchPhase.lost ||
-        !first.over ||
-        first.attempt != record.attempt) {
+    final neverRan = switch (first?.phase) {
+      LaunchPhase.lost || LaunchPhase.sent => first!.over,
+      LaunchPhase.refused || LaunchPhase.notRun => true,
+      _ => false,
+    };
+    if (s.stand is! Ended || !neverRan || first!.attempt != record.attempt) {
       return const Refused('its launch isn\'t stuck');
     }
     if (s.world.projectHeld) return const Refused(AgentMachine.heldByRename);
@@ -1009,6 +1012,8 @@ abstract final class _Commands {
     int? attempt,
     RunsOn? pick,
     int? batch,
+    ({String? model, int tokens})? window,
+    int? readies,
   }) {
     final ask = s.id();
     s.effect(TypeIn(terminal, what, attempt: attempt, ask: ask, batch: batch));
@@ -1021,6 +1026,8 @@ abstract final class _Commands {
         pick: pick,
         batch: batch,
         at: s.now,
+        window: window,
+        readies: readies,
       ),
     );
     return ask;
