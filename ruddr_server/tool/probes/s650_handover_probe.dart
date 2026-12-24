@@ -266,6 +266,7 @@ Future<bool> probe(LiveAgent next, String out) async {
       from: 'Claude',
       runsOn: 'Haiku, low',
       since: claudeSince,
+      ended: null,
       said: (path: said.path, size: said.lengthSync(), line: null),
       transcripts: [
         (
@@ -336,6 +337,7 @@ Future<bool> probe(LiveAgent next, String out) async {
       from: nextProgram.name,
       runsOn: '${next.model}, low',
       since: nextSince,
+      ended: null,
       said: (path: said.path, size: said.lengthSync(), line: claudeLeftAt + 1),
       transcripts: [
         (

@@ -3405,10 +3405,12 @@ final class AgentService {
 
   /// What chat `chatId`'s agent in `terminal`, live or lost, left running
   /// in the background, and the wakes it set for itself that haven't come,
-  /// as the transcript hc labels that terminal with tells now (S58, S452;
-  /// TranscriptService's): the list's, set once it's made. Null for none
-  /// named yet; none read without it.
-  Future<LeftRunning?> Function(int chatId, String terminal)? leftRunning;
+  /// as the transcript hc labels that terminal with tells now, or `on`, the
+  /// one its record says it was on last, for one hc lists no more (S58,
+  /// S452, S707; TranscriptService's): the list's, set once it's made. Null
+  /// for none named yet; none read without it.
+  Future<LeftRunning?> Function(int chatId, String terminal, {String? on})?
+  leftRunning;
 
   /// Each chat's newest read of its background commands begun: its
   /// number, and what it returns.
@@ -3577,7 +3579,8 @@ final class AgentService {
     m.WorkLeft? left;
     if (lost != null && atRest != null && read != null && waits) {
       try {
-        if (await read(chatId, lost) case final found?) {
+        final on = record?.latestTerminal?.transcripts.lastOrNull;
+        if (await read(chatId, lost, on: on) case final found?) {
           left = _leftBy(chatId, lost, found).work;
         }
       } on Object catch (error) {
@@ -4251,11 +4254,22 @@ final class AgentService {
       ));
     }
     final file = await _saidNow(chatId);
+    final name = programOf(from)?.name ?? from.name;
     return handoverNote(
       back: back,
-      from: programOf(from)?.name ?? from.name,
+      from: name,
       runsOn: runsOn,
       since: since.toLocal(),
+      ended: switch (handover.ended) {
+        final commands? => movedEndingLine(
+          from: name,
+          at: (handover.endedAt ?? handover.at).toLocal(),
+          now: _now().toLocal(),
+          commands: commands,
+          before: handover.endedAt != null,
+        ),
+        null => null,
+      },
       said: file == null
           ? null
           : (
@@ -10227,6 +10241,7 @@ final class AgentService {
           )
         : next.subscription;
     final saidTo = (await _saidNow(chatId))?.lines;
+    final ended = await _endedAsItMoves(chatId);
     final at = _now().toUtc();
     final record = ChatHandover(
       chatId: chatId,
@@ -10254,6 +10269,8 @@ final class AgentService {
       fromSkillsHash: chat.skillsHash,
       fromLeftOutHash: chat.leftOutHash,
       saidTo: saidTo,
+      ended: ended.commands.isEmpty ? null : ended.commands,
+      endedAt: ended.commands.isEmpty ? null : ended.before,
     );
     final moved = chat.copyWith(
       agentKind: next.kind,
@@ -10325,6 +10342,49 @@ final class AgentService {
     );
     _announce(moved);
     return true;
+  }
+
+  /// The commands chat [chatId]'s agent had left running, oldest first,
+  /// which ended with its terminal as another agent takes the chat (S707),
+  /// for that one's note: as its transcript tells them now, without one
+  /// that reported back as it ended, else as its record last heard (S683;
+  /// [m.TerminalRec.tasks]), with those of a terminal before it that it was
+  /// still owed the line of ([m.TerminalRec.owesLine]). [before] is when
+  /// that terminal ended, for one the move didn't stop itself, as one you
+  /// paused; null for one it did.
+  Future<({List<String> commands, DateTime? before})> _endedAsItMoves(
+    int chatId,
+  ) async {
+    final record = _moves.recordOf(chatId);
+    final left = record?.latestTerminal;
+    if (record == null || left == null) {
+      return (commands: const <String>[], before: null);
+    }
+    var tasks = left.tasks;
+    if (tasks.isNotEmpty) {
+      try {
+        if (await leftRunning?.call(
+              chatId,
+              left.address,
+              on: left.transcripts.lastOrNull,
+            )
+            case final read?) {
+          tasks = _leftBy(chatId, left.address, read).work.running;
+        }
+      } on Object catch (error) {
+        // A read that failed tells nothing: its record's stands.
+        _log('chat $chatId\'s work left running wasn\'t read: $error');
+      }
+    }
+    final owes = left.owesLine;
+    return (
+      commands: _oldestFirst({...?owes?.commands, ...tasks}),
+      before: tasks.isEmpty && owes != null
+          ? owes.at
+          : record.openMove?.stops == left.address
+          ? null
+          : left.closedAt ?? record.pausedAt,
+    );
   }
 
   /// Who a coordinator's pick for its member was by, as a line names it.
