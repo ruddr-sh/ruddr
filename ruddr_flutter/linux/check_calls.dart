@@ -55,7 +55,17 @@ class _Gnome {
     path: DBusObjectPath('/org/gnome/Shell'),
   );
 
-  Future<bool> get runs => _bus.nameHasOwner('org.gnome.Shell');
+  /// Whether it answers yet: its name is on the bus before what it's asked
+  /// through is.
+  Future<bool> get runs async {
+    if (!await _bus.nameHasOwner('org.gnome.Shell')) return false;
+    try {
+      return await _shell.getProperty('org.gnome.Shell', 'ShellVersion')
+          is DBusString;
+    } on DBusMethodResponseException {
+      return false;
+    }
+  }
 
   /// What [script] gives, run in GNOME; null when it can't.
   Future<Object?> run(String script) async {
@@ -110,6 +120,12 @@ Main.messageTray.getSources().flatMap(source =>
   source.notifications.map(each => each.title))''')
           as List<Object?>?;
 
+  /// Puts away what GNOME says of itself as it starts, as that this one can't
+  /// lock its screen: with nobody at it, its banner would stay in a call's
+  /// place.
+  Future<void> putAwayItsOwn() => run('''
+Main.messageTray.getSources().forEach(source => source.destroy())''');
+
   /// The window in front, by its app's name.
   Future<Object?> get front =>
       run('global.display.focus_window?.get_wm_class() ?? null');
@@ -117,8 +133,46 @@ Main.messageTray.getSources().flatMap(source =>
   /// Puts the window in front away, as its Minimize does.
   Future<void> minimize() => run('global.display.focus_window?.minimize()');
 
-  /// Clicks at ([x], [y]) with a pointer of its own.
-  Future<void> click(num x, num y) => run('''
+  /// Has the screen's corner open nothing. With no mouse, GNOME's pointer
+  /// starts there, where the corner's barrier stops its first move and takes
+  /// it for a push that opens the overview.
+  Future<void> quietCorner() => run(
+    '''
+Main.layoutManager._interfaceSettings.set_boolean('enable-hot-corners', false)''',
+  );
+
+  /// Plugs in a keyboard of its own, for as long as it runs. GNOME tells a
+  /// window on Wayland that it has the focus through a keyboard alone
+  /// (mutter's meta-wayland-seat.c, `default_focus`), and a runner has none,
+  /// so an app in front there never learns it.
+  Future<void> plugKeyboard() => run('''
+(() => {
+  const {Clutter} = imports.gi;
+  globalThis.checkKeyboard = Clutter.get_default_backend()
+    .get_default_seat()
+    .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+  return true;
+})()''');
+
+  /// Where the pointer is.
+  Future<Object?> get pointer => run('global.get_pointer().slice(0, 2)');
+
+  /// Clicks at ([x], [y]) with a pointer of its own, once it rests there.
+  Future<void> click(num x, num y) async {
+    await _point('pointer.notify_absolute_motion(now(), $x, $y);');
+    await _until(
+      () => pointer,
+      (at) => at is List && at[0] == x.floor() && at[1] == y.floor(),
+      within: const Duration(seconds: 2),
+    );
+    await _point(
+      '''
+  pointer.notify_button(now(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+  pointer.notify_button(now(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);''',
+    );
+  }
+
+  Future<void> _point(String does) => run('''
 (() => {
   const {Clutter, GLib} = imports.gi;
   globalThis.checkPointer ??= Clutter.get_default_backend()
@@ -126,14 +180,28 @@ Main.messageTray.getSources().flatMap(source =>
     .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
   const now = () => GLib.get_monotonic_time();
   const pointer = globalThis.checkPointer;
-  pointer.notify_absolute_motion(now(), $x, $y);
-  pointer.notify_button(now(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
-  pointer.notify_button(now(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+  $does
   return true;
 })()''');
 
+  /// Keeps the screen as [name], once two pictures of it in a row are the
+  /// same: with no graphics card, GNOME takes its time to move a window or a
+  /// banner in.
   Future<void> picture(String name) async {
     final number = '${++_pictures}'.padLeft(2, '0');
+    String? before;
+    await _until(() async {
+      final now = await _shot('${_folder.path}/$number-$name.png');
+      final same = now != null && now == before;
+      before = now;
+      return same;
+    }, (same) => same);
+  }
+
+  /// Keeps the screen at [path], and gives what it shows: the file from its
+  /// first pixels on, since GNOME writes the time it took it before them.
+  /// Null when GNOME takes none.
+  Future<String?> _shot(String path) async {
     try {
       await DBusRemoteObject(
         _bus,
@@ -142,11 +210,14 @@ Main.messageTray.getSources().flatMap(source =>
       ).callMethod('org.gnome.Shell.Screenshot', 'Screenshot', [
         const DBusBoolean(true),
         const DBusBoolean(false),
-        DBusString('${_folder.path}/$number-$name.png'),
+        DBusString(path),
       ]);
     } on DBusMethodResponseException catch (refused) {
-      stderr.writeln('no picture of $name: $refused');
+      stderr.writeln('no picture at $path: $refused');
+      return null;
     }
+    final file = latin1.decode(await File(path).readAsBytes());
+    return file.substring(file.indexOf('IDAT'));
   }
 }
 
@@ -174,13 +245,22 @@ class _App {
       .firstWhere((said) => said.startsWith(start))
       .timeout(within, onTimeout: () => 'nothing said');
 
-  Future<String> ask(String line, {String answer = 'done'}) {
-    final heard = hear(answer);
+  Future<String> ask(
+    String line, {
+    String answer = 'done',
+    Duration within = const Duration(seconds: 10),
+  }) {
+    final heard = hear(answer, within: within);
     _process.stdin.writeln(line);
     return heard;
   }
 
   Future<String> state() => ask('state', answer: 'state');
+
+  /// Ends once the runner has drawn all its window, in sight, has to show:
+  /// `drawn`, or that it never said so.
+  Future<String> drawn() =>
+      ask('drawn', answer: 'drawn', within: const Duration(seconds: 30));
 }
 
 Future<void> main(List<String> arguments) async {
@@ -238,6 +318,7 @@ Future<void> _check(
   );
   _say(runs, 'GNOME starts', runs ? 'with no screen' : 'gnome.log says why');
   if (!runs) return;
+  await gnome.quietCorner();
 
   final process = await Process.start(
     '$bundle/ruddr',
@@ -249,46 +330,66 @@ Future<void> _check(
   final ready = await app.hear('ready', within: const Duration(seconds: 60));
   await gnome.run('Main.overview.hide()');
   final front = await _until(() => gnome.front, (front) => front != null);
+  final begun = ready == 'ready' ? await app.drawn() : ready;
   await gnome.picture('started');
   _say(
-    ready == 'ready' && '$front'.contains(_app),
+    begun == 'drawn' && '$front'.contains(_app),
     'the app starts',
-    'it says $ready, and $front is in front',
+    'it says $ready, then $begun, and $front is in front',
   );
   if (ready != 'ready') return;
+  final unplugged = await app.state();
+  await gnome.plugKeyboard();
+  final known = await _until(app.state, (it) => it.contains('front=true'));
+  final knownDrawn = await app.drawn();
+  await gnome.picture('keyboard');
+  _say(
+    known.contains('front=true') && knownDrawn == 'drawn',
+    "with a keyboard, it knows it's in front",
+    'from $unplugged to $known, $knownDrawn',
+  );
 
   // 1. A call, with the app out of the way.
 
   await gnome.minimize();
   final away = await _until(app.state, (it) => it.contains('front=false'));
   _say(away.contains('front=false'), 'its window put away', away);
+  await gnome.putAwayItsOwn();
   await app.ask('call');
-  final banner = await _until(() => gnome.banner, (banner) => banner != null);
+  const words = '$_heading / $_title';
+  final banner = await _until(
+    () => gnome.banner,
+    (banner) => banner?.words == words,
+  );
   await gnome.picture('banner');
   _say(
-    banner?.words == '$_heading / $_title',
+    banner?.words == words,
     'a call shows',
     banner == null ? 'nothing shows' : 'it says ${banner.words}',
   );
 
   // 2. A click on it.
 
-  if (banner == null) {
-    _say(false, 'a click on it', "there's no banner to click");
+  if (banner?.words != words) {
+    _say(false, 'a click on it', "there's no banner of the call's to click");
   } else {
-    await gnome.click(banner.x, banner.y);
+    await gnome.click(banner!.x, banner.y);
     final opened = await _until(
       app.state,
       (it) => it.contains('chat=the-check check=open front=true'),
     );
     final front = await gnome.front;
+    final at = await gnome.pointer;
+    final openedDrawn = await app.drawn();
     await gnome.picture('opened');
     _say(
       away.contains('chat=another') &&
           opened.contains('chat=the-check check=open front=true') &&
+          openedDrawn == 'drawn' &&
           '$front'.contains(_app),
       'a click on it',
-      'from $away to $opened, with $front in front',
+      'from $away to $opened, $openedDrawn, with $front in front and the '
+          'pointer at $at',
     );
     final kept = await gnome.kept;
     _say(
