@@ -17,9 +17,9 @@ class ReviewsEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
-  /// Review its work, in chat [chatId]'s menu: opens the review of its
-  /// work on it (S130), every folder holding changes of its own, or brings
-  /// back the one open. Returns its page. An
+  /// Opens the review of chat [chatId]'s work on it (S130), as its row in
+  /// Code and its team's cards do: every folder holding changes of its own,
+  /// or the one open, brought back. Returns its page. An
   /// agent's process is refused (§20, Only the app speaks for you).
   Future<Page> open(Session session, int chatId) =>
       RuddrServices.ownerVoice.speak(session, () async {
