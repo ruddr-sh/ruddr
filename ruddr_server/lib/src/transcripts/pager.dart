@@ -119,6 +119,13 @@ typedef TranscriptPage = ({
 /// keeps it, and where a piece's lines are read again.
 typedef LineDrawn = void Function(String key, int offset, List<ChatItem> items);
 
+/// Told, as a page reads a line of a transcript that holds the server's
+/// typed note, which draws nothing ([noteLineOf]): its text as its agent
+/// recorded it, and when it went in (S649: what was said, a chat's
+/// watches by their lines). A line in a span its pages leave out is told
+/// too.
+typedef NoteRead = void Function(({String text, DateTime at}) note);
+
 /// The record of the commands its agent left running in the transcript at
 /// a path, read to its end (S336; [CommandLedger]); null for none.
 typedef LedgerOf = Future<CommandLedger?> Function(String path);
@@ -201,6 +208,7 @@ final class TranscriptPager {
     PagePosition? until,
     LineDrawn? drawnAt,
     AdapterOf? adapterOf,
+    NoteRead? notedAt,
   }) async {
     var index = before?.index ?? files.length - 1;
     var end = before?.offset;
@@ -276,6 +284,7 @@ final class TranscriptPager {
         ledger: ledger,
         pass: pass,
         drawnAt: drawnAt,
+        notedAt: notedAt,
       );
       ofFirst ??= count;
       if (read > file.from) return done(PagePosition(index, read));
@@ -452,6 +461,7 @@ final class TranscriptPager {
     CommandLedger? ledger,
     PagesPass? pass,
     LineDrawn? drawnAt,
+    NoteRead? notedAt,
   }) async {
     final source = File(file.path);
     if (!await source.exists()) return 0;
@@ -559,6 +569,9 @@ final class TranscriptPager {
         final drawn = <List<ChatItem>>[];
         for (final (:entry, :at, drawn: draws) in read.reversed) {
           calls.takeNewer(entry);
+          if (notedAt != null) {
+            if (noteLineOf(entry) case final note?) notedAt(note);
+          }
           if (draws && entry is ItemEntry) {
             final items = [
               ?_drawn(entry, calls, ledger),
