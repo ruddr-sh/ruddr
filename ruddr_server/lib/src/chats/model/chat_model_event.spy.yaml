@@ -147,6 +147,13 @@ fields:
   ### [before] or [fillKey], the parts of that page of history still on
   ### their way: none, once its records came (ChatHistory.follows).
   follows: List<ChatModelPart>?
+  ### follows: the key of the answer of `chat.model`, its messages first,
+  ### that this stream's copy of the chat has now caught up with (S728;
+  ### ChatModel.answerKey): it holds every message that the answer does.
+  ### [follows] names the copy's own parts still on their way. Only on the
+  ### streams of the app that asked, which held the chat as it was
+  ### answered.
+  answerKey: String?
   ### follows: the cursor the page of history whose records came was
   ### read with, as `chat.history` took it.
   before: String?

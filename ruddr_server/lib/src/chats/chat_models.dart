@@ -443,12 +443,21 @@ final class ChatModels {
   ///
   /// A page no chat holds is in it only with [holdsNone] ([shows]).
   ///
+  /// With [messagesFirstTo], the paired app that asks, whose stream holds the
+  /// chat, it's sent once its messages are read, on its own call, which
+  /// waits for nothing that the stream has sent before it (S728): every
+  /// other part comes with the stream's own copy. That copy may have been
+  /// read before this answer and come after it, so each such stream says,
+  /// by the answer's key, when it holds all that the answer does
+  /// ([_Client.catchUp]).
+  ///
   /// Throws [AgentException] `notFound` for a chat this server doesn't
   /// have.
   Future<ChatModel> model(
     int chatId, {
     bool cards = false,
     bool holdsNone = false,
+    int? messagesFirstTo,
   }) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) == null) {
@@ -457,12 +466,81 @@ final class ChatModels {
         message: 'no chat $chatId',
       );
     }
+    if (_streamsOf(chatId, messagesFirstTo).isNotEmpty) {
+      final read = await _turnOf(chatId);
+      final streams = _streamsOf(chatId, messagesFirstTo);
+      // With none left, as its stream dropped meanwhile, no other part would
+      // come: it's read whole.
+      if (streams.isNotEmpty) {
+        for (final client in streams) {
+          client.catchUp(chatId, read);
+        }
+        return _modelOf(chatId, read, _Told()).copyWith(
+          follows: [
+            for (final part in ChatModelPart.values)
+              if (part != ChatModelPart.unknown) part,
+          ],
+          answerKey: _answerKeyOf(read),
+        );
+      }
+    }
     return _ModelReads(
       this,
       chatId,
       _Told(),
       forStream: false,
     ).whole(cards: cards, holdsNone: holdsNone);
+  }
+
+  /// The streams of [app], the paired app, that hold chat [chatId]; none for
+  /// no app.
+  List<_Client> _streamsOf(int chatId, int? app) => [
+    for (final client in _clients)
+      if (app != null && client.app == app && client.told.containsKey(chatId))
+        client,
+  ];
+
+  /// The key of an answer whose messages are [read]'s ([ChatModel.answerKey]):
+  /// its place among the reads.
+  static String _answerKeyOf(_Seen<Object?> read) => '${read.seq}';
+
+  /// Chat [chatId]'s model of [turn], its turn as read, its draft and the
+  /// threads where its agent answered you as they stand, none of its other
+  /// parts in yet, and [told] what it holds.
+  ChatModel _modelOf(
+    int chatId,
+    _Seen<({ChatTurn turn, int? serial, int told})> turn,
+    _Told told,
+  ) {
+    told
+      ..serial = turn.value.serial
+      ..top = _Told.topOf(turn.value.turn)
+      ..tailUpTo = turn.value.told
+      ..seqs[_Kind.turn] = turn.seq
+      ..modelIds = {for (final item in turn.value.turn.items) item.id};
+    final draft = agents.draftOf(chatId);
+    told.seqs[_Kind.draft] = ++_seq;
+    final answered = decisions?.answeredIn(chatId) ?? const <AnsweredThread>[];
+    told.seqs[_Kind.answered] = ++_seq;
+    // Its goal and loop as last read, read again now (S531).
+    final goals = this.goals;
+    final stand = goals?.standOf(chatId);
+    told.seqs[_Kind.goal] = ++_seq;
+    if (goals != null) unawaited(goals.readNow(chatId));
+    return ChatModel(
+      chatId: chatId,
+      turn: turn.value.turn,
+      decisions: const [],
+      pages: const [],
+      draft: draft ?? ChatDraft(text: '', at: serverNow().toUtc(), version: 0),
+      map: ChatMap(first: 0, stretches: const [], days: const []),
+      state: ChatState(blocks: const [], units: const []),
+      threads: const [],
+      answeredThreads: answered,
+      caughtUp: list.caughtUp(chatId),
+      goal: stand?.goal,
+      loop: stand?.loop,
+    );
   }
 
   /// The page of chat [chatId]'s history ending at the cursor [before],
@@ -571,11 +649,7 @@ final class ChatModels {
       follows: const [],
     );
     if (refs.decisions.isEmpty && refs.pages.isEmpty) return history;
-    final streams = [
-      for (final client in _clients)
-        if (app != null && client.app == app && client.told.containsKey(chatId))
-          client,
-    ];
+    final streams = _streamsOf(chatId, app);
     if (streams.isEmpty) {
       final records = await _recordsRead(refs.pages, refs.decisions);
       return history.copyWith(
@@ -1783,6 +1857,31 @@ final class _Client {
     chat.modeled ? begin() : chat.onModel.add(begin);
   }
 
+  /// Has this stream's copy of chat [chatId] hold all that `chat.model`
+  /// answered its app with first, its messages as [read] (S728), then says
+  /// so, by the answer's key: after its model, for one still building, and
+  /// after all that moved in the chat before the answer, so that the copy
+  /// that takes the answer's place never lacks a message it had.
+  void catchUp(
+    int chatId,
+    _Seen<({ChatTurn turn, int? serial, int told})> read,
+  ) {
+    // The copy holds it already when it's of the same kept turn: its tail
+    // told it the rest. Else it comes whole.
+    _toChat(
+      chatId,
+      _Part(
+        chatId,
+        _Kind.turn,
+        read.seq,
+        read.value.turn,
+        serial: read.value.serial,
+        told: read.value.told,
+      ),
+    );
+    _toChat(chatId, _CaughtUp(chatId, ChatModels._answerKeyOf(read)));
+  }
+
   /// Reads [pages] and [decisions] for [coming], each once, and tells each
   /// as it's read ([_recordIn]). Done once each was read, with the
   /// questions of its pages. One that can't be read ends the chat on this
@@ -2213,8 +2312,9 @@ final class _Client {
             _toChat(chatId, fact);
           }
         }
-      // A stream's own, told to its chat as it's read.
-      case _StateRead():
+      // A stream's own, told to its chat as it's read, or once it holds what
+      // an answer did.
+      case _StateRead() || _CaughtUp():
     }
   }
 
@@ -2375,6 +2475,15 @@ final class _Client {
         );
         if (!chat.holdsPage(pageId)) chat.cards.forgetPage(pageId);
         _bringNew(chatId, chat, records);
+      case _CaughtUp(:final answerKey):
+        _add(
+          ChatModelEvent(
+            kind: ChatModelEventKind.follows,
+            chatId: chatId,
+            follows: chat.following,
+            answerKey: answerKey,
+          ),
+        );
       case _Listing():
     }
   }
@@ -2976,6 +3085,15 @@ final class _StateRead extends _Fact {
   ChatModelPart get part => ChatModelPart.state;
 }
 
+/// A stream's copy of a chat holds all that the answer [answerKey] names
+/// does ([_Client.catchUp]; S728).
+final class _CaughtUp extends _Fact {
+  const _CaughtUp(this.chatId, this.answerKey);
+
+  final int chatId;
+  final String answerKey;
+}
+
 /// The pages and decisions a chat's model, or a page of its history,
 /// holds, each as it stood when read, with its read ([_Seen]), as no
 /// stream brings them; null for one gone. A page's questions are among the
@@ -3233,7 +3351,7 @@ final class _ModelReads {
     required bool Function() mapWaits,
     required ChatMark? Function(_Fact fact) markOf,
   }) async {
-    var model = _turned(await turn);
+    var model = models._modelOf(chatId, await turn, told);
     if (!held) told.follows.add(ChatModelPart.records);
     final asHeld = <ChatModelPart>[];
     for (final MapEntry(key: part, value: read) in parts.entries) {
@@ -3270,7 +3388,7 @@ final class _ModelReads {
     bool holdsNone = false,
   }) async {
     final turn = await this.turn;
-    var model = _turned(turn);
+    var model = models._modelOf(chatId, turn, told);
     final reading = models._recordsOf(
       chatId,
       told,
@@ -3297,43 +3415,6 @@ final class _ModelReads {
             cards ? RecordCards.page(held) : held,
       ],
       follows: const [],
-    );
-  }
-
-  /// The model of [turn], its draft and the threads where its agent
-  /// answered you as they stand, none of its other parts in yet.
-  ChatModel _turned(
-    _Seen<({ChatTurn turn, int? serial, int told})> turn,
-  ) {
-    told
-      ..serial = turn.value.serial
-      ..top = _Told.topOf(turn.value.turn)
-      ..tailUpTo = turn.value.told
-      ..seqs[_Kind.turn] = turn.seq
-      ..modelIds = {for (final item in turn.value.turn.items) item.id};
-    final draft = models.agents.draftOf(chatId);
-    told.seqs[_Kind.draft] = ++models._seq;
-    final answered =
-        models.decisions?.answeredIn(chatId) ?? const <AnsweredThread>[];
-    told.seqs[_Kind.answered] = ++models._seq;
-    // Its goal and loop as last read, read again now (S531).
-    final goals = models.goals;
-    final stand = goals?.standOf(chatId);
-    told.seqs[_Kind.goal] = ++models._seq;
-    if (goals != null) unawaited(goals.readNow(chatId));
-    return ChatModel(
-      chatId: chatId,
-      turn: turn.value.turn,
-      decisions: const [],
-      pages: const [],
-      draft: draft ?? ChatDraft(text: '', at: serverNow().toUtc(), version: 0),
-      map: ChatMap(first: 0, stretches: const [], days: const []),
-      state: ChatState(blocks: const [], units: const []),
-      threads: const [],
-      answeredThreads: answered,
-      caughtUp: models.list.caughtUp(chatId),
-      goal: stand?.goal,
-      loop: stand?.loop,
     );
   }
 
