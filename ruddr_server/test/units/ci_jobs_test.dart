@@ -324,6 +324,41 @@ esac
   );
 
   test(
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and nine of test/model\'s, which pass, '
+    'when the app\'s job runs them in one process, as two batches, and its process group is sent an INT as the process takes the second, batch_001, '
+    'then the job fails with 130, saying batch_001 stopped, and never starts it, as its flutter test wouldn\'t get the INT.',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
+        for (var n = 0; n < 9; n++) 'test/model/m${n}_test.dart': passes,
+      });
+      // The process takes a batch by moving its list.
+      writeExecutable('${suite.bin}/mv', r'''#!/bin/bash
+/bin/mv "$@" || exit
+case $1 in
+  */batch_001)
+    trap '' INT
+    kill -INT -- "-$(ps -o pgid= -p $$ | tr -d ' ')"
+    ;;
+esac
+''');
+
+      final ran = await Process.run(
+        'setsid',
+        ['${suite.repository}/tool/ci/app.sh', '1', '1'],
+        workingDirectory: suite.repository,
+        environment: {...suite.environment, 'RUDDR_TEST_JOBS': '1'},
+      );
+
+      expect(
+        [ran.exitCode, ran.stderr, suite.runs().length],
+        [130, contains('app.sh: stopped in batch_001'), 1],
+      );
+    },
+  );
+
+  test(
     'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/shell/a_test.dart, which pass, and a Flutter that runs each as it says, '
     'when the app\'s job, given 5 processes, is given test/shell/a_test.dart alone, as a land\'s run again of one file, '
     'then it runs it in one process, as it has one file, and passes (S538).',

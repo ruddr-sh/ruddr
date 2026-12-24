@@ -181,7 +181,7 @@ void main() {
 }
 
 /// The `terminal.send` calls hc got for [agent]'s terminal, as (terminal,
-/// text, caller).
+/// words, sender).
 List<(Object?, Object?, Object?)> sendsTo(ChatWorld world, AgentView agent) => [
   for (final send in sends(world.core))
     if (send.$1 == agent.id) send,

@@ -195,7 +195,9 @@ void main() {
               test(
                 'then Claude, back on its session, is typed that mail alone, once.',
                 () {
-                  expect(world.typedInto(back.id), ['The release is cut.']);
+                  expect(world.typedInto(back.id), [
+                    '<hc from="${other.id}">The release is cut.</hc>',
+                  ]);
                 },
               );
             },

@@ -103,8 +103,8 @@ final class WordsIn {
     if (!_closed.isCompleted) _closed.complete();
   }
 
-  /// Types [text] into [agentId], from the terminal [caller] or none, and
-  /// presses Enter: done once it went in, as hc's send answers.
+  /// Types [text] into [agentId], as it is, and presses Enter: done once it
+  /// went in, as hc's send answers.
   ///
   /// [inBox] runs once, when an agent at work asks for something before its
   /// Enter: the words stay in its box, and Enter goes once that's over,
@@ -118,13 +118,12 @@ final class WordsIn {
   Future<HcSendResult> send(
     String agentId,
     String text, {
-    String? caller,
     Future<void> Function()? inBox,
     bool staysBehind = false,
   }) {
     Future<HcSendResult> goes() => _atWork(agentId)
-        ? _apart(agentId, text, caller: caller, inBox: inBox)
-        : gateway.send(agentId, text, caller: caller);
+        ? _apart(agentId, text, inBox: inBox)
+        : gateway.send(agentId, text);
     if (_into.isIdleOf(agentId) && !_atWork(agentId)) return goes();
     return staysBehind ? _into.run(agentId, goes) : _inLine(agentId, goes);
   }
@@ -179,29 +178,21 @@ final class WordsIn {
   Future<HcSendResult> _apart(
     String agentId,
     String text, {
-    required String? caller,
     required Future<void> Function()? inBox,
   }) async {
     try {
-      return await gateway.send(
-        agentId,
-        text,
-        caller: caller,
-        onlyIf: 'idle',
-      );
+      return await gateway.send(agentId, text, onlyIf: 'idle');
     } on HcException catch (error) {
       if (error.kind != 'status_mismatch') rethrow;
     }
     final HcTypist typist;
-    final String words;
     try {
-      words = await _from(caller, agentId, text);
       typist = await gateway.typist(agentId);
     } on HcProtocolException catch (error) {
       // An hc this server wasn't tested with, that takes no typist: its own
       // send still takes the message, as before.
       _log('$agentId takes its words by hc\'s own send: $error');
-      return gateway.send(agentId, text, caller: caller);
+      return gateway.send(agentId, text);
     }
     // Its typist took a moment to open: what its agent asked for by now, as
     // hc told it, would take the paste.
@@ -209,7 +200,7 @@ final class WordsIn {
       unawaited(typist.close());
       throw refusal;
     }
-    typist.paste(words);
+    typist.paste(text);
     await Future<void>.delayed(gap);
     return _enter(agentId, typist, inBox: inBox);
   }
@@ -328,22 +319,4 @@ final class WordsIn {
   static const _stopped = HcUnavailableException(
     'the server stopped as the words waited in their box',
   );
-
-  /// [text] as hc's own send gives it to [agentId] from the agent in the
-  /// terminal [caller], wrapped so that no message of another agent's reads
-  /// as yours: `<hc from="t7 review">…</hc>`. As it is from none, from
-  /// itself, or from a terminal no agent reports from.
-  Future<String> _from(String? caller, String agentId, String text) async {
-    if (caller == null || caller == agentId) return text;
-    final HcTerminal from;
-    try {
-      from = gateway.terminals[caller] ?? await gateway.get(caller);
-    } on HcException catch (error) {
-      if (error.kind != 'not_found') rethrow;
-      return text;
-    }
-    if (!from.reported) return text;
-    final who = [from.address, ?from.name].join(' ');
-    return '<hc from="$who">$text</hc>';
-  }
 }

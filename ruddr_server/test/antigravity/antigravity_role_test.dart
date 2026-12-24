@@ -57,10 +57,11 @@ void main() {
             'when a coordinator starts its member "agy-reviewer" on the task "Review the parser", '
             'and its agent is ready,',
             () {
+              late Teammate coordinator;
               late Teammate member;
 
               setUpAll(() async {
-                final coordinator = await coordinatorIn(world);
+                coordinator = await coordinatorIn(world);
                 member = await startIn(
                   world,
                   coordinator,
@@ -108,7 +109,9 @@ void main() {
               );
 
               test('then only its task is typed into it.', () {
-                expect(world.typedInto(member.agent.id), ['Review the parser']);
+                expect(world.typedInto(member.agent.id), [
+                  '<hc from="${coordinator.agent.id}">Review the parser</hc>',
+                ]);
               });
             },
           );
@@ -170,6 +173,7 @@ void main() {
         'Given an Antigravity member in its role "You review the change.", its task typed, at work, its conversation\'s steps empty,',
         () {
           late ChatWorld world;
+          late Teammate coordinator;
           late Teammate member;
           late String steps;
 
@@ -181,7 +185,7 @@ void main() {
               body: 'You review the change.',
             );
             world.agents.taughtSkills = _skills;
-            final coordinator = await coordinatorIn(world);
+            coordinator = await coordinatorIn(world);
             member = await startIn(
               world,
               coordinator,
@@ -225,7 +229,7 @@ void main() {
                 'then nothing of its role or the skills is typed again, your message going in after its task.',
                 () {
                   expect(world.typedInto(member.agent.id), [
-                    'Review the parser',
+                    '<hc from="${coordinator.agent.id}">Review the parser</hc>',
                     'Check the tests.',
                   ]);
                 },
@@ -334,6 +338,7 @@ void main() {
         'Given an Antigravity member in its role "You review the change.", its task typed, at work, on a server whose skills are "## ruddr: …" and "## quiet: …",',
         () {
           late ChatWorld world;
+          late Teammate coordinator;
           late Teammate member;
 
           setUpAll(() async {
@@ -344,7 +349,7 @@ void main() {
               body: 'You review the change.',
             );
             world.agents.taughtSkills = _skills;
-            final coordinator = await coordinatorIn(world);
+            coordinator = await coordinatorIn(world);
             member = await startIn(
               world,
               coordinator,
@@ -386,7 +391,9 @@ void main() {
                       'You review the change.\n'
                           '\n'
                           '## ruddr: Work through Ruddr.\n',
-                      ['Review the parser'],
+                      [
+                        '<hc from="${coordinator.agent.id}">Review the parser</hc>',
+                      ],
                     ],
                   );
                 },

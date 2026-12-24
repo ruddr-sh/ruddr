@@ -192,6 +192,11 @@ for file in "${files[@]}"; do
   if [ "$how" = "runs till it's ended its first run" ] && [ ! -e "$mark.ended" ]; then
     : > "$mark.ended"
     hangs=1
+    # What it waits on is up, and its trap, before it's said to have
+    # started, so an INT sent once it has always finds it able to take it;
+    # and holds none of its output, which the job reads to its end.
+    sleep 1000 > /dev/null 2>&1 &
+    sleeper=$!
     trap 'kill "$sleeper"; echo "INT $file" >> "$FAKES/took"; exit 0' INT
   fi
   : > "$mark.started"
@@ -211,8 +216,6 @@ for file in "${files[@]}"; do
   json '{"test":{"id":'$test',"name":"a test","suiteID":'$suite',"groupIDs":['$group']},"type":"testStart","time":0}'
   echo "00:00 $(count): $(named "$path")"
   if [ "$hangs" = 1 ]; then
-    sleep 1000 &
-    sleeper=$!
     wait "$sleeper"
     exit 0
   fi

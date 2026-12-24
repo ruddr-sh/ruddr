@@ -27,6 +27,8 @@ abstract class HeldMessage
     required this.chatId,
     required this.text,
     this.caller,
+    this.fromChatId,
+    this.fromName,
     required this.at,
     required this.seq,
     _il0p7wqe.HeldState? state,
@@ -44,6 +46,8 @@ abstract class HeldMessage
     required int chatId,
     required String text,
     String? caller,
+    int? fromChatId,
+    String? fromName,
     required DateTime at,
     required int seq,
     _il0p7wqe.HeldState? state,
@@ -60,6 +64,8 @@ abstract class HeldMessage
       chatId: jsonSerialization['chatId'] as int,
       text: jsonSerialization['text'] as String,
       caller: jsonSerialization['caller'] as String?,
+      fromChatId: jsonSerialization['fromChatId'] as int?,
+      fromName: jsonSerialization['fromName'] as String?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       seq: jsonSerialization['seq'] as int,
       state: jsonSerialization['state'] == null
@@ -92,9 +98,20 @@ abstract class HeldMessage
 
   String text;
 
-  /// The terminal it is sent from, for hc's wrapper (SPEC §9.4, §20), or
-  /// null for yours.
+  /// Where it was sent from, or null for yours: its sender's terminal
+  /// then, `t7`, or its chat's own address, `chat:7`, for one with none
+  /// (SPEC §9.4, §20).
   String? caller;
+
+  /// The chat that sent it (S684), whose live terminal as it's typed names
+  /// it, whatever terminal it was sent from: hc's restart ends that one.
+  /// Null for yours, for a terminal no chat's agent ran in, and for one
+  /// held from before S684. No relation: it outlives its sender's delete.
+  int? fromChatId;
+
+  /// The name its sender's chat showed as it sent it, which names it once
+  /// that chat is deleted; null for yours and for a chat that showed none.
+  String? fromName;
 
   /// When it was sent.
   DateTime at;
@@ -142,6 +159,8 @@ abstract class HeldMessage
     int? chatId,
     String? text,
     String? caller,
+    int? fromChatId,
+    String? fromName,
     DateTime? at,
     int? seq,
     _il0p7wqe.HeldState? state,
@@ -159,6 +178,8 @@ abstract class HeldMessage
       'chatId': chatId,
       'text': text,
       if (caller != null) 'caller': caller,
+      if (fromChatId != null) 'fromChatId': fromChatId,
+      if (fromName != null) 'fromName': fromName,
       'at': at.toJson(),
       'seq': seq,
       'state': state.toJson(),
@@ -224,6 +245,8 @@ class _HeldMessageImpl extends HeldMessage {
     required int chatId,
     required String text,
     String? caller,
+    int? fromChatId,
+    String? fromName,
     required DateTime at,
     required int seq,
     _il0p7wqe.HeldState? state,
@@ -237,6 +260,8 @@ class _HeldMessageImpl extends HeldMessage {
          chatId: chatId,
          text: text,
          caller: caller,
+         fromChatId: fromChatId,
+         fromName: fromName,
          at: at,
          seq: seq,
          state: state,
@@ -256,6 +281,8 @@ class _HeldMessageImpl extends HeldMessage {
     int? chatId,
     String? text,
     Object? caller = _Undefined,
+    Object? fromChatId = _Undefined,
+    Object? fromName = _Undefined,
     DateTime? at,
     int? seq,
     _il0p7wqe.HeldState? state,
@@ -270,6 +297,8 @@ class _HeldMessageImpl extends HeldMessage {
       chatId: chatId ?? this.chatId,
       text: text ?? this.text,
       caller: caller is String? ? caller : this.caller,
+      fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,
+      fromName: fromName is String? ? fromName : this.fromName,
       at: at ?? this.at,
       seq: seq ?? this.seq,
       state: state ?? this.state,
@@ -297,6 +326,16 @@ class HeldMessageUpdateTable extends _is.UpdateTable<HeldMessageTable> {
 
   _is.ColumnValue<String, String> caller(String? value) => _is.ColumnValue(
     table.caller,
+    value,
+  );
+
+  _is.ColumnValue<int, int> fromChatId(int? value) => _is.ColumnValue(
+    table.fromChatId,
+    value,
+  );
+
+  _is.ColumnValue<String, String> fromName(String? value) => _is.ColumnValue(
+    table.fromName,
     value,
   );
 
@@ -359,6 +398,14 @@ class HeldMessageTable extends _is.Table<int?> {
       'caller',
       this,
     );
+    fromChatId = _is.ColumnInt(
+      'fromChatId',
+      this,
+    );
+    fromName = _is.ColumnString(
+      'fromName',
+      this,
+    );
     at = _is.ColumnDateTime(
       'at',
       this,
@@ -403,9 +450,20 @@ class HeldMessageTable extends _is.Table<int?> {
 
   late final _is.ColumnString text;
 
-  /// The terminal it is sent from, for hc's wrapper (SPEC §9.4, §20), or
-  /// null for yours.
+  /// Where it was sent from, or null for yours: its sender's terminal
+  /// then, `t7`, or its chat's own address, `chat:7`, for one with none
+  /// (SPEC §9.4, §20).
   late final _is.ColumnString caller;
+
+  /// The chat that sent it (S684), whose live terminal as it's typed names
+  /// it, whatever terminal it was sent from: hc's restart ends that one.
+  /// Null for yours, for a terminal no chat's agent ran in, and for one
+  /// held from before S684. No relation: it outlives its sender's delete.
+  late final _is.ColumnInt fromChatId;
+
+  /// The name its sender's chat showed as it sent it, which names it once
+  /// that chat is deleted; null for yours and for a chat that showed none.
+  late final _is.ColumnString fromName;
 
   /// When it was sent.
   late final _is.ColumnDateTime at;
@@ -448,6 +506,8 @@ class HeldMessageTable extends _is.Table<int?> {
     chatId,
     text,
     caller,
+    fromChatId,
+    fromName,
     at,
     seq,
     state,
