@@ -498,7 +498,8 @@ final class DecisionService {
   /// life, by its sha as linked, those of each repository together (S352,
   /// S527, S702): a commit's subject and date never change. The start reads
   /// those linked, in the background, and a link reads its new ones.
-  late final _linked = _LinkedTogether(_commitsRead);
+  /// Their places in their repository's main give their order (L611).
+  late final _linked = _LinkedTogether(_commitsRead, _mainRead);
 
   /// Whether the rows kept were read: every call waits for it.
   final _read = Completer<void>();
@@ -1729,7 +1730,10 @@ final class DecisionService {
     // One whose linked commit is on main already is built in this same
     // write, as a link builds it, so that no read sees it settled between
     // (S545).
-    if (onMain) await _built(settled);
+    if (onMain) {
+      await _tellOrder(settled);
+      await _built(settled);
+    }
     if (row.kind == DecisionKind.check) {
       return '${_idOf(row)} · ${_settledWordOf(row)}';
     }
@@ -1903,7 +1907,7 @@ final class DecisionService {
     final onMain =
         from.state == DecisionState.settled &&
         await _anyOnMain(from.projectId, all);
-    await _linked.of(from.projectId, all);
+    await _linked.of(from.projectId, all, again: true);
     final linked = await _write(() async {
       final row =
           _rows[from.id!] ??
@@ -2605,6 +2609,7 @@ final class DecisionService {
           // held from then on: git is asked with no write waiting (S600).
           await _linkedCommitsOf(
             await _followMain(await _decisionOf(decisionId)),
+            again: true,
           );
           await told(asked: true);
         } on Object catch (error, stack) {
@@ -3911,6 +3916,22 @@ final class DecisionService {
     );
   }
 
+  /// Tells [get]'s streams of [row], about to be built, its commits in the
+  /// order main gives them now (L611); nothing for fewer than two, nor while
+  /// git reads them still, as at a start: its write waits for no git, and
+  /// what shows them waits for that read.
+  Future<void> _tellOrder(Decision row) async {
+    final linked = await _commitsOf(row);
+    if (linked.length < 2 || !_linked.holds(row.projectId, linked)) return;
+    _tell(
+      row,
+      DecisionViewEvent(
+        kind: DecisionViewEventKind.commits,
+        commits: await _linkedCommitsOf(row),
+      ),
+    );
+  }
+
   /// Writes [row]'s [columns], keeps it, and tells the watchers.
   Future<Decision> _update(
     Decision row,
@@ -4395,11 +4416,14 @@ final class DecisionService {
     ];
   }
 
-  /// The commits linked to [row], each once, in the order they were, each
-  /// with its subject and its author's date as its repository has them, as
-  /// held ([_linked]); none for one it doesn't hold.
-  Future<List<DecisionCommit>> _linkedCommitsOf(Decision row) async =>
-      _linked.of(row.projectId, await _commitsOf(row));
+  /// The commits linked to [row], each once, the newest last
+  /// ([_LinkedTogether.of]), each with its subject and its author's date as
+  /// its repository has them, as held ([_linked]); none for one it doesn't
+  /// hold. [again], main is asked again of those not on it.
+  Future<List<DecisionCommit>> _linkedCommitsOf(
+    Decision row, {
+    bool again = false,
+  }) async => _linked.of(row.projectId, await _commitsOf(row), again: again);
 
   /// Holds [row]'s standing, read from its folder (S527): its thread, its
   /// latest version and its code references, and its captures' names, as
@@ -4451,22 +4475,21 @@ final class DecisionService {
   /// Commits [shas], linked to decisions, by each sha, read in one run of
   /// git (S352): each with its subject and its author's date as its
   /// repository, [of], has them; one it doesn't hold, or of a project with
-  /// none, with its sha alone, and the others as they are. And whether its
-  /// repository answered: one it said it doesn't hold is held so, as the
-  /// others are (S527).
-  Future<({Map<String, DecisionCommit> commits, bool answered})> _commitsRead(
+  /// none, with its sha alone, and the others as they are. Each held one's
+  /// whole sha too, by its sha as linked. And whether its repository
+  /// answered: one it said it doesn't hold is held so, as the others are
+  /// (S527).
+  Future<_CommitsRead> _commitsRead(
     _RepositoryOf of,
     Iterable<String> shas,
   ) async {
-    final gitDir = shas.isEmpty
-        ? null
-        : of.gitDir ?? await _gitDirOrNull(of.projectId!);
+    final gitDir = shas.isEmpty ? null : await _gitDirOf(of);
     final held = gitDir == null ? null : await _subjectsAndDates(gitDir, shas);
     return (
       commits: {
         for (final sha in shas)
           sha: switch (held?[sha]) {
-            (final subject, final at) => DecisionCommit(
+            (_, final subject, final at) => DecisionCommit(
               sha: sha,
               subject: subject,
               at: at,
@@ -4474,15 +4497,53 @@ final class DecisionService {
             null => DecisionCommit(sha: sha),
           },
       },
+      whole: {
+        for (final MapEntry(key: sha, value: (whole, _, _))
+            in (held ?? const {}).entries)
+          sha: whole,
+      },
       answered: held != null,
     );
   }
 
-  /// Commits [shas]' subjects and their authors' dates, in UTC, by each
-  /// sha as given, as the repository [gitDir] has them, read in one run of
-  /// git: one it doesn't hold, or that isn't a commit, has none, and the
+  /// The whole shas of the commits on the `main` of repository [of], the
+  /// newest last, each after its parents whatever their dates (L611). Null
+  /// when it's still at [past], as last read, and when git tells none, as
+  /// for a repository with no `main`.
+  Future<List<String>?> _mainRead(_RepositoryOf of, {String? past}) async {
+    final gitDir = await _gitDirOf(of);
+    if (gitDir == null) return null;
+    Future<String?> told(List<String> args) async {
+      final result = await _starts.run(git, [
+        '--git-dir=$gitDir',
+        ...args,
+      ], environment: environment);
+      return result.exitCode == 0 ? (result.stdout as String).trim() : null;
+    }
+
+    if (past != null &&
+        await told(['rev-parse', '--verify', 'refs/heads/main']) == past) {
+      return null;
+    }
+    final main = await told([
+      'rev-list',
+      '--topo-order',
+      '--reverse',
+      'refs/heads/main',
+      '--',
+    ]);
+    return main == null ? null : LineSplitter.split(main).toList();
+  }
+
+  /// The git directory of repository [of]; null for a project with none.
+  Future<String?> _gitDirOf(_RepositoryOf of) async =>
+      of.gitDir ?? await _gitDirOrNull(of.projectId!);
+
+  /// Commits [shas]' whole shas, subjects and authors' dates, in UTC, by
+  /// each sha as given, as the repository [gitDir] has them, read in one run
+  /// of git: one it doesn't hold, or that isn't a commit, has none, and the
   /// others theirs (S352). Null when git failed.
-  Future<Map<String, (String, DateTime)>?> _subjectsAndDates(
+  Future<Map<String, (String, String, DateTime)>?> _subjectsAndDates(
     String gitDir,
     Iterable<String> shas,
   ) async {
@@ -4502,7 +4563,7 @@ final class DecisionService {
       stdoutEncoding: utf8,
     );
     if (result.exitCode != 0) return null;
-    final read = <String, (String, DateTime)>{};
+    final read = <String, (String, String, DateTime)>{};
     for (final line in LineSplitter.split(result.stdout as String)) {
       if (line.split('\x00') case [
         final full,
@@ -4512,7 +4573,9 @@ final class DecisionService {
         final at = DateTime.parse(date).toUtc();
         // Each sha as linked, a short one included.
         for (final sha in asked) {
-          if (full.startsWith(sha.toLowerCase())) read[sha] = (subject, at);
+          if (full.startsWith(sha.toLowerCase())) {
+            read[sha] = (full, subject, at);
+          }
         }
       }
     }
@@ -4528,7 +4591,9 @@ final class DecisionService {
     if (!await _onMain(row)) return _rows[row.id!] ?? row;
     return _write(() async {
       final now = _rows[row.id!] ?? row;
-      return now.state == DecisionState.settled && !_closed ? _built(now) : now;
+      if (now.state != DecisionState.settled || _closed) return now;
+      await _tellOrder(now);
+      return _built(now);
     });
   }
 
@@ -4540,13 +4605,18 @@ final class DecisionService {
 
   /// Whether one of [commits], linked to a decision of project [projectId],
   /// is on its repository's `main` now, as git tells: never asked in a
-  /// write, which would hold every other.
+  /// write, which would hold every other. Once one is, the places of those
+  /// read are read as main has them now, for the write that builds it to
+  /// tell (L611); it waits for no read of the commits themselves.
   Future<bool> _anyOnMain(int projectId, List<_LinkedCommit> commits) async {
     if (commits.isEmpty) return false;
     final own = await _gitDirOrNull(projectId);
     for (final (:sha, :gitDir) in commits) {
       final its = gitDir ?? own;
-      if (its != null && await _isOnMain(its, sha)) return true;
+      if (its != null && await _isOnMain(its, sha)) {
+        await _linked.placeAgain(projectId, commits);
+        return true;
+      }
     }
     return false;
   }
@@ -5066,47 +5136,112 @@ typedef _LinkedCommit = ({String sha, String? gitDir});
 /// project's id, else another, by its git directory (S702).
 typedef _RepositoryOf = ({int? projectId, String? gitDir});
 
+/// What [DecisionService._commitsRead] reads of a repository's commits.
+typedef _CommitsRead = ({
+  Map<String, DecisionCommit> commits,
+  Map<String, String> whole,
+  bool answered,
+});
+
 /// The commits linked to the decisions, each read once for the server's
 /// life (S527; [DecisionService._linked]), those of each repository apart.
 final class _LinkedTogether {
-  _LinkedTogether(this._read);
+  _LinkedTogether(this._read, this._main);
 
   /// [DecisionService._commitsRead].
-  final Future<({Map<String, DecisionCommit> commits, bool answered})> Function(
-    _RepositoryOf of,
-    Iterable<String> shas,
-  )
+  final Future<_CommitsRead> Function(_RepositoryOf of, Iterable<String> shas)
   _read;
+
+  /// [DecisionService._mainRead].
+  final Future<List<String>?> Function(_RepositoryOf of, {String? past}) _main;
 
   final _repositories = <_RepositoryOf, _LinkedOfRepository>{};
 
-  /// [commits], linked to a decision of project [projectId], in their
-  /// order, once read.
+  /// [commits], linked to a decision of project [projectId], once read, the
+  /// newest last (L611): by their places in the history of their
+  /// repository's main, whatever order they were linked in. No history
+  /// orders those of two repositories: each repository's keep the turns
+  /// they were linked at. Those not on main come before them all, as
+  /// linked. [again], main is read again where it moved while one of them
+  /// wasn't on it.
   Future<List<DecisionCommit>> of(
     int projectId,
-    Iterable<_LinkedCommit> commits,
-  ) async {
-    final shas = <_RepositoryOf, List<String>>{};
-    _RepositoryOf repositoryOf(_LinkedCommit commit) => (
-      projectId: commit.gitDir == null ? projectId : null,
-      gitDir: commit.gitDir,
-    );
-    for (final commit in commits) {
-      (shas[repositoryOf(commit)] ??= []).add(commit.sha);
-    }
+    Iterable<_LinkedCommit> commits, {
+    bool again = false,
+  }) async {
+    _RepositoryOf repositoryOf(_LinkedCommit commit) =>
+        _repositoryOf(projectId, commit);
+    final shas = _byRepository(projectId, commits);
     final read = await Future.wait([
       for (final MapEntry(key: of, value: shas) in shas.entries)
         (_repositories[of] ??= _LinkedOfRepository(
           (shas) => _read(of, shas),
+          ({past}) => _main(of, past: past),
         )).of(shas),
     ]);
+    if (again) await placeAgain(projectId, commits);
     final each = {
       for (final (index, of) in shas.keys.indexed)
         for (final commit in read[index]) (of, commit.sha): commit,
     };
+    int? placeOf(_LinkedCommit commit) =>
+        _repositories[repositoryOf(commit)]!.placeOf(commit.sha);
+    final placed = <_RepositoryOf, List<_LinkedCommit>>{};
+    for (final commit in commits) {
+      if (placeOf(commit) == null) continue;
+      (placed[repositoryOf(commit)] ??= []).add(commit);
+    }
+    final next = {
+      for (final MapEntry(key: of, value: commits) in placed.entries)
+        of: (commits..sort((a, b) => placeOf(a)!.compareTo(placeOf(b)!)))
+            .iterator,
+    };
+    DecisionCommit nextOf(_RepositoryOf of) =>
+        each[(of, (next[of]!..moveNext()).current.sha)]!;
     return [
-      for (final commit in commits) each[(repositoryOf(commit), commit.sha)]!,
+      for (final commit in commits)
+        if (placeOf(commit) == null) each[(repositoryOf(commit), commit.sha)]!,
+      for (final commit in commits)
+        if (placeOf(commit) != null) nextOf(repositoryOf(commit)),
     ];
+  }
+
+  /// Whether each of [commits], linked to a decision of project [projectId],
+  /// was read, so that [of] waits for no git.
+  bool holds(int projectId, Iterable<_LinkedCommit> commits) =>
+      _byRepository(projectId, commits).entries.every(
+        (each) => _repositories[each.key]?.holds(each.value) ?? false,
+      );
+
+  /// Reads each repository's main again where it moved while one of
+  /// [commits], read before, wasn't on it. Waits for no read of a commit
+  /// itself.
+  Future<void> placeAgain(
+    int projectId,
+    Iterable<_LinkedCommit> commits,
+  ) => Future.wait([
+    for (final MapEntry(key: of, value: shas) in _byRepository(
+      projectId,
+      commits,
+    ).entries)
+      ?_repositories[of]?.placeAgain(shas),
+  ]);
+
+  static _RepositoryOf _repositoryOf(int projectId, _LinkedCommit commit) => (
+    projectId: commit.gitDir == null ? projectId : null,
+    gitDir: commit.gitDir,
+  );
+
+  /// The shas of [commits], as linked, by the repository each is of.
+  static Map<_RepositoryOf, List<String>> _byRepository(
+    int projectId,
+    Iterable<_LinkedCommit> commits,
+  ) {
+    final shas = <_RepositoryOf, List<String>>{};
+    for (final commit in commits) {
+      (shas[_repositoryOf(projectId, commit)] ??= []).add(commit.sha);
+    }
+    return shas;
   }
 }
 
@@ -5120,23 +5255,39 @@ final class _LinkedTogether {
 /// repository doesn't hold too, but one whose read failed, or whose
 /// repository didn't answer, which is read again as it's next asked
 /// (S527).
+///
+/// Their places on its main are read after them, and again only as one that
+/// wasn't on it is asked for and main moved since (L611): as main grows, it
+/// never reorders those already on it.
 final class _LinkedOfRepository {
-  _LinkedOfRepository(this._read);
+  _LinkedOfRepository(this._read, this._main);
 
   /// Two, so that one run that takes long holds no decision asked after it.
   static const runsAtOnce = 2;
 
-  final Future<({Map<String, DecisionCommit> commits, bool answered})> Function(
-    Iterable<String> shas,
-  )
-  _read;
+  final Future<_CommitsRead> Function(Iterable<String> shas) _read;
+  final Future<List<String>?> Function({String? past}) _main;
 
   /// Each commit asked, by its sha as linked.
   final _commits = <String, Completer<DecisionCommit>>{};
 
+  /// The whole sha of each commit it holds, by its sha as linked.
+  final _whole = <String, String>{};
+
+  /// The place on main of each of [_whole] that's on it, by its whole sha,
+  /// as main was at [_tip], and the read of it, by its number, they're of.
+  var _places = <String, int>{};
+  String? _tip;
+  var _placesOf = 0;
+  var _mainReads = 0;
+
   /// Those asked that no run took yet.
   var _next = <String>[];
   var _runs = 0;
+
+  /// The place on main of [sha], as linked, the newest's the highest; null
+  /// for one not on it as it was last read.
+  int? placeOf(String sha) => _places[_whole[sha]];
 
   Future<List<DecisionCommit>> of(List<String> shas) {
     final commits = [
@@ -5150,13 +5301,49 @@ final class _LinkedOfRepository {
     return Future.wait(commits);
   }
 
+  /// Whether each of [shas], as linked, was read.
+  bool holds(List<String> shas) =>
+      shas.every((sha) => _commits[sha]?.isCompleted ?? false);
+
+  /// Reads the places again when one of [shas], held, isn't on main as it
+  /// was last read, and main moved since.
+  Future<void> placeAgain(List<String> shas) async {
+    if (shas.any((sha) => _whole.containsKey(sha) && placeOf(sha) == null)) {
+      await _place(past: _tip);
+    }
+  }
+
+  /// Reads the places on main of the commits held, unless it's still at
+  /// [past]. A read that ends after a later one changes nothing.
+  Future<void> _place({String? past}) async {
+    final read = ++_mainReads;
+    final main = await _main(past: past);
+    if (read < _placesOf) return;
+    if (main == null) {
+      // Untold, it's read whatever its tip as it's next asked.
+      if (past == null) _tip = null;
+      return;
+    }
+    _placesOf = read;
+    _tip = main.last;
+    final held = _whole.values.toSet();
+    _places = {
+      for (final (place, sha) in main.indexed)
+        if (held.contains(sha)) sha: place,
+    };
+  }
+
   Future<void> _run() async {
     while (_next.isNotEmpty && _runs < runsAtOnce) {
       final shas = _next;
       _next = [];
       _runs++;
       try {
-        final (:commits, :answered) = await _read(shas);
+        final (:commits, :whole, :answered) = await _read(shas);
+        if (whole.isNotEmpty) {
+          _whole.addAll(whole);
+          await _place();
+        }
         for (final sha in shas) {
           // Held for good once its repository answered: a sha's subject
           // never changes, and one it doesn't hold stays so till the

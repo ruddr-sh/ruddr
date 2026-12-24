@@ -211,7 +211,7 @@ void main() {
                           in model.decisions.single.version.commits!)
                         commit.subject ?? commit.sha,
                     ],
-                    ['Paint it', floated],
+                    [floated, 'Paint it'],
                   );
                 },
               );

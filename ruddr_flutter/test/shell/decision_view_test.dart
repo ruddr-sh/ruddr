@@ -445,9 +445,9 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's P2 built by a commit linked on Nov 5 and two linked after it on Nov 6, "
+    "Given Search's P2 built by a commit written on Nov 5 and two on Nov 6, e2a7c13 the newest, "
     'when it shows in the side panel, '
-    'then its commits are listed newest linked first, each with its short sha, its subject and the day it was written.',
+    'then its commits are listed newest first, each with its short sha, its subject and the day it was written.',
     (tester) async {
       await showDecision(tester, rowsBuilt(), DecisionsPage.rows.id);
 
