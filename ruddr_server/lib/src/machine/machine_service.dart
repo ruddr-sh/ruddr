@@ -1032,9 +1032,15 @@ $out.Flush()
   /// [unread], only one whose windows none are known of; with [asked], as
   /// Providers opens, each that has no room too (S663), as
   /// [TokenReads.read]'s `asked` holds it back: each read under way.
+  ///
+  /// None before hc gave its terminals: a read asked then can only fail,
+  /// and one still ending as hc came up had the start's own read dropped
+  /// for it, its subscription unread until Providers opened (L576). What
+  /// the start finds unread then, one added meanwhile too, it reads itself
+  /// ([readUnread]).
   List<Future<void>> _readIdle({required bool unread, bool asked = false}) {
     final reads = tokenReads;
-    if (reads == null || _closed) return const [];
+    if (reads == null || _closed || !_synced.isCompleted) return const [];
     final chats = _chatsOn(tokenAgent);
     final now = _now().toUtc();
     return [
