@@ -1,5 +1,6 @@
 # The setup each job of ci.yml shares (S399; docs/probes/s366-clean-runner.md
-# §1): Flutter 3.44.4, with Dart 3.12.2, as the lands run, its SDK and the
+# §1): Flutter 3.44.4, with Dart 3.12.2, as the lands run (.github/actions/dart
+# names that Dart by itself, so the two move together), its SDK and the
 # pub cache and the server's hook downloads kept between runs; what the
 # job's tests take from a machine that the runner lacks
 # (tool/ci/runner.sh); and the packages they read (tool/ci/fetch.sh),
