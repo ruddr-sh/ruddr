@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'src/app.dart';
 import 'src/backend/backend.dart';
@@ -20,6 +19,7 @@ import 'src/shell/carried_server.dart';
 import 'src/shell/server_setup.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
+import 'src/shell/desktop_roots.dart';
 import 'src/shell/handed_view.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/live_pages.dart';
@@ -314,12 +314,13 @@ Future<void> main(List<String> args) async {
       ).start();
     }
   }
-  // What every root of the app takes, what the device is, the demo's
-  // included: the phone's roots each add their backend, their push, their
-  // localhost links' way and what the device keeps as each starts, as the
-  // desktop's one does below.
+  // What every root of the app takes, what the device is, the phone's
+  // demo's included: the phone's roots each add their backend, their push,
+  // their localhost links' way and what the device keeps as each starts, as
+  // the desktop's window's root does below. The desktop's demo takes none
+  // of it, as it reaches nothing outside the window, and both its roots
+  // their window ([DesktopRoots]).
   final shared = [
-    windowFrameProvider.overrideWithValue(frame),
     pcPresenceProvider.overrideWithValue(windows ? WindowsPresence() : null),
     // This PC's addresses, which Pair a phone's QR carries: Windows',
     // where the app forwards the phone's Wi-Fi (A308, A310), a Mac's
@@ -354,7 +355,10 @@ Future<void> main(List<String> args) async {
             overrides: shared,
             child: const RuddrApp(),
           )
-        : ProviderScope(
+        // The window's root, and the demo's, which Try a demo opens from
+        // a first start's stops (A402).
+        : DesktopRoots(
+            frame: frame,
             overrides: [
               backendProvider.overrideWithValue(backend!),
               // A desktop's web views reach its own localhost links, or,

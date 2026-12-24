@@ -215,6 +215,15 @@ class PaintedWindow {
   final int _width;
   final double _ratio;
 
+  /// Whether every pixel stands opaque, nothing under the window showing
+  /// through.
+  bool get opaque {
+    for (var alpha = 3; alpha < _rgba.lengthInBytes; alpha += 4) {
+      if (_rgba.getUint8(alpha) != 255) return false;
+    }
+    return true;
+  }
+
   /// The colour of the pixel at [point], in the window's points.
   Color at(Offset point) {
     final pixel =

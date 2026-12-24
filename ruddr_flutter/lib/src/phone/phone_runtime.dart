@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/anywhere_way.dart';
 import '../backend/backend.dart';
@@ -14,18 +13,16 @@ import '../backend/server_api.dart';
 import '../backend/server_backend.dart';
 import '../backend/token_keep.dart';
 import '../demo/demo_backend.dart';
+import '../demo/demo_root.dart';
 import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
-import '../shell/feedback.dart' show answersShutProvider;
-import '../shell/kept_at_start.dart';
-import '../shell/live_pages.dart' show webShutProvider;
-import '../shell/menu_toast.dart';
-import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/page_web.dart' show localhostHostOf, localhostHostProvider;
 import 'pair_with_pc.dart';
 import 'phone_model.dart';
 import 'phone_moves.dart';
 import 'push.dart';
+
+export '../demo/demo_root.dart' show demoOpensNoWebWords;
 
 // The phone's paired runtime (A382's map, §4; A387): what the phone starts
 // outside itself, its push, its ways in, its backend with its watch, and
@@ -181,14 +178,6 @@ final class PairedRuntime {
   }
 }
 
-/// What the demo says at a link or a Search, in place of the page
-/// (phone.md, *A demo*; page 100).
-const demoOpensNoWebWords = 'The demo opens no web pages';
-
-/// What the demo's Send feedback says as Send it is tapped, in place of
-/// sending (feedback.md, *An agent's answer*; design page 77, *phone-demo*).
-const demoSendsNothingWords = 'A demo sends nothing';
-
 /// One of the phone's roots, each a ProviderScope of its own (A387): an
 /// unpaired phone's, whose backend reaches nothing, a paired runtime's, as
 /// it launched paired or as a pairing opened Scan or Type it, [opens],
@@ -209,7 +198,7 @@ final class PhoneRoot {
   /// rising as after a pairing.
   PhoneRoot._demo(this._runtimes, DemoBackend this.demo)
     : backend = demo,
-      _kept = KeptAtStart.keepsNothing,
+      _kept = const [],
       runtime = null,
       opens = null;
 
@@ -272,20 +261,10 @@ final class PhoneRoot {
       tryDemoProvider.overrideWithValue(_runtimes._tryDemo),
     ],
     (null, final demo?) => [
-      // The fake alone, with its own readers, no push, and no proxy: the
-      // demo starts nothing outside the phone (A382's map, §4).
-      backendProvider.overrideWithValue(demo),
-      localhostHostProvider.overrideWithValue(null),
-      // Its two doors to the web open nothing, and say so.
-      webShutProvider.overrideWithValue(demoOpensNoWebWords),
-      // Send feedback sends nothing, and says so (feedback.md).
-      answersShutProvider.overrideWithValue(demoSendsNothingWords),
-      launchLinkProvider.overrideWith(
-        (ref) => (link, {mode = LaunchMode.platformDefault}) async {
-          ref.read(menuToastProvider.notifier).show(demoOpensNoWebWords);
-          return false;
-        },
-      ),
+      // The fake alone, with its own readers, no push, no proxy and none
+      // of the device's files, its two doors to the web opening nothing:
+      // the demo starts nothing outside the phone (A382's map, §4).
+      ...demoOverrides(demo),
       // Pair with your PC, as it shows going in, takes a tap on Scan or
       // Type it and opens nothing: the demo goes on to Home, and only its
       // Leave ends it. Once left, it pairs as it does anywhere.

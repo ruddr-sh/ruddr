@@ -12,7 +12,8 @@ import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../shell/bar_panel.dart';
 import '../shell/changes_state.dart';
-import '../shell/feedback.dart' show AnswerSheet, feedbackAsksProvider;
+import '../shell/feedback.dart'
+    show AnswerSheet, FeedbackDoor, feedbackAsksProvider;
 import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
@@ -21,6 +22,7 @@ import '../shell/out_of_reach.dart';
 import '../shell/pairing_state.dart';
 import '../shell/pause_all.dart';
 import '../shell/providers_panel.dart';
+import '../shell/status_bar.dart' show StatusBar;
 import '../shell/time.dart';
 import '../shell/window_frame.dart' show windowFrameProvider;
 import '../theme/palette.dart';
@@ -739,11 +741,18 @@ class _PauseAllFoot extends HookConsumerWidget {
 /// Feedback, which opens Send feedback's form, as the demo has no Machine
 /// (design page 77, *phone-demo*; feedback.md, *Where it starts*; A403),
 /// then Leave at its end, [onLeave], on the accent's tint, in the line the
-/// machine's figures stand in once paired.
+/// machine's figures stand in once paired. On the desktop it stands in the
+/// status bar's place ([DemoBand.bar]), with the same words and the same
+/// two buttons: the R, where Send feedback stands on the desktop, is the
+/// bar's (A402's answer).
 class DemoBand extends ConsumerWidget {
-  const DemoBand({super.key, required this.onLeave});
+  const DemoBand({super.key, required this.onLeave}) : bar = false;
+
+  /// The band in the desktop's status bar's place.
+  const DemoBand.bar({super.key, required this.onLeave}) : bar = true;
 
   final VoidCallback onLeave;
+  final bool bar;
 
   /// What it says, and its buttons.
   static const words = 'This is a demo with made-up data';
@@ -754,6 +763,42 @@ class DemoBand extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final ground = Color.alphaBlend(palette.accentSoft, palette.page);
+    if (bar) {
+      return Container(
+        height: StatusBar.height,
+        padding: const EdgeInsets.only(left: 10, right: 6),
+        decoration: BoxDecoration(
+          color: ground,
+          border: PixelBorder.of(context, top: BorderSide(color: ground)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FootWords(words: words, glyph: Glyphs.play),
+              ),
+            ),
+            // Where its form opens over the window, as the status bar's,
+            // which the band stands in place of, holds it, spanning the
+            // bar's height as there.
+            const SizedBox(height: StatusBar.height, child: FeedbackDoor()),
+            Button(
+              label: feedbackLabel,
+              look: ButtonLook.ghost,
+              small: true,
+              onPressed: ref.read(feedbackAsksProvider).ask,
+            ),
+            Button(
+              label: leaveLabel,
+              look: ButtonLook.ghost,
+              small: true,
+              onPressed: onLeave,
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 12, 10),
       decoration: BoxDecoration(

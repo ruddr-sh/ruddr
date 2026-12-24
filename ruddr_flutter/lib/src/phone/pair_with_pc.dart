@@ -124,14 +124,18 @@ Future<void> openPrivacyPage(WidgetRef ref) async {
   }
 }
 
-/// Try a demo, at Pair with your PC's foot (stores-demo/p3 A; A391): the
-/// phone's roots, which open the demo in a root of its own. None where no
-/// roots are, where the foot shows no Try a demo.
+/// Try a demo, at Pair with your PC's foot (stores-demo/p3 A; A391), and
+/// in each stop of a desktop's first start (startup.md, *The first
+/// minutes*; A402): the phone's roots, or the desktop's, which open the
+/// demo in a root of its own. None where no roots are, where neither shows
+/// Try a demo.
 final tryDemoProvider = Provider<VoidCallback?>((ref) => null);
 
 /// Leave, on the demo's band (stores-demo/p1 A; A391): the demo's root,
 /// which goes back to Pair with your PC, then gives way to a fresh unpaired
-/// root. None in any other root, where Home's foot shows no band.
+/// root, or on the desktop, back to the first start's stop as it stands
+/// then (A402). None in any other root, where neither Home's foot nor the
+/// status bar's place shows the band.
 final leaveDemoProvider = Provider<VoidCallback?>((ref) => null);
 
 /// Where Pair with your PC stands scrolled, held over the phone's roots
