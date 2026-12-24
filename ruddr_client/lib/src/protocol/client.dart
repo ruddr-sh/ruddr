@@ -4385,19 +4385,23 @@ class EndpointReviews extends _isc.EndpointRef {
   /// kept as [setAsk] keeps it, the PR's URL, your notes no agent was given
   /// with their images, then the line on changes when notes go. The review
   /// becomes that chat's page, and its later notes go there. Returns its
-  /// page. One another chat holds is refused, as one review a PR. An
-  /// agent's process is refused.
+  /// page. With [keepAsk] false, as an ask about one of its checks sends
+  /// it (S698), the review's own ask stays as it was; none given keeps
+  /// [ask], as before. One another chat holds is refused, as one review a
+  /// PR. An agent's process is refused.
   _ida.Future<_i2vynv2w.Page> giveTo(
     int pageId,
     int chatId,
-    String ask,
-  ) => caller.callServerEndpoint<_i2vynv2w.Page>(
+    String ask, {
+    bool? keepAsk,
+  }) => caller.callServerEndpoint<_i2vynv2w.Page>(
     'reviews',
     'giveTo',
     {
       'pageId': pageId,
       'chatId': chatId,
       'ask': ask,
+      'keepAsk': keepAsk,
     },
   );
 
@@ -4405,17 +4409,19 @@ class EndpointReviews extends _isc.EndpointRef {
   /// `agents.launch` takes it, the card's role, agent, model and effort,
   /// in PR review [pageId]'s project's folder, named after its PR, and
   /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
-  /// ask, its first message. Returns the new chat's agent. An agent's
-  /// process is refused.
+  /// ask, its first message, and [keepAsk] as it takes it. Returns the new
+  /// chat's agent. An agent's process is refused.
   _ida.Future<_igaqg2b9.AgentView> startReviewer(
     int pageId,
-    _i0ppx3sh.LaunchRequest request,
-  ) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
+    _i0ppx3sh.LaunchRequest request, {
+    bool? keepAsk,
+  }) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
     'reviews',
     'startReviewer',
     {
       'pageId': pageId,
       'request': request,
+      'keepAsk': keepAsk,
     },
   );
 

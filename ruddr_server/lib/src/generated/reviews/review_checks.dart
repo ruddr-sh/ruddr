@@ -1,0 +1,154 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_checks_row.dart' as _irktpmlt;
+
+/// The checks of a PR's last commit (S698; github.md, *PR lanes and a
+/// project's PRs*): its check runs, the latest of each, and its commit
+/// statuses, as last read from GitHub.
+abstract class ReviewChecks
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ReviewChecks._({
+    required this.head,
+    required this.checks,
+    required this.runningChecks,
+    required this.failedChecks,
+    this.failingCheck,
+    required this.rows,
+  });
+
+  factory ReviewChecks({
+    required String head,
+    required int checks,
+    required int runningChecks,
+    required int failedChecks,
+    String? failingCheck,
+    required List<_irktpmlt.ReviewChecksRow> rows,
+  }) = _ReviewChecksImpl;
+
+  factory ReviewChecks.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ReviewChecks(
+      head: jsonSerialization['head'] as String,
+      checks: jsonSerialization['checks'] as int,
+      runningChecks: jsonSerialization['runningChecks'] as int,
+      failedChecks: jsonSerialization['failedChecks'] as int,
+      failingCheck: jsonSerialization['failingCheck'] as String?,
+      rows: _i9eg9cwp.Protocol().deserialize<List<_irktpmlt.ReviewChecksRow>>(
+        jsonSerialization['rows'],
+      ),
+    );
+  }
+
+  /// The commit they're of: the one before the review's head for a moment,
+  /// as a new commit's are read.
+  String head;
+
+  /// As [PullRequestRow] counts them, by the same rule: how many, none for
+  /// none, how many of them still run, how many failed, and the first that
+  /// failed, by its name; null while none did.
+  int checks;
+
+  int runningChecks;
+
+  int failedChecks;
+
+  String? failingCheck;
+
+  /// Each check, in no order the app keeps.
+  List<_irktpmlt.ReviewChecksRow> rows;
+
+  /// Returns a shallow copy of this [ReviewChecks]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ReviewChecks copyWith({
+    String? head,
+    int? checks,
+    int? runningChecks,
+    int? failedChecks,
+    String? failingCheck,
+    List<_irktpmlt.ReviewChecksRow>? rows,
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ReviewChecks',
+      'head': head,
+      'checks': checks,
+      'runningChecks': runningChecks,
+      'failedChecks': failedChecks,
+      if (failingCheck != null) 'failingCheck': failingCheck,
+      'rows': rows.toJson(valueToJson: (v) => v.toJson()),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ReviewChecks',
+      'head': head,
+      'checks': checks,
+      'runningChecks': runningChecks,
+      'failedChecks': failedChecks,
+      if (failingCheck != null) 'failingCheck': failingCheck,
+      'rows': rows.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _ReviewChecksImpl extends ReviewChecks {
+  _ReviewChecksImpl({
+    required String head,
+    required int checks,
+    required int runningChecks,
+    required int failedChecks,
+    String? failingCheck,
+    required List<_irktpmlt.ReviewChecksRow> rows,
+  }) : super._(
+         head: head,
+         checks: checks,
+         runningChecks: runningChecks,
+         failedChecks: failedChecks,
+         failingCheck: failingCheck,
+         rows: rows,
+       );
+
+  /// Returns a shallow copy of this [ReviewChecks]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ReviewChecks copyWith({
+    String? head,
+    int? checks,
+    int? runningChecks,
+    int? failedChecks,
+    Object? failingCheck = _Undefined,
+    List<_irktpmlt.ReviewChecksRow>? rows,
+  }) {
+    return ReviewChecks(
+      head: head ?? this.head,
+      checks: checks ?? this.checks,
+      runningChecks: runningChecks ?? this.runningChecks,
+      failedChecks: failedChecks ?? this.failedChecks,
+      failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
+      rows: rows ?? this.rows.map((e0) => e0.copyWith()).toList(),
+    );
+  }
+}

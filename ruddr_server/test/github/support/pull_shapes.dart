@@ -329,19 +329,44 @@ Map<String, Object?> pullFileShape(
 };
 
 /// A check run of a head (`commits/{sha}/check-runs`; S556): [name], in
-/// [status], its [conclusion] once completed, at [completed].
+/// [status], its [conclusion] once completed, from [started] to
+/// [completed], under [id], a number of its name's unless given, of the app
+/// [app], Actions unless given, its page [url] (S698).
 Map<String, Object?> checkRunShape(
   String name, {
+  int? id,
   String status = 'completed',
   String? conclusion,
+  DateTime? started,
   DateTime? completed,
+  String app = 'github-actions',
+  String? url,
 }) => {
-  'id': name.hashCode & 0xfffffff,
+  'id': id ?? name.hashCode & 0xfffffff,
   'name': name,
   'status': status,
   'conclusion': conclusion,
-  'started_at': gitHubTime(DateTime.utc(2026, 12, 10, 8)),
+  'started_at': gitHubTime(started ?? DateTime.utc(2026, 12, 10, 8)),
   'completed_at': completed == null ? null : gitHubTime(completed),
+  'html_url': url,
+  'app': {'slug': app},
+};
+
+/// A job of Actions (`actions/jobs/{id}`; S698): [id] and its [steps]'
+/// conclusions, by their names, in order.
+Map<String, Object?> jobShape(int id, Map<String, String> steps) => {
+  'id': id,
+  'status': 'completed',
+  'steps': [
+    for (final (at, MapEntry(key: name, value: conclusion))
+        in steps.entries.indexed)
+      {
+        'name': name,
+        'status': 'completed',
+        'conclusion': conclusion,
+        'number': at + 1,
+      },
+  ],
 };
 
 /// An issue of [repository] (`issues/{n}`; S556): [number] and [title],
