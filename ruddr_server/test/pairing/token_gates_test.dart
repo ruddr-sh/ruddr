@@ -273,6 +273,19 @@ void main() {
       );
 
       test(
+        'when a call to unposted and a stream of unposted carry no token, '
+        'then both are refused as unauthenticated.',
+        () async {
+          final answers = (
+            await answerOf(() => none.unposted.drop('review')),
+            await answerOf(() => none.unposted.watch(null).first),
+          );
+
+          expect(answers, (_unauthenticated, _unauthenticated));
+        },
+      );
+
+      test(
         'when a call to agents and a stream of agents carry your app\'s token, '
         'then both are taken.',
         () async {
@@ -503,6 +516,19 @@ void main() {
       );
 
       test(
+        'when a call to unposted and a stream of unposted carry your app\'s token, '
+        'then both are taken.',
+        () async {
+          final answers = (
+            await answerOf(() => app.unposted.drop('review')),
+            await answerOf(() => app.unposted.watch(null).first),
+          );
+
+          expect(answers, (_taken, _taken));
+        },
+      );
+
+      test(
         'when the agent\'s call to files and stream of machine carry its token, '
         'then both are refused as forbidden, the owner\'s alone.',
         () async {
@@ -525,6 +551,20 @@ void main() {
           );
 
           expect(answers, (_ownersVoice, _ownersVoice));
+        },
+      );
+
+      test(
+        'when the agent\'s Delete of an unposted row, its Undo and its stream of unposted carry its token, '
+        'then each is refused in the words for the owner\'s voice.',
+        () async {
+          final answers = (
+            await answerOf(() => agent.unposted.drop('review')),
+            await answerOf(() => agent.unposted.restore('dropped')),
+            await answerOf(() => agent.unposted.watch(null).first),
+          );
+
+          expect(answers, (_ownersVoice, _ownersVoice, _ownersVoice));
         },
       );
 

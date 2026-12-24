@@ -1,0 +1,57 @@
+### A PR or an issue that holds something of yours to post on GitHub
+### (S709; github.md, *What you haven't posted*): one row for each, whatever
+### waits there.
+class: UnpostedRow
+fields:
+  ### Its own, the same for as long as something waits there; two projects
+  ### on one repository have one each. Never read into: it's what
+  ### `unposted.drop` takes.
+  key: String
+  kind: UnpostedKind
+  ### Its project. Null for a chat's in no project, which can open neither a
+  ### review nor an issue today (S355).
+  projectId: int?
+  ### The repository it was written for, `owner/name`, whichever its project
+  ### reads now (S673): compared in lower case, as GitHub does.
+  repository: String
+  ### The PR's or the issue's number in it.
+  number: int
+  ### GitHub's title, its Markdown code spans kept, and its author's login
+  ### and the address of their avatar; blank where nothing kept has them, as
+  ### for a reply kept before S709 to an issue closed since.
+  title: String
+  author: String
+  avatarUrl: String
+  ### Whether you opened it.
+  byYou: bool
+  state: UnpostedState
+  ### Whether Post would take it now: false for a review that closed with its
+  ### PR; true for a reply to a closed issue, which GitHub takes.
+  posts: bool
+  ### The review's page, which holds what's kept here; null for a review
+  ### begun on GitHub alone, and for a reply.
+  pageId: int?
+  ### What's kept here of a review: its comments on lines, its replies in
+  ### GitHub's threads, and whether it has a summary. None of a reply's.
+  comments: int
+  replies: int
+  summary: bool
+  ### Whether a review of yours is begun there on GitHub, unsubmitted, as
+  ### the project's PRs were last read.
+  begun: bool
+  ### How many comments that one holds, where a read told it; null else.
+  begunComments: int?
+  ### The newest words kept here, at most their first 200 characters,
+  ### Markdown as written; blank for a review begun on GitHub alone.
+  words: String
+  ### When those were written; null for a review begun on GitHub alone.
+  writtenAt: DateTime?
+  ### The chat whose agent drafted all that waits there, and its name; null
+  ### once any of it is yours, or another chat's. The name is null too once
+  ### the chat is deleted.
+  byChatId: int?
+  by: String?
+  ### Whether [words] are still in the issue's box, on its Reply side: newer
+  ### than the reply kept, or alone. `issues.replyFromBox` keeps them as the
+  ### reply, for Post.
+  inBox: bool

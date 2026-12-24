@@ -79,6 +79,7 @@ import '../feedback/reported_answers_endpoint.dart' as _i8unk7c2;
 import '../files/files_endpoint.dart' as _idx8vriz;
 import '../github/issues_endpoint.dart' as _imtvp2gm;
 import '../github/pull_requests_endpoint.dart' as _i9r9dxb6;
+import '../github/unposted_endpoint.dart' as _ikbjmeez;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../machine/ruddr_endpoint.dart' as _io2crpkn;
 import '../pages/pages_endpoint.dart' as _i9w6z8f8;
@@ -195,6 +196,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'pullRequests',
+          null,
+        ),
+      'unposted': _ikbjmeez.UnpostedEndpoint()
+        ..initialize(
+          server,
+          'unposted',
           null,
         ),
       'machine': _ir192hjv.MachineEndpoint()
@@ -3781,6 +3788,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3792,6 +3804,38 @@ class Endpoints extends _is.EndpointDispatch {
                     params['projectId'],
                     params['number'],
                     params['words'],
+                    repository: params['repository'],
+                  ),
+        ),
+        'replyFromBox': _is.MethodConnector(
+          name: 'replyFromBox',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint)
+                  .replyFromBox(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    repository: params['repository'],
                   ),
         ),
         'discardReply': _is.MethodConnector(
@@ -3807,6 +3851,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3817,6 +3866,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['projectId'],
                     params['number'],
+                    repository: params['repository'],
                   ),
         ),
         'postSheet': _is.MethodConnector(
@@ -3832,6 +3882,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3842,6 +3897,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['projectId'],
                     params['number'],
+                    repository: params['repository'],
                   ),
         ),
         'post': _is.MethodConnector(
@@ -3862,6 +3918,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3872,6 +3933,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['projectId'],
                 params['number'],
                 params['words'],
+                repository: params['repository'],
               ),
         ),
         'lookedAt': _is.MethodConnector(
@@ -4089,6 +4151,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4098,6 +4165,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['projectId'],
                 params['number'],
+                repository: params['repository'],
               ),
         ),
         'noteTo': _is.MethodConnector(
@@ -4196,6 +4264,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
               type: _is.getType<String?>(),
@@ -4213,6 +4286,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['number'],
                     params['note'],
                     params['text'],
+                    repository: params['repository'],
                     sendId: params['sendId'],
                   ),
         ),
@@ -4234,6 +4308,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4244,6 +4323,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['projectId'],
                 params['number'],
                 params['upTo'],
+                repository: params['repository'],
               ),
         ),
         'setDraft': _is.MethodConnector(
@@ -4269,6 +4349,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4281,6 +4366,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['number'],
                     params['text'],
                     note: params['note'],
+                    repository: params['repository'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(
@@ -4296,6 +4382,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'repository': _is.ParameterDescription(
+              name: 'repository',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -4308,6 +4399,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['projectId'],
                 params['number'],
+                repository: params['repository'],
               ),
         ),
         'watchOpen': _is.MethodStreamConnector(
@@ -4464,6 +4556,71 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['projectId'],
                   ),
+        ),
+      },
+    );
+    connectors['unposted'] = _is.EndpointConnector(
+      name: 'unposted',
+      endpoint: endpoints['unposted']!,
+      methodConnectors: {
+        'drop': _is.MethodConnector(
+          name: 'drop',
+          params: {
+            'key': _is.ParameterDescription(
+              name: 'key',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['unposted'] as _ikbjmeez.UnpostedEndpoint).drop(
+                    session,
+                    params['key'],
+                  ),
+        ),
+        'restore': _is.MethodConnector(
+          name: 'restore',
+          params: {
+            'dropped': _is.ParameterDescription(
+              name: 'dropped',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['unposted'] as _ikbjmeez.UnpostedEndpoint).restore(
+                    session,
+                    params['dropped'],
+                  ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['unposted'] as _ikbjmeez.UnpostedEndpoint).watch(
+                session,
+                params['projectId'],
+              ),
         ),
       },
     );

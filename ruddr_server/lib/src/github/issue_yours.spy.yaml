@@ -27,6 +27,15 @@ fields:
   ### Whether [draft]'s words were written on the box's Note side, to your
   ### agent, else on its Comment side.
   draftNote: bool, default=false
+  ### Its title, its author's login and the address of their avatar, as
+  ### GitHub last gave them (S709): a reply waiting here names its issue by
+  ### them once it closed, and with GitHub out of reach. Null before a read
+  ### gave them.
+  title: String?
+  author: String?
+  avatarUrl: String?
+  ### Whether it was closed as GitHub last gave it (S709); null as [title].
+  closed: bool?
 indexes:
   issue_yours_idx:
     fields: projectId, repository, number

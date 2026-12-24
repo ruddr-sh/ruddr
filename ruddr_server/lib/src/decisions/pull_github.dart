@@ -286,7 +286,11 @@ final class _PullGitHub {
                 ),
           ],
         );
-        _reviews._lanes.pendingRead(address, pending: true);
+        _reviews._lanes.pendingRead(
+          address,
+          pending: true,
+          comments: pending.comments.length,
+        );
         return (pending: pending, yours: yours);
       }
     }
@@ -1352,6 +1356,7 @@ query($ids: [ID!]!) {
         'note': starter,
         'text': reply['text'],
         'answer': answer,
+        'byChatId': ?PageService._writerOf(row, thread, reply),
       });
     });
   }

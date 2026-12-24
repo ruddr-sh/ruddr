@@ -405,6 +405,22 @@ final class ReviewService {
   /// How far you've read each issue, and the words in its box (S591).
   late final _issueBoxes = _IssueBoxes(this);
 
+  /// What you haven't posted on GitHub (S709).
+  late final _unposted = _Unposted(this);
+
+  /// What you haven't posted in project [projectId], or in every one with
+  /// none, as `unposted.watch` streams it (S709; [_Unposted]): a snapshot
+  /// of its rows, then each as it changes, comes or goes.
+  Stream<UnpostedEvent> unposted(int? projectId) => _unposted.watch(projectId);
+
+  /// Delete: takes away all that's kept here of unposted row [key] (S709;
+  /// [_Unposted.drop]). Returns what [restoreUnposted] takes.
+  Future<String> dropUnposted(String key) => _unposted.drop(key);
+
+  /// Undo of the [dropUnposted] that returned [dropped] (S709;
+  /// [_Unposted.restore]).
+  Future<void> restoreUnposted(String dropped) => _unposted.restore(dropped);
+
   /// Project [projectId]'s open PRs, as `pullRequests.watch` streams them
   /// (S556; [_PullLanes]): a snapshot of their rows, then each row as it
   /// changes, comes or goes, and `read` once they're read from GitHub.
@@ -439,23 +455,43 @@ final class ReviewService {
   /// Project [projectId]'s issue [number] at a glance, as `issues.watch`
   /// streams it (S569; [_IssueGlances]): as GitHub has it, with your
   /// reply, then again as either moves.
-  Stream<IssueGlance> issue(int projectId, int number) =>
-      _glances.watch(projectId, number);
+  /// With its [repository], as every call of an issue here, it's that one's,
+  /// whichever the project reads now (S709).
+  Stream<IssueGlance> issue(int projectId, int number, {String? repository}) =>
+      _glances.watch(projectId, number, repository: repository);
 
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
   /// its one draft, for every device (S569): nothing reaches GitHub.
-  Future<void> replyToIssue(int projectId, int number, String words) =>
-      _glances.reply(projectId, number, words);
+  Future<void> replyToIssue(
+    int projectId,
+    int number,
+    String words, {
+    String? repository,
+  }) => _glances.reply(projectId, number, words, repository: repository);
+
+  /// The words in project [projectId]'s issue [number]'s box become your
+  /// reply to it (S709; [_IssueGlances.replyFromBox]).
+  Future<void> replyToIssueFromBox(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => _glances.replyFromBox(projectId, number, repository: repository);
 
   /// Discards your reply to project [projectId]'s issue [number] (S569):
   /// it never reaches GitHub.
-  Future<void> discardIssueReply(int projectId, int number) =>
-      _glances.discard(projectId, number);
+  Future<void> discardIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => _glances.discard(projectId, number, repository: repository);
 
   /// Post's sheet for your reply to project [projectId]'s issue [number],
   /// read again as it opens (S569).
-  Future<IssuePostSheet> issuePostSheet(int projectId, int number) =>
-      _glances.sheet(projectId, number);
+  Future<IssuePostSheet> issuePostSheet(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => _glances.sheet(projectId, number, repository: repository);
 
   /// Post: your reply to project [projectId]'s issue [number] goes to
   /// GitHub as your comment, once, while it reads [words] (S569).
@@ -463,7 +499,13 @@ final class ReviewService {
     int projectId,
     int number, {
     required String words,
-  }) => _glances.post(projectId, number, words: words);
+    String? repository,
+  }) => _glances.post(
+    projectId,
+    number,
+    words: words,
+    repository: repository,
+  );
 
   /// Project [projectId]'s open issues, as `issues.watchOpen` streams
   /// them (S579; [_IssueLists]): the copy's rows, with your looks, then
@@ -513,8 +555,8 @@ final class ReviewService {
 
   /// Opens project [projectId]'s issue [number]'s page (S591;
   /// [_IssuePages.open]): the one it has, or a new one. Returns it.
-  Future<Page> openIssue(int projectId, int number) =>
-      _issuePages.open(projectId, number);
+  Future<Page> openIssue(int projectId, int number, {String? repository}) =>
+      _issuePages.open(projectId, number, repository: repository);
 
   /// Your first [note] on project [projectId]'s issue [number], and chat
   /// [chatId], which answers it (S591; [_IssuePages.noteTo]). Returns the
@@ -535,13 +577,25 @@ final class ReviewService {
     int number,
     String? note,
     String text, {
+    String? repository,
     String? sendId,
-  }) => _issuePages.askDraft(projectId, number, note, text, sendId: sendId);
+  }) => _issuePages.askDraft(
+    projectId,
+    number,
+    note,
+    text,
+    repository: repository,
+    sendId: sendId,
+  );
 
   /// You've read project [projectId]'s issue [number] up to [upTo] (S591;
   /// [_IssueBoxes.seen]).
-  Future<void> seenIssue(int projectId, int number, int upTo) =>
-      _issueBoxes.seen(projectId, number, upTo);
+  Future<void> seenIssue(
+    int projectId,
+    int number,
+    int upTo, {
+    String? repository,
+  }) => _issueBoxes.seen(projectId, number, upTo, repository: repository);
 
   /// Replaces the words in project [projectId]'s issue [number]'s box
   /// (S591; [_IssueBoxes.setDraft]). Returns the draft stored.
@@ -550,7 +604,14 @@ final class ReviewService {
     int number,
     String text, {
     required bool note,
-  }) => _issueBoxes.setDraft(projectId, number, text, note: note);
+    String? repository,
+  }) => _issueBoxes.setDraft(
+    projectId,
+    number,
+    text,
+    note: note,
+    repository: repository,
+  );
 
   /// Undo of Start: project [projectId]'s issue [number] linked to no chat
   /// (S579).
@@ -725,6 +786,7 @@ final class ReviewService {
     await _issueLists.close();
     await _issuePages.close();
     await _issueBoxes.close();
+    await _unposted.close();
     await _views.close();
     await _cards.close();
   }
@@ -1063,6 +1125,8 @@ final class ReviewService {
       baseBranch: pull.baseRef,
       url: address.url,
       title: pull.title,
+      author: pull.description.who,
+      avatarUrl: pull.description.avatarUrl,
       worktree: worktree,
       base: base,
       head: head,
@@ -1524,6 +1588,7 @@ final class ReviewService {
       row.copyWith(closed: null, pullClosedAt: pullClosedAt),
       (t) => [t.closed, t.pullClosedAt],
     );
+    _unposted.pageMoved(pageId);
   }
 
   /// Review [pageId], open again ([_openRow]), its code read live again
@@ -3159,6 +3224,7 @@ final class ReviewService {
     // Its drafts move its PR's row in its lanes (S567).
     if (!_closed && _rows[pageId]?.source == ReviewSource.pr) {
       _lanes.draftsMoved(pageId);
+      _unposted.pageMoved(pageId);
     }
     if (_closed || !_views.hasListener || !_stateQueued.add(pageId)) return;
     unawaited(
@@ -10017,10 +10083,13 @@ final class ReviewService {
       return null;
     }
     _github.took(row.pageId, pull);
-    if (pull.title != row.title) {
+    final (:who, :avatarUrl, at: _, body: _, url: _) = pull.description;
+    if (pull.title != row.title ||
+        who != row.author ||
+        avatarUrl != row.avatarUrl) {
       _rows[row.pageId] = await _updated(
-        row.copyWith(title: pull.title),
-        (t) => [t.title],
+        row.copyWith(title: pull.title, author: who, avatarUrl: avatarUrl),
+        (t) => [t.title, t.author, t.avatarUrl],
       );
       await _decisions._write(() async {
         if (_pages._rows[row.pageId] case final page?) await _pages._told(page);
