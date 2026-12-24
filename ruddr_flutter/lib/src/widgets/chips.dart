@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -325,6 +327,7 @@ class Tabs<T> extends StatelessWidget {
     required this.labelOf,
     required this.onChosen,
     this.fill = false,
+    this.fillsByWords = false,
     this.even = false,
     this.wraps = false,
     this.height = 24,
@@ -335,6 +338,7 @@ class Tabs<T> extends StatelessWidget {
     this.tipOf,
     this.glyphOf,
     this.dotOf,
+    this.comesOf,
     this.held,
     this.end,
   });
@@ -346,6 +350,13 @@ class Tabs<T> extends StatelessWidget {
 
   /// Whether they fill the row, each as wide.
   final bool fill;
+
+  /// Whether, not [fill]ing, they take the row's whole width all the same,
+  /// each as wide as its label needs, the room left over alike at every
+  /// label's sides, as the phone's Issues' three tabs, whose labels no
+  /// width shared alike holds (design page 120). In a row too short for
+  /// every label whole, the widest give way first, ending in ….
+  final bool fillsByWords;
 
   /// Whether, not [fill]ing, they share the row's width evenly, each as
   /// wide, where every label holds whole at that width, as a review's keys
@@ -401,6 +412,14 @@ class Tabs<T> extends StatelessWidget {
   /// Note and Comment wear theirs (review.md, *Round 6*'s *A note's card*;
   /// page 93's `.dn`, `.dc`); none for null.
   final Color? Function(T value)? dotOf;
+
+  /// How far each stands open in its row, not [fill]ing, from 0 as one
+  /// comes, or has gone, to 1, whole: it opens in place as it comes and
+  /// folds away as it goes, fading, while those beside it glide aside
+  /// (motion.md, *The rule*), as Unposted's (github.md, *Drafts has a
+  /// list*); every one whole when null. While one of a row that
+  /// [fillsByWords] comes, the others glide from standing each as wide.
+  final double Function(T value)? comesOf;
 
   /// How large a label's dot is.
   static const _dot = 6.0;
@@ -569,9 +588,17 @@ class Tabs<T> extends StatelessWidget {
               sides: _sides,
               narrowest: _narrowest,
               even: even,
+              fills: fillsByWords,
+              comes: [for (final value in values) comesOf?.call(value) ?? 1],
               children: [
                 for (final value in values)
-                  _tab(context, value, raised: true, sides: 0),
+                  switch (comesOf) {
+                    null => _tab(context, value, raised: true, sides: 0),
+                    final comesOf => Opacity(
+                      opacity: comesOf(value),
+                      child: _tab(context, value, raised: true, sides: 0),
+                    ),
+                  },
               ],
             ),
     );
@@ -616,9 +643,11 @@ class Tabs<T> extends StatelessWidget {
   /// [context]'s type: each tab as [_widthOf] says, the room between them,
   /// and their well's around them, as a head lays out what stands beside
   /// them.
-  double wholeWidthIn(BuildContext context) =>
-      _gap * (values.length + 1) +
-      values.fold(0.0, (width, value) => width + _widthOf(context, value));
+  double wholeWidthIn(BuildContext context) => values.fold(
+    _gap,
+    (width, value) =>
+        width + (_widthOf(context, value) + _gap) * (comesOf?.call(value) ?? 1),
+  );
 
   /// How wide [value]'s tab is with its label whole: its words, in its
   /// label's style, and the room at their sides.
@@ -631,9 +660,11 @@ class Tabs<T> extends StatelessWidget {
   /// would cut one, so a column holding them takes it as its own least, as
   /// a review's list does (review.md, *The code*: no key is ever cut).
   double leastWidthIn(BuildContext context) {
-    var width = 2 * _gap + _gap * math.max(0, values.length - 1);
+    var width = _gap;
     for (final value in values) {
-      width += _wordsWidthOf(context, value) + 2 * _narrowest;
+      width +=
+          (_wordsWidthOf(context, value) + 2 * _narrowest + _gap) *
+          (comesOf?.call(value) ?? 1);
     }
     return width;
   }
@@ -815,16 +846,24 @@ class Tabs<T> extends StatelessWidget {
 /// that, as little less as it takes, down to [narrowest] (look.md, *Tabs*:
 /// a picker short of room narrows its tabs' sides). [even], they share the
 /// row's whole width instead, each as wide, where every label holds whole
-/// at that width (review.md, *The code*; round 5's `.rl-tabs.even`). Each
-/// tab comes with no room at its sides, and its label's own layout says
-/// how wide it is: its words are measured once, never as another is
-/// chosen (A244).
+/// at that width (review.md, *The code*; round 5's `.rl-tabs.even`).
+/// [fills], they take its whole width, the room left over alike at every
+/// label's sides, and in a row too short for them at [narrowest] the widest
+/// labels give way first ([Tabs.fillsByWords]). Each tab comes with no room
+/// at its sides, and its label's own layout says how wide it is: its words
+/// are measured once, never as another is chosen (A244).
+///
+/// One that [comes] or goes takes that share of its width and of the room
+/// before it, cut at its end, those beside it gliding; in a row they
+/// [fills], from standing each as wide ([Tabs.comesOf]).
 class _SidesRow extends MultiChildRenderObjectWidget {
   const _SidesRow({
     required this.gap,
     required this.sides,
     required this.narrowest,
     required this.even,
+    required this.fills,
+    required this.comes,
     required super.children,
   });
 
@@ -832,10 +871,20 @@ class _SidesRow extends MultiChildRenderObjectWidget {
   final double sides;
   final double narrowest;
   final bool even;
+  final bool fills;
+
+  /// How far each of its children stands open, from 0 to 1.
+  final List<double> comes;
 
   @override
-  _RenderSidesRow createRenderObject(BuildContext context) =>
-      _RenderSidesRow(gap: gap, sides: sides, narrowest: narrowest, even: even);
+  _RenderSidesRow createRenderObject(BuildContext context) => _RenderSidesRow(
+    gap: gap,
+    sides: sides,
+    narrowest: narrowest,
+    even: even,
+    fills: fills,
+    comes: comes,
+  );
 
   @override
   void updateRenderObject(BuildContext context, _RenderSidesRow renderObject) =>
@@ -843,7 +892,9 @@ class _SidesRow extends MultiChildRenderObjectWidget {
         ..gap = gap
         ..sides = sides
         ..narrowest = narrowest
-        ..even = even;
+        ..even = even
+        ..fills = fills
+        ..comes = comes;
 }
 
 class _SidesRowData extends ContainerBoxParentData<RenderBox> {}
@@ -857,6 +908,8 @@ class _RenderSidesRow extends RenderBox
     required this._sides,
     required this._narrowest,
     required this._even,
+    required this._fills,
+    required this._comes,
   });
 
   double _gap;
@@ -887,10 +940,38 @@ class _RenderSidesRow extends RenderBox
     markNeedsLayout();
   }
 
+  bool _fills;
+  set fills(bool value) {
+    if (value == _fills) return;
+    _fills = value;
+    markNeedsLayout();
+  }
+
+  List<double> _comes;
+  set comes(List<double> value) {
+    if (listEquals(value, _comes)) return;
+    _comes = value;
+    markNeedsLayout();
+  }
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _SidesRowData) child.parentData = _SidesRowData();
   }
+
+  /// Its tabs, each with how far it stands open.
+  Iterable<(RenderBox, double)> get _tabs sync* {
+    var at = 0;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      yield (child, _comes[at++]);
+    }
+  }
+
+  /// How many tabs stand in it, one that comes for its share.
+  double get _count => _tabs.fold(0, (count, tab) => count + tab.$2);
+
+  /// The room between its tabs.
+  double get _gaps => _gap * math.max(0, _count - 1);
 
   /// How wide [child]'s label is, which it takes with no room at its
   /// sides, as its own layout measures it.
@@ -901,11 +982,11 @@ class _RenderSidesRow extends RenderBox
   double _sidesIn(double width) {
     if (!width.isFinite || childCount == 0) return _sides;
     var words = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      words += _wordsOf(child);
+    for (final (child, comes) in _tabs) {
+      words += _wordsOf(child) * comes;
     }
-    final room = width - _gap * (childCount - 1) - words;
-    final fits = room / (2 * childCount);
+    final fits = (width - _gaps - words) / (2 * _count);
+    if (_fills && fits >= _narrowest) return fits;
     if (fits >= _sides) return _sides;
     // A tenth under, so that the words' widths, measured apart, still fit.
     return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
@@ -916,17 +997,35 @@ class _RenderSidesRow extends RenderBox
   /// label wouldn't hold whole at it.
   double? _evenIn(double width) {
     if (!_even || !width.isFinite || childCount == 0) return null;
-    final each = (width - _gap * (childCount - 1)) / childCount;
+    final each = (width - _gaps) / childCount;
     for (var child = firstChild; child != null; child = childAfter(child)) {
       if (_wordsOf(child) > each) return null;
     }
     return each;
   }
 
+  /// How wide the widest label stands in a row [width] wide too short for
+  /// every label whole at [_narrowest], as it [_fills] it: the room shared
+  /// by the widest, those narrower than their share whole; none where every
+  /// one holds.
+  double? _widestIn(double width) {
+    if (!_fills || !width.isFinite || childCount == 0) return null;
+    final words = [for (final (child, comes) in _tabs) _wordsOf(child) * comes]
+      ..sort();
+    var room = width - _gaps - 2 * _narrowest * _count;
+    if (words.fold(0.0, (sum, each) => sum + each) <= room) return null;
+    for (final (at, each) in words.indexed) {
+      final share = room / (words.length - at);
+      if (each > share) return math.max(0, share);
+      room -= each;
+    }
+    return null;
+  }
+
   double _widthWith(double sides) {
-    var width = _gap * math.max(0, childCount - 1);
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      width += _wordsOf(child) + 2 * sides;
+    var width = _gaps;
+    for (final (child, comes) in _tabs) {
+      width += (_wordsOf(child) + 2 * sides) * comes;
     }
     return width;
   }
@@ -955,31 +1054,54 @@ class _RenderSidesRow extends RenderBox
     return height;
   }
 
-  /// [child]'s constraints: [each] wide as they share the row evenly,
-  /// else its label's width with [sides] at its sides.
-  BoxConstraints _tabIn(
-    BoxConstraints constraints,
-    RenderBox child,
-    double sides,
-    double? each,
-  ) {
-    final width = each ?? _wordsOf(child) + 2 * sides;
-    return BoxConstraints(
-      minWidth: width,
-      maxWidth: width,
-      maxHeight: constraints.maxHeight,
-    );
+  /// How wide each tab stands in [constraints], in order, whole: as they
+  /// share the row evenly, else its label's width, as wide as the widest
+  /// may be at the most, with the room at its sides. While one comes in a
+  /// row they fill, the others glide from each as wide, sharing what it
+  /// leaves them.
+  List<double> _widthsIn(BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    if (_evenIn(width) case final each?) {
+      return List.filled(childCount, each);
+    }
+    final sides = _sidesIn(width);
+    final widest = _widestIn(width) ?? double.infinity;
+    final widths = [
+      for (final (child, _) in _tabs)
+        math.min(_wordsOf(child), widest) + 2 * sides,
+    ];
+    final least = _comes.fold(1.0, math.min);
+    if (!_fills || !width.isFinite || least == 1) return widths;
+    var left = width - _gaps;
+    var whole = 0;
+    for (final (at, comes) in _comes.indexed) {
+      if (comes < 1) {
+        left -= widths[at] * comes;
+      } else {
+        whole++;
+      }
+    }
+    return [
+      for (final (at, comes) in _comes.indexed)
+        comes < 1 ? widths[at] : lerpDouble(left / whole, widths[at], least)!,
+    ];
   }
+
+  static BoxConstraints _tabIn(BoxConstraints constraints, double width) =>
+      BoxConstraints(
+        minWidth: width,
+        maxWidth: width,
+        maxHeight: constraints.maxHeight,
+      );
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {
-    final each = _evenIn(constraints.maxWidth);
-    final sides = _sidesIn(constraints.maxWidth);
-    var width = _gap * math.max(0, childCount - 1);
+    final widths = _widthsIn(constraints);
+    var width = _gaps;
     var height = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      final size = child.getDryLayout(_tabIn(constraints, child, sides, each));
-      width += size.width;
+    for (final (at, (child, comes)) in _tabs.indexed) {
+      final size = child.getDryLayout(_tabIn(constraints, widths[at]));
+      width += size.width * comes;
       height = math.max(height, size.height);
     }
     return constraints.constrain(Size(width, height));
@@ -987,23 +1109,19 @@ class _RenderSidesRow extends RenderBox
 
   @override
   void performLayout() {
-    final each = _evenIn(constraints.maxWidth);
-    final sides = _sidesIn(constraints.maxWidth);
+    final widths = _widthsIn(constraints);
     var height = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      child.layout(
-        _tabIn(constraints, child, sides, each),
-        parentUsesSize: true,
-      );
+    for (final (at, (child, _)) in _tabs.indexed) {
+      child.layout(_tabIn(constraints, widths[at]), parentUsesSize: true);
       height = math.max(height, child.size.height);
     }
     var x = 0.0;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
+    for (final (child, comes) in _tabs) {
       (child.parentData! as _SidesRowData).offset = Offset(
         x,
         (height - child.size.height) / 2,
       );
-      x += child.size.width + _gap;
+      x += (child.size.width + _gap) * comes;
     }
     size = constraints.constrain(
       Size(math.max(0, x - (childCount == 0 ? 0 : _gap)), height),
@@ -1011,8 +1129,21 @@ class _RenderSidesRow extends RenderBox
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
+  void paint(PaintingContext context, Offset offset) {
+    for (final (child, comes) in _tabs) {
+      final at = offset + (child.parentData! as _SidesRowData).offset;
+      if (comes == 1) {
+        context.paintChild(child, at);
+      } else if (comes > 0) {
+        context.pushClipRect(
+          needsCompositing,
+          at,
+          Offset.zero & Size(child.size.width * comes, child.size.height),
+          (context, at) => context.paintChild(child, at),
+        );
+      }
+    }
+  }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>

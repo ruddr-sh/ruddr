@@ -2177,6 +2177,40 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<void> replyFromBox(int projectId, int number) async {
+    calls.add(['replyFromBox', projectId, number]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
+  /// Each opening of what waits for Post in each project, by its id, in
+  /// order (S709).
+  final unpostedStreams = <int, List<StreamController<wire.UnpostedEvent>>>{};
+
+  @override
+  Stream<wire.UnpostedEvent> watchUnposted(int projectId) {
+    final stream = StreamController<wire.UnpostedEvent>();
+    (unpostedStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
+
+  /// What the server refuses Delete of what isn't posted, and its Undo,
+  /// with; null takes them.
+  Object? unpostedRefusal;
+
+  @override
+  Future<String> dropUnposted(String key) async {
+    calls.add(['dropUnposted', key]);
+    if (unpostedRefusal case final refusal?) throw refusal;
+    return 'dropped $key';
+  }
+
+  @override
+  Future<void> restoreUnposted(String dropped) async {
+    calls.add(['restoreUnposted', dropped]);
+    if (unpostedRefusal case final refusal?) throw refusal;
+  }
+
+  @override
   Future<void> seenIssue(int projectId, int number, int upTo) async {
     calls.add(['seenIssue', projectId, number, upTo]);
     if (issueRefusal case final refusal?) throw refusal;

@@ -12,6 +12,7 @@ import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../model/review.dart' show CheckCounts, linesLabel;
+import '../model/unposted.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -37,8 +38,10 @@ import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'ask_agent.dart' show AskAgentButton, AskRowMenu;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
+import 'project_unposted.dart';
 import 'project_work.dart' show WorkChip;
 import 'time.dart';
+import 'unposted_state.dart';
 
 // A project's PRs view (A381; github.md, *PR lanes and a project's PRs*;
 // the GitHub page's Collaborators and Community; design page 98): its
@@ -223,17 +226,24 @@ int ageOf(PullRequest row, DateTime now) => now.difference(row.openedAt).inDays;
 /// of its own over its lane where its head can't hold it (A385): its lanes,
 /// Collaborators then Community, each with how many it holds, its folds'
 /// included (design page 98), the rail's tabs (look.md, *Tabs*); on the
-/// phone across the whole width ([fill]; design page 116).
+/// phone across the whole width ([fill]; design page 116). Then Unposted,
+/// with how many wait there, while something does ([unposted]; page 122;
+/// A398).
 class PullRequestLaneSwitch extends ConsumerWidget {
   const PullRequestLaneSwitch({
     super.key,
     required this.project,
+    this.unposted = UnpostedTab.none,
     this.fill = false,
   });
 
   final ProjectId project;
 
-  /// Whether its tabs fill the width they're given, each as wide.
+  /// Unposted after its lanes ([useUnpostedTab]).
+  final UnpostedTab unposted;
+
+  /// Whether its tabs fill the width they're given: its lanes each as wide,
+  /// and with Unposted, each as wide as its words need (page 122's phone).
   final bool fill;
 
   /// How wide project [project]'s switch stands in [context]'s type, each
@@ -244,11 +254,13 @@ class PullRequestLaneSwitch extends ConsumerWidget {
   static ({double whole, double least}) widthsIn(
     BuildContext context,
     WidgetRef ref,
-    ProjectId project,
-  ) {
+    ProjectId project, {
+    UnpostedTab unposted = UnpostedTab.none,
+  }) {
     final tabs = _tabs(
       context,
       _sizesIn(ref, project),
+      unposted,
       PullRequestLane.collaborators,
       onChosen: (_) {},
     );
@@ -280,23 +292,28 @@ class PullRequestLaneSwitch extends ConsumerWidget {
     }),
   );
 
-  /// Its tabs, each saying how many its lane holds, [sizes], [chosen]
+  /// Its tabs, each saying how many its lane holds, [sizes], then
+  /// Unposted, null among them, while it [unposted] stands; [chosen]
   /// raised, a click on one [onChosen].
-  static Tabs<PullRequestLane> _tabs(
+  static Tabs<PullRequestLane?> _tabs(
     BuildContext context,
     ({int collaborators, int community}) sizes,
-    PullRequestLane chosen, {
-    required ValueChanged<PullRequestLane> onChosen,
+    UnpostedTab unposted,
+    PullRequestLane? chosen, {
+    required ValueChanged<PullRequestLane?> onChosen,
     bool fill = false,
-  }) => Tabs<PullRequestLane>(
-    fill: fill,
-    values: PullRequestLane.values,
+  }) => Tabs<PullRequestLane?>(
+    fill: fill && !unposted.stands,
+    fillsByWords: fill && unposted.stands,
+    values: [...PullRequestLane.values, if (unposted.stands) null],
     chosen: chosen,
-    labelOf: (lane) => lane.label,
+    labelOf: (lane) => lane?.label ?? UnpostedTab.label,
     sizeOf: (lane) => switch (lane) {
       PullRequestLane.collaborators => sizes.collaborators,
       PullRequestLane.community => sizes.community,
+      null => unposted.count,
     },
+    comesOf: (lane) => lane == null ? unposted.comes : 1,
     onChosen: onChosen,
     height: Tabs.heightOn(context),
   );
@@ -305,17 +322,29 @@ class PullRequestLaneSwitch extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => _tabs(
     context,
     _sizesIn(ref, project),
-    ref.watch(pullRequestLaneProvider(project)),
-    onChosen: ref.read(pullRequestLaneProvider(project).notifier).show,
+    unposted,
+    ref.watch(unpostedShownProvider((project, UnpostedKind.review)))
+        ? null
+        : ref.watch(pullRequestLaneProvider(project)),
+    onChosen: (lane) {
+      final chosen = ref.read(
+        unpostedChosenProvider((project, UnpostedKind.review)).notifier,
+      );
+      if (lane == null) return chosen.show();
+      chosen.leave();
+      ref.read(pullRequestLaneProvider(project).notifier).show(lane);
+    },
     fill: fill,
   );
 }
 
 /// [project]'s open pull requests in the lane its switch shows
 /// ([PullRequestLaneSwitch]), the other lane fading in as another view
-/// does (motion.md, *Another view fades in*): Community, forward, from
-/// below, and Collaborators, back, from above.
-class ProjectPullRequests extends ConsumerWidget {
+/// does (motion.md, *Another view fades in*): one to its right, forward,
+/// from below, and one to its left, back, from above; or under Unposted, a
+/// further tab, your reviews that wait for Post ([UnpostedList]; design page
+/// 122; A398), the lane you were on back in its place once the last goes.
+class ProjectPullRequests extends HookConsumerWidget {
   const ProjectPullRequests({
     super.key,
     required this.project,
@@ -334,9 +363,27 @@ class ProjectPullRequests extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lane = ref.watch(pullRequestLaneProvider(project.id));
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final rows = ViewSwap(
-      rise: lane == PullRequestLane.community ? viewRise : -viewRise,
-      child: _Lane(key: ValueKey(lane), project: project, lane: lane),
+    final of = (project.id, UnpostedKind.review);
+    final unposted = useUnpostedShown(ref, of);
+    final tab = useUnpostedTab(context, ref, of);
+    final at = unposted ? PullRequestLane.values.length : lane.index;
+    final was = useRef(at);
+    final forward = at >= was.value;
+    was.value = at;
+    final rows = UnpostedPost(
+      project: project.id,
+      builder: (context, post) => ViewSwap(
+        rise: forward ? viewRise : -viewRise,
+        child: unposted
+            ? UnpostedList(
+                key: const ValueKey(#unposted),
+                project: project,
+                kind: UnpostedKind.review,
+                sides: _Lane._sidesOf(context),
+                onPost: post,
+              )
+            : _Lane(key: ValueKey(lane), project: project, lane: lane),
+      ),
     );
     // An issue a row closes opens at a glance over the lane (A397). On the
     // phone a tap on its badge does what one on its row does, until Issues
@@ -359,7 +406,11 @@ class ProjectPullRequests extends ConsumerWidget {
       children: [
         SwitchBand(
           side: _Lane.rowsSideOf(context),
-          child: PullRequestLaneSwitch(project: project.id, fill: phone),
+          child: PullRequestLaneSwitch(
+            project: project.id,
+            unposted: tab,
+            fill: phone,
+          ),
         ),
         Expanded(child: lanes),
       ],

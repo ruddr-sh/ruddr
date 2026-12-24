@@ -16,7 +16,8 @@ import 'notes_state.dart';
 /// title or its words' first line, and Undo, which brings it back whole,
 /// where it stood, a message sent staying sent. One posted as an issue
 /// (flags.md) names the issue instead, with Open, which opens it on
-/// GitHub. Where Start fresh's stands, as that one
+/// GitHub. What you deleted unposted says so over its title (A398).
+/// Where Start fresh's stands, as that one
 /// rises in and fades out, after as long; the server forgets the note once
 /// it goes.
 class NoteToastLayer extends ConsumerWidget {
@@ -39,9 +40,10 @@ class NoteToastLayer extends ConsumerWidget {
           child: ToastFrame(
             child: ToastBody(
               head: Text(
-                switch ((deleted.posted, deleted.sentTo)) {
-                  (final issue?, _) => 'Posted as issue #${issue.number}',
-                  (_, final chat?) => 'Sent to $chat',
+                switch ((deleted.posted, deleted.sentTo, deleted.unposted)) {
+                  (final issue?, _, _) => 'Posted as issue #${issue.number}',
+                  (_, final chat?, _) => 'Sent to $chat',
+                  (_, _, final unposted?) => unposted.kind.deletedLabel,
                   _ => 'Note deleted',
                 },
                 maxLines: 1,
@@ -67,13 +69,21 @@ class NoteToastLayer extends ConsumerWidget {
                   ),
                 ),
                 null when !deleted.undoes => null,
-                null => switch ((deleted.review, deleted.issue)) {
-                  (final review?, _) =>
+                null => switch ((
+                  deleted.review,
+                  deleted.issue,
+                  deleted.unposted,
+                )) {
+                  (final review?, _, _) =>
                     () => ref.read(noteToastProvider.notifier).takeBack(review),
-                  (_, final issue?) =>
+                  (_, final issue?, _) =>
                     () => ref
                         .read(noteToastProvider.notifier)
                         .takeIssueBack(deleted.project, issue),
+                  (_, _, final unposted?) =>
+                    () => ref
+                        .read(noteToastProvider.notifier)
+                        .undoUnposted(unposted.dropped),
                   _ =>
                     () =>
                         ref.read(noteToastProvider.notifier).undo(deleted.note),

@@ -42,6 +42,7 @@ import '../model/role.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
+import '../model/unposted.dart';
 import '../model/work.dart';
 import 'backend.dart';
 import 'keyed_reads.dart';
@@ -3347,6 +3348,42 @@ final class ServerBackend implements Backend {
     () =>
         _api.askIssueDraft(project.value, number, note, words, sendId: sendId),
   );
+
+  /// By their keys, as [_keyedRows] holds them (S709); a row of a kind the
+  /// server adds later changes nothing.
+  @override
+  Stream<List<Unposted>> watchUnposted(ProjectId project) => _keyedRows(
+    _watched(() => _api.watchUnposted(project.value)),
+    keyOf: (Unposted row) => row.key,
+    moveOf: (event) => switch (event) {
+      wire.UnpostedEvent(kind: wire.UnpostedEventKind.snapshot) =>
+        _RowsSnapshot([
+          for (final row in event.rows ?? const <wire.UnpostedRow>[])
+            ?unpostedOf(row),
+        ]),
+      wire.UnpostedEvent(kind: wire.UnpostedEventKind.changed, :final row?) =>
+        switch (unpostedOf(row)) {
+          final shown? => _RowChanged(shown),
+          null => null,
+        },
+      wire.UnpostedEvent(kind: wire.UnpostedEventKind.removed, :final key?) =>
+        _RowRemoved(key),
+      _ => null,
+    },
+    told: (rows, {required read, repository}) => rows,
+  );
+
+  @override
+  Future<String> dropUnposted(String key) =>
+      _refusedIn(() => _api.dropUnposted(key));
+
+  @override
+  Future<void> restoreUnposted(String dropped) =>
+      _refusedIn(() => _api.restoreUnposted(dropped));
+
+  @override
+  Future<void> keepIssueBox(ProjectId project, int number) =>
+      _refusedIn(() => _api.replyFromBox(project.value, number));
 
   /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.

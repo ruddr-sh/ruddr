@@ -292,6 +292,14 @@ String usedLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
   final days => 'used $days days ago',
 };
 
+/// When [at], what you haven't posted on GitHub was written, was, as its
+/// row says it (design page 122's Written): `today`, then how many days
+/// ago, `2 d`, until [nextMidnight].
+String writtenLabel(DateTime at, DateTime now) => switch (_daysAgo(at, now)) {
+  <= 0 => 'today',
+  final days => '$days d',
+};
+
 /// When [at], a line's commit, was, as its blame says it (A153): as
 /// [archivedAgoLabel] says it, `2 h ago`, `yesterday`, `5 days ago`, under
 /// 30 days; from then its date, as [dayLabel] gives it, as History does.
