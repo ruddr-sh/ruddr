@@ -22,8 +22,6 @@ void main() {
 
       setUpAll(() async {
         server = await startWithWifi();
-        final wifi = server.wifiPort!;
-        pinStreams(wifi, await keyServedOn(wifi));
         tailnet = await ProxyStandIn.tailscaleServe(server.port);
         addTearDown(tailnet.close);
       });
@@ -68,8 +66,11 @@ void main() {
         'when the phone opens its method streams\' socket through the Wi-Fi listener, offering permessage-deflate, '
         'then the server agrees to it.',
         () async {
+          final wifi = server.wifiPort!;
+          final way = await pinnedWay(wifi, await keyServedOn(wifi));
+
           final agreed = await extensionsAgreed(
-            Uri.parse('https://127.0.0.1:${server.wifiPort}/v1/websocket'),
+            Uri.parse('http://127.0.0.1:$way/v1/websocket'),
           );
 
           expect(agreed, startsWith('permessage-deflate'));

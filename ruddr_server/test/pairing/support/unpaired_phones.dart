@@ -133,7 +133,7 @@ final class WatchingPhone {
     final phone = WatchingPhone._(
       token,
       listed.last.id,
-      wifiClient(server.wifiPort!, key, token: token, at: at),
+      await wifiClient(server.wifiPort!, key, token: token, at: at),
     );
     addTearDown(phone.client.close);
     phone.client.pairing

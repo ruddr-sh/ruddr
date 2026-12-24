@@ -821,9 +821,9 @@ void main() {
           ..authKeyProvider = PairedKey(await server.appToken);
         addTearDown(desk.close);
         final qr = await desk.pairing.code();
-        final claiming = wifiClient(server.wifiPort!, qr.key!);
+        final claiming = await wifiClient(server.wifiPort!, qr.key!);
         addTearDown(claiming.close);
-        phone = wifiClient(
+        phone = await wifiClient(
           server.wifiPort!,
           qr.key!,
           token: await claiming.pairing.claim(DevicePlatform.android, qr.code),
