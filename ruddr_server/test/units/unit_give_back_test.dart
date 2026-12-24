@@ -7,6 +7,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
+import 'support/land_gates.dart' show say;
 import 'support/unit_world.dart';
 
 /// A passed unit given back (S110): the coordinator's `ruddr unit
@@ -409,7 +410,7 @@ projects:
               () => File('$scripts/started').existsSync(),
             );
             addTearDown(() async {
-              await File('$scripts/gate').writeAsString('go\n');
+              await say(scripts, 'go');
               await world.units.lands;
             });
           });

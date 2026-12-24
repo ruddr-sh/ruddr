@@ -11,6 +11,7 @@ import '../machine/support/processes.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
+import 'support/land_gates.dart' show say;
 import 'support/unit_world.dart';
 
 /// What the units tell Machine (S163; machine.md, An agent's parts, Server
@@ -104,7 +105,7 @@ projects:
               } finally {
                 // Its check goes on, whatever was read, once it waits.
                 if (File('$scripts/started').existsSync()) {
-                  await File('$scripts/gate').writeAsString('go\n');
+                  await say(scripts, 'go');
                 }
               }
               await world.units.lands;
