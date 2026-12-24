@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-28
+<!-- at ed41c535 -->
+
+- feat: The PRs' head names the repository it reads, and opens the source of your fork or your fork. <!-- 20261224042816-A471.md -->
+- fix: Another agent's message that waited through a restart no longer shows as yours. <!-- 20261224052441-S684.md -->
+- feat: A project's Overview says what each agent runs on, what it's on, and for how long. <!-- 20261224075743-A480.md -->
+- fix: Keeps a chat's routines or terminals as they stood while their sheet goes down, with no list fading in and no tab leaving first. <!-- on phone --> <!-- 20261224145338-L577.md -->
+- fix: A chat started on an issue or a pull request is named without its title's backticks. <!-- 20261224150603-L583.md -->
+
 ## 1.1.0-27
 <!-- at d13298b3 -->
 
