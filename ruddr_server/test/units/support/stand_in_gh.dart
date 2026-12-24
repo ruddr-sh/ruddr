@@ -21,7 +21,7 @@ import '../../support/executables.dart' show writeExecutable;
 /// `run view --log-failed` in `runs/<run>.log`, none until the run ended;
 /// a run's artifacts the folders of `artifacts/<run>/`, which `api` lists
 /// and `run download` copies (S619), unless `artifacts-fail-once` makes
-/// the first list fail; `run rerun` only noted; `read-fails-once` making
+/// the first list fail; `run rerun` and `run cancel` only noted; `read-fails-once` making
 /// the first read of a merged pull request fail, as GitHub briefly
 /// unreachable; a pull request's `shown` holding the head GitHub
 /// shows for it yet, as just after a push; `merge-hangs` making a
@@ -141,7 +141,7 @@ case "$1 $2" in
     fi
     cat "$here/runs/$3.log"
     ;;
-  'run rerun') ;;
+  'run rerun' | 'run cancel') ;;
   'run download')
     pattern=$(option --pattern "$@")
     folder=$(option --dir "$@")
@@ -267,6 +267,10 @@ final class StandInGh {
       state: read('state'),
     );
   }
+
+  /// The commit pull request [number] merged as.
+  String mergeOf(int number) =>
+      File('$folder/prs/$number/merged').readAsStringSync().trim();
 
   /// Answers `pr checks` for a pull request whose head is [head] with a
   /// check of each of [jobs], by its name, of run [run]: `pass`, `fail`,

@@ -469,6 +469,27 @@ Future<String?> _lastIn(PatchGit git, String registry) async {
   return lines.lastOrNull;
 }
 
+/// The tree [head] squashed onto [onto] leaves, commits of [git]'s
+/// repository (S670), as GitHub squashes a pull request: its changes from
+/// where the two meet, merged by git's own line merge ([_asWritten]), as no
+/// driver of this machine's runs there; null when they conflict.
+///
+/// Throws [PatchConflict] with git's words when it can't be read.
+Future<String?> squashedTree(PatchGit git, String onto, String head) async {
+  final merged = await git([
+    ...await _asWritten(git),
+    'merge-tree',
+    '--write-tree',
+    '--no-messages',
+    onto,
+    head,
+  ]);
+  // 1 is a merge that conflicts, its tree written with its markers.
+  if (merged.exitCode == 1) return null;
+  if (merged.exitCode != 0) throw PatchConflict(_words(merged));
+  return '${merged.stdout}'.split('\n').first.trim();
+}
+
 /// What [git] applies a patch with so it applies exactly its changes
 /// (S325), before its command: git's own line merge, `git merge-file`,
 /// in place of each merge driver its config defines, so no program

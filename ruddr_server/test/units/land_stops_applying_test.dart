@@ -593,8 +593,8 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main by pull request, its after-land script waiting at a gate for S80\'s land, '
-        'and S80 and S81, each writing shared.txt of its own, landed by their pull requests in that order, CI passing on both, '
+        'Given a team whose project app lands on main by pull request, with parts server, of server/, and app, of app/, its after-land script waiting at a gate for S80\'s land, '
+        'and S80, writing server/s80.txt, and S81, writing app/s81.txt, each writing shared.txt, a file of no part, of its own, landed by their pull requests in that order, CI passing on both, '
         'and GitHub holding its answer to the next read of S81\'s checks,',
         () {
           late PullLands lands;
@@ -610,10 +610,13 @@ projects:
     branch: main
     push: [main]
     after: bash $scripts/after.sh
+    parts:
+      server: { paths: [server/], check: 'true' }
+      app: { paths: [app/], check: 'true' }
 ''',
               passed: {
-                'S80': {'shared.txt': 'S80\n'},
-                'S81': {'shared.txt': 'S81\n'},
+                'S80': {'server/s80.txt': 'S80\n', 'shared.txt': 'S80\n'},
+                'S81': {'app/s81.txt': 'S81\n', 'shared.txt': 'S81\n'},
               },
             );
             await lands.pool.afterWaitsFor('S80');

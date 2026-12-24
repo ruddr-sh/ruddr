@@ -288,11 +288,10 @@ void main() {
 
       group(
         'Given a team whose project app lands on main, pushed to its remote, with parts client, of client/, server, of server/ and client/, and app, of app/, reading client, each with a check, '
-        'and S80, writing client/s80.txt, and S81, writing app/s81.txt, passed, each landed by pull request in that order, S80\'s CI running,',
+        'and S80, writing client/s80.txt, passed, landed by pull request, its CI running, and S81, writing app/s81.txt, passed,',
         () {
           late PullLands lands;
           late String head80;
-          late String head81;
 
           setUpAll(() async {
             lands = await PullLands.start(
@@ -304,29 +303,25 @@ void main() {
               },
             );
             await lands.land('S80');
-            await lands.land('S81');
             head80 = await lands.headOf('unit/S80');
-            head81 = await lands.headOf('unit/S81');
             await lands.gh.checksOn(head80, {'project': 'running'});
           });
 
           group(
-            'when S81\'s CI passes and a minute passes, and later S80\'s CI passes and a minute passes,',
+            'when S81 lands as before, and later S80\'s CI passes and a minute passes,',
             () {
-              late String merge81;
+              late String commit81;
               late String again;
               late String onto;
               late LandPhase phase;
-              late List<String> merges;
+              late List<List<String>> merges;
 
               setUpAll(() async {
-                await lands.gh.checksOn(head81, {
-                  'project': 'pass',
-                  'app': 'pass',
-                });
-                await lands.aMinutePasses();
+                await lands.pool.land('S81');
+                await lands.pool.untilLanded('S81');
+                await lands.pool.world.units.lands;
                 final world = lands.pool.world;
-                merge81 = await world.git(lands.pool.repository, [
+                commit81 = await world.git(lands.pool.repository, [
                   'rev-parse',
                   'main',
                 ]);
@@ -339,24 +334,22 @@ void main() {
                 again = await lands.headOf('unit/S80');
                 onto = await world.git(lands.remote, ['rev-parse', '$again^']);
                 phase = (await lands.pool.landOf('S80')).phase;
-                merges = [
-                  for (final merge in lands.gh.callsOf('pr merge')) merge.last,
-                ];
+                merges = lands.gh.callsOf('pr merge');
               });
 
               test(
-                'then S80 was pushed again on S81\'s merge, as S81 touches the app, which reads the client S80 touches (S620).',
+                'then S80 was pushed again on S81\'s commit, as S81 touches the app, which reads the client S80 touches (S620).',
                 () {
                   expect(again, isNot(head80));
-                  expect(onto, merge81);
+                  expect(onto, commit81);
                 },
               );
 
               test(
-                'then S80 runs its CI again, unmerged, S81 alone merged.',
+                'then S80 runs its CI again, unmerged.',
                 () {
                   expect(phase, LandPhase.checking);
-                  expect(merges, [head81]);
+                  expect(merges, isEmpty);
                 },
               );
             },
@@ -366,12 +359,11 @@ void main() {
 
       group(
         'Given a team whose project app lands on main, pushed to its remote, with parts client, of client/, server, of server/ and client/, and app, of app/, reading client, each with a check, '
-        'and S80, writing app/s80.txt, S81, writing server/s81.txt, and S82, writing client/s82.txt, passed, each landed by pull request in that order, S80\'s and S81\'s CI running,',
+        'and S80, writing app/s80.txt, and S81, writing server/s81.txt, passed, each landed by pull request in that order, their CI running, and S82, writing client/s82.txt, passed,',
         () {
           late PullLands lands;
           late String head80;
           late String head81;
-          late String head82;
 
           setUpAll(() async {
             lands = await PullLands.start(
@@ -385,18 +377,16 @@ void main() {
             );
             await lands.land('S80');
             await lands.land('S81');
-            await lands.land('S82');
             head80 = await lands.headOf('unit/S80');
             head81 = await lands.headOf('unit/S81');
-            head82 = await lands.headOf('unit/S82');
             await lands.gh.checksOn(head80, {'project': 'running'});
             await lands.gh.checksOn(head81, {'project': 'running'});
           });
 
           group(
-            'when S82\'s CI passes and a minute passes, after it S80\'s and S81\'s, and after them both their new runs,',
+            'when S82 lands as before, after it S80\'s and S81\'s CI pass and a minute passes, and after them both their new runs,',
             () {
-              late String merge82;
+              late String commit82;
               late List<String> again;
               late List<String> holdS82;
               late List<LandPhase> phases;
@@ -405,15 +395,11 @@ void main() {
               late List<String> merges;
 
               setUpAll(() async {
-                await lands.gh.checksOn(head82, {
-                  'project': 'pass',
-                  'client': 'pass',
-                  'server': 'pass',
-                  'app': 'pass',
-                });
-                await lands.aMinutePasses();
+                await lands.pool.land('S82');
+                await lands.pool.untilLanded('S82');
+                await lands.pool.world.units.lands;
                 final world = lands.pool.world;
-                merge82 = await world.git(lands.pool.repository, [
+                commit82 = await world.git(lands.pool.repository, [
                   'rev-parse',
                   'main',
                 ]);
@@ -452,11 +438,11 @@ void main() {
               });
 
               test(
-                'then S80 and S81 were each pushed again on S82\'s merge, as S82 touches the client, which both read.',
+                'then S80 and S81 were each pushed again on S82\'s commit, as S82 touches the client, which both read.',
                 () {
                   expect(again, isNot(contains(head80)));
                   expect(again, isNot(contains(head81)));
-                  expect(holdS82, [merge82, merge82]);
+                  expect(holdS82, [commit82, commit82]);
                 },
               );
 
@@ -464,14 +450,14 @@ void main() {
                 'then S80 and S81 each ran their CI again side by side, unmerged, S81 not waiting for S80\'s run (S620).',
                 () {
                   expect(phases, [LandPhase.checking, LandPhase.checking]);
-                  expect(mergedBefore, 1);
+                  expect(mergedBefore, 0);
                 },
               );
 
               test(
                 'then each merged at the head its new run passed on, and main holds S82, S80 and S81, in that order.',
                 () {
-                  expect(merges, [head82, ...again]);
+                  expect(merges, again);
                   expect(landed, [
                     'feat: Add S82',
                     'feat: Add S80',
@@ -486,10 +472,9 @@ void main() {
 
       group(
         'Given a team whose project app lands on main, pushed to its remote, with parts client, of client/, server, of server/ and client/, and app, of app/, reading client, each with a check, '
-        'and S79 and S80, writing app/s79.txt and app/s80.txt, and S81, writing server/s81.txt, passed, each landed by pull request in that order,',
+        'and S80, writing app/s80.txt, and S81, writing server/s81.txt, passed, each landed by pull request in that order, S81\'s CI running, and S79, writing app/s79.txt, passed,',
         () {
           late PullLands lands;
-          late String head79;
           late String head80;
           late String head81;
 
@@ -503,17 +488,15 @@ void main() {
                 'S81': {'server/s81.txt': 'S81\n'},
               },
             );
-            await lands.land('S79');
             await lands.land('S80');
             await lands.land('S81');
-            head79 = await lands.headOf('unit/S79');
             head80 = await lands.headOf('unit/S80');
             head81 = await lands.headOf('unit/S81');
             await lands.gh.checksOn(head81, {'project': 'running'});
           });
 
           group(
-            'when S79\'s and S80\'s CI pass and a minute passes, after it S81\'s as S80 runs its CI again, and after them S80\'s new run,',
+            'when S79 lands as before, S80\'s CI passes and a minute passes, after it S81\'s as S80 runs its CI again, and after them S80\'s new run,',
             () {
               late String again;
               late LandPhase rerun;
@@ -524,10 +507,9 @@ void main() {
               late List<String> landed;
 
               setUpAll(() async {
-                await lands.gh.checksOn(head79, {
-                  'project': 'pass',
-                  'app': 'pass',
-                });
+                await lands.pool.land('S79');
+                await lands.pool.untilLanded('S79');
+                await lands.pool.world.units.lands;
                 await lands.gh.checksOn(head80, {
                   'project': 'pass',
                   'app': 'pass',
@@ -558,7 +540,7 @@ void main() {
               });
 
               test(
-                'then S80 was pushed again on S79\'s merge, as both touch the app, and runs its CI again.',
+                'then S80 was pushed again on S79\'s commit, as both touch the app, and runs its CI again.',
                 () {
                   expect(again, isNot(head80));
                   expect(rerun, LandPhase.checking);
@@ -576,7 +558,7 @@ void main() {
               test(
                 'then S81 merged at the head its first run passed on, and S80 at the head its new run passed on, never pushed a third time.',
                 () {
-                  expect(merges, [head79, head81, again]);
+                  expect(merges, [head81, again]);
                   expect(last, again);
                 },
               );

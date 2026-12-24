@@ -85,7 +85,9 @@ enum LaneSource {
 /// With [prs], `prs: true`, each land of one unit on its branch, and each
 /// commit of yours, goes by pull request, as `--pr` sends one (S425;
 /// lands.md): a team on a branch of its own takes it no more than its
-/// push. Its [nightly] runs every test at its branch's tip each night
+/// push; [prsAtOnce] of them run their CI at once on a branch, the rest
+/// queued behind them (S670), as `prs_at_once` says, else
+/// [prsAtOnceUnlessNamed]. Its [nightly] runs every test at its branch's tip each night
 /// (S473; [LandNightly]), none when it names none.
 typedef ProjectLand = ({
   String branch,
@@ -97,8 +99,15 @@ typedef ProjectLand = ({
   List<LandPartSetting> parts,
   List<LandChecker> checkers,
   bool prs,
+  int prsAtOnce,
   LandNightly? nightly,
 });
+
+/// How many lands by pull request run their CI at once on a branch of a
+/// project that names no `prs_at_once` (S670): two of a small part's fit the
+/// 20 machines GitHub's free plan runs at once, and past that a run waits
+/// for the machines another holds.
+const prsAtOnceUnlessNamed = 2;
 
 /// A project's nightly (S473; lands-speed/p5 C): every test its lands
 /// leave out, run each night at its branch's tip, in a worktree of its
@@ -326,6 +335,7 @@ final class TeamWorkflow {
 ///     push: [projects, main]
 ///     check: …
 ///     prs: true # each land of one unit by pull request, CI on GitHub
+///     prs_at_once: 4 # how many run their CI at once, 2 unless named
 ///     parts: # by the paths a land's patches touch, in this order
 ///       server: { paths: [ruddr_server/], check: …, after: … }
 ///       generated: { paths: [ruddr_server/lib/src/generated/, 'ruddr_server/lib/src/**/*.spy.yaml'], check: … }
@@ -701,6 +711,7 @@ ProjectLand _project(YamlNode node, String name) {
     'teams',
     'checkers',
     'prs',
+    'prs_at_once',
     'nightly',
   });
   final branch = fields.nodes['branch'];
@@ -799,6 +810,15 @@ ProjectLand _project(YamlNode node, String name) {
     prs: switch (fields.nodes['prs']) {
       null => false,
       final node => _flag(node, 'project $name\'s prs'),
+    },
+    prsAtOnce: switch (fields.nodes['prs_at_once']) {
+      null => prsAtOnceUnlessNamed,
+      final YamlScalar scalar
+          when scalar.value is int && scalar.value as int > 0 =>
+        _amount('${scalar.value}', scalar),
+      final other => throw TeamSettingsException(
+        '${_at(other)}: project $name\'s prs_at_once is a whole number from 1',
+      ),
     },
     nightly: switch (fields.nodes['nightly']) {
       null => null,

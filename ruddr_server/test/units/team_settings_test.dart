@@ -249,6 +249,48 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose project kestrel says prs_at_once: 4, and project heron names none, '
+    'when the server reads it, then four of kestrel\'s pull requests run their CI at once, and two of heron\'s (S670).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    prs_at_once: 4
+  heron:
+    branch: main
+''');
+
+      final projects = TeamSettings(path: path).current.projects;
+
+      expect(
+        [projects['kestrel']?.prsAtOnce, projects['heron']?.prsAtOnce],
+        [4, 2],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project kestrel says prs_at_once: 0, '
+    'when the server reads it, then it is refused on that line: prs_at_once is a whole number from 1 (S670).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    prs_at_once: 0
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 4: project kestrel\'s prs_at_once is a whole number from 1',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose project kestrel runs a nightly at 02:00 with its guard, 5 cores, 5 jobs, its files line, its tests and its rerun, and project heron names none, '
     'when the server reads it, then kestrel\'s nightly is all of those, and heron has none (S473; lands-speed/p5 C).',
     () async {
