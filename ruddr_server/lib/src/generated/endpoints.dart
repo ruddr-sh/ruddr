@@ -38,6 +38,7 @@ import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
 import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
     as _ig2bro0f;
 import 'package:ruddr_server/src/generated/future_calls.dart' as _islq0jtz;
+import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
     as _ifbwupbm;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
@@ -3867,6 +3868,160 @@ class Endpoints extends _is.EndpointDispatch {
                 params['words'],
               ),
         ),
+        'lookedAt': _is.MethodConnector(
+          name: 'lookedAt',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'tab': _is.ParameterDescription(
+              name: 'tab',
+              type: _is.getType<_isciew2a.IssueTab>(),
+              nullable: false,
+            ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<DateTime>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).lookedAt(
+                    session,
+                    params['projectId'],
+                    params['tab'],
+                    params['upTo'],
+                  ),
+        ),
+        'find': _is.MethodConnector(
+          name: 'find',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'tab': _is.ParameterDescription(
+              name: 'tab',
+              type: _is.getType<_isciew2a.IssueTab>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).find(
+                session,
+                params['projectId'],
+                params['tab'],
+                params['words'],
+              ),
+        ),
+        'giveTo': _is.MethodConnector(
+          name: 'giveTo',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'ask': _is.ParameterDescription(
+              name: 'ask',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).giveTo(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    params['chatId'],
+                    params['ask'],
+                  ),
+        ),
+        'startCoordinator': _is.MethodConnector(
+          name: 'startCoordinator',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'request': _is.ParameterDescription(
+              name: 'request',
+              type: _is.getType<_iu2qilf2.LaunchRequest>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint)
+                  .startCoordinator(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    params['request'],
+                  ),
+        ),
+        'takeBack': _is.MethodConnector(
+          name: 'takeBack',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).takeBack(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                  ),
+        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {
@@ -3892,6 +4047,27 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['projectId'],
                 params['number'],
+              ),
+        ),
+        'watchOpen': _is.MethodStreamConnector(
+          name: 'watchOpen',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).watchOpen(
+                session,
+                params['projectId'],
               ),
         ),
       },

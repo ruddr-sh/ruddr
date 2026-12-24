@@ -1,0 +1,7 @@
+### Where Find matched an issue, which its row may say.
+class: IssueFound
+fields:
+  number: int
+  where: IssueFoundIn
+  ### The comment it matched in, by GitHub's id; null outside a comment.
+  comment: int?

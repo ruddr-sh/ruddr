@@ -120,6 +120,11 @@ final class ChatList {
   /// [Routines.any]); none without it. Set before the rows are.
   Routines? routines;
 
+  /// The numbers of the issues started in a chat, oldest first, which its
+  /// row names (S579; [ChatListRow.issues]): the decisions', once they
+  /// are; none without it. A move of them comes through [issuesMoved].
+  List<int> Function(int chatId)? issuesOf;
+
   /// Each agent's own settings, by its kind, for the context windows they
   /// give its models (§22; AgentProgram.windowInSettings); none without.
   final Map<AgentKind, AgentSettings> settings;
@@ -1012,6 +1017,20 @@ final class ChatList {
     if (row == null || row.hasRoutines == any) return;
     _update(chatId, row.copyWith(hasRoutines: any));
   }
+
+  /// Chat [chatId]'s issues moved, as Start links one to it or Undo takes
+  /// the link back (S579): its row is sent again, naming them.
+  void issuesMoved(int chatId) {
+    final row = _rows[chatId];
+    if (row == null) return;
+    _update(chatId, row.copyWith(issues: _issuesOf(chatId)));
+  }
+
+  /// Chat [chatId]'s issues, as [issuesOf] gives them; null for none.
+  List<int>? _issuesOf(int chatId) => switch (issuesOf?.call(chatId)) {
+    final issues? when issues.isNotEmpty => issues,
+    _ => null,
+  };
 
   void _onHeadline(int chatId) {
     final row = _rows[chatId];
@@ -2759,6 +2778,7 @@ final class ChatList {
         turnOpen: agents.turnOpenOf(chat.id!),
         turnSince: agents.turnSinceOf(chat.id!),
         sendId: chat.sendId,
+        issues: _issuesOf(chat.id!),
       ),
     );
   }

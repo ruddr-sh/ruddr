@@ -1,0 +1,32 @@
+### An open issue of a repository as the server's copy keeps it (S579;
+### github.md, *Issues*, *Reads and refresh*): what its row, Find and its
+### glance read, so the list opens at once after a restart, and with
+### GitHub out of reach. Its comments are [IssueCopyComment]s. By
+### repository, as `owner/name` in lower case, so two projects on one
+### repository share it. Gone once a read finds it closed.
+class: IssueCopy
+serverOnly: true
+table: issue_copy
+fields:
+  repository: String
+  number: int
+  title: String
+  ### Its author's login and the address of their avatar, and how they
+  ### stand in the repository, GitHub's `author_association`.
+  author: String
+  avatarUrl: String
+  association: String
+  labels: List<String>
+  ### The logins it's assigned to.
+  assignees: List<String>
+  ### Its opening post, Markdown.
+  body: String
+  openedAt: DateTime
+  ### GitHub's `updated_at`.
+  updatedAt: DateTime
+  ### GitHub's count of its comments, as it last read it.
+  comments: int
+indexes:
+  issue_copy_idx:
+    fields: repository, number
+    unique: true

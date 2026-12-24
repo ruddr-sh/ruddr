@@ -1,0 +1,22 @@
+### The chat an issue of a project was started in (S579; github.md,
+### *Issues*, Start): its row and the chat's head show it. Gone with
+### Undo, and with the chat.
+class: IssueChat
+serverOnly: true
+table: issue_chat
+fields:
+  projectId: int
+  ### The repository it's an issue of, as `owner/name` in lower case, as its
+  ### copy's: a project that reads another one from then on, by its remote,
+  ### shows none of this one's.
+  repository: String
+  number: int
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Whether Start made the chat for it, as New coordinator does: its
+  ### Undo stops and deletes it.
+  started: bool, default=false
+  at: DateTime
+indexes:
+  issue_chat_idx:
+    fields: projectId, repository, number
+    unique: true

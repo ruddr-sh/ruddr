@@ -101,6 +101,7 @@ abstract class ChatListRow
     this.pinnedAt,
     this.pickStep,
     this.sendId,
+    this.issues,
   });
 
   factory ChatListRow({
@@ -172,6 +173,7 @@ abstract class ChatListRow
     DateTime? pinnedAt,
     _iv0m2jqd.PickPhase? pickStep,
     String? sendId,
+    List<int>? issues,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -389,6 +391,11 @@ abstract class ChatListRow
               (jsonSerialization['pickStep'] as String),
             ),
       sendId: jsonSerialization['sendId'] as String?,
+      issues: jsonSerialization['issues'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<int>>(
+              jsonSerialization['issues'],
+            ),
     );
   }
 
@@ -762,6 +769,11 @@ abstract class ChatListRow
   /// Null for one launched with none, and from a server before it.
   String? sendId;
 
+  /// The numbers of its project's issues started in it (S579; github.md,
+  /// *Issues*, Start), oldest first, which its head names: null or empty
+  /// for none. Sent again as a link starts or ends.
+  List<int>? issues;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -837,6 +849,7 @@ abstract class ChatListRow
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
     _iv0m2jqd.PickPhase? pickStep,
     String? sendId,
+    List<int>? issues = const _isc.$UndefinedList<int>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -916,6 +929,7 @@ abstract class ChatListRow
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
       if (pickStep != null) 'pickStep': pickStep?.toJson(),
       if (sendId != null) 'sendId': sendId,
+      if (issues != null) 'issues': issues?.toJson(),
     };
   }
 
@@ -998,6 +1012,7 @@ abstract class ChatListRow
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
       if (pickStep != null) 'pickStep': pickStep?.toJson(),
       if (sendId != null) 'sendId': sendId,
+      if (issues != null) 'issues': issues?.toJson(),
     };
   }
 
@@ -1119,6 +1134,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? pinnedAt,
     _iv0m2jqd.PickPhase? pickStep,
     String? sendId,
+    List<int>? issues,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -1188,6 +1204,7 @@ class _ChatListRowImpl extends ChatListRow {
          pinnedAt: pinnedAt,
          pickStep: pickStep,
          sendId: sendId,
+         issues: issues,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -1266,6 +1283,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
     Object? pickStep = _Undefined,
     Object? sendId = _Undefined,
+    List<int>? issues = const _isc.$UndefinedList<int>(),
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -1390,6 +1408,9 @@ class _ChatListRowImpl extends ChatListRow {
       pinnedAt: pinnedAt is _isc.UndefinedSentinel ? this.pinnedAt : pinnedAt,
       pickStep: pickStep is _iv0m2jqd.PickPhase? ? pickStep : this.pickStep,
       sendId: sendId is String? ? sendId : this.sendId,
+      issues: issues is _isc.UndefinedSentinel
+          ? this.issues?.map((e0) => e0).toList()
+          : issues,
     );
   }
 }
