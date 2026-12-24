@@ -11,6 +11,7 @@ import '../support/pull_asks.dart' show HarborAsk;
 import '../support/system.dart';
 import '../support/issue_threads.dart';
 import '../support/motion.dart';
+import '../support/pages.dart' show wideWindow;
 import '../support/selection.dart' show dragOver;
 
 // Your threads on an issue opened captured (A429; design page 106's
@@ -20,7 +21,8 @@ import '../support/selection.dart' show dragOver;
 // comment, the bar beside them, and your reply written in its box; with
 // Release notes on it, a thread on those words open in the margin, its
 // answer in it, and the box on Note under its draft of your reply. Its `a`
-// is issue_view_captures_test's.
+// is issue_view_captures_test's. With its thread open, in a wide window too
+// (L612).
 
 /// Release notes' draft of your reply to #6150, waiting.
 final releaseNotesDraft = IssueReply(
@@ -39,9 +41,13 @@ Future<void> selectWords(WidgetTester tester, FakeBackend backend) async {
 }
 
 /// Opens #6150 on [backend], notes socket path is too long, and has Release
-/// notes answer it, its thread open.
-Future<void> talkOnWords(WidgetTester tester, FakeBackend backend) async {
-  await openLocalDatabase(tester, backend);
+/// notes answer it, its thread open, in a window of size [window].
+Future<void> talkOnWords(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size window = desktopDrawing,
+}) async {
+  await openLocalDatabase(tester, backend, window: window);
   await noteOnWords(tester, 'socket path is too long');
   await sendInMargin(tester, 'Which berth hits it?');
   backend.replyInPageNote(
@@ -118,6 +124,42 @@ void main() {
       final size = await captureWindow(tester, 'issue-talk.dark');
 
       expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 opened in a window 1920 wide, Release notes on it, and the light theme, "
+    'when a note on socket path is too long is sent, Release notes answers it and the window is captured, '
+    'then the capture is as wide as that window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await talkOnWords(
+        tester,
+        backendOn(chat: HarborAsk.releaseNotes.id),
+        window: wideWindow,
+      );
+
+      final size = await captureWindow(tester, 'issue-talk-wide');
+
+      expect(size, wideWindow);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 opened in a window 1920 wide, Release notes on it, and the dark theme, "
+    'when a note on socket path is too long is sent, Release notes answers it and the window is captured, '
+    'then the capture is as wide as that window.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await talkOnWords(
+        tester,
+        backendOn(chat: HarborAsk.releaseNotes.id),
+        window: wideWindow,
+      );
+
+      final size = await captureWindow(tester, 'issue-talk-wide.dark');
+
+      expect(size, wideWindow);
     },
   );
 

@@ -17,6 +17,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/centred_column.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glance.dart';
@@ -921,7 +922,7 @@ class IssueTalk extends StatelessWidget {
     required this.now,
     required this.onEdit,
     this.top = const [],
-    this.padding,
+    this.padding = EdgeInsets.zero,
     this.width,
     this.shown,
     this.opensAt,
@@ -938,10 +939,10 @@ class IssueTalk extends StatelessWidget {
   /// What wraps the words of each of what the issue says, [said]'s, as the
   /// issue opened notes on them (A429); none for none, as at a glance.
   final Widget Function(IssueComment said, Widget words)? wordsOf;
-  final EdgeInsetsGeometry? padding;
+  final EdgeInsets padding;
 
-  /// How wide each of its items stands at the most, at its start; as wide
-  /// as its room for null.
+  /// How wide its items' column stands at the most, in the middle of its
+  /// room ([SliverCentredColumn]); as wide as its room for null.
   final double? width;
 
   /// Told each of what the issue says once half of it, or as much as the
@@ -965,18 +966,7 @@ class IssueTalk extends StatelessWidget {
     final reply = issue.reply;
     final said = issue.said;
     final shown = this.shown;
-    final width = this.width;
     final wordsOf = this.wordsOf;
-    // Each at most as wide as [width], at its start.
-    Widget part(Widget child) => width == null
-        ? child
-        : Align(
-            alignment: AlignmentDirectional.topStart,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: width),
-              child: child,
-            ),
-          );
     Widget seen(IssueComment comment, Widget child) => shown == null
         ? child
         : _SeenInView(onSeen: () => shown(comment), child: child);
@@ -985,47 +975,43 @@ class IssueTalk extends StatelessWidget {
       key: ValueKey(issueSaidKeyOf(issue, comment)),
       child: seen(
         comment,
-        part(
-          OnTalkLine(
-            line: OnTalkLine.lineAt(at, said.length),
-            child: TalkCard(
-              face: GitHubFace(login: comment.login, url: comment.avatarUrl),
-              who: comment.login,
-              did: [
-                at == 0 ? openedLabel : commentedLabel,
-                dayLabel(comment.at, now),
-              ].join(' · '),
-              tag: switch (comment.tag) {
-                final tag? => tag[0].toUpperCase() + tag.substring(1),
-                null => null,
-              },
-              body: switch (wordsOf) {
-                final wordsOf? => wordsOf(
-                  comment,
-                  DecisionText(comment.body.trim()),
-                ),
-                null => DecisionText(comment.body.trim()),
-              },
-              blank: comment.body.trim().isEmpty,
-            ),
+        OnTalkLine(
+          line: OnTalkLine.lineAt(at, said.length),
+          child: TalkCard(
+            face: GitHubFace(login: comment.login, url: comment.avatarUrl),
+            who: comment.login,
+            did: [
+              at == 0 ? openedLabel : commentedLabel,
+              dayLabel(comment.at, now),
+            ].join(' · '),
+            tag: switch (comment.tag) {
+              final tag? => tag[0].toUpperCase() + tag.substring(1),
+              null => null,
+            },
+            body: switch (wordsOf) {
+              final wordsOf? => wordsOf(
+                comment,
+                DecisionText(comment.body.trim()),
+              ),
+              null => DecisionText(comment.body.trim()),
+            },
+            blank: comment.body.trim().isEmpty,
           ),
         ),
       ),
     );
     final entries = [
       for (final each in top)
-        KeyedSubtree(key: each.key ?? ValueKey(each), child: part(each)),
+        KeyedSubtree(key: each.key ?? ValueKey(each), child: each),
       for (final (at, comment) in said.indexed) card(at, comment),
       if (reply != null)
         KeyedSubtree(
           key: const ValueKey('reply'),
-          child: part(
-            IssueReplyCard(
-              project: project,
-              issue: issue,
-              reply: reply,
-              onEdit: onEdit,
-            ),
+          child: IssueReplyCard(
+            project: project,
+            issue: issue,
+            reply: reply,
+            onEdit: onEdit,
           ),
         ),
     ];
@@ -1036,16 +1022,19 @@ class IssueTalk extends StatelessWidget {
       calls: {
         for (final comment in issue.comments) issueSaidKeyOf(issue, comment),
       },
-      padding: padding,
       opensAtFoot: opensAtFoot,
       slivers: [
-        GlideList(
-          gap: ReviewConversation.gap,
-          opensAt: switch (opensAt) {
-            final comment? => ValueKey(issueSaidKeyOf(issue, comment)),
-            null => null,
-          },
-          children: entries,
+        SliverCentredColumn(
+          padding: padding,
+          column: width,
+          sliver: GlideList(
+            gap: ReviewConversation.gap,
+            opensAt: switch (opensAt) {
+              final comment? => ValueKey(issueSaidKeyOf(issue, comment)),
+              null => null,
+            },
+            children: entries,
+          ),
         ),
       ],
     );
