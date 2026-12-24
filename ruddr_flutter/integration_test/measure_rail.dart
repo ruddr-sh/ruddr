@@ -454,6 +454,9 @@ class _Frame implements WindowFrame {
 
   @override
   void keepSideWidths(SideWidths widths) {}
+
+  @override
+  bool keeps = true;
 }
 
 /// How many of the chats' rows the rail draws.

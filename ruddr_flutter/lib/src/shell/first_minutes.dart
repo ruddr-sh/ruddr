@@ -11,6 +11,7 @@ import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
 import '../model/phone_platform.dart';
+import '../phone/pair_with_pc.dart' show tryDemoProvider;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -544,6 +545,9 @@ class FirstMinutesView extends HookConsumerWidget {
   static const lineFoot = 92.0;
   static const sides = 40.0;
 
+  /// Try a demo's words, in each stop (A402).
+  static const tryDemoLabel = 'Try a demo';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final step = _keyOf(minutes.step);
@@ -600,6 +604,7 @@ class _StepView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final first = ref.read(firstMinutesProvider.notifier);
+    final tryDemo = ref.watch(tryDemoProvider);
     final windows = defaultTargetPlatform == TargetPlatform.windows;
     final (heading, sentence) = switch (step) {
       RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),
@@ -630,7 +635,7 @@ class _StepView extends ConsumerWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: room.maxHeight),
           child: IntrinsicHeight(
-            child: _words(context, first, heading, sentence),
+            child: _words(context, first, heading, sentence, tryDemo),
           ),
         ),
       ),
@@ -638,12 +643,15 @@ class _StepView extends ConsumerWidget {
   }
 
   /// The step's face, its words and what it offers, under the room over
-  /// them, which gives way first.
+  /// them, which gives way first; Try a demo, [tryDemo], where the
+  /// window's roots open it, last in its row of buttons, or in a row of
+  /// its own under tiles and where there are none (page 104, A402).
   Widget _words(
     BuildContext context,
     FirstMinutesState first,
     String heading,
     String sentence,
+    VoidCallback? tryDemo,
   ) => Column(
     children: [
       Flexible(
@@ -675,6 +683,7 @@ class _StepView extends ConsumerWidget {
             look: ButtonLook.primary,
             onPressed: first.tryAgain,
           ),
+          ?_tryDemo(tryDemo),
         ]),
         AgentSignIn(waiting: true) => _Buttons([
           _Waits(underWay('Sign in, in your browser')),
@@ -683,12 +692,18 @@ class _StepView extends ConsumerWidget {
             look: ButtonLook.ghost,
             onPressed: () => unawaited(first.cancelSignIn()),
           ),
+          ?_tryDemo(tryDemo),
         ]),
         // An agent that takes more than one kind of account asks which,
         // Ruddr never picking one for you.
-        AgentSignIn(:final ways) when ways.isNotEmpty => _WayTiles(
-          ways: ways,
-          onPick: (way) => unawaited(first.signIn(way: way.id)),
+        AgentSignIn(:final ways) when ways.isNotEmpty => Column(
+          children: [
+            _WayTiles(
+              ways: ways,
+              onPick: (way) => unawaited(first.signIn(way: way.id)),
+            ),
+            if (_tryDemo(tryDemo) case final button?) _Buttons([button]),
+          ],
         ),
         AgentSignIn() => _Buttons([
           Button(
@@ -696,11 +711,25 @@ class _StepView extends ConsumerWidget {
             look: ButtonLook.primary,
             onPressed: () => unawaited(first.signIn()),
           ),
+          ?_tryDemo(tryDemo),
         ]),
-        _ => const SizedBox.shrink(),
+        RuddrSettingUp() || AgentPick() => switch (_tryDemo(tryDemo)) {
+          final button? => _Buttons([button]),
+          null => const SizedBox.shrink(),
+        },
       },
     ],
   );
+
+  /// Try a demo, a ghost beside what a stop offers (page 104's `.fs-b`);
+  /// none where nothing opens it.
+  static Widget? _tryDemo(VoidCallback? tryDemo) => tryDemo == null
+      ? null
+      : Button(
+          label: FirstMinutesView.tryDemoLabel,
+          look: ButtonLook.ghost,
+          onPressed: tryDemo,
+        );
 
   static const _pickHeading = 'Which agent do you use?';
 

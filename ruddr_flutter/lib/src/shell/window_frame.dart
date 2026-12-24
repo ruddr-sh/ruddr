@@ -51,6 +51,11 @@ abstract interface class WindowFrame {
 
   /// Keeps [widths] for the window's next start.
   void keepSideWidths(SideWidths widths);
+
+  /// Whether it keeps where the window stands and the widths it's given,
+  /// for the next start: always, but while the demo shows in the window,
+  /// which keeps nothing of it (A402; phone.md, *A demo*).
+  abstract bool keeps;
 }
 
 /// The window frame, which `main` sets on a desktop. A phone has none, so the
@@ -79,6 +84,9 @@ class DesktopFrame with WindowListener implements WindowFrame {
   ValueListenable<double>? get lights => _mac?.lights;
 
   final PlaceFile? _places;
+
+  @override
+  bool keeps = true;
 
   /// Where the window stands, as last kept.
   WindowPlace _place;
@@ -224,11 +232,12 @@ class DesktopFrame with WindowListener implements WindowFrame {
   /// window as the last one left it, and the file holds the last.
   Future<void> _keeping = Future.value();
 
-  /// Keeps where the window stands now, unless it is minimized: while it is
-  /// maximized, the bounds it restores to, as kept last.
+  /// Keeps where the window stands now, unless it is minimized, or the
+  /// demo shows in it ([keeps]): while it is maximized, the bounds it
+  /// restores to, as kept last.
   void _keep() {
     final places = _places;
-    if (places == null) return;
+    if (places == null || !keeps) return;
     _keeping = _keeping.then((_) async {
       try {
         if (await windowManager.isMinimized()) return;
@@ -251,7 +260,7 @@ class DesktopFrame with WindowListener implements WindowFrame {
   @override
   void keepSideWidths(SideWidths widths) {
     final file = _widths;
-    if (file == null) return;
+    if (file == null || !keeps) return;
     _keepingWidths = _keepingWidths.then((_) async {
       try {
         await file.write(widths);

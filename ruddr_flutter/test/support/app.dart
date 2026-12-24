@@ -411,10 +411,15 @@ class FakeFrame implements WindowFrame {
   SideWidths sideWidths;
 
   @override
-  void keepSideWidths(SideWidths widths) => sideWidths = widths;
+  void keepSideWidths(SideWidths widths) {
+    if (keeps) sideWidths = widths;
+  }
 
   @override
   final ValueNotifier<double>? lights;
+
+  @override
+  bool keeps = true;
 
   @override
   final ValueNotifier<bool> maximized;

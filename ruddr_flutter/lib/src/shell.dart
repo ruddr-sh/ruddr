@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'phone/machine_foot.dart' show DemoBand;
+import 'phone/pair_with_pc.dart' show leaveDemoProvider;
 import 'shell/news.dart';
 import 'shell/quick_note.dart';
 import 'shell/side_panel.dart';
@@ -64,7 +66,14 @@ class Shell extends ConsumerWidget {
           // The status bar stays where it is, over the gesture bar, as the
           // keyboard rises over it: a layer of its own, which what moves
           // above it, as the rail's glide, paints none of (A210).
-          const RepaintBoundary(child: StatusBar()),
+          RepaintBoundary(
+            // The demo's band stands in its place, saying it's the demo,
+            // with Leave (A402).
+            child: switch (ref.watch(leaveDemoProvider)) {
+              final leave? => DemoBand.bar(onLeave: leave),
+              null => const StatusBar(),
+            },
+          ),
           SizedBox(height: math.max(0, taken)),
         ],
       ),
