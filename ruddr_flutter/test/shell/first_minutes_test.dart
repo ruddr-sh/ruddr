@@ -444,7 +444,7 @@ void main() {
       ) async {
         await startFirst(tester, backend);
 
-        backend.machine = readingWith(missing: everyAgentMissing);
+        answers(backend, readingWith(missing: everyAgentMissing));
         final seen = await eachFrame(
           tester,
           motionLimit,
@@ -469,7 +469,7 @@ void main() {
       ) async {
         await startFirst(tester, backend);
 
-        backend.machine = readingWith(missing: everyAgentMissing);
+        answers(backend, readingWith(missing: everyAgentMissing));
         final seen = await eachFrame(
           tester,
           motionLimit,
@@ -486,7 +486,7 @@ void main() {
       ) async {
         await startFirst(tester, backend);
 
-        backend.machine = readingWith(missing: everyAgentMissing);
+        answers(backend, readingWith(missing: everyAgentMissing));
         final seen = await eachFrame(
           tester,
           motionLimit,
@@ -503,7 +503,7 @@ void main() {
           setReducedMotion(tester);
           await startFirst(tester, backend);
 
-          backend.machine = readingWith(missing: everyAgentMissing);
+          answers(backend, readingWith(missing: everyAgentMissing));
           await tester.pump();
           await tester.pump();
 

@@ -258,8 +258,9 @@ Future<void> main(List<String> args) async {
   // (other-agents.md, *Usage, read alike*).
   final barWindows = BarWindowsFile.here();
   // What the build brought that this device hadn't shown, for What's new to
-  // show as the window does (design page 13).
-  final builds = offer == null ? BuildsFile.here() : null;
+  // show as the window does (design page 13). A Mac's Ruddr that offers to
+  // install itself keeps none, and only reads whether one ran here (L561).
+  final builds = BuildsFile.here();
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
   // the launch (A387).
@@ -270,13 +271,14 @@ Future<void> main(List<String> args) async {
     railChoices: railChoices,
     planTold: planTold,
     barWindows: barWindows,
-    builds: builds,
+    builds: offer == null ? builds : null,
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),
       kept: builds,
       now: DateTime.now(),
       platform: defaultTargetPlatform,
+      keeps: offer == null,
     ),
   );
   final keep = KeychainTokens();

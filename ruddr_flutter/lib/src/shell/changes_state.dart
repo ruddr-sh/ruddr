@@ -228,20 +228,25 @@ class KnownChanges {
   /// it keeps when it first ran and the files of its entries the device
   /// hadn't shown, which What's new shows; a first run keeps them all,
   /// showing nothing. A build of your own, or one without its asset, knows
-  /// none and keeps nothing.
+  /// none and keeps nothing. One that [keeps] nothing, as a Mac's Ruddr that
+  /// offers to install itself, starts as a first run does and writes
+  /// nothing, but still tells whether a build ran here before ([firstHere];
+  /// L561).
   static Future<KnownChanges> load({
     required String build,
     required Future<String?> Function() asset,
     required BuildsFile? kept,
     required DateTime now,
     required TargetPlatform platform,
+    bool keeps = true,
   }) async {
     if (build.isEmpty) return none;
     final baked = changesIn(await asset() ?? '');
     if (baked.isEmpty) return none;
     final own = changesHere(baked, platform);
     final releases = releasesIn(baked);
-    final read = await kept?.read() ?? const KeptBuilds();
+    final here = await kept?.read() ?? const KeptBuilds();
+    final read = keeps ? here : const KeptBuilds();
     final ran = read.builds;
     if (ran.any((each) => each.build == build)) {
       return KnownChanges(
@@ -260,7 +265,7 @@ class KnownChanges {
     final brought = ran.isEmpty ? own : news;
     final known = KnownChanges(
       build: build,
-      firstHere: ran.isEmpty,
+      firstHere: here.builds.isEmpty,
       releases: releases,
       own: own,
       ran: [
@@ -277,7 +282,7 @@ class KnownChanges {
       heardServer: read.heardServer,
       waiting: read.waiting,
     );
-    await known.keepIn(kept);
+    if (keeps) await known.keepIn(kept);
     return known;
   }
 

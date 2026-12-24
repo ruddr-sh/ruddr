@@ -562,10 +562,21 @@ class FakeBackend implements Backend {
   Stream<List<Chat>> watchChats() {
     _followAnswered();
     return Stream.multi((listener) {
-      listener.add(_chats);
+      if (!holdsChats) listener.add(_chats);
       final changes = _changes.stream.listen(listener.add);
       listener.onCancel = changes.cancel;
     });
+  }
+
+  /// Whether the watches of the chats wait for them, as on a server that
+  /// hasn't answered yet, until [listChats]; none waits unless set.
+  var holdsChats = false;
+
+  /// Lists the chats to every watch of them, as the server does once it
+  /// answers.
+  void listChats() {
+    holdsChats = false;
+    _changes.add(_chats);
   }
 
   /// Each chat's threads where its agent answered words of yours and you
