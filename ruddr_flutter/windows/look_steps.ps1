@@ -76,9 +76,10 @@ function Stop-Step($process) {
 
 # Runs $Command, PowerShell of its own, as the person $As, else as the
 # runner's administrator, for $Seconds at most, and reports it, $Says first.
-# With $Console it has a window, as a person's own terminal, and its words
-# are in its pictures. The screen is drawn at each of $Shots, in seconds, and
-# $Meanwhile runs once after the first.
+# With $Console it has a window, as a person's own terminal, whose words are
+# in its pictures, and in the report too where it ends by itself. The screen
+# is drawn at each of $Shots, in seconds, and $Meanwhile runs once after the
+# first.
 function Invoke-Step {
   param(
     [string] $Name,
@@ -114,17 +115,47 @@ function Invoke-Step {
       $Command,
       "[System.IO.File]::WriteAllText('$code', [string] `$LASTEXITCODE)"
     )
-    [System.IO.File]::WriteAllText($file, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
-    $start = @{
-      FilePath         = 'powershell.exe'
-      ArgumentList     = "-NoProfile -ExecutionPolicy Bypass -File $file"
-      WorkingDirectory = $work
-      PassThru         = $true
+    $window = Join-Path $work "$step.window"
+    $terminal = Join-Path $work "$step.terminal"
+    if ($Console) {
+      # Whether its window is what it reads and writes, said before it does
+      # anything, since a step stopped at its time says nothing after; and
+      # what the window shows as it ends, before its code is written.
+      $lines = $lines[0..2] + @(
+        "[System.IO.File]::WriteAllText('$terminal', `"input `$(-not [Console]::IsInputRedirected), output `$(-not [Console]::IsOutputRedirected)`")"
+        $lines[3]
+        'try {'
+        '  $screen = $Host.UI.RawUI'
+        '  $wide = $screen.BufferSize.Width'
+        '  $cells = $screen.GetBufferContents((New-Object System.Management.Automation.Host.Rectangle 0, 0, ($wide - 1), $screen.CursorPosition.Y))'
+        '  $rows = foreach ($y in 0..$screen.CursorPosition.Y) { (-join (0..($wide - 1) | ForEach-Object { $cells[$y, $_].Character })).TrimEnd() }'
+        "  [System.IO.File]::WriteAllLines('$window', [string[]] `$rows)"
+        '} catch { Write-Host "The window could not be read: $_" }'
+        $lines[4]
+      )
     }
-    if (-not $Console) {
-      $start.WindowStyle = 'Hidden'
-      $start.RedirectStandardOutput = Join-Path $work "$step.out"
-      $start.RedirectStandardError = Join-Path $work "$step.err"
+    [System.IO.File]::WriteAllText($file, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
+    $runs = $file
+    if ($Console) {
+      Hide-Windows
+      # A program started as another person takes over the runner's own input
+      # and output, which are pipes, even in a new window, and WSL then gives
+      # Ubuntu no terminal: its window stays blank (S630). So a hidden step,
+      # as that person, opens the terminal, with nothing of its own named:
+      # Windows then gives the new window's.
+      $runs = Join-Path $work "$step.opens.ps1"
+      [System.IO.File]::WriteAllText($runs,
+        "Start-Process powershell.exe -Wait -WorkingDirectory '$work' -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File $file'",
+        (New-Object System.Text.UTF8Encoding $true))
+    }
+    $start = @{
+      FilePath               = 'powershell.exe'
+      ArgumentList           = "-NoProfile -ExecutionPolicy Bypass -File $runs"
+      WorkingDirectory       = $work
+      PassThru               = $true
+      WindowStyle            = 'Hidden'
+      RedirectStandardOutput = Join-Path $work "$step.out"
+      RedirectStandardError  = Join-Path $work "$step.err"
     }
     $variables = @{}
     if ($As) {
@@ -164,8 +195,13 @@ function Invoke-Step {
     if ($As) { $who = $As }
     Add-Report "`nRun by $who. It $returned, after $took s and $megabytes MB downloaded."
     if (Test-Path (Join-Path $Out "$step-*.png")) { Add-Report "Pictures: $step-*.png." }
-    if (-not $Console) {
-      $words = @(Read-Words (Join-Path $work "$step.out")) + @(Read-Words (Join-Path $work "$step.err"))
+    if ($Console) {
+      $own = @(Read-Words $terminal) -join ' '
+      if (-not $own) { $own = 'not said, so it never opened' }
+      Add-Report "Whether its window was its terminal: $own."
+    }
+    $words = @(foreach ($each in 'window', 'out', 'err') { Read-Words (Join-Path $work "$step.$each") })
+    if ($words -or -not $Console) {
       Add-Report "`n``````text`n$($words -join "`n")`n``````"
     }
   } catch {
@@ -293,6 +329,7 @@ function Open-SignIn([string] $name) {
   Set-ItemProperty $client AuthenticationLevelOverride 0 -Type DWord
   $there = $people[$name].Credential.GetNetworkCredential()
   & cmdkey.exe /generic:TERMSRV/127.0.0.2 "/user:$($there.Domain)\$($there.UserName)" "/pass:$($there.Password)" | Out-Null
+  Hide-Windows
   return Start-Process mstsc.exe -ArgumentList '/v:127.0.0.2 /w:1000 /h:700' -PassThru
 }
 

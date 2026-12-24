@@ -83,6 +83,17 @@ function Get-Again([string] $name) {
   ) -join "`r`n"
 }
 
+# $call, then a while for the window it may leave, which can come some seconds
+# after it returned (S630), so that it's told under its own step.
+function Get-Waited([string] $call) {
+  return @(
+    $call
+    '$came = $LASTEXITCODE'
+    'Start-Sleep -Seconds 15'
+    '$global:LASTEXITCODE = $came'
+  ) -join "`r`n"
+}
+
 Set-Content -Path $report -Value "# WSL's install, on $([System.Environment]::OSVersion.VersionString)" -Encoding UTF8
 
 Invoke-Part 'privacy page' {
@@ -93,8 +104,10 @@ Invoke-Part 'privacy page' {
 # 1. WSL as the runner has it, then none, as on a new PC.
 Invoke-Step 'runner-states' 'The PC as the runner has it.' $states -As harbor
 Invoke-Step 'runner-words' 'What its WSL says.' $words -As harbor -Seconds 300
-Invoke-Step 'uninstall' 'WSL taken out, which leaves the small wsl.exe a new Windows has.' '& $wsl --uninstall' -Seconds 300
+Invoke-Step 'uninstall' 'WSL taken out, which leaves the small wsl.exe a new Windows has, and 15 s after it.' (Get-Waited '& $wsl --uninstall') -Seconds 300
 Invoke-Step 'none-states' 'The PC with no WSL.' $states -As harbor
+# By itself, since of several calls the window they leave names none.
+Invoke-Step 'none-asked' 'What the app asks as it opens, whether a distribution runs, and 15 s after it.' (Get-Waited '& $wsl --list --running --quiet') -As harbor -Seconds 60 -Shots 5, 14
 Invoke-Step 'none-words' "What a new Windows' own wsl.exe says." $words -As harbor -Seconds 400 -Shots 10
 
 # 2. The rights: refused by a rule, unanswered, then given.
@@ -191,6 +204,8 @@ $again = Join-Path $work 'again.txt'
 Add-Type -Namespace Look -Name Keys -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr GetForegroundWindow();
 '@
 function Test-Prompt { [bool](Get-Process -Name consent -ErrorAction SilentlyContinue) }
 $times = @()
@@ -228,14 +243,18 @@ $global:LASTEXITCODE = 0
           Add-Report "`nNo prompt of Windows' stood in 30 s, so no key was typed. Picture: $step-prompt.png."
           return
         }
+        # The key goes to the window in front, so whether that's Remote
+        # Desktop's is said with what it did.
         (New-Object -ComObject WScript.Shell).AppActivate($desktop.Id) | Out-Null
         Start-Sleep -Seconds 1
+        $desktop.Refresh()
+        $front = [Look.Keys]::GetForegroundWindow() -eq $desktop.MainWindowHandle
         [Look.Keys]::keybd_event(0x1B, 0x01, 0, [UIntPtr]::Zero)
         [Look.Keys]::keybd_event(0x1B, 0x01, 2, [UIntPtr]::Zero)
         $gone = Wait-Until 20 { -not (Test-Prompt) }
         Start-Sleep -Seconds 2
         Save-Screen "$step-answered"
-        Add-Report "`nWindows' prompt stood. Escape, typed into Remote Desktop, ended it: $gone. Pictures: $step-*.png."
+        Add-Report "`nWindows' prompt stood. Remote Desktop was in front: $front. Escape, typed there, ended it: $gone. Pictures: $step-*.png."
       }
     }
     $sessions = & cmd.exe /c 'quser 2>&1'
