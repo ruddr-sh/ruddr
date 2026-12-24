@@ -38,23 +38,24 @@ const anywhereLine =
     'Your phone reaches this PC from any network, with a push for what '
     'waits on you.';
 
-/// What the card says once a plan ended, on a PC.
+/// What the card says once a plan ended on Nov 26, on a PC.
 const endedLine =
-    'Your plan ended. Your phone still reaches this PC on your Wi-Fi or '
+    'It ended on Nov 26. Your phone still reaches this PC on your Wi-Fi or '
     'Tailscale.';
 
 /// Signed in to an account that never held a plan.
 const holdsNone = SignedIn(id: '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13');
 
 /// Signed in to an account whose plan, Anywhere yearly through its
-/// subscription, ended.
-const yearlyEnded = SignedIn(
+/// subscription, ended on Nov 26.
+final yearlyEnded = SignedIn(
   id: '0b8f6c2e-3d1a-4c5e-9f7a-2e4b6d8c0a13',
   held: HeldPlan(
     plan: PlanName.anywhere,
     cycle: PlanCycle.yearly,
-    through: PlanHolding.paddle,
+    through: PlanHolding.subscription,
     status: PlanStatus.ended,
+    until: DateTime(2026, 11, 26, 10),
   ),
 );
 
@@ -65,7 +66,7 @@ const trialing = SignedIn(
   held: HeldPlan(
     plan: PlanName.anywhere,
     cycle: PlanCycle.monthly,
-    through: PlanHolding.paddle,
+    through: PlanHolding.subscription,
     status: PlanStatus.trialing,
   ),
 );
@@ -602,7 +603,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr signed in to an account whose plan, Anywhere each year, ended, ruddr.sh selling Anywhere at \$9.99 a month,',
+    'Given Ruddr signed in to an account whose plan, Anywhere each year, ended on Nov 26, ruddr.sh selling Anywhere at \$9.99 a month,',
     () {
       late FakeBackend backend;
       late OpenedLinks links;
@@ -618,7 +619,7 @@ void main() {
 
       testWidgets(
         'when the R is clicked, '
-        'then its menu reads "Signed in", the card saying your plan ended with Renew, then Manage your plan, Keys and Sign out (page 110, rule 5; A446).',
+        'then its menu reads "Signed in", the card saying it ended on Nov 26 with Renew, then Manage your plan, Keys and Sign out (page 110, rule 5).',
         (tester) async {
           await startOn(tester, backend);
 
@@ -658,6 +659,38 @@ void main() {
             ),
           ]);
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Ruddr signed in at 14:30 on Dec 10, 2026 to an account whose plan ended on Dec 20 the year before, '
+    'when the R is clicked, '
+    'then the card says it ended on Dec 20, 2025.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [ChatState.search],
+        account: SignedIn(
+          held: HeldPlan(
+            plan: PlanName.anywhere,
+            cycle: PlanCycle.monthly,
+            through: PlanHolding.subscription,
+            status: PlanStatus.ended,
+            until: DateTime(2025, 12, 20, 10),
+          ),
+        ),
+        clock: halfPastTwo(),
+      );
+      await startOn(tester, backend);
+
+      await clickAndSettle(tester, theR);
+
+      expect(
+        accountMenuWords(tester),
+        contains(
+          'It ended on Dec 20, 2025. Your phone still reaches this PC on your '
+          'Wi-Fi or Tailscale.',
+        ),
       );
     },
   );

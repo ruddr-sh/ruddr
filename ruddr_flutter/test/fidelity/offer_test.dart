@@ -115,7 +115,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Ruddr signed in to an account whose plan ended, the R's menu risen, in the light theme, "
+    "Given Ruddr signed in to an account whose plan ended on Nov 26, the R's menu risen, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -126,7 +126,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Ruddr signed in to an account whose plan ended, the R's menu risen, in the dark theme, "
+    "Given Ruddr signed in to an account whose plan ended on Nov 26, the R's menu risen, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

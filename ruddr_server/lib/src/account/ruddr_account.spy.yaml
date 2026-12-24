@@ -29,9 +29,9 @@ fields:
   ### Signed in: the plan its account holds, as Ruddr's cloud last read it
   ### for the R (S419; payments.md, Your plan, in the app): the cloud's own
   ### model (ruddr_cloud_client), with its plan and cycle, how it's held,
-  ### its status, its next charge, its trial's end, and its card with its
-  ### last decline; an ended one keeps its plan and cycle. Read as it signs
-  ### in, as the server starts, with each renewal, and as the app asks
-  ### (`account.readPlan`); none while its account never held one, and
-  ### until it's first read. Never kept in the server's file.
+  ### its status, its next charge, its trial's end, and when its card was
+  ### last declined; an ended one keeps its plan and cycle, with the day it
+  ### ended. Read as it signs in, as the server starts, with each renewal,
+  ### and as the app asks (`account.readPlan`); none while its account never
+  ### held one, and until it's first read. Never kept in the server's file.
   planHeld: MachinePlan?

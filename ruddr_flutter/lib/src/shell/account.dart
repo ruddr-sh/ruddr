@@ -527,7 +527,6 @@ class _SignIn extends ConsumerWidget {
         ..._pairItem(context, onPair),
         const MenuDivider(),
         OfferCard(
-          offer: Offer.start,
           onStart: () => ref
               .read(signInAskProvider.notifier)
               .ask(checkout: PlanCycle.monthly),
@@ -693,9 +692,7 @@ class _Yours extends ConsumerWidget {
     final SignedIn(:plan, :email, :held) = account;
     final offer = offerOf(account);
     final now = ref.watch(clockProvider).now();
-    final lines = held == null || offer != null
-        ? const <String>[]
-        : planLines(held, now);
+    final lines = held == null ? const <String>[] : planLines(held, now);
     final ask = ref.read(signInAskProvider.notifier);
     final manage = MenuItem(
       glyph: Glyphs.external,
@@ -721,7 +718,7 @@ class _Yours extends ConsumerWidget {
           },
           line: email,
           more: Fold(
-            child: lines.isEmpty
+            child: offer != null || lines.isEmpty
                 ? null
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -736,14 +733,11 @@ class _Yours extends ConsumerWidget {
         const MenuDivider(),
         ...switch (offer) {
           Offer.start => [
-            OfferCard(
-              offer: Offer.start,
-              onStart: () => ask.checkout(PlanCycle.monthly),
-            ),
+            OfferCard(onStart: () => ask.checkout(PlanCycle.monthly)),
           ],
           Offer.renew => [
             OfferCard(
-              offer: Offer.renew,
+              ended: lines.single,
               onStart: () => ask.checkout(held?.cycle ?? PlanCycle.monthly),
             ),
             const MenuDivider(),
@@ -772,12 +766,17 @@ class _Yours extends ConsumerWidget {
 /// of its line as the server gives it, nothing else moving, and stands
 /// away while none came ([anywherePriceProvider]); one line of what it
 /// is; and its button, the menu's one gold one, across it, which opens
-/// ruddr.sh ([onStart]): Start 7 days free, or Renew once a plan ended,
-/// its line then saying so, and what your phone still reaches.
+/// ruddr.sh ([onStart]): Start 7 days free, or Renew once a plan [ended],
+/// its line then saying so, its day with it, and what your phone still
+/// reaches.
 class OfferCard extends ConsumerWidget {
-  const OfferCard({super.key, required this.offer, required this.onStart});
+  const OfferCard({super.key, this.ended, required this.onStart});
 
-  final Offer offer;
+  /// What the menu says of a plan that ended ([planLines]), such as "It
+  /// ended on Dec 20", which the card offers to renew; none where your
+  /// account never held one.
+  final String? ended;
+
   final VoidCallback onStart;
 
   @override
@@ -832,13 +831,12 @@ class OfferCard extends ConsumerWidget {
             ],
           ),
           Text(
-            switch (offer) {
-              Offer.start =>
+            switch (ended) {
+              null =>
                 'Your phone reaches $thisPc from any network, with a push '
                     'for what waits on you.',
-              // No date until ruddr.sh says when a plan ended (A446).
-              Offer.renew =>
-                'Your plan ended. Your phone still reaches $thisPc on your '
+              final ended =>
+                '$ended. Your phone still reaches $thisPc on your '
                     'Wi-Fi or Tailscale.',
             },
             style: TextStyle(
@@ -850,10 +848,7 @@ class OfferCard extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Button(
-              label: switch (offer) {
-                Offer.start => 'Start 7 days free',
-                Offer.renew => 'Renew',
-              },
+              label: ended == null ? 'Start 7 days free' : 'Renew',
               after: Glyphs.external,
               look: ButtonLook.primary,
               small: true,
