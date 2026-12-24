@@ -29,6 +29,13 @@ abstract base class ModelPart {
   /// and its recording keeps each line as printed.
   bool get speaksJson => true;
 
+  /// The name its agent takes for the latest model of [family], as
+  /// models.yaml names a family (`claude-opus-*`; L521), by itself, with no
+  /// list read: what a launch from that family's tab passes while its list
+  /// was never read. Null for an agent that takes no such name, whose
+  /// launch waits for its list ([ModelLists.settled]).
+  String? latestNameOf(String family) => null;
+
   /// Its models, as it answers [talk], each once, by its id, the first
   /// kept, in the order it gives them; with what its program keeps of
   /// them in [home], its own folder, where it keeps their efforts apart

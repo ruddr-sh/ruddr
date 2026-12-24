@@ -173,7 +173,7 @@ codex:
   test(
     'Given the checkout\'s settings, config/models.yaml, '
     'when they are read, '
-    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Antigravity\'s Hydrogen by its, and Grok\'s Composer 2.5, named Composer, and Grok 4.7 at its 256k and at its 500k, named 4.7 256k and 4.7 500k, each by its id with its context (S499), in the owner\'s order (L383), and no efforts, which each agent lists itself (L274).',
+    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra, Antigravity\'s Hydrogen and Helium, and Grok\'s Composer, each by its family alone (L521), and Grok 4.7 at its 256k and at its 500k, named 4.7 256k and 4.7 500k, each by its id with its context (S499), in the owner\'s order (L383), and no efforts, which each agent lists itself (L274).',
     () {
       final lists = ModelLists(path: 'config/models.yaml').current;
 
@@ -189,33 +189,253 @@ codex:
         [
           [
             'claude',
-            'Haiku: claude-haiku-5-5',
-            'Sonnet: claude-sonnet-5-5',
-            'Opus: claude-opus-5-5',
-            'Fable: claude-fable-5-2',
+            'Haiku: claude-haiku-*',
+            'Sonnet: claude-sonnet-*',
+            'Opus: claude-opus-*',
+            'Fable: claude-fable-*',
             '',
           ],
           [
             'codex',
-            'luna: gpt-6-luna',
-            'terra: gpt-6.1-terra',
-            'sol: gpt-6.2-sol',
-            'astra: gpt-6.3-astra',
+            'luna: gpt-*-luna',
+            'terra: gpt-*-terra',
+            'sol: gpt-*-sol',
+            'astra: gpt-*-astra',
             '',
           ],
           [
             'antigravity',
-            'Hydrogen: gemini-4-hydrogen',
+            'Hydrogen: gemini-*-hydrogen',
+            'Helium: gemini-helium',
             '',
           ],
           [
             'grok',
-            'Composer: composer-2.5',
+            'Composer: composer-*',
             '4.7 256k: grok-4.7[context=256k]',
             '4.7 500k: grok-4.7[context=500k]',
             '',
           ],
         ],
+      );
+    },
+  );
+
+  group(
+    'Given the checkout\'s settings, and each agent\'s list kept, naming two versions of each of their families and Antigravity\'s Helium,',
+    () {
+      late ModelLists lists;
+
+      setUp(() {
+        final kept = '${folder.path}/models.json';
+        File(kept).writeAsStringSync(
+          keptModelsText({
+            AgentKind.claude: [
+              for (final id in [
+                'claude-haiku-5-5',
+                'claude-haiku-5-6',
+                'claude-sonnet-5-5',
+                'claude-sonnet-5-6',
+                'claude-opus-5-6',
+                'claude-opus-5-5',
+                'claude-fable-5-2',
+                'claude-fable-5-3',
+              ])
+                (id: id, name: id, efforts: const ['high']),
+            ],
+            AgentKind.codex: [
+              for (final id in [
+                'gpt-6-luna',
+                'gpt-6.1-luna',
+                'gpt-6.1-terra',
+                'gpt-6.2-terra',
+                'gpt-6.2-sol',
+                'gpt-6.3-sol',
+                'gpt-6.4-astra',
+                'gpt-6.3-astra',
+              ])
+                (id: id, name: id, efforts: const ['high']),
+            ],
+            AgentKind.antigravity: [
+              for (final id in [
+                'gemini-4-hydrogen',
+                'gemini-4.1-hydrogen',
+                'gemini-helium',
+              ])
+                (id: id, name: id, efforts: const ['high']),
+            ],
+            AgentKind.grok: [
+              for (final id in [
+                'composer-2.5',
+                'composer-2.6',
+                'grok-4.7[context=256k]',
+                'grok-4.7[context=500k]',
+              ])
+                (id: id, name: id, efforts: const ['high']),
+            ],
+          }),
+        );
+        final reads = ModelReads(keptAt: kept);
+        addTearDown(reads.close);
+        lists = ModelLists(path: 'config/models.yaml', reads: reads);
+      });
+
+      test(
+        'when each agent\'s tabs are read, '
+        'then each is on the latest its agent lists of its family, Grok 4.7\'s tabs on the contexts they name.',
+        () {
+          expect(
+            [
+              for (final agent in [
+                AgentKind.claude,
+                AgentKind.codex,
+                AgentKind.antigravity,
+                AgentKind.grok,
+              ])
+                for (final tab in lists.mainOf(agent)) '${tab.name}: ${tab.id}',
+            ],
+            [
+              'Haiku: claude-haiku-5-6',
+              'Sonnet: claude-sonnet-5-6',
+              'Opus: claude-opus-5-6',
+              'Fable: claude-fable-5-3',
+              'luna: gpt-6.1-luna',
+              'terra: gpt-6.2-terra',
+              'sol: gpt-6.3-sol',
+              'astra: gpt-6.4-astra',
+              'Hydrogen: gemini-4.1-hydrogen',
+              'Helium: gemini-helium',
+              'Composer: composer-2.6',
+              '4.7 256k: grok-4.7[context=256k]',
+              '4.7 500k: grok-4.7[context=500k]',
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the checkout\'s settings, no agent\'s list ever read, and Codex\'s list readable as recorded,',
+    () {
+      late ModelLists lists;
+
+      setUp(() {
+        final reads = ModelReads(
+          programs: {
+            AgentKind.codex: Player(
+              Kit.named('codex'),
+            ).programTaking('models.jsonl'),
+          },
+        );
+        addTearDown(reads.close);
+        lists = ModelLists(path: 'config/models.yaml', reads: reads);
+      });
+
+      test(
+        'when a launch from each of Claude\'s tabs asks for its model, '
+        'then each is the name Claude takes for its latest by itself, none waiting for its list.',
+        () async {
+          await lists.settled(AgentKind.claude);
+
+          expect(
+            [
+              for (final tab in ['Haiku', 'Sonnet', 'Opus', 'Fable'])
+                await lists.idOf(AgentKind.claude, tab),
+            ],
+            ['haiku', 'sonnet', 'opus', 'fable'],
+          );
+        },
+      );
+
+      test(
+        'when a launch from astra asks for its model before Codex\'s list is read, '
+        'then there is none to launch.',
+        () async {
+          expect(await lists.idOf(AgentKind.codex, 'astra'), isNull);
+        },
+      );
+
+      test(
+        'when a launch from astra waits for Codex\'s list, '
+        'then astra is the latest astra Codex lists, gpt-6.3-astra.',
+        () async {
+          await lists.settled(AgentKind.codex);
+
+          expect(
+            await lists.idOf(AgentKind.codex, 'astra'),
+            'gpt-6.3-astra',
+          );
+        },
+      );
+
+      test(
+        'when a card\'s pick carries astra\'s family, as its tab showed it, and the launch waits for Codex\'s list, '
+        'then it launches gpt-6.3-astra.',
+        () async {
+          await lists.settled(AgentKind.codex);
+
+          expect(
+            await lists.idOf(AgentKind.codex, 'gpt-*-astra'),
+            'gpt-6.3-astra',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a person\'s own settings naming Claude\'s Opus by a version, claude-opus-5-5, and its Opus 5.5 by the same,',
+    () {
+      late String path;
+
+      setUp(() {
+        path = settings('''
+claude:
+  models:
+    Opus: claude-opus-5-5
+    Opus 5.5: claude-opus-5-5
+''');
+      });
+
+      test(
+        'when Claude\'s list was never read, '
+        'then Opus launches claude-opus-5-5.',
+        () async {
+          final lists = ModelLists(path: path, reads: ModelReads());
+          addTearDown(lists.reads!.close);
+
+          expect(await lists.idOf(AgentKind.claude, 'Opus'), 'claude-opus-5-5');
+        },
+      );
+
+      test(
+        'when Claude lists Opus 5.6 too, '
+        'then Opus launches claude-opus-5-6, and Opus 5.5 claude-opus-5-5.',
+        () async {
+          final kept = '${folder.path}/models.json';
+          File(kept).writeAsStringSync(
+            keptModelsText({
+              AgentKind.claude: [
+                (id: 'claude-opus-5-5', name: 'Opus 5.5', efforts: ['high']),
+                (id: 'claude-opus-5-6', name: 'Opus 5.6', efforts: ['high']),
+              ],
+            }),
+          );
+          final lists = ModelLists(
+            path: path,
+            reads: ModelReads(keptAt: kept),
+          );
+          addTearDown(lists.reads!.close);
+
+          expect(
+            [
+              await lists.idOf(AgentKind.claude, 'Opus'),
+              await lists.idOf(AgentKind.claude, 'Opus 5.5'),
+            ],
+            ['claude-opus-5-6', 'claude-opus-5-5'],
+          );
+        },
       );
     },
   );

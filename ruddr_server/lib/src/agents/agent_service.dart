@@ -5219,8 +5219,11 @@ final class AgentService {
     // The role's model and effort mean something to its own agent only.
     final onRoleAgent = role != null && role.role.agent == request.kind;
     // A model by its name in its agent's list, as a new chat's card picks
-    // it, launches as the id the list gives (S85); any other as given.
+    // it, launches as the id the list gives (S85); any other as given. A
+    // tab that names its family follows its list, read first where it
+    // never was (L521).
     final asked = _given(request.model);
+    if (session == null) await models?.settled(request.kind);
     final askedId = asked == null
         ? null
         : await models?.idOf(request.kind, asked);
@@ -9029,6 +9032,7 @@ final class AgentService {
     String? model,
     String? effort,
   }) async {
+    if (model != null) await models?.settled(kind);
     final lists = (await models?.lists())
         ?.where((each) => each.agent == kind)
         .firstOrNull;
