@@ -941,9 +941,22 @@ enum _Mark { recommended, goesOn, answered, settled, built, withdrawn }
 /// agent's reason, its first line, or that its page took it along
 /// (S83). While it waits on
 /// its agent, called [agent], your answer, or that you wrote it a note
-/// (design page 2's round 2). Null where there's none to say, and nothing
-/// of what the server doesn't say, as one before S46.
-(_Mark, String)? _answerOf(Decision decision, {String agent = ''}) {
+/// (design page 2's round 2), or, your answer on its way, [late]
+/// ([answerLateProvider]), that it is. Null where there's none to say, and
+/// nothing of what the server doesn't say, as one before S46.
+(_Mark, String)? _answerOf(
+  Decision decision, {
+  String agent = '',
+  bool late = false,
+}) {
+  if (late && decision.open && decision.answered != null) {
+    return (
+      _Mark.answered,
+      decision.kind == DecisionKind.check
+          ? 'you ${decision.checkAnswer.youGave} · on its way'
+          : 'you answered ${answerOf(decision)} · on its way',
+    );
+  }
   // Your answer waits with its page's notes (S136).
   if (decision.answerWaits) {
     return (
@@ -1190,6 +1203,7 @@ class _DecisionRow extends HookConsumerWidget {
     final answer = _answerOf(
       decision,
       agent: ref.watch(agentNameProvider(decision.chat)),
+      late: ref.watch(answerLateProvider(decision.id)),
     );
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     final avatar = SizedBox.square(

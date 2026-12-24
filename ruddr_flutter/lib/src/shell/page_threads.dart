@@ -245,6 +245,7 @@ class PageThreadList extends HookConsumerWidget {
     Widget questionRowOf(Decision question) => switch (pageStandsOf(
       question,
       ref.watch(agentNameProvider(question.chat)),
+      late: ref.watch(answerLateProvider(question.id)),
     )) {
       (:final stands, :final after) => SheetRow(
         key: ValueKey(question.id),

@@ -822,6 +822,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
         switch (pageStandsOf(
           question,
           ref.watch(agentNameProvider(question.chat)),
+          late: ref.watch(answerLateProvider(question.id)),
         )) {
           (:final stands, :final after) => _QuestionCard(
             question: question,
