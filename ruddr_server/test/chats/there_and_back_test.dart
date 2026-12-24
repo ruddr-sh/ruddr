@@ -243,6 +243,12 @@ void main() {
                   source: 'resume',
                   at: DateTime.now().toUtc(),
                 );
+                // Going on disk before hc is asked to type it: a server that
+                // stops between the two leaves it waiting, never typed.
+                await until(
+                  () => world.typedInto(resumed.id).contains('Look again.'),
+                  what: 'hc to be asked to type "Look again."',
+                );
                 await untilHeld(builder, chatId, [
                   ('Look again.', HeldState.going),
                 ]);
