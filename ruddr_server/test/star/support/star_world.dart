@@ -100,7 +100,14 @@ final class StarWorld {
     });
     addTearDown(_stop);
     await first.future;
+    await settled();
+  }
+
+  /// Waits until each look, read and write the server has under way is done,
+  /// and the app has read all it was told of the ask ([seen]).
+  Future<void> settled() async {
     await star.settled;
+    await pumpEventQueue();
   }
 
   Future<void> _stop() async {
@@ -116,13 +123,13 @@ final class StarWorld {
     for (var sent = 0; sent < count; sent++) {
       _yours.add(sent);
     }
-    await star.settled;
+    await settled();
   }
 
   /// Moves the clock to [to], until what the app reads is settled.
   Future<void> timeComes(DateTime to) async {
     clock.moveTo(to);
-    await star.settled;
+    await settled();
   }
 
   /// What the app reads now: the login, whether it may ask, and whether

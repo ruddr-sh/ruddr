@@ -85,7 +85,7 @@ void main() {
           'then it\'s the tenth: it asks.',
           () async {
             await world.chats.agents.sendToChat(coordinator.chatId, 'Go on');
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isTrue);
           },
@@ -106,7 +106,7 @@ void main() {
             addTearDown(threads.close);
             await threads.start();
             await threads.begin(coordinator.chatId, 'And the docs?');
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isTrue);
           },
@@ -117,7 +117,7 @@ void main() {
           'then it\'s the tenth: it asks.',
           () async {
             await world.chats.launch(task: 'Fix the parser');
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isTrue);
           },
@@ -128,7 +128,7 @@ void main() {
           'then none of yours went: it doesn\'t ask.',
           () async {
             await world.chats.launch();
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isFalse);
           },
@@ -148,7 +148,7 @@ void main() {
               options: ['A'],
               note: null,
             );
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isTrue);
           },
@@ -168,7 +168,7 @@ void main() {
               options: const [],
               note: null,
             );
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isTrue);
           },
@@ -183,7 +183,7 @@ void main() {
               'git push origin main',
             );
             await endpoints.approvals.answer(sessionBuilder, id, true);
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isTrue);
           },
@@ -198,7 +198,7 @@ void main() {
               'implementer',
               'Go on',
             );
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isFalse);
           },
@@ -209,7 +209,7 @@ void main() {
           'then none of yours went: it doesn\'t ask (stars/p1 A).',
           () async {
             await startIn(world.chats, coordinator, 'reviewer');
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isFalse);
           },
@@ -228,7 +228,7 @@ void main() {
               list: world.chats.list,
               asks: world.chats.asks,
             ).deny(coordinator.token, 'implementer', id, 'Not yet.');
-            await star.star.settled;
+            await star.settled();
 
             expect(star.seen.last.asks, isFalse);
           },
