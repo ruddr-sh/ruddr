@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -204,12 +202,14 @@ void main() {
           setUp(() async {
             await world.chats.agents.tryAgain(implementer.chatId);
             await world.decisions.nextWatch(coordinator);
-            unawaited(world.chats.agents.resume(implementer.chatId));
+            final resume = world.chats.agents.resume(implementer.chatId);
             await until(
               () => world.chats.list.rowOf(implementer.chatId)?.stopped == null,
               what: "the implementer's stop to go",
             );
             row = world.chats.list.rowOf(implementer.chatId)!;
+            // The world closing under it would break it off (L573).
+            await resume;
           });
 
           test('then its row is back on its switch to Second.', () {
