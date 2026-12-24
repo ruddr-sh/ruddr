@@ -1,0 +1,249 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:serverpod/serverpod.dart' show SerializationManager;
+
+import '../generated/protocol.dart';
+import 'chat_streams.dart' show mapFrom;
+
+/// What an app holds of a chat's turn, by the digest of the turn as it was
+/// sent, and that of each of its decisions and pages ([MarkMaker.record]):
+/// each on its own, so that the first that differs says so, whatever the
+/// others' reads wait for.
+typedef TurnMark = ({String turn, Set<String> records});
+
+/// How many bytes of a digest a mark holds, and how many characters they
+/// make.
+const _digestBytes = 6;
+const _digestLength = _digestBytes * 4 ~/ 3;
+
+/// What an app holds of a chat's map: how many stretches, and the digests
+/// of all of it and of what comes before its newest stretch, which grows:
+/// a map that only grew since is told from there on ([MarkMaker.grown]).
+typedef MapMark = ({int stretches, String before, String whole});
+
+/// What an app holds of a chat as the server sent it (S643; HeldChat): the
+/// digest of each part of it that nothing changed since it came. A stream
+/// opened again compares each with the part as it's read then, and sends
+/// what differs: a change the server never told, or the app never heard,
+/// is a difference like any other. The server keeps none of them, and the
+/// app only keeps the last it was given and gives it back, as [text] has
+/// it.
+///
+/// It leaves out what's always sent, whatever the app holds: its draft, its
+/// goal and loop, the threads answered, its agent's screen, its history's
+/// date and whether the server is caught up with it.
+final class ChatMark {
+  const ChatMark({this.turn, this.state, this.threads, this.map});
+
+  /// The mark [text] says, as [ChatMark.text] made it; [none] for any other
+  /// text.
+  factory ChatMark.read(String text) {
+    if (text.split('.') case [
+      final turn,
+      final records,
+      final state,
+      final threads,
+      final stretches,
+      final before,
+      final whole,
+    ]) {
+      return ChatMark(
+        turn: turn.isEmpty ? null : (turn: turn, records: _digestsIn(records)),
+        state: state.isEmpty ? null : state,
+        threads: threads.isEmpty ? null : threads,
+        map: switch (int.tryParse(stretches)) {
+          final stretches? => (
+            stretches: stretches,
+            before: before,
+            whole: whole,
+          ),
+          null => null,
+        },
+      );
+    }
+    return none;
+  }
+
+  /// The mark of a chat no part of which an app holds.
+  static const none = ChatMark();
+
+  final TurnMark? turn;
+  final String? state;
+  final String? threads;
+  final MapMark? map;
+
+  /// This mark as the app keeps it, some 50 characters and 8 for each
+  /// decision and page of its turn; empty for [none].
+  String get text =>
+      turn == null && state == null && threads == null && map == null
+      ? ''
+      : [
+          turn?.turn ?? '',
+          turn?.records.join() ?? '',
+          state ?? '',
+          threads ?? '',
+          '${map?.stretches ?? ''}',
+          map?.before ?? '',
+          map?.whole ?? '',
+        ].join('.');
+
+  /// The digests [text] holds one after another, each as long as
+  /// [MarkMaker] makes them.
+  static Set<String> _digestsIn(String text) => {
+    for (var at = 0; at + _digestLength <= text.length; at += _digestLength)
+      text.substring(at, at + _digestLength),
+  };
+
+  /// Whether what [part] marks, the chat's state, its threads or its map as
+  /// it stands, is as this mark says the app holds it. Its turn is compared
+  /// as its records are read, each on its own ([TurnMark]).
+  bool holds(ChatMark part) =>
+      (part.state == null || part.state == state) &&
+      (part.threads == null || part.threads == threads) &&
+      (part.map == null || part.map == map);
+
+  /// This mark with what [part] marks, which the app holds from now on.
+  ChatMark holding(ChatMark part) => ChatMark(
+    turn: part.turn ?? turn,
+    state: part.state ?? state,
+    threads: part.threads ?? threads,
+    map: part.map ?? map,
+  );
+
+  /// This mark but for [parts], which the app holds as it was sent no more
+  /// ([changedBy]).
+  ChatMark without(Set<MarkedPart> parts) => ChatMark(
+    turn: parts.contains(MarkedPart.turn) ? null : turn,
+    state: parts.contains(MarkedPart.state) ? null : state,
+    threads: parts.contains(MarkedPart.threads) ? null : threads,
+    map: parts.contains(MarkedPart.map) ? null : map,
+  );
+
+  /// The parts an event of [kind] changes, in a chat the app holds: each is
+  /// marked no more, as the app holds what it made of the event, not what
+  /// the server sent. What comes and goes between two openings would read
+  /// as never changed otherwise, as a thread that goes while the app is
+  /// away, taken back (S600).
+  static Set<MarkedPart> changedBy(ChatModelEventKind kind) => switch (kind) {
+    ChatModelEventKind.items ||
+    ChatModelEventKind.turn ||
+    ChatModelEventKind.decision ||
+    ChatModelEventKind.page ||
+    ChatModelEventKind.decisionMoved ||
+    ChatModelEventKind.pageMoved => const {MarkedPart.turn},
+    ChatModelEventKind.state => const {MarkedPart.state},
+    ChatModelEventKind.threads => const {MarkedPart.threads},
+    ChatModelEventKind.map => const {MarkedPart.map},
+    // What's always sent, marked by none.
+    ChatModelEventKind.draft ||
+    ChatModelEventKind.screen ||
+    ChatModelEventKind.historyExpiry ||
+    ChatModelEventKind.caughtUp ||
+    ChatModelEventKind.answered ||
+    ChatModelEventKind.goal ||
+    // What says how the chat stands, changing none of it.
+    ChatModelEventKind.listed ||
+    ChatModelEventKind.model ||
+    ChatModelEventKind.held ||
+    ChatModelEventKind.follows => const {},
+    ChatModelEventKind.gone ||
+    ChatModelEventKind.unknown => const {...MarkedPart.values},
+  };
+}
+
+/// A part of a chat a [ChatMark] marks: its turn, with the decisions and
+/// pages it holds and its chat's own pages; its state; its threads; its
+/// map.
+enum MarkedPart { turn, state, threads, map }
+
+/// Makes the digests of [ChatMark]s for one device's stream (S643), of what
+/// the server sends of each chat, as it sends it: with [key], the server's
+/// own since it started, so that none an app kept from an earlier start
+/// matches; and with the stream's [view] and whether it takes [cards], so
+/// that none a stream of another device gave does.
+final class MarkMaker {
+  MarkMaker({required String key, ChatView? view, required bool cards})
+    : _of = '$key ${jsonEncode(view)} $cards';
+
+  final String _of;
+
+  /// A key for a server's marks, of its own at each start.
+  static String newKey() {
+    final random = Random.secure();
+    return base64Url.encode([
+      for (var byte = 0; byte < 16; byte++) random.nextInt(256),
+    ]);
+  }
+
+  /// [turn], chat [chatId]'s.
+  String turn(int chatId, ChatTurn turn) => _digest(chatId, 'turn', turn);
+
+  /// [card], a decision or a page of chat [chatId]'s model as it's sent.
+  String record(int chatId, Object card) => _digest(chatId, 'record', card);
+
+  /// [state], chat [chatId]'s.
+  ChatMark state(int chatId, ChatState state) =>
+      ChatMark(state: _digest(chatId, 'state', state));
+
+  /// [threads], chat [chatId]'s.
+  ChatMark threads(int chatId, List<ChatThread> threads) =>
+      ChatMark(threads: _digest(chatId, 'threads', threads));
+
+  /// [map], chat [chatId]'s: the whole is the digest of what comes before
+  /// its newest stretch with that stretch, each read once.
+  ChatMark map(int chatId, ChatMap map) {
+    final newest = max(0, map.stretches.length - 1);
+    final before = _mapBefore(chatId, map, newest);
+    return ChatMark(
+      map: (
+        stretches: map.stretches.length,
+        before: before,
+        whole: _digest(chatId, 'map', [before, mapFrom(map, newest)]),
+      ),
+    );
+  }
+
+  /// What changed in chat [chatId]'s [map] since the app came to hold it,
+  /// [held] its mark, when it only grew: from the newest stretch the app
+  /// holds on, as a map event tells it; null when what comes before that
+  /// one changed too, or the app holds none.
+  ChatMap? grown(int chatId, ChatMap map, MapMark? held) {
+    if (held == null || held.stretches == 0) return null;
+    final first = held.stretches - 1;
+    return map.stretches.length >= first &&
+            _mapBefore(chatId, map, first) == held.before
+        ? mapFrom(map, first)
+        : null;
+  }
+
+  /// [map]'s stretches before the [count]th, with the days that start in
+  /// them.
+  String _mapBefore(int chatId, ChatMap map, int count) => _digest(
+    chatId,
+    'map before',
+    ChatMap(
+      first: 0,
+      stretches: map.stretches.sublist(0, count),
+      days: [
+        for (final day in map.days)
+          if (day.stretch < count) day,
+      ],
+    ),
+  );
+
+  /// The digest of chat [chatId]'s [part], [content] as the server sends
+  /// it: 48 bits, as each is compared with the one it stands for alone.
+  String _digest(int chatId, String part, Object content) => base64Url.encode(
+    sha256
+        .convert(
+          utf8.encode(
+            '$_of $chatId $part '
+            '${SerializationManager.encodeForProtocol(content)}',
+          ),
+        )
+        .bytes
+        .sublist(0, _digestBytes),
+  );
+}

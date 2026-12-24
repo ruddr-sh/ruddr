@@ -5,14 +5,20 @@
 ### whole again; one that names none has each whole, as it moves too.
 ### Each opening, one after a drop included, begins with `listed`, then
 ### every listed chat's model whole, for the app to replace what it held
-### with them: no device patches across a gap. A chat whose live agent's
-### tail doesn't follow its transcript yet, as the server starts, has
-### its model once it does, or once it settles not to, never one that
-### misses what the agent wrote meanwhile (S301): until then, the app keeps
-### the one it held. Then only what changes, in
-### the order it happens, one event a change. No event of a chat comes
-### before its model, and each applies to the turn its chat's last `model`
-### or `turn` gave. A model comes as soon as its turn's items are read
+### with them. An app that says what it holds, each chat by the mark it
+### came with (S643; HeldChat), gets only what differs: the server reads
+### each chat as it would send it, and says what the app holds as it
+### stands: a chat whose turn, decisions and pages stand by `held` in its
+### model's place, any other part by [asHeld]. The app never tells by
+### itself that what it holds stands, so a stream that caught up leaves it
+### holding what the server holds, whatever it held before. A chat whose
+### live agent's tail doesn't follow its transcript yet, as the server
+### starts, has its model once it does, or once it settles not to, never
+### one that misses what the agent wrote meanwhile (S301): until then, the
+### app keeps the one it held. Then only what changes, in the order it
+### happens, one event a change. No event of a chat comes before its model
+### or its `held`, and each applies to the turn its chat's last `model` or
+### `turn` gave. A model comes as soon as its turn's items are read
 ### (chat-open/p1 A, 2026-12-17): each part its `follows` names comes
 ### after it as its own change, as soon as it's read, then a `follows`
 ### event names those still to come. So does a turn, its new items and a
@@ -30,6 +36,18 @@ fields:
   ### list, made, brought in or taken out of the archive; whole but for
   ### the parts it names on their way (ChatModel.follows).
   model: ChatModel?
+  ### The chat's mark, each time it moves, on a stream that takes marks
+  ### (S643): the app keeps the last one it was given, with what it holds
+  ### of the chat, and gives it back as it opens the stream again
+  ### (HeldChat); empty for none. It says what the app holds as the server
+  ### sent it: each part once it's in, till an event changes that part,
+  ### which then comes whole on the next opening.
+  mark: String?
+  ### model, held and follows: the parts the app holds as they stand
+  ### (S643), as the mark it gave says: none of them comes, none is on its
+  ### way, and the app keeps the one it holds of each, its model's own
+  ### empty. Null for none.
+  asHeld: List<ChatModelPart>?
   ### turn: the chat's foot whole, in place of the one held, as it moved
   ### on: its newest page grew a page past what the server keeps, or its
   ### transcript switched. The decisions and pages it no longer holds go
@@ -83,10 +101,13 @@ fields:
   pageMove: ChatPageMove?
   ### draft: the chat's draft as stored, from any device: each write,
   ### clear, stage, bring back and discard. The highest version holds.
+  ### held: as it stands, a model's.
   draft: ChatDraft?
   ### map: what changed in the chat's map (S119), from its first stretch
-  ### that changed on, as ChatEvent.map; whole, from its first, as it
-  ### comes after a model that named it on its way.
+  ### that changed on, as ChatEvent.map; as it comes after a model that
+  ### named it on its way, whole, from its first, or, for an app that
+  ### holds it by its mark (S643), from the first stretch that isn't as it
+  ### holds it.
   map: ChatMap?
   ### state: a change of the chat's state as it happens, as state.watch
   ### tells it: a block changed, a new one included, with its newest line
@@ -99,23 +120,27 @@ fields:
   threads: List<ChatThread>?
   ### answered: the threads where the chat's agent answered words of
   ### yours, and you haven't read its answer, whole, as they change (S356;
-  ### ChatModel.answeredThreads).
+  ### ChatModel.answeredThreads). held: as they stand.
   answeredThreads: List<AnsweredThread>?
   ### screen: what its agent's screen shows as it blocks on what no card
-  ### answers, or on Claude's own dialog; null once neither holds.
+  ### answers, or on Claude's own dialog; null once neither holds. held: as
+  ### a model's, null too while [follows] names `screen`.
   screenText: String?
   ### historyExpiry: when Claude starts deleting the chat's transcripts
-  ### now, as ChatEvent.historyExpiresAt.
+  ### now, as ChatEvent.historyExpiresAt. held: as a model's, null too while
+  ### [follows] names `historyExpiry`.
   historyExpiresAt: DateTime?
   ### caughtUp: whether the server is caught up with the chat now, as
-  ### ChatModel.caughtUp, as it changes (S301).
+  ### ChatModel.caughtUp, as it changes (S301). held: whether it is.
   caughtUp: bool?
   ### goal: the chat's goal and its loop as they stand now, each null for
   ### none, as either changes (S531; ChatModel.goal, ChatModel.loop).
+  ### held: as they stand.
   goal: ChatGoal?
   loop: ChatLoop?
   ### follows: the parts of the chat's model still on their way, each
-  ### time they shrink (ChatModel.follows), none once all are in. turn:
+  ### time they shrink (ChatModel.follows), none once all are in. held: the
+  ### parts on their way after it, as a model's, never its records. turn:
   ### those on their way after it, its records among them while the
   ### decisions and pages it holds newly are (S523); items and page, as
   ### turn, only when they hold one newly. With

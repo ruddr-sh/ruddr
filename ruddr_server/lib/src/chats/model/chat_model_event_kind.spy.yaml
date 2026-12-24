@@ -31,4 +31,7 @@ values:
   - decisionMoved
   ### What moved of a page the model holds, as decisionMoved (S527).
   - pageMoved
+  ### A chat the app holds already, as it stands, in its model's place, on
+  ### a stream opened again with what the app holds (S643).
+  - held
   - unknown

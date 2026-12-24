@@ -77,6 +77,8 @@ import 'package:ruddr_server/src/generated/chats/model/chat_model_event.dart'
     as _ir54syxz;
 import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
     as _i1qw39bd;
+import 'package:ruddr_server/src/generated/chats/model/held_chat.dart'
+    as _iodsdy6r;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
     as _iclffcjt;
 import 'package:ruddr_server/src/generated/decisions/decision_event.dart'
@@ -2783,6 +2785,7 @@ class _ChatsEndpoint {
     _i1qw39bd.ChatView? view, {
     bool? cards,
     bool? holdsNone,
+    List<_iodsdy6r.HeldChat>? holds,
   }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ir54syxz.ChatModelEvent>();
@@ -2802,6 +2805,7 @@ class _ChatsEndpoint {
                 'view': _idc.jsonDecode(_is.SerializationManager.encode(view)),
                 'cards': cards,
                 'holdsNone': holdsNone,
+                'holds': holds,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,

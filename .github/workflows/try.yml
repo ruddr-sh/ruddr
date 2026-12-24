@@ -1,8 +1,9 @@
 # A member's tests on GitHub's machines, before its unit is handed in (S675):
 # the test files and folders the last commit of a try/ branch names, dealt
 # over as many machines as it says it may take, each part's by its own script
-# (tool/ci/flakes.sh). Ruddr pushes the branch, waits for the run and takes
-# the branch away once it ended.
+# (tool/ci/flakes.sh), and one no part runs by its package's (S686). Ruddr
+# pushes the branch, waits for the run and takes the branch away once it
+# ended.
 #
 # What it came to is its artifact, try-result: result.json, what Ruddr tells
 # the member (ruddr_server/tool/ci_try.dart), and in machines/ what each
@@ -14,7 +15,7 @@
 # pushed about each run that fails.
 name: Try
 
-run-name: ${{ github.event.head_commit.message }}
+run-name: ${{ github.ref_name }}
 
 on:
   push:
@@ -41,35 +42,36 @@ jobs:
     timeout-minutes: 10
     continue-on-error: true
     outputs:
-      jobs: ${{ steps.deal.outputs.jobs }}
+      dealt: ${{ steps.deal.outputs.dealt }}
       refused: ${{ steps.deal.outputs.refused }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          packages: ruddr_client ruddr_server
+      - uses: ./.github/actions/dart
       - name: What each machine runs
         id: deal
         run: |
           git log -1 --format=%B > "$RUNNER_TEMP/asked.txt"
           cd ruddr_server
-          if said=$(dart run tool/ci_try.dart deal < "$RUNNER_TEMP/asked.txt"); then
-            echo "jobs=$said" >> "$GITHUB_OUTPUT"
+          if said=$(dart tool/ci_try.dart deal < "$RUNNER_TEMP/asked.txt"); then
+            echo "dealt=$said" >> "$GITHUB_OUTPUT"
           else
-            echo "refused=${said:-its deal failed, and its log says why}" | tee -a "$GITHUB_OUTPUT"
+            said=${said:-its deal failed, and its log says why}
+            echo "$said"
+            # A path a line, each with why.
+            printf 'refused<<END_OF_REFUSED\n%s\nEND_OF_REFUSED\n' "$said" >> "$GITHUB_OUTPUT"
           fi
 
   run:
     name: ${{ matrix.job.name }}
     needs: deal
-    if: needs.deal.outputs.jobs != ''
+    if: needs.deal.outputs.dealt != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        job: ${{ fromJSON(needs.deal.outputs.jobs) }}
+        job: ${{ fromJSON(needs.deal.outputs.dealt).jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -104,11 +106,9 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          packages: ruddr_client ruddr_server
+      - uses: ./.github/actions/dart
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.deal.outputs.jobs != ''
+        if: needs.deal.outputs.dealt != ''
         with:
           pattern: try-machine-*
           path: ${{ runner.temp }}/try-result/machines
@@ -117,18 +117,18 @@ jobs:
       # into the command.
       - name: What it came to
         env:
-          JOBS: ${{ needs.deal.outputs.jobs }}
+          DEALT: ${{ needs.deal.outputs.dealt }}
           REFUSED: ${{ needs.deal.outputs.refused }}
         run: |
           mkdir -p "$RUNNER_TEMP/try-result/machines"
-          if [ -z "$JOBS" ]; then
+          if [ -z "$DEALT" ]; then
             echo "${REFUSED:-its deal ended before it said anything}" |
               tee "$RUNNER_TEMP/try-result/refused.txt" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "$JOBS" > "$RUNNER_TEMP/deal.json"
+          echo "$DEALT" > "$RUNNER_TEMP/deal.json"
           cd ruddr_server
-          dart run tool/ci_try.dart result "$RUNNER_TEMP/deal.json" \
+          dart tool/ci_try.dart result "$RUNNER_TEMP/deal.json" \
             "$RUNNER_TEMP/try-result/machines" > "$RUNNER_TEMP/try-result/result.json"
           { echo '```json'; cat "$RUNNER_TEMP/try-result/result.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

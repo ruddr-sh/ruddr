@@ -14,12 +14,18 @@
 //   ruddr_server/test/units/land_pull_test.dart
 //   ruddr_flutter/test/shell
 //
-// `deal` prints its jobs on one line, as the workflow's matrix reads them
-// ([tryJobs]). For what no part runs, it prints why instead, and exits 1.
+// `deal` prints on one line what its machines run ([tryDeal]): its `jobs`,
+// as the workflow's matrix reads them, and `left`, the test files of the
+// folders asked for that they can't run, each with why. A file no part of
+// the checks runs is dealt too, by its package's (S686). For paths they
+// can't run, it prints each with why instead, a line each, and exits 1.
 //
 // `result` prints what they came to ([tryResult]), as JSON, from the reports
 // tool/ci/flakes.sh wrote, each job's in <reports' folder>/<job's folder>.
 // <deal's file> holds what `deal` printed.
+//
+// Both start as `dart tool/ci_try.dart` too, with no `run`, which runs none
+// of the server's build hooks first: neither needs them.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -28,9 +34,21 @@ import 'ci_flakes.dart';
 import 'ci_part_tests.dart';
 import 'ci_touched.dart';
 
-/// The part a try runs tool/test's tests as, which no part of the checks
-/// runs: tool/ci/flakes.sh's name for them.
+/// The part whose script runs the test files of each package's folder of
+/// them that no part of the checks runs, with that part's own setup (S686):
+/// most of the server's, which the nightly alone runs (lands-speed/p5 C),
+/// and tool/test's, by tool/ci/flakes.sh's own name for them.
+const _otherTests = {
+  'ruddr_server/test/': 'server',
+  'ruddr_flutter/test/': 'app',
+  'ruddr_client/test/': 'client',
+  'tool/test/': _tool,
+};
 const _tool = 'tool';
+
+/// The system of the machines a try runs on (.github/workflows/try.yml), as
+/// [Platform.operatingSystem] names it.
+const _machinesRun = 'linux';
 
 /// What a try asks: at most how many [machines], and its [paths], test files
 /// and folders from the repository's root.
@@ -58,25 +76,32 @@ TryAsked tryAskedIn(String message) {
   return (machines: machines, paths: lines.sublist(1));
 }
 
-/// The jobs of [asked] in the repository at [root], each a machine with one
-/// run: its share of its part's files, dealt in turn, as many a machine as a
-/// check gives it ([ciJobsFor]), so it ends about when a check's job does. Past [TryAsked.machines], the part with the most takes
-/// fewer.
+/// What a try's machines run: its [jobs], and [left], the test files of the
+/// folders it asked for that they can't, each with why, in words that follow
+/// its name.
+typedef TryDeal = ({List<FlakeJob> jobs, Map<String, String> left});
+
+/// How [asked] is dealt in the repository at [root]: jobs, each a machine
+/// with one run, its share of its part's files, dealt in turn, as many a
+/// machine as a check gives it ([ciJobsFor]), so it ends about when a
+/// check's job does. Past [TryAsked.machines], the part with the most takes
+/// fewer. A file that no part of the checks runs goes with its package's
+/// ([_otherTests]).
 ///
-/// Throws [FlakesException] for a path no part runs, a folder with no tests,
-/// and more parts than machines; [FileSystemException] when the CI's files
-/// can't be read.
-List<FlakeJob> tryJobs(String root, TryAsked asked) {
-  final tests = {
-    ...ciPartTestsIn(root),
-    if (Directory('$root/tool/test').existsSync()) _tool: ['tool/test/'],
-  };
-  final files = ciFilesByPart(root, tests, [
-    for (final path in asked.paths) ..._filesAt(root, tests, path),
-  ]);
+/// Throws [FlakesException] naming each path asked for that they can't run,
+/// with why ([_dealt]), and for more parts than machines;
+/// [FileSystemException] when the CI's files can't be read.
+TryDeal tryDeal(String root, TryAsked asked) {
+  final tests = ciPartTestsIn(root);
+  final (:run, :left) = _dealt(root, tests, asked.paths);
+  final files = ciFilesByPart(
+    root,
+    run,
+    partOf: (file) => _partOf(tests, file),
+  );
   final machines = {
     for (final MapEntry(key: part, value: files) in files.entries)
-      part: _machinesOf(root, part, tests[part]!, files.length),
+      part: _machinesOf(root, part, tests[part], files.length),
   };
   if (machines.length > asked.machines) {
     throw FlakesException(
@@ -90,47 +115,152 @@ List<FlakeJob> tryJobs(String root, TryAsked asked) {
     machines[part] = most - 1;
   }
   final setups = ciSetupsIn(root);
-  return [
-    for (final MapEntry(key: part, value: count) in machines.entries)
-      for (var place = 1; place <= count; place++)
-        (
-          part: part,
-          place: place,
-          from: tests[part]!.first.split('/').first,
-          // The project job's setup has the tool's packages.
-          needs: setups[part]?.needs ?? '',
-          packages: setups[part == _tool ? 'project' : part]?.packages ?? '',
-          runs: [
-            'files:${[for (var at = place - 1; at < files[part]!.length; at += count) files[part]![at]].join(',')}',
-          ],
-        ),
-  ];
+  return (
+    jobs: [
+      for (final MapEntry(key: part, value: count) in machines.entries)
+        for (var place = 1; place <= count; place++)
+          (
+            part: part,
+            place: place,
+            from: tests[part]?.first.split('/').first ?? _tool,
+            // The project job's setup has the tool's packages.
+            needs: setups[part]?.needs ?? '',
+            packages: setups[part == _tool ? 'project' : part]?.packages ?? '',
+            runs: [
+              'files:${[for (var at = place - 1; at < files[part]!.length; at += count) files[part]![at]].join(',')}',
+            ],
+          ),
+    ],
+    left: left,
+  );
 }
 
-/// The test files at [path], a file or a folder of [root]'s: a folder's are
-/// those the parts run ([tests]), so one that holds others too, as
-/// ruddr_server/test does, runs what the parts would.
-List<String> _filesAt(
+/// [deal] on one line, as the workflow takes it: its `jobs`, its matrix's
+/// ([flakeMatrix]), and its `left`.
+String tryDealLine(TryDeal deal) =>
+    '{"jobs":${flakeMatrix(deal.jobs)},"left":${jsonEncode(deal.left)}}';
+
+/// The deal [line], [tryDealLine]'s, gives.
+TryDeal tryDealOf(String line) => switch (jsonDecode(line)) {
+  {
+    'jobs': final List<Object?> jobs,
+    'left': final Map<String, Object?> left,
+  } =>
+    (jobs: flakeJobsOf(jsonEncode(jobs)), left: left.cast()),
+  _ => throw FormatException('not what a deal printed', line),
+};
+
+/// The part that runs [file], from the repository's root: the one whose
+/// [tests] hold it, else its package's ([_otherTests]); null for one in no
+/// package's tests.
+String? _partOf(Map<String, List<String>> tests, String file) =>
+    ciPartRunning(tests, file) ??
+    _otherTests.entries
+        .where((folder) => file.startsWith(folder.key))
+        .firstOrNull
+        ?.value;
+
+/// The test files [paths], files and folders from [root], name, that the
+/// machines can [run], and those of its folders that they can't, [left],
+/// each with why: one in no package's tests, or one [_notRunOf] names.
+///
+/// Throws [FlakesException] naming each of [paths] that they can't, with
+/// why: a file that isn't there, that's no test file of a package's, or
+/// that they can't run, and a folder with none that they can.
+({List<String> run, Map<String, String> left}) _dealt(
   String root,
   Map<String, List<String>> tests,
-  String path,
+  List<String> paths,
 ) {
-  final named = path.endsWith('/') ? path.substring(0, path.length - 1) : path;
-  if (!Directory('$root/$named').existsSync()) return [named];
-  final run = [
-    for (final file in _testsIn(root, named))
-      if (tests.values.any((part) => _runs(part, file))) file,
-  ];
-  if (run.isEmpty) {
-    throw FlakesException('no part runs a test in $named');
+  final asked = {
+    for (final path in paths)
+      if (path.replaceFirst(RegExp(r'/+$'), '') case final named)
+        named: Directory('$root/$named').existsSync()
+            ? _testsIn(root, named)
+            : [named],
+  };
+  final refused = <String, String>{};
+  for (final MapEntry(key: path, value: files) in asked.entries) {
+    if (files.isEmpty) {
+      refused[path] = 'holds no test file';
+    } else if (files.length == 1 && files.single == path) {
+      if (!File('$root/$path').existsSync()) {
+        refused[path] = 'isn\'t there';
+      } else if (!path.endsWith('_test.dart')) {
+        refused[path] =
+            'isn\'t a test file, as its name doesn\'t end in '
+            '_test.dart';
+      }
+    }
   }
-  return run;
+  final found = {
+    for (final MapEntry(key: path, value: files) in asked.entries)
+      if (!refused.containsKey(path)) ...files,
+  };
+  final ofNone = {
+    for (final file in found)
+      if (_partOf(tests, file) == null) file,
+  };
+  final notRun = {
+    for (final file in ofNone)
+      file: 'is in none of ${_otherTests.keys.join(', ')}',
+    ..._notRunOf(root, found.difference(ofNone)),
+  };
+  final refusals = {
+    for (final MapEntry(key: path, value: files) in asked.entries)
+      if (refused[path] case final why?)
+        '$path $why'
+      else if (files.every(notRun.containsKey))
+        for (final file in files) '$file ${notRun[file]}',
+  };
+  if (refusals.isNotEmpty) throw FlakesException(refusals.join('\n'));
+  return (
+    run: {
+      for (final files in asked.values)
+        for (final file in files)
+          if (!notRun.containsKey(file)) file,
+    }.toList(),
+    left: notRun,
+  );
 }
 
-/// Whether a part whose tests are [part] runs [file].
-bool _runs(List<String> part, String file) => part.any(
-  (each) => each.endsWith('/') ? file.startsWith(each) : file == each,
-);
+/// The library annotations that can keep a file's tests from running on a
+/// machine, as dart format leaves them, at a line's start.
+final _annotated = RegExp(r'^@(\w+\.)?(Tags|TestOn)\(', multiLine: true);
+
+/// Of [files], test files from [root], those whose tests the machines can't
+/// run, each with why, as tool/test_batches.dart reads its annotations. It
+/// runs apart, for the files that hold one alone, as its analyzer takes some
+/// 10 seconds to start.
+///
+/// Throws [FlakesException] for an annotation it can't read.
+Map<String, String> _notRunOf(String root, Iterable<String> files) {
+  final annotated = <String, List<String>>{};
+  for (final file in files) {
+    if (!_annotated.hasMatch(File('$root/$file').readAsStringSync())) continue;
+    final at = file.indexOf('/');
+    annotated
+        .putIfAbsent(file.substring(0, at), () => [])
+        .add(file.substring(at + 1));
+  }
+  final notRun = <String, String>{};
+  for (final MapEntry(key: package, value: files) in annotated.entries) {
+    final read = Process.runSync('dart', [
+      '${Directory.current.path}/tool/test_batches.dart',
+      '--not-run',
+      _machinesRun,
+      ...files,
+    ], workingDirectory: '$root/$package');
+    if (read.exitCode != 0) {
+      throw FlakesException('${read.stderr}'.trim());
+    }
+    for (final line in const LineSplitter().convert('${read.stdout}')) {
+      final [file, why] = line.split('\t');
+      notRun['$package/$file'] = why;
+    }
+  }
+  return notRun;
+}
 
 /// The test files in [folder], from [root], sorted.
 List<String> _testsIn(String root, String folder) => [
@@ -139,10 +269,11 @@ List<String> _testsIn(String root, String folder) => [
       entry.path.substring(root.length + 1),
 ]..sort();
 
-/// How many machines [count] files of [part]'s take, whose tests are
-/// [tests]: as many files a machine as a check of that part alone gives it.
-int _machinesOf(String root, String part, List<String> tests, int count) {
-  final check = part == _tool ? 1 : ciJobsFor([(part, true)])[part]!;
+/// How many machines [count] files take that [part]'s script runs: as many
+/// a machine as a check gives it of its own [tests]; one for tool/test's,
+/// which no check runs.
+int _machinesOf(String root, String part, List<String>? tests, int count) {
+  if (tests == null) return 1;
   final all = [
     for (final each in tests)
       if (each.endsWith('/'))
@@ -150,11 +281,11 @@ int _machinesOf(String root, String part, List<String> tests, int count) {
       else
         each,
   ].length;
-  return min(count, (count * check / all).ceil());
+  return min(count, (count * ciJobsFor([(part, true)])[part]! / all).ceil());
 }
 
-/// What the runs of [jobs] came to, from their reports in [reports], as
-/// tool/ci/flakes.sh wrote them, for Ruddr's mail to the member:
+/// What the runs of [deal]'s jobs came to, from their reports in [reports],
+/// as tool/ci/flakes.sh wrote them, for Ruddr's mail to the member:
 ///
 /// - `passed`: whether each run ended with every test passing;
 /// - `tests`: how many ran;
@@ -162,8 +293,11 @@ int _machinesOf(String root, String part, List<String> tests, int count) {
 ///   root, its `name`, and its own `words`;
 /// - `unfinished`: each machine whose run didn't end, as one GitHub lost;
 /// - `outside`: each run that failed with no test of it failing, its
-///   `machine` and its `why`, as one whose tests didn't compile.
-Map<String, Object?> tryResult(List<FlakeJob> jobs, Directory reports) {
+///   `machine` and its `why`, as one whose tests didn't compile;
+/// - `left`: each test file of a folder asked for that no machine could
+///   run, with why (S686).
+Map<String, Object?> tryResult(TryDeal deal, Directory reports) {
+  final jobs = deal.jobs;
   final found = foundIn(jobs, reports);
   final failed = [
     for (final MapEntry(key: test, value: tally) in found.tallies.entries)
@@ -196,6 +330,7 @@ Map<String, Object?> tryResult(List<FlakeJob> jobs, Directory reports) {
     'failed': failed,
     'unfinished': unfinished,
     'outside': outside,
+    'left': deal.left,
   };
 }
 
@@ -204,11 +339,11 @@ Future<void> main(List<String> args) async {
     case ['deal']:
       try {
         final message = await stdin.transform(utf8.decoder).join();
-        final jobs = tryJobs(
+        final deal = tryDeal(
           Directory.current.parent.path,
           tryAskedIn(message),
         );
-        stdout.writeln(flakeMatrix(jobs));
+        stdout.writeln(tryDealLine(deal));
       } on FlakesException catch (error) {
         stdout.writeln(error);
         exitCode = 1;
@@ -217,7 +352,7 @@ Future<void> main(List<String> args) async {
       stdout.writeln(
         jsonEncode(
           tryResult(
-            flakeJobsOf(File(deal).readAsStringSync()),
+            tryDealOf(File(deal).readAsStringSync()),
             Directory(reports),
           ),
         ),

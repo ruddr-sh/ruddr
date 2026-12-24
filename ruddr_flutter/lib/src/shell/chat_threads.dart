@@ -58,6 +58,7 @@ import 'list_groups.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'message_text.dart' show MessageLine, MessageText;
+import 'on_show.dart' show useSeen;
 import 'open_chat.dart' show typeInProvider;
 import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
@@ -1942,8 +1943,9 @@ class _CardBody extends HookConsumerWidget {
     ], middle: false);
     // It is read once it shows whole with its agent's words up to its
     // latest drawn, never before you could see them, nor while they wait
-    // below what you read.
-    final read = reads && seesLatest && thread.unread;
+    // below what you read, nor while you're away or it's off show (A450).
+    final toRead = reads && seesLatest && thread.unread;
+    final read = useSeen(listens: toRead) && toRead;
     useEffect(() {
       if (read) {
         unawaited(
@@ -2879,8 +2881,10 @@ class ThreadWhole extends HookConsumerWidget {
     final face = useThreadFace(ref, chat, thread.id, [...notes, ...live]);
     final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     // Read once it shows its agent's words up to its latest drawn, never
-    // before you could see them, nor while they wait below what you read.
-    final read = thread.unread && seesLatest;
+    // before you could see them, nor while they wait below what you read,
+    // nor while you're away or it's off show (A450).
+    final toRead = thread.unread && seesLatest;
+    final read = useSeen(listens: toRead) && toRead;
     useEffect(() {
       if (read) {
         unawaited(

@@ -66,6 +66,8 @@ import 'package:ruddr_client/src/protocol/chats/model/chat_model_event.dart'
     as _icvr3ep7;
 import 'package:ruddr_client/src/protocol/chats/model/chat_view.dart'
     as _isamarns;
+import 'package:ruddr_client/src/protocol/chats/model/held_chat.dart'
+    as _i3znyyex;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
     as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
@@ -1345,11 +1347,16 @@ class EndpointChats extends _isc.EndpointRef {
   /// card reads it, then what moved of it (S527; chat-open/p2 A); an app
   /// from before names none, and takes each whole, as it moves too. With
   /// [holdsNone], as an app since S567 asks, a review no chat holds is on
-  /// it, its [Page.chatId] 0; an app before it is sent none.
+  /// it, its [Page.chatId] 0; an app before it is sent none. With
+  /// [holds], the app takes marks (S643): it names each chat it holds by
+  /// the mark that came with it, none as it first opens, and the server
+  /// sends of those only what isn't as the app holds it; an app from
+  /// before names nothing, and gets no mark.
   _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(
     _isamarns.ChatView? view, {
     bool? cards,
     bool? holdsNone,
+    List<_i3znyyex.HeldChat>? holds,
   }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_icvr3ep7.ChatModelEvent>,
@@ -1361,6 +1368,7 @@ class EndpointChats extends _isc.EndpointRef {
           'view': view,
           'cards': cards,
           'holdsNone': holdsNone,
+          'holds': holds,
         },
         {},
       );

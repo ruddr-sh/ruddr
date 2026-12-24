@@ -41,6 +41,97 @@ void main() {
   );
 
   test(
+    'Given a report whose 9 tests passed, with six files left out as each is tagged here, their paths some 60 characters long, and one as it runs on a Mac alone, '
+    'when its words are read, '
+    'then they say it passed, and name each file left out whole, by why.',
+    () async {
+      final folder = await _report({
+        'result.json': jsonEncode({
+          'passed': true,
+          'tests': 9,
+          'failed': const <Object?>[],
+          'unfinished': const <Object?>[],
+          'outside': const <Object?>[],
+          'left': {
+            'ruddr_server/test/pairing/pairs_a_phone_by_its_code_test.dart':
+                'is tagged here',
+            'ruddr_server/test/pairing/pairs_a_phone_by_its_link_test.dart':
+                'is tagged here',
+            'ruddr_server/test/pairing/names_a_dock_by_its_tide_test.dart':
+                'runs on mac-os alone',
+            'ruddr_server/test/pairing/pairs_a_second_computer_test.dart':
+                'is tagged here',
+            'ruddr_server/test/pairing/forgets_a_phone_it_paired_test.dart':
+                'is tagged here',
+            'ruddr_server/test/pairing/pairs_again_after_a_reset_test.dart':
+                'is tagged here',
+            'ruddr_server/test/pairing/refuses_a_code_used_once_test.dart':
+                'is tagged here',
+          },
+        }),
+      });
+
+      expect(
+        await tryWords(folder, where: 'its report is there'),
+        'passed · 9 tests · its report is there\n'
+        'left out, as each is tagged here:\n'
+        '  ruddr_server/test/pairing/pairs_a_phone_by_its_code_test.dart\n'
+        '  ruddr_server/test/pairing/pairs_a_phone_by_its_link_test.dart\n'
+        '  ruddr_server/test/pairing/pairs_a_second_computer_test.dart\n'
+        '  ruddr_server/test/pairing/forgets_a_phone_it_paired_test.dart\n'
+        '  ruddr_server/test/pairing/pairs_again_after_a_reset_test.dart\n'
+        '  ruddr_server/test/pairing/refuses_a_code_used_once_test.dart\n'
+        'left out, as it runs on mac-os alone:\n'
+        '  ruddr_server/test/pairing/names_a_dock_by_its_tide_test.dart',
+      );
+    },
+  );
+
+  test(
+    'Given a report refused for 30 paths, each a line with why, '
+    'when its words are read, '
+    'then they name the 30.',
+    () async {
+      final refused = [
+        for (var at = 10; at < 40; at++) 'test/a${at}_test.dart isn\'t there',
+      ].join('\n');
+      final folder = await _report({'refused.txt': '$refused\n'});
+
+      expect(
+        await tryWords(folder, where: 'its report is there'),
+        'ran nothing: $refused',
+      );
+    },
+  );
+
+  test(
+    'Given a report refused for 200 paths, each a line with why, '
+    'when its words are read, '
+    'then they keep within a mail\'s lines, count the rest, and say where it is.',
+    () async {
+      final folder = await _report({
+        'refused.txt': [
+          for (var at = 0; at < 200; at++) 'test/a${at}_test.dart isn\'t there',
+        ].join('\n'),
+      });
+
+      final words = (await tryWords(
+        folder,
+        where: 'its report is there',
+      )).split('\n');
+
+      expect(
+        [words.length, ...words.skip(tryMailLines)],
+        [
+          tryMailLines + 2,
+          'and ${200 - tryMailLines} more, in its report',
+          'its report is there',
+        ],
+      );
+    },
+  );
+
+  test(
     'Given a report of 200 tests that failed, each with one line, '
     'when its words are read, '
     'then they keep within a mail\'s lines, and count the rest.',
