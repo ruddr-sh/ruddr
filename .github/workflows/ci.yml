@@ -119,8 +119,10 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup
         with:
+          # Chromium's page check comes in app.sh, for a job whose files
+          # start it (L543).
           needs: chromium
-          packages: ruddr_client ruddr_flutter
+          packages: ruddr_flutter
       - name: Its tests
         run: tool/ci/tests.sh app ${{ matrix.shard }} ${{ needs.project.outputs.app_jobs }}
         env:
@@ -148,7 +150,7 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup
         with:
-          needs: hc grok shells chromium
+          needs: hc grok shells chromium page
           packages: ruddr_client ruddr_server
       - name: Its tests
         run: tool/ci/tests.sh server ${{ matrix.shard }} ${{ needs.project.outputs.server_jobs }}

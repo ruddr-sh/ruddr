@@ -18,9 +18,15 @@
 #             start it, that starts as ours do: with the user namespaces
 #             its sandbox makes, which the runner's Ubuntu restricts and
 #             ours don't, for the app's page tests and the server's
-#             pictures (S412).
+#             pictures (S412);
+#   page      that chromium showing a page, headless, or the job ends
+#             there with its own words, rather than each test that starts
+#             it waiting 30 s for it: a start that takes some 12 s, so the
+#             app's jobs check it only when their files start Chromium
+#             (L543; tool/ci/app.sh).
 #
 #   tool/ci/runner.sh hc grok shells
+#   tool/ci/runner.sh chromium page
 #
 # It runs on a GitHub runner alone (GITHUB_ACTIONS), as it writes into the
 # home and the system: never on a machine of yours.
@@ -101,7 +107,9 @@ give_chromium() {
     PATH="$folder:$PATH"
   fi
   command -v chromium
-  # It shows a page, headless, or the job ends here with its own words.
+}
+
+give_page() {
   page=$(chromium --headless=new --disable-gpu --no-first-run \
     --user-data-dir="$RUNNER_TEMP/chromium-profile" \
     --dump-dom 'data:text/html,<p id="shown">')
@@ -116,9 +124,9 @@ give_chromium() {
 
 for need in "$@"; do
   case $need in
-    hc | grok | shells | user | chromium) "give_$need" ;;
+    hc | grok | shells | user | chromium | page) "give_$need" ;;
     *)
-      echo "runner.sh: no need $need: hc, grok, shells, user or chromium" >&2
+      echo "runner.sh: no need $need: hc, grok, shells, user, chromium or page" >&2
       exit 64
       ;;
   esac

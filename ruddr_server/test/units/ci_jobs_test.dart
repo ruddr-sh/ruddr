@@ -351,6 +351,173 @@ esac
     },
   );
 
+  test(
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/shell/page_test.dart, which pass, the last importing test/support/chromium.dart, which starts chromium, and a chromium that shows a page, '
+    'when the app\'s job runs them on a GitHub runner, '
+    'then it starts chromium once, to check it shows a page, and passes (L543).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
+        'test/shell/page_test.dart':
+            "$passes\nimport '../support/chromium.dart';",
+        'test/support/chromium.dart': "Process.start('chromium', []);",
+      });
+      writeExecutable('${suite.bin}/chromium', '''#!/bin/sh
+echo "\$*" >> "\$FAKES/chromium"
+echo '<html><head></head><body><p id="shown"></p></body></html>'
+''');
+
+      final ran = await Process.run(
+        '${suite.repository}/tool/ci/app.sh',
+        ['1', '1'],
+        workingDirectory: suite.repository,
+        environment: {
+          ...suite.environment,
+          'GITHUB_ACTIONS': 'true',
+          'RUNNER_TEMP': await scratchFolder('runner'),
+        },
+      );
+
+      expect(
+        [
+          File(
+            '${suite.environment['FAKES']}/chromium',
+          ).readAsLinesSync().length,
+          ran.exitCode,
+        ],
+        [1, 0],
+      );
+    },
+  );
+
+  test(
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/model/m_test.dart, which pass and import no file that starts chromium, and a chromium that notes each start, '
+    'when the app\'s job runs them on a GitHub runner, '
+    'then it never starts chromium, and passes (L543).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
+        'test/model/m_test.dart': passes,
+      });
+      writeExecutable('${suite.bin}/chromium', '''#!/bin/sh
+echo "\$*" >> "\$FAKES/chromium"
+echo '<html><head></head><body><p id="shown"></p></body></html>'
+''');
+
+      final ran = await Process.run(
+        '${suite.repository}/tool/ci/app.sh',
+        ['1', '1'],
+        workingDirectory: suite.repository,
+        environment: {
+          ...suite.environment,
+          'GITHUB_ACTIONS': 'true',
+          'RUNNER_TEMP': await scratchFolder('runner'),
+        },
+      );
+
+      expect(
+        (
+          File('${suite.environment['FAKES']}/chromium').existsSync(),
+          ran.exitCode,
+        ),
+        (false, 0),
+      );
+    },
+  );
+
+  test(
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/shell/page_test.dart, which pass, the last importing test/support/chromium.dart, which starts chromium, and a chromium that shows no page, '
+    'when the app\'s job runs them on a GitHub runner, '
+    'then it fails, saying chromium showed no page, before any of its tests run (L543).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
+        'test/shell/page_test.dart':
+            "$passes\nimport '../support/chromium.dart';",
+        'test/support/chromium.dart': "Process.start('chromium', []);",
+      });
+      writeExecutable('${suite.bin}/chromium', '''#!/bin/sh
+echo 'No usable sandbox!' >&2
+''');
+
+      final ran = await Process.run(
+        '${suite.repository}/tool/ci/app.sh',
+        ['1', '1'],
+        workingDirectory: suite.repository,
+        environment: {
+          ...suite.environment,
+          'GITHUB_ACTIONS': 'true',
+          'RUNNER_TEMP': await scratchFolder('runner'),
+        },
+      );
+
+      expect(
+        [ran.exitCode, ran.stderr, suite.runs()],
+        [
+          isNot(0),
+          contains('runner.sh: chromium showed no page'),
+          isEmpty,
+        ],
+      );
+    },
+  );
+
+  group(
+    'Given the app\'s test files test/app_test.dart and test/licences_test.dart, which pass,',
+    () {
+      late AppSuite suite;
+
+      setUp(() async {
+        suite = await appSuite({
+          'test/app_test.dart': passes,
+          'test/licences_test.dart': passes,
+        });
+      });
+
+      test(
+        'when the app\'s job runs them with no packages fetched before it, '
+        'then it fetches the app\'s alone, with Flutter, once, and passes (L543).',
+        () async {
+          final ran = await Process.run(
+            '${suite.repository}/tool/ci/app.sh',
+            ['1', '1'],
+            workingDirectory: suite.repository,
+            environment: {...suite.environment, 'RUDDR_FETCHED': ''},
+          );
+
+          expect(
+            [suite.fetches(), ran.exitCode],
+            [
+              ['ruddr_flutter: flutter pub get --offline'],
+              0,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the app\'s job runs them after its setup fetched the packages of ruddr_client and ruddr_flutter, as RUDDR_FETCHED says, '
+        'then it fetches none, and passes (L543).',
+        () async {
+          final ran = await Process.run(
+            '${suite.repository}/tool/ci/app.sh',
+            ['1', '1'],
+            workingDirectory: suite.repository,
+            environment: {
+              ...suite.environment,
+              'RUDDR_FETCHED': 'ruddr_client ruddr_flutter',
+            },
+          );
+
+          expect([suite.fetches(), ran.exitCode], [isEmpty, 0]);
+        },
+      );
+    },
+  );
+
   group(
     'Given a server checkout whose folders test/transcripts, test/chats, test/agents and test/machine hold five test files, and test/machine/core_test.dart, tagged hc, which its dart_test.yaml skips,',
     () {

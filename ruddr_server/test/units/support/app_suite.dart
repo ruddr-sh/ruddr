@@ -20,12 +20,14 @@ String failsItsFirstRunOnce(String after) =>
 const runsTillEndedItsFirstRun = "// fake: runs till it's ended its first run";
 
 /// A repository like this one for the app's tests as tool/ci/app.sh runs
-/// them (S538; mechanics only): this checkout's app.sh and fetch.sh in its
-/// tool/ci; its ruddr_client; and its app, ruddr_flutter, holding [tests],
+/// them (S538; mechanics only): this checkout's app.sh, fetch.sh and
+/// runner.sh in its tool/ci; its ruddr_client; and its app, ruddr_flutter, holding [tests],
 /// each a path from the app's folder to its text, one of [passes],
 /// [failsItsFirstRunOnce] and [runsTillEndedItsFirstRun], and every other
-/// folder app.sh lists, empty. On [AppSuite.environment]'s PATH, a dart
-/// whose every call passes and a flutter that stands in for Flutter's:
+/// folder app.sh lists, empty. A test's file may hold more lines after its
+/// first, such as an import. On [AppSuite.environment]'s PATH, in
+/// [AppSuite.bin], a dart whose every call passes and a flutter that stands
+/// in for Flutter's, each call but a test noted in [AppSuite.fetches]:
 /// `pub get` passes, and `test` runs the files it's given, each as its
 /// text says, writing what flutter test's expanded reporter writes, its
 /// test lines naming their file by its path from where it runs but in a
@@ -36,7 +38,11 @@ Future<AppSuite> appSuite(Map<String, String> tests) async {
   final fakes = '${Directory(repository).parent.path}/fakes';
   await Directory(fakes).create();
   final checkout = Directory.current.parent.path;
-  for (final script in ['tool/ci/app.sh', 'tool/ci/fetch.sh']) {
+  for (final script in [
+    'tool/ci/app.sh',
+    'tool/ci/fetch.sh',
+    'tool/ci/runner.sh',
+  ]) {
     copyExecutable('$checkout/$script', '$repository/$script');
   }
   await Directory('$repository/ruddr_client').create();
@@ -58,11 +64,15 @@ Future<AppSuite> appSuite(Map<String, String> tests) async {
     await File('$app/$path').writeAsString('$text\n');
   }
   final bin = '${Directory(repository).parent.path}/bin';
-  writeExecutable('$bin/dart', '#!/bin/sh\nexit 0\n');
+  writeExecutable(
+    '$bin/dart',
+    '#!/bin/sh\necho "\${PWD##*/}: dart \$*" >> "\$FAKES/fetches"\n',
+  );
   writeExecutable('$bin/flutter', _flutter);
   return AppSuite._(
     repository,
     fakes,
+    bin,
     {'PATH': '$bin:${Platform.environment['PATH']}', 'FAKES': fakes},
     'cd ruddr_flutter && find '
     '${[for (final path in listed) path.substring('ruddr_flutter/'.length).replaceFirst(RegExp(r'/$'), '')].join(' ')} '
@@ -72,12 +82,22 @@ Future<AppSuite> appSuite(Map<String, String> tests) async {
 
 /// What [appSuite] made.
 final class AppSuite {
-  AppSuite._(this.repository, this._fakes, this.environment, this.filesLine);
+  AppSuite._(
+    this.repository,
+    this._fakes,
+    this.bin,
+    this.environment,
+    this.filesLine,
+  );
 
   /// Its folder, the repository's root.
   final String repository;
 
   final String _fakes;
+
+  /// The folder first on [environment]'s PATH, its stand-ins', where a
+  /// test may put another.
+  final String bin;
 
   /// What its checks run with: its stand-ins first on its PATH, and where
   /// they keep what they note.
@@ -89,7 +109,17 @@ final class AppSuite {
 
   /// The files of each run of its flutter test, apart by a space, a run a
   /// line, as each started.
-  List<String> runs() => File('$_fakes/runs').readAsLinesSync();
+  List<String> runs() {
+    final file = File('$_fakes/runs');
+    return file.existsSync() ? file.readAsLinesSync() : const [];
+  }
+
+  /// Each call of its dart and flutter but a test, `<folder>: <call>`, by
+  /// the name of the folder it ran in, as each was made.
+  List<String> fetches() {
+    final file = File('$_fakes/fetches');
+    return file.existsSync() ? file.readAsLinesSync() : const [];
+  }
 
   /// Whether its test file [file], from the app's folder, has started.
   bool started(String file) =>
@@ -105,11 +135,15 @@ final class AppSuite {
 const _config = '{"configVersion":2,"packages":[]}\n';
 
 const _flutter = r'''#!/usr/bin/env bash
-# flutter, as tool/ci/app.sh runs it (S538): `pub get` passes; `test` runs
-# the files it's given, each as its `// fake:` line says, from the folder
-# it runs in, noting them, a run a line, in $FAKES/runs.
+# flutter, as tool/ci/app.sh runs it (S538): `pub get` passes, noted in
+# $FAKES/fetches; `test` runs the files it's given, each as its `// fake:`
+# line says, from the folder it runs in, noting them, a run a line, in
+# $FAKES/runs.
 set -u
-[ "${1:-}" = test ] || exit 0
+if [ "${1:-}" != test ]; then
+  echo "${PWD##*/}: flutter $*" >> "$FAKES/fetches"
+  exit 0
+fi
 shift
 report=/dev/null
 files=()
