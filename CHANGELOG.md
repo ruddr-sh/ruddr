@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-13
+<!-- at 31bbea6a -->
+
+- feat: Anywhere is offered behind the R, with its price and 7 days free. <!-- 20261223103205-A438.md -->
+- fix: A declined card's toast says Creem tries it again, as Creem sells Ruddr now. <!-- 20261223103205-A438.md -->
+- fix: A role that turns off a Codex feature that's gone still starts its agent. <!-- 20261223180256-S631.md -->
+- fix: A project's empty Decisions, Pages, Notes and Terminals say so in the middle, where a line stood at the top. <!-- 20261224014652-A474.md -->
+
 ## 1.1.0-12
 <!-- at 0d07a1b8 -->
 
