@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0-21
+<!-- at d73535d1 -->
+
+- fix: Keeps going from Chats to a large project smooth, and stops its faces freezing each time you come back to it. <!-- 20261223051612-A421.md -->
+- perf: Answers `ruddr review open` as soon as the review is written, whatever its size, before it is read. <!-- 20261223100157-S606.md -->
+- perf: Keeps answering while a large review is read, and keeps less of it in memory. <!-- 20261223100157-S606.md -->
+- fix: Two calls pushed to an iPhone at once each keep their notification until you answer that one. <!-- 20261223203508-S564.md -->
+- fix: A new project's Overview, and Code with no changes, say so in the middle. <!-- 20261224035440-L550.md -->
+- fix: Start fresh keeps a chat's name, where you never gave it one too. <!-- 20261224052311-L553.md -->
+- fix: Waits for another land's merge to reach the branch here, and brings in what someone else pushed to it, when a unit lands by pull request, instead of failing the land as the branch is behind its remote. <!-- 20261224075120-S687.md -->
+- feat: On a phone that has never paired, Ruddr says where to get it for your PC. <!-- on phone --> <!-- 20261224082733-L556.md -->
+
 ## 1.1.0-20
 <!-- at 0d7bb527 -->
 
