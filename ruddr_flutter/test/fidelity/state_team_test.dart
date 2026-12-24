@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/captures.dart';
+import '../support/phone.dart' show phoneDrawing;
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
@@ -46,6 +47,44 @@ void main() {
       final size = await captureWindow(tester, 'state-dteam.dark');
 
       expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2's team on the phone with its implementer's Batch uploads waiting on you, in the light theme, "
+    'when its team sheet opens and the window is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showStatePageOnPhone(
+        tester,
+        StatePage.backend(state: StatePage.team),
+        StatePage.syncV2.id,
+      );
+      await openTeamStrip(tester);
+
+      final size = await captureWindow(tester, 'phone-team-waits.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2's team on the phone with its implementer's Batch uploads waiting on you, in the dark theme, "
+    'when its team sheet opens and the window is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showStatePageOnPhone(
+        tester,
+        StatePage.backend(state: StatePage.team),
+        StatePage.syncV2.id,
+      );
+      await openTeamStrip(tester);
+
+      final size = await captureWindow(tester, 'phone-team-waits.dark');
+
+      expect(size, phoneDrawing);
     },
   );
 }
