@@ -11,12 +11,24 @@ import '../team/support/team_support.dart' show teamRoles, tokenOf;
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
 
+/// The kinds of a pause's lines, and its resume's.
+const _pauseKinds = {ChatItemKind.paused, ChatItemKind.resumed};
+
 void main() {
   withServerpod(
     'Pausing a coordinator',
     (builder, _) {
       Future<Object?> outcomeOf(Future<Object?> future) =>
           future.then<Object?>((_) => null, onError: (Object error) => error);
+
+      /// The pause and resume lines of [chatId]'s first page, by their kinds.
+      Future<List<ChatItemKind>> pauseLinesOf(
+        PauseWorld world,
+        int chatId,
+      ) async => [
+        for (final item in (await world.streams.page(chatId)).items)
+          if (_pauseKinds.contains(item.kind)) item.kind,
+      ];
 
       group(
         'Given a coordinator and its member "implementer", both idle with their sessions,',
@@ -34,7 +46,7 @@ void main() {
             late List<String> kills;
             late Chat storedCoordinator;
             late Chat storedMember;
-            late List<(ChatItemKind, String?, int?)> lines;
+            late List<ChatItemKind> lines;
 
             setUpAll(() async {
               await world.pauses.pause(coordinator.chatId);
@@ -50,13 +62,7 @@ void main() {
                 builder.build(),
                 member.chatId,
               ))!;
-              lines = [
-                for (final item in (await world.streams.page(
-                  coordinator.chatId,
-                )).items)
-                  if (item.kind == ChatItemKind.paused)
-                    (item.kind, item.toName, item.toChatId),
-              ];
+              lines = await pauseLinesOf(world, coordinator.chatId);
             });
 
             test('then its member\'s terminal ends first, '
@@ -76,12 +82,8 @@ void main() {
               );
             });
 
-            test('then its thread has its member\'s pause, naming it, '
-                'then its own.', () {
-              expect(lines, [
-                (ChatItemKind.paused, 'implementer', member.chatId),
-                (ChatItemKind.paused, null, null),
-              ]);
+            test('then its thread has its own pause alone.', () {
+              expect(lines, [ChatItemKind.paused]);
             });
           });
         },
@@ -210,6 +212,112 @@ void main() {
 
             test('then the member resumes with its session, as ever.', () {
               expect(runs.last, containsAllInOrder(['--resume', 'tp-yours-m']));
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator, its thread open, and its member "implementer", both idle with their sessions,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late AgentView member;
+          late List<ChatEvent> events;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder, roles: await teamRoles());
+            (coordinator, member) = await teamOf(world, 'tp-lines');
+            events = [];
+            final watching = world.streams
+                .watch(coordinator.chatId)
+                .listen(events.add);
+            addTearDown(watching.cancel);
+            await until(() => events.isNotEmpty, what: 'its open thread');
+          });
+
+          group(
+            'when you pause its member, and then it, and resume both,',
+            () {
+              late List<ChatItemKind> toldAsItPaused;
+              late List<ChatItemKind> itsLines;
+              late List<ChatItemKind> membersLines;
+
+              /// The lines its open thread was told of.
+              List<ChatItem> told() => [
+                for (final event in events)
+                  for (final item in event.items ?? const <ChatItem>[])
+                    if (_pauseKinds.contains(item.kind)) item,
+              ];
+
+              setUpAll(() async {
+                await world.pauses.pause(member.chatId);
+                await world.pauses.pause(coordinator.chatId);
+                // Its own comes last, as its member paused before it.
+                final its = (await world.streams.page(
+                  coordinator.chatId,
+                )).items.lastWhere((item) => item.kind == ChatItemKind.paused);
+                await until(
+                  () => told().any((item) => item.id == its.id),
+                  what: 'its own pause in its open thread',
+                );
+                toldAsItPaused = [for (final item in told()) item.kind];
+                await world.agents.resume(member.chatId);
+                await world.agents.resume(coordinator.chatId);
+                itsLines = await pauseLinesOf(world, coordinator.chatId);
+                membersLines = await pauseLinesOf(world, member.chatId);
+              });
+
+              test('then its open thread was told of its own pause alone.', () {
+                expect(toldAsItPaused, [ChatItemKind.paused]);
+              });
+
+              test(
+                'then its thread, opened again, has its own pause and resume alone.',
+                () {
+                  expect(itsLines, [ChatItemKind.paused, ChatItemKind.resumed]);
+                },
+              );
+
+              test('then its member\'s thread has the member\'s.', () {
+                expect(membersLines, [
+                  ChatItemKind.paused,
+                  ChatItemKind.resumed,
+                ]);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator and its member "implementer", both idle with their sessions,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late AgentView member;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder, roles: await teamRoles());
+            (coordinator, member) = await teamOf(world, 'tp-alone');
+          });
+
+          group('when you pause the member alone,', () {
+            late List<ChatItemKind> coordinatorsLines;
+            late List<ChatItemKind> membersLines;
+
+            setUpAll(() async {
+              await world.pauses.pause(member.chatId);
+              coordinatorsLines = await pauseLinesOf(world, coordinator.chatId);
+              membersLines = await pauseLinesOf(world, member.chatId);
+            });
+
+            test('then the coordinator\'s thread says nothing of it.', () {
+              expect(coordinatorsLines, isEmpty);
+            });
+
+            test('then the member\'s own says it paused.', () {
+              expect(membersLines, [ChatItemKind.paused]);
             });
           });
         },

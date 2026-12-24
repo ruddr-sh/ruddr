@@ -1,4 +1,6 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart' show RichText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -170,6 +172,33 @@ void main() {
     );
 
     testWidgets(
+      "when the bar's count is clicked, "
+      "then 2.1.330 installed, at Claude Code's end, is as large as what Search's row ends in (the owner, 2026-12-24).",
+      (tester) async {
+        await openAtInterrupted(
+          tester,
+          backend,
+          '1 interrupted · next try 14:36',
+        );
+
+        double? sizeOf(String text) => tester
+            .renderObject<RenderParagraph>(
+              find.descendant(
+                of: inPanel(text),
+                matching: find.byType(RichText),
+              ),
+            )
+            .text
+            .style
+            ?.fontSize;
+        expect(
+          sizeOf('2.1.330 installed'),
+          sizeOf('2.1.300 · updates when it rests'),
+        );
+      },
+    );
+
+    testWidgets(
       "when the bar's count is clicked, and the panel's Update all now, "
       'then Ruddr updates them all now.',
       (tester) async {
@@ -211,6 +240,47 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'Given Design pages at capacity, its next try at 14:36, and Search and Home on Claude Code 2.1.300 with 2.1.330 installed, '
+    "when the bar's count is clicked, "
+    "then Claude Code stands as far over Search's row as Search's stands over Home's (the owner, 2026-12-24).",
+    (tester) async {
+      const older = AgentVersion(runs: '2.1.300', newer: '2.1.330');
+      final backend = FakeBackend(
+        chats: withVersions(TeamState.atRest, {
+          ChatState.search.id: older,
+          ChatState.home.id: older,
+        }),
+        projects: Projects.all,
+      );
+      atCapacity(backend, ChatState.designPages.id, at(14, 36));
+
+      await openAtInterrupted(
+        tester,
+        backend,
+        '1 interrupted · next try 14:36',
+      );
+
+      final head = tester.getRect(inPanel('Claude Code'));
+      final [search, home] = [
+        for (final version
+            in find
+                .descendant(
+                  of: pausingSheet,
+                  matching: find.text('2.1.300 · updates when it rests'),
+                )
+                .evaluate())
+          tester.getRect(
+            find.ancestor(
+              of: find.byElementPredicate((each) => each == version),
+              matching: find.byType(PausingRow),
+            ),
+          ),
+      ];
+      expect(search.top - head.bottom, home.top - search.bottom);
+    },
+  );
 
   testWidgets(
     'Given Design pages at capacity, its next try at 14:36, '

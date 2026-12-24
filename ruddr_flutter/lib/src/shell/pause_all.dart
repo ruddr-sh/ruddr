@@ -12,6 +12,7 @@ import '../model/chat.dart';
 import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/avatar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/glyph.dart';
@@ -575,9 +576,10 @@ class PausingSheet extends HookConsumerWidget {
       margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
       color: palette.line,
     );
-    // A group's head: what its rows share, and a note on it at its end.
+    // A group's head: what its rows share, and a note on it at its end, as
+    // far over its first row as the rows stand apart.
     Widget head(String words, {String? note}) => Padding(
-      padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+      padding: const EdgeInsets.fromLTRB(6, 0, 8, _rowGap),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
@@ -596,7 +598,8 @@ class PausingSheet extends HookConsumerWidget {
             const SizedBox(width: 8),
             Text(
               note,
-              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+              // As its rows' ends say theirs.
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
             ),
           ],
         ],
@@ -610,7 +613,7 @@ class PausingSheet extends HookConsumerWidget {
         if (index > 0) line(),
         for (final (at, chat) in chats.indexed) ...[
           Padding(
-            padding: EdgeInsets.only(top: at > 0 ? 6 : 0),
+            padding: EdgeInsets.only(top: at > 0 ? _rowGap : 0),
             child: PausingRow(chat: chat, says: says),
           ),
           for (final member in membersOf(chat, rows))
@@ -715,7 +718,7 @@ class PausingSheet extends HookConsumerWidget {
             head(cause, note: answered ? answeredLimitNote : null),
             for (final (at, chat) in chats.indexed)
               Padding(
-                padding: EdgeInsets.only(top: at > 0 ? 6 : 0),
+                padding: EdgeInsets.only(top: at > 0 ? _rowGap : 0),
                 child: PausingRow(chat: chat, says: PausingRowSays.nextTry),
               ),
           ],
@@ -757,7 +760,7 @@ class PausingSheet extends HookConsumerWidget {
             head(agents.of(kind).program, note: '$newer installed'),
             for (final (at, chat) in chats.indexed)
               Padding(
-                padding: EdgeInsets.only(top: at > 0 ? 6 : 0),
+                padding: EdgeInsets.only(top: at > 0 ? _rowGap : 0),
                 child: PausingRow(chat: chat, says: PausingRowSays.version),
               ),
           ],
@@ -880,6 +883,10 @@ List<(AgentKind, String, List<Chat>)> _byVersion(
   ];
 }
 
+/// The room between two chats' rows on Pause all's sheet, and between a
+/// group's head and its first row.
+const _rowGap = 6.0;
+
 /// A part of Pause all's panel: its title over its intro, its rows, which
 /// scroll, and its foot.
 typedef _Part = ({String title, String intro, List<Widget> body, Widget? foot});
@@ -899,13 +906,17 @@ extension on _Part {
     Text(title, style: titleStyle),
     const SizedBox(height: 2),
     Text(intro, style: introStyle),
-    const SizedBox(height: 10),
+    const SizedBox(height: 10 - Avatar.reach),
     Flexible(
       child: SheetFade(
         on: phone,
         child: GlideScrollView(
           bars: foot == null ? BarsAt.head : BarsAt.both,
           controller: scroll,
+          // The ring a face at work wears with the window away keeps its
+          // room over the first row and under the last, where the scroll
+          // cuts (A482).
+          padding: const EdgeInsets.symmetric(vertical: Avatar.reach),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -914,7 +925,10 @@ extension on _Part {
         ),
       ),
     ),
-    if (foot case final foot?) ...[const SizedBox(height: 14), foot],
+    if (foot case final foot?) ...[
+      const SizedBox(height: 14 - Avatar.reach),
+      foot,
+    ],
   ];
 }
 

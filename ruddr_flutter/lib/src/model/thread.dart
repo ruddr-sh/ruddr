@@ -489,8 +489,8 @@ enum CompactionCause {
   role,
 }
 
-/// Where an agent paused, or resumed (SPEC §21), from the server's records:
-/// in its own chat, or in its coordinator's, naming the member.
+/// Where an agent paused, or resumed (SPEC §21), from the server's records,
+/// in its own chat.
 final class Pause extends ThreadItem {
   const Pause({
     required super.id,
@@ -498,7 +498,6 @@ final class Pause extends ThreadItem {
     super.runId,
     super.runAt,
     this.resumed = false,
-    this.member,
     this.fresh = false,
     this.starting = false,
     this.why,
@@ -515,10 +514,6 @@ final class Pause extends ThreadItem {
   /// you ask it until the server's line takes its place (A426): the
   /// window's own, which no transcript holds.
   final bool starting;
-
-  /// The member that paused or resumed, by its name in its team, when it is
-  /// in its coordinator's thread.
-  final String? member;
 
   /// What stopped its terminal, when a restart paused it (S233; design page
   /// 41, section 4), as the server words it: "WSL restarted"; null for any

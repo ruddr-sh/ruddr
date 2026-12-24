@@ -1350,9 +1350,6 @@ abstract final class PauseOneState {
           : chat,
   ];
 
-  /// The reviewer's pause, as its coordinator's thread has it.
-  static final pause = Pause(id: 'paused-1', at: pausedAt, member: 'reviewer');
-
   /// Your message for the reviewer, which waits for it to resume.
   static final forReviewer = YourMessage(
     id: 'held:1',
@@ -1363,12 +1360,11 @@ abstract final class PauseOneState {
     heldFor: reviewer.id,
   );
 
-  /// Search's thread as the pauseone state draws it: the team state's up to
-  /// the coordinator's reply, then the reviewer's pause and your message
-  /// for it.
+  /// Search's thread as the pauseone state draws it, less the reviewer's
+  /// pause (A482): the team state's up to the coordinator's reply, then your
+  /// message for the reviewer.
   static final searchThread = <ThreadItem>[
     ...TeamState.searchThread.takeWhile((item) => item.id != 'team-9'),
-    pause,
     forReviewer,
   ];
 }

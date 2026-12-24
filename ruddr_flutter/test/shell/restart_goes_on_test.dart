@@ -624,7 +624,7 @@ void main() {
   testWidgets(
     "Given Search's reviewer stopped in its turn by WSL's restart at 14:33, going on by itself at 14:36, the clock at 14:35, "
     'when Search opens, '
-    "then Search's thread shows the reviewer's pause, naming it, at 14:33.",
+    "then its thread has no line of the reviewer's pause.",
     (tester) async {
       final backend =
           FakeBackend(chats: TeamState.atRest, clock: drawingClock(at(14, 35)))
@@ -643,7 +643,12 @@ void main() {
 
       await showChat(tester, ChatState.search.id);
 
-      expect(lineSaying(tester, 'Paused reviewer').detail?.text, '14:33');
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is InfoLineRow && widget.what.startsWith('Paused'),
+        ),
+        findsNothing,
+      );
     },
   );
 }

@@ -130,14 +130,12 @@ void main() {
 
   group("Given the server's records of a pause and a resume,", () {
     test("when the app maps its agent's pause in its own chat, "
-        'then it is a pause, of no member.', () {
+        'then it is a pause.', () {
       final item = itemOf(
         itemOfKind(wire.ChatItemKind.paused).copyWith(id: 'paused-1'),
       );
 
-      expect(item, isA<Pause>());
-      item as Pause;
-      expect((item.resumed, item.member), (false, null));
+      expect((item as Pause).resumed, isFalse);
     });
 
     test("when the app maps its agent's resume in its own chat, "
@@ -163,17 +161,19 @@ void main() {
       },
     );
 
-    test("when the app maps the reviewer's pause in its coordinator's chat, "
-        "then it is the reviewer's pause.", () {
-      final item = itemOf(
-        itemOfKind(
-          wire.ChatItemKind.paused,
-        ).copyWith(id: 'paused-2', toName: 'reviewer'),
-      );
+    test(
+      "when the app maps the reviewer's pause in its coordinator's chat, as a server before A482 tells it, "
+      'then the thread shows none.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.paused,
+          ).copyWith(id: 'paused-2', toName: 'reviewer'),
+        );
 
-      item as Pause;
-      expect(item.member, 'reviewer');
-    });
+        expect(item, isNull);
+      },
+    );
   });
 
   group('Given Search listed, its agent in t8,', () {

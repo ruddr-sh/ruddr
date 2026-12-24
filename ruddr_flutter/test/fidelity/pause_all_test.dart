@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
@@ -56,6 +57,30 @@ Future<void> showPauseWait(WidgetTester tester) async {
 Future<void> showPausing(WidgetTester tester) async {
   await showPauseAll(tester, PauseAllPage.running, frame: FakeFrame());
   await pullPauseAll(tester);
+}
+
+/// The pausing sheet with the window away: Search at work, whose row is its
+/// first, and Home, both on an older Claude Code, so that each face at work
+/// wears its ring (A482).
+Future<void> showPausingAway(WidgetTester tester) async {
+  const older = AgentVersion(runs: '2.1.300', newer: '2.1.330');
+  final frame = FakeFrame();
+  await showPauseAll(tester, frame: frame, [
+    for (final chat in PauseAllPage.running)
+      if (chat.id == ChatState.search.id || chat.id == ChatState.home.id)
+        chat.copyWith(
+          state: AgentState.working,
+          word: 'working',
+          latestAt: PauseAllPage.drawnAt,
+          agentVersion: older,
+        )
+      else
+        chat,
+  ]);
+  await pullPauseAll(tester);
+  frame.focused.value = false;
+  await tester.pump();
+  await tester.pump(motionLimit);
 }
 
 /// The paused drawing: every agent paused by Pause all, Search open, its
@@ -114,6 +139,36 @@ void main() {
 
     expect(size, desktopDrawing);
   });
+
+  testWidgets(
+    'Given the pausing sheet with the window away, Search at work on its first row, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.light);
+      await showPausingAway(tester);
+
+      final size = await captureWindow(tester, 'pausing-away.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the pausing sheet with the window away, Search at work on its first row, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      setSystemBrightness(tester, Brightness.dark);
+      await showPausingAway(tester);
+
+      final size = await captureWindow(tester, 'pausing-away.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 
   testWidgets('Given the paused drawing in the light theme, '
       'when the window is captured, '

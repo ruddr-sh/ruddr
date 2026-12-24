@@ -46,44 +46,12 @@ void main() {
     expect(pauseLabel(pause, DateTime(2026, 11, 6, 9)), 'Paused on Nov 3');
   });
 
-  test("Given the reviewer's pause at 15:10, in its coordinator's thread, "
-      'when the line says it, '
-      'then it says Paused reviewer, and 15:10 after it.', () {
-    final pause = Pause(
-      id: 'paused-1',
-      at: DateTime(2026, 11, 6, 15, 10),
-      member: 'reviewer',
-    );
-    final now = DateTime(2026, 11, 6, 15, 12);
-
-    expect(
-      (pauseLabel(pause, now), pauseDetail(pause, now)),
-      ('Paused reviewer', '15:10'),
-    );
-  });
-
-  test("Given the reviewer's resume, in its coordinator's thread, "
-      'when the line says it, '
-      'then it says Resumed reviewer.', () {
-    final resume = Pause(
-      id: 'resumed-1',
-      at: DateTime(2026, 11, 6, 15, 40),
-      resumed: true,
-      member: 'reviewer',
-    );
-
-    expect(
-      pauseLabel(resume, DateTime(2026, 11, 6, 15, 42)),
-      'Resumed reviewer',
-    );
-  });
-
   test("Given its agent's pause, in its own chat's thread, "
       'when the line gives what comes after what happened, '
       'then it gives nothing.', () {
     final pause = Pause(id: 'paused-1', at: DateTime(2026, 11, 6, 15, 10));
 
-    expect(pauseDetail(pause, DateTime(2026, 11, 6, 15, 12)), isNull);
+    expect(pauseDetail(pause), isNull);
   });
 
   test(
@@ -98,10 +66,7 @@ void main() {
       );
 
       expect(
-        (
-          pauseLabel(pause, DateTime(2026, 11, 28, 14, 35)),
-          pauseDetail(pause, DateTime(2026, 11, 28, 14, 35)),
-        ),
+        (pauseLabel(pause, DateTime(2026, 11, 28, 14, 35)), pauseDetail(pause)),
         ('Paused at 14:33', '· WSL restarted'),
       );
     },

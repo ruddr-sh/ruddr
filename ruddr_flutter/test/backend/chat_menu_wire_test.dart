@@ -36,18 +36,12 @@ void main() {
 
   test("Given the server's record of an agent's fresh start, "
       "when the app maps it in the agent's own chat, "
-      'then it is where the agent started fresh, of no member.', () {
+      'then it is where the agent started fresh.', () {
     final item = itemOf(
       itemOfKind(wire.ChatItemKind.startedFresh).copyWith(id: 'fresh-1'),
     );
 
-    expect(
-      switch (item) {
-        Pause(:final fresh, :final member) => (fresh, member),
-        _ => null,
-      },
-      (true, null),
-    );
+    expect(item, isA<Pause>().having((it) => it.fresh, 'fresh', isTrue));
   });
 
   test(

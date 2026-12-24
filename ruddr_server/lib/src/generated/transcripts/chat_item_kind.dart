@@ -85,9 +85,9 @@ enum ChatItemKind implements _is.SerializableModel {
   wroteNote,
 
   /// An agent's pause and its resume (SPEC §21), at `at`, from the
-  /// server's records, not the transcript: in its own chat with nothing
-  /// more; in its coordinator's ("Paused reviewer") with the member's name
-  /// in toName and its chat in toChatId.
+  /// server's records, not the transcript, in its own chat alone. A server
+  /// before A482 sent a member's to its coordinator's chat too, with the
+  /// member's name in toName.
   paused,
   resumed,
 
