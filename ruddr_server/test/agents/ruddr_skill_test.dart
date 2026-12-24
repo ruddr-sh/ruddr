@@ -40,7 +40,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227), a kit\'s page (S208), a review\'s open (L341), a note\'s open on a change the owner asks you to review (S514) and your housekeeping\'s groups (S358).',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a routine\'s set (S682), a page\'s open (L227), a kit\'s page (S208), a review\'s open (L341), a note\'s open on a change the owner asks you to review (S514) and your housekeeping\'s groups (S358).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -54,6 +54,7 @@ void main() {
             'wake land',
             'wake rest',
             'wake at',
+            'routine set',
             'page open',
             'page new',
             'review open',
@@ -100,6 +101,20 @@ void main() {
                 .firstWhere((line) => line.startsWith('description: ')),
             contains(
               'when you open a pull request, to open its review, or the owner asks for one;',
+            ),
+          );
+        },
+      );
+
+      test(
+        'then its description names something asked at a time that comes back (S682).',
+        () {
+          expect(
+            skill
+                .split('\n')
+                .firstWhere((line) => line.startsWith('description: ')),
+            contains(
+              'when the owner asks for something at a time that comes back,',
             ),
           );
         },

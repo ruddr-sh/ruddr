@@ -315,7 +315,8 @@ abstract final class AgentMachine {
   /// while nothing came after that loss but the server's pause of it and
   /// no other interruption is open, unless that terminal last waited on
   /// you, as on your Allow? ([TerminalRec.waitedOnYou]): its turn goes on
-  /// once you answer, never by itself. Else it stays paused.
+  /// once you answer, never by itself. Else it stays paused, and so does
+  /// one a pause ended (S683), whose read its resume tells of.
   static void _readAfterLoss(
     _Step step,
     String lost, {
@@ -341,6 +342,13 @@ abstract final class AgentMachine {
                     left.crons,
                   ))
             .copyWith(lossUnread: false);
+    // One a pause ended comes back as you resume it, never by itself: its
+    // resume tells what its terminal ended, a turn only a restart cut
+    // (S683; [TerminalRec.owesLine]).
+    if (record.pauses.any((it) => it.took == heard.id)) {
+      step.terminal(t.copyWith(inTurn: !rest));
+      return;
+    }
     step.terminal(t);
     if (rest && !t.leftRunning) return;
     final closed = t.closedSeq ?? 0;

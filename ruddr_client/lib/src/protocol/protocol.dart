@@ -351,6 +351,11 @@ import 'roles/starts_fresh.dart' as _iwi6nf2z;
 import 'roles/team_template.dart' as _ipqpvh1p;
 import 'roles/team_template_agent.dart' as _ie4w1wxq;
 import 'roles/template_place.dart' as _ilkcx22a;
+import 'routines/routine.dart' as _i30gpul7;
+import 'routines/routine_line.dart' as _ixiauzou;
+import 'routines/routine_step.dart' as _i4pf9mwz;
+import 'routines/routines_event.dart' as _i5u5ef5q;
+import 'routines/routines_event_kind.dart' as _ifvgpy0l;
 import 'star/star_ask.dart' as _ikipbbku;
 import 'star/star_outcome.dart' as _iblpr2fo;
 import 'state/state_block.dart' as _inzkjam3;
@@ -702,6 +707,11 @@ export 'roles/starts_fresh.dart';
 export 'roles/team_template.dart';
 export 'roles/team_template_agent.dart';
 export 'roles/template_place.dart';
+export 'routines/routine.dart';
+export 'routines/routine_line.dart';
+export 'routines/routine_step.dart';
+export 'routines/routines_event.dart';
+export 'routines/routines_event_kind.dart';
 export 'star/star_ask.dart';
 export 'star/star_outcome.dart';
 export 'state/state_block.dart';
@@ -1068,6 +1078,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ipqpvh1p.TeamTemplate>,
           _isc.getType<_ie4w1wxq.TeamTemplateAgent>,
           _isc.getType<_ilkcx22a.TemplatePlace>,
+          _isc.getType<_i30gpul7.Routine>,
+          _isc.getType<_ixiauzou.RoutineLine>,
+          _isc.getType<_i4pf9mwz.RoutineStep>,
+          _isc.getType<_i5u5ef5q.RoutinesEvent>,
+          _isc.getType<_ifvgpy0l.RoutinesEventKind>,
           _isc.getType<_ikipbbku.StarAsk>,
           _isc.getType<_iblpr2fo.StarOutcome>,
           _isc.getType<_inzkjam3.StateBlock>,
@@ -1419,6 +1434,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ipqpvh1p.TeamTemplate?>,
           _isc.getType<_ie4w1wxq.TeamTemplateAgent?>,
           _isc.getType<_ilkcx22a.TemplatePlace?>,
+          _isc.getType<_i30gpul7.Routine?>,
+          _isc.getType<_ixiauzou.RoutineLine?>,
+          _isc.getType<_i4pf9mwz.RoutineStep?>,
+          _isc.getType<_i5u5ef5q.RoutinesEvent?>,
+          _isc.getType<_ifvgpy0l.RoutinesEventKind?>,
           _isc.getType<_ikipbbku.StarAsk?>,
           _isc.getType<_iblpr2fo.StarOutcome?>,
           _isc.getType<_inzkjam3.StateBlock?>,
@@ -1617,6 +1637,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_idrp07bl.WorkRow>?>,
           _isc.getType<List<_i0cgvr4e.WorkFolder>>,
           _isc.getType<List<_ie4w1wxq.TeamTemplateAgent>>,
+          _isc.getType<List<_i30gpul7.Routine>>,
+          _isc.getType<List<_i30gpul7.Routine>?>,
           _isc.getType<List<_ikcg568c.StateMember>>,
           _isc.getType<List<_ia1gwqkw.StateLine>>,
           _isc.getType<List<_idev2tsj.StateEntry>>,
@@ -1969,6 +1991,11 @@ class Protocol extends _isc.SerializationManager
           'TeamTemplate',
           'TeamTemplateAgent',
           'TemplatePlace',
+          'Routine',
+          'RoutineLine',
+          'RoutineStep',
+          'RoutinesEvent',
+          'RoutinesEventKind',
           'StarAsk',
           'StarOutcome',
           'StateBlock',
@@ -2938,6 +2965,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ilkcx22a.TemplatePlace) {
       return _ilkcx22a.TemplatePlace.fromJson(data) as T;
+    }
+    if (t == _i30gpul7.Routine) {
+      return _i30gpul7.Routine.fromJson(data) as T;
+    }
+    if (t == _ixiauzou.RoutineLine) {
+      return _ixiauzou.RoutineLine.fromJson(data) as T;
+    }
+    if (t == _i4pf9mwz.RoutineStep) {
+      return _i4pf9mwz.RoutineStep.fromJson(data) as T;
+    }
+    if (t == _i5u5ef5q.RoutinesEvent) {
+      return _i5u5ef5q.RoutinesEvent.fromJson(data) as T;
+    }
+    if (t == _ifvgpy0l.RoutinesEventKind) {
+      return _ifvgpy0l.RoutinesEventKind.fromJson(data) as T;
     }
     if (t == _ikipbbku.StarAsk) {
       return _ikipbbku.StarAsk.fromJson(data) as T;
@@ -4161,6 +4203,23 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _ilkcx22a.TemplatePlace.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i30gpul7.Routine?>()) {
+      return (data != null ? _i30gpul7.Routine.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ixiauzou.RoutineLine?>()) {
+      return (data != null ? _ixiauzou.RoutineLine.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i4pf9mwz.RoutineStep?>()) {
+      return (data != null ? _i4pf9mwz.RoutineStep.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i5u5ef5q.RoutinesEvent?>()) {
+      return (data != null ? _i5u5ef5q.RoutinesEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ifvgpy0l.RoutinesEventKind?>()) {
+      return (data != null ? _ifvgpy0l.RoutinesEventKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_ikipbbku.StarAsk?>()) {
       return (data != null ? _ikipbbku.StarAsk.fromJson(data) : null) as T;
     }
@@ -5306,6 +5365,20 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i30gpul7.Routine>) {
+      return (data as List)
+              .map((e) => deserialize<_i30gpul7.Routine>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i30gpul7.Routine>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i30gpul7.Routine>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ikcg568c.StateMember>) {
       return (data as List)
               .map((e) => deserialize<_ikcg568c.StateMember>(e))
@@ -5889,6 +5962,11 @@ class Protocol extends _isc.SerializationManager
       _ipqpvh1p.TeamTemplate => 'TeamTemplate',
       _ie4w1wxq.TeamTemplateAgent => 'TeamTemplateAgent',
       _ilkcx22a.TemplatePlace => 'TemplatePlace',
+      _i30gpul7.Routine => 'Routine',
+      _ixiauzou.RoutineLine => 'RoutineLine',
+      _i4pf9mwz.RoutineStep => 'RoutineStep',
+      _i5u5ef5q.RoutinesEvent => 'RoutinesEvent',
+      _ifvgpy0l.RoutinesEventKind => 'RoutinesEventKind',
       _ikipbbku.StarAsk => 'StarAsk',
       _iblpr2fo.StarOutcome => 'StarOutcome',
       _inzkjam3.StateBlock => 'StateBlock',
@@ -6558,6 +6636,16 @@ class Protocol extends _isc.SerializationManager
         return 'TeamTemplateAgent';
       case _ilkcx22a.TemplatePlace():
         return 'TemplatePlace';
+      case _i30gpul7.Routine():
+        return 'Routine';
+      case _ixiauzou.RoutineLine():
+        return 'RoutineLine';
+      case _i4pf9mwz.RoutineStep():
+        return 'RoutineStep';
+      case _i5u5ef5q.RoutinesEvent():
+        return 'RoutinesEvent';
+      case _ifvgpy0l.RoutinesEventKind():
+        return 'RoutinesEventKind';
       case _ikipbbku.StarAsk():
         return 'StarAsk';
       case _iblpr2fo.StarOutcome():
@@ -7577,6 +7665,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'TemplatePlace') {
       return deserialize<_ilkcx22a.TemplatePlace>(data['data']);
+    }
+    if (dataClassName == 'Routine') {
+      return deserialize<_i30gpul7.Routine>(data['data']);
+    }
+    if (dataClassName == 'RoutineLine') {
+      return deserialize<_ixiauzou.RoutineLine>(data['data']);
+    }
+    if (dataClassName == 'RoutineStep') {
+      return deserialize<_i4pf9mwz.RoutineStep>(data['data']);
+    }
+    if (dataClassName == 'RoutinesEvent') {
+      return deserialize<_i5u5ef5q.RoutinesEvent>(data['data']);
+    }
+    if (dataClassName == 'RoutinesEventKind') {
+      return deserialize<_ifvgpy0l.RoutinesEventKind>(data['data']);
     }
     if (dataClassName == 'StarAsk') {
       return deserialize<_ikipbbku.StarAsk>(data['data']);

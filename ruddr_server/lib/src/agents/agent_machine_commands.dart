@@ -522,6 +522,16 @@ abstract final class _Commands {
         'a unit wakes only what another agent\'s message would',
       );
     }
+    // A routine's run ends Ruddr's own pause alone (S682): yours holds it,
+    // your coordinator's and Pause all's among it, and so does what brings
+    // the chat back by itself, a rename and an interruption's try.
+    if (why == ResumeCause.routine) {
+      if (stand case final Paused paused when _routineWakes(s, paused)) {
+        resumeFrom(s, paused);
+        return null;
+      }
+      return const Refused('its pause isn\'t Ruddr\'s: its routine waits');
+    }
     switch (stand) {
       case Paused(:final cause):
         if (record.archived) {
@@ -764,8 +774,10 @@ abstract final class _Commands {
         return null;
       case Paused() || Ended():
         s.record = record.copyWith(archivedAt: s.now);
-        // What a restart's pause kept goes with the archive (S233).
+        // What a restart's pause kept goes with the archive (S233), and
+        // what its terminal ended (S683).
         s.closeInterruption();
+        _Rules.dropLeft(s);
         return null;
       default:
         s.record = record.copyWith(archivedAt: s.now);
@@ -1116,6 +1128,18 @@ abstract final class _Commands {
   static bool _theirsWake(_Step s, Paused paused) =>
       !s.record.archived &&
       paused.cause != PauseCause.pauseAll &&
+      !s.world.teamPausing &&
+      !s.world.projectHeld;
+
+  /// Whether a run of its routine wakes [paused] (S682; routines.md, *A
+  /// run*): one the weekly pause or a restart paused, in no archive, team's
+  /// pause or rename, with no turn cut short to go on with first, as a read
+  /// of its transcript tells of a restart's ([TerminalRec.lossUnread]).
+  static bool _routineWakes(_Step s, Paused paused) =>
+      (paused.cause == PauseCause.weekly ||
+          paused.cause == PauseCause.server) &&
+      !(s.record.latestTerminal?.lossUnread ?? false) &&
+      s.record.openInterruption == null &&
       !s.world.teamPausing &&
       !s.world.projectHeld;
 

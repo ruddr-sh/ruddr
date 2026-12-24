@@ -40,8 +40,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are eighty-eight of them.', () {
-      expect(fixtures.length, 88);
+        'then there are eighty-nine of them.', () {
+      expect(fixtures.length, 89);
     });
 
     test(
@@ -177,6 +177,9 @@ void main() {
           'origin.from',
           'origin.verifiedPeerPid',
           'origin.body',
+          // A background task's notice Claude only wrote down as it
+          // resumed, which starts no turn (S683).
+          'queueTranscriptOnly',
           // A loop's (L461): a scheduled task's firing, its task, cron and
           // kind; the turn it starts, its task and what woke it; and a
           // CronCreate, CronList or ScheduleWakeup result, each task, its

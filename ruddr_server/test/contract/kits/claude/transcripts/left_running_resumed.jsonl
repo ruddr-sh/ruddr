@@ -1,0 +1,74 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"api-request-route"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"bcf91da1-4d3f-465f-9697-c84b1903d3f9","timestamp":"2026-12-24T08:14:51.424Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"124b28b2-a091-40c2-b6cf-832170c84831","timestamp":"2026-12-24T08:14:51.459Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"a778720a-7b59-4166-a240-20703b59673e","type":"user","message":{"content":"Run `sleep 300` with the Bash tool in the background (run_in_background), then reply with the word started."},"uuid":"72bd80a5-577d-4e2f-abb8-a999e8ecb976","timestamp":"2026-12-24T08:14:57.362Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"auto_mode_rules"},"type":"attachment","uuid":"ebace424-92a7-47e8-a8da-cff10ac50e83","timestamp":"2026-12-24T08:14:57.360Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"8914d125-69cc-41c7-8fea-7f0613acff02","timestamp":"2026-12-24T08:14:57.360Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"ed2d8f43-99ba-4628-9faa-1c85626b9473","timestamp":"2026-12-24T08:14:57.360Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"9d84e1cf-ddfa-4a84-9c35-7960aec7d0fa","timestamp":"2026-12-24T08:14:57.361Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"29626f9a-ce87-4994-949a-f6bc13145f35","timestamp":"2026-12-24T08:14:57.361Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"5b4fbe31-238c-4e24-9599-ec658702d4ee","timestamp":"2026-12-24T08:14:57.361Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"dd1cc666-0812-49a0-a2cb-6e0e7df82b07","timestamp":"2026-12-24T08:14:57.361Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode"},"type":"attachment","uuid":"aed23d33-691f-4e81-8d05-e93ed3aee7b7","timestamp":"2026-12-24T08:14:57.361Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"489c6978-76cf-4f2e-a1d1-0869fc4c54ae","timestamp":"2026-12-24T08:14:57.361Z"}
+{"type":"data-flow-records"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"554f35df-31d1-49ac-b140-10157c84733e","timestamp":"2026-12-24T08:14:57.473Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"25fa22d1-90fb-476e-bc67-407efc9fa15a","timestamp":"2026-12-24T08:14:57.476Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"127f35ff-b907-478b-b823-8de6ad0eb962","timestamp":"2026-12-24T08:14:57.480Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"d3aa81a9-000c-4d98-88ba-4eba65cb9afc","timestamp":"2026-12-24T08:14:57.490Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"35819d0e-9536-4703-a000-62fa538c86c9","timestamp":"2026-12-24T08:14:57.490Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"4cac1faa-3e5e-48f2-94d4-53e7c1db2d4b","timestamp":"2026-12-24T08:14:57.492Z"}
+{"type":"api-request-shape","timestamp":"2026-12-24T08:14:57.550Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-12-24T08:14:57.550Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"ai-title","aiTitle":"Background sleep 300 command"}
+{"type":"tools-used"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiLDaEYW93ANRLL7K8Sg4","content":[{"type":"thinking","thinking":""}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":15823,"cache_read_input_tokens":21242}},"type":"assistant","uuid":"0b7713f0-bb30-4e5b-8bb8-7214c4d52420","timestamp":"2026-12-24T08:14:58.697Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiLDaEYW93ANRLL7K8Sg4","content":[{"type":"tool_use","id":"toolu_01U6JHkXoVc6dGAvLU3fPNRp","name":"Bash","input":{"command":"sleep 300","description":"Run sleep 300 in background","run_in_background":true}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":15823,"cache_read_input_tokens":21242}},"type":"assistant","uuid":"e4729a30-030a-4638-a84b-437585b94969","timestamp":"2026-12-24T08:14:58.952Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"fea0d81a-0ee1-4ee7-83af-7e7ff445f7ab","timestamp":"2026-12-24T08:14:58.970Z"}
+{"isSidechain":false,"promptId":"a778720a-7b59-4166-a240-20703b59673e","type":"user","message":{"content":[{"tool_use_id":"toolu_01U6JHkXoVc6dGAvLU3fPNRp","type":"tool_result","content":"Command running in background with ID: b6ob9s1n9. Output is being written to: /tmp/claude-1000/-tmp-hc-IUNJQU-work/0ece7937-0bbb-463b-9423-cc2bb55e41f7/tasks/b6ob9s1n9.output. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port.","is_error":false}]},"uuid":"6d4ef692-4e06-4185-8cad-5c0a66de5204","timestamp":"2026-12-24T08:14:59.024Z","toolUseResult":{"backgroundTaskId":"b6ob9s1n9"}}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"829bd1b1-ad3f-4ad7-8cab-1ae4766c7c68","timestamp":"2026-12-24T08:14:59.023Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"626c1f72-087a-415c-bc29-2ad521eb9c8f","timestamp":"2026-12-24T08:14:59.394Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"170bc436-0f37-4d01-8aea-26fe71eae0f0","timestamp":"2026-12-24T08:14:59.408Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"b7c5b21b-1f81-4f05-b1a3-56a641899ce0","timestamp":"2026-12-24T08:14:59.436Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-24T08:14:59.487Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Background sleep 300 command"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiLDaNE7k2wkvXzTu5MCV","content":[{"type":"text","text":"started"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":333,"cache_read_input_tokens":37065}},"type":"assistant","uuid":"7043d2db-8776-4624-b49e-c8b448487fd7","timestamp":"2026-12-24T08:15:00.263Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"bc05da35-ef76-4320-b3cd-0e02f592bfbd","timestamp":"2026-12-24T08:15:00.280Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-24T08:15:00.281Z","uuid":"50616436-33af-470c-a9e0-9b14c751fb32"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":3002,"timestamp":"2026-12-24T08:15:00.283Z","uuid":"4c79dd66-6888-4685-91f2-706eceefe7f2","isMeta":false}
+{"type":"cost-state"}
+{"type":"last-prompt"}
+{"type":"api-request-route"}
+{"type":"cost-state"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-24T08:15:02.469Z","content":"<task-notification>\n<task-id>b6ob9s1n9</task-id>\n<tool-use-id>toolu_01U6JHkXoVc6dGAvLU3fPNRp</tool-use-id>\n<output-file>/tmp/claude-1000/-tmp-hc-IUNJQU-work/0ece7937-0bbb-463b-9423-cc2bb55e41f7/tasks/b6ob9s1n9.output</output-file>\n<status>killed</status>\n<summary>Background command \"Run sleep 300 in background\" was stopped</summary>\n</task-notification>"}
+{"type":"tools-used"}
+{"type":"api-request-route"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-24T08:15:06.050Z","content":"<task-notification>\n<task-id>b6ob9s1n9</task-id>\n<tool-use-id>toolu_01U6JHkXoVc6dGAvLU3fPNRp</tool-use-id>\n<status>stopped</status>\n<summary>Background shell command didn't finish before the previous session ended</summary>\n<note>No completion record was found for it in the previous session. It may have been stopped (via the UI, Monitor timeout, or agent teardown — these leave no transcript marker), or it may have been running when the previous Claude Code process exited. Check the output file for partial results before assuming it completed.</note>\n</task-notification>"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-24T08:15:06.200Z"}
+{"type":"api-request-route"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"cfca4713-9938-401f-aea1-3c194db4877f","timestamp":"2026-12-24T08:15:05.832Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"2b18d3f9-9658-4e1f-a99d-fac0646df26e","timestamp":"2026-12-24T08:15:05.864Z"}
+{"isSidechain":false,"promptId":"a7155332-08f1-4a95-aaa0-86a79d83c5aa","type":"user","message":{"content":"<task-notification>\n<task-id>b6ob9s1n9</task-id>\n<tool-use-id>toolu_01U6JHkXoVc6dGAvLU3fPNRp</tool-use-id>\n<status>stopped</status>\n<summary>Background shell command didn't finish before the previous session ended</summary>\n<note>No completion record was found for it in the previous session. It may have been stopped (via the UI, Monitor timeout, or agent teardown — these leave no transcript marker), or it may have been running when the previous Claude Code process exited. Check the output file for partial results before assuming it completed.</note>\n</task-notification>"},"uuid":"48a8b89a-aa48-4323-98e8-dd81090eeb01","timestamp":"2026-12-24T08:15:06.461Z","origin":{"kind":"task-notification"},"queueTranscriptOnly":true}

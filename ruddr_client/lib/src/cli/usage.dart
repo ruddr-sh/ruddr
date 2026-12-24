@@ -108,6 +108,16 @@ const groupIntros = {
       'message, after a pause or a restart too. It never resumes you. Until\n'
       'its line comes, your rest is a wait: no stall of yours wakes your\n'
       'coordinator.',
+  'routine':
+      'What the owner asks you for at a time that comes back, as each Sunday\n'
+      'at 10:00. You set it for your own chat, once, and Ruddr keeps its time,\n'
+      'through restarts, a fresh start and its own pauses. At each one your\n'
+      'instructions come typed into your chat as a message of their own, once\n'
+      'you rest: `<ruddr-routine name="<its name>">`, the instructions, then\n'
+      '`</ruddr-routine>`, with `due="<when>"` for one that comes late. Do\n'
+      'what they say; what needs the owner is a decision or a page, and a\n'
+      'run with nothing for them ends with `·` alone. A loop is for minutes,\n'
+      'and `wake at` for one time.',
   'decision':
       'The owner answers in Ruddr, in Needs you and Not blocking, not in your\n'
       'chat. A choice between ways to go is a decision; something for them to\n'
@@ -838,6 +848,39 @@ const commandHelps = [
   $cliName wake drop <wake>
       Drops your wake <wake>, as w3, that waits: it wakes you no more.
       Prints `w3 · dropped`; one that fired already is refused.'''),
+  CommandHelp(
+    'routine',
+    'set',
+    'Sets what you do by yourself at a time that comes back.',
+    '''
+  $cliName routine set <name> --cron "<cron>" <<'MD'
+      Sets your routine <name>, the few words the owner knows it by, as
+      "The week's posts", with the instructions you give: all each run
+      needs, as it may come in a fresh session.
+      <cron> is five fields on this machine's clock, the minute, the hour,
+      the day of the month, the month and the day of the week from 0,
+      Sunday: "0 10 * * 0" is Sundays at 10:00. Its runs are an hour apart
+      or more. Prints what Ruddr understood, as `The week's posts · Sundays
+      at 10:00, next on 27 December`: check it against what they asked. The
+      same name again changes that routine. A member's coordinator sets it
+      for its team, in its own chat.''',
+  ),
+  CommandHelp('routine', 'ls', 'Lists your routines.', '''
+  $cliName routine ls
+      Lists your chat's routines, a line each as `routine set` prints it,
+      or `no routines set`.'''),
+  CommandHelp('routine', 'off', 'Turns a routine off.', '''
+  $cliName routine off <name>
+      Turns your routine <name> off: it keeps its times and instructions,
+      and runs no more. Prints it, as
+      `The week's posts · Sundays at 10:00, off`.'''),
+  CommandHelp('routine', 'on', 'Turns a routine on again.', '''
+  $cliName routine on <name>
+      Turns your routine <name> on again, from its next time on. Prints it
+      as `routine set` does.'''),
+  CommandHelp('routine', 'drop', 'Deletes a routine.', '''
+  $cliName routine drop <name>
+      Deletes your routine <name>. Prints `The week's posts · dropped`.'''),
   CommandHelp(
     'decision',
     'open',

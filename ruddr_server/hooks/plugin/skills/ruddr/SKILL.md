@@ -1,6 +1,6 @@
 ---
 name: ruddr
-description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need to put any page before the owner: a report, a plan, a triage, a drawing; or to answer notes on a page, or drop it; or you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to keep your chat's state or answer a question on it; to open, answer or resolve a thread of your chat; when you open a pull request, to open its review, or the owner asks for one; to review or show a change; when the owner asks you to tidy their chats or projects; or when a `<ruddr-watch>` message, or one tagged `[thread t4 · …]`, arrives.
+description: Run your team and ask the owner through Ruddr, the app you run in, with its `ruddr` command. Use when RUDDR_TOKEN is set and you need to put any page before the owner: a report, a plan, a triage, a drawing; or to answer notes on a page, or drop it; or you need a member, a worktree, or the owner's choice or action; to add, order, hold or answer your team's units, or take, hand on, ask about or review your own; to open, patch, settle, withdraw or link a decision or a check; to keep your chat's state or answer a question on it; to open, answer or resolve a thread of your chat; when you open a pull request, to open its review, or the owner asks for one; to review or show a change; when the owner asks for something at a time that comes back, or to tidy their chats or projects; or when a `<ruddr-watch>` message, or one tagged `[thread t4 · …]`, arrives.
 ---
 
 # Work through Ruddr
@@ -42,6 +42,9 @@ in their threads.
   `<ruddr-watch>` line.
 - Never hold a call or a loop to wait. Ask Ruddr to wake you once a unit's land ends, an agent
   rests or a time comes: `ruddr wake land <unit>`, `ruddr wake rest <name>`, `ruddr wake at <time>`.
+- What the owner wants at a time that comes back is a routine, never your tools' schedule, which
+  ends with your session: `ruddr routine set <name> --cron "0 10 * * 0" <<'MD'`. Do what a
+  `<ruddr-routine>` message says.
 - A message tagged `[thread t4 · <topic>] <their words>` is the owner's in that thread: the turn
   it starts answers there. One that comes mid-work: finish it, then answer with
   `ruddr thread reply t4 <<'MD'`. Never write the tag yourself.

@@ -1,0 +1,19 @@
+### A routine's line in its chat's thread (S682; routines.md): one set,
+### changed, turned off or on, or deleted ([ChatItemKind.routine]), or a
+### run of it, which opens its turn ([ChatItemKind.routineRun]). Every
+### field but its name is nullable (SPEC §12.1).
+class: RoutineLine
+fields:
+  ### Its routine's name, which is one routine's in its chat and never
+  ### changes: a click opens the one so named, or nothing once it's gone.
+  name: String
+  ### What became of it; null for a run's line.
+  step: RoutineStep?
+  ### Who did it, its agent or you; null for a run's line.
+  by: GoalActor?
+  ### When it runs, in words, as it was then; null for a cron with no
+  ### words, and for a run's line.
+  runs: String?
+  ### A run's: when it was due, in UTC, for one that ran at another moment,
+  ### as after your PC was off or your pause; null for one on its time.
+  dueAt: DateTime?

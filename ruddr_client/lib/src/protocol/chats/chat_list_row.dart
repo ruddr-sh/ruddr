@@ -87,6 +87,7 @@ abstract class ChatListRow
     this.hasArtifacts,
     this.hasThreads,
     this.threadsWaiting,
+    this.hasRoutines,
     this.interruption,
     this.agentVersion,
     this.newVersion,
@@ -157,6 +158,7 @@ abstract class ChatListRow
     bool? hasArtifacts,
     bool? hasThreads,
     int? threadsWaiting,
+    bool? hasRoutines,
     _ihnyul6m.Interruption? interruption,
     String? agentVersion,
     String? newVersion,
@@ -353,6 +355,9 @@ abstract class ChatListRow
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['hasThreads']),
       threadsWaiting: jsonSerialization['threadsWaiting'] as int?,
+      hasRoutines: jsonSerialization['hasRoutines'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['hasRoutines']),
       interruption: jsonSerialization['interruption'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<_ihnyul6m.Interruption>(
@@ -654,6 +659,13 @@ abstract class ChatListRow
 
   int? threadsWaiting;
 
+  /// Whether its agent has a routine set, on or off (S682; routines.md, *In
+  /// its chat*): what its Routines door stands on until `routines.watch`
+  /// brings them, so a chat opened on a fresh connection has it from its
+  /// first frame. False while it's archived, as its routines stop. Null
+  /// from a server before it.
+  bool? hasRoutines;
+
   /// Its agent's turn that ended short and Ruddr resumes (S146;
   /// Chat.interruption): why, since when, how many tries, the next try,
   /// a usage limit's reset, and since when it waits for you, past the 6
@@ -810,6 +822,7 @@ abstract class ChatListRow
     bool? hasArtifacts,
     bool? hasThreads,
     int? threadsWaiting,
+    bool? hasRoutines,
     _ihnyul6m.Interruption? interruption =
         const _UndefinedChatListRow$interruption(),
     String? agentVersion,
@@ -889,6 +902,7 @@ abstract class ChatListRow
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
       if (hasThreads != null) 'hasThreads': hasThreads,
       if (threadsWaiting != null) 'threadsWaiting': threadsWaiting,
+      if (hasRoutines != null) 'hasRoutines': hasRoutines,
       if (interruption != null) 'interruption': interruption?.toJson(),
       if (agentVersion != null) 'agentVersion': agentVersion,
       if (newVersion != null) 'newVersion': newVersion,
@@ -969,6 +983,7 @@ abstract class ChatListRow
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
       if (hasThreads != null) 'hasThreads': hasThreads,
       if (threadsWaiting != null) 'threadsWaiting': threadsWaiting,
+      if (hasRoutines != null) 'hasRoutines': hasRoutines,
       if (interruption != null)
         'interruption': interruption?.toJsonForProtocol(),
       if (agentVersion != null) 'agentVersion': agentVersion,
@@ -1090,6 +1105,7 @@ class _ChatListRowImpl extends ChatListRow {
     bool? hasArtifacts,
     bool? hasThreads,
     int? threadsWaiting,
+    bool? hasRoutines,
     _ihnyul6m.Interruption? interruption,
     String? agentVersion,
     String? newVersion,
@@ -1158,6 +1174,7 @@ class _ChatListRowImpl extends ChatListRow {
          hasArtifacts: hasArtifacts,
          hasThreads: hasThreads,
          threadsWaiting: threadsWaiting,
+         hasRoutines: hasRoutines,
          interruption: interruption,
          agentVersion: agentVersion,
          newVersion: newVersion,
@@ -1234,6 +1251,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? hasArtifacts = _Undefined,
     Object? hasThreads = _Undefined,
     Object? threadsWaiting = _Undefined,
+    Object? hasRoutines = _Undefined,
     _ihnyul6m.Interruption? interruption =
         const _UndefinedChatListRow$interruption(),
     Object? agentVersion = _Undefined,
@@ -1352,6 +1370,7 @@ class _ChatListRowImpl extends ChatListRow {
       threadsWaiting: threadsWaiting is int?
           ? threadsWaiting
           : this.threadsWaiting,
+      hasRoutines: hasRoutines is bool? ? hasRoutines : this.hasRoutines,
       interruption: interruption is _isc.UndefinedSentinel
           ? this.interruption?.copyWith()
           : interruption,

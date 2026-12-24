@@ -205,6 +205,8 @@ import 'files/files_tree_event.dart' as _ifv2531e;
 import 'files/files_tree_event_kind.dart' as _imzs5doi;
 import 'files/files_worktree.dart' as _iqjan5kk;
 import 'files/files_worktree_kind.dart' as _iebu9ehu;
+import 'future_calls_generated_models/routine_calls_time_came_model.dart'
+    as _in92y96k;
 import 'github/collaborator.dart' as _i7qm067u;
 import 'github/collaborator_login.dart' as _i1cnl8b1;
 import 'github/collaborator_place.dart' as _iq5qxngv;
@@ -380,6 +382,12 @@ import 'roles/starts_fresh.dart' as _iwi6nf2z;
 import 'roles/team_template.dart' as _ipqpvh1p;
 import 'roles/team_template_agent.dart' as _ie4w1wxq;
 import 'roles/template_place.dart' as _ilkcx22a;
+import 'routines/routine.dart' as _i30gpul7;
+import 'routines/routine_line.dart' as _ixiauzou;
+import 'routines/routine_move.dart' as _ixypgg50;
+import 'routines/routine_step.dart' as _i4pf9mwz;
+import 'routines/routines_event.dart' as _i5u5ef5q;
+import 'routines/routines_event_kind.dart' as _ifvgpy0l;
 import 'rows/rule_row.dart' as _im7gcnvy;
 import 'rows/rule_row_status.dart' as _i23eiuma;
 import 'star/star_ask.dart' as _ikipbbku;
@@ -783,6 +791,12 @@ export 'roles/starts_fresh.dart';
 export 'roles/team_template.dart';
 export 'roles/team_template_agent.dart';
 export 'roles/template_place.dart';
+export 'routines/routine.dart';
+export 'routines/routine_line.dart';
+export 'routines/routine_move.dart';
+export 'routines/routine_step.dart';
+export 'routines/routines_event.dart';
+export 'routines/routines_event_kind.dart';
 export 'rows/rule_row.dart';
 export 'rows/rule_row_status.dart';
 export 'star/star_ask.dart';
@@ -1025,6 +1039,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind>,
           _is.getType<_iqjan5kk.FilesWorktree>,
           _is.getType<_iebu9ehu.FilesWorktreeKind>,
+          _is.getType<_in92y96k.RoutineCallsTimeCameModel>,
           _is.getType<_i7qm067u.Collaborator>,
           _is.getType<_i1cnl8b1.CollaboratorLogin>,
           _is.getType<_iq5qxngv.CollaboratorPlace>,
@@ -1200,6 +1215,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ipqpvh1p.TeamTemplate>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent>,
           _is.getType<_ilkcx22a.TemplatePlace>,
+          _is.getType<_i30gpul7.Routine>,
+          _is.getType<_ixiauzou.RoutineLine>,
+          _is.getType<_ixypgg50.RoutineMove>,
+          _is.getType<_i4pf9mwz.RoutineStep>,
+          _is.getType<_i5u5ef5q.RoutinesEvent>,
+          _is.getType<_ifvgpy0l.RoutinesEventKind>,
           _is.getType<_im7gcnvy.RuleRow>,
           _is.getType<_i23eiuma.RuleRowStatus>,
           _is.getType<_ikipbbku.StarAsk>,
@@ -1428,6 +1449,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_imzs5doi.FilesTreeEventKind?>,
           _is.getType<_iqjan5kk.FilesWorktree?>,
           _is.getType<_iebu9ehu.FilesWorktreeKind?>,
+          _is.getType<_in92y96k.RoutineCallsTimeCameModel?>,
           _is.getType<_i7qm067u.Collaborator?>,
           _is.getType<_i1cnl8b1.CollaboratorLogin?>,
           _is.getType<_iq5qxngv.CollaboratorPlace?>,
@@ -1603,6 +1625,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ipqpvh1p.TeamTemplate?>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent?>,
           _is.getType<_ilkcx22a.TemplatePlace?>,
+          _is.getType<_i30gpul7.Routine?>,
+          _is.getType<_ixiauzou.RoutineLine?>,
+          _is.getType<_ixypgg50.RoutineMove?>,
+          _is.getType<_i4pf9mwz.RoutineStep?>,
+          _is.getType<_i5u5ef5q.RoutinesEvent?>,
+          _is.getType<_ifvgpy0l.RoutinesEventKind?>,
           _is.getType<_im7gcnvy.RuleRow?>,
           _is.getType<_i23eiuma.RuleRowStatus?>,
           _is.getType<_ikipbbku.StarAsk?>,
@@ -1829,6 +1857,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_idrp07bl.WorkRow>?>,
           _is.getType<List<_i0cgvr4e.WorkFolder>>,
           _is.getType<List<_ie4w1wxq.TeamTemplateAgent>>,
+          _is.getType<List<_i30gpul7.Routine>>,
+          _is.getType<List<_i30gpul7.Routine>?>,
           _is.getType<List<_ikcg568c.StateMember>>,
           _is.getType<List<_ia1gwqkw.StateLine>>,
           _is.getType<List<_idev2tsj.StateEntry>>,
@@ -2053,6 +2083,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'FilesTreeEventKind',
           'FilesWorktree',
           'FilesWorktreeKind',
+          'RoutineCallsTimeCameModel',
           'Collaborator',
           'CollaboratorLogin',
           'CollaboratorPlace',
@@ -2228,6 +2259,12 @@ class Protocol extends _is.DatabaseSerializationManager
           'TeamTemplate',
           'TeamTemplateAgent',
           'TemplatePlace',
+          'Routine',
+          'RoutineLine',
+          'RoutineMove',
+          'RoutineStep',
+          'RoutinesEvent',
+          'RoutinesEventKind',
           'RuleRow',
           'RuleRowStatus',
           'StarAsk',
@@ -6330,6 +6367,176 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'routine',
+      dartName: 'Routine',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'instructions',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'nextAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'active',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'cron',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'dueAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'deletedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'routine_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'routine_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'routine_move',
+      dartName: 'RoutineMove',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'step',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:RoutineStep',
+        ),
+        _isp.ColumnDefinition(
+          name: 'by',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:GoalActor',
+        ),
+        _isp.ColumnDefinition(
+          name: 'name',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'runs',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'routine_move_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'routine_move_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'rule_row',
       dartName: 'RuleRow',
       schema: 'public',
@@ -9016,6 +9223,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iebu9ehu.FilesWorktreeKind) {
       return _iebu9ehu.FilesWorktreeKind.fromJson(data) as T;
     }
+    if (t == _in92y96k.RoutineCallsTimeCameModel) {
+      return _in92y96k.RoutineCallsTimeCameModel.fromJson(data) as T;
+    }
     if (t == _i7qm067u.Collaborator) {
       return _i7qm067u.Collaborator.fromJson(data) as T;
     }
@@ -9540,6 +9750,24 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _ilkcx22a.TemplatePlace) {
       return _ilkcx22a.TemplatePlace.fromJson(data) as T;
+    }
+    if (t == _i30gpul7.Routine) {
+      return _i30gpul7.Routine.fromJson(data) as T;
+    }
+    if (t == _ixiauzou.RoutineLine) {
+      return _ixiauzou.RoutineLine.fromJson(data) as T;
+    }
+    if (t == _ixypgg50.RoutineMove) {
+      return _ixypgg50.RoutineMove.fromJson(data) as T;
+    }
+    if (t == _i4pf9mwz.RoutineStep) {
+      return _i4pf9mwz.RoutineStep.fromJson(data) as T;
+    }
+    if (t == _i5u5ef5q.RoutinesEvent) {
+      return _i5u5ef5q.RoutinesEvent.fromJson(data) as T;
+    }
+    if (t == _ifvgpy0l.RoutinesEventKind) {
+      return _ifvgpy0l.RoutinesEventKind.fromJson(data) as T;
     }
     if (t == _im7gcnvy.RuleRow) {
       return _im7gcnvy.RuleRow.fromJson(data) as T;
@@ -10292,6 +10520,12 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _iebu9ehu.FilesWorktreeKind.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_in92y96k.RoutineCallsTimeCameModel?>()) {
+      return (data != null
+              ? _in92y96k.RoutineCallsTimeCameModel.fromJson(data)
+              : null)
+          as T;
+    }
     if (t == _is.getType<_i7qm067u.Collaborator?>()) {
       return (data != null ? _i7qm067u.Collaborator.fromJson(data) : null) as T;
     }
@@ -10933,6 +11167,26 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ilkcx22a.TemplatePlace?>()) {
       return (data != null ? _ilkcx22a.TemplatePlace.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i30gpul7.Routine?>()) {
+      return (data != null ? _i30gpul7.Routine.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixiauzou.RoutineLine?>()) {
+      return (data != null ? _ixiauzou.RoutineLine.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixypgg50.RoutineMove?>()) {
+      return (data != null ? _ixypgg50.RoutineMove.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i4pf9mwz.RoutineStep?>()) {
+      return (data != null ? _i4pf9mwz.RoutineStep.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i5u5ef5q.RoutinesEvent?>()) {
+      return (data != null ? _i5u5ef5q.RoutinesEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ifvgpy0l.RoutinesEventKind?>()) {
+      return (data != null ? _ifvgpy0l.RoutinesEventKind.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_im7gcnvy.RuleRow?>()) {
@@ -12183,6 +12437,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i30gpul7.Routine>) {
+      return (data as List)
+              .map((e) => deserialize<_i30gpul7.Routine>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i30gpul7.Routine>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i30gpul7.Routine>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ikcg568c.StateMember>) {
       return (data as List)
               .map((e) => deserialize<_ikcg568c.StateMember>(e))
@@ -12782,6 +13050,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _imzs5doi.FilesTreeEventKind => 'FilesTreeEventKind',
       _iqjan5kk.FilesWorktree => 'FilesWorktree',
       _iebu9ehu.FilesWorktreeKind => 'FilesWorktreeKind',
+      _in92y96k.RoutineCallsTimeCameModel => 'RoutineCallsTimeCameModel',
       _i7qm067u.Collaborator => 'Collaborator',
       _i1cnl8b1.CollaboratorLogin => 'CollaboratorLogin',
       _iq5qxngv.CollaboratorPlace => 'CollaboratorPlace',
@@ -12957,6 +13226,12 @@ class Protocol extends _is.DatabaseSerializationManager
       _ipqpvh1p.TeamTemplate => 'TeamTemplate',
       _ie4w1wxq.TeamTemplateAgent => 'TeamTemplateAgent',
       _ilkcx22a.TemplatePlace => 'TemplatePlace',
+      _i30gpul7.Routine => 'Routine',
+      _ixiauzou.RoutineLine => 'RoutineLine',
+      _ixypgg50.RoutineMove => 'RoutineMove',
+      _i4pf9mwz.RoutineStep => 'RoutineStep',
+      _i5u5ef5q.RoutinesEvent => 'RoutinesEvent',
+      _ifvgpy0l.RoutinesEventKind => 'RoutinesEventKind',
       _im7gcnvy.RuleRow => 'RuleRow',
       _i23eiuma.RuleRowStatus => 'RuleRowStatus',
       _ikipbbku.StarAsk => 'StarAsk',
@@ -13355,6 +13630,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FilesWorktree';
       case _iebu9ehu.FilesWorktreeKind():
         return 'FilesWorktreeKind';
+      case _in92y96k.RoutineCallsTimeCameModel():
+        return 'RoutineCallsTimeCameModel';
       case _i7qm067u.Collaborator():
         return 'Collaborator';
       case _i1cnl8b1.CollaboratorLogin():
@@ -13705,6 +13982,18 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TeamTemplateAgent';
       case _ilkcx22a.TemplatePlace():
         return 'TemplatePlace';
+      case _i30gpul7.Routine():
+        return 'Routine';
+      case _ixiauzou.RoutineLine():
+        return 'RoutineLine';
+      case _ixypgg50.RoutineMove():
+        return 'RoutineMove';
+      case _i4pf9mwz.RoutineStep():
+        return 'RoutineStep';
+      case _i5u5ef5q.RoutinesEvent():
+        return 'RoutinesEvent';
+      case _ifvgpy0l.RoutinesEventKind():
+        return 'RoutinesEventKind';
       case _im7gcnvy.RuleRow():
         return 'RuleRow';
       case _i23eiuma.RuleRowStatus():
@@ -14335,6 +14624,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'FilesWorktreeKind') {
       return deserialize<_iebu9ehu.FilesWorktreeKind>(data['data']);
     }
+    if (dataClassName == 'RoutineCallsTimeCameModel') {
+      return deserialize<_in92y96k.RoutineCallsTimeCameModel>(data['data']);
+    }
     if (dataClassName == 'Collaborator') {
       return deserialize<_i7qm067u.Collaborator>(data['data']);
     }
@@ -14860,6 +15152,24 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'TemplatePlace') {
       return deserialize<_ilkcx22a.TemplatePlace>(data['data']);
     }
+    if (dataClassName == 'Routine') {
+      return deserialize<_i30gpul7.Routine>(data['data']);
+    }
+    if (dataClassName == 'RoutineLine') {
+      return deserialize<_ixiauzou.RoutineLine>(data['data']);
+    }
+    if (dataClassName == 'RoutineMove') {
+      return deserialize<_ixypgg50.RoutineMove>(data['data']);
+    }
+    if (dataClassName == 'RoutineStep') {
+      return deserialize<_i4pf9mwz.RoutineStep>(data['data']);
+    }
+    if (dataClassName == 'RoutinesEvent') {
+      return deserialize<_i5u5ef5q.RoutinesEvent>(data['data']);
+    }
+    if (dataClassName == 'RoutinesEventKind') {
+      return deserialize<_ifvgpy0l.RoutinesEventKind>(data['data']);
+    }
     if (dataClassName == 'RuleRow') {
       return deserialize<_im7gcnvy.RuleRow>(data['data']);
     }
@@ -15200,6 +15510,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ikmk48kv.ReviewedCommit.t;
       case _iuzxgfz6.WorkKept:
         return _iuzxgfz6.WorkKept.t;
+      case _i30gpul7.Routine:
+        return _i30gpul7.Routine.t;
+      case _ixypgg50.RoutineMove:
+        return _ixypgg50.RoutineMove.t;
       case _im7gcnvy.RuleRow:
         return _im7gcnvy.RuleRow.t;
       case _inzkjam3.StateBlock:

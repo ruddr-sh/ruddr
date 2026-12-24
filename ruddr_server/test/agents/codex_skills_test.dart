@@ -228,6 +228,7 @@ void main() {
               [
                 '`ruddr agent send coordinator --file <file>`',
                 '`ruddr agent send chat:<n> --file <file>`',
+                '`ruddr routine set <name> --cron "0 10 * * 0" --file <file>`',
                 '`ruddr thread reply t4 --file <file>`',
                 '`ruddr unit done <unit> --patch <file> --file <file>`',
                 '`ruddr unit ask <unit> [--block] --file <file>`',
@@ -238,6 +239,7 @@ void main() {
               [
                 "`ruddr agent send coordinator <<'MD'`",
                 "`ruddr agent send chat:<n> <<'MD'`",
+                "`ruddr routine set <name> --cron \"0 10 * * 0\" <<'MD'`",
                 "`ruddr thread reply t4 <<'MD'`",
                 "`ruddr unit done <unit> --patch <file> <<'MD'`",
                 "`ruddr unit ask <unit> [--block] <<'MD'`",
