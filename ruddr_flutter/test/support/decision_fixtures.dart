@@ -766,7 +766,7 @@ abstract final class DecisionsPage {
     commits: rowsCommits,
   );
 
-  /// The commits that built P2, in the order its agent linked them.
+  /// The commits that built P2, the newest last, as the server gives them.
   static final rowsCommits = [
     DecisionCommit(
       '9c41e2a5d0b6f3e1a7c2d9b4e8f1a3c5d7e9b2f4',
