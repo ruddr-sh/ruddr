@@ -32,6 +32,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'issue_glance.dart';
 import 'issue_view.dart' show issueOpenedProvider;
 import 'find_field.dart';
+import 'github_reach.dart';
 import 'issues_state.dart';
 import 'list_spots.dart';
 import 'list_groups.dart';
@@ -282,14 +283,6 @@ class ProjectIssuesList extends HookConsumerWidget {
   /// The room at the list's sides.
   static const sides = 12.0;
 
-  /// Its line while GitHub is out of reach, as read [ago] ago.
-  static String outOfReachLabel(String ago) =>
-      '$unreachedWhy · as read $ago ago';
-
-  /// Why it couldn't read a repository's issues it never read, GitHub not
-  /// reached.
-  static const unreachedWhy = 'GitHub is out of reach';
-
   /// Its line for [count] issues that came in since the tab opened.
   static String cameInLabel(int count) => '$count new since you opened it';
 
@@ -367,12 +360,13 @@ class ProjectIssuesList extends HookConsumerWidget {
 /// scrolled where it was left. Find narrows it, each row Find matched
 /// outside its words saying where, the last answer standing while the next
 /// is on its way; Nothing found where it matched none. With GitHub out of
-/// reach, a line says since when, over the rows from the copy. With no
-/// issue, nothing come in since it opened and no Find asked, Ruddr's face
-/// at rest says No open issues, and the repository, as the PRs' lanes say
-/// theirs (A470); with none ever read, it says it couldn't read them, with
-/// Try again. It's one repository's: another's, as your pick of your fork's
-/// source or your fork reads it, is another list (A493).
+/// reach, a line says since when, over the rows from the copy, or over the
+/// face where it holds none ([GitHubOutOfReach]). With no issue, nothing come
+/// in since it opened and no Find asked, Ruddr's face at rest says No open
+/// issues, and the repository, as the PRs' lanes say theirs (A470); with none
+/// ever read, it says it couldn't read them, with Try again. It's one
+/// repository's: another's, as your pick of your fork's source or your fork
+/// reads it, is another list (A493).
 class IssuesTabList extends HookConsumerWidget {
   const IssuesTabList({super.key, required this.project, required this.tab});
 
@@ -427,12 +421,8 @@ class IssuesTabList extends HookConsumerWidget {
         : finding.value ?? lastFound.value;
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
-      for (final at in [
-        for (final row in issues?.rows ?? const <ProjectIssue>[]) row.at,
-        // What its line says while GitHub is out of reach.
-        if (issues case ProjectIssues(reached: false, :final readAt?)) readAt,
-      ]) {
-        final next = waitLabelChanges(at, now);
+      for (final row in issues?.rows ?? const <ProjectIssue>[]) {
+        final next = waitLabelChanges(row.at, now);
         if (soonest == null || next.isBefore(soonest)) soonest = next;
       }
       return soonest;
@@ -440,11 +430,7 @@ class IssuesTabList extends HookConsumerWidget {
     final failed = "Couldn't read ${project.name}'s issues";
     final readAgain = ref.read(projectIssuesProvider(id).notifier).readAgain;
     final reading = issues != null && issues.neverRead
-        ? ViewFailed(
-            failed,
-            why: ProjectIssuesList.unreachedWhy,
-            again: readAgain,
-          )
+        ? ViewFailed(failed, why: GitHubOutOfReach.why, again: readAgain)
         : issues != null && (issues.read || issues.rows.isNotEmpty)
         ? finding != null && finding.hasError
               ? waitOf(
@@ -521,10 +507,19 @@ class IssuesTabList extends HookConsumerWidget {
                 .read(issueOpenedProvider(id).notifier)
                 .open(row.number, from: ProjectPage.issues),
     );
-    final palette = Palette.of(context);
-    final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    const padding = EdgeInsets.fromLTRB(
+      ProjectIssuesList.sides,
+      6,
+      ProjectIssuesList.sides,
+      24,
+    );
     return WaitsFor(
       wait: wait,
+      frame: (face) => UnderGitHubReach(
+        since: issues?.outOfReachSince,
+        padding: padding,
+        face: face,
+      ),
       builder: (context) => Semantics(
         container: true,
         label: "The project's issues",
@@ -537,26 +532,15 @@ class IssuesTabList extends HookConsumerWidget {
                   tab,
                   project.gitHub,
                 )),
-          padding: const EdgeInsets.fromLTRB(
-            ProjectIssuesList.sides,
-            6,
-            ProjectIssuesList.sides,
-            24,
-          ),
+          padding: padding,
           slivers: [
             const SliverToBoxAdapter(child: IssueColumnsHead()),
             GlideList(
               children: [
-                if (issues != null && !issues.reached)
-                  Padding(
+                if (issues?.outOfReachSince case final since?)
+                  GitHubOutOfReach(
                     key: const ValueKey(#outOfReach),
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-                    child: Text(
-                      ProjectIssuesList.outOfReachLabel(
-                        spanLabel(now.difference(issues.readAt ?? now)),
-                      ),
-                      style: muted,
-                    ),
+                    since: since,
                   ),
                 if (cameIn > 0)
                   _CameIn(

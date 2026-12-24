@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/widgets.dart' show FadeTransition, Size;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
+import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectViewRow;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -26,6 +28,13 @@ import '../support/pull_requests.dart';
 // page 98): a view of a project on GitHub, after Notes, on the desktop;
 // its two lanes with how many each holds, their rows in the GitHub page's
 // columns and order, and their upgrades and drafts folded at their end.
+
+/// The line over the lane while GitHub is out of reach, as read [ago] ago.
+String _asRead(String ago) => GitHubOutOfReach.labelOf(ago);
+
+/// The line that says GitHub is out of reach, whenever it was read.
+Finder get _outOfReach =>
+    find.descendant(of: prsLane, matching: find.byType(GitHubOutOfReach));
 
 /// A pull request in [lane] opened [days] days before page 98's evening,
 /// numbered [number], by [author], closing [closes], whose tag reads
@@ -1576,4 +1585,239 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given harbor's PRs read from GitHub 5 minutes before page 98's evening, and GitHub out of reach since,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend(HarborPulls.all)
+          ..pullRequestsOutOfReach(
+            MadeUp.harbor.id,
+            readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+          ),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        "then a line says GitHub is out of reach, as read 5 min ago, under its columns' names and over its first row.",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          final line = tester.getRect(find.text(_asRead('5 min')));
+          expect(
+            (
+              underNames:
+                  tester.getRect(find.text('Whose move')).bottom <= line.top,
+              overRows: line.bottom <= tester.getRect(prRow(5007)).top,
+              first: laneRead(tester).first,
+            ),
+            (underNames: true, overRows: true, first: '#5007'),
+          );
+        },
+      );
+
+      testWidgets('when Community is chosen, '
+          'then the line stands over its rows too.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await showLane(tester, PullRequestLane.community);
+
+        expect(find.text(_asRead('5 min')), findsOneWidget);
+      });
+
+      testWidgets('when 3 hours pass, '
+          'then the line says it was read 3 h ago.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await tester.pump(const Duration(hours: 3));
+        await tester.pump();
+
+        expect(find.text(_asRead('3 h')), findsOneWidget);
+      });
+
+      testWidgets('when its PRs show and GitHub is reached again, '
+          'then its rows stand with no line over them.', (tester) async {
+        await startOnHarbor(tester, backend);
+
+        backend.tellPullRequests(MadeUp.harbor.id, HarborPulls.all);
+        await deliver(tester);
+        await waitOutMotion(tester);
+
+        expect(
+          (line: _outOfReach.evaluate().length, first: laneRead(tester).first),
+          (line: 0, first: '#5007'),
+        );
+      });
+    },
+  );
+
+  testWidgets("Given harbor's PRs open, GitHub reached, "
+      'when GitHub goes out of reach, last read 2 minutes before, '
+      'then a line over its rows says as read 2 min ago.', (tester) async {
+    final backend = HarborPulls.backend(HarborPulls.all);
+    await startOnHarbor(tester, backend);
+    final before = _outOfReach.evaluate().length;
+
+    backend.pullRequestsOutOfReach(
+      MadeUp.harbor.id,
+      readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 2)),
+    );
+    await deliver(tester);
+    await waitOutMotion(tester);
+
+    expect(
+      (before: before, now: find.text(_asRead('2 min')).evaluate().length),
+      (before: 0, now: 1),
+    );
+  });
+
+  testWidgets(
+    'Given harbor with no open PR as GitHub was read 5 minutes before, and GitHub out of reach since, '
+    'when its PRs show, '
+    'then a line says as read 5 min ago, over the face that says No open PRs and harbor-dev/harbor.',
+    (tester) async {
+      final backend = HarborPulls.backend(const [])
+        ..pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt.subtract(const Duration(minutes: 5)),
+        );
+
+      await startOnHarbor(tester, backend);
+
+      expect(columnsRead(tester), [
+        'No open PRs',
+        'harbor-dev/harbor',
+        _asRead('5 min'),
+      ]);
+      expect(
+        tester.getRect(find.text(_asRead('5 min'))).bottom,
+        lessThan(tester.getRect(prsFace).top),
+      );
+    },
+  );
+
+  group("Given harbor's PRs open with none, GitHub reached,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = HarborPulls.backend(const []));
+
+    testWidgets(
+      'when GitHub goes out of reach and the frames that follow are watched, '
+      'then the face stands where it stood on each of them, the line over it at their end.',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        final stood = tester.getRect(prsFace);
+
+        backend.pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt,
+        );
+        final stands = await eachFrame(
+          tester,
+          motionLimit,
+          () => tester.getRect(prsFace),
+        );
+
+        expect(stands, everyElement(stood));
+        expect(_outOfReach, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when GitHub goes out of reach, '
+      "then the line fades in, partly midway and whole by motion.md's limit.",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        backend.pullRequestsOutOfReach(
+          MadeUp.harbor.id,
+          readAt: HarborPulls.drawnAt,
+        );
+        await deliver(tester);
+        await tester.pump(midMotion);
+        final midway = shownOf(tester, _outOfReach);
+        await tester.pump(motionLimit - midMotion);
+
+        expect(midway, inExclusiveRange(0, 1));
+        expect(shownOf(tester, _outOfReach), 1);
+      },
+    );
+
+    testWidgets('when GitHub goes out of reach and is reached again, '
+        'then its face says No open PRs with no line over it.', (tester) async {
+      await startOnHarbor(tester, backend);
+      backend.pullRequestsOutOfReach(
+        MadeUp.harbor.id,
+        readAt: HarborPulls.drawnAt,
+      );
+      await deliver(tester);
+      await waitOutMotion(tester);
+
+      backend.tellPullRequests(MadeUp.harbor.id, const []);
+      await deliver(tester);
+      await waitOutMotion(tester);
+
+      expect(columnsRead(tester), ['No open PRs', 'harbor-dev/harbor']);
+    });
+  });
+
+  group("Given harbor's PRs never read, and GitHub out of reach,", () {
+    late FakeBackend backend;
+
+    setUp(
+      () =>
+          backend = HarborPulls.backend(const [])
+            ..pullRequestsOutOfReach(MadeUp.harbor.id, readAt: null),
+    );
+
+    testWidgets(
+      'when its PRs show, '
+      "then its lane says Couldn't read harbor's PRs, as GitHub is out of reach, with no line over it.",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(columnsRead(tester), [
+          "Couldn't read harbor's PRs",
+          'GitHub is out of reach',
+        ]);
+      },
+    );
+
+    testWidgets(
+      "when its PRs show, Couldn't read harbor's PRs is clicked, and GitHub answers with #1, "
+      'then its lane lists #1.',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await tester.tap(find.text("Couldn't read harbor's PRs"));
+        await tester.pump();
+        backend.tellPullRequests(MadeUp.harbor.id, [pr(1, days: 2)]);
+        await deliver(tester);
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester), ['#1']);
+      },
+    );
+
+    testWidgets(
+      'when its PRs show and the server refuses them, as GitHub gives no harbor-dev/harbor, '
+      "then its lane says why in the server's words.",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        backend.failPullRequests(
+          MadeUp.harbor.id,
+          const Refused('GitHub finds no harbor-dev/harbor'),
+        );
+        await waitOutMotion(tester);
+
+        expect(columnsRead(tester), [
+          "Couldn't read harbor's PRs",
+          'GitHub finds no harbor-dev/harbor',
+        ]);
+      },
+    );
+  });
 }

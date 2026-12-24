@@ -4,6 +4,7 @@ import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart' show AgentService;
 import '../decisions/owed_lines.dart';
+import '../said_duration.dart';
 import '../server_clock.dart';
 import 'compactions.dart' show notSeenIn;
 
@@ -60,18 +61,12 @@ final class NotSeenLines implements OwedLines {
           at: _now().toUtc(),
           line:
               '${member.memberName}\'s compaction wasn\'t seen in '
-              '${_words(agents.compactionLimit)}',
+              '${limitWords(agents.compactionLimit)}',
         ),
       );
       if (!_owed.isClosed) _owed.add(coordinator);
     }
   }
-
-  /// [limit] in words: its minutes, as `10 minutes`, or its seconds, as
-  /// `30 s`, for one shorter than a minute.
-  static String _words(Duration limit) => limit.inMinutes > 0
-      ? '${limit.inMinutes} minute${limit.inMinutes == 1 ? '' : 's'}'
-      : '${limit.inSeconds} s';
 
   @override
   bool owes(int chatId) => _lines.values.any((it) => it.chatId == chatId);

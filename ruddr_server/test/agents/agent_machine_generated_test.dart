@@ -749,7 +749,9 @@ abstract final class _Rules {
             when it.waits &&
                 terminal != null &&
                 terminal.live &&
-                !terminal.firstStatus =>
+                !terminal.firstStatus &&
+                // One that asks something waits on you, with no limit (S677).
+                terminal.status != AgentState.blocked =>
           NoStatus(it.attempt),
         _ => null,
       };
@@ -949,11 +951,14 @@ abstract final class _Rules {
       if (wire.archivedAt != after.archivedAt) 'archivedAt',
       if (wire.hadTerminal != after.hadTerminal) 'hadTerminal',
       if (after.live != null && !after.hadTerminal) 'a terminal never had',
-      // A launch stopped with no status is told alone, its interruption
-      // kept in the record for the next try (S604).
+      // A launch stopped with no status, or at a question of its own as it
+      // starts, is told alone, its interruption kept in the record for the
+      // next try (S604, S677).
       if (jsonEncode(wire.interruption?.toJson()) !=
           jsonEncode(
-            stand == const Stopped(StopWhy.noStatus)
+            stand == const Stopped(StopWhy.noStatus) ||
+                    (stand == const Stopped(StopWhy.asks) &&
+                        AgentMachine.stopOf(after) == AgentStop.ownDialog)
                 ? null
                 : after.interruption?.toJson(),
           ))
@@ -1032,7 +1037,13 @@ abstract final class _Rules {
       return 'an error while ${after.phase.name}';
     }
     if (_silent(after) && stand is Moving) {
-      return 'on its way, its agent silent for 20 s';
+      return 'on its way, its agent silent';
+    }
+    if (live != null &&
+        !live.firstStatus &&
+        live.status == AgentState.blocked &&
+        (stand is Starting || stand is Running)) {
+      return '${after.phase.name} while its agent asks as it starts';
     }
     if (stand == const Stopped(StopWhy.noStatus) &&
         stop != AgentStop.noStatus) {
@@ -1041,13 +1052,21 @@ abstract final class _Rules {
     return null;
   }
 
-  /// Whether its open move's agent said nothing in 20 s, its terminal live
-  /// still (S604).
-  static bool _silent(AgentRecord after) => switch (after.openMove) {
-    final move? when after.liveTerminal != null =>
-      after.launchOf(move.attempt)?.phase == LaunchPhase.expired,
-    _ => false,
-  };
+  /// Whether its open move's agent said nothing for as long as a start is
+  /// given, or asks something as it starts, its terminal live still (S604,
+  /// S677).
+  static bool _silent(AgentRecord after) =>
+      switch ((after.openMove, after.liveTerminal)) {
+        (final move?, final live?) => switch (after.launchOf(move.attempt)) {
+          LaunchRec(phase: LaunchPhase.expired) => true,
+          LaunchRec(:final terminal) =>
+            terminal == live.address &&
+                !live.firstStatus &&
+                live.status == AgentState.blocked,
+          null => false,
+        },
+        _ => false,
+      };
 
   /// Its event for you never goes back, nor goes, across every move and
   /// restart; and it's at work only in its turn's stands, never blocked
@@ -1362,7 +1381,7 @@ abstract final class _Rules {
         !((move is YourMessage || move is YourNote) && before.stand is Ended) &&
         before.stand is! Moving &&
         // A move's agent that ends before it said a word leaves it paused on
-        // its session, silent for 20 s or not (S604).
+        // its session, silent or not (S604).
         !_silent(before)) {
       return 'paused by ${move.name} from ${before.phase.name}';
     }

@@ -848,12 +848,13 @@ final class TypeFailed extends AttemptMove {
 
 // The server's.
 
-/// 20 s after its terminal ran, Starting's agent reported no status.
+/// hc told nothing of its start for as long as one is given
+/// ([AgentWaits.noStatus]; S677).
 final class NoStatus extends AttemptMove {
   const NoStatus(super.attempt);
 
   @override
-  Cause get cause => const Cause(Asker.server, 'no status in 20 s');
+  Cause get cause => const Cause(Asker.server, 'no status since its launch');
 
   @override
   String get name => 'noStatus';

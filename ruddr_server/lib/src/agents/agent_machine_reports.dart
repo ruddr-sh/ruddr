@@ -1377,7 +1377,15 @@ abstract final class _Handle {
     DateTime? since,
   }) {
     if (status == AgentState.unknown) {
-      return t.copyWith(asks: asks, shells: shells);
+      // A start's question answered: it starts again, till it's in (S677).
+      return t.asksFirst
+          ? t.copyWith(
+              asks: asks,
+              shells: shells,
+              status: status,
+              blockedAt: null,
+            )
+          : t.copyWith(asks: asks, shells: shells);
     }
     final reports = t.reports + 1;
     final ready = status == AgentState.idle || status == AgentState.done;
@@ -1410,7 +1418,7 @@ abstract final class _Handle {
           ownBlock &&
           t.blockedAt != null &&
           t.blockLooked,
-      firstStatus: true,
+      firstStatus: t.firstStatus || status != AgentState.blocked,
       // Back to work from a wait on you, by hc's date for the word that
       // left it (S404): a turn's count starts over there.
       backAt: t.returnsAt(status, asks: asks, since: since, now: opens.now),
@@ -1679,6 +1687,7 @@ abstract final class _Handle {
       phase: LaunchPhase.launched,
       terminal: address,
       comingIn: null,
+      at: launch.at ?? opens.now,
       deadline: opens.arm(opens.waits.noStatus, NoStatus(launch.attempt)),
     );
   }

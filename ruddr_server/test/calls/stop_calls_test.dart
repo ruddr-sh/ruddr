@@ -457,18 +457,69 @@ void main() {
       );
     });
 
-    group('Given agents that stop with no status 200 ms after launch,', () {
+    // A start says so at once when it fails or asks, never for its time
+    // alone (S677).
+    group('Given a Codex chat launched, hc telling nothing of it yet,', () {
+      late CallWorld world;
+      late AgentView agent;
+
+      setUp(() async {
+        world = await CallWorld.start(sessionBuilder);
+        agent = await world.chats.launch(kind: AgentKind.codex);
+      });
+
+      test(
+        'when it asks about its folder, '
+        'then one stopped call is made for its chat.',
+        () async {
+          world.chats.terminals.record(
+            agent.id,
+            'startup/trust',
+            'blocked',
+            kind: 'permission',
+          );
+          await until(
+            () => world.chats.list.rowOf(agent.chatId)?.stopped != null,
+            what: 'its question told',
+          );
+
+          expect(
+            [for (final call in await world.made()) (call.type, call.chatId)],
+            [(CallType.stopped, agent.chatId)],
+          );
+        },
+      );
+
+      test(
+        'when its program ends with code 1, '
+        'then one stopped call is made for its chat.',
+        () async {
+          world.chats.terminals.exit(agent.id);
+          await until(
+            () => world.chats.list.rowOf(agent.chatId)?.stopped != null,
+            what: 'its end told',
+          );
+
+          expect(
+            [for (final call in await world.made()) (call.type, call.chatId)],
+            [(CallType.stopped, agent.chatId)],
+          );
+        },
+      );
+    });
+
+    group('Given agents whose start is given 200 ms,', () {
       late CallWorld world;
 
       setUp(() async {
         world = await CallWorld.start(
           sessionBuilder,
-          attentionAfter: const Duration(milliseconds: 200),
+          startLimit: const Duration(milliseconds: 200),
         );
       });
 
       test(
-        'when a chat\'s agent never reports, '
+        'when a chat\'s agent hangs as it starts, telling nothing, '
         'then one stopped call is made for its chat.',
         () async {
           final agent = await world.chats.launch();

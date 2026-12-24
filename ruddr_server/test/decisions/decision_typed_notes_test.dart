@@ -266,12 +266,14 @@ void main() {
           agent = await world.coordinatorOf('app');
           decisionId = await openWindow(world, agent);
           world.chats.terminals
+            ..status(agent.agent.id, 'idle')
             ..status(agent.agent.id, 'blocked')
             ..refuseSend = 'blocked';
           await until(
             () =>
                 world.chats.agents.agents[agent.agent.id]?.status?.state ==
                 AgentState.blocked,
+            what: 'its card',
           );
         });
 

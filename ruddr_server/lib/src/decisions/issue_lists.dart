@@ -203,6 +203,7 @@ final class _IssueLists {
       rows: rows,
       looks: copy.looks,
       readAt: copy.read.readAt,
+      reached: copy.reached,
     );
   }
 

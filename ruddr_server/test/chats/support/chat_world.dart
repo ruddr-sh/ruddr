@@ -107,8 +107,9 @@ final class ChatWorld {
   /// answer, [projects] the projects its chats join, started first, and
   /// [recordedLines] the lines its pages take from the server's records.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
-  /// An agent with no status [attentionAfter] after its launch has stopped,
-  /// and one blocked on a dialog of its own shows it [dialogAfter] later.
+  /// A start that tells nothing is called after [startLimit], a launch whose
+  /// answer was lost waits [attentionAfter] for its terminal, and an agent
+  /// blocked on a dialog of its own shows it [dialogAfter] later.
   /// With [outside], sessions come in from its homes (§8.5). With
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
@@ -177,6 +178,7 @@ final class ChatWorld {
     Duration loadWait = const Duration(seconds: 60),
     ProjectService? projects,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
+    Duration startLimit = m.AgentMachine.noStatusAfter,
     Duration attentionAfter = const Duration(seconds: 20),
     Duration dialogAfter = defaultDialogAfter,
     Duration pasteHold = const Duration(seconds: 10),
@@ -268,6 +270,7 @@ final class ChatWorld {
       projectFolder: projects?.folderOf,
       trust: keeps?.trust,
       asksTrust: keeps?.asksIn,
+      startLimit: startLimit,
       attentionAfter: attentionAfter,
       dialogAfter: dialogAfter,
       pasteHold: pasteHold,
@@ -665,6 +668,31 @@ final class ChatWorld {
     String source = 'startup',
     int at = 1794034700000,
   }) async {
+    final labels = labelUnheard(
+      agentId,
+      sessionId: sessionId,
+      path: path,
+      source: source,
+      at: at,
+    );
+    terminals.push(agentId, 'labels', {'labels': labels});
+    await hcHolds(
+      agents.gateway,
+      address: agentId,
+      shows: (terminal) => terminal.labels['ruddr.transcript'] == path,
+    );
+  }
+
+  /// Labels [agentId]'s terminal as [labelSession] does, but tells no one,
+  /// as its hook does while hc is away: hc's next snapshot tells it. Returns
+  /// its labels.
+  Map<String, String> labelUnheard(
+    String agentId, {
+    required String sessionId,
+    required String path,
+    required String source,
+    required int at,
+  }) {
     final record = terminals.records[agentId]!;
     final labels = {
       ...(record['labels'] as Map).cast<String, String>(),
@@ -678,12 +706,7 @@ final class ChatWorld {
       }),
     };
     record['labels'] = labels;
-    terminals.push(agentId, 'labels', {'labels': labels});
-    await hcHolds(
-      agents.gateway,
-      address: agentId,
-      shows: (terminal) => terminal.labels['ruddr.transcript'] == path,
-    );
+    return labels;
   }
 
   /// Labels [agentId]'s terminal as [labelSession] does, but as one

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/message_words.dart' show ChatId;
 
+import 'github_copy.dart';
 import 'review_checks.dart' show CheckCounts;
 
 // A project's open pull requests, as its PRs view lists them in their lanes
@@ -250,13 +251,27 @@ class PullRequest implements CheckCounts {
 /// and whether its reading of them ended since the stream opened, so that
 /// an empty lane is known to be one, as a project's work is ([read]); and
 /// the [repository] they were read from, `owner/name`, since a project's
-/// moves apart from them, as your pick of its other one does (S673).
+/// moves apart from them, as your pick of its other one does (S673); and
+/// when the server's copy of them last matched GitHub ([readAt]), which
+/// stands while GitHub can't be reached ([reached] false; S672).
 @immutable
-class PullRequests {
-  const PullRequests(this.rows, {this.read = true, this.repository});
+class PullRequests with GitHubCopy {
+  const PullRequests(
+    this.rows, {
+    this.read = true,
+    this.repository,
+    this.readAt,
+    this.reached = true,
+  });
 
+  @override
   final List<PullRequest> rows;
+  @override
   final bool read;
+  @override
+  final DateTime? readAt;
+  @override
+  final bool reached;
 
   /// Null from a server that doesn't say, or a project on none: they are
   /// the project's then, whichever it reads.
@@ -270,10 +285,13 @@ class PullRequests {
       other is PullRequests &&
       listEquals(other.rows, rows) &&
       other.read == read &&
-      other.repository == repository;
+      other.repository == repository &&
+      other.readAt == readAt &&
+      other.reached == reached;
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(rows), read, repository);
+  int get hashCode =>
+      Object.hash(Object.hashAll(rows), read, repository, readAt, reached);
 }
 
 /// Where a login stands on a project's Collaborators list (the GitHub
