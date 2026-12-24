@@ -27,12 +27,16 @@ void useChangelogRepo() {
     if (compiled.exitCode != 0) throw StateError('${compiled.stderr}');
   });
 
-  setUp(() async {
-    repo = await Directory.systemTemp.createTemp('changelog-repo-');
-    addTearDown(() => repo.delete(recursive: true));
-    await git(['init', '--quiet', '--initial-branch=main']);
-    write('changelog.d/README.md', '# Changelog.d\n');
-  });
+  setUp(newChangelogRepo);
+}
+
+/// Makes [repo] anew, gone after the test or group that made it.
+Future<void> newChangelogRepo() async {
+  final made = await Directory.systemTemp.createTemp('changelog-repo-');
+  addTearDown(() => made.delete(recursive: true));
+  repo = made;
+  await git(['init', '--quiet', '--initial-branch=main']);
+  write('changelog.d/README.md', '# Changelog.d\n');
 }
 
 /// Runs the tool in [repo] with [arguments].

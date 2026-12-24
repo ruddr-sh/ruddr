@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/backups/backups.dart';
+import 'package:ruddr_server/src/changes/baked_changes.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
@@ -2310,6 +2311,92 @@ exec /usr/bin/mv "$@"
     },
   );
 
+  group(
+    'Given a checkout whose changelog has the release 1.0.0, with the line "Brings harbor and tide.", over the install 0.9.2, which brought the server\'s "Opens harbor.",',
+    () {
+      late _Scripts scripts;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'staged ${made++}');
+        await scripts.makeRepository();
+        final landed = await scripts.commit({
+          'ruddr_server/lib/a1.dart': '// A1\n',
+          'changelog.d/20261112110000-S1.md': '- feat: Opens harbor.\n',
+        }, at: '2026-11-12T11:00:00Z');
+        await File(
+          '${scripts.checkout}/changelog.d/20261112110000-S1.md',
+        ).delete();
+        await scripts.commit({
+          'CHANGELOG.md':
+              '# Changelog\n\n'
+              '## 1.0.0\n'
+              '<!-- at ${landed.substring(0, 8)} -->\n'
+              '<!-- released 2026-11-12T12:00:00Z -->\n\n'
+              '- feat: Brings harbor and tide.\n\n'
+              '## 0.9.2\n'
+              '<!-- at ${landed.substring(0, 8)} -->\n\n'
+              '- feat: Opens harbor. <!-- 20261112110000-S1.md -->\n',
+        }, at: '2026-11-12T12:00:00Z');
+      });
+
+      test(
+        'when the app\'s server is staged for the release 1.0.0, '
+        'then it says it\'s 1.0.0, with that release\'s line alone.',
+        () async {
+          await scripts.runAt(
+            '${scripts.app}/tool/stage_server.sh',
+            environment: {'RUDDR_RELEASE': '1.0.0'},
+          );
+
+          expect(await _saysItIs('${scripts.staged}/changes.json'), [
+            '1.0.0',
+            'Brings harbor and tide.',
+          ]);
+        },
+      );
+
+      test(
+        'when the app\'s server is staged for a release 1.1.0, '
+        'then nothing is staged, as the changelog\'s newest is 1.0.0.',
+        () async {
+          final staged = await scripts.runAt(
+            '${scripts.app}/tool/stage_server.sh',
+            environment: {'RUDDR_RELEASE': '1.1.0'},
+          );
+
+          expect(
+            (
+              staged.exitCode,
+              staged.stderr,
+              Directory(scripts.staged).existsSync(),
+            ),
+            (
+              1,
+              'build_bundle.sh: the changelog\'s newest release is 1.0.0, not '
+                  '1.1.0; no bundle was made.\n'
+                  'stage_server.sh: building the server\'s bundle failed; '
+                  'nothing was staged.\n',
+              false,
+            ),
+          );
+        },
+      );
+
+      test(
+        'when the app\'s server is staged for no release, '
+        'then it says it\'s 0.9.2, with what that install brought.',
+        () async {
+          await scripts.runAt('${scripts.app}/tool/stage_server.sh');
+
+          expect(await _saysItIs('${scripts.staged}/changes.json'), [
+            '0.9.2',
+            'Opens harbor.',
+          ]);
+        },
+      );
+    },
+  );
+
   group('Given the app\'s server staged from a checkout,', () {
     late _Scripts scripts;
 
@@ -4201,6 +4288,16 @@ Around it, for your agents:
   );
 }
 
+/// The version a server whose `config/changes.json` is [path] says it is, as
+/// it answers it, then the text of each change it tells.
+Future<List<String>> _saysItIs(String path) async {
+  final baked = BakedChanges(path: path);
+  return [
+    await baked.version(),
+    for (final change in (await baked.read()).changes) change.text,
+  ];
+}
+
 /// A stand-in for a build of the server named [name]: a program, as the
 /// install runs the bundle's server for its check (S139), that checks
 /// nothing.
@@ -4263,6 +4360,11 @@ final class _Scripts {
     copyExecutable(
       '../ruddr_flutter/tool/stage_server.sh',
       '${scripts.app}/tool/stage_server.sh',
+    );
+    // What gives a release's bundle its changes (S651).
+    copyExecutable(
+      '../ruddr_flutter/tool/release_steps.sh',
+      '${scripts.app}/tool/release_steps.sh',
     );
     await File(
       'config/production.yaml',

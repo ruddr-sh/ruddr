@@ -18,6 +18,9 @@
 #
 # The SDK Grok's reader runs on isn't carried: the server fetches it from
 # npm on a Mac that has Grok (S575), so a build takes neither it nor npm.
+#
+# For a release, macos/release.sh has Xcode give this RUDDR_RELEASE, its
+# version, which build_bundle.sh takes (S651).
 set -eu
 
 contents=$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH

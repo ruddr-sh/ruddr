@@ -1,14 +1,18 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../support/release_checkout.dart';
 import '../support/scratch_files.dart';
 
 /// The Mac app's release (S413; ruddr_flutter/macos/release.sh), run on a
 /// scratch checkout whose flutter and xcrun are stand-ins that say when
 /// they ran: a step that fails ends the release, naming it, and nothing
 /// after it runs, so nothing that wasn't signed, checked and notarized
-/// comes out looking finished.
+/// comes out looking finished. What comes out says the commit and the
+/// number it was built from (S586), and a release's says its version, once
+/// its app and its server are both of it (S651).
 void main() {
   group('Given a checkout whose project names no Team ID,', () {
     late String root;
@@ -146,7 +150,7 @@ void main() {
   );
 
   group(
-    'Given a checkout whose project names team ABCDE12345, whose app Apple notarizes, whose Gatekeeper accepts it, and whose zip hashes as 0123abcd,',
+    'Given a checkout whose project names team ABCDE12345, whose app Apple notarizes, whose Gatekeeper accepts it, whose zip hashes as 0123abcd, and whose commit is numbered 2431,',
     () {
       late String root;
 
@@ -159,15 +163,18 @@ void main() {
             spctl: _acceptedSaying,
             shasum: 'printf \'0123abcd  %s\\n\' "\$3"\n',
           ),
+          number: 2431,
         );
       });
 
-      test(
-        'when the release runs, '
-        'then it ends well, with Ruddr.zip and its digest in done.',
-        () async {
-          final released = await _release(root);
+      group('when the release runs,', () {
+        late ProcessResult released;
 
+        setUpAll(() async {
+          released = await _release(root);
+        });
+
+        test('then it ends well, with Ruddr.zip and its digest in done.', () {
           expect(
             (
               released.exitCode,
@@ -176,6 +183,192 @@ void main() {
               textAt('$root/out/done'),
             ),
             (0, null, true, '0123abcd  Ruddr.zip\n'),
+          );
+        });
+
+        test(
+          "then the checkout's commit and its number, 2431, are beside it.",
+          () async {
+            final head = await _git(root, ['rev-parse', 'HEAD']);
+
+            expect(
+              (
+                textAt('$root/out/ruddr.build'),
+                textAt('$root/out/ruddr.number'),
+              ),
+              (head, '2431\n'),
+            );
+          },
+        );
+
+        test('then it names no release.', () {
+          expect(File('$root/out/ruddr.version').existsSync(), isFalse);
+        });
+      });
+    },
+  );
+
+  group(
+    "Given a checkout where a release's build left its changes for the app, and whose app Apple notarizes and Gatekeeper accepts,",
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await _checkout(
+          'release-leftover',
+          project: '\t\t\t\tDEVELOPMENT_TEAM = ABCDE12345;\n',
+          flutter:
+              '$_builtApp'
+              'cp -R assets build/macos/Build/Products/Release/Ruddr.app/\n',
+          tools: _macTools(
+            spctl: _acceptedSaying,
+            shasum: 'printf \'0123abcd  %s\\n\' "\$3"\n',
+          ),
+        );
+        await writeFiles(root, {
+          'ruddr_flutter/assets/changes.json': '[{"version": "1.0.0"}]\n',
+        });
+      });
+
+      test(
+        'when the app is built for no release, '
+        'then it ends well, and the app carries no changes.',
+        () async {
+          final released = await _release(root);
+
+          expect(
+            (
+              released.exitCode,
+              textAt('$root/out/failed'),
+              textAt('$root/out/Ruddr.app/assets/changes.json'),
+            ),
+            (0, null, null),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a checkout whose second commit's changelog has the newest release 1.0.0, whose app Apple notarizes and Gatekeeper accepts,",
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await _checkout(
+          'release-of-a-version',
+          project: '\t\t\t\tDEVELOPMENT_TEAM = ABCDE12345;\n',
+          flutter: _builtRelease(server: r'$FLUTTER_XCODE_RUDDR_RELEASE'),
+          tools: _macTools(
+            spctl: _acceptedSaying,
+            shasum: 'printf \'0123abcd  %s\\n\' "\$3"\n',
+          ),
+          release: '1.0.0',
+        );
+      });
+
+      group('when 1.0.0 is released,', () {
+        late ProcessResult released;
+
+        setUp(() async {
+          released = await _release(root, version: '1.0.0');
+        });
+
+        test('then it ends well, and says it is 1.0.0.', () {
+          expect(
+            (
+              released.exitCode,
+              textAt('$root/out/failed'),
+              textAt('$root/out/ruddr.version'),
+            ),
+            (0, null, '1.0.0\n'),
+          );
+        });
+
+        test(
+          'then flutter built the app as 1.0.0, numbered as that commit, and told it both and the commit.',
+          () {
+            expect(
+              textAt('$root/flutter-ran'),
+              'arm64 build macos --release --build-name=1.0.0 --build-number=2'
+              ' --dart-define=RUDDR_VERSION=1.0.0'
+              ' --dart-define=RUDDR_BUILD_NUMBER=2'
+              ' --dart-define=RUDDR_BUILD=${headOf(root)}\n',
+            );
+          },
+        );
+
+        test("then the app has the release's one line, and no install's.", () {
+          final app = '$root/out/Ruddr.app/Contents/$_appChanges';
+          final changes = jsonDecode(textAt(app)!) as List;
+
+          expect(
+            [for (final change in changes) (change as Map)['text']],
+            ["Draws atlas's maps."],
+          );
+        });
+      });
+
+      test(
+        'when 1.1.0 is released, '
+        'then it fails at its changes step, naming both versions, with nothing built.',
+        () async {
+          final released = await _release(root, version: '1.1.0');
+
+          expect(
+            (
+              released.exitCode,
+              textAt('$root/out/failed'),
+              File('$root/flutter-ran').existsSync(),
+            ),
+            (
+              1,
+              "changes: the changelog's newest release is 1.0.0, not 1.1.0\n",
+              false,
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a checkout whose changelog's newest release is 1.0.0, and whose build puts the server of the install 0.9.2 in the app,",
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await _checkout(
+          'release-older-server',
+          project: '\t\t\t\tDEVELOPMENT_TEAM = ABCDE12345;\n',
+          flutter: _builtRelease(server: '0.9.2'),
+          tools: _macTools(
+            spctl: _acceptedSaying,
+            shasum: 'printf \'0123abcd  %s\\n\' "\$3"\n',
+          ),
+          release: '1.0.0',
+        );
+      });
+
+      test(
+        'when 1.0.0 is released, '
+        "then it fails at its check step, naming the server's version, and hands out nothing.",
+        () async {
+          final released = await _release(root, version: '1.0.0');
+
+          expect(
+            (
+              released.exitCode,
+              textAt('$root/out/failed'),
+              File('$root/out/ruddr.version').existsSync(),
+              File('$root/out/Ruddr.zip').existsSync(),
+            ),
+            (
+              1,
+              'check: the server it carries is of 0.9.2, not 1.0.0\n',
+              false,
+              false,
+            ),
           );
         },
       );
@@ -274,13 +467,17 @@ void main() {
 /// A scratch checkout, named for [prefix], as release.sh reaches it: the
 /// Mac project's scripts as they are here, and its project.pbxproj holding
 /// [project] alone; a flutter that says how it ran, in `flutter-ran`, then
-/// runs [flutter], a script, in the app's folder; and an xcrun that says
-/// it ran, in `xcrun-ran`.
+/// runs [flutter], a script, in the app's folder; an xcrun that says it
+/// ran, in `xcrun-ran`; and a dart that numbers its one commit [number], or,
+/// with [release], a changelog of two commits whose newest release that is,
+/// and the dart that reads it ([cutRelease]).
 Future<String> _checkout(
   String prefix, {
   required String project,
   required String flutter,
   Map<String, String> tools = const {},
+  int number = 1,
+  String? release,
 }) async {
   final root = await newScratch(prefix);
   await writeFiles(
@@ -293,6 +490,7 @@ Future<String> _checkout(
       ])
         path: await File('../ruddr_flutter/$path').readAsString(),
       'macos/Runner.xcodeproj/project.pbxproj': project,
+      'assets/.keep': '',
     },
     runnable: {'macos/release.sh', 'macos/check_signed.sh'},
   );
@@ -304,20 +502,71 @@ Future<String> _checkout(
           'echo "\$FLUTTER_XCODE_ARCHS \$*" > "$root/flutter-ran"\n'
           '$flutter',
       'tools/xcrun': '#!/bin/sh\ntouch "$root/xcrun-ran"\nexit 1\n',
+      if (release == null) 'tools/dart': '#!/bin/sh\necho $number\n',
       for (final MapEntry(:key, :value) in tools.entries)
         'tools/$key': '#!/bin/sh\n$value',
     },
     runnable: {
       'tools/flutter',
       'tools/xcrun',
+      if (release == null) 'tools/dart',
       for (final name in tools.keys) 'tools/$name',
     },
   );
+  if (release != null) {
+    await cutRelease(root, version: release, tools: '$root/tools');
+    return root;
+  }
+  await _git(root, ['init', '--quiet']);
+  await _git(root, ['add', 'ruddr_flutter']);
+  await _git(root, ['commit', '--quiet', '--message', 'Land']);
   return root;
+}
+
+/// Runs git in [root], with no settings of the machine's, and returns what
+/// it printed.
+Future<String> _git(String root, List<String> arguments) async {
+  final result = await Process.run(
+    'git',
+    arguments,
+    workingDirectory: root,
+    environment: {
+      'GIT_CONFIG_GLOBAL': '/dev/null',
+      'GIT_CONFIG_NOSYSTEM': '1',
+      'GIT_AUTHOR_NAME': 'Test',
+      'GIT_AUTHOR_EMAIL': 'test@example.com',
+      'GIT_COMMITTER_NAME': 'Test',
+      'GIT_COMMITTER_EMAIL': 'test@example.com',
+    },
+  );
+  if (result.exitCode != 0) {
+    throw StateError('git $arguments: ${result.stderr}');
+  }
+  return result.stdout as String;
 }
 
 /// A build that makes the app, as flutter makes it, with nothing in it.
 const _builtApp = 'mkdir -p build/macos/Build/Products/Release/Ruddr.app\n';
+
+/// Where a Mac's app holds its own changes, in its Contents, and its server
+/// its.
+const _appChanges =
+    'Frameworks/App.framework/Resources/flutter_assets/assets/changes.json';
+const _serverChanges = 'Resources/server/config/changes.json';
+
+/// A build that makes the app with the changes the checkout holds, as
+/// flutter puts them, and a server whose newest change is of [server].
+String _builtRelease({required String server}) =>
+    'app=build/macos/Build/Products/Release/Ruddr.app/Contents\n'
+    'mkdir -p "\$app/\$(dirname $_appChanges)" "\$app/\$(dirname $_serverChanges)"\n'
+    'cp assets/changes.json "\$app/$_appChanges"\n'
+    'cat > "\$app/$_serverChanges" << CHANGES\n'
+    '{"build": "0123", "buildNumber": 2, "changes": [\n'
+    '  {\n'
+    '    "version": "$server"\n'
+    '  }\n'
+    ']}\n'
+    'CHANGES\n';
 
 /// Gatekeeper's words on an app it accepts as notarized, the app its fifth
 /// argument, as spctl says them.
@@ -350,10 +599,14 @@ Map<String, String> _macTools({
 };
 
 /// Runs [root]'s release.sh into `<root>/out`, with the stand-ins first on
-/// PATH.
-Future<ProcessResult> _release(String root) => Process.run(
+/// PATH, for the release [version], or for none.
+Future<ProcessResult> _release(String root, {String? version}) => Process.run(
   '$root/ruddr_flutter/macos/release.sh',
   ['$root/out'],
-  environment: {'PATH': '$root/tools:/usr/bin:/bin', 'HOME': '$root/home'},
+  environment: {
+    'PATH': '$root/tools:/usr/bin:/bin',
+    'HOME': '$root/home',
+    'RUDDR_RELEASE': ?version,
+  },
   includeParentEnvironment: false,
 );

@@ -1,0 +1,236 @@
+# Release (S586; platform.md, How people get it): what GitHub builds of a
+# release, from one commit of main, started by hand:
+#
+#   gh workflow run release.yml --ref main -f version=1.1.0
+#
+# The version is the release's: each file it builds is of it, and it has to
+# be the one on top of that commit's changelog. With none, each is of the
+# changelog's newest version, with every install's changes, which
+# tool/release.sh takes for a trial alone.
+#
+# It starts once ci.yml ran by hand on that commit and passed. Without that,
+# or on a commit that isn't the release's, it says so and builds nothing. Its jobs hold no key and put nothing out: they keep
+# what they built, which tool/release.sh takes from the run, signs, and puts
+# in a draft of the GitHub Release with the Mac's, built on a Mac.
+#
+#   linux    Linux's app, Ruddr-linux-x64.tar.gz;
+#   server   the server it carries, for 64-bit Linux, which Windows' package
+#            carries too, never a build of its own;
+#   windows  Windows' package, Ruddr.msix, for the Microsoft Store.
+#
+# Every night a script of ours starts it as a rehearsal, on main as it
+# stands, with the Mac's app and the iPhone's besides, so that a runner's new
+# Visual Studio or Xcode shows the next morning, never on a release's day:
+#
+#   gh workflow run release.yml --ref main -f rehearsal=true
+#
+# What it built goes after a day, and tool/release.sh takes none of it. It
+# ends green whatever it finds, since GitHub writes to the owner about each
+# run that fails; what it found is in its summary, and in the files that
+# tool/ci/rehearsal.sh writes, which one call reads:
+#
+#   gh run download <id> --name finding
+name: Release
+# tool/release.sh tells a rehearsal's run by this.
+run-name: ${{ inputs.rehearsal && 'Rehearsal' || 'Release' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release it builds, as 1.1.0.
+        type: string
+        default: ''
+      rehearsal:
+        description: Whether it only tries each platform's build, as every night.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Bash with -e and pipefail, as GitHub runs a step whose shell is named, on
+# Windows too: its Git Bash.
+defaults:
+  run:
+    shell: bash
+
+# One release at a time, a second one waiting; and no release waits for a
+# rehearsal.
+concurrency:
+  group: release-${{ inputs.rehearsal }}
+
+jobs:
+  commit:
+    name: commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ inputs.rehearsal }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: It's the release's, and every check passed on it
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+          RUDDR_RELEASE: ${{ inputs.version }}
+        run: tool/ci/release_commit.sh
+
+  linux:
+    name: linux
+    needs: commit
+    runs-on: ubuntu-latest
+    # The oldest Ubuntu Ruddr runs on: a program runs on the C library it was
+    # built on or a later one.
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    timeout-minutes: 90
+    continue-on-error: ${{ inputs.rehearsal }}
+    # On a rehearsal, whose failed job counts as passed here, this says
+    # whether Windows' job has a server to carry.
+    outputs:
+      server: ${{ steps.server.outcome }}
+    steps:
+      # What the actions below take from a runner, which the container has
+      # none of. Its root reads the runner's files, which git takes for
+      # another's.
+      - name: What the actions take
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            ca-certificates curl git jq unzip xz-utils > /dev/null
+          git config --global --add safe.directory '*'
+      # The whole history: a build's number counts it, and its changes are
+      # found in it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Linux's app and its server
+        env:
+          RUDDR_RELEASE: ${{ inputs.version }}
+        run: tool/ci/release_linux.sh build/release
+      - name: Keep the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: build/release/Ruddr-linux-x64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ inputs.rehearsal && 1 || 90 }}
+      - name: Keep the server
+        id: server
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server
+          path: ruddr_flutter/server
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ inputs.rehearsal && 1 || 90 }}
+
+  windows:
+    name: windows
+    needs: linux
+    if: needs.linux.outputs.server == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    continue-on-error: ${{ inputs.rehearsal }}
+    steps:
+      # Each file's line ends as the repository holds them, a script's LF,
+      # where Windows' git would write CRLF, which bash can't run.
+      - name: Line ends as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_flutter
+      - name: The server Linux's app carries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: server
+          path: ruddr_flutter/server
+      # Partner Center's identity is in every package the Store hands out, so
+      # it's no secret. A rehearsal's is a test's.
+      - name: Windows' package
+        env:
+          RUDDR_RELEASE: ${{ inputs.version }}
+          RUDDR_STORE_NAME: ${{ !inputs.rehearsal && vars.RUDDR_STORE_NAME || '' }}
+          RUDDR_STORE_PUBLISHER: ${{ !inputs.rehearsal && vars.RUDDR_STORE_PUBLISHER || '' }}
+          RUDDR_STORE_PUBLISHER_NAME: ${{ !inputs.rehearsal && vars.RUDDR_STORE_PUBLISHER_NAME || '' }}
+        run: tool/ci/release_windows.sh build/release
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: build/release/Ruddr.msix
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ inputs.rehearsal && 1 || 90 }}
+
+  # On a rehearsal alone: a release's is built, signed and checked by Apple
+  # on a Mac of ours (ruddr_flutter/macos/release.sh).
+  mac:
+    name: mac
+    needs: commit
+    if: inputs.rehearsal
+    runs-on: macos-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_server ruddr_flutter
+      - name: The Mac's app and its server
+        run: tool/ci/rehearse_mac.sh
+
+  # On a rehearsal alone, and with no signature: the one for the App Store is
+  # built and signed on a Mac of ours (ruddr_flutter/ios/release.sh).
+  iphone:
+    name: iphone
+    needs: commit
+    if: inputs.rehearsal
+    runs-on: macos-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          packages: ruddr_client ruddr_flutter
+      - name: The iPhone's app
+        working-directory: ruddr_flutter
+        run: flutter build ios --release --no-codesign
+
+  finding:
+    name: finding
+    needs: [linux, windows, mac, iphone]
+    if: ${{ !cancelled() && inputs.rehearsal }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: What the night found
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tool/ci/rehearsal.sh finding
+          cat finding/finding.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep it
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: finding
+          path: finding
+          if-no-files-found: error
+          retention-days: 7

@@ -1,17 +1,25 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 /// `windows/package.sh` on this machine, in a checkout of its own, with
-/// stand-ins for what only Windows runs: git, dart and flutter, whose build
-/// makes a `ruddr.exe` that carries the server staged, makepri, and
-/// makeappx, whose package lists its files.
+/// stand-ins for what only Windows runs: git, at the commit
+/// 0123456789abcdef, dart, which numbers it 1300 and bakes its changelog's
+/// changes, and flutter, whose build makes a `ruddr.exe` that carries the
+/// server staged and those changes, makepri, and makeappx, whose package
+/// lists its files.
 class Packager {
   Packager._(this.root);
 
-  /// A checkout with [server] staged as its server's archive; none for
-  /// null.
-  static Future<Packager> start({required String? server}) async {
+  /// A checkout with [server] staged as its server's archive, none for
+  /// null; and whose changelog's newest release is [release], over the
+  /// install [install].
+  static Future<Packager> start({
+    required String? server,
+    String release = '1.0.0',
+    String install = '0.9.2',
+  }) async {
     final root = await Directory.systemTemp.createTemp('package.');
     addTearDown(() => root.delete(recursive: true));
     final packager = Packager._(root.path);
@@ -23,16 +31,32 @@ class Packager {
       'windows/package',
       windows,
     ]);
+    await packager._write(
+      'ruddr_flutter/tool/release_steps.sh',
+      await File('tool/release_steps.sh').readAsString(),
+    );
+    await packager._write('ruddr_flutter/assets/.keep', '');
     if (server != null) {
       await packager._write('ruddr_flutter/server/ruddr.tar.gz', server);
     }
     await packager._write('runtime/vcruntime140.dll', 'runtime');
     await packager._tool('git', 'echo 0123456789abcdef');
-    await packager._tool('dart', 'echo 1300');
+    await packager._tool(
+      'dart',
+      // dart run tool/changelog.dart bake --for app [--release] --out <file>
+      'case "\$*" in\n'
+          '  *" bake "*" --release "*) version=$release ;;\n'
+          '  *" bake "*) version=$install ;;\n'
+          '  *) echo 1300; exit ;;\n'
+          'esac\n'
+          'for out do :; done\n'
+          r'''printf '[\n  {\n    "version": "%s"\n  }\n]\n' "$version" > "$out"''',
+    );
     await packager._tool(
       'flutter',
       'made=build/windows/x64/runner/Release\n'
-          r'mkdir -p "$made"; cp -R server "$made/"; '
+          r'mkdir -p "$made/data/flutter_assets/assets"; cp -R server "$made/"; '
+          r'cp assets/changes.json "$made/data/flutter_assets/assets/"; '
           r'echo "RUDDR_PACKAGE=$RUDDR_PACKAGE $*" > "$made/ruddr.exe"',
     );
     await packager._tool('makepri.exe', 'true');
@@ -57,10 +81,12 @@ class Packager {
     await Process.run('chmod', ['+x', '$root/tools/$name']);
   }
 
-  /// Makes the package of [version], with [store] as Partner Center's
-  /// identity, in the script's own variables.
+  /// Makes the package of [version], for the release [release] or for none,
+  /// with [store] as Partner Center's identity, in the script's own
+  /// variables.
   Future<Packaged> make({
     required String version,
+    String? release,
     Map<String, String> store = const {},
   }) async {
     final ran = await Process.run(
@@ -70,19 +96,32 @@ class Packager {
         'PATH': '$root/tools:/usr/bin:/bin',
         'WINDOWS_SDK_BIN': '$root/tools',
         'VC_RUNTIME_DIR': '$root/runtime',
+        'RUDDR_RELEASE': ?release,
         ...store,
       },
       includeParentEnvironment: false,
     );
     final package = File('$root/out/Ruddr.msix');
-    final app = File('$root/out/layout/ruddr.exe');
-    final manifest = File('$root/out/layout/AppxManifest.xml');
+    String? packed(String name) {
+      final file = File('$root/out/layout/$name');
+      return file.existsSync() ? file.readAsStringSync() : null;
+    }
+
     return Packaged(
       exitCode: ran.exitCode,
       words: '${ran.stderr}'.trim(),
       files: package.existsSync() ? package.readAsLinesSync() : null,
-      app: app.existsSync() ? app.readAsStringSync() : null,
-      manifest: manifest.existsSync() ? manifest.readAsStringSync() : null,
+      app: packed('ruddr.exe'),
+      manifest: packed('AppxManifest.xml'),
+      build: packed('ruddr.build'),
+      number: packed('ruddr.number'),
+      changes: switch (packed('data/flutter_assets/assets/changes.json')) {
+        final baked? => [
+          for (final change in jsonDecode(baked) as List)
+            (change as Map)['version'] as String,
+        ],
+        null => null,
+      },
     );
   }
 }
@@ -95,6 +134,9 @@ class Packaged {
     required this.files,
     required this.app,
     required this.manifest,
+    required this.build,
+    required this.number,
+    required this.changes,
   });
 
   final int exitCode;
@@ -112,4 +154,11 @@ class Packaged {
 
   /// The package's manifest; null with none written.
   final String? manifest;
+
+  /// The commit it says it's built from, and that commit's number, each on a
+  /// line; null with none written.
+  final String? build, number;
+
+  /// The version each change the app carries is of; null with none written.
+  final List<String>? changes;
 }
