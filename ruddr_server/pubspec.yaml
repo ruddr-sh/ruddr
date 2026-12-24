@@ -52,6 +52,9 @@ dependencies:
   # which signs the machine in and says what its account holds.
   ruddr_cloud_client: ^0.1.0
   serverpod: 4.2.0
+  # Binds a land's values in the units' statements by its key as Serverpod's
+  # own update binds them (S613; units.dart): the version Serverpod runs on.
+  serverpod_database: 4.2.0
   # Opens a database migrated before the rename, before Serverpod does
   # (lib/src/former_migrations.dart): the version Serverpod runs on.
   sqlite3: ^3.9.0

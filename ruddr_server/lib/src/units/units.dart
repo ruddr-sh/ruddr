@@ -11,11 +11,17 @@ import 'package:serverpod/serverpod.dart'
         Column,
         ColumnOrderingOperations,
         ColumnSelections,
+        ColumnStructured,
         QueryParameters,
         Session,
         TableRowDatabaseJsonExtension,
         Transaction,
         ValueEncoder;
+// The encoder's own parameters, which the units' statements by a land's key
+// bind as Serverpod's own update does (S613): no export holds them.
+// ignore: implementation_imports
+import 'package:serverpod_database/src/adapters/sqlite/value_encoder.dart'
+    show SqliteValueEncoder;
 
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart' show AgentService, WithSession;
@@ -63,6 +69,23 @@ typedef _Step = ({
 /// A line written with a unit's row, owed to chat [chatId]: a member's, or
 /// with [wakes] its coordinator's wake.
 typedef _Line = ({int chatId, String line, bool wakes});
+
+/// What the start's sweep and a chat's delete read of a land's row
+/// (S613): the columns they use, and of its place its folder alone, never
+/// the whole row, whose place, checks and entries each row's decode cost
+/// (S597; S605).
+typedef _LandRow = ({
+  int id,
+  String key,
+  int coordinatorChatId,
+  String folder,
+  List<int> units,
+  LandPhase phase,
+  DateTime? endedAt,
+  int? splitOf,
+  String? half,
+  bool deleted,
+});
 
 /// Where a team's units are checked and land ([Units._placeOf], S134): its
 /// project's name; how they land; the folder whose HEAD a done is checked
@@ -131,6 +154,11 @@ _Step _stepOf(
 /// the lines they owe and its item's line in the coordinator's state are
 /// written in one transaction, so a restart finds all of them or none, and
 /// a line goes only once its item says it.
+///
+/// The units' lock holds what's kept in memory and its one write to the
+/// database (S599; S613): a file read, a folder removed, git, a process
+/// stopped and a role's read come before it or after it, so another
+/// unit's verb never waits for them.
 final class Units implements OwedLines, TeamUnits {
   Units({
     required this.withSession,
@@ -258,6 +286,14 @@ final class Units implements OwedLines, TeamUnits {
   /// The commit each landed unit landed as, by its row's id, as its landed
   /// step says, for its item's line.
   final _landedAs = <int, String>{};
+
+  /// The decisions each unit neither landed nor dropped names in its brief
+  /// by their codes ([decisionsCoded]), by its row's id, which the audits
+  /// of a land's end read ([_auditsAfter]): kept as it's added, from the
+  /// brief it's given, and read from the briefs as the units start, as a
+  /// brief changes only through Ruddr (S613), so a land's end reads no
+  /// file under the units' lock.
+  final _coded = <int, List<String>>{};
 
   /// The units whose last park waits on their coordinator, by their rows'
   /// ids, as their last parked steps say ([_parkedAtCoordinator]; S310),
@@ -606,6 +642,7 @@ final class Units implements OwedLines, TeamUnits {
     _units
       ..clear()
       ..addAll({for (final unit in units) unit.id!: unit});
+    await _codedAgain();
     await _leftBefore(lands);
     _lines
       ..clear()
@@ -640,6 +677,25 @@ final class Units implements OwedLines, TeamUnits {
           if (parkedBy[unit.id] == _parkedAtCoordinator) unit.id!,
       ]);
     await _settleFormerWakes();
+  }
+
+  /// Reads, as the units start, the decisions each unit neither landed nor
+  /// dropped names in its brief by their codes, into [_coded] (S613): the
+  /// briefs at once, before any land's end reads them. A brief that's gone
+  /// names none, as its read at a land's end found before.
+  Future<void> _codedAgain() async {
+    _coded.clear();
+    final open = [
+      for (final unit in _units.values)
+        if (!_isOver(unit)) unit,
+    ];
+    final briefs = await Future.wait([
+      for (final unit in open)
+        files.readBrief(unit.coordinatorChatId, unit.name),
+    ]);
+    for (final (at, unit) in open.indexed) {
+      _coded[unit.id!] = decisionsCoded(briefs[at] ?? '');
+    }
   }
 
   /// Keeps, in [_left], each land one of [open] was checked over that
@@ -1301,6 +1357,7 @@ final class Units implements OwedLines, TeamUnits {
                 return const [];
               },
       );
+      _coded[unit.id!] = decisionsCoded(brief);
       _changed(unit);
       if (builds.isNotEmpty) rows?.changed();
       final position =
@@ -1744,10 +1801,21 @@ final class Units implements OwedLines, TeamUnits {
   /// `S81 stays held, as it waited for S80's land · ruddr unit release
   /// S81`.
   ///
+  /// When those it asks to remove what they made start fresh is read
+  /// before the units' lock, and what it made goes after it (S613).
+  ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for a
   /// unit landed or dropped; `notFound` for a unit the team hasn't.
   Future<String> drop(String token, String unit) async {
     final caller = await _coordinator(token);
+    final fresh = switch (_named(caller.id!, unit)) {
+      final named? => await _freshOf(caller.id!, [
+        named.member,
+        ...await _reviewersOf(named),
+        ?named.reviewer,
+      ]),
+      null => const <int, StartsFresh>{},
+    };
     final line = await _locked(() async {
       final dropped = _unitIn(caller.id!, unit);
       if (_isOver(dropped)) {
@@ -1798,9 +1866,9 @@ final class Units implements OwedLines, TeamUnits {
                 return const [];
               },
       );
+      _coded.remove(saved.id);
       _changed(saved);
       rows?.changed();
-      await _clearOf(saved);
       // Those who made something for it are asked to remove it, as at a
       // land (L228): its member once it started, each reviewer that gave
       // its findings or its pass, the reviewers its review moved from too
@@ -1808,14 +1876,19 @@ final class Units implements OwedLines, TeamUnits {
       final stood = dropped.status == UnitStatus.held
           ? dropped.heldFrom
           : dropped.status;
-      await _askToRemove(caller.id!, [
-        if (dropped.startedAt != null) (saved.member, saved),
-        for (final reviewer in await _reviewersOf(saved)) (reviewer, saved),
-        if (_reviews(saved) &&
-            stood == UnitStatus.review &&
-            dropped.handedAt != null)
-          (saved.reviewer!, saved),
-      ], (_) => 'was dropped');
+      await _askToRemove(
+        caller.id!,
+        [
+          if (dropped.startedAt != null) (saved.member, saved),
+          for (final reviewer in await _reviewersOf(saved)) (reviewer, saved),
+          if (_reviews(saved) &&
+              stood == UnitStatus.review &&
+              dropped.handedAt != null)
+            (saved.reviewer!, saved),
+        ],
+        (_) => 'was dropped',
+        fresh: fresh,
+      );
       final names = waiting.join(' ');
       return [
         '${saved.name} · dropped',
@@ -1825,9 +1898,13 @@ final class Units implements OwedLines, TeamUnits {
               '${saved.name}\'s land · ruddr unit release $names',
       ].join('\n');
     });
+    // What it made goes, its review worktree and its failed lands', after
+    // the units' lock: git's, which another unit's verb never waits for
+    // (S613).
+    final dropped = _unitIn(caller.id!, unit);
+    await _clearOf(dropped);
     // Its pull request, which no land of it will reuse, closes (S425):
     // the one its lands opened, never another of its branch's.
-    final dropped = _unitIn(caller.id!, unit);
     if (dropped.pullRequest?.number case final number?) {
       await _closePullOf(caller, dropped.name, number);
     }
@@ -3872,8 +3949,11 @@ final class Units implements OwedLines, TeamUnits {
   void _uncount(String key) => _counted.remove(key)?.complete();
 
   /// The names of [land]'s units, in the order they land.
-  List<String> _landNames(UnitLand land) => [
-    for (final id in land.units) _units[id]?.name ?? '#$id',
+  List<String> _landNames(UnitLand land) => _unitNames(land.units);
+
+  /// The names of units [ids], `#<id>` for one not kept.
+  List<String> _unitNames(List<int> ids) => [
+    for (final id in ids) _units[id]?.name ?? '#$id',
   ];
 
   /// Runs [task] for the lands (S280), counted till it ends, so [lands]
@@ -5653,7 +5733,7 @@ final class Units implements OwedLines, TeamUnits {
           .firstOrNull;
       if (split == null ||
           split.phase != LandPhase.split ||
-          !_halvesEnded(split, rows)) {
+          !_halvesEnded(_rowOf(split), rows.map(_rowOf))) {
         return;
       }
       await _removeLand(split, _landNames(split));
@@ -5668,7 +5748,7 @@ final class Units implements OwedLines, TeamUnits {
   /// Whether both halves of [split], a land whose check split, ended,
   /// among [rows], the lands of its first land's split: a half no row
   /// holds went with it.
-  static bool _halvesEnded(UnitLand split, Iterable<UnitLand> rows) {
+  static bool _halvesEnded(_LandRow split, Iterable<_LandRow> rows) {
     final root = split.splitOf ?? split.id;
     final over = split.half ?? '';
     return rows.every(
@@ -5864,8 +5944,11 @@ final class Units implements OwedLines, TeamUnits {
   /// Whether [land]'s coordinator's chat was deleted (S164): the agents
   /// hold its row no more from its delete's start, before its units' rows
   /// go.
-  bool _isForgotten(UnitLand land) =>
-      agents.isLoaded && agents.chat(land.coordinatorChatId) == null;
+  bool _isForgotten(UnitLand land) => _chatForgotten(land.coordinatorChatId);
+
+  /// [_isForgotten] for a land of coordinator chat [chatId].
+  bool _chatForgotten(int chatId) =>
+      agents.isLoaded && agents.chat(chatId) == null;
 
   /// Lets [land] go, its coordinator's chat deleted (S164): it writes
   /// nothing more, and what it did stands. It leaves the queue and its
@@ -5883,33 +5966,45 @@ final class Units implements OwedLines, TeamUnits {
     await _deleteLand(stood, names);
   }
 
-  /// Deletes [land], of units [names], with what it made (S164): its
-  /// delete written first, then its worktree and every file of its key
-  /// removed, then its row, so a stop between finishes it at the next
-  /// start ([_deleteGone]). What fails is logged, and left for that start.
-  Future<void> _deleteLand(UnitLand land, List<String> names) async {
+  /// Deletes [land], of units [names], with what it made (S164), as
+  /// [_deleteByKey] does.
+  Future<void> _deleteLand(UnitLand land, List<String> names) => _deleteByKey(
+    land.key,
+    land.place.folder,
+    names,
+    marked: land.deletedAt != null,
+  );
+
+  /// Deletes the land of key [key], of units [names], whose worktree is in
+  /// [folder]'s repository, with what it made (S164): its delete written
+  /// first, unless [marked] says it is, then its worktree and every file of
+  /// its key removed, then its row, so a stop between finishes it at the
+  /// next start ([_deleteGone]). What fails is logged, and left for that
+  /// start.
+  Future<void> _deleteByKey(
+    String key,
+    String folder,
+    List<String> names, {
+    required bool marked,
+  }) async {
     try {
-      if (land.deletedAt == null) {
-        final marked = land.copyWith(deletedAt: _now().toUtc());
+      if (!marked) {
+        final at = _now().toUtc();
         await withSession(
           (session) => session.db.transaction(
-            (transaction) => _writeByKey(
-              session,
-              marked,
-              transaction: transaction,
-              columns: (t) => [t.deletedAt],
-            ),
+            (transaction) =>
+                _markDeleted(session, [key], at, transaction: transaction),
           ),
         );
       }
-      await worktrees.forgetLand(land.place.folder, land.key, names);
+      await worktrees.forgetLand(folder, key, names);
       // The row its key finds, never one that took its id, and its
       // entries in the index of what landed (S597).
       await withSession(
         (session) => session.db.transaction((transaction) async {
           final gone = await UnitLand.db.deleteWhere(
             session,
-            where: (t) => t.key.equals(land.key),
+            where: (t) => t.key.equals(key),
             transaction: transaction,
           );
           if (gone.isEmpty) return;
@@ -5921,9 +6016,97 @@ final class Units implements OwedLines, TeamUnits {
         }),
       );
     } on Object catch (error) {
-      _log('could not delete land ${land.key} of ${names.join(' ')}: $error');
+      _log('could not delete land $key of ${names.join(' ')}: $error');
     }
   }
+
+  /// Writes the delete of each land whose key [keys] holds, at [at], in
+  /// [transaction], in one statement by their keys, a land deleted already
+  /// keeping its own (S613; [_writeByKey]).
+  static Future<void> _markDeleted(
+    Session session,
+    List<String> keys,
+    DateTime at, {
+    required Transaction transaction,
+  }) async {
+    if (keys.isEmpty) return;
+    final t = UnitLand.t;
+    await session.db.unsafeExecute(
+      'UPDATE "${t.tableName}" SET ${_columnOf(t.deletedAt)} = @at '
+      'WHERE ${_columnOf(t.key)} IN '
+      '(${[for (var n = 0; n < keys.length; n++) '@key$n'].join(', ')}) '
+      'AND ${_columnOf(t.deletedAt)} IS NULL',
+      parameters: QueryParameters.named({
+        'at': _parameterOf(t.deletedAt, at),
+        for (final (n, key) in keys.indexed) 'key$n': key,
+      }),
+      transaction: transaction,
+    );
+  }
+
+  /// The lands' rows, each as [_LandRow] holds it, in their ids' order
+  /// (S613): those [where], an SQL condition on their columns whose values
+  /// [parameters] binds, or all of them; only the columns it holds, none
+  /// decoded whole.
+  static Future<List<_LandRow>> _landRows(
+    Session session, {
+    String? where,
+    Map<String, Object?> parameters = const {},
+  }) async {
+    final t = UnitLand.t;
+    final rows = await session.db.unsafeQuery(
+      'SELECT ${<Column<Object?>>[t.id, t.key, t.coordinatorChatId].map(_columnOf).join(', ')}, '
+      'json_extract(${_columnOf(t.place)}, \'\$.folder\'), '
+      '${<Column<Object?>>[t.units, t.phase, t.endedAt, t.splitOf, t.half].map(_columnOf).join(', ')}, '
+      '${_columnOf(t.deletedAt)} IS NOT NULL '
+      'FROM "${t.tableName}"${where == null ? '' : ' WHERE $where'} '
+      'ORDER BY ${_columnOf(t.id)}',
+      parameters: QueryParameters.named(parameters),
+    );
+    return [
+      for (final [
+            id as int,
+            key as String,
+            chatId as int,
+            folder as String,
+            units,
+            phase as String,
+            endedAt,
+            splitOf as int?,
+            half as String?,
+            deleted as int,
+          ]
+          in rows)
+        (
+          id: id,
+          key: key,
+          coordinatorChatId: chatId,
+          folder: folder,
+          units: [
+            for (final unit in _valueOf(t.units, units) as List) unit as int,
+          ],
+          phase: LandPhase.fromJson(phase),
+          endedAt: _valueOf(t.endedAt, endedAt) as DateTime?,
+          splitOf: splitOf,
+          half: half,
+          deleted: deleted != 0,
+        ),
+    ];
+  }
+
+  /// [land] as [_LandRow] holds it.
+  static _LandRow _rowOf(UnitLand land) => (
+    id: land.id!,
+    key: land.key,
+    coordinatorChatId: land.coordinatorChatId,
+    folder: land.place.folder,
+    units: land.units,
+    phase: land.phase,
+    endedAt: land.endedAt,
+    splitOf: land.splitOf,
+    half: land.half,
+    deleted: land.deletedAt != null,
+  );
 
   /// Deletes, as the units start, each land whose coordinator's chat was
   /// deleted, or whose delete was written (S164), with what it made
@@ -5940,31 +6123,35 @@ final class Units implements OwedLines, TeamUnits {
         _stepping.remove(land.key);
       }
     }
-    final List<UnitLand> rows;
+    // The columns it reads alone, none decoded whole (S613).
+    final List<_LandRow> rows;
     try {
-      rows = await withSession(
-        (session) => UnitLand.db.find(session, orderBy: (t) => t.id),
-      );
+      rows = await withSession(_landRows);
     } on Object catch (error) {
       _log('could not read the lands to delete: $error');
       return;
     }
     final kept = <String>{};
     for (final land in rows) {
-      if (land.deletedAt == null &&
-          (!_isForgotten(land) ||
+      if (!land.deleted &&
+          (!_chatForgotten(land.coordinatorChatId) ||
               _open.containsKey(land.key) ||
               _stepping.containsKey(land.key))) {
         kept.add(land.key);
         continue;
       }
-      await _deleteLand(land, _landNames(land));
+      await _deleteByKey(
+        land.key,
+        land.folder,
+        _unitNames(land.units),
+        marked: land.deleted,
+      );
     }
     final unitsIn = await _unitsByRepository();
     final repositories = {
       ...unitsIn.keys,
       for (final folder in {
-        for (final land in rows) land.place.folder,
+        for (final land in rows) land.folder,
         ...await _landFolders(),
       })
         ?await worktrees.repositoryOf(folder),
@@ -6007,7 +6194,7 @@ final class Units implements OwedLines, TeamUnits {
   bool _isLeftover(
     String name,
     Set<String> kept,
-    Map<String, UnitLand> lands,
+    Map<String, _LandRow> lands,
     List<TeamUnit> units,
   ) {
     if (ReviewWorktrees.landKeyOf(name) case final key?) {
@@ -6018,7 +6205,7 @@ final class Units implements OwedLines, TeamUnits {
           land.endedAt != null &&
           (land.phase == LandPhase.split
               ? _halvesEnded(land, lands.values)
-              : _isCleared(land));
+              : _clearedAs(land.phase, land.units));
     }
     if (ReviewWorktrees.landUnitsOf(name) case final named?) {
       return named.every((unit) => _isOverByName(unit, units));
@@ -6032,10 +6219,13 @@ final class Units implements OwedLines, TeamUnits {
   /// Whether what ended land [land] made for its check goes: it landed,
   /// or it failed and one of its units landed or was dropped since. A
   /// split's goes once both its halves ended ([_halvesEnded], S240).
-  bool _isCleared(UnitLand land) =>
-      land.phase == LandPhase.landed ||
-      (land.phase == LandPhase.failed &&
-          land.units.any((id) => _units[id] != null && _isOver(_units[id]!)));
+  bool _isCleared(UnitLand land) => _clearedAs(land.phase, land.units);
+
+  /// [_isCleared] for a land in [phase] of [units].
+  bool _clearedAs(LandPhase phase, List<int> units) =>
+      phase == LandPhase.landed ||
+      (phase == LandPhase.failed &&
+          units.any((id) => _units[id] != null && _isOver(_units[id]!)));
 
   /// Whether there are units named [name], in lower case, among [units],
   /// and each is landed or dropped.
@@ -6105,13 +6295,14 @@ final class Units implements OwedLines, TeamUnits {
   /// Writes [land] into the row its key finds, in [transaction] (S164): a
   /// land is known by its key alone, so a row that took its old id after
   /// its delete is never written. One statement by its key, [columns] of
-  /// it or all of it, each value as Serverpod's own updates write it
-  /// ([ValueEncoder.encodeColumnValue]), only its id given back: no read
-  /// before it, and no row decoded while the transaction holds the
-  /// database's writer (S599). Serverpod's `updateWhere` gives back no id
-  /// with `noReturn`, and reads the ids, then decodes the rows, without.
-  /// Returns [land] as written, with that id; null when no row holds its
-  /// key: the land was deleted.
+  /// it or all of it, each value bound as Serverpod's own updates bind it
+  /// ([_parameterOf], S613), never written into the statement's text, so a
+  /// NUL in a land's message or words is kept as any other character; only
+  /// its id given back: no read before it, and no row decoded while the
+  /// transaction holds the database's writer (S599). Serverpod's
+  /// `updateWhere` gives back no id with `noReturn`, and reads the ids,
+  /// then decodes the rows, without. Returns [land] as written, with that
+  /// id; null when no row holds its key: the land was deleted.
   static Future<UnitLand?> _writeByKey(
     Session session,
     UnitLand land, {
@@ -6119,20 +6310,21 @@ final class Units implements OwedLines, TeamUnits {
     ColumnSelections<UnitLandTable>? columns,
   }) async {
     final t = UnitLand.t;
-    final encoder = ValueEncoder.instance;
     final values = land.toJsonForDatabase() as Map<String, dynamic>;
     final written = [
       for (final column in columns?.call(t) ?? t.managedColumns)
-        if (column.columnName != t.id.columnName)
-          '${_columnOf(column)} = '
-              '${encoder.encodeColumnValue(column, values[column.columnName])}',
+        if (column.columnName != t.id.columnName) column,
     ];
     final found = await session.db.unsafeQuery(
-      'UPDATE ${encoder.quoteTableName(t.tableName)} '
-      'SET ${written.join(', ')} '
+      'UPDATE "${t.tableName}" '
+      'SET ${[for (final (at, column) in written.indexed) '${_columnOf(column)} = ${_slotOf(column, 'v$at')}'].join(', ')} '
       'WHERE ${_columnOf(t.key)} = @key '
       'RETURNING ${_columnOf(t.id)}',
-      parameters: QueryParameters.named({'key': land.key}),
+      parameters: QueryParameters.named({
+        for (final (at, column) in written.indexed)
+          'v$at': _parameterOf(column, values[column.columnName]),
+        'key': land.key,
+      }),
       transaction: transaction,
     );
     if (found.isEmpty) return null;
@@ -6221,6 +6413,28 @@ final class Units implements OwedLines, TeamUnits {
 
   /// [column]'s name, quoted, as SQL names it.
   static String _columnOf(Column<Object?> column) => '"${column.columnName}"';
+
+  /// Where [column]'s value, bound as [name], goes in a statement, as
+  /// Serverpod's own update writes it (S613): a structured column's as
+  /// SQLite's binary JSON, any other's as it's bound.
+  static String _slotOf(Column<Object?> column, String name) =>
+      column is ColumnStructured ? 'jsonb(@$name)' : '@$name';
+
+  /// [value], [column]'s as a row's `toJsonForDatabase` gives it, as
+  /// Serverpod's own update binds it (S613): its encoder's parameter.
+  static Object? _parameterOf(Column<Object?> column, Object? value) =>
+      (ValueEncoder.instance as SqliteValueEncoder).encodeColumnParameter(
+        column,
+        value,
+      );
+
+  /// [value], [column]'s as the database gives it, as Serverpod reads it
+  /// into a row (S613): a date's, a list's.
+  static Object? _valueOf(Column<Object?> column, Object? value) =>
+      (ValueEncoder.instance as SqliteValueEncoder).coerceColumnValue(
+        column,
+        value,
+      );
 
   /// Keeps the turns of [shifted], written by [_shiftTurns], in the open
   /// lands still holding them.
@@ -8582,17 +8796,27 @@ final class Units implements OwedLines, TeamUnits {
           );
         }
       }
-      return await _locked(() async {
-        await _markLanded(land.coordinatorChatId, [
+      // Its members' roles read before its last lock, and its review
+      // worktrees removed after it (S613).
+      final fresh = await _freshOfLanding(land.coordinatorChatId, [
+        for (final entry in _entriesOf(land)) ?_units[entry.unit],
+      ]);
+      final (:saved, :marked) = await _locked(() async {
+        final marked = await _markLanded(land.coordinatorChatId, [
           for (final entry in _entriesOf(land))
             if (_units[entry.unit] case final unit?)
               (
                 name: unit.name,
                 commit: (entry.commit ?? made).substring(0, 7),
               ),
-        ]);
-        return land = await _saveLand(land.copyWith(movedAt: _now().toUtc()));
+        ], fresh: fresh);
+        return (
+          saved: land = await _saveLand(land.copyWith(movedAt: _now().toUtc())),
+          marked: marked,
+        );
       });
+      await _reviewsGone(land.coordinatorChatId, marked);
+      return saved;
     } finally {
       _branchMoves.remove(land.key)?.ended.complete();
     }
@@ -9400,24 +9624,36 @@ final class Units implements OwedLines, TeamUnits {
   /// stays where it is, landed by its row, its review worktree goes, and
   /// the units that wait for its land can start. The rows each builds are
   /// landed with it, and the team's navigator is told which to check at
-  /// which commit (S372; [_navigatorLine]).
+  /// which commit (S372; [_navigatorLine]). When its members start fresh
+  /// is read before the units' lock, and its review worktrees go after it
+  /// (S613).
   Future<void> landed(
     int coordinatorChatId,
     List<String> names, {
     String? commit,
-  }) => _locked(
-    () => _markLanded(coordinatorChatId, [
-      for (final name in names) (name: name, commit: commit),
-    ]),
-  );
+  }) async {
+    final fresh = await _freshOfLanding(coordinatorChatId, [
+      for (final name in names) ?_named(coordinatorChatId, name),
+    ]);
+    final marked = await _locked(
+      () => _markLanded(coordinatorChatId, [
+        for (final name in names) (name: name, commit: commit),
+      ], fresh: fresh),
+    );
+    await _reviewsGone(coordinatorChatId, marked);
+  }
 
   /// [landed]'s work, within the units' lock, each unit in the commit it
   /// landed as (S227): then each unit's implementer and reviewer is asked,
-  /// once, to remove what it made for them ([_askToRemove]).
-  Future<void> _markLanded(
+  /// once, to remove what it made for them ([_askToRemove]), by [fresh],
+  /// when they start fresh, read before the lock ([_freshOfLanding]).
+  /// Returns the units it marked, whose review worktrees its caller
+  /// removes after the lock ([_reviewsGone], S613).
+  Future<List<TeamUnit>> _markLanded(
     int coordinatorChatId,
-    List<({String name, String? commit})> landed,
-  ) async {
+    List<({String name, String? commit})> landed, {
+    required Map<int, StartsFresh> fresh,
+  }) async {
     final marked = <TeamUnit>[];
     final commits = <int, String?>{};
     for (final (:name, :commit) in landed) {
@@ -9432,7 +9668,7 @@ final class Units implements OwedLines, TeamUnits {
       if (!_landsNow(unit.id!)) {
         await _releaseHeldUntil(coordinatorChatId, [unit]);
       }
-      final audits = await _auditsAfter(unit);
+      final audits = _auditsAfter(unit);
       final saved = await _write(
         unit.copyWith(
           status: UnitStatus.landed,
@@ -9467,13 +9703,7 @@ final class Units implements OwedLines, TeamUnits {
         },
       );
       rows?.changed();
-      final coordinator = agents.chat(coordinatorChatId);
-      if (coordinator != null && saved.reviewer != null) {
-        await worktrees.remove(
-          (await _placeOf(coordinator, checked: false)).folder,
-          saved.name,
-        );
-      }
+      _coded.remove(saved.id);
       _changed(saved);
       for (final waiting in _units.values.toList()) {
         if (waiting.coordinatorChatId == coordinatorChatId &&
@@ -9494,7 +9724,67 @@ final class Units implements OwedLines, TeamUnits {
         ],
       ],
       (units) => _landedWords([for (final unit in units) commits[unit.id]]),
+      fresh: fresh,
     );
+    return [
+      for (final unit in marked) ?_units[unit.id],
+    ];
+  }
+
+  /// When the members a land of [units] asks to remove what they made
+  /// start fresh ([_freshOf]), read before the units' lock (S613): each
+  /// one's implementer, the reviewers that gave its findings or its pass,
+  /// and its reviewer, as [_markLanded] asks them.
+  Future<Map<int, StartsFresh>> _freshOfLanding(
+    int teamId,
+    List<TeamUnit> units,
+  ) async => _freshOf(teamId, [
+    for (final unit in units) ...[
+      unit.member,
+      ...await _reviewersOf(unit),
+      ?unit.reviewer,
+    ],
+  ]);
+
+  /// When each of team [teamId]'s members [names] starts fresh, by its
+  /// chat, as its role's file says now ([AgentService.startsFresh]): read
+  /// before the units' lock, for [_askToRemove] to read within it (S613).
+  /// A name the team hasn't reads as none.
+  Future<Map<int, StartsFresh>> _freshOf(
+    int teamId,
+    Iterable<String> names,
+  ) async {
+    final fresh = <int, StartsFresh>{};
+    for (final name in {...names}) {
+      final chatId = _chatNamed(teamId, name)?.id;
+      if (chatId == null || fresh.containsKey(chatId)) continue;
+      fresh[chatId] = await agents.startsFresh(chatId);
+    }
+    return fresh;
+  }
+
+  /// Removes the review worktree of each of [landed], units of coordinator
+  /// chat [teamId]'s team that landed with a reviewer, after the units'
+  /// lock (S613): git's, which another unit's verb never waits for. What
+  /// fails is logged, and left for the next start ([_isLeftover]), as the
+  /// land stands.
+  Future<void> _reviewsGone(int teamId, List<TeamUnit> landed) async {
+    final reviewed = [
+      for (final unit in landed)
+        if (unit.reviewer != null) unit,
+    ];
+    final coordinator = agents.chat(teamId);
+    if (reviewed.isEmpty || coordinator == null) return;
+    for (final unit in reviewed) {
+      try {
+        await worktrees.remove(
+          (await _placeOf(coordinator, checked: false)).folder,
+          unit.name,
+        );
+      } on Object catch (error) {
+        _log('could not remove ${unit.name}\'s review worktree: $error');
+      }
+    }
   }
 
   /// The coordinator's wakes for the pages whose units have all landed
@@ -9504,17 +9794,14 @@ final class Units implements OwedLines, TeamUnits {
   /// of its team that's neither landed nor dropped names one: its
   /// drawings wait for their audit. Written with [unit]'s landed row, one
   /// comes once each time a page's units have all landed.
-  Future<List<_Line>> _auditsAfter(TeamUnit unit) async {
+  List<_Line> _auditsAfter(TeamUnit unit) {
     final pageOf = this.pageOf;
     final teamId = unit.coordinatorChatId;
     final coordinator = agents.chat(teamId);
     if (pageOf == null || coordinator == null) return const [];
-    final named = decisionsCoded(
-      await files.readBrief(teamId, unit.name) ?? '',
-    );
-    final briefs = <int, List<String>>{};
-    Future<List<String>> codedIn(TeamUnit other) async => briefs[other.id!] ??=
-        decisionsCoded(await files.readBrief(teamId, other.name) ?? '');
+    // As each brief was given, never read again here (S613; [_coded]).
+    List<String> codedIn(TeamUnit unit) => _coded[unit.id] ?? const [];
+    final named = codedIn(unit);
     final lines = <_Line>[];
     for (final topic in {for (final id in named) id.split('/').first}) {
       final page = pageOf(coordinator.place, topic);
@@ -9532,7 +9819,7 @@ final class Units implements OwedLines, TeamUnits {
             other.status == UnitStatus.dropped) {
           continue;
         }
-        if ((await codedIn(other)).any(page.settled.contains)) {
+        if (codedIn(other).any(page.settled.contains)) {
           waits = true;
           break;
         }
@@ -9631,11 +9918,14 @@ final class Units implements OwedLines, TeamUnits {
   /// next has it carried by that hand-off, as its first line, in the
   /// session that made them ([_carried]), so it takes no turn of its own;
   /// any other has it at once, a line of its own, as a hand-off's goes.
+  /// Whether it starts fresh first is [fresh]'s, its role read before the
+  /// units' lock ([_freshOf], S613).
   Future<void> _askToRemove(
     int teamId,
     List<(String, TeamUnit)> made,
-    String Function(List<TeamUnit> units) happened,
-  ) async {
+    String Function(List<TeamUnit> units) happened, {
+    required Map<int, StartsFresh> fresh,
+  }) async {
     final byMember = <String, List<TeamUnit>>{};
     for (final (member, unit) in made) {
       final units = byMember.putIfAbsent(member, () => []);
@@ -9652,7 +9942,14 @@ final class Units implements OwedLines, TeamUnits {
       final next = _inHandOf(teamId, member) == null
           ? _comingNext(teamId, member)
           : null;
-      if (next != null && !await _freshFirst(chatId, next)) {
+      // Its role read before the units' lock ([_freshOf], S613): one not
+      // read there, as a member its review moved to meanwhile, has it at
+      // once, in the session that made them.
+      final startsFresh =
+          _mayStartFresh(chatId, next) &&
+          (fresh[chatId] ?? StartsFresh.betweenUnits) ==
+              StartsFresh.betweenUnits;
+      if (next != null && !startsFresh) {
         _carried.putIfAbsent(chatId, () => []).add((units.last, line));
         _soon(chatId);
       } else {
@@ -10259,16 +10556,21 @@ final class Units implements OwedLines, TeamUnits {
   /// a unit's first review or one it starts, the moments [_thresholdFor]
   /// compacts at, and it has had a turn. A unit's later rounds come into
   /// the session as it stands.
-  Future<bool> _freshFirst(int chatId, TeamUnit unit) async {
-    final first = switch (unit.status) {
-      UnitStatus.review => unit.round == 1,
+  Future<bool> _freshFirst(int chatId, TeamUnit unit) async =>
+      _mayStartFresh(chatId, unit) &&
+      await agents.startsFresh(chatId) == StartsFresh.betweenUnits;
+
+  /// Whether member chat [chatId] starts fresh before it's handed [unit]
+  /// when its role says `between-units` ([_freshFirst]): [unit] is one it
+  /// hasn't held, a unit's first review or one it starts, and it has had a
+  /// turn. False for no [unit].
+  bool _mayStartFresh(int chatId, TeamUnit? unit) {
+    final first = switch (unit?.status) {
+      UnitStatus.review => unit!.round == 1,
       UnitStatus.queued => true,
       _ => false,
     };
-    if (!first || compactor?.list.rowOf(chatId)?.lastTurnEndedAt == null) {
-      return false;
-    }
-    return await agents.startsFresh(chatId) == StartsFresh.betweenUnits;
+    return first && compactor?.list.rowOf(chatId)?.lastTurnEndedAt != null;
   }
 
   /// Starts member chat [chatId]'s agent fresh before its next unit, as its
@@ -10516,7 +10818,31 @@ final class Units implements OwedLines, TeamUnits {
     return waits.firstOrNull?.what;
   }
 
-  Future<void> _stalled(TeamUnit unit, Duration stall) => _locked(() async {
+  Future<void> _stalled(TeamUnit unit, Duration stall) async {
+    // What its holder last waited on, of the waits its rows keep, read
+    // before the units' lock (S613): a hand or a holder that changed since
+    // stalls it no more, as its next look times it again ([_armStall]).
+    final looked = _units[unit.id];
+    final lookedAt = looked?.handedAt;
+    final lookedBy = looked == null
+        ? null
+        : _chatNamed(looked.coordinatorChatId, _holderOf(looked) ?? '')?.id;
+    final last = looked == null || lookedAt == null || lookedBy == null
+        ? null
+        : await _lastWaitOf(looked, lookedBy);
+    await _locked(() => _stalledAs(unit, stall, lookedAt, lookedBy, last));
+  }
+
+  /// [_stalled]'s write, within the units' lock: [unit]'s stall, once it
+  /// still stalls as it was looked at, handed at [lookedAt] to chat
+  /// [lookedBy], which last waited on [last].
+  Future<void> _stalledAs(
+    TeamUnit unit,
+    Duration stall,
+    DateTime? lookedAt,
+    int? lookedBy,
+    String? last,
+  ) async {
     final current = _units[unit.id];
     if (current == null || current.stalledAt != null) return;
     final name = _holderOf(current) ?? '';
@@ -10532,7 +10858,7 @@ final class Units implements OwedLines, TeamUnits {
     }
     final String line;
     if (handed) {
-      final last = await _lastWaitOf(current, holder.id!);
+      if (current.handedAt != lookedAt || holder.id != lookedBy) return;
       line =
           'unit ${current.name} stalls: $name rests with no step for '
           '${_durationOf(stall)}, waiting on nothing it recorded · '
@@ -10548,7 +10874,7 @@ final class Units implements OwedLines, TeamUnits {
       steps: [_stepOf(UnitStepKind.stalled, 'ruddr')],
       lines: [_wakeOf(current, line)],
     );
-  });
+  }
 
   // The rows.
 
@@ -11974,9 +12300,36 @@ final class Units implements OwedLines, TeamUnits {
   /// Forgets what's kept here of [chatIds], deleted (S101; agents.md,
   /// Delete), whose rows went with their chats': a coordinator's units and
   /// their files, each one's lines, and the timers and marks of them.
-  Future<void> forgetChats(Iterable<int> chatIds) {
+  ///
+  /// Within the units' lock, what's kept in memory, and the delete of each
+  /// land of theirs that ended, written in one statement; after it, those
+  /// lands' worktrees by git and their rows ([_deleteByKey]), then their
+  /// units' folders (S613). Their lands that ended are read before the
+  /// lock, by the columns it takes (S613): once their chats' delete began,
+  /// a land of theirs ends no more ([_Forgotten]).
+  Future<void> forgetChats(Iterable<int> chatIds) async {
     final ids = chatIds.toSet();
-    return _locked(() async {
+    final ended = await withSession(
+      (session) => _landRows(
+        session,
+        where:
+            '${_columnOf(UnitLand.t.coordinatorChatId)} IN '
+            '(SELECT "value" FROM json_each(@chats)) AND '
+            '${_columnOf(UnitLand.t.phase)} IN (@landed, @failed, @split)',
+        parameters: {
+          'chats': jsonEncode([...ids]),
+          'landed': LandPhase.landed.name,
+          'failed': LandPhase.failed.name,
+          'split': LandPhase.split.name,
+        },
+      ),
+    );
+    final gone = await _locked(() async {
+      // Their names, as their worktrees' work is named, before the units
+      // go.
+      final gone = [
+        for (final land in ended) (land: land, names: _unitNames(land.units)),
+      ];
       final units = [
         for (final unit in _units.values)
           if (ids.contains(unit.coordinatorChatId)) unit.id!,
@@ -11986,23 +12339,30 @@ final class Units implements OwedLines, TeamUnits {
         _asking.remove(id);
         _landedAs.remove(id);
         _atCoordinator.remove(id);
+        _coded.remove(id);
       }
       // Their open lands are let go as the run reaches them ([_letGo]);
-      // those that ended go now, with what they made (S164).
-      final ended = await withSession(
-        (session) => UnitLand.db.find(
-          session,
-          where: (t) =>
-              t.coordinatorChatId.inSet(ids) &
-              t.phase.inSet({
-                LandPhase.landed,
-                LandPhase.failed,
-                LandPhase.split,
-              }),
-        ),
-      );
-      for (final land in ended) {
-        await _deleteLand(land, _landNames(land));
+      // those that ended go now, with what they made (S164), their delete
+      // written first.
+      final at = _now().toUtc();
+      try {
+        await withSession(
+          (session) => session.db.transaction(
+            (transaction) => _markDeleted(
+              session,
+              [
+                for (final land in ended)
+                  if (!land.deleted) land.key,
+              ],
+              at,
+              transaction: transaction,
+            ),
+          ),
+        );
+      } on Object catch (error) {
+        // Their coordinators' chats gone, the next start deletes them
+        // still ([_deleteGone]).
+        _log('could not write the delete of their lands: $error');
       }
       _lines.removeWhere((_, line) => ids.contains(line.chatId));
       // The idle wakes of the members and coordinators deleted, whose
@@ -12017,14 +12377,20 @@ final class Units implements OwedLines, TeamUnits {
         _freeSince.remove(chatId);
         _handing.remove(chatId);
         _again.remove(chatId);
-        final folder = Directory(files.folderOf(chatId));
-        try {
-          if (await folder.exists()) await folder.delete(recursive: true);
-        } on FileSystemException catch (error) {
-          _log('could not remove ${folder.path}: $error');
-        }
       }
+      return gone;
     });
+    for (final (:land, :names) in gone) {
+      await _deleteByKey(land.key, land.folder, names, marked: true);
+    }
+    for (final chatId in ids) {
+      final folder = Directory(files.folderOf(chatId));
+      try {
+        if (await folder.exists()) await folder.delete(recursive: true);
+      } on FileSystemException catch (error) {
+        _log('could not remove ${folder.path}: $error');
+      }
+    }
   }
 
   /// Runs [write] under the units' lock, as their own writes do (S157):

@@ -11,7 +11,9 @@ import 'package:crypto/crypto.dart';
 /// the patch it lands as with them, `<unit>.r<round>-passed.patch`, with
 /// the tree its review worktree was laid out as,
 /// `<unit>.r<round>-review.tree`. What a unit is and where it stands are
-/// the database's, and no file copies them (team/p7 C).
+/// the database's, and no file copies them (team/p7 C). The decisions a
+/// brief names are kept as its unit is added, and read again as the units
+/// start (S613), as a brief changes only through Ruddr.
 final class UnitFiles {
   UnitFiles({required this.directory});
 
