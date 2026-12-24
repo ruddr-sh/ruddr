@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0-32
+<!-- at bfc16d31 -->
+
+- fix: Keeps WSL's own welcome window from opening over Ruddr as Ruddr installs WSL. <!-- on windows --> <!-- 20261224110026-A466.md -->
+- fix: Waits until the WSL you put in from a terminal is whole, where Ruddr said that WSL couldn't start. <!-- on windows --> <!-- 20261224110026-A466.md -->
+- fix: Goes on by itself once you've answered the questions of the Ubuntu that Install WSL opens, where Ruddr waited until you closed its window. <!-- on windows --> <!-- 20261224110026-A466.md -->
+- perf: A project's PRs show at once as you open them, after an update too. <!-- 20261224152045-S672.md -->
+
 ## 1.1.0-31
 <!-- at 3e665497 -->
 
