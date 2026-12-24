@@ -3080,10 +3080,10 @@ final class ServerBackend implements Backend {
 
   /// By their numbers, as [_keyedRows] holds them (S579), with each tab's
   /// look and the copy's reach of GitHub beside them, as the snapshot, a
-  /// look and each reach tell them; a row of a group the app doesn't know
-  /// changes nothing. Read once a reach comes after the snapshot. The
-  /// server's refusal, as with no repository on GitHub, comes as the
-  /// stream's error.
+  /// look and each reach tell them, and the repository the snapshot names;
+  /// a row of a group the app doesn't know changes nothing. Read once a
+  /// reach comes after the snapshot. The server's refusal, as with no
+  /// repository on GitHub, comes as the stream's error.
   @override
   Stream<ProjectIssues> watchIssues(ProjectId project) => Stream.multi((
     listener,
@@ -3102,7 +3102,7 @@ final class ServerBackend implements Backend {
             return _RowsSnapshot([
               for (final row in event.rows ?? const <wire.IssueRow>[])
                 ?projectIssueOf(row),
-            ]);
+            ], repository: event.repository);
           case wire.IssuesEvent(
             kind: wire.IssuesEventKind.changed,
             :final row?,
@@ -3132,6 +3132,7 @@ final class ServerBackend implements Backend {
       },
       told: (rows, {required read, repository}) => ProjectIssues(
         rows,
+        repository: repository,
         looks: looks,
         read: read,
         readAt: readAt,
