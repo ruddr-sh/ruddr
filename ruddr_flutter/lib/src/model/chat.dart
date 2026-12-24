@@ -824,6 +824,7 @@ class Chat {
     this.commandSince,
     this.commandCode,
     this.seed,
+    this.sendId,
     this.folder,
     this.kind = AgentKind.claude,
     this.agentId,
@@ -991,6 +992,12 @@ class Chat {
 
   /// The seed its avatar is drawn from.
   String get avatarSeed => seed ?? 'chat ${id.value}';
+
+  /// The id the app sent its launch with (S629; A445): by it the window
+  /// that launched it knows the chat it shows as a new chat, before its
+  /// launch answers. None for one launched with none, and from a server
+  /// before it.
+  final String? sendId;
 
   /// The folder its agent works in, which a new chat can start in too.
   final String? folder;
@@ -1525,6 +1532,7 @@ class Chat {
     commandSince: commandSince ?? this.commandSince,
     commandCode: commandCode ?? this.commandCode,
     seed: seed,
+    sendId: sendId,
     folder: folder ?? this.folder,
     kind: kind ?? this.kind,
     agentId: identical(agentId, _same) ? this.agentId : agentId as String?,
@@ -1632,6 +1640,7 @@ class Chat {
     commandSince: commandSince,
     commandCode: commandCode,
     seed: seed,
+    sendId: sendId,
     folder: folder,
     kind: kind,
     agentId: agentId,

@@ -25,6 +25,7 @@ import 'image_marks.dart' show withoutImageMarks;
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
+import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
 import 'time.dart';
 
 /// A chat you opened with +, until its first message starts its agent (the
@@ -54,6 +55,7 @@ class NewChat {
     this.started,
     this.starting,
     this.going,
+    this.sendId,
     this.late = false,
     this.listed = const {},
     this.name,
@@ -174,6 +176,11 @@ class NewChat {
   /// will hold it, until its chat takes its place.
   final YourMessage? going;
 
+  /// The id its start went with, made as its first message went, the same
+  /// when it goes again after a drop (S629; A445): by it, the chat the list
+  /// brings before the start answers is its own ([broughtFor]).
+  final String? sendId;
+
   /// Whether its start has been on its way past [Acts.wait] with no answer
   /// from the server (A425's answer 2): its row says On its way in its
   /// time's place.
@@ -267,6 +274,7 @@ class NewChat {
     ChatId? started,
     Object? starting = _same,
     Object? going = _same,
+    String? sendId,
     bool? late,
     Set<ChatId>? listed,
     Object? name = _same,
@@ -295,6 +303,7 @@ class NewChat {
         ? this.starting
         : starting as Future<ChatId>?,
     going: identical(going, _same) ? this.going : going as YourMessage?,
+    sendId: sendId ?? this.sendId,
     late: late ?? this.late,
     listed: listed ?? this.listed,
     name: identical(name, _same) ? this.name : name as String?,
@@ -672,7 +681,15 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
           .read(draftSyncProvider)
           .send(chat, text, images: images, chips: chips);
     }
-    final launching = _launch(draft, draft.folder, text, images, chips);
+    final sendId = newSendId();
+    final launching = _launch(
+      draft,
+      draft.folder,
+      text,
+      images,
+      chips,
+      sendId: sendId,
+    );
     // Its start, which later messages wait for: the chat the launch names,
     // or the one the list brings first ([_settle]).
     final launched = Completer<ChatId>();
@@ -685,6 +702,7 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
     final at = ref.read(clockProvider).now();
     state = draft.copyWith(
       starting: launch,
+      sendId: sendId,
       listed: {...?ref.read(chatsProvider).value?.map((each) => each.id)},
       going: YourMessage(
         id: 'going:${draft.seed}',
@@ -765,37 +783,45 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   /// in none ([NewChat.withRoles]); one in none starts at once, as nothing
   /// that read settles changes it. On the agent it stands on, waiting for
   /// the registry while it's read ([launchAgentOf]): never on an agent the
-  /// server doesn't know.
+  /// server doesn't know. It goes under [sendId], made as you sent it, the
+  /// same when it goes again after a drop, which the server launches once
+  /// (S629; A445).
   Future<ChatId> _launch(
     NewChat draft,
     String folder,
     String text,
     List<YourImage> images,
-    List<MessageChip> chips,
-  ) async {
+    List<MessageChip> chips, {
+    required String sendId,
+  }) async {
     if (draft.role != null) await _rolesRead;
     final settled = switch (state) {
       final now? when now.key == draft.key => now,
       _ => draft,
     };
     final kind = await launchAgentOf(ref, settled.kind);
-    return ref
-        .read(backendProvider)
-        .launch(
-          kind: kind,
-          folder: folder,
-          task: text,
-          seed: settled.seed,
-          role: settled.role,
-          // What you picked alone: the server takes the rest from the
-          // role's file, else the agent's own. A pick by the id its tab
-          // showed (L428; A350).
-          model: settled.pickedModel,
-          effort: settled.pickedEffort,
-          images: images,
-          name: draft.name,
-          chips: chips,
-        );
+    final backend = ref.read(backendProvider);
+    return sendUnderId(
+      backend.reach,
+      (sendId) => backend.launch(
+        kind: kind,
+        folder: folder,
+        task: text,
+        seed: settled.seed,
+        role: settled.role,
+        // What you picked alone: the server takes the rest from the role's
+        // file, else the agent's own. A pick by the id its tab showed
+        // (L428; A350).
+        model: settled.pickedModel,
+        effort: settled.pickedEffort,
+        images: images,
+        name: draft.name,
+        chips: chips,
+        sendId: sendId,
+      ),
+      sendId: sendId,
+      again: () => ref.read(sendsAgainProvider),
+    );
   }
 
   /// Opens its chat in its place once the list holds it, and its model
@@ -845,12 +871,17 @@ void _startedBy(NewChat draft, ChatId chat) {
 }
 
 /// [draft]'s chat among [chats], as the list brought it before its start
-/// answered, or with that answer lost: one that wasn't listed as its first
-/// message went, from its seed (A425's answer 3); null with none.
+/// answered, or with that answer lost: the one carrying the id its start
+/// went with (S629; A445); from a server before it, whose chats carry none,
+/// one that wasn't listed as its first message went, from its seed (A425's
+/// answer 3); null with none.
 ChatId? broughtFor(NewChat draft, List<Chat>? chats) =>
     (chats ?? const <Chat>[])
         .where(
-          (chat) => !draft.listed.contains(chat.id) && chat.seed == draft.seed,
+          (chat) => switch (chat.sendId) {
+            final id? => id == draft.sendId,
+            null => !draft.listed.contains(chat.id) && chat.seed == draft.seed,
+          },
         )
         .firstOrNull
         ?.id;

@@ -483,8 +483,8 @@ class FakeApi implements ServerApi {
     return pages[(chatId, before)] ?? wire.ChatPage(items: []);
   }
 
-  /// The id each send to a chat and write in a thread carried (S301), in
-  /// order; null for one with none.
+  /// The id each send to a chat, write in a thread, thread's start, Resolve
+  /// and launch carried (S301, S629), in order; null for one with none.
   final sendIds = <String?>[];
 
   /// What the server says became of each send, by its id (S307), which
@@ -919,7 +919,11 @@ class FakeApi implements ServerApi {
   Object? launchRefusal;
 
   @override
-  Future<wire.AgentView> launch(wire.LaunchRequest request) async {
+  Future<wire.AgentView> launch(
+    wire.LaunchRequest request, {
+    String? sendId,
+  }) async {
+    sendIds.add(sendId);
     launchRequests.add(request);
     if (launchRefusal case final refusal?) throw refusal;
     calls.add([
@@ -3094,7 +3098,9 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     wire.QuotedWords? words,
+    String? sendId,
   }) {
+    sendIds.add(sendId);
     calls.add([
       'startThread',
       chatId,
@@ -3128,7 +3134,8 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.ChatThread> resolveThread(int threadId) {
+  Future<wire.ChatThread> resolveThread(int threadId, {String? sendId}) {
+    sendIds.add(sendId);
     calls.add(['resolveThread', threadId]);
     return _thread();
   }

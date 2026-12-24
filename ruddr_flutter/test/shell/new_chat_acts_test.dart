@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/chat.dart' show Chat;
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind, Chat;
 import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
@@ -16,6 +17,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/fixtures.dart';
 import '../support/focus.dart' show rowReads;
 import '../support/motion.dart';
+import 'answer_lost_test.dart' show builds, holdNextAnswer, loseNextAnswer;
 import 'new_chat_name_test.dart' show nameNewChat;
 
 // A new chat's first message is an act of yours (A425; A425's answer 3):
@@ -36,13 +38,19 @@ int shownInChatArea(String words) => find
     .evaluate()
     .length;
 
-/// Opens Search on [backend] in a desktop window, then a new chat from it.
-Future<void> openNewChat(WidgetTester tester, FakeBackend backend) async {
+/// Opens Search on [backend] in a desktop window, then a new chat from it,
+/// with any other [overrides].
+Future<void> openNewChat(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
   await pumpApp(
     tester,
     backend: backend,
     frame: FakeFrame(),
     seeds: () => 'as56',
+    overrides: overrides,
   );
   await showChat(tester, ChatState.search.id);
   await tapPlus(tester);
@@ -189,6 +197,111 @@ void main() {
           await tester.pump();
 
           expect(rowReads(tester, 'New chat').time, 'On its way');
+        },
+      );
+
+      testWidgets(
+        "when its first message is sent, and another device's new chat with the same face, as56, is listed meanwhile, "
+        'then the window stays on your new chat, and carries on into your own once the server starts it (A445).',
+        (tester) async {
+          final held = holdLaunches(backend);
+          await openNewChat(tester, backend);
+          await sendFirst(tester);
+          backend.launchesAfter = null;
+          final other = await backend.launch(
+            kind: AgentKind.claude,
+            folder: ChatState.search.folder!,
+            task: 'Plan the release.',
+            seed: 'as56',
+            sendId: 'w2-1',
+          );
+          await deliver(tester);
+          await settle(tester);
+          final container = containerOf(tester);
+          final openWithOther = container.read(openChatIdProvider);
+
+          held.complete();
+          await deliver(tester);
+          await settle(tester);
+
+          final yours = backend.chats
+              .singleWhere((chat) => chat.seed == 'as56' && chat.id != other)
+              .id;
+          expect(
+            [openWithOther == other, container.read(openChatIdProvider)],
+            [false, yours],
+          );
+        },
+      );
+
+      testWidgets(
+        'when its first message is sent, and the server lists its chat before its answer, '
+        'then its chat stands in the new chat\'s place before that answer (A445).',
+        (tester) async {
+          final answer = holdNextAnswer(backend);
+          await openNewChat(tester, backend);
+          await sendFirst(tester);
+          await deliver(tester);
+          await settle(tester);
+          final open = containerOf(tester).read(openChatIdProvider);
+          answer.complete();
+          await deliver(tester);
+
+          expect(
+            open,
+            backend.chats.singleWhere((chat) => chat.seed == 'as56').id,
+          );
+        },
+      );
+
+      testWidgets(
+        'when its first message is sent to a server before S629, its chats carrying no id, and the server lists its chat before its answer, '
+        'then its chat stands in the new chat\'s place before that answer, found by its face (A445).',
+        (tester) async {
+          backend.sendIdsBack = false;
+          final answer = holdNextAnswer(backend);
+          await openNewChat(tester, backend);
+          await sendFirst(tester);
+          await deliver(tester);
+          await settle(tester);
+          final open = containerOf(tester).read(openChatIdProvider);
+          answer.complete();
+          await deliver(tester);
+
+          expect(
+            open,
+            backend.chats.singleWhere((chat) => chat.seed == 'as56').id,
+          );
+        },
+      );
+
+      testWidgets(
+        "when its first message is sent to a server at the app's build, the answer to its start lost on its way, and the server takes it after, "
+        'then it went again under the same id, the server starting one chat, which stands in the new chat\'s place (A445).',
+        (tester) async {
+          final takes = loseNextAnswer(backend);
+          await openNewChat(
+            tester,
+            backend,
+            overrides: builds(backend, app: 7, server: 7),
+          );
+          await sendFirst(tester);
+
+          await deliver(tester);
+          takes.complete();
+          await deliver(tester);
+          await settle(tester);
+
+          final started = backend.chats.where((chat) => chat.seed == 'as56');
+          expect(
+            [
+              backend.noteSendIds.length,
+              backend.noteSendIds.toSet().length,
+              started.length,
+              containerOf(tester).read(openChatIdProvider),
+            ],
+            [2, 1, 1, started.single.id],
+          );
         },
       );
     },

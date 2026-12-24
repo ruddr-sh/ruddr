@@ -1774,6 +1774,21 @@ class FakeBackend implements Backend {
   /// resolve of one, in its words; none is refused unless set.
   String? threadRefusal;
 
+  /// A thread's start its agent's terminal refuses once the server showed
+  /// it (S600), when set: the thread and its line are told, then, once
+  /// [after] comes, taken back from every device, and the start refused
+  /// for [why].
+  ({String why, Future<void> after})? threadTakenBack;
+
+  /// hc out of reach as the server takes a thread's start (S629), when
+  /// set, in hc's words, [why]: nothing goes, and the start answers that
+  /// it may not have gone ([Unconfirmed]), as does each send again of its
+  /// id while it's set, which goes as a first. With [shownUntil], the
+  /// thread and its line are told first, then, once it comes, taken back
+  /// from every device, as the server forgets the row of a start that went
+  /// nowhere.
+  ({String why, Future<void>? shownUntil})? threadStartUnreached;
+
   /// Chat [chat]'s threads as the server lists them now.
   List<ChatThread> threadsOf(ChatId chat) =>
       List.unmodifiable(_chatThreads[chat] ?? const <ChatThread>[]);
@@ -1922,18 +1937,52 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
-  }) async {
+    String? sendId,
+  }) => _once(sendId, () async {
     await threadsAfter;
     threadsStarted.add((chat, text, topic: topic, fromItem: fromItem));
     if (chips.isNotEmpty) chipsSent.add((chat, chips));
     if (threadRefusal case final reason?) throw Refused(reason);
-    return _startThread(
+    final unreached = threadStartUnreached;
+    Never wentNowhere(String why) {
+      // Refused, nothing went: the next send of its id goes as a first.
+      _sentOnce.remove(sendId);
+      throw Unconfirmed(Refused(why, passes: true));
+    }
+
+    if (unreached case (:final why, shownUntil: null)) wentNowhere(why);
+    final thread = _startThread(
       chat,
       _inAgentsForm(chat, text, chips),
       topic: topic,
       fromItem: fromItem,
       words: quoted,
+      sendId: _carried(sendId),
     );
+    if (unreached case (:final why, :final shownUntil?)) {
+      await shownUntil;
+      _forgetThread(thread);
+      wentNowhere(why);
+    }
+    if (threadTakenBack case (:final why, :final after)) {
+      await after;
+      _forgetThread(thread);
+      throw Refused(why);
+    }
+    return thread;
+  });
+
+  /// Takes [thread] back, as the server does a start its agent's terminal
+  /// refused (S600): it and its line leave its chat, on every device.
+  void _forgetThread(ChatThread thread) {
+    _chatThreads[thread.chat]?.removeWhere((each) => each.id == thread.id);
+    _threadItems.remove(thread.id);
+    final line = 'thread:${thread.id.value}';
+    _threads[thread.chat]?.removeWhere((item) => item.id == line);
+    _writes.add((thread.chat, ThreadChange(gone: [line])));
+    _threadsChanged.add(thread.chat);
+    _chats = _withThreads(_chats, _chatThreads);
+    _changes.add(_chats);
   }
 
   /// Starts the thread numbered next in [chat], as [startThread] does, on
@@ -1945,6 +1994,7 @@ class FakeBackend implements Backend {
     String? fromItem,
     QuotedWords? words,
     FilesLines? lines,
+    String? sendId,
   }) {
     final now = _clock.now();
     final items = _threads.putIfAbsent(chat, () => []);
@@ -1967,6 +2017,7 @@ class FakeBackend implements Backend {
       lastAt: now,
       yoursIn: true,
       lines: lines,
+      sendId: sendId,
     );
     tellThread(thread);
     final line = ThreadLine(
@@ -2022,6 +2073,8 @@ class FakeBackend implements Backend {
       readAt: row.readAt,
       unread: row.unread,
       lines: row.lines,
+      sendId: row.sendId,
+      resolveSendId: row.resolveSendId,
     );
     tellThread(written);
     final yours = threadItemsOf(thread).whereType<YourMessage>().length;
@@ -2033,8 +2086,16 @@ class FakeBackend implements Backend {
     return written;
   }
 
+  /// Resolves [thread] as you, once for [sendId] (S629), the row carrying
+  /// it, as the server's does.
   @override
-  Future<ChatThread> resolveThread(ChatThreadId thread) async {
+  Future<ChatThread> resolveThread(ChatThreadId thread, {String? sendId}) =>
+      _once(sendId, () => _resolveThread(thread, sendId: _carried(sendId)));
+
+  Future<ChatThread> _resolveThread(
+    ChatThreadId thread, {
+    String? sendId,
+  }) async {
     await threadsAfter;
     threadsResolved.add(thread);
     if (threadRefusal case final reason?) throw Refused(reason);
@@ -2059,6 +2120,8 @@ class FakeBackend implements Backend {
       resolvedByAgent: false,
       unread: row.unread,
       lines: row.lines,
+      sendId: row.sendId,
+      resolveSendId: sendId ?? row.resolveSendId,
     );
     tellThread(resolved);
     return resolved;
@@ -2087,6 +2150,8 @@ class FakeBackend implements Backend {
       resolvedAt: row.resolvedAt,
       resolvedByAgent: row.resolvedByAgent,
       lines: row.lines,
+      sendId: row.sendId,
+      resolveSendId: row.resolveSendId,
       // Read, it's answered, as the server has it (L163).
     );
     tellThread(read);
@@ -2133,6 +2198,8 @@ class FakeBackend implements Backend {
       waitsOnYou: row.waitsOnYou,
       unread: row.unread,
       lines: row.lines,
+      sendId: row.sendId,
+      resolveSendId: row.resolveSendId,
     );
     tellThread(retitled);
     if (retitlesWait.isNotEmpty) await retitlesWait.removeAt(0);
@@ -3378,6 +3445,37 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
+  }) => _once(
+    sendId,
+    () => _launch(
+      kind: kind,
+      folder: folder,
+      task: task,
+      seed: seed,
+      role: role,
+      model: model,
+      effort: effort,
+      images: images,
+      name: name,
+      chips: chips,
+      sendId: _carried(sendId),
+    ),
+  );
+
+  /// [launch], once for its id (S629): its chat's row carries [sendId].
+  Future<ChatId> _launch({
+    required AgentKind kind,
+    required String folder,
+    required String task,
+    required String seed,
+    String? role,
+    String? model,
+    String? effort,
+    List<YourImage> images = const [],
+    String? name,
+    List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     await launchesAfter;
     if (launchRefusal case final reason?) throw Refused(reason);
@@ -3433,6 +3531,7 @@ class FakeBackend implements Backend {
         newsAt: now,
         wroteAt: task.isNotEmpty || images.isNotEmpty ? now : null,
         seed: seed,
+        sendId: sendId,
         kind: kind,
         role: role,
         runsOn: runsOn,
@@ -12416,6 +12515,7 @@ class FakeSession {
       threadsWaiting: chat.threadsWaiting,
       subscriptionPick: chat.subscriptionPick,
       pinnedAt: chat.pinnedAt,
+      sendId: chat.sendId,
       // The session's.
       state: atWork || session.state != AgentState.working
           ? session.state

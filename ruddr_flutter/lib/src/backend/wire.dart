@@ -126,6 +126,7 @@ Chat chatOf(
     },
     folder: row.cwd,
     seed: row.avatarSeed,
+    sendId: row.sendId,
     kind: kindOf(row.agentKind),
     agentId: row.agentId,
     // Whether its chat had a terminal, as the server keeps it (S32), so that
@@ -446,6 +447,8 @@ ChatThread chatThreadOf(wire.ChatThread thread) => ChatThread(
       (folder: folder, path: path, first: first, last: last),
     _ => null,
   },
+  sendId: thread.sendId,
+  resolveSendId: thread.resolveSendId,
 );
 
 /// [words], the words a note or a thread is on, as the app has them; null

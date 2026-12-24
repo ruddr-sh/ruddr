@@ -70,7 +70,9 @@ Future<T> sendOnce<T>(Reach reach, Future<T> Function() call) async =>
 /// what it made: then it stops at once, a call still on its way included,
 /// whose answer no one waits for, and answers nothing. With [again], an
 /// answer lost goes again only while it says so, and else throws what lost
-/// it.
+/// it. A server's [Unconfirmed] goes again at once while [again] says so,
+/// as its answer says whether anything went; one again, or one that can't
+/// go again, is the refusal it carries.
 Future<({T made})?> _sendOnce<T>(
   Reach reach,
   Future<T> Function() call,
@@ -99,6 +101,7 @@ Future<({T made})?> _sendOnce<T>(
   reach.addListener(heard);
   try {
     var wentAgain = false;
+    var unconfirmed = false;
     while (!ends) {
       final from = reachedAgain;
       late T answer;
@@ -106,9 +109,15 @@ Future<({T made})?> _sendOnce<T>(
         _lostIn(() async => answer = await call()),
         ended.then((_) => #ended),
       ]);
+      var atOnce = false;
       switch (heard) {
         case #ended:
           return null;
+        case (error: Unconfirmed(:final refused), stack: final StackTrace stack)
+            when unconfirmed || again == null || !again():
+          Error.throwWithStackTrace(refused, stack);
+        case (error: Unconfirmed(), stack: _):
+          unconfirmed = atOnce = true;
         case (error: final Object error, stack: final StackTrace stack):
           if (again != null && !again()) {
             Error.throwWithStackTrace(error, stack);
@@ -119,7 +128,7 @@ Future<({T made})?> _sendOnce<T>(
       // Reached again while it was on its way, and reached now: it goes
       // again at once.
       final cameBack = reachedAgain > from && !reach.value.lost;
-      if ((wentAgain || reach.value.lost) && !cameBack && !ends) {
+      if (((wentAgain && !atOnce) || reach.value.lost) && !cameBack && !ends) {
         await Future.any([next.future, ended]);
       }
       wentAgain = true;
@@ -135,15 +144,18 @@ Future<({T made})?> _sendOnce<T>(
 /// the id once (S491), so a call again is answered with what the first
 /// made. An answer lost goes again only while [again] says the server
 /// takes ids once ([sendsAgainProvider]), and else throws what lost it.
+/// The id is [sendId] when given, one made as you acted, by which what the
+/// server tells of the send before it answers is known (A445).
 Future<T> sendUnderId<T>(
   Reach reach,
   Future<T> Function(String sendId) call, {
   required bool Function() again,
+  String? sendId,
 }) async {
-  final sendId = newSendId();
+  final id = sendId ?? newSendId();
   return (await _sendOnce(
     reach,
-    () => call(sendId),
+    () => call(id),
     Completer<void>().future,
     again: again,
   ))!.made;

@@ -343,6 +343,20 @@ void main() {
     },
   );
 
+  test(
+    "Given Retry fix's row launched under the id w1-7, "
+    'when the app maps it, '
+    'then its chat carries w1-7, by which the window that launched it knows it (S629).',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(sendId: 'w1-7'),
+        agents: FakeAgents.all,
+      );
+
+      expect(chat.sendId, 'w1-7');
+    },
+  );
+
   group(
     "Given the server's registry, Claude first, which hasn't answered yet, and a new chat opened in /home/you/kestrel,",
     () {

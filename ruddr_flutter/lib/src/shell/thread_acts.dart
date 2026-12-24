@@ -10,22 +10,30 @@ import '../model/quoted_words.dart';
 // it takes them (A425): a thread you start, one you write in, and one you
 // resolve, each in the frame of the press ([Acts]).
 
-/// [thread], as you resolve it [at], as the server will (S94): resolved by
-/// you, waiting on you no more. The server's row brings it once it's
-/// resolved, by you or by its agent meanwhile, whose word stands.
-Touch<ChatThread> resolving(ChatThreadId thread, {required DateTime at}) =>
-    Touch(
-      chatThreadActs,
-      thread,
-      makes: (held) => !held.open
-          ? held
-          : held.copyWith(
-              resolvedAt: () => at,
-              resolvedByAgent: () => false,
-              waitsOnYou: false,
-            ),
-      shows: (held) => !held.open,
-    );
+/// [thread], as you resolve it [at] under [sendId], the id it's sent with,
+/// as the server will (S94): resolved by you, waiting on you no more. The
+/// server's row brings it once it carries that id (S629; A445), or, from a
+/// server that gives a Resolve none, as it's resolved, by you or by its
+/// agent meanwhile, whose word stands.
+Touch<ChatThread> resolving(
+  ChatThreadId thread, {
+  required DateTime at,
+  required String sendId,
+}) => Touch(
+  chatThreadActs,
+  thread,
+  makes: (held) => !held.open
+      ? held
+      : held.copyWith(
+          resolvedAt: () => at,
+          resolvedByAgent: () => false,
+          waitsOnYou: false,
+        ),
+  shows: (held) => switch (held.resolveSendId) {
+    final id? => id == sendId,
+    null => !held.open,
+  },
+);
 
 /// [row], as your acts on their way make it, as your words written in it
 /// [at] make it, as the server will (S94): a reply more, yours the last
@@ -68,12 +76,14 @@ var _started = 0;
 
 /// A thread of [chat]'s you start [at] with your first words, [text],
 /// titled [title], from its message [fromItem] at [fromAt] or on the [words]
-/// you selected in it, beside its threads [known], as the server will start
-/// it (S94): numbered after them, on your title or else your first line,
-/// counting the message it's from as its first reply. It stands under an id
-/// of its own, below every id the server gives, until the server's answer
-/// names it, or, before the answer comes, the first thread of [chat]'s the
-/// server tells that none of [known] is, from the same message, on the same
+/// you selected in it, beside its threads [known], under [sendId], the id
+/// it's sent with, as the server will start it (S94): numbered after them,
+/// on your title or else your first line, counting the message it's from as
+/// its first reply. It stands under an id of its own, below every id the
+/// server gives, until the server's answer names it, or, before the answer
+/// comes, the thread the server tells carrying [sendId] (S629; A445). From
+/// a server before it, whose threads carry none, it's the first thread of
+/// [chat]'s that none of [known] is, from the same message, on the same
 /// topic: its first words.
 Touch<ChatThread> starting(
   ChatId chat, {
@@ -81,6 +91,7 @@ Touch<ChatThread> starting(
   required String text,
   required String title,
   required List<ChatThread> known,
+  required String sendId,
   String? fromItem,
   DateTime? fromAt,
   QuotedWords? words,
@@ -107,12 +118,15 @@ Touch<ChatThread> starting(
     adds: added,
     makes: (held) => held,
     shows: (held) => true,
-    finds: (held) =>
+    finds: (held) => switch (held.sendId) {
+      final id? => id == sendId,
+      null =>
         held.chat == chat &&
-        !ids.contains(held.id) &&
-        !held.byAgent &&
-        held.fromItem == fromItem &&
-        held.topic == topic,
+            !ids.contains(held.id) &&
+            !held.byAgent &&
+            held.fromItem == fromItem &&
+            held.topic == topic,
+    },
   );
 }
 

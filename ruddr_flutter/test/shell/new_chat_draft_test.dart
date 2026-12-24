@@ -164,6 +164,7 @@ class HeldStarts extends FakeBackend {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     await _gate.future;
     return super.launch(
@@ -177,6 +178,7 @@ class HeldStarts extends FakeBackend {
       images: images,
       name: name,
       chips: chips,
+      sendId: sendId,
     );
   }
 

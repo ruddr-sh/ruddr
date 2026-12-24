@@ -44,6 +44,7 @@ class LaunchReplyLater extends FakeBackend {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     final chat = await super.launch(
       kind: kind,
@@ -56,6 +57,7 @@ class LaunchReplyLater extends FakeBackend {
       images: images,
       name: name,
       chips: chips,
+      sendId: sendId,
     );
     await reply.future;
     return chat;

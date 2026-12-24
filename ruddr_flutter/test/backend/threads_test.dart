@@ -99,6 +99,46 @@ void main() {
         );
       },
     );
+
+    test(
+      'when its snapshot comes with a thread you started under the id w1-4 and resolved under w1-9, '
+      'then the list holds the thread carrying both ids (S629).',
+      () async {
+        api.threadStreams[3]!.last.add(
+          wire.ThreadEvent(
+            kind: wire.ThreadEventKind.snapshot,
+            threads: [
+              contextRow().copyWith(sendId: 'w1-4', resolveSendId: 'w1-9'),
+            ],
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(
+          [lists.last.single.sendId, lists.last.single.resolveSendId],
+          ['w1-4', 'w1-9'],
+        );
+      },
+    );
+
+    test(
+      'when its snapshot comes from a server before S629, its thread carrying no id, '
+      'then the list holds the thread with none.',
+      () async {
+        api.threadStreams[3]!.last.add(
+          wire.ThreadEvent(
+            kind: wire.ThreadEventKind.snapshot,
+            threads: [contextRow()],
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(
+          [lists.last.single.sendId, lists.last.single.resolveSendId],
+          [null, null],
+        );
+      },
+    );
   });
 
   group('Given the server,', () {
@@ -153,6 +193,30 @@ void main() {
       },
     );
 
+    test('when a thread is started under the id w1-4, '
+        'then the server is asked for it under w1-4.', () async {
+      await backendOver(
+        api,
+      ).startThread(const ChatId(3), 'Which first?', sendId: 'w1-4');
+
+      expect([api.calls.last.first, api.sendIds.last], ['startThread', 'w1-4']);
+    });
+
+    test('when thread 1 is resolved under the id w1-9, '
+        'then the server is asked to resolve it under w1-9.', () async {
+      await backendOver(
+        api,
+      ).resolveThread(const ChatThreadId(1), sendId: 'w1-9');
+
+      expect(
+        [api.calls.last, api.sendIds.last],
+        [
+          ['resolveThread', 1],
+          'w1-9',
+        ],
+      );
+    });
+
     test('when a reply is written in thread 1, '
         'then the server is asked to write it there.', () async {
       await backendOver(
@@ -174,6 +238,60 @@ void main() {
       await backendOver(api).readThread(const ChatThreadId(1));
 
       expect(api.calls.last, ['readThread', 1]);
+    });
+  });
+
+  group('Given a server out of reach of hc,', () {
+    late FakeApi api;
+
+    setUp(() {
+      api = FakeApi()
+        ..threadRefusal = wire.AgentException(
+          kind: wire.AgentErrorKind.unavailable,
+          message: "hc isn't answering",
+        );
+    });
+
+    test(
+      'when a thread is started under the id w1-4, '
+      "then it fails as one that may not have gone, never as refused yet, hc's words its refusal where a send again of w1-4 says nothing went (A445; round 1).",
+      () async {
+        final started = backendOver(
+          api,
+        ).startThread(const ChatId(3), 'Which first?', sendId: 'w1-4');
+
+        await expectLater(
+          started,
+          throwsA(
+            isA<Unconfirmed>().having(
+              (unconfirmed) => unconfirmed.refused.reason,
+              'refused',
+              "hc isn't answering",
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'when thread 1 is resolved under the id w1-9, '
+      'then its answer fails as lost, never as refused, so that it can go again under w1-9.',
+      () async {
+        final resolved = backendOver(
+          api,
+        ).resolveThread(const ChatThreadId(1), sendId: 'w1-9');
+
+        await expectLater(resolved, throwsA(isA<wire.AgentException>()));
+      },
+    );
+
+    test('when a thread is started with no id, '
+        'then it fails as refused, as it did before ids.', () async {
+      final started = backendOver(
+        api,
+      ).startThread(const ChatId(3), 'Which first?');
+
+      await expectLater(started, throwsA(isA<Refused>()));
     });
   });
 

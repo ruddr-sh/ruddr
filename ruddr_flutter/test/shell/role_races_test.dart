@@ -35,6 +35,7 @@ class FirstStartWaits extends HeldRoles {
     List<YourImage> images = const [],
     String? name,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) {
     if (!_attempted) {
       _attempted = true;
@@ -52,6 +53,7 @@ class FirstStartWaits extends HeldRoles {
       images: images,
       name: name,
       chips: chips,
+      sendId: sendId,
     );
   }
 }

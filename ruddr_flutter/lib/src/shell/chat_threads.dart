@@ -47,6 +47,7 @@ import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
 import 'composer_images.dart' show pullBackFrom;
 import 'decision_thread.dart' show YouDisc;
+import 'draft_sync.dart' show newSendId;
 import 'decisions_state.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
@@ -68,6 +69,7 @@ import 'warm_chat.dart' show WarmScope;
 import 'thread_acts.dart';
 import 'time.dart';
 import 'read_selection.dart';
+import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
 
 // The looks a [ThreadCard] takes, the one card's (A187), with it.
 export 'margin.dart' show ThreadCardLook;
@@ -1745,17 +1747,33 @@ class _CardHead extends ConsumerWidget {
 
 /// Resolves [thread] as you, as its agent's `ruddr thread resolve` does,
 /// an act of yours ([resolving]; A425): it stands resolved in the frame you
-/// ask, its card moving to Settled then. One the server refuses stands
-/// again as it was, its card where it stood. Read through [container], as
-/// the card that asked moves to Settled meanwhile.
+/// ask, its card moving to Settled then. It goes under an id made as you
+/// ask, the same when it goes again after a drop, which the server takes
+/// once (S629; A445). One the server refuses stands again as it was, its
+/// card where it stood. Read through [container], as the card that asked
+/// moves to Settled meanwhile.
 Future<void> resolveThread(
   ProviderContainer container,
   ChatThreadId thread,
 ) async {
+  final sendId = newSendId();
+  final backend = container.read(backendProvider);
   try {
-    await container.read(actsProvider.notifier).act([
-      resolving(thread, at: container.read(clockProvider).now()),
-    ], () => container.read(backendProvider).resolveThread(thread));
+    await container.read(actsProvider.notifier).act(
+      [
+        resolving(
+          thread,
+          at: container.read(clockProvider).now(),
+          sendId: sendId,
+        ),
+      ],
+      () => sendUnderId(
+        backend.reach,
+        (sendId) => backend.resolveThread(thread, sendId: sendId),
+        sendId: sendId,
+        again: () => container.read(sendsAgainProvider),
+      ),
+    );
   } on Object catch (_) {
     // The thread stays open, its card where it stood.
   }
@@ -1767,12 +1785,15 @@ Future<void> resolveThread(
 /// in the frame you send it, its card stands among the chat's threads with
 /// your words in it on their way ([threadStartsProvider]), open in the
 /// panel as the server's answer opened it, and the server's thread takes
-/// its place as it names it, its words what you sent. One the server
-/// refuses leaves, the panel back on the chat's threads, and its refusal
-/// goes on, as the box that sent it gives your words back; one whose answer
-/// is lost stays on its way, and is reported. Read through
-/// [container], as the box that sent it can go meanwhile, as you open
-/// another chat.
+/// its place as it names it, its words what you sent. It goes under an id
+/// made as you send it, the same when it goes again after a drop, by which
+/// the server starts it once and the thread it tells is known (S629; A445).
+/// One the server refuses leaves, the server's thread too where it showed
+/// it before its agent's terminal refused your words (S600), the panel
+/// back on the chat's threads, and its refusal goes on, as the box that
+/// sent it gives your words back; one whose answer is lost stays on its
+/// way, and is reported. Read through [container], as the box that sent it
+/// can go meanwhile, as you open another chat.
 Future<void> startThreadIn(
   ProviderContainer container,
   ChatId chat,
@@ -1790,12 +1811,14 @@ Future<void> startThreadIn(
       ?.where((each) => each.id == chat)
       .firstOrNull
       ?.kind;
+  final sendId = newSendId();
   final touch = starting(
     chat,
     at: now,
     text: text,
     title: title,
     known: container.read(chatModelsProvider)[chat]?.threads ?? const [],
+    sendId: sendId,
     fromItem: from?.id,
     fromAt: from?.at,
     words: quoted,
@@ -1821,10 +1844,10 @@ Future<void> startThreadIn(
   ]);
   // Wherever it stands, the thread the server names takes its place: in
   // the panel, as it shows the one on its way, and with what it began.
-  var named = false;
+  ChatThreadId? named;
   void name(ChatThreadId thread) {
-    if (named) return;
-    named = true;
+    if (named != null) return;
+    named = thread;
     starts.named(going, thread);
     final shown = container.read(sidePanelProvider).threadsOf;
     final focus = container.read(sidePanelProvider).threadShows;
@@ -1834,22 +1857,27 @@ Future<void> startThreadIn(
   }
 
   panel.openThread(chat, going);
+  final backend = container.read(backendProvider);
   try {
     await container
         .read(actsProvider.notifier)
         .act(
           [touch],
-          () => container
-              .read(backendProvider)
-              .startThread(
-                chat,
-                text,
-                topic: title.trim().isEmpty ? null : title.trim(),
-                fromItem: from?.id,
-                images: images,
-                chips: chips,
-                quoted: quoted,
-              ),
+          () => sendUnderId(
+            backend.reach,
+            (sendId) => backend.startThread(
+              chat,
+              text,
+              topic: title.trim().isEmpty ? null : title.trim(),
+              fromItem: from?.id,
+              images: images,
+              chips: chips,
+              quoted: quoted,
+              sendId: sendId,
+            ),
+            sendId: sendId,
+            again: () => container.read(sendsAgainProvider),
+          ),
           // The server's thread stands from its answer until the stream
           // tells it.
           landed: (started) {
@@ -1867,9 +1895,13 @@ Future<void> startThreadIn(
           found: (thread) => name(thread! as ChatThreadId),
         );
   } on Refused {
+    // Taken back as its agent's terminal refused it, once the server had
+    // told it too (S600): it leaves under the name it took as well.
     starts.taken(going);
+    if (named case final thread?) starts.taken(thread);
     final focus = container.read(sidePanelProvider).threadShows;
-    if (focus is ThreadFocus && focus.thread == going) {
+    if (focus is ThreadFocus &&
+        (focus.thread == going || focus.thread == named)) {
       panel.listThreads(chat);
     }
     rethrow;

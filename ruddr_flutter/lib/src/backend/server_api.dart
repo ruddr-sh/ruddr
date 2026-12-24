@@ -174,8 +174,8 @@ abstract interface class ServerApi {
   /// `terminals.end(address)` (S378).
   Future<void> endTerminal(String address);
 
-  /// `agents.launch(request)`.
-  Future<wire.AgentView> launch(wire.LaunchRequest request);
+  /// `agents.launch(request, sendId:)`.
+  Future<wire.AgentView> launch(wire.LaunchRequest request, {String? sendId});
 
   /// `roles.list(projectId)`.
   Future<List<wire.AgentRole>> roles({int? projectId});
@@ -995,7 +995,7 @@ abstract interface class ServerApi {
   Future<wire.ChatPage> threadPage(int threadId, String? before);
 
   /// `threads.start(chatId, text, topic:, fromItem:, images:, chips:,
-  /// words:)`.
+  /// words:, sendId:)`.
   Future<wire.ChatThread> startThread(
     int chatId,
     String text, {
@@ -1004,6 +1004,7 @@ abstract interface class ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     wire.QuotedWords? words,
+    String? sendId,
   });
 
   /// `threads.write(threadId, text, images:, chips:, sendId:)`.
@@ -1015,8 +1016,8 @@ abstract interface class ServerApi {
     String? sendId,
   });
 
-  /// `threads.resolve(threadId)`.
-  Future<wire.ChatThread> resolveThread(int threadId);
+  /// `threads.resolve(threadId, sendId:)`.
+  Future<wire.ChatThread> resolveThread(int threadId, {String? sendId});
 
   /// `threads.read(threadId)`.
   Future<wire.ChatThread> readThread(int threadId);
@@ -1965,8 +1966,8 @@ class ClientApi implements ServerApi {
   Future<void> endTerminal(String address) => client.terminals.end(address);
 
   @override
-  Future<wire.AgentView> launch(wire.LaunchRequest request) =>
-      client.agents.launch(request);
+  Future<wire.AgentView> launch(wire.LaunchRequest request, {String? sendId}) =>
+      client.agents.launch(request, sendId: sendId);
 
   @override
   Future<List<wire.AgentRole>> roles({int? projectId}) =>
@@ -2954,6 +2955,7 @@ class ClientApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     wire.QuotedWords? words,
+    String? sendId,
   }) => client.threads.start(
     chatId,
     text,
@@ -2962,6 +2964,7 @@ class ClientApi implements ServerApi {
     images: images,
     chips: chips,
     words: words,
+    sendId: sendId,
   );
 
   @override
@@ -2980,8 +2983,8 @@ class ClientApi implements ServerApi {
   );
 
   @override
-  Future<wire.ChatThread> resolveThread(int threadId) =>
-      client.threads.resolve(threadId);
+  Future<wire.ChatThread> resolveThread(int threadId, {String? sendId}) =>
+      client.threads.resolve(threadId, sendId: sendId);
 
   @override
   Future<wire.ChatThread> readThread(int threadId) =>

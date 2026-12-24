@@ -17,8 +17,11 @@ class HeldLaunch extends FakeApi {
   final ready = Completer<void>();
 
   @override
-  Future<wire.AgentView> launch(wire.LaunchRequest request) async {
-    final agent = await super.launch(request);
+  Future<wire.AgentView> launch(
+    wire.LaunchRequest request, {
+    String? sendId,
+  }) async {
+    final agent = await super.launch(request, sendId: sendId);
     await ready.future;
     return agent;
   }
