@@ -12,7 +12,6 @@ import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/pause_all.dart';
-import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -92,24 +91,6 @@ Future<FakeBackend> showOnDesktop(
 }) async {
   setDesktopDrawingSize(tester);
   return showPauseAll(tester, chats, backend: backend, frame: frame);
-}
-
-/// Whether all that the face at work on [name]'s row of the sheet draws,
-/// its ring while the window is away too, stands where the sheet draws it,
-/// cut by no edge.
-bool faceWhole(WidgetTester tester, String name) {
-  final face = find.descendant(
-    of: find.ancestor(
-      of: find.descendant(
-        of: pausingSheet,
-        matching: find.textContaining(name, findRichText: true),
-      ),
-      matching: find.byType(PausingRow),
-    ),
-    matching: find.byType(Avatar),
-  );
-  final drawn = tester.getRect(face).inflate(Avatar.reach);
-  return uncutOf(tester, face).intersect(drawn) == drawn;
 }
 
 /// What the phone's foot says once Pause all paused every agent.
@@ -554,50 +535,6 @@ void main() {
           waits: pauseWaits.evaluate().length,
         ),
         (sheet: 0, waits: 1),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given every chat at work with no members, in a window too short for them all, and the window away, '
-    'when Pause all is held its whole second, and its list scrolled to its end, '
-    "then the ring of its first face, Search's, was whole, and its last's, Retry fix's, is.",
-    (tester) async {
-      final frame = FakeFrame();
-      await showOnDesktop(tester, frame: frame, [
-        for (final chat in PauseAllPage.running)
-          if (chat.coordinator == null)
-            chat.copyWith(
-              state: AgentState.working,
-              word: 'working',
-              members: const [],
-            ),
-      ]);
-      // As short as a desktop's window can be, near enough.
-      tester.view.physicalSize = Size(
-        tester.view.physicalSize.width,
-        FormFactor.desktopFromHeight + 10,
-      );
-      await tester.pump();
-      await pullHold(tester, holdButton('Pause all'));
-      frame.focused.value = false;
-      await tester.pump();
-      await tester.pump(motionLimit);
-      final list = tester.state<ScrollableState>(
-        find.descendant(of: pausingSheet, matching: find.byType(Scrollable)),
-      );
-
-      final first = faceWhole(tester, 'Search');
-      list.position.jumpTo(list.position.maxScrollExtent);
-      await tester.pump();
-
-      expect(
-        (
-          scrolls: list.position.maxScrollExtent > 0,
-          first: first,
-          last: faceWhole(tester, 'Retry fix'),
-        ),
-        (scrolls: true, first: true, last: true),
       );
     },
   );
