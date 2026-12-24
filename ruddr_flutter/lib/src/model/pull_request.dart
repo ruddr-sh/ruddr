@@ -242,22 +242,32 @@ class PullRequest {
 
 /// A project's open pull requests as the server tells them, in no order,
 /// and whether its reading of them ended since the stream opened, so that
-/// an empty lane is known to be one, as a project's work is ([read]).
+/// an empty lane is known to be one, as a project's work is ([read]); and
+/// the [repository] they were read from, `owner/name`, since a project's
+/// moves apart from them, as your pick of its other one does (S673).
 @immutable
 class PullRequests {
-  const PullRequests(this.rows, {this.read = true});
+  const PullRequests(this.rows, {this.read = true, this.repository});
 
   final List<PullRequest> rows;
   final bool read;
+
+  /// Null from a server that doesn't say, or a project on none: they are
+  /// the project's then, whichever it reads.
+  final String? repository;
+
+  /// Whether they are those of a project that reads [gitHub].
+  bool areOf(String? gitHub) => repository == null || repository == gitHub;
 
   @override
   bool operator ==(Object other) =>
       other is PullRequests &&
       listEquals(other.rows, rows) &&
-      other.read == read;
+      other.read == read &&
+      other.repository == repository;
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(rows), read);
+  int get hashCode => Object.hash(Object.hashAll(rows), read, repository);
 }
 
 /// Where a login stands on a project's Collaborators list (the GitHub

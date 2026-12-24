@@ -61,6 +61,7 @@ import '../widgets/giving_head.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
 import 'routines_state.dart' show shownRoutinesProvider;
+import 'repository_door.dart';
 import 'send_note.dart';
 import 'team.dart';
 import 'chat_acts.dart' show chatActLateProvider;
@@ -192,10 +193,16 @@ class ProjectPageView extends HookConsumerWidget {
                       // way as Code's does (A385). The switch's tabs say
                       // how many each lane holds, so it's as wide as they
                       // say.
+                      // The repository it reads after the project's name,
+                      // a door to your fork and its source once its folder
+                      // holds both (page 115; A471).
                       ProjectPage.pullRequests => Consumer(
                         builder: (context, ref, _) => _HeadingBeside(
                           title: ProjectPage.pullRequests.label,
-                          detail: [project.name, ?project.gitHub].join(' · '),
+                          detail: ProjectRepository.wordsOf(project),
+                          detailMore: ProjectRepository.moreThanWords(project),
+                          detailed: (style) =>
+                              ProjectRepository(project: project, style: style),
                           beside: switchBeside.value
                               ? PullRequestLaneSwitch(project: project.id)
                               : const SizedBox.shrink(),
@@ -435,6 +442,8 @@ class _HeadingBeside extends StatelessWidget {
     required this.detail,
     required this.beside,
     required this.widths,
+    this.detailed,
+    this.detailMore = 0,
     this.onBesideFits,
     this.end,
   });
@@ -443,6 +452,12 @@ class _HeadingBeside extends StatelessWidget {
   final String detail;
   final Widget beside;
   final Widget? end;
+
+  /// What draws [detail], in its type, where it's more than plain words, as
+  /// the PRs' repository's door; and how much wider than [detail]'s words
+  /// it stands whole.
+  final Widget Function(TextStyle style)? detailed;
+  final double detailMore;
 
   /// What learns whether [beside] fits beside the heading
   /// ([GivingHead.onBesideFits]).
@@ -458,11 +473,19 @@ class _HeadingBeside extends StatelessWidget {
     return GivingHead(
       name: (whole: name, least: _Heading.nameWidthIn(context, '…')),
       heading:
-          name + _Heading.detailGap + _Heading.detailWidthIn(context, detail),
+          name +
+          _Heading.detailGap +
+          _Heading.detailWidthIn(context, detail) +
+          detailMore,
       beside: widths,
       onBesideFits: onBesideFits,
       children: [
-        _Heading(title: title, detail: detail, fills: false),
+        _Heading(
+          title: title,
+          detail: detail,
+          detailed: detailed,
+          fills: false,
+        ),
         beside,
         end ?? const SizedBox.shrink(),
       ],

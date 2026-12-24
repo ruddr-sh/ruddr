@@ -1008,6 +1008,22 @@ abstract interface class Backend {
   /// read.
   Stream<PullRequests> watchPullRequests(ProjectId project);
 
+  /// Project [project]'s two repositories as the door in its PRs' head
+  /// opens them (S673; github.md, *Which repository a project reads*): its
+  /// [Project.gitHubFork]'s source, then its fork, each with how many pull
+  /// requests it has open, read from GitHub now. A count GitHub can't give
+  /// now is null. None for a project with no fork.
+  Future<List<RepositoryPulls>> openPulls(ProjectId project);
+
+  /// Reads [repository], `owner/name`, one of project [project]'s
+  /// [Project.gitHubFork]'s two, from now on (S673): kept with the project
+  /// on every device until you pick again or its folder loses that remote.
+  /// It answers the project as it is now, the projects tell it as they
+  /// change, and its pull requests' watch reads them again, from a
+  /// snapshot with none until its reading ends. One that isn't one of the
+  /// two is [Refused].
+  Future<Project> pickGitHub(ProjectId project, String repository);
+
   /// Pins project [project]'s pull request [number] after those pinned,
   /// or, with [pinned] false, unpins it, for every device.
   Future<void> pinPullRequest(

@@ -127,6 +127,7 @@ class FakeBackend implements Backend {
     Map<(ProjectId, int), AgentPage> pullOpens = const {},
     Map<ProjectId, List<WorkRow>> work = const {},
     Map<ProjectId, List<PullRequest>> pullRequests = const {},
+    Map<String, List<PullRequest>> repositoryPulls = const {},
     Map<ProjectId, List<Collaborator>> collaborators = const {},
     Map<(ProjectId, int), IssueGlance> issues = const {},
     Map<ProjectId, List<ProjectIssue>> projectIssues = const {},
@@ -199,6 +200,10 @@ class FakeBackend implements Backend {
        },
        _pullRequests = {
          for (final MapEntry(:key, :value) in pullRequests.entries)
+           key: List.unmodifiable(value),
+       },
+       _repositoryPulls = {
+         for (final MapEntry(:key, :value) in repositoryPulls.entries)
            key: List.unmodifiable(value),
        },
        _collaborators = {
@@ -8735,6 +8740,15 @@ class FakeBackend implements Backend {
   /// leaves them.
   final _pullRequestsUnread = <ProjectId>{};
 
+  /// The repository each project's pull requests were read from (S673),
+  /// which stays as the project's own moves, until they're told again.
+  late final Map<ProjectId, String?> _pullRequestsFrom = {
+    for (final project in _projects) project.id: project.gitHub,
+  };
+
+  String? _gitHubOf(ProjectId project) =>
+      _projects.where((each) => each.id == project).firstOrNull?.gitHub;
+
   @override
   Stream<PullRequests> watchPullRequests(ProjectId project) =>
       Stream.multi((listener) {
@@ -8742,6 +8756,7 @@ class FakeBackend implements Backend {
         PullRequests now() => PullRequests(
           _pullRequests[project] ?? const [],
           read: !_pullRequestsUnread.contains(project),
+          repository: _pullRequestsFrom[project],
         );
         listener.add(now());
         final changes = _pullRequestChanges.stream
@@ -8772,19 +8787,114 @@ class FakeBackend implements Backend {
 
   /// Tells each watch of [project]'s pull requests its [rows] as they are
   /// now, as the server tells each that changes, comes or goes; with [read]
-  /// false, as its reading goes on.
+  /// false, as its reading goes on. They are the project's repository's, or
+  /// [from]'s, as where the project's own change to it comes after them
+  /// (S673).
   void tellPullRequests(
     ProjectId project,
     List<PullRequest> rows, {
     bool read = true,
+    String? from,
   }) {
     _pullRequests[project] = List.unmodifiable(rows);
+    _pullRequestsFrom[project] = from ?? _gitHubOf(project);
     if (read) {
       _pullRequestsUnread.remove(project);
     } else {
       _pullRequestsUnread.add(project);
     }
     _pullRequestChanges.add(project);
+  }
+
+  /// Each repository's open pull requests by its `owner/name`, as a pick
+  /// of it reads them (S673): the other one of a project's fork and its
+  /// source, the rows of the one it read before kept here as it moves,
+  /// pins and all.
+  final Map<String, List<PullRequest>> _repositoryPulls;
+
+  /// What each next [openPulls] waits for before it answers, in order, as
+  /// GitHub reading the counts takes its time.
+  final openPullsWait = <Future<void>>[];
+
+  /// What [openPulls] fails with while set, as with the server out of
+  /// reach; null for none.
+  Object? openPullsFails;
+
+  /// Each repository's count of open pull requests that GitHub can't give
+  /// now, which [openPulls] answers null.
+  final openPullsUnknown = <String>{};
+
+  /// Each [pickGitHub] asked for, in order: its project and the repository.
+  final gitHubPicks = <(ProjectId, String)>[];
+
+  /// What each next pick's reading of its repository's pull requests waits
+  /// for before its rows come, in order, its watch's snapshot with none
+  /// standing meanwhile, as GitHub reading them takes its time.
+  final pickReadsWait = <Future<void>>[];
+
+  /// The pull requests [repository] has open as [project]'s watch would
+  /// read them: the ones it reads now, else those kept for it.
+  List<PullRequest> _pullsOf(Project project, String repository) =>
+      repository == project.gitHub
+      ? _pullRequests[project.id] ?? const []
+      : _repositoryPulls[repository] ?? const [];
+
+  /// As the server reads them (S673): its fork's source, then its fork,
+  /// each with how many it has open, those [openPullsUnknown] holds null,
+  /// none for a project with no fork.
+  @override
+  Future<List<RepositoryPulls>> openPulls(ProjectId project) async {
+    if (openPullsWait.isNotEmpty) await openPullsWait.removeAt(0);
+    if (openPullsFails case final failure?) throw failure;
+    final its = _projects.firstWhere((each) => each.id == project);
+    return [
+      for (final repository in its.gitHubFork?.both ?? const <String>[])
+        RepositoryPulls(
+          repository,
+          open: openPullsUnknown.contains(repository)
+              ? null
+              : _pullsOf(its, repository).length,
+        ),
+    ];
+  }
+
+  /// As the server keeps it (S673): one of the project's two read from
+  /// now on ([pickedGitHub]), answered as it is now; another, [Refused].
+  @override
+  Future<Project> pickGitHub(ProjectId project, String repository) async {
+    gitHubPicks.add((project, repository));
+    final its = _projects.firstWhere((each) => each.id == project);
+    if (!(its.gitHubFork?.both.contains(repository) ?? false)) {
+      throw Refused("$repository isn't one of ${its.name}'s repositories");
+    }
+    return pickedGitHub(project, repository);
+  }
+
+  /// [project] reads [repository] from now on, as a pick of it here or on
+  /// another device leaves it (S673): the projects tell it, and each watch
+  /// of its pull requests is sent a snapshot with none, then
+  /// [repository]'s, read, once the next of [pickReadsWait] lets them.
+  /// Answers the project as it is now.
+  Project pickedGitHub(ProjectId project, String repository) {
+    final its = _projects.firstWhere((each) => each.id == project);
+    // The one it reads already: nothing moves.
+    if (its.gitHub == repository) return its;
+    if (its.gitHub case final was?) {
+      _repositoryPulls[was] = _pullRequests[project] ?? const [];
+    }
+    final picked = its.readingGitHub(repository);
+    projects = [
+      for (final each in _projects) each.id == project ? picked : each,
+    ];
+    tellPullRequests(project, const [], read: false);
+    void read() =>
+        tellPullRequests(project, _repositoryPulls[repository] ?? const []);
+    if (pickReadsWait.isEmpty) {
+      read();
+    } else {
+      unawaited(pickReadsWait.removeAt(0).then((_) => read()));
+    }
+    return picked;
   }
 
   /// Pins project [project]'s pull request [number] after the last pinned,

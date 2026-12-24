@@ -575,7 +575,9 @@ Project projectOfView(wire.ProjectView view) => Project(
     null => paletteOf(view.palette),
   },
   notes: view.notes,
-  // Its repository on GitHub, for Post as an issue (S150).
+  // Its repository on GitHub, for Post as an issue (S150). Its fork and
+  // the fork's source, its head's door to the two, come with S673's
+  // `gitHubFork` (A471): until then it has none.
   gitHub: view.gitHub,
   // Whether it's a repository, Files and Work reading it so (S212).
   repository: view.repository,

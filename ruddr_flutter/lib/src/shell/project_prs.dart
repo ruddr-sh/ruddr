@@ -51,11 +51,33 @@ final pullRequestsKeptProvider = Provider<Map<ProjectId, PullRequests>>(
   (_) => {},
 );
 
-/// Project [ProjectId]'s open pull requests, as the server tells them,
-/// read while its PRs view shows (github.md, *Reads and refresh*: a
-/// repository's PRs are read when their view opens), what it last told
-/// standing from its first frame.
-final projectPullRequestsProvider = NotifierProvider.autoDispose
+/// Project [ProjectId]'s open pull requests, read while its PRs view shows
+/// (github.md, *Reads and refresh*: a repository's PRs are read when their
+/// view opens), what the server last told standing from its first frame:
+/// those of the repository the project reads now alone. The project and
+/// its pull requests come each on its own, in either order, so those told
+/// of the one it read before are none of its, and it waits for its own, as
+/// after your pick of your fork's source or your fork ([PullRequests.areOf];
+/// A471).
+final projectPullRequestsProvider = Provider.autoDispose
+    .family<AsyncValue<PullRequests>, ProjectId>((ref, id) {
+      final told = ref.watch(pullRequestsToldProvider(id));
+      final project = ref.watch(
+        projectsProvider.select(
+          (projects) =>
+              projects.value?.where((each) => each.id == id).firstOrNull,
+        ),
+      );
+      return switch (told.value) {
+        final pulls? when project != null && !pulls.areOf(project.gitHub) =>
+          const AsyncLoading(),
+        _ => told,
+      };
+    });
+
+/// Project [ProjectId]'s open pull requests as the server tells them, of
+/// whichever repository it read ([PullRequests.repository]).
+final pullRequestsToldProvider = NotifierProvider.autoDispose
     .family<ProjectPullRequestsFollow, AsyncValue<PullRequests>, ProjectId>(
       ProjectPullRequestsFollow.new,
     );
@@ -525,21 +547,25 @@ class _Lane extends HookConsumerWidget {
     // Whether a reading ended with none in the lane. One read again, as when
     // the view opens again, says so still until a pull request comes or the
     // reading fails (loading.md: a view opened before shows what it had).
-    final none = useRef(false);
-    none.value = pulls != null && held == 0 && (pulls.read || none.value);
+    // Another repository read, as your pick of your fork's source or your
+    // fork, is read anew: its wait, never the last one's none (A471).
+    final noneOf = useRef<({String? repository})?>(null);
+    final its = (repository: project.gitHub);
+    final none =
+        pulls != null && held == 0 && (pulls.read || noneOf.value == its);
+    noneOf.value = none ? its : null;
     // Nothing in the lane yet, and the reading not ended: no empty lane
     // before the server knows, but the view's wait in its place, as Work's
     // (loading.md, *No empty state before the view knows*; S159).
     final wait = held > 0
         ? null
-        : none.value
+        : none
         ? ViewNone('No open PRs', where: project.gitHub)
         : waitOf(
             pulls == null ? read : const AsyncLoading<PullRequests>(),
             reading: "Reading ${project.name}'s PRs",
             failed: "Couldn't read ${project.name}'s PRs",
-            again: () =>
-                ref.invalidate(projectPullRequestsProvider(project.id)),
+            again: () => ref.invalidate(pullRequestsToldProvider(project.id)),
           );
     void pin(PullRequest row) => ref
         .read(backendProvider)

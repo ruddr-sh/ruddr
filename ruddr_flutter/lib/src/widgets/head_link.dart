@@ -9,19 +9,26 @@ import 'state_fade.dart';
 /// A link in a thing's head (design page 14's `.dec-h a.up`; navigation.md,
 /// *A thing's head carries its links*): [child], which takes a ground as
 /// the pointer rests on it, a little past its edges, so that it stands
-/// where plain words would.
+/// where plain words would. One that opens a menu, as the repository a
+/// project's PRs read (design page 115's `.rpo`), says whether it's open
+/// ([open]), and keeps its ground while it is.
 class HeadLink extends HookWidget {
   const HeadLink({
     super.key,
     required this.label,
     required this.onPressed,
     required this.child,
+    this.open,
   });
 
   /// Where it goes, for screen readers.
   final String label;
   final VoidCallback onPressed;
   final Widget child;
+
+  /// For one that opens a menu, whether the menu is open: a button then,
+  /// for screen readers, that says so; null for a link.
+  final bool? open;
 
   /// How far past its words its ground reaches (`margin: -3px -6px`).
   static const _reach = EdgeInsets.symmetric(horizontal: 6, vertical: 3);
@@ -30,8 +37,11 @@ class HeadLink extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
+    final open = this.open;
     return Semantics(
-      link: true,
+      link: open == null,
+      button: open != null,
+      expanded: open,
       label: label,
       onTap: onPressed,
       excludeSemantics: true,
@@ -51,7 +61,7 @@ class HeadLink extends HookWidget {
                 right: -_reach.right,
                 bottom: -_reach.bottom,
                 child: StateFade(
-                  on: hovered.value,
+                  on: hovered.value || (open ?? false),
                   builder: (context, t, _) => DecoratedBox(
                     decoration: ControlDecoration(
                       color: Color.lerp(
