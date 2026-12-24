@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/shell/sign_in_start.dart';
+import 'package:ruddr_flutter/src/shell/wsl.dart' show WslExe;
 
 // Windows' registry as the tests keep it (A195): HKEY_CURRENT_USER's keys
 // in memory, so that no test writes the owner's Run key, and Startup apps'
@@ -13,6 +14,10 @@ const switchesKey =
 
 /// A switch Startup apps set off: 3, then when it was switched.
 const switchedOff = [3, 0, 0, 0, 106, 46, 145, 76, 91, 98, 220, 1];
+
+/// The registry of a PC with WSL, whose service is in.
+MemoryRegistry registryWithWsl() =>
+    MemoryRegistry()..ofMachine.add(WslExe.service);
 
 /// HKEY_CURRENT_USER as a test keeps it: each key's values, by name; one
 /// that [refuses] throws as Windows refuses a write.

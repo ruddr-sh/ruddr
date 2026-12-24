@@ -123,9 +123,22 @@ class WslPc extends FakeWsl implements WslInstaller {
   /// Ubuntu's download ends, and it's in, never opened by anyone.
   void ubuntuIsIn() {
     processes.remove(ubuntuInstaller);
+    _goesIn();
     here.add('Ubuntu');
     stands['Ubuntu'] = DistroStand.unopened;
     _ubuntu?.complete((code: 0, out: '', err: ''));
+  }
+
+  /// The windows WSL opened of its own, over whatever was there.
+  final windows = <String>[];
+
+  /// Whether WSL keeps that its welcome was seen.
+  var welcomeSeen = false;
+
+  /// A distro goes in: WSL welcomes you as its first does, once.
+  void _goesIn() {
+    if (here.isEmpty && !welcomeSeen) windows.add('Welcome to WSL');
+    welcomeSeen = true;
   }
 
   /// Why Windows runs no `wsl.exe` that would download; none unless told.
@@ -308,6 +321,7 @@ class WslPc extends FakeWsl implements WslInstaller {
   @override
   Future<CommandRun?> tryMachine() async {
     _calls('try its machine');
+    _goesIn();
     whileTried?.call();
     return virtualization ? (code: 0, out: '', err: '') : virtualizationIsOff;
   }
@@ -323,6 +337,9 @@ class WslPc extends FakeWsl implements WslInstaller {
     started(ubuntuInstaller);
     return (_ubuntu = Completer()).future;
   }
+
+  @override
+  Future<void> skipWelcome() async => welcomeSeen = true;
 
   @override
   Future<DistroStand> standOf(String distro) async =>

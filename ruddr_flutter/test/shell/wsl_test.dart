@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 import 'package:ruddr_flutter/src/shell/wsl_set_up.dart' show installWhy;
 
+import '../support/registry.dart';
 import '../support/windows_programs.dart';
 
 // What the app reads of `wsl.exe` (startup.md; A179's probe): the distros
@@ -24,7 +25,11 @@ Future<WslExe> wslExeIn(Directory folder, String script) async {
   final exe = File('${folder.path}/wsl.exe')
     ..writeAsStringSync('#!/bin/sh\n$script');
   await Process.run('chmod', ['+x', exe.path]);
-  return WslExe(executable: exe.path, program: exe.path);
+  return WslExe(
+    registry: registryWithWsl(),
+    executable: exe.path,
+    program: exe.path,
+  );
 }
 
 /// WSL's entries in the registry, as `reg.exe` writes them: Debian, opened
@@ -307,6 +312,7 @@ void main() {
       pc = await WindowsPrograms.scratch();
       await pc.put('wsl.exe', 'echo "Press any key to install"');
       wsl = WslExe(
+        registry: MemoryRegistry(),
         executable: pc.pathOf('wsl.exe'),
         program: pc.pathOf('Program Files/WSL/wsl.exe'),
       );
@@ -363,6 +369,55 @@ void main() {
     );
   });
 
+  group(
+    "Given a PC whose WSL is going in, its files there and its service still to come,",
+    () {
+      late WindowsPrograms pc;
+      late MemoryRegistry registry;
+      late WslExe wsl;
+
+      setUp(() async {
+        pc = await WindowsPrograms.scratch();
+        registry = MemoryRegistry();
+        // Windows' own small one, which says so until WSL is in.
+        await pc.put(
+          'wsl.exe',
+          'echo "The Windows Subsystem for Linux is not installed."; exit 1',
+        );
+        wsl = WslExe(
+          registry: registry,
+          executable: pc.pathOf('wsl.exe'),
+          program: pc.pathOf('wsl.exe'),
+        );
+      });
+
+      test(
+        'when the app asks whether WSL is here, and for its distros, '
+        'then it is not, with none, and wsl.exe was never run (A466).',
+        () async {
+          final asked = [await wsl.installed(), await wsl.distros()];
+
+          expect(
+            [asked, pc.calls],
+            [
+              [isFalse, isEmpty],
+              isEmpty,
+            ],
+          );
+        },
+      );
+
+      test('when its service goes in, and the app asks again, '
+          'then WSL is here (A466).', () async {
+        registry.ofMachine.add(WslExe.service);
+
+        final here = await wsl.installed();
+
+        expect(here, isTrue);
+      });
+    },
+  );
+
   group('Given a PC with WSL,', () {
     late WindowsPrograms pc;
     late WslExe wsl;
@@ -370,6 +425,7 @@ void main() {
     setUp(() async {
       pc = await WindowsPrograms.scratch();
       wsl = WslExe(
+        registry: registryWithWsl(),
         executable: pc.pathOf('wsl.exe'),
         program: pc.pathOf('wsl.exe'),
         tar: 'tar',
@@ -433,6 +489,32 @@ void main() {
       expect(stands, DistroStand.opened);
     });
 
+    test("when WSL's welcome is to be skipped, and WSL keeps no mark that it was seen, "
+        'then the mark goes in, as WSL writes it itself (A466).', () async {
+      await pc.put('reg.exe', r'[ "$1" != query ]');
+
+      await wsl.skipWelcome();
+
+      expect(pc.calls, [
+        r'reg.exe query HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss /v OOBEComplete',
+        r'reg.exe add HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss /v OOBEComplete /t REG_DWORD /d 1 /f',
+      ]);
+    });
+
+    test(
+      "when WSL's welcome is to be skipped, and WSL keeps a mark of its own on it, "
+      'then nothing is written (A466).',
+      () async {
+        await pc.put('reg.exe', "echo '    OOBEComplete    REG_DWORD    0x0'");
+
+        await wsl.skipWelcome();
+
+        expect(pc.calls, [
+          r'reg.exe query HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss /v OOBEComplete',
+        ]);
+      },
+    );
+
     test(
       'when Ubuntu is opened in a window, '
       'then Windows starts it in one of its own, with no command (A486).',
@@ -446,6 +528,26 @@ void main() {
         ]);
       },
     );
+
+    test('when Ubuntu is opened in a window that stays open, '
+        'then the app goes on beside it (A466).', () async {
+      // As Windows' own does, `start` leaves the window what cmd.exe wrote
+      // to, which is open until the window closes.
+      final closed = File(pc.pathOf('closed'));
+      addTearDown(() => closed.writeAsString(''));
+      await pc.put(
+        'cmd.exe',
+        'while [ -d "${closed.parent.path}" ] && [ ! -e "${closed.path}" ]; '
+            'do sleep 0.1; done &',
+      );
+
+      final wentOn = await wsl
+          .open('Ubuntu')
+          .then((_) => true)
+          .timeout(const Duration(seconds: 10), onTimeout: () => false);
+
+      expect(wentOn, isTrue);
+    });
 
     test(
       "when its distros are asked for, Debian its default and Ubuntu beside it, "

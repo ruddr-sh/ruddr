@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/wsl.dart';
 
 import '../support/carried_build.dart';
 import '../support/programs.dart';
+import '../support/registry.dart';
 import '../support/wsl.dart';
 
 // The server the Linux and Windows apps carry and set up (S282; platform.md,
@@ -516,7 +517,11 @@ void main() {
 
       final failed = WslServerSetup(
         '$root/server',
-        wsl: WslExe(executable: '$root/wsl.exe', program: '$root/wsl.exe'),
+        wsl: WslExe(
+          registry: registryWithWsl(),
+          executable: '$root/wsl.exe',
+          program: '$root/wsl.exe',
+        ),
       ).install(within: const Duration(minutes: 2));
 
       await expectLater(

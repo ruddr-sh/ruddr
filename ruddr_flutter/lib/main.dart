@@ -161,6 +161,7 @@ Future<void> main(List<String> args) async {
   // a build that names its server.
   final wsl = windows && local != null
       ? WslExe(
+          registry: WindowsRegistry(),
           folder: switch (keptFileHere('wsl-check')) {
             final file? => Directory(file.path),
             null => null,
