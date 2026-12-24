@@ -102,6 +102,12 @@ class FakeWsl implements Wsl {
   }) => throw UnimplementedError();
 
   @override
+  Future<DistroStand> standOf(String distro) async => DistroStand.opened;
+
+  @override
+  Future<void> open(String distro) => throw UnimplementedError();
+
+  @override
   Future<void> terminate(String distro) => throw UnimplementedError();
 }
 

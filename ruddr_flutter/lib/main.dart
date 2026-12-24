@@ -232,6 +232,7 @@ Future<void> main(List<String> args) async {
           again: again!,
           kept: WslSetUpFile.here(),
           person: Platform.environment['USERNAME'] ?? '',
+          named: wslFile?.read,
         );
   // The theme this device keeps, on the desktop: the phone follows the
   // system (navigation.md, *Ctrl+Shift+L turns the theme*).

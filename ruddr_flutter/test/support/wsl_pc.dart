@@ -70,6 +70,9 @@ class WslPc extends FakeWsl implements WslInstaller {
   final registry = MemoryRegistry();
   final kept = KeptWslSetUp();
 
+  /// The distro its server last named; none until one did.
+  final named = KeptDistro();
+
   /// Each thing asked of it, in order.
   final asked = <String>[];
 
@@ -113,10 +116,11 @@ class WslPc extends FakeWsl implements WslInstaller {
     _installer?.complete(code);
   }
 
-  /// Ubuntu's download ends, and it's in.
+  /// Ubuntu's download ends, and it's in, never opened by anyone.
   void ubuntuIsIn() {
     processes.remove(ubuntuInstaller);
     here.add('Ubuntu');
+    stands['Ubuntu'] = DistroStand.unopened;
     _ubuntu?.complete((code: 0, out: '', err: ''));
   }
 
@@ -139,6 +143,55 @@ class WslPc extends FakeWsl implements WslInstaller {
 
   /// The distros someone else put in, which start as a user of theirs.
   final theirs = <String>{};
+
+  /// How each distro stands by WSL's own marks, those named nowhere as one
+  /// that's been opened.
+  final stands = <String, DistroStand>{};
+
+  /// The distros whose windows ask for a user's name now.
+  final asking = <String>{};
+
+  /// Someone runs `wsl --install` in a terminal: WSL is in, and its distro
+  /// still downloads.
+  void someonesWslIsIn() => withWsl = true;
+
+  /// Then [distro] goes in, downloaded.
+  void someonesGoesIn(String distro) {
+    withWsl = true;
+    here.add(distro);
+    stands[distro] = DistroStand.goingIn;
+  }
+
+  /// Then it's in, and its terminal asks for a user's name.
+  void someonesAsks(String distro) {
+    withWsl = true;
+    if (!here.contains(distro)) here.add(distro);
+    stands[distro] = DistroStand.unopened;
+    runningNow.add(distro);
+    asking.add(distro);
+  }
+
+  /// Someone puts [distro] in with `--no-launch`, and opens it nowhere.
+  void someoneLeaves(String distro) {
+    here.add(distro);
+    stands[distro] = DistroStand.unopened;
+  }
+
+  /// They give [distro] a user's name.
+  void theyAnswer(String distro) {
+    asking.remove(distro);
+    stands.remove(distro);
+    theirs.add(distro);
+  }
+
+  /// They close [distro]'s window without a name, and it stops a while later.
+  void theyClose(String distro) {
+    asking.remove(distro);
+    runningNow.remove(distro);
+  }
+
+  /// What happens while the app tries WSL's machine; nothing unless told.
+  void Function()? whileTried;
 
   /// The time between two of the app's looks passes.
   void aMomentPasses() {
@@ -175,6 +228,7 @@ class WslPc extends FakeWsl implements WslInstaller {
     again: OpensAgain(registry: registry, executable: ruddrHere),
     kept: kept,
     person: 'Zoë',
+    named: named.read,
     pause: () => (_pause = Completer()).future,
   );
 
@@ -219,6 +273,18 @@ class WslPc extends FakeWsl implements WslInstaller {
   }) async {
     if (user == 'root') {
       _calls('make the user ${command.last} in $distro');
+    } else if (command.any((each) => each.contains('[oobe'))) {
+      _calls('ask whether $distro has a person');
+      runningNow.add(distro!);
+      return (
+        code: 0,
+        out: asking.contains(distro)
+            ? 'asking\n'
+            : theirs.contains(distro)
+            ? ''
+            : 'unasked\n',
+        err: '',
+      );
     } else if (command.any((each) => each.contains('id -u'))) {
       _calls('ask whose $distro is');
       runningNow.add(distro!);
@@ -237,6 +303,7 @@ class WslPc extends FakeWsl implements WslInstaller {
   @override
   Future<CommandRun?> tryMachine() async {
     _calls('try its machine');
+    whileTried?.call();
     return virtualization ? (code: 0, out: '', err: '') : virtualizationIsOff;
   }
 
@@ -250,6 +317,16 @@ class WslPc extends FakeWsl implements WslInstaller {
     processes.add(ubuntuInstaller);
     started(ubuntuInstaller);
     return (_ubuntu = Completer()).future;
+  }
+
+  @override
+  Future<DistroStand> standOf(String distro) async =>
+      stands[distro] ?? DistroStand.opened;
+
+  @override
+  Future<void> open(String distro) async {
+    _calls('open $distro in a window');
+    someonesAsks(distro);
   }
 
   @override
@@ -287,11 +364,26 @@ class KeptWslSetUp extends WslSetUpFile {
   Future<void> write(WslLeft left) async => this.left = left;
 }
 
+/// The distro the PC's server last named, in memory.
+class KeptDistro extends WslFile {
+  KeptDistro() : super(File('wsl.json'));
+
+  String? distro;
+
+  @override
+  Future<String?> read() async => distro;
+
+  @override
+  Future<void> write(String distro) async => this.distro = distro;
+}
+
 /// The Windows app on [pc], whose server it would set up with [setup] and
 /// didn't find as it started.
 List<Override> windowsOn(WslPc pc, FakeServerSetup setup) => [
   wslProvider.overrideWithValue(pc),
   wslSetUpProvider.overrideWithValue(pc.setUp),
+  wslFileProvider.overrideWithValue(pc.named),
+  wslDistroAtStartProvider.overrideWithValue(pc.named.distro),
   serverSetupProvider.overrideWithValue(setup),
   serverFoundAtStartProvider.overrideWithValue(false),
 ];
@@ -314,6 +406,24 @@ Future<FakeServerSetup> openOn(
     overrides: [...windowsOn(pc, setup), ...overrides],
   );
   await letItMove(tester);
+  return setup;
+}
+
+/// Opens the app on [pc], whose WSL has no distro, as [openOn] does, and
+/// clicks Install WSL there.
+Future<FakeServerSetup> openAndInstall(
+  WidgetTester tester,
+  WslPc pc, {
+  FakeBackend? backend,
+  List<Override> overrides = const [],
+}) async {
+  final setup = await openOn(
+    tester,
+    pc,
+    backend: backend,
+    overrides: overrides,
+  );
+  await press(tester, 'Install WSL');
   return setup;
 }
 

@@ -701,13 +701,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Ruddr's first start on a PC with WSL and no distro in it, and the light theme, "
+    "Given Ruddr's first start on a PC with WSL and no distro in it, where you clicked Install WSL, and the light theme, "
     "when Installing WSL shows and the window is captured, "
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final pc = WslPc(defaultName: null);
-      await openOn(tester, pc, overrides: [triesDemo]);
+      await openAndInstall(tester, pc, overrides: [triesDemo]);
 
       final size = await captureWindow(tester, 'first-wsl-installing.windows');
 
@@ -717,13 +717,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Ruddr's first start on a PC with WSL and no distro in it, and the dark theme, "
+    "Given Ruddr's first start on a PC with WSL and no distro in it, where you clicked Install WSL, and the dark theme, "
     "when Installing WSL shows and the window is captured, "
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       final pc = WslPc(defaultName: null);
-      await openOn(tester, pc, overrides: [triesDemo]);
+      await openAndInstall(tester, pc, overrides: [triesDemo]);
 
       final size = await captureWindow(
         tester,
@@ -781,13 +781,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Ruddr's first start on a PC with WSL and no distro in it, its virtualization off, and the light theme, "
+    "Given Ruddr's first start on a PC with WSL and no distro in it, its virtualization off, where you clicked Install WSL, and the light theme, "
     "when This PC can't run WSL yet shows and the window is captured, "
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       final pc = WslPc(defaultName: null, virtualization: false);
-      await openOn(tester, pc, overrides: [triesDemo]);
+      await openAndInstall(tester, pc, overrides: [triesDemo]);
 
       final size = await captureWindow(
         tester,
@@ -800,13 +800,13 @@ void main() {
   );
 
   testWidgets(
-    "Given Ruddr's first start on a PC with WSL and no distro in it, its virtualization off, and the dark theme, "
+    "Given Ruddr's first start on a PC with WSL and no distro in it, its virtualization off, where you clicked Install WSL, and the dark theme, "
     "when This PC can't run WSL yet shows and the window is captured, "
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       final pc = WslPc(defaultName: null, virtualization: false);
-      await openOn(tester, pc, overrides: [triesDemo]);
+      await openAndInstall(tester, pc, overrides: [triesDemo]);
 
       final size = await captureWindow(
         tester,

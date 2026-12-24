@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/sign_in_start.dart';
+import 'package:ruddr_flutter/src/shell/wsl.dart' show DistroStand;
 import 'package:ruddr_flutter/src/shell/wsl_set_up.dart';
 
 import '../support/registry.dart';
@@ -29,6 +32,35 @@ Future<WslStand> goOnIn(
     person: person,
   );
   return setUp.goOn().last.timeout(const Duration(seconds: 30));
+}
+
+/// How a PC whose [ubuntu] came by hand stands at Ruddr's first look, or,
+/// once [pressed], at its first after Install WSL is clicked.
+Future<WslStand> firstLookAt(
+  ScratchUbuntu ubuntu, {
+  bool pressed = false,
+}) async {
+  final pc = WslPc();
+  final looked = Completer<void>();
+  final stands = <WslStand>[];
+  final setUp = WslSetUp(
+    wsl: ubuntu,
+    installer: pc,
+    registry: pc.registry,
+    again: OpensAgain(registry: pc.registry, executable: WslPc.ruddrHere),
+    kept: KeptWslSetUp(),
+    person: 'Zoë',
+    pause: () {
+      looked.complete();
+      return Completer<void>().future;
+    },
+  );
+  (pressed ? setUp.install() : setUp.goOn()).listen(
+    stands.add,
+    onDone: looked.complete,
+  );
+  await looked.future.timeout(const Duration(seconds: 30));
+  return stands.last;
 }
 
 void main() {
@@ -112,6 +144,65 @@ void main() {
         isTrue,
       ],
     );
+  });
+
+  group("Given an Ubuntu by hand, with its first start's questions to ask,", () {
+    late ScratchUbuntu ubuntu;
+
+    setUp(() async {
+      ubuntu = await ScratchUbuntu.scratch();
+      ubuntu.stands = DistroStand.unopened;
+      await ubuntu.hasFirstStart();
+    });
+
+    test('when Ruddr looks at it, '
+        'then it waits for them, at Install WSL (A486).', () async {
+      final stand = await firstLookAt(ubuntu);
+
+      expect(stand, const WslStopped(WslStop.asked));
+    });
+
+    test(
+      "when Ruddr looks at it as a terminal asks them, and Install WSL is clicked, "
+      'then it opens no window of its own (A486).',
+      () async {
+        await ubuntu.runsFirstStart();
+
+        final stand = await firstLookAt(ubuntu, pressed: true);
+
+        expect(
+          [stand, ubuntu.opened],
+          [const WslStopped(WslStop.installing), isEmpty],
+        );
+      },
+    );
+
+    test('when Install WSL is clicked with no terminal at them, '
+        'then Ubuntu opens in a window (A486).', () async {
+      await firstLookAt(ubuntu, pressed: true);
+
+      expect(ubuntu.opened, ['Ubuntu']);
+    });
+
+    test('when a user is named in its settings, and Ruddr looks at it, '
+        'then it goes on in it (A486).', () async {
+      await ubuntu.write('wsl.conf', '[user]\ndefault=ana\n');
+
+      final stand = await firstLookAt(ubuntu);
+
+      expect(stand, isA<WslReady>());
+    });
+  });
+
+  test('Given a distro meant to run as root, with no first start of its own, '
+      'when Ruddr looks at it, '
+      'then it goes on in it (A486).', () async {
+    final ubuntu = await ScratchUbuntu.scratch();
+    ubuntu.stands = DistroStand.unopened;
+
+    final stand = await firstLookAt(ubuntu);
+
+    expect(stand, isA<WslReady>());
   });
 
   group(
