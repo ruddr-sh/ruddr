@@ -1,0 +1,151 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:serverpod/serverpod.dart' as _is;
+import '../routines/routine_step.dart' as _ifi82znp;
+import '../transcripts/goal_actor.dart' as _igggh86p;
+
+/// A routine's line in its chat's thread (S682; routines.md): one set,
+/// changed, turned off or on, or deleted ([ChatItemKind.routine]), or a
+/// run of it, which opens its turn ([ChatItemKind.routineRun]). Every
+/// field but its name is nullable (SPEC §12.1).
+abstract class RoutineLine
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  RoutineLine._({
+    required this.name,
+    this.step,
+    this.by,
+    this.runs,
+    this.dueAt,
+  });
+
+  factory RoutineLine({
+    required String name,
+    _ifi82znp.RoutineStep? step,
+    _igggh86p.GoalActor? by,
+    String? runs,
+    DateTime? dueAt,
+  }) = _RoutineLineImpl;
+
+  factory RoutineLine.fromJson(Map<String, dynamic> jsonSerialization) {
+    return RoutineLine(
+      name: jsonSerialization['name'] as String,
+      step: jsonSerialization['step'] == null
+          ? null
+          : _ifi82znp.RoutineStep.fromJson(
+              (jsonSerialization['step'] as String),
+            ),
+      by: jsonSerialization['by'] == null
+          ? null
+          : _igggh86p.GoalActor.fromJson((jsonSerialization['by'] as String)),
+      runs: jsonSerialization['runs'] as String?,
+      dueAt: jsonSerialization['dueAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['dueAt']),
+    );
+  }
+
+  /// Its routine's name, which is one routine's in its chat and never
+  /// changes: a click opens the one so named, or nothing once it's gone.
+  String name;
+
+  /// What became of it; null for a run's line.
+  _ifi82znp.RoutineStep? step;
+
+  /// Who did it, its agent or you; null for a run's line.
+  _igggh86p.GoalActor? by;
+
+  /// When it runs, in words, as it was then; null for a cron with no
+  /// words, and for a run's line.
+  String? runs;
+
+  /// A run's: when it was due, in UTC, for one that ran at another moment,
+  /// as after your PC was off or your pause; null for one on its time.
+  DateTime? dueAt;
+
+  /// Returns a shallow copy of this [RoutineLine]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  RoutineLine copyWith({
+    String? name,
+    _ifi82znp.RoutineStep? step,
+    _igggh86p.GoalActor? by,
+    String? runs,
+    DateTime? dueAt = const _is.$UndefinedDateTime(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'RoutineLine',
+      'name': name,
+      if (step != null) 'step': step?.toJson(),
+      if (by != null) 'by': by?.toJson(),
+      if (runs != null) 'runs': runs,
+      if (dueAt != null) 'dueAt': dueAt?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'RoutineLine',
+      'name': name,
+      if (step != null) 'step': step?.toJson(),
+      if (by != null) 'by': by?.toJson(),
+      if (runs != null) 'runs': runs,
+      if (dueAt != null) 'dueAt': dueAt?.toJson(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _Undefined {}
+
+class _RoutineLineImpl extends RoutineLine {
+  _RoutineLineImpl({
+    required String name,
+    _ifi82znp.RoutineStep? step,
+    _igggh86p.GoalActor? by,
+    String? runs,
+    DateTime? dueAt,
+  }) : super._(
+         name: name,
+         step: step,
+         by: by,
+         runs: runs,
+         dueAt: dueAt,
+       );
+
+  /// Returns a shallow copy of this [RoutineLine]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  RoutineLine copyWith({
+    String? name,
+    Object? step = _Undefined,
+    Object? by = _Undefined,
+    Object? runs = _Undefined,
+    DateTime? dueAt = const _is.$UndefinedDateTime(),
+  }) {
+    return RoutineLine(
+      name: name ?? this.name,
+      step: step is _ifi82znp.RoutineStep? ? step : this.step,
+      by: by is _igggh86p.GoalActor? ? by : this.by,
+      runs: runs is String? ? runs : this.runs,
+      dueAt: dueAt is _is.UndefinedSentinel ? this.dueAt : dueAt,
+    );
+  }
+}

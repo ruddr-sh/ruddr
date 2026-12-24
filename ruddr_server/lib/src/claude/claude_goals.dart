@@ -1,3 +1,4 @@
+import '../cron.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';

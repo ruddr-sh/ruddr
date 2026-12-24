@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../agents/agent_programs.dart';
+import '../cron.dart' show localOffsetAt;
 import '../generated/protocol.dart';
 import 'entry.dart';
 import 'handover_note.dart' show handoverNoteIn;
@@ -392,13 +393,15 @@ int boxLines(String text) {
 /// holds, whole, for [isTypedNote] and [joinedNote], whose tags it counts
 /// (L201).
 String typedNote(Iterable<String> lines) =>
-    '<ruddr-watch>\n${lines.map(_quotedTags).join('\n')}\n</ruddr-watch>';
+    '<ruddr-watch>\n'
+    '${lines.map((line) => _quoted(line, _quotedTag)).join('\n')}\n'
+    '</ruddr-watch>';
 
-/// [line] with each tag of hc's or of the server's typed note in it
-/// ([_noteTags]) harmless: `<` as `‹`, and the `>` that closes it, when
-/// on the line, as `›`.
-String _quotedTags(String line) => line.replaceAllMapped(
-  _quotedTag,
+/// [text] with each of [tags] in it harmless, as [_quotedTag] those of hc's
+/// and of the server's typed note: `<` as `‹`, and the `>` that closes it,
+/// when on the line, as `›`.
+String _quoted(String text, RegExp tags) => text.replaceAllMapped(
+  tags,
   (tag) => '‹${tag[1]}${tag[2]!.isEmpty ? '' : '›'}',
 );
 
@@ -485,6 +488,74 @@ final _resumeNote = RegExp(r'^<ruddr-resume>\n([^\n]+)\n</ruddr-resume>$');
 
 /// Whether [text] is the server's resume ([resumeNoteOf]), whole.
 bool isResumeNote(String text) => resumeLineIn(text) != null;
+
+/// A run of a routine (S682; routines.md, *A run*), as its agent gets it:
+/// the routine's [instructions] whole, typed in as one message between
+/// `<ruddr-routine name="…">` and `</ruddr-routine>`, each on a line of its
+/// own, so it reads as Ruddr's, never yours. One that comes at another
+/// moment than it was [due] says when that was, on the PC's clock, its
+/// offset from UTC [offsetAt]'s: `due="2026-12-27T10:00+01:00"`. Its own
+/// tag, quoted in the instructions, goes in harmless, as [typedNote]'s do.
+String routineNote({
+  required String name,
+  required String instructions,
+  DateTime? due,
+  Duration Function(DateTime at) offsetAt = localOffsetAt,
+}) => [
+  [
+    '<ruddr-routine name="${_attribute(name)}"',
+    if (due != null) ' due="${_shownAt(due, offsetAt(due))}"',
+    '>',
+  ].join(),
+  _quoted(instructions, _routineTag),
+  '</ruddr-routine>',
+].join('\n');
+
+/// [text], the server's run of a routine ([routineNote]), whole: its
+/// routine's name, its instructions as they went in, and when it was due,
+/// for one that came at another moment. Null for any other text.
+({String name, String instructions, DateTime? dueAt})? routineRunIn(
+  String text,
+) => switch (_routineNote.firstMatch(text.trim())) {
+  final match? => (
+    name: _unattribute(match[1]!),
+    instructions: match[3]!,
+    dueAt: switch (match[2]) {
+      final due? => DateTime.tryParse(due)?.toUtc(),
+      null => null,
+    },
+  ),
+  null => null,
+};
+
+final _routineNote = RegExp(
+  r'^<ruddr-routine name="([^"\n]*)"(?: due="([^"\n]*)")?>\n'
+  r'((?:(?!</?ruddr-routine[\s>])[\s\S])*)\n</ruddr-routine>$',
+);
+
+/// A routine's own tag, with what follows its name up to its `>`.
+final _routineTag = RegExp(r'<(/?ruddr-routine(?=[\s>])[^<>\n]*)(>?)');
+
+String _attribute(String text) => text
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+
+String _unattribute(String text) => text
+    .replaceAll('&gt;', '>')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&amp;', '&');
+
+/// [at] on a clock [offset] from UTC, to the minute, with its offset.
+String _shownAt(DateTime at, Duration offset) {
+  String two(int n) => n.abs().toString().padLeft(2, '0');
+  final shown = at.toUtc().add(offset).toIso8601String().substring(0, 16);
+  final minutes = offset.inMinutes;
+  return '$shown${minutes < 0 ? '-' : '+'}'
+      '${two(minutes ~/ 60)}:${two(minutes.remainder(60))}';
+}
 
 /// The quiet skill's end of a turn the owner didn't start (quiet.md, The
 /// lone `·`): an agent's message whose whole text, trimmed, is `·`
@@ -593,7 +664,9 @@ ChatItem? joinedItem({
 /// skills ([skillsNote]), an information line saying so ([skillsLine]);
 /// the server's resume ([resumeNoteOf]), Ruddr's information line of what
 /// it asked ([resumeLineIn]), labelled as its resume ([ChatItem.ruddrResume])
-/// so the app knows it by that label; else yours, as written.
+/// so the app knows it by that label; the server's run of a routine
+/// ([routineNote]), its line, which opens its turn
+/// ([ChatItemKind.routineRun]); else yours, as written.
 ChatItem messageItem({
   required String id,
   required DateTime at,
@@ -618,6 +691,16 @@ ChatItem messageItem({
       at: at,
       text: line,
       ruddrResume: true,
+    );
+  }
+  if (routineRunIn(text) case final run?) {
+    return chatItem(
+      id: id,
+      kind: ChatItemKind.routineRun,
+      at: at,
+      text: run.instructions,
+    ).copyWith(
+      routine: RoutineLine(name: run.name, dueAt: run.dueAt),
     );
   }
   if (hcNoticeIn(text) case final notice?) {

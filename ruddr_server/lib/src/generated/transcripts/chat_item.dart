@@ -18,6 +18,7 @@ import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../chats/interruption_cause.dart' as _ip0x67ji;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../pages/page_entry.dart' as _i4e4nqib;
+import '../routines/routine_line.dart' as _ic15lqp3;
 import '../transcripts/agent_switch.dart' as _iy4dxirs;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
@@ -57,6 +58,7 @@ abstract class ChatItem
     bool? held,
     this.ruddrResume,
     this.goalLine,
+    this.routine,
     this.pauseWhy,
     this.images,
     this.fromTerminal,
@@ -121,6 +123,7 @@ abstract class ChatItem
     bool? held,
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine,
+    _ic15lqp3.RoutineLine? routine,
     String? pauseWhy,
     List<String>? images,
     String? fromTerminal,
@@ -211,6 +214,11 @@ abstract class ChatItem
           ? null
           : _i9eg9cwp.Protocol().deserialize<_iswh75i2.GoalLine>(
               jsonSerialization['goalLine'],
+            ),
+      routine: jsonSerialization['routine'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ic15lqp3.RoutineLine>(
+              jsonSerialization['routine'],
             ),
       pauseWhy: jsonSerialization['pauseWhy'] as String?,
       images: jsonSerialization['images'] == null
@@ -441,6 +449,11 @@ abstract class ChatItem
   /// item, and from a server before S531.
   _iswh75i2.GoalLine? goalLine;
 
+  /// A routine's line ([ChatItemKind.routine], [ChatItemKind.routineRun];
+  /// S682): the routine, and what its line tells of it. Null for any other
+  /// item.
+  _ic15lqp3.RoutineLine? routine;
+
   /// A pause's line a restart made ([ChatItemKind.paused], in its own
   /// chat; S233): what stopped its terminal, as hc told it, "WSL
   /// restarted", "WSL shut down" or "hc's holder stopped". Null for every
@@ -636,6 +649,7 @@ abstract class ChatItem
     bool? held,
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
+    _ic15lqp3.RoutineLine? routine = const _UndefinedChatItem$routine(),
     String? pauseWhy,
     List<String>? images = const _is.$UndefinedList<String>(),
     String? fromTerminal,
@@ -704,6 +718,7 @@ abstract class ChatItem
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (goalLine != null) 'goalLine': goalLine?.toJson(),
+      if (routine != null) 'routine': routine?.toJson(),
       if (pauseWhy != null) 'pauseWhy': pauseWhy,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
@@ -771,6 +786,7 @@ abstract class ChatItem
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (goalLine != null) 'goalLine': goalLine?.toJsonForProtocol(),
+      if (routine != null) 'routine': routine?.toJsonForProtocol(),
       if (pauseWhy != null) 'pauseWhy': pauseWhy,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
@@ -820,6 +836,11 @@ class _Undefined {}
 class _UndefinedChatItem$goalLine extends _is.UndefinedSentinel
     implements _iswh75i2.GoalLine {
   const _UndefinedChatItem$goalLine();
+}
+
+class _UndefinedChatItem$routine extends _is.UndefinedSentinel
+    implements _ic15lqp3.RoutineLine {
+  const _UndefinedChatItem$routine();
 }
 
 class _UndefinedChatItem$entry extends _is.UndefinedSentinel
@@ -890,6 +911,7 @@ class _ChatItemImpl extends ChatItem {
     bool? held,
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine,
+    _ic15lqp3.RoutineLine? routine,
     String? pauseWhy,
     List<String>? images,
     String? fromTerminal,
@@ -952,6 +974,7 @@ class _ChatItemImpl extends ChatItem {
          held: held,
          ruddrResume: ruddrResume,
          goalLine: goalLine,
+         routine: routine,
          pauseWhy: pauseWhy,
          images: images,
          fromTerminal: fromTerminal,
@@ -1020,6 +1043,7 @@ class _ChatItemImpl extends ChatItem {
     bool? held,
     Object? ruddrResume = _Undefined,
     _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
+    _ic15lqp3.RoutineLine? routine = const _UndefinedChatItem$routine(),
     Object? pauseWhy = _Undefined,
     List<String>? images = const _is.$UndefinedList<String>(),
     Object? fromTerminal = _Undefined,
@@ -1095,6 +1119,9 @@ class _ChatItemImpl extends ChatItem {
       goalLine: goalLine is _is.UndefinedSentinel
           ? this.goalLine?.copyWith()
           : goalLine,
+      routine: routine is _is.UndefinedSentinel
+          ? this.routine?.copyWith()
+          : routine,
       pauseWhy: pauseWhy is String? ? pauseWhy : this.pauseWhy,
       images: images is _is.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()

@@ -39,7 +39,8 @@ typedef SaidMark = ({String path, int size, int lines});
 /// - **A line each:** every call of the agent's, `- ran dart test`, by its
 ///   kind's verb and the files it names, else its words, as its run's line
 ///   reads; and each message of Ruddr's own, `- Ruddr: <its first line>`:
-///   a notice, the rest of a watch, a model you picked.
+///   a notice, the rest of a watch, a model you picked, a routine's run,
+///   after its routine's name (S682).
 /// - **Left out:** thinking, the lone `·` an agent ends a quiet turn with,
 ///   the summaries it writes for itself as it compacts, its calls' output,
 ///   and what its program puts around a message, which its reader drops.
@@ -379,6 +380,13 @@ final class SaidFiles {
       text: words,
       line: true,
     );
+    _Said ruddrs(String words) => _Said(
+      id: item.id,
+      at: item.at,
+      who: null,
+      thread: thread,
+      text: words,
+    );
     return switch (item.kind) {
       ChatItemKind.userText => switch (_withImages(chatId, item, text)) {
         '' => null,
@@ -410,12 +418,11 @@ final class SaidFiles {
         '${text.isEmpty ? '' : ': ${oneLine(text)}'}',
       ),
       ChatItemKind.stateDropped => line('dropped ${item.stateBlock}'),
-      ChatItemKind.notice when oneLine(text).isNotEmpty => _Said(
-        id: item.id,
-        at: item.at,
-        who: null,
-        thread: thread,
-        text: oneLine(text),
+      ChatItemKind.notice when oneLine(text).isNotEmpty => ruddrs(
+        oneLine(text),
+      ),
+      ChatItemKind.routineRun => ruddrs(
+        '${item.routine?.name} · ${oneLine(text)}',
       ),
       _ => null,
     };

@@ -29,6 +29,7 @@ import 'package:ruddr_server/src/machine/login_folders.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/routines/routines.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
 import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -68,6 +69,7 @@ final class PauseWorld {
     this.picks,
     this.versionMoves,
     this.versions,
+    this.routines,
     this.logLines,
     this._trusts,
   );
@@ -129,7 +131,9 @@ final class PauseWorld {
   /// hc's gateway subscribes again, a snapshot squaring every record, each
   /// time nothing comes for [heartbeatTimeout], hc's own wait unless given
   /// (S474). An agent with no status [attentionAfter] its launch has
-  /// stopped.
+  /// stopped. With [routines], what makes them of the world's team, the
+  /// routines its agents set run as the server's do (S682), the decisions'
+  /// service with them, which types them in.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -170,6 +174,7 @@ final class PauseWorld {
     Duration? heartbeatTimeout,
     Duration attentionAfter = const Duration(seconds: 20),
     String? claudeSettings,
+    Routines Function(TeamService team, WithSession withSession)? routines,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -239,6 +244,7 @@ final class PauseWorld {
       agents: agents,
       worktrees: Worktrees(environment: scratchGit),
     );
+    final itsRoutines = routines?.call(team, withSession);
     final log = CompactionLog(withSession: withSession);
     final transcripts = TranscriptService(
       gateway: gateway,
@@ -258,6 +264,8 @@ final class PauseWorld {
         ...agents.unknownFeatureLinesOf(chatId),
         // Your housekeeping's, as the server's (S358).
         ...agents.houseLinesOf(chatId),
+        // Its routines', as the server's (S682).
+        ...?itsRoutines?.linesOf(chatId),
         ...await recordedLines?.call(chatId) ?? <ChatItem>[],
       ],
       // Only a message Ruddr typed shows queued as yours (S220).
@@ -284,7 +292,7 @@ final class PauseWorld {
       transcripts: transcripts,
       settings: settings,
       tailPace: tailPace,
-    );
+    )..routines = itsRoutines;
     final compactor = Compactor(
       agents: agents,
       transcripts: transcripts,
@@ -308,7 +316,7 @@ final class PauseWorld {
             ..held = transcripts.skillsHeld
             ..nameOf = transcripts.skillNameOf)
         : null;
-    final decisionsFolder = decisions
+    final decisionsFolder = decisions || itsRoutines != null
         ? await Directory.systemTemp.createTemp('decisions.')
         : null;
     if (decisionsFolder != null) {
@@ -344,6 +352,7 @@ final class PauseWorld {
               team: team,
               agents: agents,
               skills: skills,
+              runs: itsRoutines,
               log: logLines.add,
             ),
       picking == null
@@ -368,6 +377,7 @@ final class PauseWorld {
               log: logLines.add,
             ),
       versions,
+      itsRoutines,
       logLines,
       trusts,
     );
@@ -376,6 +386,7 @@ final class PauseWorld {
     transcripts.start();
     await log.start();
     // Before the agents, as the server starts them.
+    await itsRoutines?.start();
     await world.decisions?.start();
     await agents.load();
     if (lateStart == null) {
@@ -411,6 +422,7 @@ final class PauseWorld {
       await pauses.start();
       await world.relaunches?.start();
       await world.versionMoves?.start();
+      await itsRoutines?.follow();
     }
 
     if (waitForCore) {
@@ -454,6 +466,10 @@ final class PauseWorld {
   /// started with them (S147).
   final AgentVersions? versions;
 
+  /// The routines its agents set, when the world was started with them
+  /// (S682).
+  final Routines? routines;
+
   /// What the services logged.
   final List<String> logLines;
 
@@ -471,6 +487,7 @@ final class PauseWorld {
     await versionMoves?.close();
     await relaunches?.close();
     await skills?.close();
+    await routines?.close();
     await decisions?.close();
     await pauses.close();
     await compactor.close();

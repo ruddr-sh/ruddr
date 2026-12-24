@@ -527,8 +527,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
               peerMessageIn(text) != null ||
               _wholeHandBack.hasMatch(text),
           // Its enqueue names no origin: only its text tells it. The
-          // server's resume is Ruddr's (S146).
-          notice: task || hcNoticeIn(text) != null || isResumeNote(text),
+          // server's resume is Ruddr's (S146), and so is a routine's run
+          // (S682).
+          notice:
+              task ||
+              hcNoticeIn(text) != null ||
+              isResumeNote(text) ||
+              routineRunIn(text) != null,
           taskNotice: task,
           // One whose notes carried images holds their placeholders first
           // (S84's probe).

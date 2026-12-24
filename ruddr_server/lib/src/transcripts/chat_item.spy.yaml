@@ -112,6 +112,10 @@ fields:
   ### the app knows it by its label, never by its words. Null for any other
   ### item, and from a server before S531.
   goalLine: GoalLine?
+  ### A routine's line ([ChatItemKind.routine], [ChatItemKind.routineRun];
+  ### S682): the routine, and what its line tells of it. Null for any other
+  ### item.
+  routine: RoutineLine?
   ### A pause's line a restart made ([ChatItemKind.paused], in its own
   ### chat; S233): what stopped its terminal, as hc told it, "WSL
   ### restarted", "WSL shut down" or "hc's holder stopped". Null for every

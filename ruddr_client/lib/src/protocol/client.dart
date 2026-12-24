@@ -186,6 +186,8 @@ import 'package:ruddr_client/src/protocol/roles/team_template.dart'
     as _iw9hxjwp;
 import 'package:ruddr_client/src/protocol/roles/template_place.dart'
     as _i6uio0ia;
+import 'package:ruddr_client/src/protocol/routines/routines_event.dart'
+    as _inof49xz;
 import 'package:ruddr_client/src/protocol/star/star_ask.dart' as _ikzj2txl;
 import 'package:ruddr_client/src/protocol/star/star_outcome.dart' as _irnju2ps;
 import 'package:ruddr_client/src/protocol/state/state_block_view.dart'
@@ -5222,6 +5224,114 @@ class EndpointRoles extends _isc.EndpointRef {
   );
 }
 
+/// The routines agents set (S682; routines.md): the app follows a
+/// project's, switches one off and on, and deletes it, with its Undo; the
+/// agents' CLI, `ruddr routine`, sets, lists, switches and drops its own
+/// chat's, each call carrying the calling agent's token, from its
+/// RUDDR_TOKEN, and returning the CLI's lines. Nothing in the app sets one.
+/// Errors are [AgentException]s; a token of no live chat is `unauthorized`.
+/// {@category Endpoint}
+class EndpointRoutines extends _isc.EndpointRef {
+  EndpointRoutines(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'routines';
+
+  /// Project [projectId]'s routines, those of the chats in no project for
+  /// none: all of them first, then each that changed ([Routines.watch]).
+  _ida.Stream<_inof49xz.RoutinesEvent> watch(int? projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_inof49xz.RoutinesEvent>,
+        _inof49xz.RoutinesEvent
+      >(
+        'routines',
+        'watch',
+        {'projectId': projectId},
+        {},
+      );
+
+  /// Its switch: turns routine [id] on, from its next time on, or off
+  /// ([Routines.setActive]). Yours alone.
+  _ida.Future<void> setActive(
+    int id,
+    bool active,
+  ) => caller.callServerEndpoint<void>(
+    'routines',
+    'setActive',
+    {
+      'id': id,
+      'active': active,
+    },
+  );
+
+  /// Deletes routine [id] ([Routines.delete]). Yours alone.
+  _ida.Future<void> delete(int id) => caller.callServerEndpoint<void>(
+    'routines',
+    'delete',
+    {'id': id},
+  );
+
+  /// Undo of its Delete: routine [id] as it was ([Routines.undelete]).
+  /// Yours alone.
+  _ida.Future<void> undelete(int id) => caller.callServerEndpoint<void>(
+    'routines',
+    'undelete',
+    {'id': id},
+  );
+
+  /// `ruddr routine set <name> --cron "<cron>"` ([Routines.set]).
+  _ida.Future<String> set(
+    String token,
+    String name,
+    String cron,
+    String instructions,
+  ) => caller.callServerEndpoint<String>(
+    'routines',
+    'set',
+    {
+      'token': token,
+      'name': name,
+      'cron': cron,
+      'instructions': instructions,
+    },
+  );
+
+  /// `ruddr routine ls` ([Routines.list]).
+  _ida.Future<String> list(String token) => caller.callServerEndpoint<String>(
+    'routines',
+    'list',
+    {'token': token},
+  );
+
+  /// `ruddr routine on <name>` and `off <name>` ([Routines.turn]).
+  _ida.Future<String> turn(
+    String token,
+    String name,
+    bool on,
+  ) => caller.callServerEndpoint<String>(
+    'routines',
+    'turn',
+    {
+      'token': token,
+      'name': name,
+      'on': on,
+    },
+  );
+
+  /// `ruddr routine drop <name>` ([Routines.drop]).
+  _ida.Future<String> drop(
+    String token,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'routines',
+    'drop',
+    {
+      'token': token,
+      'name': name,
+    },
+  );
+}
+
 /// `ruddr rows` (S372; checks.md, 1 · A settled rule stays open until it's
 /// built): the settled rules of the caller's team's project as rows. Each
 /// call carries the calling agent's token, from its RUDDR_TOKEN, and
@@ -6698,6 +6808,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointRoles roles = EndpointRoles(this);
 
+  late final EndpointRoutines routines = EndpointRoutines(this);
+
   late final EndpointRows rows = EndpointRows(this);
 
   late final EndpointStar star = EndpointStar(this);
@@ -6739,6 +6851,7 @@ class Client extends _isc.ServerpodClientShared {
     'projects': projects,
     'reviews': reviews,
     'roles': roles,
+    'routines': routines,
     'rows': rows,
     'star': star,
     'state': state,

@@ -1,0 +1,9 @@
+### What an event of a project's routines tells (S682; RoutinesEvent).
+enum: RoutinesEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - removed
+  - unknown

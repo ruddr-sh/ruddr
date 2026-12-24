@@ -1,0 +1,108 @@
+import '../cron.dart';
+
+/// When a routine runs, in words, as its list, its thread's lines and its
+/// agent's calls say it (S682; routines.md, *Setting one*), on the PC's
+/// clock: "Every day at 08:00", "Weekdays at 09:00", "Sundays at 10:00",
+/// "Mondays and Thursdays at 09:00", "The 1st of each month at 09:00",
+/// "Every 2 hours". Null for a cron with no such words, whose next run
+/// alone says it.
+String? wordsOfCron(Cron cron) {
+  if (cron.minutes.length != 1 || cron.months.length != 12) return null;
+  final days = _daysOf(cron);
+  if (days == null) return null;
+  final minute = cron.minutes.single;
+  final hours = cron.hours;
+  // Every so many hours of the day, from its first.
+  if (days == _everyDay && hours.length > 1 && 24 % hours.length == 0) {
+    final step = 24 ~/ hours.length;
+    if (hours.indexed.every((it) => it.$2 == it.$1 * step)) {
+      return [
+        step == 1 ? 'Every hour' : 'Every $step hours',
+        if (minute != 0) ' at :${_two(minute)}',
+      ].join();
+    }
+  }
+  if (hours.length > _listed) return null;
+  return '$days at '
+      '${_listOf([for (final hour in hours) '${_two(hour)}:${_two(minute)}'])}';
+}
+
+/// The most times of a day, and days of a month, its words list.
+const _listed = 4;
+
+const _everyDay = 'Every day';
+
+String? _daysOf(Cron cron) {
+  if (cron.everyDay && cron.everyWeekday) return _everyDay;
+  if (cron.everyDay) {
+    // From Monday on, Sunday last.
+    final weekdays = [
+      for (final day in cron.weekdays) day == 0 ? 7 : day,
+    ]..sort();
+    if (weekdays.length == 7) return _everyDay;
+    if (weekdays.join() == '12345') return 'Weekdays';
+    return _listOf([for (final day in weekdays) '${_weekdays[day - 1]}s']);
+  }
+  // A day of the month beside one of the week has no words.
+  if (!cron.everyWeekday || cron.days.length > _listed) return null;
+  return 'The ${_listOf([for (final day in cron.days) _nth(day)])} '
+      'of each month';
+}
+
+/// When a routine runs next, [at], as its agent's calls say it after its
+/// [words]: "next on 27 December", its time after it unless its words name
+/// the one time of day it runs at, and its year for one over a year away.
+String nextWords(
+  DateTime at, {
+  required String? words,
+  required DateTime now,
+  Duration Function(DateTime at) offsetAt = localOffsetAt,
+}) {
+  DateTime shown(DateTime moment) => moment.toUtc().add(offsetAt(moment));
+  final (next, today) = (shown(at), shown(now));
+  final clock = '${_two(next.hour)}:${_two(next.minute)}';
+  final far = next.difference(today) > const Duration(days: 365);
+  return [
+    'next on ${next.day} ${_months[next.month - 1]}',
+    if (far) ' ${next.year}',
+    if (words == null || !words.endsWith(' at $clock')) ' at $clock',
+  ].join();
+}
+
+String _listOf(List<String> words) => words.length == 1
+    ? words.single
+    : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
+
+String _nth(int day) => switch (day) {
+  1 || 21 || 31 => '${day}st',
+  2 || 22 => '${day}nd',
+  3 || 23 => '${day}rd',
+  _ => '${day}th',
+};
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];

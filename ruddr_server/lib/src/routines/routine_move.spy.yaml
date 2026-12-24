@@ -1,0 +1,18 @@
+### A routine set, changed, turned off or on, or deleted (S682;
+### routines.md, *Setting one*): its line in its chat's thread, from the
+### server's records as your housekeeping's are. A run has none: its line is
+### its agent's own transcript's, where the run opened its turn.
+class: RoutineMove
+serverOnly: true
+table: routine_move
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  at: DateTime
+  step: RoutineStep
+  by: GoalActor
+  ### Its name, and its words as they were then.
+  name: String
+  runs: String?
+indexes:
+  routine_move_chat_idx:
+    fields: chatId
