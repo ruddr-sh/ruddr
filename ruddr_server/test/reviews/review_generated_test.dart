@@ -196,7 +196,7 @@ void main() {
             );
 
             test(
-              'then git printed lib/sled.sled\'s diff and blamed it, but neither of any generated file.',
+              'then git printed lib/sled.sled\'s diff and no generated file\'s, and blamed none of them, as its one commit wrote every line (S625).',
               () {
                 expect(
                   [
@@ -208,7 +208,7 @@ void main() {
                       ],
                   ],
                   [
-                    ['lib/sled.sled', true, true],
+                    ['lib/sled.sled', true, false],
                     for (final path in generated) [path, false, false],
                   ],
                 );
