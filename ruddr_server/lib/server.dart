@@ -21,6 +21,7 @@ import 'src/agents/agent_service.dart';
 import 'src/agents/agent_versions.dart';
 
 import 'src/agents/taught_skills.dart';
+import 'src/agents/feature_reads.dart';
 import 'src/agents/found_agents.dart';
 import 'src/agents/credential_files.dart';
 import 'src/agents/launch_recipe.dart';
@@ -507,6 +508,17 @@ Future<Serverpod> run(
     repositories: projects.repositories,
     log: (message) => stderr.writeln('projects: $message'),
   );
+  // Which of the features a role turns off each agent has, as its program,
+  // run as a launch runs it, says (S631).
+  final features = FeatureReads(
+    programs: {
+      for (final program in agentPrograms)
+        if (program.features != null)
+          program.kind: ?thisMachine.commandOf(program),
+    },
+    shell: loginShell.exec,
+    log: (message) => stderr.writeln('features: $message'),
+  );
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     // The folder a launch's `~` names.
@@ -549,7 +561,7 @@ Future<Serverpod> run(
     // this system's processes.
     system: system,
     log: (message) => stderr.writeln('agents: $message'),
-  );
+  )..features = features;
   // The server's stop stops its agents' service (S216): nothing from hc
   // squares the records any more, each move under way is stored, and what
   // it began reading and writing lands before the database closes.
@@ -950,6 +962,8 @@ Future<Serverpod> run(
       ...agents.lostConnectionLinesOf(chatId),
       // Its moves onto a newer Claude Code or Codex (S147).
       ...agents.moveLinesOf(chatId),
+      // The features its role turns off that its agent doesn't have (S631).
+      ...agents.unknownFeatureLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
       ...RuddrServices.threads.chatLinesOf(chatId),
@@ -1026,6 +1040,7 @@ Future<Serverpod> run(
             program.kind: [...loginShell.exec, command],
     },
     versionOf: versions.installed,
+    features: features,
     log: (message) => stderr.writeln('lists: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Lists', shortcutLists.close);

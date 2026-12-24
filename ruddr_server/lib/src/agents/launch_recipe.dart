@@ -45,10 +45,10 @@ final class LaunchRecipe {
   /// leaves out (S124), before its resume: its skills,
   /// each off in one `-c skills.config=[…]`, which adds to what Codex's
   /// own config turns off; and its apps for the connectors, then its
-  /// features, each a `-c features.<name>=false`. That is what Codex's
-  /// `--disable` sets, but a name Codex doesn't know passes, where
-  /// `--disable` refuses the launch, so a mistyped name in a role never
-  /// stops its agents. A Codex resume passes its [cwd], the folder hc
+  /// features, each a `-c features.<name>=false`, but for those the
+  /// installed Codex doesn't have ([LeftOut.unknown]; S631), as it refuses
+  /// to start on one, so a name mistyped or dropped in a role never stops
+  /// its agents. A Codex resume passes its [cwd], the folder hc
   /// runs it in, as `-C` (S129): Codex resumes a session in the folder
   /// it recorded while that path is there, as a renamed project's old
   /// path is, a link to its new one.

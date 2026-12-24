@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 
 import '../generated/protocol.dart';
 import 'agent_programs.dart';
+import 'feature_reads.dart';
 
 /// [permissions], a settings file's `permissions` as it holds them, with
 /// each of [tools] added to its `deny` after what it holds there, once
@@ -29,6 +30,19 @@ Map<String, Object?> denying(Object? permissions, List<String> tools) {
   };
 }
 
+/// What a chat says as it starts without turning off [names], features its
+/// role names that [program] doesn't have (S631).
+String unknownFeaturesLine(String program, List<String> names) {
+  final named = names.length == 1
+      ? names.single
+      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  return names.length == 1
+      ? 'Its role turns off $named, a feature $program doesn\'t have, so it '
+            'started without that'
+      : 'Its role turns off $named, features $program doesn\'t have, so it '
+            'started without those';
+}
+
 /// What an agent's launch leaves out, as its role's file says (S121, S124,
 /// S386, SPEC §8.1, §19). On Claude: the [skills] its `skills-off:` names,
 /// each turned off in Claude's `skillOverrides`; the [tools] its
@@ -47,6 +61,7 @@ final class LeftOut {
     this.tools = const [],
     this.connectors = false,
     this.features = const [],
+    this.unknown = const [],
   });
 
   /// What [role]'s agents leave out on [kind], as its program reads the
@@ -67,6 +82,21 @@ final class LeftOut {
   final bool connectors;
   final List<String> features;
 
+  /// The features its role names that its agent doesn't have, which its
+  /// flags leave out, as the program would refuse to start on one (S631):
+  /// a name no feature could have, and each its installed program doesn't
+  /// know ([FeatureReads.known]).
+  final List<String> unknown;
+
+  /// It, its agent's installed program not knowing [unknown] either.
+  LeftOut without(List<String> unknown) => LeftOut(
+    skills: skills,
+    tools: tools,
+    connectors: connectors,
+    features: features,
+    unknown: [...this.unknown, ...unknown],
+  );
+
   /// Whether it leaves out nothing.
   bool get isEmpty =>
       skills.isEmpty && tools.isEmpty && !connectors && features.isEmpty;
@@ -84,8 +114,10 @@ final class LeftOut {
   /// tells a change to its role's keys from one to its body (§8.6): of its
   /// names, each list sorted, so their order in the file counts for
   /// nothing. The features count only when there are some, so what a
-  /// Claude chat left out hashes as it did before S124. Null for nothing
-  /// left out, as a chat launched before S121 has.
+  /// Claude chat left out hashes as it did before S124. Those its program
+  /// doesn't have ([unknown]) count as named, so that an update that drops
+  /// or brings one is no change to the role. Null for nothing left out, as
+  /// a chat launched before S121 has.
   String? get hash => isEmpty
       ? null
       : sha256

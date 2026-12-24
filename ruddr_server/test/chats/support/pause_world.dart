@@ -237,6 +237,7 @@ final class PauseWorld {
         ...agents.freshLinesOf(chatId),
         ...agents.pickLinesOf(chatId),
         ...agents.moveLinesOf(chatId),
+        ...agents.unknownFeatureLinesOf(chatId),
         // Your housekeeping's, as the server's (S358).
         ...agents.houseLinesOf(chatId),
         ...await recordedLines?.call(chatId) ?? <ChatItem>[],
