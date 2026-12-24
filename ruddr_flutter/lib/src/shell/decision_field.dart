@@ -108,12 +108,11 @@ class DecisionFoot extends HookConsumerWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final onPhone = ref.watch(onPhoneProvider);
     final notifier = ref.read(decisionFieldProvider(id).notifier);
-    final (:pin, :repicked, :refusal, :worded) = ref.watch(
+    final (:pin, :repicked, :worded) = ref.watch(
       decisionFieldProvider(id).select(
         (field) => (
           pin: field.pin,
           repicked: field.repicked,
-          refusal: field.refusal,
           worded: field.words.trim().isNotEmpty,
         ),
       ),
@@ -237,17 +236,12 @@ class DecisionFoot extends HookConsumerWidget {
       ),
     );
 
-    // On the desktop, who waits, or why the last you gave didn't go, at the
-    // start of the line that holds what answers.
-    final said = switch (refusal) {
-      _ when phone => null,
-      final reason? => NotSent.words(reason),
+    // On the desktop, who waits, at the start of the line that holds what
+    // answers.
+    final said = switch (chat) {
       // Closed, its band says why, and nothing waits for it.
-      null when closed => null,
-      null => switch (chat) {
-        final chat? => _whoWaits(ref, chat, agent),
-        null => null,
-      },
+      final chat? when !phone && !closed => _whoWaits(ref, chat, agent),
+      _ => null,
     };
     return Container(
       // Its line spans the decision's width, while the foot keeps a reading
@@ -286,11 +280,6 @@ class DecisionFoot extends HookConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (room.hasBoundedHeight) Flexible(child: box) else box,
-                  if (phone && refusal != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: _underBox),
-                      child: NotSent(refusal),
-                    ),
                   if (phone)
                     _AnswersWide(answer: answer, onPressed: onAnswer)
                   else
@@ -460,11 +449,11 @@ class _AnswersWide extends StatelessWidget {
   );
 }
 
-/// The line under the box on the desktop: who waits for the decision, or
-/// why the last you gave didn't go, [said], and at its end, as wide as its
-/// words, what answers, [answer]. Each cross-fades as it changes, the
-/// button's width gliding to its next words (motion.md), and the line keeps
-/// a button's height without one, so that a pick moves nothing over it.
+/// The line under the box on the desktop: who waits for the decision, [said],
+/// and at its end, as wide as its words, what answers, [answer]. Each
+/// cross-fades as it changes, the button's width gliding to its next words
+/// (motion.md), and the line keeps a button's height without one, so that a
+/// pick moves nothing over it.
 class _AnswersAtEnd extends StatelessWidget {
   const _AnswersAtEnd({
     required this.width,
@@ -527,21 +516,7 @@ class _AnswersAtEnd extends StatelessWidget {
   }
 }
 
-/// Why what you last gave didn't go, [reason], under the box.
-class NotSent extends StatelessWidget {
-  const NotSent(this.reason, {super.key});
-
-  final String reason;
-
-  /// How it says [reason].
-  static String words(String reason) => 'Not sent: $reason';
-
-  @override
-  Widget build(BuildContext context) => UnderBox(words(reason));
-}
-
-/// What a decision's foot says under its box, [words]: who waits for it, or
-/// why the last you gave didn't go.
+/// What a decision's foot says under its box, [words]: who waits for it.
 class UnderBox extends StatelessWidget {
   const UnderBox(this.words, {super.key});
 

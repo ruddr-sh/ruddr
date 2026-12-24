@@ -148,7 +148,8 @@ import 'composer.dart'
         BoxTools,
         MessageBox,
         boxHolds,
-        composerDraftsProvider;
+        composerDraftsProvider,
+        whyNotSent;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, FirstNoteOn;
 
 part 'page_bar.dart';
@@ -375,7 +376,6 @@ class _PagePaneState extends ConsumerState<PagePane>
     at: null,
     viewport: Size.zero,
   ));
-  String? _refusal;
   final _focus = FocusNode();
 
   /// Where each note's and question's element is, as the page last told,
@@ -1221,7 +1221,6 @@ class _PagePaneState extends ConsumerState<PagePane>
       _note = click;
       _composing = true;
       _element.value = (at: click.rect, viewport: click.viewport);
-      _refusal = null;
     });
     // The note is on the version you clicked in: a newer one waits beside
     // it until the note is sent or let go.
@@ -1269,7 +1268,6 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (!_composing) return;
     setState(() {
       _composing = false;
-      _refusal = null;
       // The sheet keeps the note as it goes; in the margin, its card folds
       // away first.
       if (_sheeted) _note = null;
@@ -1287,7 +1285,7 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Sends [words], the new note's, with the [images] they carry, which the
   /// box took out as it sent, and puts them back if this throws, saying why
-  /// ([_notSent]).
+  /// ([MessageBox]).
   Future<void> _send(
     String words,
     List<YourImage> images,
@@ -1296,7 +1294,6 @@ class _PagePaneState extends ConsumerState<PagePane>
     final click = _note;
     final shown = _life.shown;
     if (!_composing || click == null || shown == null) return;
-    setState(() => _refusal = null);
     final kept = trimmedWithChips(words, chips);
     final page = widget.page;
     final backend = ref.read(backendProvider);
@@ -1334,10 +1331,6 @@ class _PagePaneState extends ConsumerState<PagePane>
       final note? => PageNoteShows(note),
       null => null,
     });
-  }
-
-  void _notSent(String reason) {
-    if (mounted) setState(() => _refusal = reason);
   }
 
   /// Closes the composer on the note just sent, which went to [to], and
@@ -1796,10 +1789,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                             going: newNoteGoing(widget.page, click),
                             agent: agent,
                             focus: _focus,
-                            refusal: _refusal,
                             ready: _canSend,
                             onSend: _send,
-                            onNotSent: _notSent,
                             onClose: _closeComposer,
                             boxed: false,
                           ),
@@ -2014,10 +2005,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                                                 ),
                                                 agent: agent,
                                                 focus: _focus,
-                                                refusal: _refusal,
                                                 ready: _canSend,
                                                 onSend: _send,
-                                                onNotSent: _notSent,
                                                 onClose: _closeComposer,
                                               ),
                                             ),

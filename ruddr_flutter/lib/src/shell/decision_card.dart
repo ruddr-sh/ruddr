@@ -21,6 +21,7 @@ import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'card_comes.dart';
 import 'chat_models.dart';
+import 'composer.dart' show MessageBox, composerNotSentProvider;
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'message_text.dart';
@@ -164,7 +165,7 @@ class DecisionCardView extends ConsumerWidget {
       answersGoingProvider.select((going) => going.containsKey(id)),
     );
     final refusal = ref.watch(
-      decisionFieldProvider(id).select((field) => field.refusal),
+      composerNotSentProvider.select((all) => all[decisionDraft(id)]),
     );
 
     // Whom it waits on, at its foot's start (design page 2's round 2): you,
@@ -367,11 +368,14 @@ class DecisionCardView extends ConsumerWidget {
                     : GlideSize(alignment: Alignment.topLeft, child: options),
               ),
               CardFoot(child: foot),
-              // Why its Done didn't go, as its field says it, opening in
-              // as it comes and folding away as you give again (L197).
+              // Why its Done didn't go, as its field's box says it, which
+              // the card has none of: opening in as it comes and folding
+              // away as you give again (L197).
               CardRefusal(
                 words: switch (refusal) {
-                  final reason? when check && !settled => 'Not sent: $reason',
+                  final why? when check && !settled => MessageBox.notSentWords(
+                    why,
+                  ),
                   _ => null,
                 },
               ),

@@ -130,7 +130,6 @@ class IssueThreads extends HookConsumerWidget {
     final element = useValueNotifier<Rect?>(null);
     final click = useState<PageNoteClick?>(null);
     final composing = useState(false);
-    final refusal = useState<String?>(null);
     final focus = useFocusNode(debugLabel: "An issue's new note");
     final scroll = useRef<ScrollPosition?>(null);
     final notes =
@@ -196,7 +195,6 @@ class IssueThreads extends HookConsumerWidget {
       );
       final at = rectOf(path, words);
       final room = viewport.currentContext?.findRenderObject();
-      refusal.value = null;
       click.value = PageNoteClick(
         path: path,
         tag: '',
@@ -233,7 +231,6 @@ class IssueThreads extends HookConsumerWidget {
       } else if (wentFirst.value case final went?
           when holder == null && holds && !composing.value) {
         wentFirst.value = null;
-        refusal.value = null;
         click.value = went;
         composing.value = true;
         relaySoon();
@@ -282,7 +279,6 @@ class IssueThreads extends HookConsumerWidget {
       if (!composing.value || on == null || page == null) return;
       final draft = newNoteDraft(page.id);
       if (!boxHolds(ref, draft)) return;
-      refusal.value = null;
       firstNote.value = on;
       onFirstNote((
         draft: draft,
@@ -299,7 +295,6 @@ class IssueThreads extends HookConsumerWidget {
     ) async {
       final on = click.value;
       if (!composing.value || on == null || page == null) return;
-      refusal.value = null;
       // It goes as any note now, its card with it.
       firstNote.value = null;
       final kept = trimmedWithChips(words, chips);
@@ -496,12 +491,9 @@ class IssueThreads extends HookConsumerWidget {
                                       going: newNoteGoing(page.id, on),
                                       agent: agent,
                                       focus: focus,
-                                      refusal: refusal.value,
                                       ready: () => true,
                                       onSend: page.chat == null ? null : send,
                                       onEnter: askWho,
-                                      onNotSent: (reason) =>
-                                          refusal.value = reason,
                                       onClose: closeComposer,
                                     ),
                                   ),

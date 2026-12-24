@@ -109,18 +109,18 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   }
 
   /// Says why what you sent from [chat]'s composer didn't go, [why]: the
-  /// server's reason as it refuses, or that it didn't take it, which the
-  /// chat's composer shows under its box until you send from it again
-  /// (A228), wherever the refusal comes from, its send or the copy the
-  /// server kept for its agent.
+  /// server's reason as it refuses, or that it didn't take it, which its
+  /// box shows under itself until you send from it again or clear it
+  /// ([MessageBox]; A228, A499), wherever the refusal comes from, its send
+  /// or the copy the server kept for its agent.
   void notSent(Object? chat, String why) =>
       ref.read(composerNotSentProvider.notifier).say(chat, why);
 }
 
-/// Why what came back to each composer didn't go, by the key its place is
-/// known by, as [ComposerDrafts.notSent] says, until you send from it again
-/// (A228): what the chat's composer shows under its box, as its siblings
-/// show theirs under theirs.
+/// Why what came back to each message box didn't go, by the key its place
+/// is known by, as [ComposerDrafts.notSent] says, until you send from it
+/// again or clear it: what every box shows under itself ([MessageBox];
+/// A228, A499), kept with its words while its place is closed.
 final composerNotSentProvider =
     NotifierProvider<ComposerNotSent, Map<Object?, String>>(
       ComposerNotSent.new,
@@ -133,7 +133,8 @@ class ComposerNotSent extends Notifier<Map<Object?, String>> {
   /// [chat]'s composer says [why] what came back to it didn't go.
   void say(Object? chat, String why) => state = {...state, chat: why};
 
-  /// [chat]'s composer sent again: why the last didn't go folds away.
+  /// [chat]'s composer sent again, or you cleared it: why the last didn't
+  /// go folds away.
   void sent(Object? chat) {
     if (!state.containsKey(chat)) return;
     state = {
@@ -153,9 +154,7 @@ class ComposerNotSent extends Notifier<Map<Object?, String>> {
 /// you queued back to edit (shell.md, *Up takes the queue back*). A
 /// right-click on Send, a long press on it on the phone, or Ctrl+S stages
 /// what you wrote, and Ctrl+S with no words brings the newest staged back
-/// (chat.md, *Stage a message, send another, bring it back*). What you sent
-/// that comes back, refused, says why under the box, "Not sent: " and the
-/// server's reason, until you send again (A228), as its siblings' boxes do.
+/// (chat.md, *Stage a message, send another, bring it back*).
 class Composer extends StatelessWidget {
   const Composer({
     super.key,
@@ -265,82 +264,26 @@ class Composer extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
       child: ComposerColumn(
-        child: SaysWhyNotSent(
+        child: MessageBox(
           draft: draft,
-          box: (notSent) => MessageBox(
-            draft: draft,
-            hint: hint,
-            onSend: onSend,
-            onNotSent: notSent,
-            ready: ready,
-            interrupt: interrupt,
-            queued: queued,
-            pull: pull,
-            onStage: stage,
-            onBringBack: bringBack,
-            beside: beside,
-            over: over,
-            tools: tools,
-            autofocus: autofocus,
-            typeIn: typeIn,
-            floats: floats,
-            lists: lists,
-            onEdited: onEdited,
-          ),
+          hint: hint,
+          onSend: onSend,
+          ready: ready,
+          interrupt: interrupt,
+          queued: queued,
+          pull: pull,
+          onStage: stage,
+          onBringBack: bringBack,
+          beside: beside,
+          over: over,
+          tools: tools,
+          autofocus: autofocus,
+          typeIn: typeIn,
+          floats: floats,
+          lists: lists,
+          onEdited: onEdited,
         ),
       ),
-    );
-  }
-}
-
-/// A message box to a chat's agent, as [box] builds it, with why what came
-/// back to it didn't go under it, "Not sent: " and the server's reason,
-/// until you send from it again (A228), as its siblings' boxes say theirs:
-/// the chat's composer and a thread's box, which send through the one
-/// thread (threads.md, *One core*), and so say it the one way, whether the
-/// refusal answered the box's send or the thread's copy the server kept
-/// ([ComposerDrafts.notSent]). The box gives way to it, as to a keyboard
-/// that leaves little: what you write scrolls inside it then.
-class SaysWhyNotSent extends ConsumerWidget {
-  const SaysWhyNotSent({super.key, required this.draft, required this.box});
-
-  /// What the box's place is known by ([MessageBox.draft]).
-  final Object? draft;
-
-  /// Builds the box, which says why what you sent didn't go through the
-  /// [MessageBox.onNotSent] it's given.
-  final Widget Function(void Function(String reason) notSent) box;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    // Read now, for a refusal that answers once the box went.
-    final drafts = ref.read(composerDraftsProvider.notifier);
-    final why = ref.watch(
-      composerNotSentProvider.select((said) => said[draft]),
-    );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(child: box((reason) => drafts.notSent(draft, reason))),
-        // Why it didn't go opens in under the box, and folds away as you
-        // send again.
-        Fold(
-          child: why == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'Not sent: $why',
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
-                    ),
-                  ),
-                ),
-        ),
-      ],
     );
   }
 }
@@ -1223,6 +1166,14 @@ class _RenderBoxRoomsShort extends RenderProxyBox {
 /// They come and go at once, but in a box of one row, as a note's, where
 /// their row opens in over the words and folds away (L114). Where it
 /// doesn't, there is no clip, and an image pasted does nothing.
+///
+/// What you sent that comes back says why under the box, in the server's
+/// words, `Not sent: the chat is archived`, or as its place calls it
+/// ([notSentLabel]), until you send from it again or clear it (A228, A499):
+/// the box's own line, so that no place can forget it, the same whether its
+/// send was refused or its place says so
+/// ([ComposerDrafts.notSent]). In a room that leaves little, the box gives
+/// way to it, as to a keyboard: what you write scrolls inside it then.
 class MessageBox extends HookConsumerWidget {
   const MessageBox({
     super.key,
@@ -1232,7 +1183,7 @@ class MessageBox extends HookConsumerWidget {
     this.words,
     this.onSend,
     this.onEnter,
-    this.onNotSent,
+    this.notSentLabel = 'Not sent',
     this.takesImages = true,
     this.clip = true,
     this.pick,
@@ -1304,9 +1255,15 @@ class MessageBox extends HookConsumerWidget {
   /// is nothing to give, when they do nothing, a new line included.
   final VoidCallback? onEnter;
 
-  /// Says why what you sent didn't go: the server's reason as it refuses,
-  /// or that it didn't take it. Without it, a failure is reported alone.
-  final void Function(String reason)? onNotSent;
+  /// What it calls what came back to it, before why it didn't go: `Not
+  /// sent`, or `Not kept` for an edit of words sent already.
+  final String notSentLabel;
+
+  /// What says that what you gave didn't go, for [why], as every box says
+  /// it under itself, and what has no box, as a check's card, under its
+  /// foot.
+  static String notSentWords(String why, {String label = 'Not sent'}) =>
+      '$label: $why';
 
   /// Whether its place takes images (A66; S84 for a thread's).
   final bool takesImages;
@@ -1471,9 +1428,30 @@ class MessageBox extends HookConsumerWidget {
     );
     final ownFocus = useFocusNode();
     final focus = this.focus ?? ownFocus;
+    // Whether [text] in it leaves anything waiting to go: words, or an
+    // image.
+    bool holds(String text) =>
+        withoutImageMarks(text).trim().isNotEmpty ||
+        images.waiting(draft, text).isNotEmpty;
+    bool written() => holds(controller.text);
+    // Why what came back to it didn't go goes with what came back: as you
+    // clear it, as it does as you send from it again.
+    final whys = ref.read(composerNotSentProvider.notifier);
+    final why = ref.watch(composerNotSentProvider.select((all) => all[draft]));
+    final held = useRef(false);
+    void clears() {
+      final had = held.value;
+      held.value = written();
+      if (had && !held.value) whys.sent(draft);
+    }
+
     // Your edits come here, and only yours: the field's own, and the box's
     // own Cut, Paste, picks and images, which the field doesn't see.
-    void edited() => onEdited?.call();
+    void edited() {
+      clears();
+      onEdited?.call();
+    }
+
     final picker = useBoxPicker(
       context,
       ref,
@@ -1553,12 +1531,14 @@ class MessageBox extends HookConsumerWidget {
             return;
           }
         }
+        clears();
         // What its place keeps comes into the field with its chips spaced
         // ([chipsApart]): that spacing alone is no write of yours.
         if (chipsApartIn(marked(words.read(ref))) == controller.text) return;
         words.write(ref, mentions.writtenOut(controller.text));
       }
 
+      held.value = holds(words.read(ref));
       controller.addListener(wrote);
       return () => controller.removeListener(wrote);
     }, [controller, draft]);
@@ -1574,11 +1554,6 @@ class MessageBox extends HookConsumerWidget {
         selection: TextSelection.collapsed(offset: field.length),
       );
     });
-
-    // Whether anything waits to go: words, or an image.
-    bool written() =>
-        withoutImageMarks(controller.text).trim().isNotEmpty ||
-        images.waiting(draft, controller.text).isNotEmpty;
 
     // Stage (design page 22, 1): what the box holds goes onto the chat's
     // staged list while it holds words, the box emptying and keeping its
@@ -1654,13 +1629,8 @@ class MessageBox extends HookConsumerWidget {
         return true;
       } catch (error, stack) {
         drafts.restore(from, text, images: going);
-        if (onNotSent case final notSent?) {
-          notSent(switch (error) {
-            Refused(:final reason) => reason,
-            _ => "the server didn't take it",
-          });
-          if (error is Refused) return false;
-        }
+        drafts.notSent(from, whyNotSent(error));
+        if (error is Refused) return false;
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -2415,63 +2385,98 @@ class MessageBox extends HookConsumerWidget {
     // The list @ opens stands over the box (A85).
     return picker.around(
       context,
-      GestureDetector(
-        // The whole box is the field's.
-        onTap: focus.requestFocus,
-        // With the caret, it grows to half its place, then what you write
-        // scrolls inside it; as the caret leaves, it goes back to its
-        // lines at rest, keeping what you wrote, and the line you were on
-        // in sight (polish.md, *4*).
-        child: _BoxFit(
-          look: look,
-          caret: caret,
-          words: fit,
-          child: StateFade(
-            on: switch (look.line) {
-              BoxLine.none => false,
-              BoxLine.written => typing,
-              BoxLine.always => true,
-            },
-            builder: (context, t, inside) => Container(
-              constraints: BoxConstraints(minHeight: look.least),
-              padding: look.padding,
-              // Against the edge that stays, so that the words stay still as
-              // the box grows past its least height (motion.md).
-              alignment: look.rows
-                  ? null
-                  : growsUp && !look.wordsAtTop
-                  ? Alignment.bottomLeft
-                  : Alignment.topLeft,
-              decoration: BoxDecoration(
-                color: ground ?? palette.well,
-                borderRadius: BorderRadius.circular(look.radius),
-                boxShadow: floats ? palette.shadow2 : null,
-              ),
-              // A line inside its edge, drawn over it as an inset shadow is, so
-              // it takes no room.
-              foregroundDecoration: look.line == BoxLine.none
-                  ? null
-                  : BoxDecoration(
+      // With the caret, it grows to half its place, then what you write
+      // scrolls inside it; as the caret leaves, it goes back to its
+      // lines at rest, keeping what you wrote, and the line you were on
+      // in sight (polish.md, *4*).
+      _BoxFit(
+        look: look,
+        caret: caret,
+        words: fit,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: GestureDetector(
+                // The whole box is the field's.
+                onTap: focus.requestFocus,
+                child: StateFade(
+                  on: switch (look.line) {
+                    BoxLine.none => false,
+                    BoxLine.written => typing,
+                    BoxLine.always => true,
+                  },
+                  builder: (context, t, inside) => Container(
+                    constraints: BoxConstraints(minHeight: look.least),
+                    padding: look.padding,
+                    // Against the edge that stays, so that the words stay
+                    // still as the box grows past its least height
+                    // (motion.md).
+                    alignment: look.rows
+                        ? null
+                        : growsUp && !look.wordsAtTop
+                        ? Alignment.bottomLeft
+                        : Alignment.topLeft,
+                    decoration: BoxDecoration(
+                      color: ground ?? palette.well,
                       borderRadius: BorderRadius.circular(look.radius),
-                      border: PixelBorder.allOf(
-                        context,
-                        color: switch (look.line) {
-                          BoxLine.always => palette.line,
-                          _ => palette.line2.withValues(
-                            alpha: palette.line2.a * t,
-                          ),
-                        },
-                      ),
+                      boxShadow: floats ? palette.shadow2 : null,
                     ),
-              child: inside,
+                    // A line inside its edge, drawn over it as an inset shadow
+                    // is, so it takes no room.
+                    foregroundDecoration: look.line == BoxLine.none
+                        ? null
+                        : BoxDecoration(
+                            borderRadius: BorderRadius.circular(look.radius),
+                            border: PixelBorder.allOf(
+                              context,
+                              color: switch (look.line) {
+                                BoxLine.always => palette.line,
+                                _ => palette.line2.withValues(
+                                  alpha: palette.line2.a * t,
+                                ),
+                              },
+                            ),
+                          ),
+                    child: inside,
+                  ),
+                  child: inside,
+                ),
+              ),
             ),
-            child: inside,
-          ),
+            // Why what came back to it didn't go opens in under it, and
+            // folds away as you send again or clear it.
+            Fold(
+              child: switch (why) {
+                final why? => Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    notSentWords(why, label: notSentLabel),
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      height: 1.35,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+                null => null,
+              },
+            ),
+          ],
         ),
       ),
     );
   }
 }
+
+/// Why words of yours that failed with [error] didn't go, as their box says
+/// it ([ComposerDrafts.notSent]): the server's reason as it refused them,
+/// else that it didn't take them.
+String whyNotSent(Object error) => switch (error) {
+  Refused(:final reason) => reason,
+  _ => "the server didn't take it",
+};
 
 /// The marks of images [text] holds, in their order there.
 String _marksIn(String text) =>

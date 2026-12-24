@@ -13,7 +13,10 @@ import '../model/project.dart';
 import '../model/page.dart' show PageId;
 import '../model/review.dart'
     show CodePart, CodeSymbol, CodeTokens, FilesCodeRead;
+import '../model/shortcuts.dart' show MessageChip;
+import '../model/thread.dart' show YourImage;
 import 'find_field.dart';
+import 'sent_once.dart' show goingProvider;
 
 // Code's Files in the window (A118; A129; review.md, *Round 3*, Files;
 // round 3 of design page 4, `#d-files`): which worktree of the project's
@@ -797,6 +800,57 @@ final filesNotesProvider = StreamProvider.autoDispose
           ref.watch(backendProvider).watchFilesNotes(at.project, at.worktree),
       retry: (_, _) => null,
     );
+
+/// Your note [words] on lines [first] to [last] of the file at [path] of
+/// [at]'s worktree, as [Backend.filesNote] starts its thread, through the
+/// app's one sender (A499), as a page's note goes: on its way under
+/// [going], its card's own, until the file's notes hold its thread or the
+/// server refuses it, an answer lost on the way sent again under its id,
+/// which the server takes once (S629). Read as you send it, as its card can
+/// go before it answers.
+Future<ChatThread> noteOnFile(
+  WidgetRef ref,
+  FilesNotesAt at, {
+  required Object going,
+  required String path,
+  required int first,
+  required int last,
+  required String words,
+  String? topic,
+  ChatId? chat,
+  List<YourImage> images = const [],
+  List<MessageChip> chips = const [],
+}) {
+  final backend = ref.read(backendProvider);
+  return ref
+      .read(goingProvider.notifier)
+      .send(
+        going,
+        (sendId) => backend.filesNote(
+          at.project,
+          at.worktree,
+          path,
+          first,
+          last,
+          words,
+          topic: topic,
+          chat: chat,
+          images: images,
+          chips: chips,
+          sendId: sendId,
+        ),
+        landed: (sendId, {made}) => filesNotesProvider(at).select(
+          (notes) => notes.value
+              ?.where(
+                (thread) => thread.sendId == sendId || thread.id == made?.id,
+              )
+              .firstOrNull,
+        ),
+        words: words,
+        images: images,
+        chips: chips,
+      );
+}
 
 /// The threads of [notes] on the file at [path], in its lines' order.
 List<ChatThread> notesOnFile(List<ChatThread> notes, String path) => [

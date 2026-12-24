@@ -1412,7 +1412,6 @@ class IssueBox extends HookConsumerWidget {
     final repository = ref.watch(projectGitHubProvider(project));
     final box = issueReplyBoxOf(project, repository, number);
     final focus = useFocusNode();
-    final refusal = useState<({Object box, String reason})?>(null);
     // What opens Post's sheet, once Post reply kept the box's words.
     final posts = useState<Object?>(null);
     final words = ref.watch(
@@ -1505,7 +1504,6 @@ class IssueBox extends HookConsumerWidget {
       );
       gone();
       if (!context.mounted) return;
-      refusal.value = null;
       if (entry.note case final note?) onNoted?.call(note);
     }
 
@@ -1540,7 +1538,6 @@ class IssueBox extends HookConsumerWidget {
       // They're on its card now, waiting for Post: the server, which keeps
       // the box's until then, keeps what the box holds since (S591).
       sync.typed(box);
-      if (context.mounted) refusal.value = null;
     }
 
     // The reply its agent changed since your edit began, while the box
@@ -1617,13 +1614,9 @@ class IssueBox extends HookConsumerWidget {
           element: onLabel,
           name: null,
           focus: focus,
-          refusal: refusal.value?.box == box ? refusal.value?.reason : null,
           ready: () => true,
           onSend: waitsForWho ? null : note,
           onEnter: firstNote,
-          onNotSent: (reason) {
-            if (context.mounted) refusal.value = (box: box, reason: reason);
-          },
           onClose: focus.unfocus,
           edge: kindColourOf(ReviewBox.note, palette),
           actions: [
@@ -1675,12 +1668,8 @@ class IssueBox extends HookConsumerWidget {
         element: onLabel,
         name: null,
         focus: focus,
-        refusal: refusal.value?.box == box ? refusal.value?.reason : null,
         ready: () => true,
         onSend: reply,
-        onNotSent: (reason) {
-          if (context.mounted) refusal.value = (box: box, reason: reason);
-        },
         onClose: focus.unfocus,
         hint: hint,
         edge: kindColourOf(ReviewBox.comment, palette),

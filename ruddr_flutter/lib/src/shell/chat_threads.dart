@@ -747,6 +747,48 @@ class _Ring extends CustomPainter {
 /// What the box a new thread of [chat] is written in is known by.
 Object newThreadDraft(ChatId chat) => ('new thread', chat);
 
+/// What the box a new thread from [chat]'s message [from] is written in is
+/// known by, one on the [words] you selected in it apart.
+Object replyInThreadDraft(ChatId chat, String from, QuotedWords? words) =>
+    ('reply in thread', chat, from, words);
+
+/// The new threads from messages of [chat] that came back to their boxes,
+/// which say why they didn't go: their cards stay among its threads until
+/// they go or you clear them, wherever you went meanwhile (A499).
+List<ThreadReply> _cameBack(WidgetRef ref, ChatId chat) => [
+  for (final box in ref.watch(composerNotSentProvider).keys)
+    if (box case (
+      'reply in thread',
+      final ChatId of,
+      final String from,
+      final QuotedWords? words,
+    ) when of == chat)
+      ThreadReply(from, words: words),
+];
+
+/// What the title of a new thread that came back is kept by, with the words
+/// of its box, known by [box] ([_startOrGiveBack]).
+Object _titleOf(Object box) => ('title', box);
+
+/// Starts a thread with [start], titled [title] in the box known by [box]:
+/// refused, the title comes back with the words the box gives back.
+Future<void> _startOrGiveBack(
+  WidgetRef ref,
+  Object box,
+  String title,
+  Future<void> Function() start,
+) async {
+  // Read now, as its card can go as it starts.
+  final drafts = ref.read(composerDraftsProvider.notifier);
+  drafts.write(_titleOf(box), '');
+  try {
+    await start();
+  } catch (_) {
+    drafts.write(_titleOf(box), title);
+    rethrow;
+  }
+}
+
 /// Asks a chat's new thread's box to take the cursor, as New thread in its
 /// menu does: the chat, until its box at the Threads' foot takes the ask
 /// ([NewThreadBox]), as Rename's ask is its name's ([RenameAsk]).
@@ -1066,7 +1108,8 @@ const threadsApart = 10.0;
 /// threads with no group's head, the latest first, and All the resolved
 /// ones among Answered by their time; every thread while Find looks
 /// ([finding]), as All does; a new thread's card from a message on top,
-/// Reply in thread's.
+/// Reply in thread's, and those that came back, refused, under it, which
+/// stay until their words go or you clear them ([_cameBack]).
 ///
 /// A card rests at its line, Waiting on you's open, and a click or a tap
 /// opens one whole; nothing opens as the pointer passes, and nothing moves
@@ -1117,10 +1160,12 @@ class _ThreadCards extends HookConsumerWidget {
       open: whole,
       places: places,
     );
-    final (reply, quoted) = switch (shows) {
-      ThreadReply(:final from, :final words) => (from, words),
-      _ => (null, null),
+    final reply = switch (shows) {
+      final ThreadReply reply => reply,
+      _ => null,
     };
+    // The new threads' cards: the one you write, and those that came back.
+    final replies = <ThreadReply>{?reply, ..._cameBack(ref, chat)};
     // Waiting on you stands open; the others fold while a new thread is
     // written, as a page's cards do while a note is (design page 73,
     // #chat-c).
@@ -1138,19 +1183,24 @@ class _ThreadCards extends HookConsumerWidget {
     List<Widget> cards(Widget Function(String id, Widget card) carded) => [
       // A new thread's card stands under New, over the others, a head as a
       // group's with no count (design page 73's #chat-c `.grp`).
-      if (reply != null) ...[
+      if (replies.isNotEmpty)
         ListSection(
           'New',
           null,
           key: const ValueKey('group:new'),
           padding: head,
         ),
+      for (final each in replies)
         carded(
-          _replyKey(reply, quoted),
-          ReplyCard(chat: chat, from: reply, quoted: quoted),
+          _replyKey(each),
+          ReplyCard(
+            chat: chat,
+            from: each.from,
+            quoted: each.words,
+            focused: each == reply,
+          ),
         ),
-      ],
-      if (parts.isEmpty && reply == null && shown == ThreadsFilter.resolved)
+      if (parts.isEmpty && replies.isEmpty && shown == ThreadsFilter.resolved)
         _NoResolved(key: const ValueKey('no resolved'), inset: phone ? 20 : 6),
       for (final (stands, group) in parts) ...[
         if (stands case final standing?)
@@ -1221,19 +1271,18 @@ class _ThreadCards extends HookConsumerWidget {
                                 .showThreads(const ThreadList()),
                       child: StillList(
                         open: reply != null
-                            ? _replyKey(reply, quoted)
+                            ? _replyKey(reply)
                             : focused == null
                             ? null
                             : _threadKey(focused),
                         whole: {
-                          if (reply != null)
-                            _replyKey(reply, quoted)
-                          else
+                          for (final each in replies) _replyKey(each),
+                          if (reply == null)
                             for (final thread in whole) _threadKey(thread),
                         },
                         reads: reads,
                         cards: {
-                          if (reply != null) _replyKey(reply, quoted),
+                          for (final each in replies) _replyKey(each),
                           for (final (_, group) in parts)
                             for (final thread in group) _threadKey(thread.id),
                         },
@@ -1818,10 +1867,11 @@ Future<void> resolveThread(
 /// the server starts it once and the thread it tells is known (S629; A445).
 /// One the server refuses leaves, the server's thread too where it showed
 /// it before its agent's terminal refused your words (S600), the panel
-/// back on the chat's threads, and its refusal goes on, as the box that
-/// sent it gives your words back; one whose answer is lost stays on its
-/// way, and is reported. Read through [container], as the box that sent it
-/// can go meanwhile, as you open another chat.
+/// back where you wrote it, the new thread's card from the chat's message
+/// or the chat's threads over their box, and its refusal goes on, as that
+/// box gives your words back and says why; one whose answer is lost stays
+/// on its way, and is reported. Read through [container], as the box that
+/// sent it can go meanwhile, as you open another chat.
 Future<void> startThreadIn(
   ProviderContainer container,
   ChatId chat,
@@ -1930,7 +1980,11 @@ Future<void> startThreadIn(
     final focus = container.read(sidePanelProvider).threadShows;
     if (focus is ThreadFocus &&
         (focus.thread == going || focus.thread == named)) {
-      panel.listThreads(chat);
+      if (from == null) {
+        panel.listThreads(chat);
+      } else {
+        panel.replyInThread(chat, from.id, words: quoted);
+      }
     }
     rethrow;
   } catch (error, stack) {
@@ -2414,36 +2468,30 @@ class ThreadBox extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = threadDraft(thread.id);
-    // What comes back to it refused says why under it, as the chat's
-    // composer does (A228).
-    return SaysWhyNotSent(
+    return MessageBox(
       draft: draft,
-      box: (notSent) => MessageBox(
-        draft: draft,
-        look: look,
-        send: BoxSend.whileWritten,
-        growsUp: look != BoxLook.card,
-        focus: focus,
-        hint: 'Reply in ${thread.topic}…',
-        // Its words reach the agent inside the thread's note: `$`, `#` and
-        // @ list, `/` doesn't (shortcuts.md, *Whose lists*).
-        lists: listsForChat(ref, chat),
-        onSend: (text, images, chips) => ref
-            .read(chatThreadItemsProvider((chat, thread.id)).notifier)
-            .send(text, images: images, chips: chips),
-        onNotSent: notSent,
-        // Up takes back what you queued in it, as the chat's composer's
-        // does, with the rest of the agent's queue, the chat's messages
-        // too: Claude's Up takes them as one.
-        queued: () => ref
-            .read(chatThreadItemsProvider((chat, thread.id)))
-            .items
-            .any((item) => item is YourMessage && item.queued && !item.held),
-        pull: () => pullBackFrom(ref.read(backendProvider), chat),
-        // A queued reply taken back on the phone puts you in it.
-        typeIn: ref.watch(
-          typeInProvider.select((ask) => ask?.thread == thread.id ? ask : null),
-        ),
+      look: look,
+      send: BoxSend.whileWritten,
+      growsUp: look != BoxLook.card,
+      focus: focus,
+      hint: 'Reply in ${thread.topic}…',
+      // Its words reach the agent inside the thread's note: `$`, `#` and
+      // @ list, `/` doesn't (shortcuts.md, *Whose lists*).
+      lists: listsForChat(ref, chat),
+      onSend: (text, images, chips) => ref
+          .read(chatThreadItemsProvider((chat, thread.id)).notifier)
+          .send(text, images: images, chips: chips),
+      // Up takes back what you queued in it, as the chat's composer's
+      // does, with the rest of the agent's queue, the chat's messages
+      // too: Claude's Up takes them as one.
+      queued: () => ref
+          .read(chatThreadItemsProvider((chat, thread.id)))
+          .items
+          .any((item) => item is YourMessage && item.queued && !item.held),
+      pull: () => pullBackFrom(ref.read(backendProvider), chat),
+      // A queued reply taken back on the phone puts you in it.
+      typeIn: ref.watch(
+        typeInProvider.select((ask) => ask?.thread == thread.id ? ask : null),
       ),
     );
   }
@@ -2460,6 +2508,11 @@ class ThreadBox extends ConsumerWidget {
 /// Enter sends to the chat's agent tagged with the new thread, which then
 /// shows whole in its card; Escape closes it.
 ///
+/// One the server refuses comes back in it, its words, its title and why
+/// it didn't go, and it stays among the chat's threads until they go or you
+/// clear them (A499): while you're elsewhere among them, it isn't
+/// [focused], and a click in it takes you back into it.
+///
 /// On [quoted] words you selected in the message, Start a thread's (docs.md,
 /// *A note on words*; design page 73's #chat-c), its head quotes them in
 /// the title's place, `On “…”`, cut to a line, those words alone stand
@@ -2473,11 +2526,15 @@ class ReplyCard extends HookConsumerWidget {
     required this.chat,
     required this.from,
     this.quoted,
+    this.focused = true,
   });
 
   final ChatId chat;
   final String from;
   final QuotedWords? quoted;
+
+  /// Whether it's the card you're in among the chat's threads.
+  final bool focused;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2490,15 +2547,43 @@ class ReplyCard extends HookConsumerWidget {
       YourMessage(:final text) || AgentMessage(:final text) => text,
       _ => '',
     };
-    final title = useTextEditingController(text: firstWordsOf(words));
+    final draft = replyInThreadDraft(chat, from, quoted);
+    final cameBack = ref.read(composerDraftsProvider)[_titleOf(draft)] ?? '';
+    final title = useTextEditingController(
+      text: cameBack.isEmpty ? firstWordsOf(words) : cameBack,
+    );
     final titleFocus = useFocusNode();
     final box = useFocusNode();
+    final panel = ref.read(sidePanelProvider.notifier);
+    // You're in it as it opens, and let go of it as you go elsewhere among
+    // the threads, where it stays with what came back to it.
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (box.context != null) box.requestFocus();
+        if (!context.mounted || box.context == null) return;
+        if (!focused) {
+          box.unfocus();
+          titleFocus.unfocus();
+        } else if (!titleFocus.hasFocus) {
+          box.requestFocus();
+        }
       });
       return null;
-    }, [from, quoted]);
+    }, [from, quoted, focused]);
+    useEffect(() {
+      if (focused) return null;
+      void into() {
+        if (box.hasFocus || titleFocus.hasFocus) {
+          panel.replyInThread(chat, from, words: quoted);
+        }
+      }
+
+      box.addListener(into);
+      titleFocus.addListener(into);
+      return () {
+        box.removeListener(into);
+        titleFocus.removeListener(into);
+      };
+    }, [chat, from, quoted, focused]);
     // A click on the title selects its words, so that typing replaces
     // them (the coordinator's p1).
     useEffect(() {
@@ -2514,7 +2599,6 @@ class ReplyCard extends HookConsumerWidget {
       titleFocus.addListener(selectAll);
       return () => titleFocus.removeListener(selectAll);
     }, [titleFocus]);
-    final panel = ref.read(sidePanelProvider.notifier);
     final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final now = ref.watch(clockProvider).now();
     // The chat's message, as the thread's own are drawn, or, on words in it,
@@ -2543,7 +2627,7 @@ class ReplyCard extends HookConsumerWidget {
         container: true,
         label: 'A new thread',
         child: CardGround(
-          focused: true,
+          focused: focused,
           child: ThreadCardBody(
             head: switch (quoted) {
               final quoted? => ThreadOnWords(words: quoted),
@@ -2556,7 +2640,7 @@ class ReplyCard extends HookConsumerWidget {
             entries: [?message],
             opensAtFoot: false,
             box: MessageBox(
-              draft: ('reply in thread', chat, from, quoted),
+              draft: draft,
               look: BoxLook.card,
               send: BoxSend.whileWritten,
               growsUp: false,
@@ -2565,16 +2649,28 @@ class ReplyCard extends HookConsumerWidget {
                   ? 'Start the thread…'
                   : 'Your thread on these words…',
               lists: listsForChat(ref, chat),
-              onSend: (text, images, chips) => startThreadIn(
-                ProviderScope.containerOf(context, listen: false),
-                chat,
-                text,
-                title: quoted == null ? title.text.trim() : '',
-                from: item,
-                quoted: quoted,
-                images: images,
-                chips: chips,
-              ),
+              onSend: (text, images, chips) {
+                final topic = quoted == null ? title.text.trim() : '';
+                final container = ProviderScope.containerOf(
+                  context,
+                  listen: false,
+                );
+                return _startOrGiveBack(
+                  ref,
+                  draft,
+                  topic,
+                  () => startThreadIn(
+                    container,
+                    chat,
+                    text,
+                    title: topic,
+                    from: item,
+                    quoted: quoted,
+                    images: images,
+                    chips: chips,
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -2586,12 +2682,13 @@ class ReplyCard extends HookConsumerWidget {
 /// What [thread]'s card is known by among its list's.
 String _threadKey(ChatThreadId thread) => 'thread:${thread.value}';
 
-/// What a new thread's card is known by: the message it's from, and the
-/// words in it it's on, so that a new thread on other words of the same
+/// What [reply]'s new thread's card is known by: the message it's from, and
+/// the words in it it's on, so that a new thread on other words of the same
 /// message is a card of its own, its box taking the keyboard.
-String _replyKey(String from, QuotedWords? quoted) => switch (quoted) {
-  final quoted? => 'reply:$from:${quoted.start}:${quoted.text}',
-  null => 'reply:$from',
+String _replyKey(ThreadReply reply) => switch (reply) {
+  ThreadReply(:final from, words: final quoted?) =>
+    'reply:$from:${quoted.start}:${quoted.text}',
+  ThreadReply(:final from) => 'reply:$from',
 };
 
 /// What a thread on words you selected is called in its title's place
@@ -2808,7 +2905,17 @@ class NewThreadBox extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final title = useTextEditingController();
+    final draft = newThreadDraft(chat);
+    final title = useTextEditingController(
+      text: ref.read(composerDraftsProvider)[_titleOf(draft)],
+    );
+    // A title that came back, unless you wrote another since.
+    ref.listen(
+      composerDraftsProvider.select((all) => all[_titleOf(draft)] ?? ''),
+      (_, back) {
+        if (back.isNotEmpty && title.text.isEmpty) title.text = back;
+      },
+    );
     final titleFocus = useFocusNode();
     final box = useFocusNode();
     final asked = ref.watch(newThreadAskProvider.select((ask) => ask == chat));
@@ -2852,7 +2959,7 @@ class NewThreadBox extends HookConsumerWidget {
             ),
           ),
           MessageBox(
-            draft: newThreadDraft(chat),
+            draft: draft,
             look: BoxLook.note,
             ground: palette.page,
             focus: box,
@@ -2860,14 +2967,23 @@ class NewThreadBox extends HookConsumerWidget {
             lists: listsForChat(ref, chat),
             onSend: (text, images, chips) {
               final topic = title.text.trim();
+              final container = ProviderScope.containerOf(
+                context,
+                listen: false,
+              );
               title.clear();
-              return startThreadIn(
-                ProviderScope.containerOf(context, listen: false),
-                chat,
-                text,
-                title: topic,
-                images: images,
-                chips: chips,
+              return _startOrGiveBack(
+                ref,
+                draft,
+                topic,
+                () => startThreadIn(
+                  container,
+                  chat,
+                  text,
+                  title: topic,
+                  images: images,
+                  chips: chips,
+                ),
               );
             },
           ),

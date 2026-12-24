@@ -15,6 +15,7 @@ import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/shortcuts.dart' show trimmedWithChips;
 import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
+import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -2563,7 +2564,8 @@ extension _Changes on SidePanel {
 
 /// What you're about to give a decision from its field (the decisions
 /// page's `.dbar`; decisions-app.md, A37's answers): the options you
-/// picked, your words, what a note pins to, and why the last didn't go.
+/// picked, your words and what a note pins to; its box says why the last
+/// didn't go ([ComposerDrafts.notSent]).
 @immutable
 class DecisionField {
   const DecisionField({
@@ -2571,7 +2573,6 @@ class DecisionField {
     this.repicked = false,
     this.words = '',
     this.pin = 'q',
-    this.refusal,
   });
 
   /// The options picked, by id, in the order you picked them.
@@ -2589,22 +2590,16 @@ class DecisionField {
   /// capture's name.
   final String pin;
 
-  /// What the server said as it refused the last you gave, until you write,
-  /// pick or give again.
-  final String? refusal;
-
   DecisionField copyWith({
     List<String>? picked,
     bool? repicked,
     String? words,
     String? pin,
-    String? refusal,
   }) => DecisionField(
     picked: picked ?? this.picked,
     repicked: repicked ?? this.repicked,
     words: words ?? this.words,
     pin: pin ?? this.pin,
-    refusal: refusal,
   );
 
   @override
@@ -2613,12 +2608,10 @@ class DecisionField {
       listEquals(other.picked, picked) &&
       other.repicked == repicked &&
       other.words == words &&
-      other.pin == pin &&
-      other.refusal == refusal;
+      other.pin == pin;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(picked), repicked, words, pin, refusal);
+  int get hashCode => Object.hash(Object.hashAll(picked), repicked, words, pin);
 }
 
 /// The options [decision]'s options show picked, by id: none while your
@@ -2779,12 +2772,15 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
           : [option],
       repicked: true,
     );
+    _saysNoMore();
   }
 
   /// Picks [options] alone, whatever was picked, as the phone's answer
   /// sheet answers with them.
-  void pickJust(List<String> options) =>
-      state = state.copyWith(picked: options, repicked: true);
+  void pickJust(List<String> options) {
+    state = state.copyWith(picked: options, repicked: true);
+    _saysNoMore();
+  }
 
   /// Keeps [words] as what you wrote.
   void write(String words) {
@@ -2793,7 +2789,16 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   }
 
   /// Pins the next note to [pin].
-  void pinTo(String pin) => state = state.copyWith(pin: pin);
+  void pinTo(String pin) {
+    state = state.copyWith(pin: pin);
+    _saysNoMore();
+  }
+
+  /// Why the last you gave didn't go goes, as you give again, or pick or
+  /// pin anew: its box says it otherwise until your words go or you clear
+  /// them.
+  void _saysNoMore() =>
+      ref.read(composerNotSentProvider.notifier).sent(decisionDraft(id));
 
   /// Asks the field for the keys, now if it shows, else as it next does.
   void askForKeys() {
@@ -2843,6 +2848,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     }
     final given = state;
     state = const DecisionField();
+    _saysNoMore();
     final boxImages = ref.read(composerImagesProvider.notifier);
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
     // Trimmed as every note is, a picture's space kept (A343).
@@ -2957,8 +2963,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     if (_answering || ref.read(answersGoingProvider).containsKey(id)) {
       return null;
     }
-    // Why the last didn't go goes, as you give again.
-    if (state.refusal != null) state = state.copyWith();
+    _saysNoMore();
     final backend = ref.read(backendProvider);
     final word = check.checkAnswer.word;
     var went = false;
@@ -3019,11 +3024,10 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// on from it stays where you are, its band saying it wasn't answered and
   /// why (A425's answer 1).
   void _refused(Decision decision, DecisionField? given, String reason) {
-    if (given != null) {
-      _giveBack(given, reason);
-    } else {
-      state = state.copyWith(refusal: reason);
-    }
+    if (given != null) _giveBack(given);
+    ref
+        .read(composerDraftsProvider.notifier)
+        .notSent(decisionDraft(decision.id), reason);
     ref.read(passedOnProvider.notifier).refused(decision.id, reason);
   }
 
@@ -3044,10 +3048,10 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     return answersWithNotes(pages, decision);
   }
 
-  /// Puts back [given], what didn't go, with [reason]: its words ahead of
-  /// what you wrote since, with a blank line between, and its pick and pin
-  /// unless you made others since.
-  void _giveBack(DecisionField given, String reason) {
+  /// Puts back [given], what didn't go: its words ahead of what you wrote
+  /// since, with a blank line between, and its pick and pin unless you made
+  /// others since.
+  void _giveBack(DecisionField given) {
     final since = state;
     final kept = since.picked.isEmpty ? given : since;
     state = DecisionField(
@@ -3057,7 +3061,6 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
           ? given.words
           : '${given.words}\n\n${since.words}',
       pin: since.pin == 'q' ? given.pin : since.pin,
-      refusal: reason,
     );
   }
 }

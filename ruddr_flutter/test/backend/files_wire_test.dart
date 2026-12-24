@@ -388,6 +388,37 @@ void main() {
     },
   );
 
+  test("Given kestrel's review worktree, "
+      'when a note on lines 7 to 13 is sent under the id w1-4, '
+      'then the server is asked for it under w1-4 (A499).', () async {
+    final api = FakeApi();
+
+    await backendOver(api)
+        .filesNote(
+          const ProjectId(3),
+          review,
+          'lib/socket_path.dart',
+          7,
+          13,
+          'Who reads this?',
+          sendId: 'w1-4',
+        )
+        .then<void>((_) {}, onError: (Object _) {});
+
+    expect(api.calls.last, [
+      'filesNote',
+      3,
+      review,
+      'lib/socket_path.dart',
+      7,
+      13,
+      'Who reads this?',
+      null,
+      null,
+      'sendId: w1-4',
+    ]);
+  });
+
   group('Given the server refusing a note in a worktree no chat wrote in,', () {
     late FakeApi api;
 

@@ -589,7 +589,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The commit the new note's lines are at, as its box says: one of a
   /// commit's file in History is written at that commit (A296).
   String? _newAt;
-  String? _refusal;
   final _focus = FocusNode();
 
   /// Note's asks for its box at the top of the phone's sheet, which take
@@ -1126,10 +1125,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _growThread(from, to: 0);
     }
     if (was is ReviewNoteBox && now is! ReviewNoteBox) {
-      setState(() {
-        _composing = false;
-        _refusal = null;
-      });
+      setState(() => _composing = false);
       if (!_phone) _growThread(null, to: 0);
     }
     switch (now) {
@@ -1188,7 +1184,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _newAt = box.at;
     _newOnItself = box.onItself;
     _composing = true;
-    _refusal = null;
   }
 
   /// Closes the review's card, as the list picked does (A213; review.md,
@@ -1892,10 +1887,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             element: element,
             name: null,
             focus: _focus,
-            refusal: _refusal,
             ready: _canSend,
             onSend: via(last),
-            onNotSent: _notSent,
             onClose: _closeComposer,
             boxed: boxed,
             hint: comment ? 'Write a comment for GitHub' : null,
@@ -2774,7 +2767,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       default:
         return;
     }
-    setState(() => _refusal = null);
     final kept = trimmedWithChips(words, chips);
     // What it opens once sent, whichever pane shows the review then.
     final page = widget.page;
@@ -2896,10 +2888,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ..add(container.listen(reviewCardProvider(page), (_, _) => check()));
     check();
     return came.future;
-  }
-
-  void _notSent(String reason) {
-    if (mounted) setState(() => _refusal = reason);
   }
 
   /// Takes the code to the row [key] names, a third down, through the one

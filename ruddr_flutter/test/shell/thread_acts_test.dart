@@ -1,13 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
-import 'package:ruddr_flutter/src/shell/composer.dart'
-    show composerDraftsProvider;
 import 'package:ruddr_flutter/src/shell/thread_state.dart'
     show chatThreadItemsProvider;
 
@@ -15,6 +14,7 @@ import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/motion.dart';
+import '../support/not_sent.dart';
 import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
@@ -87,6 +87,10 @@ Future<void> resolveTheContext(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// The fields of the panel's box, its title's, then its words'.
+Finder get panelFields =>
+    find.descendant(of: newThreadBox, matching: find.byType(EditableText));
+
 void main() {
   readsSemantics();
 
@@ -128,7 +132,7 @@ void main() {
 
       testWidgets(
         "when New thread is chosen in its header's ⋯, a title and a message sent from the panel's box, and the server refuses them, "
-        'then no card stands on them, the refusal reported.',
+        "then no card stands on them, and the panel's box holds the title and the message again, saying why.",
         (tester) async {
           final held = holdThreadActs(backend);
           backend.threadRefusal = 'the chat is archived';
@@ -137,15 +141,15 @@ void main() {
 
           held.complete();
           await deliver(tester);
-          final failed = tester.takeException();
           await settle(tester);
 
           expect(
-            (
-              cards: cardsOn(title, firstWords).cards,
-              refused: failed is Refused ? failed.reason : failed,
-            ),
-            (cards: 0, refused: 'the chat is archived'),
+            [
+              cardsOn(title, firstWords).cards,
+              textIn(tester, panelFields.first),
+              ...boxSays(tester, panelFields.last),
+            ],
+            [0, title, firstWords, 'Not sent: the chat is archived'],
           );
         },
       );
@@ -270,7 +274,7 @@ void main() {
 
       testWidgets(
         "when New thread is chosen in its header's ⋯, a title and a message sent from the panel's box, and the server shows the thread, then takes it back as hc refuses your words, "
-        'then neither it nor its line stands, your words back in the box, the refusal reported (A445).',
+        'then neither it nor its line stands, your words back in the box, saying why (A445).',
         (tester) async {
           final takenBack = Completer<void>();
           backend.threadTakenBack = (
@@ -288,23 +292,19 @@ void main() {
 
           takenBack.complete();
           await deliver(tester);
-          final failed = tester.takeException();
           await settle(tester);
 
           expect(
             [
               shown,
               (threads: threadsOn(tester, title).length, lines: linesOn(title)),
-              containerOf(tester).read(composerDraftsProvider)[newThreadDraft(
-                Threaded.chat.id,
-              )],
-              failed is Refused ? failed.reason : failed,
+              ...boxSays(tester, panelFields.last),
             ],
             [
               (threads: 1, lines: 1),
               (threads: 0, lines: 0),
               firstWords,
-              refusedByTerminal,
+              'Not sent: $refusedByTerminal',
             ],
           );
         },
@@ -312,7 +312,7 @@ void main() {
 
       testWidgets(
         "when a title and a message are sent from the panel's box to a server at the app's build that can't reach hc, before it tells their thread, "
-        "then no card stands on them, your words back in the box, hc's words reported, the start sent once again under its one id (A445; round 1).",
+        "then no card stands on them, your words back in the box, saying why in hc's words, the start sent once again under its one id (A445; round 1).",
         (tester) async {
           backend.threadStartUnreached = (why: hcUnreached, shownUntil: null);
           await startThreaded(
@@ -323,29 +323,25 @@ void main() {
 
           await startTheThread(tester);
           await deliver(tester);
-          final failed = tester.takeException();
           await settle(tester);
 
           expect(
             [
               cardsOn(title, firstWords).cards,
-              containerOf(tester).read(composerDraftsProvider)[newThreadDraft(
-                Threaded.chat.id,
-              )],
-              failed is Refused ? failed.reason : failed,
+              ...boxSays(tester, panelFields.last),
               (
                 sent: backend.noteSendIds.length,
                 ids: backend.noteSendIds.toSet().length,
               ),
             ],
-            [0, firstWords, hcUnreached, (sent: 2, ids: 1)],
+            [0, firstWords, 'Not sent: $hcUnreached', (sent: 2, ids: 1)],
           );
         },
       );
 
       testWidgets(
         "when a title and a message are sent from the panel's box to a server at the app's build that can't reach hc, and the server shows their thread, then takes it back, "
-        "then neither it nor its line stands, your words back in the box, hc's words reported (A445; round 1).",
+        "then neither it nor its line stands, your words back in the box, saying why in hc's words (A445; round 1).",
         (tester) async {
           final takenBack = Completer<void>();
           backend.threadStartUnreached = (
@@ -367,23 +363,19 @@ void main() {
 
           takenBack.complete();
           await deliver(tester);
-          final failed = tester.takeException();
           await settle(tester);
 
           expect(
             [
               shown,
               (threads: threadsOn(tester, title).length, lines: linesOn(title)),
-              containerOf(tester).read(composerDraftsProvider)[newThreadDraft(
-                Threaded.chat.id,
-              )],
-              failed is Refused ? failed.reason : failed,
+              ...boxSays(tester, panelFields.last),
             ],
             [
               (threads: 1, lines: 1),
               (threads: 0, lines: 0),
               firstWords,
-              hcUnreached,
+              'Not sent: $hcUnreached',
             ],
           );
         },
@@ -391,7 +383,7 @@ void main() {
 
       testWidgets(
         "when a title and a message are sent from the panel's box to a server older than the app that can't reach hc, before it tells their thread, "
-        "then no card stands on them, your words back in the box, hc's words reported, the start sent once (A445; round 1).",
+        "then no card stands on them, your words back in the box, saying why in hc's words, the start sent once (A445; round 1).",
         (tester) async {
           backend.threadStartUnreached = (why: hcUnreached, shownUntil: null);
           await startThreaded(
@@ -402,26 +394,22 @@ void main() {
 
           await startTheThread(tester);
           await deliver(tester);
-          final failed = tester.takeException();
           await settle(tester);
 
           expect(
             [
               cardsOn(title, firstWords).cards,
-              containerOf(tester).read(composerDraftsProvider)[newThreadDraft(
-                Threaded.chat.id,
-              )],
-              failed is Refused ? failed.reason : failed,
+              ...boxSays(tester, panelFields.last),
               backend.noteSendIds.length,
             ],
-            [0, firstWords, hcUnreached, 1],
+            [0, firstWords, 'Not sent: $hcUnreached', 1],
           );
         },
       );
 
       testWidgets(
         "when a title and a message are sent from the panel's box to a server older than the app that can't reach hc, and the server shows their thread, then takes it back, "
-        "then neither it nor its line stands, your words back in the box, hc's words reported (A445; round 1).",
+        "then neither it nor its line stands, your words back in the box, saying why in hc's words (A445; round 1).",
         (tester) async {
           final takenBack = Completer<void>();
           backend.threadStartUnreached = (
@@ -443,23 +431,19 @@ void main() {
 
           takenBack.complete();
           await deliver(tester);
-          final failed = tester.takeException();
           await settle(tester);
 
           expect(
             [
               shown,
               (threads: threadsOn(tester, title).length, lines: linesOn(title)),
-              containerOf(tester).read(composerDraftsProvider)[newThreadDraft(
-                Threaded.chat.id,
-              )],
-              failed is Refused ? failed.reason : failed,
+              ...boxSays(tester, panelFields.last),
             ],
             [
               (threads: 1, lines: 1),
               (threads: 0, lines: 0),
               firstWords,
-              hcUnreached,
+              'Not sent: $hcUnreached',
             ],
           );
         },

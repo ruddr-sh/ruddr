@@ -292,8 +292,8 @@ class ReviewAskWords implements BoxWords {
 }
 
 /// What Ask an agent's box for review [page] is known by, as a message box's
-/// place is ([MessageBox.draft]), which says why an ask didn't go
-/// ([SaysWhyNotSent]); one [about] a check is known apart.
+/// place is ([MessageBox.draft]), which says why an ask didn't go; one
+/// [about] a check is known apart.
 Object askDraftOf(PageId page, [AskAbout? about]) =>
     about == null ? (#reviewAsk, page) : (#reviewAsk, page, about);
 
@@ -343,8 +343,7 @@ class AskSheet extends HookConsumerWidget {
   final String title;
   final GlyphData glyph;
 
-  /// What its box is known by, which says why an ask didn't go
-  /// ([SaysWhyNotSent]).
+  /// What its box is known by, which says why an ask didn't go.
   final Object draftKey;
 
   /// Where its box keeps its words.
@@ -428,10 +427,7 @@ class AskSheet extends HookConsumerWidget {
         to = await send(said);
       } catch (error, stack) {
         if (context.mounted) asking.value = false;
-        notSent.say(draftKey, switch (error) {
-          Refused(:final reason) => reason,
-          _ => "the server didn't take it",
-        });
+        notSent.say(draftKey, whyNotSent(error));
         if (error is! Refused) {
           FlutterError.reportError(
             FlutterErrorDetails(
@@ -534,40 +530,36 @@ class AskSheet extends HookConsumerWidget {
           // why the last ask didn't go.
           Padding(
             padding: inset,
-            child: SaysWhyNotSent(
-              draft: draftKey,
-              box: (notSent) => Semantics(
-                label: title,
-                child: MessageBox(
-                  draft: draftKey,
-                  words: words,
-                  hint: '',
-                  look: BoxLook.quickNote.upTo(6),
-                  takesImages: false,
-                  clip: false,
-                  chips: false,
-                  send: BoxSend.none,
-                  enterSends: newOpen.value,
-                  onEnter: newOpen.value && !asking.value ? start : null,
-                  onNotSent: notSent,
-                  ground: palette.page,
-                  focus: focus,
-                  footAtRest: true,
-                  foot: switch (line) {
-                    final line? => (_) => Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        line,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          height: 1.45,
-                          color: palette.ink3,
-                        ),
+            child: Semantics(
+              label: title,
+              child: MessageBox(
+                draft: draftKey,
+                words: words,
+                hint: '',
+                look: BoxLook.quickNote.upTo(6),
+                takesImages: false,
+                clip: false,
+                chips: false,
+                send: BoxSend.none,
+                enterSends: newOpen.value,
+                onEnter: newOpen.value && !asking.value ? start : null,
+                ground: palette.page,
+                focus: focus,
+                footAtRest: true,
+                foot: switch (line) {
+                  final line? => (_) => Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      line,
+                      style: TextStyle(
+                        fontSize: FontSizes.s,
+                        height: 1.45,
+                        color: palette.ink3,
                       ),
                     ),
-                    null => null,
-                  },
-                ),
+                  ),
+                  null => null,
+                },
               ),
             ),
           ),
