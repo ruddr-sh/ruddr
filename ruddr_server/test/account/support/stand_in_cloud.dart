@@ -5,6 +5,16 @@ import 'dart:io';
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import 'package:test/test.dart';
 
+/// A push the stand-in took to relay: the credential it carried, the
+/// phone's token, the note sealed to it and the kind it named, none for a
+/// server before kinds.
+typedef RelayedPush = ({
+  String credential,
+  String token,
+  String note,
+  cloud.PushKind? kind,
+});
+
 /// Ruddr's cloud, stood in for the account's tests (S418, S419; mechanics
 /// only): an HTTP server on a free port of 127.0.0.1 that answers the calls
 /// ruddr_cloud_client makes of the cloud's machine endpoints, in the client's
@@ -79,9 +89,9 @@ final class StandInCloud {
   final credentials = <String>[];
 
   /// Each push it took to relay, for the sign-in collected: the
-  /// credential it carried, the phone's token and the note sealed to it, in
-  /// order.
-  final pushes = <({String credential, String token, String note})>[];
+  /// credential it carried, the phone's token, the note sealed to it and
+  /// the kind it named, none for a server before kinds (S557), in order.
+  final pushes = <RelayedPush>[];
 
   final _pushAnswers = <String, List<Map<String, dynamic>>>{};
 
@@ -477,6 +487,10 @@ final class StandInCloud {
       credential: arguments['credential'] as String,
       token: token,
       note: arguments['note'] as String,
+      kind: switch (arguments['kind']) {
+        final String kind => cloud.PushKind.fromJson(kind),
+        _ => null,
+      },
     ));
     final queued = _pushAnswers[token];
     return queued == null || queued.isEmpty

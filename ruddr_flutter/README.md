@@ -407,7 +407,8 @@ A call's push comes as an alert whose text is the placeholder "Ruddr" and
 its note, sealed to the phone's note key. Ruddr's Notification Service
 Extension (`ios/RuddrPush`, `sh.ruddr.app.push`) opens the note with the
 key the app keeps in the App Group's keychain (`group.sh.ruddr.app`), and
-shows the call as Android's notification does, even while the app isn't
+shows the call as Android's notification does, its chat and its kind over
+its title, words the server seals in the note, even while the app isn't
 running; a note it can't open keeps the placeholder. It opens notes
 through `ios/PushNote`, a Swift package whose tests run on the Mac:
 

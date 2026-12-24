@@ -11,6 +11,7 @@ import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:test/test.dart';
 
 import '../account/support/account_world.dart';
+import '../account/support/stand_in_cloud.dart' show RelayedPush;
 import '../agents/support/timer_gate.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -76,77 +77,115 @@ void main() {
           );
         });
 
-        group('when a decision call on chat 12, decision 7, is pushed,', () {
-          late List<int> reached;
-          late Map<String, int> ids;
+        group(
+          'when a decision call on chat 12, decision 7, is pushed with its words, "Search · Decision" over "Which empty state ships first?",',
+          () {
+            late List<int> reached;
+            late Map<String, int> ids;
 
-          setUp(() async {
-            reached = await sender.push((
-              type: CallType.decision,
-              chatId: 12,
-              decisionId: 7,
-              approvalId: null,
-            ));
-            ids = {
-              for (final device in await devices.all())
-                device.fcmToken: device.id!,
-            };
-          });
-
-          test(
-            'then the cloud relays one push each to "phone-1" and "phone-2" with the machine\'s credential, '
-            'and none to "phone-keyless".',
-            () {
-              expect(
-                [
-                  for (final push in world.cloud.pushes)
-                    [push.credential, push.token],
-                ],
-                unorderedEquals([
-                  ['credential-of-devbox', 'phone-1'],
-                  ['credential-of-devbox', 'phone-2'],
-                ]),
+            setUp(() async {
+              reached = await sender.push(
+                (
+                  type: CallType.decision,
+                  chatId: 12,
+                  decisionId: 7,
+                  approvalId: null,
+                ),
+                (
+                  heading: 'Search · Decision',
+                  title: 'Which empty state ships first?',
+                ),
               );
-            },
-          );
+              ids = {
+                for (final device in await devices.all())
+                  device.fcmToken: device.id!,
+              };
+            });
 
-          test(
-            'then each note opens with its phone\'s key to the call\'s type and ids.',
-            () {
-              final keys = {'phone-1': key1, 'phone-2': key2};
-              expect(
-                [
-                  for (final push in world.cloud.pushes)
-                    PushNote.open(push.note, keys[push.token]!),
-                ],
-                [
-                  for (var i = 0; i < 2; i++)
-                    {'type': 'decision', 'chatId': '12', 'decisionId': '7'},
-                ],
-              );
-            },
-          );
+            test(
+              'then the cloud relays one push each to "phone-1" and "phone-2" with the machine\'s credential, '
+              'and none to "phone-keyless".',
+              () {
+                expect(
+                  [
+                    for (final push in world.cloud.pushes)
+                      [push.credential, push.token],
+                  ],
+                  unorderedEquals([
+                    ['credential-of-devbox', 'phone-1'],
+                    ['credential-of-devbox', 'phone-2'],
+                  ]),
+                );
+              },
+            );
 
-          test(
-            'then it gives "phone-1"\'s and "phone-2"\'s devices as reached.',
-            () {
-              expect(
-                reached,
-                unorderedEquals([ids['phone-1'], ids['phone-2']]),
-              );
-            },
-          );
+            test(
+              "then each note opens with its phone's key to the call's type, ids and words (S557).",
+              () {
+                final keys = {'phone-1': key1, 'phone-2': key2};
+                expect(
+                  [
+                    for (final push in world.cloud.pushes)
+                      PushNote.open(push.note, keys[push.token]!),
+                  ],
+                  [
+                    for (var i = 0; i < 2; i++)
+                      {
+                        'type': 'decision',
+                        'chatId': '12',
+                        'decisionId': '7',
+                        'heading': 'Search · Decision',
+                        'title': 'Which empty state ships first?',
+                      },
+                  ],
+                );
+              },
+            );
 
-          test('then nothing is logged.', () {
-            expect(log, isEmpty);
-          });
-        });
+            test(
+              "then each note opens to the fields of the words note the iPhone's extension shows in its own tests, its fixture's (S557).",
+              () {
+                final fixture =
+                    jsonDecode(
+                          File(
+                            '../ruddr_flutter/ios/PushNote/Tests/PushNoteTests/notes.json',
+                          ).readAsStringSync(),
+                        )
+                        as Map<String, Object?>;
+                final shown =
+                    ((fixture['notes']! as Map)['words'] as Map)['fields'];
+                final keys = {'phone-1': key1, 'phone-2': key2};
+                expect(
+                  [
+                    for (final push in world.cloud.pushes)
+                      PushNote.open(push.note, keys[push.token]!),
+                  ],
+                  [shown, shown],
+                );
+              },
+            );
+
+            test(
+              'then it gives "phone-1"\'s and "phone-2"\'s devices as reached.',
+              () {
+                expect(
+                  reached,
+                  unorderedEquals([ids['phone-1'], ids['phone-2']]),
+                );
+              },
+            );
+
+            test('then nothing is logged.', () {
+              expect(log, isEmpty);
+            });
+          },
+        );
 
         group(
-          'when an approval call on chat 3, Allow? "a1", is pushed, '
+          'when an approval call on chat 3, Allow? "a1", is pushed with its words, "Search · Allow?" over "git push", '
           'and its gone goes to "phone-1"\'s device alone,',
           () {
-            late List<({String credential, String token, String note})> gone;
+            late List<RelayedPush> gone;
 
             setUp(() async {
               const data = (
@@ -155,7 +194,10 @@ void main() {
                 decisionId: null,
                 approvalId: 'a1',
               );
-              await sender.push(data);
+              await sender.push(data, (
+                heading: 'Search · Allow?',
+                title: 'git push',
+              ));
               final pushed = world.cloud.pushes.length;
               final phone1 = (await devices.all()).firstWhere(
                 (device) => device.fcmToken == 'phone-1',
@@ -166,7 +208,7 @@ void main() {
 
             test(
               'then the cloud relays the gone to "phone-1" alone, '
-              'and its note opens to the call\'s type and ids with gone "1".',
+              'and its note opens to the call\'s type and ids with gone "1", none of its words (S557).',
               () {
                 expect(
                   [
@@ -194,10 +236,8 @@ void main() {
 
     group(
       'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
-      'and the Android phone "phone-1" and the iPhone "iphone-1" registered with their note keys, '
-      'and each push handed to the account through a relay that notes its kind,',
+      'and the Android phone "phone-1" and the iPhone "iphone-1" registered with their note keys,',
       () {
-        late Map<String, List<cloud.PushKind>> kinds;
         late FcmSender sender;
 
         setUp(() async {
@@ -216,20 +256,12 @@ void main() {
             'iphone-1',
             noteKey: NoteKeyPair.generate().publicKey,
           );
-          kinds = {};
-          sender = senderThrough(
-            (token, note, kind) {
-              (kinds[token] ??= []).add(kind);
-              return world.account.push(token, note, kind);
-            },
-            devices: devices,
-            log: [],
-          );
+          sender = senderThrough(world.account.push, devices: devices, log: []);
         });
 
         test(
           'when an approval call on chat 3, Allow? "a1", is pushed, and then its gone, '
-          "then each phone's call goes to the account as an alert and its gone in the background, an iPhone's as an Android's (S551).",
+          "then the cloud takes each phone's call as an alert and its gone in the background, an iPhone's as an Android's (S551, S557).",
           () async {
             const data = (
               type: CallType.approval,
@@ -240,10 +272,162 @@ void main() {
             final reached = await sender.push(data);
             await sender.gone(data, reached);
 
+            final kinds = <String, List<cloud.PushKind?>>{};
+            for (final push in world.cloud.pushes) {
+              (kinds[push.token] ??= []).add(push.kind);
+            }
             expect(kinds, {
               'phone-1': [cloud.PushKind.alert, cloud.PushKind.background],
               'iphone-1': [cloud.PushKind.alert, cloud.PushKind.background],
             });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the machine signed in to Ruddr\'s cloud as "credential-of-devbox", '
+      'and the phone "phone-1" registered with its note key,',
+      () {
+        late NoteKeyPair key;
+        late FcmSender sender;
+
+        setUp(() async {
+          await world.signsIn(
+            world.account.signIn,
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          key = NoteKeyPair.generate();
+          await devices.register(
+            DevicePlatform.iOS,
+            'phone-1',
+            noteKey: key.publicKey,
+          );
+          sender = senderThrough(world.account.push, devices: devices, log: []);
+        });
+
+        group(
+          'when a decision call on chat 12, decision 7, is pushed with its words, "Search · Decision" over a title of 4,200 characters, "Observações 🚢 " over and over,',
+          () {
+            final title = 'Observações 🚢 ' * 300;
+            late String note;
+            late Map<String, String>? opened;
+
+            setUp(() async {
+              await sender.push(
+                (
+                  type: CallType.decision,
+                  chatId: 12,
+                  decisionId: 7,
+                  approvalId: null,
+                ),
+                (heading: 'Search · Decision', title: title),
+              );
+              note = world.cloud.pushes.single.note;
+              opened = PushNote.open(note, key);
+            });
+
+            test(
+              'then its note is no longer than the sender\'s limit (S557).',
+              () {
+                expect(note.length, lessThanOrEqualTo(FcmSender.noteLimit));
+              },
+            );
+
+            test(
+              'then its note opens to the call\'s type, ids and heading whole (S557).',
+              () {
+                expect(
+                  {...?opened}..remove('title'),
+                  {
+                    'type': 'decision',
+                    'chatId': '12',
+                    'decisionId': '7',
+                    'heading': 'Search · Decision',
+                  },
+                );
+              },
+            );
+
+            test(
+              'then its title is as many of its first characters as the note keeps room for, an ellipsis after them (S557).',
+              () {
+                final kept = opened!['title']!.runes.length - 1;
+                final cut = String.fromCharCodes(title.runes.take(kept));
+                final oneMore = String.fromCharCodes(
+                  title.runes.take(kept + 1),
+                );
+                expect(
+                  (
+                    opened!['title'],
+                    PushNote.lengthOf({...opened!, 'title': '$oneMore…'}) >
+                        FcmSender.noteLimit,
+                  ),
+                  ('$cut…', true),
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          'when a decision call on chat 12, decision 7, is pushed with its words, a heading of 4,200 characters, "Observações 🚢 " over and over, over "Which empty state ships first?",',
+          () {
+            final heading = 'Observações 🚢 ' * 300;
+            late String note;
+            late Map<String, String>? opened;
+
+            setUp(() async {
+              await sender.push(
+                (
+                  type: CallType.decision,
+                  chatId: 12,
+                  decisionId: 7,
+                  approvalId: null,
+                ),
+                (heading: heading, title: 'Which empty state ships first?'),
+              );
+              note = world.cloud.pushes.single.note;
+              opened = PushNote.open(note, key);
+            });
+
+            test(
+              'then its note is no longer than the sender\'s limit (S557).',
+              () {
+                expect(note.length, lessThanOrEqualTo(FcmSender.noteLimit));
+              },
+            );
+
+            test(
+              'then its note opens to the call\'s type and ids whole, with no title (S557).',
+              () {
+                expect({...?opened}..remove('heading'), {
+                  'type': 'decision',
+                  'chatId': '12',
+                  'decisionId': '7',
+                });
+              },
+            );
+
+            test(
+              'then its heading is as many of its first characters as the note keeps room for, an ellipsis after them (S557).',
+              () {
+                final kept = opened!['heading']!.runes.length - 1;
+                final cut = String.fromCharCodes(heading.runes.take(kept));
+                final oneMore = String.fromCharCodes(
+                  heading.runes.take(kept + 1),
+                );
+                expect(
+                  (
+                    opened!['heading'],
+                    PushNote.lengthOf({...opened!, 'heading': '$oneMore…'}) >
+                        FcmSender.noteLimit,
+                  ),
+                  ('$cut…', true),
+                );
+              },
+            );
           },
         );
       },

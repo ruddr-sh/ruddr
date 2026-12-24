@@ -4,7 +4,8 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/calls/call_service.dart';
-import 'package:ruddr_server/src/calls/fcm_sender.dart' show PushData;
+import 'package:ruddr_server/src/calls/fcm_sender.dart'
+    show PushData, PushWords;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
@@ -77,6 +78,9 @@ final class CallWorld {
   /// What the calls pushed, in order.
   final pushes = <PushData>[];
 
+  /// The words each push in [pushes] carried, in its order (S557).
+  final pushedWords = <PushWords?>[];
+
   /// The ids of the devices each push reaches, as FCM took it for them:
   /// none until a test names them.
   var reaches = const <int>[];
@@ -112,8 +116,9 @@ final class CallWorld {
       transcripts: chats.transcripts,
       projects: decisions.projects,
       asks: chats.asks,
-      push: (data) async {
+      push: (data, words) async {
         pushes.add(data);
+        pushedWords.add(words);
         return reaches;
       },
       gone: (data, to) async => gones.add((data: data, to: to)),
