@@ -9,9 +9,18 @@ table: held_message
 fields:
   chatId: int, relation(parent=chat, onDelete=Cascade)
   text: String
-  ### The terminal it is sent from, for hc's wrapper (SPEC §9.4, §20), or
-  ### null for yours.
+  ### Where it was sent from, or null for yours: its sender's terminal
+  ### then, `t7`, or its chat's own address, `chat:7`, for one with none
+  ### (SPEC §9.4, §20).
   caller: String?
+  ### The chat that sent it (S684), whose live terminal as it's typed names
+  ### it, whatever terminal it was sent from: hc's restart ends that one.
+  ### Null for yours, for a terminal no chat's agent ran in, and for one
+  ### held from before S684. No relation: it outlives its sender's delete.
+  fromChatId: int?, scope=serverOnly
+  ### The name its sender's chat showed as it sent it, which names it once
+  ### that chat is deleted; null for yours and for a chat that showed none.
+  fromName: String?, scope=serverOnly
   ### When it was sent.
   at: DateTime
   ### Its place in the order the server received its chat's messages

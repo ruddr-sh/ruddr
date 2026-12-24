@@ -33,15 +33,16 @@ final class MemberAnswers {
   final MemberAsks asks;
   final void Function(String message) _log;
 
-  /// How long a reason waits for Claude to leave its own dialog, after its
-  /// Esc, before it's typed in.
+  /// How long a reason waits for an agent to leave its own dialog, after
+  /// its deny's keys, before it's typed in.
   static const reasonWait = Duration(seconds: 10);
 
   /// Denies the caller's member [name]'s Allow? [approvalId] with
   /// [reason], under the answers' gate (SPEC §10): a hook's ask gets the
   /// deny with `Denied by your coordinator: <reason>`, which Claude reads;
-  /// Claude's own dialog gets Esc, then the reason typed in from the
-  /// caller. Returns the CLI's line: `denied <name>'s <id>` once the agent
+  /// an agent's own dialog gets its deny's keys alone, then the reason typed
+  /// in as the caller's message, once: words a dialog takes would read as
+  /// yours (S684). Returns the CLI's line: `denied <name>'s <id>` once the agent
   /// took it, `answering <name>'s <id>` while hc holds the reply, or
   /// `<id> went: <its end>` when another answer came first or it went.
   ///
@@ -66,18 +67,19 @@ final class MemberAnswers {
         .where((approval) => approval.id == approvalId)
         .firstOrNull;
     if (pending == null) return _wentOrNone(member, name, approvalId);
+    final onDialog = pending.kind == ApprovalKind.dialog;
     final answer = await approvals.answer(
       approvalId,
       allow: false,
-      reason: 'Denied by your coordinator: $reason',
+      reason: onDialog ? null : 'Denied by your coordinator: $reason',
     );
     switch (answer.outcome) {
       case ApprovalOutcome.done:
-        if (pending.kind == ApprovalKind.dialog) {
+        if (onDialog) {
           await _typeReason(
             member,
             reason,
-            from: agents.rowOf(caller.id!)?.hcAddress,
+            from: AgentService.addressOfChat(caller.id!),
           );
         }
         return 'denied $name\'s $approvalId';
@@ -194,11 +196,11 @@ final class MemberAnswers {
   }
 
   /// Types [reason] into [member]'s agent from [from], the coordinator's
-  /// terminal, once Claude left its own dialog.
+  /// chat's address, once it left its own dialog.
   Future<void> _typeReason(
     Chat member,
     String reason, {
-    required String? from,
+    required String from,
   }) async {
     final deadline = DateTime.now().add(reasonWait);
     while (true) {

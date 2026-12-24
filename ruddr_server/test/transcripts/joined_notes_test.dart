@@ -3,7 +3,7 @@ import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/claude/claude_reads.dart' show BackgroundTasks;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
-    show noteLinesOf, routineNote, typedNote;
+    show hcMessage, noteLinesOf, routineNote, typedNote;
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
@@ -74,6 +74,31 @@ void main() {
       expect(drawnBy(entry), [
         (ChatItemKind.fromAgent, 't7', 'done: U1 ready'),
         (ChatItemKind.fromAgent, 't7', 'done: U2 ready'),
+      ]);
+    },
+  );
+
+  test(
+    'Given two mails that Claude took as one message, as the server types them, from the chats you named Docs pass and Plans > next, the second with no terminal, '
+    'when its line is read, '
+    'then each is its sender\'s, in their order.',
+    () {
+      final entry = claude.parse(
+        claudePrompt(
+          lineId,
+          hcMessage('The docs are in.', from: 't7', name: 'Docs pass') +
+              hcMessage(
+                'Plan 2 is next.',
+                from: 'chat:8',
+                name: 'Plans > next',
+              ),
+          at,
+        ),
+      );
+
+      expect(drawnBy(entry), [
+        (ChatItemKind.fromAgent, 't7', 'The docs are in.'),
+        (ChatItemKind.fromAgent, 'chat:8', 'Plan 2 is next.'),
       ]);
     },
   );

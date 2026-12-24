@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show hcMessageIn;
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart';
@@ -25,11 +26,16 @@ Map<String, Object?> runOf(FakeHcCore core, int chatId) => core.calls
 String tokenOf(FakeHcCore core, int chatId) =>
     (runOf(core, chatId)['env'] as Map)['RUDDR_TOKEN'] as String;
 
-/// The `terminal.send` calls hc got, as (terminal, text, caller).
+/// The `terminal.send` calls hc got, as (terminal, words, sender): another
+/// agent's words out of their wrapper, with the address it names, and any
+/// other text as it is, with none.
 List<(Object?, Object?, Object?)> sends(FakeHcCore core) => [
   for (final (method, params) in core.calls)
     if (method == 'terminal.send')
-      (params['terminal'], params['text'], params['caller']),
+      switch (hcMessageIn('${params['text']}')) {
+        final mail? => (params['terminal'], mail.text, mail.terminal),
+        null => (params['terminal'], params['text'], null),
+      },
 ];
 
 /// A roles folder with the implementer, on Claude, and the reviewer, on

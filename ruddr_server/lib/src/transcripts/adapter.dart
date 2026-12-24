@@ -275,10 +275,25 @@ typedef HcMessage = ({String terminal, String? name, String text});
 /// hc's wrapper around what one agent's terminal sends another, the whole
 /// message: `<hc from="t7 review">…</hc>`, or `<hc from="t2">…</hc>` from a
 /// terminal with no name, with any attributes after `from`, such as
-/// `reach`. hc wraps only what a program that reports its status sends.
+/// `reach`. The server writes it around each mail it types ([hcMessage]),
+/// as `<hc from="chat:7 Docs pass">…</hc>` from a chat with no terminal.
 final _hcWrapper = RegExp(
-  r'^<hc from="([^\s"]+)(?: ([^\s"]+))?"((?: [a-z_]+="[^"]*")*)>([\s\S]*)</hc>$',
+  r'^<hc from="([^\s"]+)(?: ([^"\n]+))?"((?: [a-z_]+="[^"]*")*)>([\s\S]*)</hc>$',
 );
+
+/// [text] as an agent reads another's message, in hc's own form
+/// ([hcMessageIn]; S684): [from], its sender's address, `t7` or `chat:7`,
+/// then its [name], when it has one, on one line and with no `"`.
+///
+/// The server writes it, and never leaves it to hc's `caller`: hc types the
+/// words bare, as yours, for a sender whose terminal it doesn't have, or
+/// that hasn't told its status yet, for an agent that hasn't, and with its
+/// `notes` off, on 0.1.18 and 0.1.23 alike.
+String hcMessage(String text, {required String from, String? name}) {
+  final shown = name?.replaceAll('"', "'").replaceAll(_whiteSpace, ' ').trim();
+  final who = shown == null || shown.isEmpty ? from : '$from $shown';
+  return '<hc from="$who">$text</hc>';
+}
 
 /// [text] as a message from another agent, or null when it isn't one whole
 /// hc wrapper naming its sender: one that goes on after `</hc>`, or whose

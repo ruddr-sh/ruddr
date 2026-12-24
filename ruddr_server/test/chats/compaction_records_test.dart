@@ -81,11 +81,12 @@ void main() {
         late AgentView agent;
         late String path;
         late int typedBefore;
+        late AgentView other;
 
         setUp(() async {
           before = await CompactionWorld.start(sessionBuilder);
           (agent, path) = await idleClaude(before);
-          final other = await before.launch();
+          other = await before.launch();
           await before.compactor.compactMember(agent.chatId);
           await until(() => before.typedInto(agent.id).isNotEmpty);
           await until(() => before.agents.unansweredIn(agent.id) == 0);
@@ -152,7 +153,7 @@ void main() {
             });
 
             test('then the mail goes in, and no /compact again.', () {
-              expect(typed, ['Mail.']);
+              expect(typed, ['<hc from="${other.id}">Mail.</hc>']);
             });
           },
         );
@@ -175,7 +176,7 @@ void main() {
             test(
               'then its line completes it: the mail goes in, and no /compact again.',
               () {
-                expect(typed, ['Mail.']);
+                expect(typed, ['<hc from="${other.id}">Mail.</hc>']);
               },
             );
           },

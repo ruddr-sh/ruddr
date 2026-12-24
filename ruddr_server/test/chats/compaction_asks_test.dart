@@ -178,9 +178,10 @@ void main() {
         () {
           late List<String> beforeItsLine;
           late List<String> typed;
+          late AgentView other;
 
           setUp(() async {
-            final other = await world.launch();
+            other = await world.launch();
             await world.compactor.compactMember(agent.chatId);
             await endTurnOf(world, agent, path);
             await until(() => world.typedInto(agent.id).isNotEmpty);
@@ -207,7 +208,7 @@ void main() {
           });
 
           test('then the mail goes in after /compact.', () {
-            expect(typed, ['/compact', 'Mail.']);
+            expect(typed, ['/compact', '<hc from="${other.id}">Mail.</hc>']);
           });
         },
       );
@@ -285,9 +286,10 @@ void main() {
         'when its coordinator compacts it with the focus "S165 in hand." and "Next: compactions.dart." on two lines, it then rests, its /compact going in, another agent then sends it "Mail.", and its compaction line then comes,',
         () {
           late List<String> typed;
+          late AgentView other;
 
           setUp(() async {
-            final other = await world.launch();
+            other = await world.launch();
             await world.compactor.compactMember(
               agent.chatId,
               focus: 'S165 in hand.\nNext: compactions.dart.',
@@ -314,7 +316,7 @@ void main() {
                     'S165 in hand.\n'
                     'Next: compactions.dart.\n'
                     '</ruddr-watch>',
-                'Mail.',
+                '<hc from="${other.id}">Mail.</hc>',
               ]);
             },
           );
@@ -360,8 +362,10 @@ void main() {
         group(
           'when its coordinator compacts it with the focus "Keep the pending review.", it then rests, its /compact going in, another agent then sends it "Mail.", and its compaction line then comes,',
           () {
+            late AgentView other;
+
             setUp(() async {
-              final other = await world.launch();
+              other = await world.launch();
               await world.compactor.compactMember(
                 agent.chatId,
                 focus: 'Keep the pending review.',
@@ -374,7 +378,7 @@ void main() {
                 caller: other.id,
               );
               await codexLineAt(path);
-              await until(() => taken.contains('Mail.'));
+              await until(() => taken.length > 2, what: 'the mail taken');
             });
 
             test(
@@ -386,7 +390,7 @@ void main() {
                       'compacted as asked, to carry on from this focus:\n'
                       'Keep the pending review.\n'
                       '</ruddr-watch>',
-                  'Mail.',
+                  '<hc from="${other.id}">Mail.</hc>',
                 ]);
               },
             );
@@ -735,9 +739,10 @@ void main() {
             late List<String> beforeItsLine;
             late bool heldBeforeItsLine;
             late List<String> typed;
+            late AgentView other;
 
             setUp(() async {
-              final other = await world.launch();
+              other = await world.launch();
               await compactionLineOf(
                 world,
                 agent,
@@ -778,7 +783,11 @@ void main() {
             test(
               'then the mail goes in once the later compaction\'s line comes.',
               () {
-                expect(typed, ['/compact', '/compact', 'Mail.']);
+                expect(typed, [
+                  '/compact',
+                  '/compact',
+                  '<hc from="${other.id}">Mail.</hc>',
+                ]);
               },
             );
           },
@@ -852,7 +861,10 @@ void main() {
             test(
               'then the line completes it, and the mail goes in after /compact.',
               () {
-                expect(typed, ['/compact', 'Mail.']);
+                expect(typed, [
+                  '/compact',
+                  '<hc from="${other.id}">Mail.</hc>',
+                ]);
               },
             );
           },
@@ -917,7 +929,10 @@ void main() {
             test(
               'then the mail goes in after its first /compact, its /compact waiting for the rest after it.',
               () {
-                expect(typed, ['/compact', 'Mail.']);
+                expect(typed, [
+                  '/compact',
+                  '<hc from="${other.id}">Mail.</hc>',
+                ]);
               },
             );
           },
@@ -1234,7 +1249,10 @@ void main() {
             test(
               'then the drop completes it, and the mail goes in after /compact.',
               () {
-                expect(typed, ['/compact', 'Mail.']);
+                expect(typed, [
+                  '/compact',
+                  '<hc from="${other.id}">Mail.</hc>',
+                ]);
               },
             );
           },

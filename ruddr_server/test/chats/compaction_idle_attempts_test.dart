@@ -183,7 +183,7 @@ void main() {
                 [ended?.compactions.last.phase, world.typedInto(agent.id)],
                 [
                   m.CompactionPhase.skipped,
-                  ['Mail.'],
+                  ['<hc from="${other.id}">Mail.</hc>'],
                 ],
               );
             },
