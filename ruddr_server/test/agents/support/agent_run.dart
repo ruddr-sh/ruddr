@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 
 /// The clock's start in the machine's tests.
 final machineEpoch = DateTime.utc(2026, 11, 21, 9);
@@ -93,7 +94,22 @@ final class AgentRun {
         ..ask(ProcessEnded(terminal, exitCode: exitCode));
 
   AgentRecord record;
+
+  /// The wall's clock, which [step] steps and [pass] moves on.
   DateTime now;
+
+  /// How far the wall's clock is from the steady one its transcript is
+  /// written by ([step]).
+  var _stepped = Duration.zero;
+
+  /// How many moves were asked, each past those before it at one moment.
+  var _asked = 0;
+
+  /// The path of the transcript its agent writes.
+  static const transcript = '/scratch/atlas.jsonl';
+
+  /// The transcripts its terminal's labels name, the one it's on last.
+  final transcripts = [transcript];
 
   /// Whether a rename holds its project.
   bool projectHeld = false;
@@ -123,8 +139,27 @@ final class AgentRun {
   /// Every log row, in order.
   final List<MoveLog> logs;
 
-  AgentWorld get world => AgentWorld(
+  AgentWorld get world => _worldAt(now);
+
+  /// The world as [move] is told: its transcript read to the line that
+  /// tells it, one written as it's dated, and now for any other.
+  AgentWorld _worldOf(AgentMove move) => _worldAt(switch (move) {
+    Typed(:final at?) ||
+    Took(:final at) ||
+    Pulled(:final at?) ||
+    TurnBegan(:final at) ||
+    TurnEnded(:final at?) ||
+    TurnFailed(interruption: Interruption(lastAt: final at?)) ||
+    Compacted(:final at?) ||
+    AsksRead(endedAt: final at) ||
+    Handed(:final at) => at,
+    _ => now,
+  });
+
+  AgentWorld _worldAt(DateTime at) => AgentWorld(
     now: now,
+    readTo: _placeOf(at),
+    transcripts: transcripts,
     projectHeld: projectHeld,
     teamPausing: teamPausing,
     hadTurn: hadTurn,
@@ -133,6 +168,20 @@ final class AgentRun {
     windows: windows,
     model: model,
   );
+
+  /// Where what's written or done at [at] stands: in the order of the
+  /// steady clock, and of one moment, in the order asked.
+  TranscriptPlace _placeOf(DateTime at) => TranscriptPlace(
+    transcripts.last,
+    at.subtract(_stepped).difference(machineEpoch).inMilliseconds * 1000000 +
+        _asked,
+  );
+
+  /// Where a line its transcript gets now stands, past those before it.
+  TranscriptPlace writtenNow() {
+    _asked++;
+    return _placeOf(now);
+  }
 
   /// The attempt under way.
   int get attempt => record.attempt;
@@ -148,7 +197,8 @@ final class AgentRun {
 
   /// Asks [move], keeping what it moved.
   Asked ask(AgentMove move) {
-    final asked = AgentMachine.ask(record, move, world);
+    _asked++;
+    final asked = AgentMachine.ask(record, move, _worldOf(move));
     if (asked case Moved(:final record, :final effects, :final logs)) {
       this.record = record;
       this.effects.addAll(effects);
@@ -166,6 +216,12 @@ final class AgentRun {
 
   /// Lets [by] pass.
   void pass(Duration by) => now = now.add(by);
+
+  /// Steps the wall's clock by [by], no time passing.
+  void step(Duration by) {
+    now = now.add(by);
+    _stepped += by;
+  }
 
   /// The server's restart: the record read back from what's stored, then
   /// told hc's [terminals], those it keeps [finished], and the messages a
@@ -214,6 +270,40 @@ AgentRecord storedBeforeS220(AgentRecord record) {
       .cast<String, Object?>();
   for (final ask in (json['asks'] as List? ?? const []).cast<Map>()) {
     ask.remove('queuedAt');
+  }
+  return AgentRecord.fromJson(json);
+}
+
+/// [record] as a server before S674 stored it, each line and typing by its
+/// date alone: a turn with that of the ask that began it, or its own
+/// line's, and no place anywhere.
+AgentRecord storedBeforeS674(AgentRecord record) {
+  final json = (jsonDecode(jsonEncode(record.toJson())) as Map)
+      .cast<String, Object?>();
+  List<Map<String, Object?>> of(String key) => [
+    for (final it in json[key] as List? ?? const [])
+      (it as Map).cast<String, Object?>(),
+  ];
+  final asks = {for (final ask in of('asks')) ask['id']: ask};
+  for (final turn in of('turns')) {
+    if (asks[turn.remove('ask')] case final ask?) turn['at'] = ask['at'];
+    turn.remove('begunIn');
+  }
+  for (final ask in asks.values) {
+    ['from', 'queuedIn', 'takenIn'].forEach(ask.remove);
+  }
+  for (final terminal in of('terminals')) {
+    if (terminal['readTo'] != null) terminal['readTo'] = terminal['readToAt'];
+    ['transcripts', 'begunIn', 'endedIn', 'readToAt'].forEach(terminal.remove);
+    (terminal['holdsFrom'] as Map?)?.remove('place');
+    if (terminal['proven'] case final Map<Object?, Object?> proven) {
+      terminal['proven'] = {
+        for (final line in proven.keys) line: '2026-11-21T09:00:00.000Z',
+      };
+    }
+  }
+  for (final compaction in of('compactions')) {
+    compaction.remove('typedIn');
   }
   return AgentRecord.fromJson(json);
 }

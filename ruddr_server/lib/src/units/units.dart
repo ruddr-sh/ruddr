@@ -35,6 +35,7 @@ import '../projects/folder_moves.dart' show replaceFile;
 import '../projects/repositories.dart' show Repositories;
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import '../rows/rule_rows.dart';
+import '../server_clock.dart';
 import '../state/state_service.dart';
 import '../team/team_service.dart';
 import '../transcripts/chat_tokens.dart' show RequestTokens;
@@ -198,7 +199,7 @@ final class Units implements OwedLines, TeamUnits {
   }) : worktrees = worktrees ?? ReviewWorktrees(),
        landing = landing ?? Landing(),
        _units = held ?? UnitRows(),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}) {
     this.state = state;

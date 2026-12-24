@@ -7,6 +7,8 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' show IOClient;
 
+import '../server_clock.dart';
+
 /// Why a read of GitHub failed.
 enum GitHubFailure {
   /// gh has no login for github.com, or couldn't run.
@@ -165,7 +167,7 @@ final class GitHubClient {
     required this.keptReads,
     required void Function(String message)? log,
   }) : api = api ?? Uri.https('api.github.com'),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The variable that names GitHub's stand-in on this machine, which a

@@ -4,6 +4,7 @@ import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart' show AgentService;
 import '../decisions/owed_lines.dart';
+import '../server_clock.dart';
 import 'compactions.dart' show notSeenIn;
 
 /// A member's compaction its coordinator asked (`ruddr agent compact`) that
@@ -14,7 +15,7 @@ import 'compactions.dart' show notSeenIn;
 /// coordinator took it owes it no more.
 final class NotSeenLines implements OwedLines {
   NotSeenLines(this.agents, {DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+    : _now = now ?? serverNow;
 
   /// The agents, whose records' moves end the compactions, and whose chats
   /// name the members and their coordinators.

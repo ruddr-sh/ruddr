@@ -213,7 +213,7 @@ final class PagePictures {
       system: system,
       log: _log,
     ));
-    final started = DateTime.now();
+    final picturing = Stopwatch()..start();
     HttpServer? server;
     HeadlessChromium? browser;
     try {
@@ -241,7 +241,7 @@ final class PagePictures {
       }().timeout(deadline);
       _log(
         'pictured $folder in '
-        '${DateTime.now().difference(started).inMilliseconds} ms',
+        '${picturing.elapsedMilliseconds} ms',
       );
     } on Object catch (error) {
       _failed.add(folder);

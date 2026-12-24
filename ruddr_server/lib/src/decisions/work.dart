@@ -552,7 +552,7 @@ final class _WorkRows {
     String key,
   ) async {
     // What its folders' follows check moves since (S159).
-    final since = DateTime.now();
+    final since = serverNow();
     final colon = key.indexOf(':');
     final id = int.tryParse(key.substring(colon + 1));
     if (id == null) return (row: null, held: null);
@@ -1061,7 +1061,7 @@ final class _WorkRows {
         await _reviews._followOne(
           folder,
           moved: () {
-            follow.movedAt = DateTime.now();
+            follow.movedAt = serverNow();
             for (final (projectId, key) in [...follow.rows]) {
               _queue(projectId, key);
             }

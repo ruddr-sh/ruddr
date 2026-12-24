@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../agents/agent_views.dart' show chatIdOf;
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import 'pending_approvals.dart';
 
 /// The lines of the Allow?s that went (S31): each approval a chat's agent
@@ -42,7 +43,7 @@ final class ApprovalLines {
     required this.withSession,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   final AgentService agents;

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import 'adapter.dart';
 import 'answered.dart';
 import 'entry.dart';
@@ -12,6 +13,7 @@ import 'launch_reads.dart' show BackgroundCommand, VersionNamed;
 import 'line_machine.dart';
 import 'pager.dart';
 import 'thread_routing.dart';
+import 'transcript_place.dart';
 import 'whole_at.dart';
 
 /// What the live tail of a chat tells (SPEC §9.3).
@@ -25,13 +27,18 @@ sealed class TailEvent {
 /// (`popAll`, S57), which no line draws. [ended] holds the calls that
 /// stopped running (S279; [RunningCalls]), each as its item, no longer
 /// running, to settle in its place wherever it's held: never a new line.
+/// [places] tells where the line that draws each new one stands, by its id
+/// (S674); none for one sent again.
 final class TailItems extends TailEvent {
   const TailItems(
     this.items,
     this.removedIds, {
     this.pulledIds = const [],
     this.ended = const [],
+    this.places = const {},
   });
+
+  final Map<String, TranscriptPlace> places;
 
   final List<ChatItem> items;
   final List<String> removedIds;
@@ -96,7 +103,11 @@ final class QueuedMessage {
     this.boxLines = 1,
     this.joined = const [],
     this.from = QueuedFrom.unknown,
+    this.place,
   });
+
+  /// Where its enqueue stands (S674).
+  final TranscriptPlace? place;
 
   /// Whose it is (S220).
   final QueuedFrom from;
@@ -143,8 +154,8 @@ final class QueuedMessage {
 /// in the order the server typed them, as the tail queues each, and keeps
 /// them for the line that draws one Claude took mid-turn.
 abstract interface class QueuedImages {
-  /// [item], your message queued, showing its images.
-  ChatItem queued(ChatItem item);
+  /// [item], your message queued by the line at [place], showing its images.
+  ChatItem queued(ChatItem item, TranscriptPlace? place);
 
   /// Your message queued as [item] left the queue, as [by] tells.
   void left(ChatItem item, Dequeued by);
@@ -154,12 +165,16 @@ abstract interface class QueuedImages {
 final class TailTurnFinished extends TailEvent {
   const TailTurnFinished({
     required this.at,
+    required this.place,
     this.duration,
     this.answered = false,
     this.failed = false,
   });
 
   final DateTime at;
+
+  /// Where its line stands (S674), as each event's that a line tells.
+  final TranscriptPlace place;
   final Duration? duration;
 
   /// Whether the turn it ends failed (S146), as Codex's failed turn ends:
@@ -176,9 +191,10 @@ final class TailTurnFinished extends TailEvent {
 /// background task's notice does ([ItemEntry.startsTurn]): it holds rest
 /// until its [TailTurnFinished] (compaction.md, At rest).
 final class TailTurnStarted extends TailEvent {
-  const TailTurnStarted({required this.at});
+  const TailTurnStarted({required this.at, required this.place});
 
   final DateTime at;
+  final TranscriptPlace place;
 }
 
 /// A line that starts its agent's turn was read at [at] ([turnStartOf];
@@ -186,9 +202,10 @@ final class TailTurnStarted extends TailEvent {
 /// as it follows a transcript, the turn under way's newest when one is
 /// open there, as after a restart.
 final class TailTurnBegan extends TailEvent {
-  const TailTurnBegan({required this.at});
+  const TailTurnBegan({required this.at, required this.place});
 
   final DateTime at;
+  final TranscriptPlace place;
 }
 
 /// The server's typed note, which draws no line, went into its agent, was
@@ -202,11 +219,13 @@ final class TailNoteIn extends TailEvent {
     required this.text,
     required this.at,
     required this.line,
+    required this.place,
     this.queued = false,
   });
 
   final String text;
   final DateTime at;
+  final TranscriptPlace place;
   final String line;
   final bool queued;
 }
@@ -215,18 +234,22 @@ final class TailNoteIn extends TailEvent {
 /// ([TurnAborted]): it ends there, as Claude's interrupt line ends its own
 /// (compaction.md, At rest).
 final class TailTurnInterrupted extends TailEvent {
-  const TailTurnInterrupted({required this.at});
+  const TailTurnInterrupted({required this.at, required this.place});
 
   final DateTime at;
+  final TranscriptPlace place;
 }
 
 /// A turn ended short (S146; agents.md, Auto resume), as [failure] tells
 /// why: Claude's API error line, after its item, or Codex's failed turn's
 /// end, before its [TailTurnFinished].
 final class TailTurnFailed extends TailEvent {
-  const TailTurnFailed(this.failure);
+  const TailTurnFailed(this.failure, {this.place});
 
   final TurnFailure failure;
+
+  /// Where its line stands; null for a failure hc told, no line of it.
+  final TranscriptPlace? place;
 }
 
 /// The agent named the chat.
@@ -270,9 +293,10 @@ final class TailWrote extends TailEvent {
 /// it (SPEC §22), after the items flushed with it. A compaction among them
 /// tells its own, newer, by its item.
 final class TailContext extends TailEvent {
-  const TailContext(this.reading);
+  const TailContext(this.reading, {required this.place});
 
   final ContextReading reading;
+  final TranscriptPlace place;
 }
 
 /// What the session runs on from here, as its agent named it (S85):
@@ -355,6 +379,15 @@ final class TailSwitched extends TailEvent {
   final bool fromEnd;
 }
 
+/// Whether Ruddr typed the message whose enqueue recorded [words] at [at],
+/// its line at [place] ([ChatTail.typedByRuddr]).
+typedef TypedByRuddr =
+    bool Function(
+      String words,
+      DateTime at,
+      TranscriptPlace place,
+    );
+
 /// The live tail of one chat: its current transcript's new lines as chat
 /// events, through its agent's adapter, moving to each new transcript.
 ///
@@ -404,9 +437,9 @@ final class ChatTail {
   final DateTime? Function()? workingSince;
 
   /// Whether Ruddr typed the message whose `enqueue` recorded [words] at
-  /// [at] (S220): only such a one is yours, as an enqueue names no origin.
-  /// None is without it.
-  final bool Function(String words, DateTime at)? typedByRuddr;
+  /// [at], at [place] (S220): only such a one is yours, as an enqueue names
+  /// no origin. None is without it.
+  final TypedByRuddr? typedByRuddr;
 
   /// Hears each event as it's told, before its stream does (S140): what
   /// keeps the chat's newest page as its lines come.
@@ -566,8 +599,32 @@ final class ChatTail {
   /// was told, or was before where it started.
   int get readTo => max(_startedAt, _file?.wholeTo ?? 0);
 
-  /// Where it started in [path].
+  /// Where what's done now stands among its lines (S674): past each it read.
+  /// Null before its first transcript, and until where it starts there is
+  /// known.
+  TranscriptPlace? get place => switch (_path) {
+    final path? when _starts => TranscriptPlace.readTo(path, readTo),
+    _ => null,
+  };
+
+  /// Where the line at [offset] of the transcript it follows stands.
+  TranscriptPlace _placeAt(int offset) => TranscriptPlace(_path ?? '', offset);
+
+  /// Where each line that started a turn stands, of those it read (S674).
+  final _begun = <int>[];
+
+  /// Where the end of a turn on the line at [offset] stands: there, or, for
+  /// one read late, before the messages it comes [before]
+  /// ([TurnFinished.before]), past the line above the first of them.
+  TranscriptPlace _endAt(int offset, int before) => switch (before) {
+    0 => _placeAt(offset),
+    _ when before > _begun.length => _placeAt(_startedAt - 1),
+    _ => _placeAt(_begun[_begun.length - before] - 1),
+  };
+
+  /// Where it started in [path], once it's known ([_starts]).
   var _startedAt = 0;
+  var _starts = false;
 
   /// Reads its transcript to its end now, once it follows it, and
   /// completes once each line it held is told (S219).
@@ -590,21 +647,21 @@ final class ChatTail {
   /// What its items' ids name its transcript by.
   String get key => _key;
 
-  /// The events [path]'s lines dated [since] or later tell, up to [to],
-  /// in order, as a tail that read them would have told them, its queue
-  /// and its turn rebuilt as of the first of them (S207): what a start's
-  /// proof reads of the lines written before its live tail started at
-  /// [to], as while the server was down. They are read back from [to] as
-  /// far as [budget] allows, and none older is read.
+  /// The events [path]'s lines past [after] tell, up to [to], in order, as
+  /// a tail that read them would have told them, its queue and its turn
+  /// rebuilt as of the first of them (S207): what a start's proof reads of
+  /// the lines written before its live tail started at [to], as while the
+  /// server was down. They are read back from [to] as far as [budget]
+  /// allows, and none before [after] is read, whatever its date (S674).
   static Future<List<TailEvent>> replay({
     required TranscriptAdapter adapter,
     required String key,
     required String path,
-    required DateTime since,
+    required int after,
     required int to,
     QueuedImages? queuedImages,
     TaggedThread? Function(int number)? threadOf,
-    bool Function(String words, DateTime at)? typedByRuddr,
+    TypedByRuddr? typedByRuddr,
     ReadBudget? budget,
   }) async {
     final told = <TailEvent>[];
@@ -620,13 +677,8 @@ final class ChatTail {
       final raf = await File(path).open();
       try {
         await for (final line in linesBefore(raf, to, budget: budget)) {
-          final text = line.text;
-          final at = text == null ? null : _dateOf(adapter.parse(text));
-          if (at != null &&
-              at.millisecondsSinceEpoch < since.millisecondsSinceEpoch) {
-            break;
-          }
-          lines.add(TailLine(line.offset, text));
+          if (line.offset <= after) break;
+          lines.add(TailLine(line.offset, line.text));
         }
       } finally {
         await raf.close();
@@ -643,14 +695,6 @@ final class ChatTail {
     }
     return told;
   }
-
-  /// When [entry]'s line was written, when it says.
-  static DateTime? _dateOf(TranscriptEntry entry) => switch (entry) {
-    ItemEntry(:final item) => item.at,
-    TurnFinished(:final at) => at,
-    Enqueued(:final at) => at,
-    _ => null,
-  };
 
   /// Your messages queued now, oldest first.
   List<ChatItem> get queued =>
@@ -764,6 +808,8 @@ final class ChatTail {
     _routing = ThreadRouting();
     _calls = RunningCalls();
     _startedAt = 0;
+    _starts = false;
+    _begun.clear();
     // [ready] is the new transcript's before the switch is told, so
     // whatever the telling sets going waits for where the tail starts
     // there; the reading begins after it, so nothing read there comes
@@ -814,6 +860,7 @@ final class ChatTail {
     }
     if (_closed) return;
     _startedAt = start;
+    _starts = true;
     // What its open turn runs, before any line it reads on (S279).
     _tell(TailCallsRunning(_calls.commands));
     if (switched != null && queued.isNotEmpty) {
@@ -857,7 +904,7 @@ final class ChatTail {
   }) async {
     final hints = adapter.queueHints;
     final raf = await File(path).open();
-    final operations = <TranscriptEntry>[];
+    final operations = <({int offset, TranscriptEntry entry})>[];
     final answers = <({int offset, TranscriptEntry entry})>[];
     // A failure's end, as Codex gives a turn its lost connection, is read
     // back past: Ruddr's resume, come or still to come, goes on with the
@@ -885,7 +932,7 @@ final class ChatTail {
               (entry is Enqueued ||
                   entry is Dequeued ||
                   sentAsOf(entry) != null)) {
-            operations.add(entry);
+            operations.add((offset: line.offset, entry: entry));
           }
           // Every step and thinking besides, for the machine that names
           // its line, and its record of the commands left running (S336).
@@ -906,7 +953,7 @@ final class ChatTail {
             (entry is Enqueued ||
                 entry is Dequeued ||
                 sentAsOf(entry) != null)) {
-          operations.add(entry);
+          operations.add((offset: line.offset, entry: entry));
         }
         if (entry is ItemEntry ||
             entry is TurnAborted ||
@@ -919,7 +966,7 @@ final class ChatTail {
     }
     // The turn under way's newest start, when it's open (S211;
     // AgentRecord.atWork, rule 4): its lines read as they came.
-    DateTime? begun;
+    ({DateTime at, TranscriptPlace place})? begun;
     // Its return to work, until taken.
     var returned = workingSince;
     void wentToWork() {
@@ -937,8 +984,9 @@ final class ChatTail {
         wentToWork();
       }
       if (turnStartOf(entry) case final at?) {
-        begun = at;
-      } else if (endsTurn(entry)) {
+        begun = (at: at, place: _placeAt(offset));
+        _begun.add(offset);
+      } else if (endsTurn(entry) && !endsEarlier(entry)) {
         begun = null;
       }
       _turn.takeEntry(entry);
@@ -969,7 +1017,9 @@ final class ChatTail {
     }
     // Back to work after its last line.
     wentToWork();
-    if (begun != null) _tell(TailTurnBegan(at: begun));
+    if (begun case (:final at, :final place)) {
+      _tell(TailTurnBegan(at: at, place: place));
+    }
     if (_routing.run case (:final threadId, start: final from, :final at)) {
       _tell(
         TailThreadSpan(
@@ -981,9 +1031,9 @@ final class ChatTail {
         ),
       );
     }
-    for (final operation in operations.reversed) {
+    for (final (:offset, entry: operation) in operations.reversed) {
       if (operation is Enqueued) {
-        _queue(operation, showing: false);
+        _queue(operation, _placeAt(offset), showing: false);
       } else {
         _leftBy(operation);
       }
@@ -995,11 +1045,12 @@ final class ChatTail {
         _queued[index] = QueuedMessage(
           text: message.text,
           at: message.at,
-          item: _marked(queuedImages?.queued(item) ?? item),
+          item: _marked(queuedImages?.queued(item, message.place) ?? item),
           taskNotice: message.taskNotice,
           boxLines: message.boxLines,
           joined: message.joined,
           from: message.from,
+          place: message.place,
         );
       }
     }
@@ -1023,10 +1074,14 @@ final class ChatTail {
       (entry is ItemEntry &&
           [entry.item, ...entry.after].any(RunningCalls.runs));
 
-  /// Puts [enqueued]'s message at the queue's end; returns it, its item for
-  /// yours, [showing] its images.
-  QueuedMessage _queue(Enqueued enqueued, {bool showing = true}) {
-    final from = _fromOf(enqueued);
+  /// Puts [enqueued]'s message, its line at [place], at the queue's end;
+  /// returns it, its item for yours, [showing] its images.
+  QueuedMessage _queue(
+    Enqueued enqueued,
+    TranscriptPlace place, {
+    bool showing = true,
+  }) {
+    final from = _fromOf(enqueued, place);
     final item = from == QueuedFrom.you
         ? _queuedItem(enqueued.yourWords ?? enqueued.text, enqueued.at)
         : null;
@@ -1035,11 +1090,12 @@ final class ChatTail {
       at: enqueued.at,
       item: item == null
           ? null
-          : _marked(showing ? queuedImages?.queued(item) ?? item : item),
+          : _marked(showing ? queuedImages?.queued(item, place) ?? item : item),
       taskNotice: enqueued.taskNotice,
       boxLines: enqueued.boxLines,
       joined: enqueued.joined,
       from: from,
+      place: place,
     );
     _queued.add(message);
     return message;
@@ -1048,13 +1104,13 @@ final class ChatTail {
   /// Whose [enqueued]'s message is (S220): another agent's, a notice or the
   /// server's typed note as its words tell, else yours only when Ruddr
   /// typed it ([typedByRuddr]).
-  QueuedFrom _fromOf(Enqueued enqueued) {
+  QueuedFrom _fromOf(Enqueued enqueued, TranscriptPlace place) {
     if (enqueued.fromAgent) return QueuedFrom.agent;
     if (enqueued.taskNotice) return QueuedFrom.task;
     if (enqueued.notice || enqueued.typedNote) return QueuedFrom.ruddr;
     final typed = typedByRuddr;
     final words = enqueued.yourWords ?? enqueued.text;
-    return typed != null && typed(words, enqueued.at)
+    return typed != null && typed(words, enqueued.at, place)
         ? QueuedFrom.you
         : QueuedFrom.unknown;
   }
@@ -1073,7 +1129,9 @@ final class ChatTail {
     // The calls that stopped running (S279).
     final ended = <ChatItem>[];
     // The newest context reading the lines told.
-    ContextReading? reading;
+    final places = <String, TranscriptPlace>{};
+    // The newest context reading the lines told.
+    ({ContextReading reading, TranscriptPlace place})? reading;
     void flush() {
       if (items.isNotEmpty || removed.isNotEmpty || ended.isNotEmpty) {
         _tell(
@@ -1082,14 +1140,18 @@ final class ChatTail {
             List.of(removed),
             pulledIds: List.of(pulled),
             ended: List.of(ended),
+            places: Map.of(places),
           ),
         );
         items.clear();
         removed.clear();
         pulled.clear();
         ended.clear();
+        places.clear();
       }
-      if (reading case final reading?) _tell(TailContext(reading));
+      if (reading case (:final reading, :final place)?) {
+        _tell(TailContext(reading, place: place));
+      }
       reading = null;
     }
 
@@ -1154,6 +1216,7 @@ final class ChatTail {
             text: text,
             at: at,
             line: '$_key@${line.offset}${index == 0 ? '' : ':$index'}',
+            place: _placeAt(line.offset),
             queued: queued,
           ),
         );
@@ -1197,12 +1260,13 @@ final class ChatTail {
     }
     for (final line in lines) {
       final text = line.text;
+      final place = _placeAt(line.offset);
       if (text == null) {
         items.add(
           chatItem(
             id: '$_key@${line.offset}',
             kind: ChatItemKind.tooLarge,
-            at: DateTime.now().toUtc(),
+            at: serverNow().toUtc(),
           ),
         );
         continue;
@@ -1246,7 +1310,8 @@ final class ChatTail {
       // A line that starts its turn, before what it draws (S211).
       if (turnStartOf(entry) case final at?) {
         flush();
-        _tell(TailTurnBegan(at: at));
+        _begun.add(line.offset);
+        _tell(TailTurnBegan(at: at, place: place));
       }
       // What left the queue by it (S220), before what it draws.
       for (final (message, by) in _leftBy(entry)) {
@@ -1264,9 +1329,12 @@ final class ChatTail {
           // The turn it begins, before its words and its end.
           if (startsTurn) {
             flush();
-            _tell(TailTurnStarted(at: item.at));
+            _tell(TailTurnStarted(at: item.at, place: place));
           }
           items.addAll(drawn);
+          for (final each in drawn) {
+            places[each.id] = place;
+          }
           drawn.forEach(_turn.take);
           // Its calls run, and those its results answer stop (S279).
           ended.addAll(stopped);
@@ -1279,7 +1347,7 @@ final class ChatTail {
               removed.add(callId);
             }
           }
-          if (context != null) reading = context;
+          if (context != null) reading = (reading: context, place: place);
           spans(routed!, line, item.at);
           // The server's typed notes joined to it, which draw nothing (S697).
           notesIn(noteLinesOf(entry), line);
@@ -1287,10 +1355,10 @@ final class ChatTail {
           // its end, below, when its line ends its turn.
           if (failure != null && !endsTurn) {
             flush();
-            _tell(TailTurnFailed(failure));
+            _tell(TailTurnFailed(failure, place: place));
           }
         case ContextEntry(reading: final read):
-          reading = read;
+          reading = (reading: read, place: place);
         // Its transient call goes, ended or stopped already by its turn's
         // end (S279): its line goes whole; one that left its command
         // running stands, ended, until that command's record lands (S321),
@@ -1310,8 +1378,11 @@ final class ChatTail {
             removed.add(call);
           }
         case final Enqueued enqueued:
-          final message = _queue(enqueued);
-          if (message.item case final item?) items.add(item);
+          final message = _queue(enqueued, place);
+          if (message.item case final item?) {
+            items.add(item);
+            places[item.id] = place;
+          }
           // Each of the server's typed notes in it waits in Claude's queue:
           // what proves the turn ask that typed it, as your queued item
           // does (S296).
@@ -1331,7 +1402,9 @@ final class ChatTail {
           flush();
           _turn.reset();
           turnEnded(line);
-          _tell(TailTurnInterrupted(at: at ?? DateTime.now().toUtc()));
+          _tell(
+            TailTurnInterrupted(at: at ?? serverNow().toUtc(), place: place),
+          );
         case RunsOnEntry(:final model, :final effort):
           flush();
           _tell(TailRunsOn(model: model, effort: effort));
@@ -1354,14 +1427,16 @@ final class ChatTail {
         :final at,
         :final duration,
         :final failure,
+        :final before,
       )) {
         if (entry is! ItemEntry) ended.addAll(_calls.turnEnded());
         flush();
         turnEnded(line, withIt: entry is ItemEntry, failed: failure != null);
-        if (failure != null) _tell(TailTurnFailed(failure));
+        if (failure != null) _tell(TailTurnFailed(failure, place: place));
         _tell(
           TailTurnFinished(
             at: at,
+            place: _endAt(line.offset, before),
             duration: duration,
             answered: _turn.end(failed: failure != null),
             failed: failure != null,

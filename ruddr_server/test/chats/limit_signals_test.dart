@@ -301,6 +301,37 @@ void main() {
           );
 
           test(
+            'when, the server down, its turn ends, the next stops on its five hours, dated 2 s before that end by a clock that stepped back, hc says error, and the server starts again, '
+            'then it holds its usage limit, and its row reads no stop (S674).',
+            () async {
+              final agent = await world.chatOn('Second', 's674-limit-stepped');
+              await world.chats.close();
+              await world.chats.writes(agent.path, [
+                claudeTurnEnd('ended', at.add(const Duration(seconds: 2))),
+                fiveHoursLine('limit'),
+              ]);
+              world.chats.chats.terminals.status(agent.agentId, 'error');
+
+              await world.restartChats();
+              await until(
+                () =>
+                    world.chats.interruptionOf(agent.chatId)?.waitsFor !=
+                        null ||
+                    world.chats.chats.list.rowOf(agent.chatId)?.stopped != null,
+                what: 'its limit or a stop',
+              );
+
+              expect(
+                [
+                  world.chats.interruptionOf(agent.chatId)?.cause,
+                  world.chats.chats.list.rowOf(agent.chatId)?.stopped,
+                ],
+                [InterruptionCause.usageLimit, null],
+              );
+            },
+          );
+
+          test(
             'when, the server down, its transcript\'s newest turn reads ended on its five hours an hour before its process started, as a resumed session\'s, hc says error, and the server starts again, '
             'then its row reads the error: that limit was an earlier process\'s.',
             () async {

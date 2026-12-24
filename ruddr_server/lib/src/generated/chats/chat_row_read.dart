@@ -38,6 +38,9 @@ abstract class ChatRowRead
     this.contextWindow,
     this.lastTurnEndedAt,
     this.lineAt,
+    this.lastTurnEndedIn,
+    this.lastTurnFailedIn,
+    this.lineIn,
     this.lastTurnFailedAt,
     this.atRest,
     this.restOf,
@@ -63,6 +66,9 @@ abstract class ChatRowRead
     int? contextWindow,
     DateTime? lastTurnEndedAt,
     DateTime? lineAt,
+    String? lastTurnEndedIn,
+    String? lastTurnFailedIn,
+    String? lineIn,
     DateTime? lastTurnFailedAt,
     bool? atRest,
     String? restOf,
@@ -112,6 +118,9 @@ abstract class ChatRowRead
       lineAt: jsonSerialization['lineAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['lineAt']),
+      lastTurnEndedIn: jsonSerialization['lastTurnEndedIn'] as String?,
+      lastTurnFailedIn: jsonSerialization['lastTurnFailedIn'] as String?,
+      lineIn: jsonSerialization['lineIn'] as String?,
       lastTurnFailedAt: jsonSerialization['lastTurnFailedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(
@@ -186,6 +195,16 @@ abstract class ChatRowRead
 
   DateTime? lineAt;
 
+  /// Where that end and that line stand, and the newest that ended a turn
+  /// short (S674; TranscriptPlace), as `<offset>:<path>`; what else it holds
+  /// stands before where its last read reached, [readFrom]. None in a read
+  /// kept before S674, whose start reads its transcripts whole again.
+  String? lastTurnEndedIn;
+
+  String? lastTurnFailedIn;
+
+  String? lineIn;
+
   /// When its newest turn ended short, as its failure's line says.
   DateTime? lastTurnFailedAt;
 
@@ -232,6 +251,9 @@ abstract class ChatRowRead
     int? contextWindow,
     DateTime? lastTurnEndedAt = const _is.$UndefinedDateTime(),
     DateTime? lineAt = const _is.$UndefinedDateTime(),
+    String? lastTurnEndedIn,
+    String? lastTurnFailedIn,
+    String? lineIn,
     DateTime? lastTurnFailedAt = const _is.$UndefinedDateTime(),
     bool? atRest,
     String? restOf,
@@ -260,6 +282,9 @@ abstract class ChatRowRead
       if (contextWindow != null) 'contextWindow': contextWindow,
       if (lastTurnEndedAt != null) 'lastTurnEndedAt': lastTurnEndedAt?.toJson(),
       if (lineAt != null) 'lineAt': lineAt?.toJson(),
+      if (lastTurnEndedIn != null) 'lastTurnEndedIn': lastTurnEndedIn,
+      if (lastTurnFailedIn != null) 'lastTurnFailedIn': lastTurnFailedIn,
+      if (lineIn != null) 'lineIn': lineIn,
       if (lastTurnFailedAt != null)
         'lastTurnFailedAt': lastTurnFailedAt?.toJson(),
       if (atRest != null) 'atRest': atRest,
@@ -329,6 +354,9 @@ class _ChatRowReadImpl extends ChatRowRead {
     int? contextWindow,
     DateTime? lastTurnEndedAt,
     DateTime? lineAt,
+    String? lastTurnEndedIn,
+    String? lastTurnFailedIn,
+    String? lineIn,
     DateTime? lastTurnFailedAt,
     bool? atRest,
     String? restOf,
@@ -352,6 +380,9 @@ class _ChatRowReadImpl extends ChatRowRead {
          contextWindow: contextWindow,
          lastTurnEndedAt: lastTurnEndedAt,
          lineAt: lineAt,
+         lastTurnEndedIn: lastTurnEndedIn,
+         lastTurnFailedIn: lastTurnFailedIn,
+         lineIn: lineIn,
          lastTurnFailedAt: lastTurnFailedAt,
          atRest: atRest,
          restOf: restOf,
@@ -381,6 +412,9 @@ class _ChatRowReadImpl extends ChatRowRead {
     Object? contextWindow = _Undefined,
     DateTime? lastTurnEndedAt = const _is.$UndefinedDateTime(),
     DateTime? lineAt = const _is.$UndefinedDateTime(),
+    Object? lastTurnEndedIn = _Undefined,
+    Object? lastTurnFailedIn = _Undefined,
+    Object? lineIn = _Undefined,
     DateTime? lastTurnFailedAt = const _is.$UndefinedDateTime(),
     Object? atRest = _Undefined,
     Object? restOf = _Undefined,
@@ -418,6 +452,13 @@ class _ChatRowReadImpl extends ChatRowRead {
           ? this.lastTurnEndedAt
           : lastTurnEndedAt,
       lineAt: lineAt is _is.UndefinedSentinel ? this.lineAt : lineAt,
+      lastTurnEndedIn: lastTurnEndedIn is String?
+          ? lastTurnEndedIn
+          : this.lastTurnEndedIn,
+      lastTurnFailedIn: lastTurnFailedIn is String?
+          ? lastTurnFailedIn
+          : this.lastTurnFailedIn,
+      lineIn: lineIn is String? ? lineIn : this.lineIn,
       lastTurnFailedAt: lastTurnFailedAt is _is.UndefinedSentinel
           ? this.lastTurnFailedAt
           : lastTurnFailedAt,
@@ -516,6 +557,23 @@ class ChatRowReadUpdateTable extends _is.UpdateTable<ChatRowReadTable> {
         table.lineAt,
         value,
       );
+
+  _is.ColumnValue<String, String> lastTurnEndedIn(String? value) =>
+      _is.ColumnValue(
+        table.lastTurnEndedIn,
+        value,
+      );
+
+  _is.ColumnValue<String, String> lastTurnFailedIn(String? value) =>
+      _is.ColumnValue(
+        table.lastTurnFailedIn,
+        value,
+      );
+
+  _is.ColumnValue<String, String> lineIn(String? value) => _is.ColumnValue(
+    table.lineIn,
+    value,
+  );
 
   _is.ColumnValue<DateTime, DateTime> lastTurnFailedAt(DateTime? value) =>
       _is.ColumnValue(
@@ -617,6 +675,18 @@ class ChatRowReadTable extends _is.Table<int?> {
       'lineAt',
       this,
     );
+    lastTurnEndedIn = _is.ColumnString(
+      'lastTurnEndedIn',
+      this,
+    );
+    lastTurnFailedIn = _is.ColumnString(
+      'lastTurnFailedIn',
+      this,
+    );
+    lineIn = _is.ColumnString(
+      'lineIn',
+      this,
+    );
     lastTurnFailedAt = _is.ColumnDateTime(
       'lastTurnFailedAt',
       this,
@@ -693,6 +763,16 @@ class ChatRowReadTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime lineAt;
 
+  /// Where that end and that line stand, and the newest that ended a turn
+  /// short (S674; TranscriptPlace), as `<offset>:<path>`; what else it holds
+  /// stands before where its last read reached, [readFrom]. None in a read
+  /// kept before S674, whose start reads its transcripts whole again.
+  late final _is.ColumnString lastTurnEndedIn;
+
+  late final _is.ColumnString lastTurnFailedIn;
+
+  late final _is.ColumnString lineIn;
+
   /// When its newest turn ended short, as its failure's line says.
   late final _is.ColumnDateTime lastTurnFailedAt;
 
@@ -734,6 +814,9 @@ class ChatRowReadTable extends _is.Table<int?> {
     contextWindow,
     lastTurnEndedAt,
     lineAt,
+    lastTurnEndedIn,
+    lastTurnFailedIn,
+    lineIn,
     lastTurnFailedAt,
     atRest,
     restOf,

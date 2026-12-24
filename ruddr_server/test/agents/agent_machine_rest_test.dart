@@ -86,8 +86,8 @@ void main() {
       );
 
       test(
-        'when hc answers, and its transcript shows it taken and its turn ended in that same millisecond, '
-        'then it is Resting: its line, written before that end, shares its millisecond.',
+        'when hc answers, and its transcript shows it taken, and its turn ended on the next line, dated the same, '
+        'then it is Resting: its line stands before that end.',
         () {
           run.askAll([
             LaneAnswered('t1', ask: yours),
@@ -102,16 +102,18 @@ void main() {
       );
 
       test(
-        'when hc answers, the server restarts with hc saying "t1" is idle, and its transcript, read again, shows its turn ended and it taken in that same millisecond, '
-        'then it is Resting: its line, written before that end, shares its millisecond.',
+        'when hc answers, the server restarts with hc saying "t1" is idle, and its transcript, read again, shows its turn ended, and it taken on the line before, dated the same, '
+        'then it is Resting: its line stands before that end.',
         () {
           run.ask(LaneAnswered('t1', ask: yours));
           run.restart([
             HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
           ]);
+          final taken = run.writtenNow();
+          final ended = run.writtenNow();
           run.askAll([
-            TurnEnded('t1', at: run.now, read: true),
-            Took('t1', form: 'your message', at: run.now),
+            TurnEnded('t1', at: run.now, place: ended, read: true),
+            Took('t1', form: 'your message', at: run.now, place: taken),
           ]);
 
           expect(run.phase, AgentPhase.resting);

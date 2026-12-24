@@ -13,6 +13,7 @@ import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountException, LoginStatus;
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
+import '../server_clock.dart';
 import 'limit_rules.dart';
 import '../transcripts/adapter.dart'
     show TurnEndKind, TurnEnding, isInterrupt, resumeNote;
@@ -173,7 +174,7 @@ final class AutoResume {
     DateTime Function()? now,
     TimerOf? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

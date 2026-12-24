@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../said_duration.dart';
+import '../server_clock.dart';
 import 'mac_reader.dart';
 
 /// A machine's boot: an id that tells one boot from another, and how long
@@ -190,5 +191,5 @@ Boot? macBoot({MacReader? reader, DateTime Function()? now}) {
   final seconds = mac.bootSeconds();
   if (session == null || seconds == null) return null;
   final booted = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
-  return (id: session, uptime: (now ?? DateTime.now)().difference(booted));
+  return (id: session, uptime: (now ?? serverNow)().difference(booted));
 }

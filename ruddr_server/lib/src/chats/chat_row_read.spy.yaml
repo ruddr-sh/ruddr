@@ -34,6 +34,13 @@ fields:
   contextWindow: int?
   lastTurnEndedAt: DateTime?
   lineAt: DateTime?
+  ### Where that end and that line stand, and the newest that ended a turn
+  ### short (S674; TranscriptPlace), as `<offset>:<path>`; what else it holds
+  ### stands before where its last read reached, [readFrom]. None in a read
+  ### kept before S674, whose start reads its transcripts whole again.
+  lastTurnEndedIn: String?
+  lastTurnFailedIn: String?
+  lineIn: String?
   ### When its newest turn ended short, as its failure's line says.
   lastTurnFailedAt: DateTime?
   ### Whether its session's transcript ends at rest (S233), for the

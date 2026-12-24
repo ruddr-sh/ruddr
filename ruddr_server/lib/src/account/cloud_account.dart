@@ -8,6 +8,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import '../generated/protocol.dart';
 import '../kept_then_told.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import '../whole_file.dart';
 
 /// This machine's Ruddr account (S418; payments.md, Signing in and the plan):
@@ -104,7 +105,7 @@ final class CloudAccount {
     this.priceKeptFor = const Duration(hours: 1),
     void Function(String message)? log,
   }) : _random = random ?? Random.secure(),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

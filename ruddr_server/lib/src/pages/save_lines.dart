@@ -5,6 +5,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../chats/compactions.dart' show Compactor;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 
 /// The lines your saves of a Markdown file owe their chats (S408; docs.md,
 /// Read, Edit, Markdown): a page's, to the chat holding it, and a file's in
@@ -19,7 +20,7 @@ final class SaveLines implements OwedLines {
     required this.withSession,
     required this.agents,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : _now = now ?? serverNow;
 
   final WithSession withSession;
 

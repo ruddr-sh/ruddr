@@ -9,6 +9,7 @@ import '../generated/protocol.dart';
 import '../projects/repositories.dart' show Repositories;
 import '../projects/ruddr_folder.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import '../team/team_service.dart';
 import 'landing.dart';
 import 'team_settings.dart' show LandTries;
@@ -55,7 +56,7 @@ final class Tries {
     DateTime Function()? now,
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

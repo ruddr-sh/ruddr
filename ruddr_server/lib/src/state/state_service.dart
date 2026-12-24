@@ -16,6 +16,7 @@ import '../decisions/decision_service.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
+import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../sent_in.dart';
 import '../serial.dart';
@@ -127,7 +128,7 @@ final class StateService {
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _files = files ?? filesBound(),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   /// The server's data directory: the chats' state is under its `state/`.

@@ -1,5 +1,11 @@
 part of 'agent_machine.dart';
 
+/// A line as the records judge it (S674): its place, which tells what comes
+/// first, and its date, which tells it beside what a server before S674 kept,
+/// with no place ([_Reports._past]). What Ruddr did is one too, its place
+/// past each line read by then.
+typedef _Line = ({Place? place, DateTime? at});
+
 /// The reports' part of a step (A2, 2): hc's, the lane's, the transcript's
 /// and the timers'. [_Reports.report] is the one way in, and its lookup
 /// ([_Reports._find]) the one reader of the record. It matches the
@@ -22,7 +28,12 @@ abstract final class _Reports {
   /// [move] as a report: its own records found, its handler given them, and
   /// they alone put back.
   static Refused? report(_Step s, AgentMove move) {
-    switch (_find(s.record, move)) {
+    // Where its line stands, or it does with none (S674), before its own
+    // records are read.
+    final place = _placed(move)
+        ? s.place((move as TerminalMove).place)
+        : Place.start;
+    switch (_find(s.record, move, place)) {
       case _NotFound(:final why):
         return Refused(why, kind: Refusal.stale);
       case _Untracked(:final terminal):
@@ -41,13 +52,28 @@ abstract final class _Reports {
 
   static String _key(AgentRec it) => '${it.runtimeType}#${it.id}';
 
+  /// Whether [move] is told by a line of its transcript, or stands among
+  /// them, its live terminal's.
+  static bool _placed(AgentMove move) => switch (move) {
+    Typed(ask: null, at: _?) ||
+    Took() ||
+    Pulled() ||
+    TurnBegan() ||
+    TurnEnded(at: _?) ||
+    TurnFailed() ||
+    Compacted() ||
+    AsksRead() ||
+    Handed() => true,
+    _ => false,
+  };
+
   // The lookup: the one reader of the record.
 
   /// [move]'s own records in [record], by its ids, each with its handler.
-  static _Found _find(AgentRecord record, AgentMove move) {
-    if (_over(record, move) case final why?) return _NotFound(why);
+  static _Found _find(AgentRecord record, AgentMove move, Place place) {
+    if (_attemptOver(record, move) case final why?) return _NotFound(why);
     return switch (move) {
-      final TerminalMove move => _onTerminal(record, move),
+      final TerminalMove move => _onTerminal(record, move, place),
       final Launched move => _launched(record, move),
       LaunchRefused(:final attempt) => _one(
         _waiting(record, attempt),
@@ -131,7 +157,7 @@ abstract final class _Reports {
   }
 
   /// An outcome of an attempt no record has: it's over.
-  static String? _over(AgentRecord record, AgentMove move) {
+  static String? _attemptOver(AgentRecord record, AgentMove move) {
     final attempt = switch (move) {
       LaunchRefused(:final attempt) ||
       LaunchNotRun(:final attempt) ||
@@ -173,7 +199,12 @@ abstract final class _Reports {
 
   // A terminal's: its live terminal by its address, and what runs on it.
 
-  static _Found _onTerminal(AgentRecord record, TerminalMove move) {
+  /// [move]'s, its line, or it with none, at [place].
+  static _Found _onTerminal(
+    AgentRecord record,
+    TerminalMove move,
+    Place place,
+  ) {
     final t = record.liveTerminal;
     if (t == null || t.address != move.terminal) {
       return const _NotFound('not its terminal now');
@@ -197,7 +228,11 @@ abstract final class _Reports {
         ),
       Typed(ask: null, :final at) => _Own(
         const [],
-        (o) => _Handle.typedElsewhere(t.address, o, at: at),
+        (o) => _Handle.typedElsewhere(
+          t.address,
+          o,
+          begunIn: at == null ? null : place,
+        ),
       ),
       Typed(:final ask?) => _maybe(_ask(record, t, ask), _Handle.typed),
       LaneAnswered(:final ask?) => _maybe(
@@ -222,6 +257,7 @@ abstract final class _Reports {
           t,
           {form, ?formBefore},
           at,
+          place,
           queued: queued,
           line: line,
           whole: whole,
@@ -230,13 +266,16 @@ abstract final class _Reports {
         record,
         t,
         {form, ?formBefore},
-        at,
+        at == null ? null : (place: place, at: at),
         line: line,
       ),
       NotTyped(:final ask, :final waits) => _notTyped(record, t, ask, waits),
       LeftInBox(:final ask) => _leftInBox(record, t, ask),
       TurnsRead() => _Own.none,
-      AsksRead(:final endedAt) => _asksRead(record, t, endedAt),
+      AsksRead(:final endedAt) => _asksRead(record, t, (
+        place: place,
+        at: endedAt,
+      )),
       Handed(:final ask, :final at) => _maybe(
         record.compactions
             .where(
@@ -246,7 +285,12 @@ abstract final class _Reports {
                   it.phase == CompactionPhase.asked,
             )
             .firstOrNull,
-        (it, _) => it.copyWith(typedAt: at, handed: true, reportsAt: t.reports),
+        (it, _) => it.copyWith(
+          typedAt: at,
+          typedIn: place,
+          handed: true,
+          reportsAt: t.reports,
+        ),
       ),
       Queued(:final queued) => _queued(record, t, queued),
       // Its transcript read up to hc's error, no resumed failure in it
@@ -258,15 +302,27 @@ abstract final class _Reports {
       BlockLooked() => _Own([
         t,
       ], (_) => [t.blockedAt == null ? t : t.copyWith(blockLooked: true)]),
-      TurnBegan(:final at) => _Own([t], (_) => [_Handle.turnBegan(t, at)]),
+      TurnBegan(:final at) => _Own(
+        [t],
+        (_) => [_Handle.turnBegan(t, at, place)],
+      ),
       TurnEnded(:final at, :final read) => _turnsEnded(
         record,
         t,
         at,
+        place,
         read: read,
       ),
-      TurnFailed(:final interruption) => _turnsFailed(record, t, interruption),
-      Compacted(:final at) when _older(record.typedCompaction, at) => _Own.none,
+      TurnFailed(:final interruption, place: final line) => _turnsFailed(
+        record,
+        t,
+        interruption,
+        place,
+        line: line != null,
+      ),
+      Compacted(:final at)
+          when _older(record.typedCompaction, (place: place, at: at)) =>
+        _Own.none,
       // A drop before its `/compact` reached hc is no evidence of it: hc
       // may not have it yet (S175).
       ContextDropped() when !(record.typedCompaction?.handed ?? false) =>
@@ -276,7 +332,11 @@ abstract final class _Reports {
       // that turn, which it holds (S695; [TerminalRec.holdsFrom]).
       Compacted(:final at?) when record.typedCompaction == null => _Own(
         [t],
-        (o) => [t.turnOpen ? t : t.copyWith(holdsFrom: (seq: o.id(), at: at))],
+        (o) => [
+          t.turnOpen
+              ? t
+              : t.copyWith(holdsFrom: (seq: o.id(), at: at, place: place)),
+        ],
       ),
       Compacted() || ContextDropped() => _maybe(
         record.typedCompaction,
@@ -350,9 +410,10 @@ abstract final class _Reports {
         : null;
     final stuck = readTo == null
         ? const <AskRec>[]
-        : _unprovenBy(record, t, readTo);
+        : _unprovenBy(record, t, (place: readTo, at: t.readToAt));
+    final over = [for (final it in stuck) ..._turnsOf(record, it)];
     return _Own(
-      [t, ...stuck],
+      [t, ...stuck, ...over],
       (o) => [
         _Handle.reported(
           readTo == null ? t : t.copyWith(readTo: null),
@@ -365,93 +426,150 @@ abstract final class _Reports {
           opens: o,
         ),
         for (final it in stuck) _Handle.unproven(it),
+        ..._Handle.turnsEnded(over),
       ],
     );
   }
 
-  /// Its turns end, and with an end its transcript marked [at], each turn
-  /// typing asked before it that hc hasn't answered yet: the turn it began
-  /// ended first. Each ask taken before [at] closes, its turn over, and so
-  /// does each still waiting in Claude's queue that a turn begun since went
-  /// without ([_leftUnread]); [t] keeps [at] as its newest end ([_took]).
+  /// Its turns end. Hc's word or the lane's, with no time, ends each that
+  /// runs. An end its transcript marked [at], its line at [end], ends each
+  /// turn that's over by it: one a turn ask's typing began, as that ask's
+  /// message tells ([_endsTurnOf]); one a line of its transcript began, once
+  /// the end comes after that line; and one begun at a place unknown, unless
+  /// the end is [read] with its history: that one waits for an end that
+  /// comes. Each turn typing hc hasn't answered yet whose turn is over so
+  /// opens none as it does. Each ask taken before the end closes, its turn
+  /// over, and so does each still waiting in Claude's queue that a turn begun
+  /// since went without ([_leftUnread]); [t] keeps the end as its newest
+  /// ([_took]).
   static _Found _turnsEnded(
     AgentRecord record,
     TerminalRec t,
-    DateTime? at, {
+    DateTime? at,
+    Place end, {
     bool read = false,
   }) {
-    final gone = at == null ? const <AskRec>[] : _leftUnread(record, t, at);
-    // A turn begun after the end its transcript marked is a later one; one
-    // read with its history ends only those it knows began before it.
+    if (at == null) {
+      final turns = record.liveTurns.toList();
+      return _Own(turns, (_) => _Handle.turnsEnded(turns));
+    }
+    final line = (place: end, at: at);
+    final gone = _leftUnread(record, t, line);
     final turns = [
       for (final it in record.liveTurns)
-        if (read
-            ? at != null && it.at != null && !it.at!.isAfter(at)
-            : at == null || it.at == null || !it.at!.isAfter(at))
+        if (it.ask == null && it.begunIn == null && it.at == null
+            ? !read
+            : _over(record, t, it, line))
           it,
     ];
-    final asks = at == null
-        ? const <AskRec>[]
-        : [
-            for (final it in record.liveAsks)
-              if (it.terminal == t.address &&
-                  it.isTurn &&
-                  it.phase == AskPhase.asked &&
-                  it.takenAt == null &&
-                  !it.ended &&
-                  (it.at?.isBefore(at) ?? false) &&
-                  !gone.contains(it))
-                it,
-          ];
-    final over = at == null ? const <AskRec>[] : _takenBefore(record, t, at);
+    final asks = [
+      for (final it in record.liveAsks)
+        if (it.terminal == t.address &&
+            it.isTurn &&
+            it.phase == AskPhase.asked &&
+            it.takenAt == null &&
+            !it.ended &&
+            _endsTurnOf(it, t, line) &&
+            !gone.contains(it))
+          it,
+    ];
+    final over = _takenBefore(record, t, line);
     return _Own(
-      [...turns, ...asks, ...over, ...gone, if (at != null) t],
+      [...turns, ...asks, ...over, ...gone, t],
       (_) => [
         ..._Handle.turnsEnded(turns),
         for (final it in asks) it.copyWith(ended: true),
         for (final it in over) _Handle.answered(it),
-        for (final it in gone) _Handle.taken(it, at!, over: true),
-        if (at != null) _Handle.turnOver(t, at),
+        for (final it in gone) _Handle.taken(it, at, end, over: true),
+        _Handle.turnOver(t, at, end),
       ],
     );
   }
 
+  /// Whether turn [it] on [t] is over by the end at [end]: its ask's
+  /// message tells ([_endsTurnOf]), an ask closed since no longer holds it;
+  /// else the line that began it, which the end comes after.
+  static bool _over(AgentRecord record, TerminalRec t, TurnRec it, _Line end) {
+    if (it.begunIn != null || it.at != null) {
+      return !_past((place: it.begunIn, at: it.at), end, same: false);
+    }
+    final ask = record.liveAsks.where((ask) => ask.id == it.ask).firstOrNull;
+    return ask == null || _endsTurnOf(ask, t, end);
+  }
+
+  /// Whether the end at [end] ends the turn [ask]'s typing began on [t]
+  /// (S674): its message was taken before it; or, no line of it read, a turn
+  /// begun past where it was asked ended by it (S220). An end alone tells
+  /// nothing: the turn before it may write its own once it was asked.
+  static bool _endsTurnOf(AskRec ask, TerminalRec t, _Line end) {
+    if (ask.takenAt != null) return _takenBy(ask, end);
+    final (from, begun) = (ask.from, t.begunIn);
+    if (from == null) return _askedBefore(ask, end);
+    return begun != null &&
+        !_past((place: begun, at: t.begunAt), end, same: false) &&
+        begun.isAfter(from);
+  }
+
+  /// Whether [ask], taken, was so by the end at [end].
+  static bool _takenBy(AskRec ask, _Line end) =>
+      !_past((place: ask.takenIn, at: ask.takenAt), end, same: false);
+
+  /// Whether [line] comes past [other], by their places (S674). Where one of
+  /// them has none, as all a server before S674 kept, their dates tell, as
+  /// they did that server, to the millisecond, as transcripts date their
+  /// lines: two of the [same] one, as told; one with neither, not.
+  static bool _past(_Line line, _Line other, {required bool same}) {
+    if ((line.place, other.place) case (final place?, final than?)) {
+      return place.isAfter(than);
+    }
+    final (at, than) = (line.at, other.at);
+    if (at == null || than == null) return false;
+    final by = at.millisecondsSinceEpoch - than.millisecondsSinceEpoch;
+    return same ? by >= 0 : by > 0;
+  }
+
   /// The open turn asks on [t] its transcript shows waiting in Claude's
   /// own queue that left it with no line of theirs, as its turn's end at
-  /// [at] proves (S220): Claude takes its whole queue by a turn's end, so
-  /// the turn [t] began after one was queued, and that ends by [at], began
+  /// [end] proves (S220): Claude takes its whole queue by a turn's end, so
+  /// the turn [t] began after one was queued, and that ends by [end], began
   /// with it gone. Its line would have come by then, and none did: it ran
-  /// as a command, as Claude's `/rate-limit-options` does. One queued
-  /// before S220, undated, is dated by its ask.
+  /// as a command, as Claude's `/rate-limit-options` does. One whose
+  /// enqueue has no place stands where it was asked.
   static List<AskRec> _leftUnread(
     AgentRecord record,
     TerminalRec t,
-    DateTime at,
+    _Line end,
   ) {
-    final begun = t.begunAt;
-    if (begun == null || _msBefore(at, begun)) return const [];
+    final begun = (place: t.begunIn, at: t.begunAt);
+    if (begun.at == null || _past(begun, end, same: false)) return const [];
     return [
       for (final it in record.liveAsks)
         if (it.terminal == t.address &&
             it.isTurn &&
             it.waiting &&
             it.takenAt == null)
-          if (it.queuedAt ?? it.at case final queued?
-              when _msBefore(queued, begun))
+          if (_past(
+            begun,
+            (place: it.queuedIn ?? it.from, at: it.queuedAt ?? it.at),
+            same: false,
+          ))
             it,
     ];
   }
 
-  /// Its turns fail, and each turn typing asked on it by the time its
-  /// transcript marked the failure that hc hasn't answered yet: the turn
-  /// it began failed, and its answer opens none, as for an end (S168,
-  /// auto_resume_limits_test: an error read before hc's answer). Each ask
+  /// Its turns fail, and so does each turn typing hc hasn't answered yet
+  /// whose turn the failure at [end] ends: its answer opens none, as for an
+  /// end (S168, auto_resume_limits_test: an error read before hc's answer).
+  /// One its transcript's [line] tells ends an ask's turn as an end does
+  /// ([_endsTurnOf]); one hc told ends that of each asked by then. Each ask
   /// taken before the failure closes, as for an end.
   static _Found _turnsFailed(
     AgentRecord record,
     TerminalRec t,
     Interruption interruption,
-  ) {
+    Place end, {
+    required bool line,
+  }) {
     final at = interruption.lastAt;
     final turns = record.liveTurns.toList();
     final asks = [
@@ -462,18 +580,19 @@ abstract final class _Reports {
             it.phase == AskPhase.asked &&
             it.takenAt == null &&
             !it.ended &&
-            it.at != null &&
-            !it.at!.isAfter(at))
+            (!line || _endsTurnOf(it, t, (place: end, at: at))))
           it,
     ];
-    final over = at == null ? const <AskRec>[] : _takenBefore(record, t, at);
+    final over = at == null
+        ? const <AskRec>[]
+        : _takenBefore(record, t, (place: end, at: at));
     return _Own(
       [...turns, ...asks, ...over, if (at != null) t],
       (o) => [
         ..._Handle.turnsFailed(turns, interruption, o),
         for (final it in asks) it.copyWith(ended: true),
         for (final it in over) _Handle.answered(it),
-        if (at != null) _Handle.turnOver(t, at),
+        if (at != null) _Handle.turnOver(t, at, end),
       ],
     );
   }
@@ -522,32 +641,37 @@ abstract final class _Reports {
 
   /// A message [t]'s transcript holds, whose line reads as one of [forms],
   /// as it reads now and as it read before S340 ([Took.formBefore]), written
-  /// [at] ([Took]), its item [line]: the oldest open turn ask on [t] known
-  /// by one of them, asked by then and not taken yet, is its own, else the
-  /// oldest such ask from before S207, which carries no form ([_lineOwn]).
+  /// [at] ([Took]), at [place], its item [line]: the oldest open turn ask on
+  /// [t] known by one of them, asked before it and not taken yet, is its
+  /// own, else the oldest such ask from before S207, which carries no form
+  /// ([_lineOwn]).
   /// Queued, it waits in Claude's queue: each enqueue is a typing of its
   /// own, so one waiting already is another's (S220), as a command typed
-  /// again while the first still waits. Taken, it closes at once when a
-  /// turn on [t] ended by [at]'s millisecond or after it ([_byEnd]): the
-  /// turn it was taken into is over; and so does one whose line is
-  /// [whole], all it asked for, with the turn its typing opened (S531). Each ask before it in its lane,
+  /// again while the first still waits. Taken, it closes at once, with the
+  /// turn its typing opened, when a turn on [t] ended after it: the turn it
+  /// was taken into is over; and so does one whose line is [whole], all it
+  /// asked for (S531). Each ask before it in its lane,
   /// neither taken nor waiting, closes as superseded. A line that took or
   /// queued one already, read again, takes nothing ([TerminalRec.proven]).
   static _Found _took(
     AgentRecord record,
     TerminalRec t,
     Set<String> forms,
-    DateTime at, {
+    DateTime at,
+    Place place, {
     required bool queued,
     String? line,
     bool whole = false,
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
     final lane = _untaken(record, t, null, null);
-    final ask = _lineOwn(record, t, forms, at, queued: queued);
+    final own = (place: place, at: at);
+    final ask = _lineOwn(record, t, forms, own, queued: queued);
     if (ask == null) return _Own.none;
-    final ended = t.endedAt;
-    final over = !queued && (whole || (ended != null && _byEnd(at, ended)));
+    final ended = (place: t.endedIn, at: t.endedAt);
+    final over =
+        !queued &&
+        (whole || (ended.at != null && !_past(own, ended, same: false)));
     final before = [
       if (!queued)
         for (final it in lane)
@@ -560,52 +684,54 @@ abstract final class _Reports {
         if (it.id != ask.id || queued)
           if (!before.contains(it)) it,
     ];
-    // A command whose line is all it asked began no turn: the one its
-    // typing opened is over with it (S531).
-    final typedTurn = [
-      if (whole && !queued)
-        for (final it in record.liveTurns)
-          if (it.terminal == t.address && it.typed && it.at == ask.at) it,
-    ];
+    // Over as it's taken, so is the turn its typing opened: one that ended
+    // since, or none, for a command whose line is all it asked (S531).
+    final typedTurn = over ? _turnsOf(record, ask) : const <TurnRec>[];
     return _Own(
       [ask, ...before, ...typedTurn, t],
       (_) => [
         if (queued)
-          ask.copyWith(waiting: true, queuedAt: at)
+          ask.copyWith(waiting: true, queuedAt: at, queuedIn: place)
         else
-          _Handle.taken(ask, at, over: over, line: line),
+          _Handle.taken(ask, at, place, over: over, line: line),
         for (final it in before) _Handle.superseded(it),
         ..._Handle.turnsEnded(typedTurn),
         if (line == null)
           t
         else
-          _Handle.proven(t, line, at, keepFrom: _oldestAt(left)),
+          _Handle.proven(t, line, place, keepFrom: _oldestFrom(left)),
       ],
     );
   }
 
+  /// The turns still running that [ask]'s typing began.
+  static List<TurnRec> _turnsOf(AgentRecord record, AskRec ask) => [
+    for (final it in record.liveTurns)
+      if (it.ask == ask.id) it,
+  ];
+
   /// The open turn ask on [t] not taken yet that a message line reading as
-  /// one of [forms], written [at], is: the oldest known by one of [forms]
-  /// and asked by then, else the oldest from before S207, which carries no
+  /// one of [forms], [line], is: the oldest known by one of [forms]
+  /// and asked before it, else the oldest from before S207, which carries no
   /// form, asked by then (the coordinator's ruling, S207 round 1). A
   /// [queued] line is one not waiting yet (S220).
   static AskRec? _lineOwn(
     AgentRecord record,
     TerminalRec t,
     Set<String> forms,
-    DateTime at, {
+    _Line line, {
     bool queued = false,
   }) {
     bool free(AskRec it) => !queued || !it.waiting;
-    return _untaken(record, t, forms, at).where(free).firstOrNull ??
+    return _untaken(record, t, forms, line).where(free).firstOrNull ??
         [
-          for (final it in _untaken(record, t, null, at))
+          for (final it in _untaken(record, t, null, line))
             if (it.form == null && free(it)) it,
         ].firstOrNull;
   }
 
   /// A message whose line reads as one of [forms] pulled back out of [t]'s
-  /// queue ([Pulled]), queued [at] when dated, by its transcript's [line]:
+  /// queue ([Pulled]), queued by [enqueue] when dated, by its transcript's [line]:
   /// the oldest open turn ask known by one of them, asked by then and not
   /// taken yet, closes as pulled. An ask from before S207, with no form, is
   /// never its own. A line that pulled one already, read again, pulls nothing
@@ -614,11 +740,12 @@ abstract final class _Reports {
     AgentRecord record,
     TerminalRec t,
     Set<String> forms,
-    DateTime? at, {
+    _Line? enqueue, {
     String? line,
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
-    final ask = _untaken(record, t, forms, at).firstOrNull;
+    final place = enqueue?.place;
+    final ask = _untaken(record, t, forms, enqueue).firstOrNull;
     if (ask == null) return _Own.none;
     final left = [
       for (final it in _untaken(record, t, null, null))
@@ -628,96 +755,102 @@ abstract final class _Reports {
       [ask, t],
       (_) => [
         _Handle.pulled(ask),
-        if (line == null || at == null)
+        if (line == null || place == null)
           t
         else
-          _Handle.proven(t, line, at, keepFrom: _oldestAt(left)),
+          _Handle.proven(t, line, place, keepFrom: _oldestFrom(left)),
       ],
     );
   }
 
-  /// When the oldest of [asks] was asked; null for none, or one undated.
-  static DateTime? _oldestAt(List<AskRec> asks) {
-    DateTime? oldest;
+  /// Where the oldest of [asks] was asked; null for none, or for one with
+  /// no place.
+  static Place? _oldestFrom(List<AskRec> asks) {
+    Place? oldest;
     for (final it in asks) {
-      final at = it.at;
-      if (at == null) return null;
-      if (oldest == null || at.isBefore(oldest)) oldest = at;
+      final from = it.from;
+      if (from == null) return null;
+      if (oldest == null || oldest.isAfter(from)) oldest = from;
     }
     return oldest;
   }
 
   /// The open turn asks on [t] not taken yet, in their lane's order: those
-  /// known by one of [forms] alone when given, asked by [at] when given.
+  /// known by one of [forms] alone when given, asked before [line] when
+  /// given.
   static List<AskRec> _untaken(
     AgentRecord record,
     TerminalRec t,
     Set<String>? forms,
-    DateTime? at,
+    _Line? line,
   ) => [
     for (final it in record.liveAsks)
       if (it.terminal == t.address &&
           it.isTurn &&
           it.takenAt == null &&
           (forms == null || forms.contains(it.form)) &&
-          (at == null || (it.at != null && !_msBefore(at, it.at!))))
+          (line == null || _askedBefore(it, line)))
         it,
   ]..sort((a, b) => a.id.compareTo(b.id));
 
-  /// The open turn asks on [t] taken by the end at [at] ([_byEnd]): that
+  /// Whether [ask] was asked before [line].
+  static bool _askedBefore(AskRec ask, _Line line) =>
+      _past(line, (place: ask.from, at: ask.at), same: true);
+
+  /// The open turn asks on [t] taken by the end at [end] ([_takenBy]): that
   /// end ends the turn each was taken into, or a later one.
   static List<AskRec> _takenBefore(
     AgentRecord record,
     TerminalRec t,
-    DateTime at,
+    _Line end,
   ) => [
     for (final it in record.liveAsks)
       if (it.terminal == t.address &&
           it.isTurn &&
           it.takenAt != null &&
-          _byEnd(it.takenAt!, at))
+          _takenBy(it, end))
         it,
   ];
 
-  /// Whether [a] is before [b] to the millisecond, as transcripts date
-  /// their lines.
-  static bool _msBefore(DateTime a, DateTime b) =>
-      a.millisecondsSinceEpoch < b.millisecondsSinceEpoch;
-
-  /// Whether a message taken [took] was taken by a turn's end at [end]:
-  /// before it, or in its millisecond, as its line, written before that
-  /// end, shares the end's millisecond when the turn is that short.
-  static bool _byEnd(DateTime took, DateTime end) => !_msBefore(end, took);
-
-  /// Whether a compaction line written [at] is older than [compaction]'s
+  /// Whether a compaction's [line] is from before [compaction]'s
   /// `/compact`'s handoff: an earlier compaction's.
-  static bool _older(CompactionRec? compaction, DateTime? at) {
-    final typed = compaction?.typedAt;
-    return at != null && typed != null && at.isBefore(typed);
+  static bool _older(CompactionRec? compaction, _Line line) {
+    final typed = (place: compaction?.typedIn, at: compaction?.typedAt);
+    return typed.at != null &&
+        (line.at != null || typed.place != null) &&
+        !_past(line, typed, same: true);
   }
 
-  /// Its transcript, read at a start, ended a turn at [at], its newest end
+  /// Its transcript, read at a start, ended a turn at [end], its newest end
   /// (S296, R4; [AsksRead]): each open turn ask on [t] asked by then that
   /// no line took, and that waits in no queue, closes unproven, at once
   /// while hc says [t] rests and Claude's queue is empty, else once it
   /// does ([TerminalRec.readTo], [_reported]). One asked after that end
   /// may still come, and stays open.
-  static _Found _asksRead(AgentRecord record, TerminalRec t, DateTime at) {
+  static _Found _asksRead(AgentRecord record, TerminalRec t, _Line end) {
     if (_restsEmpty(
       t.status,
       shells: t.shells,
       asks: t.asks,
       queued: t.queued,
     )) {
-      final stuck = _unprovenBy(record, t, at);
-      return _Own(stuck, (_) => [for (final it in stuck) _Handle.unproven(it)]);
+      final stuck = _unprovenBy(record, t, end);
+      final turns = [for (final it in stuck) ..._turnsOf(record, it)];
+      return _Own(
+        [...stuck, ...turns],
+        (_) => [
+          for (final it in stuck) _Handle.unproven(it),
+          ..._Handle.turnsEnded(turns),
+        ],
+      );
     }
-    final kept = t.readTo;
+    if (t.readTo != null &&
+        _past((place: t.readTo, at: t.readToAt), end, same: true)) {
+      return _Own.none;
+    }
     return _Own(
-      [
-        t,
-      ],
-      (_) => [t.copyWith(readTo: kept != null && kept.isAfter(at) ? kept : at)],
+      [t],
+      (_) => [t.copyWith(readTo: end.place, readToAt: end.at)],
     );
   }
 
@@ -750,31 +883,33 @@ abstract final class _Reports {
         : null;
     final stuck = readTo == null
         ? const <AskRec>[]
-        : _unprovenBy(record, t, readTo);
+        : _unprovenBy(record, t, (place: readTo, at: t.readToAt));
+    final over = [for (final it in stuck) ..._turnsOf(record, it)];
     return _Own(
-      [t, ...stuck],
+      [t, ...stuck, ...over],
       (_) => [
         _Handle.queued(readTo == null ? t : t.copyWith(readTo: null), queued),
         for (final it in stuck) _Handle.unproven(it),
+        ..._Handle.turnsEnded(over),
       ],
     );
   }
 
   /// The open turn asks on [t] that a start's read, its newest turn's end
-  /// at [at], proves never went in (S296, R4): each asked by then that no
-  /// line took, and that waits in no queue.
+  /// at [end], proves never went in (S296, R4): each asked by then that no
+  /// line took, and that waits in no queue. The turn its typing opened goes
+  /// with it.
   static List<AskRec> _unprovenBy(
     AgentRecord record,
     TerminalRec t,
-    DateTime at,
+    _Line end,
   ) => [
     for (final it in record.liveAsks)
       if (it.terminal == t.address &&
           it.isTurn &&
           it.takenAt == null &&
           !it.waiting &&
-          it.at != null &&
-          !_msBefore(at, it.at!))
+          _askedBefore(it, end))
         it,
   ];
 
@@ -818,10 +953,7 @@ abstract final class _Reports {
   static _Found _leftInBox(AgentRecord record, TerminalRec t, int id) {
     final ask = _ask(record, t, id);
     if (ask == null) return _Own.none;
-    final turns = [
-      for (final it in record.liveTurns)
-        if (it.typed && it.at != null && it.at == ask.at) it,
-    ];
+    final turns = _turnsOf(record, ask);
     return _Own(
       [ask, ...turns],
       (_) => [
@@ -915,15 +1047,21 @@ abstract final class _Reports {
   /// terminal had it, for one that resumes that session with no turn since;
   /// and unknown for any other, as Undo's, which goes back to the session
   /// before it.
-  static ({int seq, DateTime at})? _holdsFrom(
+  static HoldsFrom? _holdsFrom(
     AgentRecord record,
     LaunchRec launch,
     DateTime now,
   ) => switch (launch.kind) {
-    LaunchKind.fresh ||
-    LaunchKind.handover when !launch.session => (seq: launch.id, at: now),
+    LaunchKind.fresh || LaunchKind.handover when !launch.session => (
+      seq: launch.id,
+      at: now,
+      place: Place.start,
+    ),
     LaunchKind.resume => switch (record.latestTerminal?.holdsFrom) {
-      final from? when !record.turnedSince(from.seq, from.at) => from,
+      (:final seq, :final at, :final place)
+          when !record.turnedSince(seq, at, place: place) =>
+        // Its place was among the lines of the terminal before.
+        (seq: seq, at: at, place: null),
       _ => null,
     },
     _ => null,
@@ -1284,14 +1422,14 @@ abstract final class _Handle {
     return reported;
   }
 
-  /// A typing that came another way: a turn begins on [terminal], at [at]
-  /// when its transcript tells it.
+  /// A typing that came another way: a turn begins on [terminal], by the
+  /// line at [begunIn] when its transcript tells it.
   static List<AgentRec> typedElsewhere(
     String terminal,
     _Opens opens, {
-    DateTime? at,
+    Place? begunIn,
   }) {
-    opens.open(TurnRec(opens.id(), terminal: terminal, at: at));
+    opens.open(TurnRec(opens.id(), terminal: terminal, begunIn: begunIn));
     return const [];
   }
 
@@ -1299,7 +1437,7 @@ abstract final class _Handle {
   static AskRec typed(AskRec ask, _Opens opens) {
     if (ask.phase != AskPhase.asked) return ask;
     if (ask.isTurn) {
-      opens.open(TurnRec(opens.id(), terminal: ask.terminal, at: ask.at));
+      opens.open(TurnRec(opens.id(), terminal: ask.terminal, ask: ask.id));
     }
     return ask.copyWith(phase: AskPhase.typed);
   }
@@ -1316,7 +1454,7 @@ abstract final class _Handle {
     if (!ask.isTurn) return ask.copyWith(phase: AskPhase.answered);
     if (ask.phase != AskPhase.asked) return ask;
     if (!ask.ended) {
-      opens.open(TurnRec(opens.id(), terminal: ask.terminal, at: ask.at));
+      opens.open(TurnRec(opens.id(), terminal: ask.terminal, ask: ask.id));
     }
     return ask.copyWith(phase: AskPhase.typed);
   }
@@ -1328,16 +1466,18 @@ abstract final class _Handle {
       ? ask.copyWith(phase: AskPhase.refused)
       : ask;
 
-  /// Its transcript shows it taken [at] (S207), by its own [line] when it
-  /// has one: out of Claude's queue, and closed when the turn it was taken
+  /// Its transcript shows it taken [at] (S207), at [place], by its own
+  /// [line] when it has one: out of Claude's queue, and closed when the turn it was taken
   /// into is [over] already.
   static AskRec taken(
     AskRec ask,
-    DateTime at, {
+    DateTime at,
+    Place place, {
     required bool over,
     String? line,
   }) => ask.copyWith(
     takenAt: at,
+    takenIn: place,
     waiting: false,
     phase: over ? AskPhase.answered : null,
     line: line,
@@ -1354,41 +1494,45 @@ abstract final class _Handle {
   /// (S296, R4).
   static AskRec unproven(AskRec ask) => ask.copyWith(phase: AskPhase.unproven);
 
-  /// [line], written [at], took, queued or pulled an ask on [t] (S207),
-  /// dated by its enqueue for a pull: kept as
-  /// proven, with those a read back can still reach, from [keepFrom]'s
-  /// millisecond on; all of them for null, when an ask is undated.
+  /// [line], at [place], its enqueue's for a pull, took, queued or pulled
+  /// an ask on [t] (S207): kept as proven, with those a read back can still
+  /// reach, from [keepFrom] on; all of them for null, when an ask has no
+  /// place.
   static TerminalRec proven(
     TerminalRec t,
     String line,
-    DateTime at, {
-    required DateTime? keepFrom,
+    Place place, {
+    required Place? keepFrom,
   }) => t.copyWith(
     proven: {
       for (final MapEntry(:key, :value) in t.proven.entries)
-        if (keepFrom == null ||
-            value.millisecondsSinceEpoch >= keepFrom.millisecondsSinceEpoch)
-          key: value,
-      line: at,
+        if (keepFrom == null || (value?.isAfter(keepFrom) ?? false)) key: value,
+      line: place,
     },
   );
 
-  /// Its transcript marked a turn's end or failure on [t] at [at]: its
-  /// newest, kept.
-  static TerminalRec turnOver(TerminalRec t, DateTime at) =>
-      t.endedAt != null && !at.isAfter(t.endedAt!)
-      ? t
-      : t.copyWith(endedAt: at);
+  /// Its transcript marked a turn's end or failure on [t], dated [at], at
+  /// [place]: its newest, kept.
+  static TerminalRec turnOver(TerminalRec t, DateTime at, Place place) =>
+      _newer((place: place, at: at), (place: t.endedIn, at: t.endedAt))
+      ? t.copyWith(endedAt: at, endedIn: place)
+      : t;
+
+  /// Whether [line] takes the place of [kept], none or the newest so far:
+  /// one past it, or the same line read again, which gives one a server
+  /// before S674 kept its place.
+  static bool _newer(_Line line, _Line kept) =>
+      kept.at == null || _Reports._past(line, kept, same: true);
 
   static TerminalRec queued(TerminalRec t, bool queued) =>
       t.copyWith(queued: queued);
 
-  /// Its transcript read a line that starts a turn on [t] at [at] (S211):
-  /// its newest, kept.
-  static TerminalRec turnBegan(TerminalRec t, DateTime at) =>
-      t.begunAt != null && !at.isAfter(t.begunAt!)
-      ? t
-      : t.copyWith(begunAt: at);
+  /// Its transcript read a line that starts a turn on [t], dated [at], at
+  /// [place] (S211): its newest, kept.
+  static TerminalRec turnBegan(TerminalRec t, DateTime at, Place place) =>
+      _newer((place: place, at: at), (place: t.begunIn, at: t.begunAt))
+      ? t.copyWith(begunAt: at, begunIn: place)
+      : t;
 
   static List<TurnRec> turnsEnded(List<TurnRec> turns) => [
     for (final it in turns) it.copyWith(phase: TurnPhase.ended),
@@ -1512,7 +1656,7 @@ abstract final class _Handle {
     bool owesLoop = false,
     bool owesGoal = false,
     EndedWork? owesLine,
-    ({int seq, DateTime at})? holdsFrom,
+    HoldsFrom? holdsFrom,
     bool turnedBefore = false,
   }) {
     opens.open(

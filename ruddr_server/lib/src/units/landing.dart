@@ -8,6 +8,7 @@ import '../agents/launch_recipe.dart' show LaunchPaths;
 import '../machine/login_shell.dart';
 import '../machine/system_reader.dart';
 import '../git_folder.dart';
+import '../server_clock.dart';
 import '../shell_word.dart';
 import '../starts/starts.dart';
 import 'job_flakes.dart';
@@ -736,13 +737,13 @@ final class Landing {
   /// Throws [LandException] with git's words for one that stays.
   Future<void> takeIndex(String index, String token) async {
     final lock = File('$index.lock');
-    final until = DateTime.now().add(indexWait);
+    final waited = Stopwatch()..start();
     while (true) {
       try {
         await lock.create(exclusive: true);
         break;
       } on PathExistsException {
-        if (DateTime.now().isAfter(until)) {
+        if (waited.elapsed > indexWait) {
           throw LandException(lockedWords(index));
         }
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -774,9 +775,9 @@ final class Landing {
   /// Whether [index]'s lock goes within [indexWait].
   Future<bool> indexFreed(String index) async {
     final lock = File('$index.lock');
-    final until = DateTime.now().add(indexWait);
+    final waited = Stopwatch()..start();
     while (await lock.exists()) {
-      if (DateTime.now().isAfter(until)) return false;
+      if (waited.elapsed > indexWait) return false;
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
     return true;
@@ -2311,7 +2312,7 @@ final class Landing {
   ).writeAsString('$line\n', mode: FileMode.append, flush: true);
 
   /// The word of a start or a stop [_noteRun] notes, apart from each other.
-  static String _wordNow() => '${DateTime.now().microsecondsSinceEpoch}';
+  static String _wordNow() => '${serverNow().microsecondsSinceEpoch}';
 
   /// How long the process groups of a check stopped may take to end before
   /// they're killed (S456; [stop]): its script ends its tests' run, a guard
@@ -2368,10 +2369,10 @@ final class Landing {
     for (final group in groups) {
       await Process.run('kill', ['-$signal', '--', '-$group']);
     }
-    final ends = DateTime.now().add(stopWait);
+    final waited = Stopwatch()..start();
     for (final group in groups) {
       while (await _isThere(group)) {
-        if (DateTime.now().isAfter(ends)) return;
+        if (waited.elapsed > stopWait) return;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
     }

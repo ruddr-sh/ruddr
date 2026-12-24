@@ -740,6 +740,7 @@ abstract final class _Rules {
                 phase: CompactionPhase.asked,
                 ask: ask,
                 typedAt: s.now,
+                typedIn: s.place(),
                 reportsAt: s.record.liveTerminal!.reports,
                 // Its /compact went in: no role's skip waits for it. One a
                 // pause or a relaunch met stays so: what was held behind it
@@ -911,6 +912,7 @@ abstract final class _Rules {
             terminal: live.address,
             ask: ask,
             typedAt: s.now,
+            typedIn: s.place(),
             reportsAt: live.reports,
             owedAt: met.firstOrNull?.owedAt,
           );
@@ -1223,7 +1225,8 @@ abstract final class _Rules {
       if (!record.turnedSinceCompaction) return true;
     }
     final from = record.latestTerminal?.holdsFrom;
-    return from != null && !record.turnedSince(from.seq, from.at);
+    return from != null &&
+        !record.turnedSince(from.seq, from.at, place: from.place);
   }
 
   /// Whether [live]'s agent's own work holds a fresh start of it, yours

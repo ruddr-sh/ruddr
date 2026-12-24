@@ -1,6 +1,7 @@
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'transcript_place.dart';
 
 /// Whether [item] is the agent's words to whoever's turn it is: its text,
 /// but an error's line that a cause marks ([ChatItem.failureCause]), which
@@ -96,6 +97,9 @@ final class TurnAnswers {
   }
 }
 
+/// A turn's end, when and where its line stands.
+typedef _End = ({DateTime at, TranscriptPlace place});
+
 /// When the agent last answered you (S82), read backwards: the end of the
 /// latest turn that answered you, as [TurnAnswers] reads one, from a
 /// chat's transcript entries taken newest first. A turn not yet ended, or
@@ -113,7 +117,7 @@ final class AnsweredReader {
 
   /// The end of the turn the entries taken are in; null for one under way
   /// at the transcript's end, or one an interrupt ended.
-  DateTime? _end;
+  _End? _end;
 
   /// Whether the agent's words come in that turn after the entries taken.
   var _replied = false;
@@ -125,14 +129,17 @@ final class AnsweredReader {
   /// The end of that turn after a failed end the entries taken passed,
   /// when the agent's words came after it: the turn answered you there,
   /// once it is yours.
-  DateTime? _carried;
+  _End? _carried;
 
   /// The end of the latest turn that answered you, once found.
-  DateTime? get answeredAt => _answeredAt;
-  DateTime? _answeredAt;
+  DateTime? get answeredAt => _answered?.at;
+
+  /// Where that end stands (S674); null for none.
+  TranscriptPlace? get answeredIn => _answered?.place;
+  _End? _answered;
 
   /// Whether it found it.
-  bool get found => _answeredAt != null;
+  bool get found => _answered != null;
 
   /// Whether it reached the turns read before.
   bool get reached => _reached;
@@ -147,8 +154,8 @@ final class AnsweredReader {
   /// what a transcript gained since a read before reads back for.
   bool get inTurn => !done && _end != null;
 
-  /// Takes [entry], older than every entry taken so far.
-  void take(TranscriptEntry entry) {
+  /// Takes [entry], its line at [place], older than every entry taken so far.
+  void take(TranscriptEntry entry, TranscriptPlace place) {
     if (done) return;
     // Its end first, as it reads from the newest: a line that ends its turn
     // as it draws its item ends it after that item.
@@ -160,21 +167,21 @@ final class AnsweredReader {
         _resumed = false;
         if (_replied) _carried = _end;
         if (_carried == null) {
-          if (readTo case final read? when !at.isAfter(read)) {
+          if (readTo case final read? when at.isAtSameMomentAs(read)) {
             _reached = true;
             return;
           }
         }
-        _end = at;
+        _end = (at: at, place: place);
         _replied = false;
       case TurnFinished(:final at):
         _resumed = false;
         _carried = null;
-        if (readTo case final read? when !at.isAfter(read)) {
+        if (readTo case final read? when at.isAtSameMomentAs(read)) {
           _reached = true;
           return;
         }
-        _end = at;
+        _end = (at: at, place: place);
         _replied = false;
       case null:
     }
@@ -202,7 +209,7 @@ final class AnsweredReader {
           case ChatItemKind.assistantText when isAgentWords(item):
             _replied = true;
           case ChatItemKind.userText when _replied || _carried != null:
-            _answeredAt = _carried ?? _end;
+            _answered = _carried ?? _end;
           default:
         }
       default:

@@ -202,14 +202,14 @@ final class MemberAnswers {
     String reason, {
     required String from,
   }) async {
-    final deadline = DateTime.now().add(reasonWait);
+    final waited = Stopwatch()..start();
     while (true) {
       try {
         await agents.sendToChat(member.id!, reason, caller: from);
         return;
       } on AgentException catch (error) {
         if (error.kind != AgentErrorKind.blocked ||
-            DateTime.now().isAfter(deadline)) {
+            waited.elapsed > reasonWait) {
           _log(
             'could not type the deny\'s reason into chat ${member.id}: '
             '${error.message}',

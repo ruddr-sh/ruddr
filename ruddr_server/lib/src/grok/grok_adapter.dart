@@ -488,7 +488,13 @@ final class GrokAdapter implements TranscriptAdapter {
     };
     if (at == null) return const Skipped();
     return switch ((kind, stringOf(json['id']))) {
-      ('turn', _) => TurnFinished(at: at),
+      ('turn', _) => TurnFinished(
+        at: at,
+        before: switch (json['before']) {
+          final int before => before,
+          _ => 0,
+        },
+      ),
       ('context', _) => switch (json['tokens']) {
         final int tokens when tokens > 0 => ContextEntry(
           ContextReading(

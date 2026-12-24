@@ -22,7 +22,8 @@ import 'pause_world.dart';
 /// Launches Claude with [model] and [effort], in [role] when given, in a
 /// folder of its own, reporting [session], its transcript's [lines] after
 /// one turn that ended, its reply by [replyModel], hc saying [state];
-/// returns its agent once its chat's row has read that turn's end.
+/// returns its agent once its chat's row has read the end of its last turn,
+/// one of [lines]' where they end one, whatever each is dated.
 Future<AgentView> claudeIn(
   PauseWorld world, {
   required String session,
@@ -47,7 +48,7 @@ Future<AgentView> claudeIn(
   await until(() => world.agents.agents.containsKey(agent.id));
   final path = '${(await scratchFolder()).path}/$session.jsonl';
   final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
-  await writeLines(path, [
+  final written = [
     claudeReply(
       'reply-$session',
       'Ready.',
@@ -57,10 +58,17 @@ Future<AgentView> claudeIn(
     ),
     claudeTurnEnd('end-$session', at),
     ...lines,
-  ]);
+  ];
+  await writeLines(path, written);
   await world.labelSession(agent.id, sessionId: session, path: path);
   await world.status(agent.id, state);
-  await _turnRead(world, agent, at);
+  final ended = _lastEndIn(written);
+  await rowRead(
+    world.list,
+    agent.chatId,
+    (row) => row.lastTurnEndedAt == ended,
+    what: 'chat ${agent.chatId}\'s row to read its last turn\'s end',
+  );
   return agent;
 }
 
@@ -218,6 +226,17 @@ String antigravityErrorStep(int index, String error, DateTime at) =>
       'error': error,
       'created_at': '${at.toUtc().toIso8601String().split('.').first}Z',
     });
+
+/// When the last of a Claude transcript's [lines] that ends a turn says it
+/// ended.
+DateTime _lastEndIn(List<String> lines) => [
+  for (final line in lines)
+    if (jsonDecode(line) case {
+      'subtype': 'turn_duration',
+      'timestamp': final String at,
+    })
+      DateTime.parse(at),
+].last;
 
 /// Waits until [agent]'s chat's row has read its transcript's turn that
 /// ended at [at], or a later one.

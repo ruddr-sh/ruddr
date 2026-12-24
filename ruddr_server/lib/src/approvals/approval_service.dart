@@ -9,6 +9,7 @@ import '../agents/agent_views.dart';
 import '../agents/enter_pressed.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
+import '../server_clock.dart';
 import '../timing/call_timing.dart';
 import 'approval_lines.dart';
 import 'pending_approvals.dart';
@@ -42,7 +43,7 @@ final class ApprovalService {
     this.screenEvery = const Duration(milliseconds: 250),
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : _now = now ?? serverNow,
        _log = log ?? ((_) {});
 
   final AgentService agents;

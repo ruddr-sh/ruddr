@@ -12,6 +12,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
 import '../generated/protocol.dart';
 import '../said_duration.dart';
 import '../serial.dart';
+import '../server_clock.dart';
 import 'endpoint_key.dart';
 
 /// Anywhere's endpoint on this server (S479; anywhere.md, How the two meet,
@@ -76,7 +77,7 @@ final class AnywhereEndpoint {
     DateTime Function()? now,
     Timer Function(Duration after, void Function() then)? timer,
   }) : _log = log ?? ((_) {}),
-       _now = now ?? DateTime.now,
+       _now = now ?? serverNow,
        _timer = timer ?? Timer.new;
 
   /// The protocol a phone dials it with ([anywhereAlpn]).

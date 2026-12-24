@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../server_clock.dart';
+
 /// A coordinator's units' files in the server's folder (S79; design page
 /// 10, Where units live): `units/<chat>/`, by the coordinator's chat, holds
 /// each unit's brief, `<unit>.md`, its text alone, which the coordinator
@@ -113,7 +115,7 @@ final class UnitFiles {
     await Directory(folderOf(chatId)).create(recursive: true);
     final staged = File(
       '${folderOf(chatId)}/staged.'
-      '${DateTime.now().microsecondsSinceEpoch}.${_staged++}.part',
+      '${serverNow().microsecondsSinceEpoch}.${_staged++}.part',
     );
     await staged.writeAsBytes(bytes, flush: true);
     return staged.path;

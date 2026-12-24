@@ -362,6 +362,7 @@ void main() {
             () {
               final shown = <String?>[];
               late String? name;
+              late String? message;
 
               setUpAll(() async {
                 final newest = '${(await scratchFolder()).path}/newest.jsonl';
@@ -394,6 +395,10 @@ void main() {
                   () => rail.rowOf(agent.chatId)?.name == 'Newest title',
                   what: 'the second rail\'s row to be named "Newest title"',
                 );
+                await until(
+                  () => rail.rowOf(agent.chatId)?.latestMessage == 'Tested.',
+                  what: 'the second rail\'s row to read "Tested."',
+                );
                 final told = rail.changes
                     .where((event) => event.row?.chatId == agent.chatId)
                     .listen((event) => shown.add(event.row!.name));
@@ -401,6 +406,7 @@ void main() {
                 held.release();
                 await untilDone(rail.summarized, 'the held summary returning');
                 name = rail.rowOf(agent.chatId)?.name;
+                message = rail.rowOf(agent.chatId)?.latestMessage;
               });
 
               test(
@@ -410,6 +416,13 @@ void main() {
                     [name, shown.contains('Older title')],
                     ['Newest title', false],
                   );
+                },
+              );
+
+              test(
+                'then its row on the second rail still reads "Tested.": the held summary\'s "Drafted." stands before it (S674).',
+                () {
+                  expect(message, 'Tested.');
                 },
               );
             },
