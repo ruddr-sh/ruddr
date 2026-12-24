@@ -6857,16 +6857,22 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit drop <unit>` ([Units.drop]).
+  /// `ruddr unit drop <unit>` ([Units.drop]); with [to], `--to`, the unit
+  /// that takes over what others leave to it, or [unbuilt], `--unbuilt`, as
+  /// that won't be built (S721). A CLI from before gives neither.
   _ida.Future<String> drop(
     String token,
-    String unit,
-  ) => caller.callServerEndpoint<String>(
+    String unit, {
+    String? to,
+    bool? unbuilt,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'drop',
     {
       'token': token,
       'unit': unit,
+      'to': to,
+      'unbuilt': unbuilt,
     },
   );
 

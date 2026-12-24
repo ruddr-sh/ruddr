@@ -608,11 +608,12 @@ for ((tenth = 0; tenth < 300; tenth++)); do sleep 0.1; done
     () async {
       final checkout = await checkoutOf(
         tests: '''
+while [ "\$1" != --total-shards ]; do shift; done
 before=\$(cat going 2> /dev/null)
 if [ -n "\$before" ] && kill -0 "\$before" 2> /dev/null; then
-  echo "job 1 of \$7 beside the run before it" >> starts
+  echo "job 1 of \$2 beside the run before it" >> starts
 else
-  echo "job 1 of \$7" >> starts
+  echo "job 1 of \$2" >> starts
 fi
 echo "\$\$" > going
 $hangs''',
@@ -734,7 +735,7 @@ exec /usr/bin/head "$@"
       expect(File('$checkout/calls').readAsLinesSync(), [
         'ruddr_server: run tool/grok_sdk.dart',
         'ruddr_server: run tool/test_batches.dart --batches 45 $serverFolders',
-        'ruddr_server: test -j 2 -x here --total-shards 9 --shard-index 1 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
+        'ruddr_server: test -j 2 -x here -x hc --total-shards 9 --shard-index 1 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
       ]);
     },
   );
@@ -755,7 +756,7 @@ exec /usr/bin/head "$@"
       expect(File('$checkout/calls').readAsLinesSync(), [
         'ruddr_server: run tool/grok_sdk.dart',
         'ruddr_server: run tool/test_batches.dart --batches 40 $serverFolders -- test/chats/a_test.dart',
-        'ruddr_server: test -j 2 -x here --total-shards 1 --shard-index 0 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
+        'ruddr_server: test -j 2 -x here -x hc --total-shards 1 --shard-index 0 --shard-by-suite --file-reporter json:$checkout/server-1/1.json .dart_tool/batch_test.dart',
       ]);
     },
   );

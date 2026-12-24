@@ -63,9 +63,21 @@ class UnitsEndpoint extends Endpoint {
     over: over,
   );
 
-  /// `ruddr unit drop <unit>` ([Units.drop]).
-  Future<String> drop(Session session, String token, String unit) =>
-      RuddrServices.units.drop(token, unit);
+  /// `ruddr unit drop <unit>` ([Units.drop]); with [to], `--to`, the unit
+  /// that takes over what others leave to it, or [unbuilt], `--unbuilt`, as
+  /// that won't be built (S721). A CLI from before gives neither.
+  Future<String> drop(
+    Session session,
+    String token,
+    String unit, {
+    String? to,
+    bool? unbuilt,
+  }) => RuddrServices.units.drop(
+    token,
+    unit,
+    to: to,
+    unbuilt: unbuilt ?? false,
+  );
 
   /// `ruddr unit hold <unit>…` ([Units.hold]); with [untilLand],
   /// `--until-land`, held until that unit lands (S428). A CLI from before

@@ -4,7 +4,9 @@
 # ruddr_server/tool/test_batches.dart writes of their files, each run in
 # one isolate as the check runs them (S457), and the files it leaves out,
 # dealt whole to this job by dart test, round-robin by sorted path. Tests
-# tagged `here`, which need this machine, are left out (dart_test.yaml).
+# tagged `here`, which need this machine, are left out (dart_test.yaml), and
+# so are those tagged `hc`, which the job with hc runs (tool/ci/hc.sh): a
+# test's own `skip:` would run one here too, in place of its tag's (S721).
 #
 #   tool/ci/server.sh 2 4
 #   tool/ci/server.sh 1 1 test/chats/a_test.dart
@@ -65,6 +67,6 @@ else
     --batches "${RUDDR_TEST_BATCHES:-40}" $tests "${given[@]}")
 fi
 # shellcheck disable=SC2086 # each path a word
-dart test -j "${RUDDR_TEST_JOBS:-2}" -x here \
+dart test -j "${RUDDR_TEST_JOBS:-2}" -x here -x hc \
   --total-shards "$total" --shard-index "$((shard - 1))" --shard-by-suite \
   "${report[@]}" $paths
