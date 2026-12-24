@@ -800,10 +800,7 @@ final class UnitWorld {
   /// `notes.txt`, over the lines [over] added before it, as a unit built
   /// over another's patch writes it, written to a file of its own; returns
   /// its path. Made from its worktree [worktree]'s `notes.txt` when given,
-  /// else the coordinator's folder's, by git's objects alone: the folder's
-  /// files and its index stay as they were, so a file it wrote back the
-  /// same never reads as changed by its time, as one written a second
-  /// after git's index noted it does (L524).
+  /// else the coordinator's folder's, by git's objects alone ([_treeWith]).
   Future<String> patchAdding(
     Teammate coordinator,
     String line, {
@@ -812,52 +809,99 @@ final class UnitWorld {
   }) async {
     final repository = worktree ?? repositoryOf(coordinator);
     final before = await File('$repository/notes.txt').readAsString();
+    final folder = await _patchFolder();
+    final base = '$before${[for (final added in over) '$added\n'].join()}';
+    return _patchBetween(
+      repository,
+      folder,
+      await _treeWith(repository, folder, {'notes.txt': base}),
+      await _treeWith(repository, folder, {'notes.txt': '$base$line\n'}),
+    );
+  }
+
+  /// A folder of its own for a patch and what it's made from.
+  Future<String> _patchFolder() async {
     final folder = await Directory('/dev/shm').createTemp('patch.');
     addTearDown(() => folder.delete(recursive: true));
-    // Each tree written from an index of its own, outside the folder's.
-    final index = '${folder.path}/index';
-    Future<String> git(List<String> args) async {
-      final run = await Starts.here.run(
-        'git',
-        [
-          '-C',
-          repository,
-          ...args,
-        ],
-        environment: {...scratchGit, 'GIT_INDEX_FILE': index},
-      );
-      if (run.exitCode != 0) throw StateError('${run.stderr}');
-      return run.stdout as String;
-    }
+    return folder.path;
+  }
 
-    // The tree of notes.txt alone holding [text].
-    Future<String> treeOf(String text) async {
-      final file = File('${folder.path}/notes.txt');
+  /// The tree of [repository]'s commit or tree [from], or an empty one with
+  /// none, with [files] written in it, each path's text whole, and the
+  /// files [removing] names gone. It's made of git's objects alone, from an
+  /// index of its own in [folder]:
+  ///
+  /// - the repository's files and its index stay as they were, so a file
+  ///   written back the same never reads as changed by its time, as one
+  ///   written a second after git's index noted it does (L524);
+  /// - no worktree is added to it, which git makes in steps and every other
+  ///   `git worktree add` there reads, the server's own among them, so one
+  ///   met half made failed whichever came second (L571).
+  Future<String> _treeWith(
+    String repository,
+    String folder,
+    Map<String, String> files, {
+    String? from,
+    Set<String> removing = const {},
+  }) async {
+    Future<String> git(List<String> args) =>
+        _gitAlone(repository, args, index: '$folder/index');
+    await git(['read-tree', from ?? '--empty']);
+    for (final MapEntry(key: name, value: text) in files.entries) {
+      final file = File('$folder/text');
       await file.writeAsString(text);
-      final blob = (await git([
+      final object = await git([
         'hash-object',
         '-w',
-        '--path=notes.txt',
+        '--path=$name',
         file.path,
-      ])).trim();
+      ]);
+      // A file that runs stays one.
+      final entry = await git(['ls-files', '-s', '--', name]);
+      final mode = entry.isEmpty ? '100644' : entry.split(' ').first;
       await git([
         'update-index',
         '--add',
+        '--replace',
         '--cacheinfo',
-        '100644,$blob,notes.txt',
+        '$mode,${object.trim()},$name',
       ]);
-      return (await git(['write-tree'])).trim();
     }
+    if (removing.isNotEmpty) {
+      await git(['rm', '-q', '--cached', '--', ...removing]);
+    }
+    return (await git(['write-tree'])).trim();
+  }
 
-    final base = '$before${[for (final added in over) '$added\n'].join()}';
-    final diff = await git([
-      'diff',
-      await treeOf(base),
-      await treeOf('$base$line\n'),
-    ]);
-    final path = '${folder.path}/unit.patch';
-    await File(path).writeAsString(diff);
+  /// The patch from the tree [from] to the tree [to] of [repository],
+  /// written in [folder]; returns its path.
+  Future<String> _patchBetween(
+    String repository,
+    String folder,
+    String from,
+    String to,
+  ) async {
+    final path = '$folder/unit.patch';
+    await File(path).writeAsString(
+      await _gitAlone(repository, ['diff', from, to], index: '$folder/index'),
+    );
     return path;
+  }
+
+  /// What git prints in [repository] for [args], on the index file [index]
+  /// in place of its own. Throws [StateError] when it fails.
+  Future<String> _gitAlone(
+    String repository,
+    List<String> args, {
+    required String index,
+  }) async {
+    final run = await Starts.here.run(
+      'git',
+      ['-C', repository, ...args],
+      environment: {...scratchGit, 'GIT_INDEX_FILE': index},
+    );
+    if (run.exitCode != 0) throw StateError('${run.stderr}');
+    return run.stdout as String;
   }
 
   /// The lines of the thread of [coordinator]'s project's page on
@@ -875,10 +919,10 @@ final class UnitWorld {
   /// A patch of [coordinator]'s repository at its HEAD that writes
   /// [files], each path's text whole, a new one added (S131), and removes
   /// the files [removing] names, written to a file of its own; returns its
-  /// path. Made in a scratch worktree, so the coordinator's folder stays
-  /// as it was. Over the files [over] writes, staged first, as a unit
-  /// built over another's patch makes it (S298): its own changes alone, on
-  /// the blobs that one's left.
+  /// path. Made of git's objects alone, so the coordinator's folder and its
+  /// worktrees stay as they were ([_treeWith]). Over the files [over]
+  /// writes, as a unit built over another's patch makes it (S298): its own
+  /// changes alone, on the blobs that one's left.
   Future<String> patchWriting(
     Teammate coordinator,
     Map<String, String> files, {
@@ -886,33 +930,18 @@ final class UnitWorld {
     Set<String> removing = const {},
   }) async {
     final repository = repositoryOf(coordinator);
-    final folder = await Directory('/dev/shm').createTemp('patch.');
-    addTearDown(() => folder.delete(recursive: true));
-    final tree = '${folder.path}/tree';
-    await git(repository, ['worktree', 'add', '-q', '--detach', tree, 'HEAD']);
-    Future<String> staged(
-      Map<String, String> files, {
-      Set<String> removing = const {},
-    }) async {
-      for (final MapEntry(key: name, value: text) in files.entries) {
-        final file = File('$tree/$name');
-        await file.parent.create(recursive: true);
-        await file.writeAsString(text);
-      }
-      for (final name in removing) {
-        await File('$tree/$name').delete();
-      }
-      await git(tree, ['add', '-A']);
-      return git(tree, ['write-tree']);
-    }
-
-    final base = over.isEmpty ? null : await staged(over);
-    await staged(files, removing: removing);
-    final diff = await git(tree, ['diff', '--cached', ?base]);
-    await git(repository, ['worktree', 'remove', '--force', tree]);
-    final path = '${folder.path}/unit.patch';
-    await File(path).writeAsString('$diff\n');
-    return path;
+    final folder = await _patchFolder();
+    final base = over.isEmpty
+        ? 'HEAD'
+        : await _treeWith(repository, folder, over, from: 'HEAD');
+    final made = await _treeWith(
+      repository,
+      folder,
+      files,
+      from: base,
+      removing: removing,
+    );
+    return _patchBetween(repository, folder, base, made);
   }
 
   /// Reports [teammate]'s agent [state], as hc does, and waits for the
