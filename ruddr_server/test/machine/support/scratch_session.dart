@@ -14,7 +14,7 @@ import 'package:ruddr_server/src/machine/core_start.dart';
 /// `hc server status` starts a core where none runs, so the core's pid is
 /// asked only of a core that answers.
 final class ScratchSession {
-  ScratchSession._(this.root, this.runtime);
+  ScratchSession._(this.root, this.runtime, this.binary);
 
   /// The hc a scratch session runs: `HC_BIN`, else the one on PATH; null
   /// where there's none, for a test to skip on.
@@ -23,15 +23,15 @@ final class ScratchSession {
   /// The session its core is named by.
   static const session = 's232';
 
-  /// Makes the session's folders, with no core running in them. [stop]
-  /// removes them.
-  static Future<ScratchSession> make() async {
+  /// Makes the session's folders, with no core running in them, for the
+  /// hc at [hc], else [ScratchSession.hc] (S602). [stop] removes them.
+  static Future<ScratchSession> make({String? hc}) async {
     final root = (await Directory('/dev/shm').createTemp('s232.')).path;
     for (final folder in ['run', 'home', 'state', 'config', 'data']) {
       await Directory('$root/$folder').create();
     }
     await Process.run('chmod', ['700', '$root/run']);
-    final made = ScratchSession._(root, '$root/run');
+    final made = ScratchSession._(root, '$root/run', hc ?? ScratchSession.hc);
     await File('$root/home/.profile').writeAsString(
       [
         for (final name in [
@@ -51,6 +51,9 @@ final class ScratchSession {
 
   /// The runtime folder hc keeps its sockets in.
   final String runtime;
+
+  /// The hc this session runs its own calls with, its stop's among them.
+  final String? binary;
 
   /// What a program needs to reach this session's core alone: its home,
   /// its folders, its session and a bare PATH.
@@ -86,6 +89,13 @@ final class ScratchSession {
     return (await _hc(['server', 'status', '--json']))['pid'] as int?;
   }
 
+  /// The version of the core that answers on [socketPath], as hc's
+  /// `server status` tells it (S602); null when none answers.
+  Future<String?> coreVersion() async {
+    if (!await coreAnswers(socketPath)) return null;
+    return (await _hc(['server', 'status', '--json']))['version'] as String?;
+  }
+
   /// The variables of the process [pid], as it runs.
   static Future<Map<String, String>> environmentOf(int pid) async {
     final bytes = await File('/proc/$pid/environ').readAsBytes();
@@ -102,7 +112,7 @@ final class ScratchSession {
     final pid = await corePid();
     if (pid != null) {
       await Process.run(
-        hc!,
+        binary!,
         ['server', 'stop', '--json'],
         environment: environment,
         includeParentEnvironment: false,
@@ -121,7 +131,7 @@ final class ScratchSession {
 
   Future<Map<String, Object?>> _hc(List<String> arguments) async {
     final result = await Process.run(
-      hc!,
+      binary!,
       arguments,
       environment: environment,
       includeParentEnvironment: false,
