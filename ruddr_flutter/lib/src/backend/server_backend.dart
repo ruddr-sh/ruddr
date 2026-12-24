@@ -2498,6 +2498,10 @@ final class ServerBackend implements Backend {
   @override
   Stream<Review> watchReview(PageId page) {
     Review? review;
+    // The review as the server told it at its last head, its files and its
+    // commits with nothing the app read since: what the next head's move
+    // goes onto (S665).
+    Review? toldAt;
     // The blobs whose texts were asked and haven't come yet (S172).
     final textsAsked = <String>{};
     // Each file's code held, with its evidence: the base it was read
@@ -2570,6 +2574,30 @@ final class ServerBackend implements Backend {
       return true;
     }
 
+    void given(Review read) {
+      if (identical(read, review)) return;
+      review = read;
+      if (!out.isClosed) out.add(read);
+    }
+
+    // The commits of the lines of the file at [path], read at its ends once
+    // those lines stand, [lines], whichever came first (S517): the blame they
+    // wait for never holds the lines. Those that fail leave the lines as they
+    // are, and say nothing.
+    void readCommits(String path, {Future<void>? lines}) {
+      final read = commitsReads.begin(path);
+      unawaited(
+        _api.reviewChangeCommits(page.value, path).then((commits) async {
+          await lines;
+          final lands = read.lands;
+          read.end();
+          final shown = review;
+          if (!lands || commits == null || shown == null) return;
+          given(shown.withCommitsOf(reviewCommitsReadOf(commits)));
+        }, onError: (Object _) => read.end()),
+      );
+    }
+
     void told(wire.ReviewEvent event) {
       final shown = review;
       switch (event) {
@@ -2580,7 +2608,8 @@ final class ServerBackend implements Backend {
         ):
           // A PR's own parts (S258) and its checks (S698) as a snapshot
           // last read them; a new head's event carries none, and they stay.
-          review = reviewOf(view, state)
+          final head = toldAt = reviewOf(view, state);
+          review = head
               .keepingCodeOf(shown)
               .withGitHub(switch (event.github) {
                 final github? => reviewGitHubOf(github),
@@ -2590,6 +2619,25 @@ final class ServerBackend implements Backend {
                 final checks? => reviewChecksOf(checks),
                 null => shown?.checks,
               });
+        // A new head, told by what moved of the view and of its state since
+        // those told before it (S665).
+        case wire.ReviewEvent(
+              kind: wire.ReviewEventKind.headMoved,
+              :final viewMove?,
+              :final move?,
+            )
+            when shown != null:
+          final before = toldAt!.standing(shown.state);
+          final head = toldAt = reviewHeadMoved(before, viewMove, move);
+          review = head
+              .keepingCodeOf(shown, told: before)
+              .withGitHub(shown.github)
+              .withChecks(shown.checks);
+          // The commits of lines that stay were on their way at the ends
+          // before: read again at these.
+          for (final path in review!.written.coming) {
+            if (!commitsReads.reading(path)) readCommits(path);
+          }
         case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
             when shown != null:
           review = shown.standing(reviewStateOf(state));
@@ -2663,12 +2711,6 @@ final class ServerBackend implements Backend {
       );
     }
 
-    void given(Review read) {
-      if (identical(read, review)) return;
-      review = read;
-      if (!out.isClosed) out.add(read);
-    }
-
     // A file shown: its changes' lines, read for it alone at its ends until
     // they come (S224; review.md, *Code first*), bare, and their commits
     // read beside them, which go in once the lines stand (S517): the blame
@@ -2681,7 +2723,6 @@ final class ServerBackend implements Backend {
       if (file.folded || file.linesIn || linesReads.reading(file.path)) return;
       if (!again && review!.linesFailed.containsKey(file.path)) return;
       final read = linesReads.begin(file.path);
-      final reading = commitsReads.begin(file.path);
       given(review!.withLinesFailed(file.path, null));
       final lines = _api.reviewChanges(page.value, file.path);
       unawaited(
@@ -2704,17 +2745,7 @@ final class ServerBackend implements Backend {
           },
         ),
       );
-      unawaited(
-        _api.reviewChangeCommits(page.value, file.path).then((commits) async {
-          // Once the lines stand, whichever came first.
-          await lines.then((_) {}, onError: (Object _) {});
-          final lands = reading.lands;
-          reading.end();
-          final shown = review;
-          if (!lands || commits == null || shown == null) return;
-          given(shown.withCommitsOf(reviewCommitsReadOf(commits)));
-        }, onError: (Object _) => reading.end()),
-      );
+      readCommits(file.path, lines: lines.then((_) {}, onError: (Object _) {}));
     }
 
     // The commits asked for (S224), whose lenses are read together once

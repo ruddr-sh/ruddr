@@ -329,51 +329,105 @@ typedef FilesTreeAt = ({ProjectId project, String worktree});
 /// case, as the server lists them; so that a folder opens with no call.
 @immutable
 class FilesTree {
-  FilesTree(Iterable<FilesEntry> entries) {
+  FilesTree(Iterable<FilesEntry> entries) : _paths = const {} {
     final under = <String, List<FilesEntry>>{};
     for (final entry in entries) {
-      final cut = entry.path.lastIndexOf('/');
-      (under[cut < 0 ? '' : entry.path.substring(0, cut)] ??= []).add(entry);
+      (under[_folderOf(entry.path)] ??= []).add(entry);
     }
-    for (final MapEntry(key: folder, value: entries) in under.entries) {
-      _under[folder] = List.unmodifiable(
-        entries..sort((a, b) {
-          if (a.folder != b.folder) return a.folder ? -1 : 1;
-          final aside = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          return aside != 0 ? aside : a.name.compareTo(b.name);
-        }),
-      );
-    }
+    _under.addAll(under.map(_listed));
   }
 
   /// The tree of the files at [paths], with each folder on their way, as
   /// a review's list builds it from the flat list the server sends (A149).
   /// A folder and a file can share a path there, as a review that replaces
   /// a file with a folder of its name, and each stands.
-  factory FilesTree.ofPaths(Iterable<String> paths) {
-    final entries = <(String, bool), FilesEntry>{};
-    for (final path in paths) {
-      final parts = path.split('/');
-      for (var depth = 1; depth < parts.length; depth++) {
-        final folder = parts.take(depth).join('/');
-        entries[(folder, true)] ??= (
-          name: parts[depth - 1],
-          path: folder,
-          full: null,
-          folder: true,
-        );
-      }
-      entries[(path, false)] = (
-        name: parts.last,
-        path: path,
-        full: null,
-        folder: false,
-      );
+  ///
+  /// Built over the tree it was [before], as a new head of a review brings
+  /// files and takes some (A475), each folder that holds the same stays as
+  /// it was; it's that tree itself while [paths] are its own.
+  factory FilesTree.ofPaths(Iterable<String> paths, {FilesTree? before}) {
+    final all = paths.toSet();
+    final was = before?._paths ?? const <String>{};
+    final come = all.difference(was);
+    if (before != null && come.isEmpty && all.length == was.length) {
+      return before;
     }
-    return FilesTree(entries.values);
+    return FilesTree._over(before, all, come: come, gone: was.difference(all));
   }
 
+  FilesTree._over(
+    FilesTree? before,
+    this._paths, {
+    required Set<String> come,
+    required Set<String> gone,
+  }) {
+    if (before != null) _under.addAll(before._under);
+    // What each folder that moved holds now, by its path and whether it's
+    // a folder.
+    final moved = <String, Map<(String, bool), FilesEntry>>{};
+    Map<(String, bool), FilesEntry> inFolder(String folder) => moved[folder] ??=
+        {for (final entry in under(folder)) (entry.path, entry.folder): entry};
+    // One that empties a folder, or stands first in one, takes or brings the
+    // folder with it.
+    void take(String path, {required bool folder}) {
+      final over = _folderOf(path);
+      final held = inFolder(over)..remove((path, folder));
+      if (held.isEmpty && over.isNotEmpty) take(over, folder: true);
+    }
+
+    void bring(String path, {required bool folder}) {
+      final over = _folderOf(path);
+      final held = inFolder(over);
+      if (held.isEmpty && over.isNotEmpty) bring(over, folder: true);
+      held[(path, folder)] = (
+        name: over.isEmpty ? path : path.substring(over.length + 1),
+        path: path,
+        full: null,
+        folder: folder,
+      );
+    }
+
+    for (final path in gone) {
+      take(path, folder: false);
+    }
+    for (final path in come) {
+      bring(path, folder: false);
+    }
+    for (final MapEntry(key: folder, value: held) in moved.entries) {
+      if (held.isEmpty) {
+        _under.remove(folder);
+      } else {
+        _under[folder] = _listed(folder, [...held.values]).value;
+      }
+    }
+  }
+
+  /// The files it was built of, by their paths ([FilesTree.ofPaths]); none
+  /// for a worktree's.
+  final Set<String> _paths;
+
   final _under = <String, List<FilesEntry>>{};
+
+  /// The folder that holds what's at [path], its top for the empty path.
+  static String _folderOf(String path) {
+    final cut = path.lastIndexOf('/');
+    return cut < 0 ? '' : path.substring(0, cut);
+  }
+
+  /// What [folder] holds, [entries], in the order it lists them.
+  static MapEntry<String, List<FilesEntry>> _listed(
+    String folder,
+    List<FilesEntry> entries,
+  ) => MapEntry(
+    folder,
+    List.unmodifiable(
+      entries..sort((a, b) {
+        if (a.folder != b.folder) return a.folder ? -1 : 1;
+        final aside = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return aside != 0 ? aside : a.name.compareTo(b.name);
+      }),
+    ),
+  );
 
   /// What [folder] holds, its top for the empty path; none for one it
   /// doesn't hold.

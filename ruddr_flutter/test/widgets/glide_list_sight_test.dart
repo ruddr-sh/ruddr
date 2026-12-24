@@ -1,0 +1,577 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/glide_list.dart';
+
+import '../support/motion.dart';
+import 'glide_list_large_test.dart' show inSight, row, rowsUpTo;
+
+// A GlideList that holds what's in sight (A475): what comes, goes or opens
+// above it, out of sight, moves none of the rows you read, in no frame.
+
+/// A GlideList of [rows] that holds what's in sight, scrolled by [scroll],
+/// told that each stands 50 tall unless [told] is false, its rows staying
+/// built as they ask to; or one that holds nothing where [holds] is false, or
+/// the row [held] names.
+Widget listOf(
+  List<Widget> rows,
+  ScrollController scroll, {
+  bool told = true,
+  bool holds = true,
+  Key? held,
+}) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: MediaQuery(
+    data: const MediaQueryData(),
+    child: CustomScrollView(
+      controller: scroll,
+      slivers: [
+        GlideList(
+          holdsSight: holds,
+          held: held,
+          keepsAlive: true,
+          extentOf: told ? (_) => 50 : null,
+          children: rows,
+        ),
+      ],
+    ),
+  ),
+);
+
+/// Row [n], from 30 to 110 tall by its number, labelled "Row 4" for 4.
+Widget uneven(int n) => SizedBox(
+  key: ValueKey(n),
+  height: 30.0 + 20 * (n * 7 % 5),
+  child: Text('Row $n'),
+);
+
+/// Row [n], 50 tall and labelled "Row 4" for 4, which asks to stay built, as
+/// a field with the focus does.
+class StayingRow extends StatefulWidget {
+  StayingRow(this.n) : super(key: ValueKey(n));
+
+  final int n;
+
+  @override
+  State<StayingRow> createState() => _StayingRowState();
+}
+
+class _StayingRowState extends State<StayingRow>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return SizedBox(height: 50, child: Text('Row ${widget.n}'));
+  }
+}
+
+/// A row labelled "Box", as tall as [height] says, which grows by itself, as a
+/// note's box does as you type: nothing builds its list again.
+Widget box(ValueListenable<double> height) => ValueListenableBuilder(
+  key: const ValueKey('box'),
+  valueListenable: height,
+  builder: (context, height, _) =>
+      SizedBox(height: height, child: const Text('Box')),
+);
+
+/// What's in sight as the list becomes one of [rows]: at once, midway and
+/// once it's still.
+Future<List<List<String>>> framesTo(
+  WidgetTester tester,
+  List<Widget> rows,
+  ScrollController scroll, {
+  bool told = true,
+}) async {
+  await tester.pumpWidget(listOf(rows, scroll, told: told));
+  final first = inSight(tester);
+  await tester.pump(midMotion);
+  final midway = inSight(tester);
+  await settle(tester);
+  return [first, midway, inSight(tester)];
+}
+
+void main() {
+  group(
+    'Given a list of 200 rows that holds what is in sight, scrolled so that row 40 is the first in sight,',
+    () {
+      late ScrollController scroll;
+      late List<Widget> rows;
+
+      Future<List<String>> opened(WidgetTester tester) async {
+        await tester.pumpWidget(listOf(rows, scroll));
+        scroll.jumpTo(2010);
+        await settle(tester);
+        return inSight(tester);
+      }
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        rows = rowsUpTo(200);
+      });
+
+      testWidgets('when a row comes sixth, '
+          'then the rows in sight stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(5),
+          row(999),
+          ...rows.skip(5),
+        ], scroll);
+
+        expect(stood.first, 'Row 40 at -10.00');
+        expect(frames, [stood, stood, stood]);
+      });
+
+      testWidgets('when a row comes just above those in sight, '
+          'then the rows in sight stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(39),
+          row(999),
+          ...rows.skip(39),
+        ], scroll);
+
+        expect(frames, [stood, stood, stood]);
+      });
+
+      testWidgets('when the eight rows above those in sight leave, '
+          'then the rows in sight stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(32),
+          ...rows.skip(40),
+        ], scroll);
+
+        expect(frames, [stood, stood, stood]);
+      });
+
+      // More than the list builds past what's in sight, which it then lays out
+      // anew around the row it holds (A475's review, round 2).
+      testWidgets('when 40 rows come sixth, '
+          'then the rows in sight stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(5),
+          for (var n = 900; n < 940; n++) row(n),
+          ...rows.skip(5),
+        ], scroll);
+
+        expect(frames, [stood, stood, stood]);
+      });
+
+      testWidgets('when the 30 rows after the fifth leave, '
+          'then the rows in sight stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(5),
+          ...rows.skip(35),
+        ], scroll);
+
+        expect(frames, [stood, stood, stood]);
+      });
+
+      testWidgets(
+        'when 40 rows come just above those in sight, and the next frame comes once they are open, '
+        'then the rows in sight stand where they stood in both.',
+        (tester) async {
+          final stood = await opened(tester);
+
+          await tester.pumpWidget(
+            listOf([
+              ...rows.take(39),
+              for (var n = 900; n < 940; n++) row(n),
+              ...rows.skip(39),
+            ], scroll),
+          );
+          final first = inSight(tester);
+          await tester.pump(const Duration(seconds: 1));
+
+          expect([first, inSight(tester)], [stood, stood]);
+        },
+      );
+
+      testWidgets('when a row comes sixth, and the list then scrolls 100 down, '
+          'then it scrolls by as much.', (tester) async {
+        await opened(tester);
+        await framesTo(tester, [
+          ...rows.take(5),
+          row(999),
+          ...rows.skip(5),
+        ], scroll);
+
+        scroll.jumpTo(scroll.offset + 100);
+        await settle(tester);
+
+        expect(inSight(tester).first, 'Row 42 at -10.00');
+      });
+    },
+  );
+
+  group(
+    'Given a list of 200 rows that holds what is in sight, scrolled so that row 40 is the first in sight, with rows 41, 42 and 43 under it,',
+    () {
+      late ScrollController scroll;
+      late List<Widget> rows;
+
+      Future<List<String>> opened(WidgetTester tester) async {
+        await tester.pumpWidget(listOf(rows, scroll));
+        scroll.jumpTo(2010);
+        await settle(tester);
+        return inSight(tester);
+      }
+
+      /// Where rows 41, 42 and 43 stand in [frame].
+      List<String> under(List<String> frame) => [
+        for (final row in frame)
+          if (RegExp('^Row 4[123] ').hasMatch(row)) row,
+      ];
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        rows = rowsUpTo(200);
+      });
+
+      testWidgets('when row 40 moves under row 43, '
+          'then rows 41 to 43 stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(40),
+          ...rows.skip(41).take(3),
+          rows[40],
+          ...rows.skip(44),
+        ], scroll);
+
+        expect(under(stood), [
+          'Row 41 at 40.00',
+          'Row 42 at 90.00',
+          'Row 43 at 140.00',
+        ]);
+        expect(frames.map(under), everyElement(under(stood)));
+      });
+
+      testWidgets('when row 40 moves up to the third place, '
+          'then rows 41 to 43 stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(2),
+          rows[40],
+          ...rows.skip(2).take(38),
+          ...rows.skip(41),
+        ], scroll);
+
+        expect(frames.map(under), everyElement(under(stood)));
+      });
+
+      testWidgets("when row 40 moves to the list's foot, "
+          'then rows 41 to 43 stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(40),
+          ...rows.skip(41),
+          rows[40],
+        ], scroll);
+
+        expect(frames.map(under), everyElement(under(stood)));
+      });
+
+      testWidgets('when row 40 leaves, '
+          'then rows 41 to 43 stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, [
+          ...rows.take(40),
+          ...rows.skip(41),
+        ], scroll);
+
+        expect(frames.map(under), everyElement(under(stood)));
+      });
+    },
+  );
+
+  group(
+    'Given a list of 200 rows that holds what is in sight, with a box 50 tall after row 35,',
+    () {
+      late ScrollController scroll;
+      late ValueNotifier<double> height;
+      late List<Widget> rows;
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        height = ValueNotifier(50);
+        addTearDown(height.dispose);
+        final all = rowsUpTo(200);
+        rows = [...all.take(36), box(height), ...all.skip(36)];
+      });
+
+      testWidgets(
+        'when a row comes at its foot with row 40 the first in sight, and the box grows to 110 once the list is scrolled back up to row 34, '
+        'then the box stands where it stood and what is under it goes down.',
+        (tester) async {
+          await tester.pumpWidget(listOf(rows, scroll));
+          scroll.jumpTo(2060);
+          await settle(tester);
+          final read = inSight(tester).first;
+          await framesTo(tester, [...rows, row(999)], scroll);
+          scroll.jumpTo(1710);
+          await settle(tester);
+          final stood = inSight(tester);
+
+          height.value = 110;
+          await settle(tester);
+          await tester.pump();
+
+          expect(read, 'Row 40 at -10.00');
+          expect(stood.take(4), [
+            'Row 34 at -10.00',
+            'Row 35 at 40.00',
+            'Box at 90.00',
+            'Row 36 at 140.00',
+          ]);
+          expect(inSight(tester).take(4), [
+            'Row 34 at -10.00',
+            'Row 35 at 40.00',
+            'Box at 90.00',
+            'Row 36 at 200.00',
+          ]);
+        },
+      );
+
+      testWidgets('when the box is the first in sight, and grows to 110, '
+          'then it stands where it stood and what is under it goes down.', (
+        tester,
+      ) async {
+        await tester.pumpWidget(listOf(rows, scroll));
+        scroll.jumpTo(1810);
+        await settle(tester);
+        final stood = inSight(tester);
+
+        height.value = 110;
+        await tester.pump();
+
+        expect(stood.take(2), ['Box at -10.00', 'Row 36 at 40.00']);
+        expect(tester.getTopLeft(find.text('Box')).dy, -10);
+        expect(inSight(tester), contains('Row 36 at 100.00'));
+      });
+
+      testWidgets('when the box grows to 110 above row 38, the first in sight, '
+          'then the rows in sight stand where they stood.', (tester) async {
+        await tester.pumpWidget(listOf(rows, scroll));
+        scroll.jumpTo(1960);
+        await settle(tester);
+        final stood = inSight(tester);
+
+        height.value = 110;
+        await tester.pump();
+
+        expect(stood.first, 'Row 38 at -10.00');
+        expect(inSight(tester), stood);
+      });
+    },
+  );
+
+  group(
+    'Given a list of 200 rows from 30 to 110 tall, not told how tall, that holds what is in sight, scrolled 5,000 down,',
+    () {
+      late ScrollController scroll;
+      late List<Widget> rows;
+
+      Future<List<String>> opened(WidgetTester tester) async {
+        await tester.pumpWidget(listOf(rows, scroll, told: false));
+        scroll.jumpTo(5000);
+        await settle(tester);
+        return inSight(tester);
+      }
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        rows = [for (var n = 0; n < 200; n++) uneven(n)];
+      });
+
+      testWidgets('when 40 rows come sixth, '
+          'then the rows in sight stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, told: false, [
+          ...rows.take(5),
+          for (var n = 900; n < 940; n++) uneven(n),
+          ...rows.skip(5),
+        ], scroll);
+
+        expect(stood, isNotEmpty);
+        expect(frames, [stood, stood, stood]);
+      });
+
+      testWidgets('when the 30 rows after the fifth leave, '
+          'then the rows in sight stand where they stood in every frame.', (
+        tester,
+      ) async {
+        final stood = await opened(tester);
+
+        final frames = await framesTo(tester, told: false, [
+          ...rows.take(5),
+          ...rows.skip(35),
+        ], scroll);
+
+        expect(stood, isNotEmpty);
+        expect(frames, [stood, stood, stood]);
+      });
+
+      testWidgets('when it is scrolled 3,000 back up at once, '
+          'then it shows what a list that holds nothing shows.', (
+        tester,
+      ) async {
+        await opened(tester);
+        scroll.jumpTo(2000);
+        await settle(tester);
+        final shown = inSight(tester);
+
+        final other = ScrollController();
+        addTearDown(other.dispose);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(listOf(rows, other, told: false, holds: false));
+        other.jumpTo(5000);
+        await settle(tester);
+        other.jumpTo(2000);
+        await settle(tester);
+
+        expect(shown, isNotEmpty);
+        expect(shown, inSight(tester));
+      });
+    },
+  );
+
+  group(
+    'Given a list of 200 rows that holds row 42, scrolled so that row 40 is the first in sight,',
+    () {
+      late ScrollController scroll;
+      late List<Widget> rows;
+
+      Future<List<String>> opened(WidgetTester tester) async {
+        await tester.pumpWidget(
+          listOf(rows, scroll, holds: false, held: const ValueKey(42)),
+        );
+        scroll.jumpTo(2010);
+        await settle(tester);
+        return inSight(tester);
+      }
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        rows = rowsUpTo(200);
+      });
+
+      testWidgets('when 40 rows come sixth, '
+          'then the rows in sight stand where they stood.', (tester) async {
+        final stood = await opened(tester);
+
+        await tester.pumpWidget(
+          listOf(
+            [
+              ...rows.take(5),
+              for (var n = 900; n < 940; n++) row(n),
+              ...rows.skip(5),
+            ],
+            scroll,
+            holds: false,
+            held: const ValueKey(42),
+          ),
+        );
+        await settle(tester);
+
+        expect(stood.first, 'Row 40 at -10.00');
+        expect(inSight(tester), stood);
+      });
+
+      testWidgets('when it is scrolled 5,000 down at once, '
+          'then row 140 is the first in sight.', (tester) async {
+        await opened(tester);
+
+        scroll.jumpTo(7010);
+        await settle(tester);
+
+        expect(inSight(tester).first, 'Row 140 at -10.00');
+      });
+    },
+  );
+
+  testWidgets(
+    'Given a list of 200 rows that holds what is in sight, scrolled so that row 40 is the first in sight, row 42 staying built as a field with the focus does, '
+    'when 40 rows come sixth, '
+    'then the rows in sight stand where they stood in every frame.',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final all = rowsUpTo(200);
+      final rows = [...all.take(42), StayingRow(42), ...all.skip(43)];
+      await tester.pumpWidget(listOf(rows, scroll));
+      scroll.jumpTo(2010);
+      await settle(tester);
+      final stood = inSight(tester);
+
+      final frames = await framesTo(tester, [
+        ...rows.take(5),
+        for (var n = 900; n < 940; n++) row(n),
+        ...rows.skip(5),
+      ], scroll);
+
+      expect(stood.take(3), [
+        'Row 40 at -10.00',
+        'Row 41 at 40.00',
+        'Row 42 at 90.00',
+      ]);
+      expect(frames, [stood, stood, stood]);
+    },
+  );
+
+  testWidgets(
+    'Given a list of 200 rows that holds what is in sight, at its top, '
+    'when a row comes first, '
+    'then it stands first in sight.',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final rows = rowsUpTo(200);
+      await tester.pumpWidget(listOf(rows, scroll));
+
+      final frames = await framesTo(tester, [row(999), ...rows], scroll);
+
+      expect(frames.last.take(2), ['Row 999 at 0.00', 'Row 0 at 50.00']);
+    },
+  );
+}

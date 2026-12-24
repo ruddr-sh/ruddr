@@ -528,10 +528,10 @@ abstract interface class ServerApi {
   /// `reviews.open(chatId)`: its page's row.
   Future<wire.Page> openReview(int chatId);
 
-  /// `reviews.get(pageId, true, readsMoves: true)`: a snapshot of the
-  /// review, then each new head and each move of its state, told by what
-  /// moved (S626), or whole by a server before that; following it isn't your
-  /// open, which [openedReview] tells (A199).
+  /// `reviews.get(pageId, true, readsMoves: true, readsViewMoves: true)`: a
+  /// snapshot of the review, then each new head and each move of its state,
+  /// told by what moved (S626, S665), or whole by a server before that;
+  /// following it isn't your open, which [openedReview] tells (A199).
   Stream<wire.ReviewEvent> watchReview(int pageId);
 
   /// `reviews.work(projectId)`: a snapshot of the project's work, then
@@ -2477,8 +2477,14 @@ class ClientApi implements ServerApi {
   Future<wire.Page> openReview(int chatId) => client.reviews.open(chatId);
 
   @override
-  Stream<wire.ReviewEvent> watchReview(int pageId) =>
-      _watched(() => streams.reviews.get(pageId, true, readsMoves: true));
+  Stream<wire.ReviewEvent> watchReview(int pageId) => _watched(
+    () => streams.reviews.get(
+      pageId,
+      true,
+      readsMoves: true,
+      readsViewMoves: true,
+    ),
+  );
 
   @override
   Stream<wire.WorkEvent> watchWork(int projectId) =>

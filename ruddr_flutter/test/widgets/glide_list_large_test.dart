@@ -330,4 +330,19 @@ void main() {
       ]);
     });
   });
+
+  testWidgets('Given a list of three rows, at its top, '
+      "when its first leaves as another of its second row's key comes, "
+      'then both of that key come to stand over the third.', (tester) async {
+    await tester.pumpWidget(listOf(rowsUpTo(3)));
+
+    await tester.pumpWidget(listOf([row(1), row(1), row(2)]));
+    await settle(tester);
+
+    expect(inSight(tester), [
+      'Row 1 at 0.00',
+      'Row 1 at 50.00',
+      'Row 2 at 100.00',
+    ]);
+  });
 }

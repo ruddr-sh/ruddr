@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/review.dart';
 
 import '../support/fake_api.dart';
 import '../support/heard.dart';
+import '../support/told_heads.dart' show ToldHead;
 import 'reviews_wire_test.dart' show first, reviewPage, stateAt, viewAt;
 import 'server_backend_test.dart' show backendOver;
 
@@ -185,6 +186,24 @@ void main() {
       );
       final review = await reviews.next;
 
+      expect((review.head, review.checks?.head), (second, first));
+    });
+
+    test('when a new commit comes told by what moved, its checks not read yet, '
+        'then those of the commit before it stay.', () async {
+      final head = ToldHead(
+        viewAt(second),
+        stateAt(second),
+        before: wire.ReviewEvent(
+          kind: wire.ReviewEventKind.snapshot,
+          view: viewAt(first),
+          state: stateAt(first),
+        ),
+      );
+      api.reviewStreams[reviewPage]!.last.add(head.moved);
+      final review = await reviews.next;
+
+      expect(head.moved.kind, wire.ReviewEventKind.headMoved);
       expect((review.head, review.checks?.head), (second, first));
     });
 

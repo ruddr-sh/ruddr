@@ -284,7 +284,8 @@ class ReviewList extends HookConsumerWidget {
     // ([_FilesStand]), so that a mark in a review of thousands of files
     // builds the rows it moves alone (A462). Each part's are made apart, so
     // that a file that comes to wait on you makes its own there and none of
-    // the tree's (A464).
+    // the tree's (A464), and over the rows it had, so that a new head's
+    // commit of one file makes that file's and its folders' alone (A475).
     final files = keyed == ReviewKey.files;
     final phone = FormFactor.of(context) == FormFactor.phone;
     final filesRows = useMemoized(
@@ -301,16 +302,24 @@ class ReviewList extends HookConsumerWidget {
     final (:waiting, :generated) = files
         ? _filesApart(review)
         : (waiting: const _Paths([]), generated: const _Paths([]));
-    final waitingRows = useMemoized(() => filesRows?.waitingOnYou(waiting), [
-      filesRows,
-      waiting,
-    ]);
-    final treeRows = useMemoized(
-      () => filesRows?.inTree(but: generated, folded: folds.folders),
+    final waitingRows = _useMadeOver<_ListRows>(
+      (before) => filesRows?.waitingOnYou(waiting, before),
+      [filesRows, waiting],
+    );
+    final treeRows = _useMadeOver<_TreeRows>(
+      (before) => filesRows?.inTree(
+        but: generated,
+        folded: folds.folders,
+        before: before,
+      ),
       [filesRows, generated, folds.folders],
     );
-    final generatedRows = useMemoized(
-      () => filesRows?.generated(generated, open: folds.generated),
+    final generatedRows = _useMadeOver<_ListRows>(
+      (before) => filesRows?.generated(
+        generated,
+        open: folds.generated,
+        before: before,
+      ),
       [filesRows, generated, folds.generated],
     );
     final filesParts = useMemoized(
@@ -544,6 +553,7 @@ class ReviewList extends HookConsumerWidget {
         list: GlideList(
           key: ValueKey((keyed, review.scope)),
           rows: stood.rows,
+          holdsSight: true,
           // A tree's rows are all as tall, so that the list knows where it
           // stands among thousands it never laid out.
           extentOf: (key) => switch (rowOfKey[key]) {
@@ -813,6 +823,12 @@ class ReviewList extends HookConsumerWidget {
   }
 }
 
+/// What [make] makes as any of [keys] changes, over what it made last.
+T? _useMadeOver<T>(T? Function(T? before) make, List<Object?> keys) {
+  final made = useRef<T?>(null);
+  return made.value = useMemoized(() => make(made.value), keys);
+}
+
 /// Rows of a review's list, made together: all of them, each by its key, and
 /// the heads each stands under among them ([_headsOver]).
 class _ListRows {
@@ -821,6 +837,14 @@ class _ListRows {
   final List<Widget> all;
   late final byKey = {for (final row in all) row.key!: row};
   late final heads = _headsOver(all);
+}
+
+/// The rows of the tree of a review's list, and each folder's tree they were
+/// walked from, by its key.
+class _TreeRows extends _ListRows {
+  _TreeRows(super.all, this.trees);
+
+  final Map<String?, _ReviewTree> trees;
 }
 
 /// What each row of a list has, by its key, its rows made in parts: a map of
@@ -865,26 +889,28 @@ class _Paths {
 /// [waiting] on you, in the tree too, and those of [generated] code, in it no
 /// more. A mark moves none of them but the last of a generated file's.
 ({_Paths waiting, _Paths generated}) _filesApart(Review review) {
-  final rows = review.state.files;
-  final waiting = <String>[];
-  final generated = <String>[];
-  for (final file in review.listed) {
-    switch (rows.rowOf(file.path)?.group) {
-      case ReviewGroup.waitingOnYou:
-        waiting.add(file.path);
-      case ReviewGroup.generated:
-        generated.add(file.path);
-      case ReviewGroup.toReview || ReviewGroup.reviewed || null:
-        break;
-    }
+  final waiting = <String>{};
+  final generated = <String>{};
+  for (final row in review.state.files) {
+    if (row.group == ReviewGroup.waitingOnYou) waiting.add(row.key);
+    if (row.group == ReviewGroup.generated) generated.add(row.key);
   }
-  return (waiting: _Paths(waiting), generated: _Paths(generated));
+  _Paths inOrder(Set<String> paths) => _Paths([
+    if (paths.isNotEmpty)
+      for (final file in review.listed)
+        if (paths.contains(file.path)) file.path,
+  ]);
+  return (waiting: inOrder(waiting), generated: inOrder(generated));
 }
 
 /// The rows of [review]'s Files (round 4, *Files*), a part at a time: Waiting
 /// on you's; In the review over the tree of each folder's files but generated
 /// code's; then Generated's. They hold nothing a mark moves: each reads it
 /// where it stands ([_FilesStand]).
+///
+/// Each part is made over the rows it had before: a row that says what it
+/// said stays the row it was, so that nothing builds it again, whatever a new
+/// head, a fold or a file beside it moved.
 class _FilesRows {
   _FilesRows(this.review, {required this.turn, required bool phone})
     : height = phone ? 40.0 : _treeRow;
@@ -902,53 +928,63 @@ class _FilesRows {
   /// How many commits each folder holds, by its key, as its files ask.
   final _commits = <String, int>{};
 
-  /// The rows out of the tree, by their keys, each made as it first shows:
-  /// one stays the row it was as others come beside it and go.
-  final _made = <Key, Widget>{};
-
   /// Waiting on you's rows, the files [paths] name; none for none.
-  _ListRows waitingOnYou(_Paths paths) => _ListRows([
+  _ListRows waitingOnYou(_Paths paths, _ListRows? before) => _ListRows([
     if (paths.all.isNotEmpty) ...[
       ListSection(
         ReviewGroup.waitingOnYou.label,
         paths.all.length,
         key: const ValueKey(ReviewGroup.waitingOnYou),
       ),
-      ..._rowsIn(ReviewGroup.waitingOnYou, _filesAt(paths)),
+      ..._rowsIn(ReviewGroup.waitingOnYou, _filesAt(paths), before),
     ],
   ]);
 
   /// In the review's rows: the tree of every file [but] those, its folders
   /// open but those [folded], each by its folder's key and its path.
-  _ListRows inTree({
+  _TreeRows inTree({
     required _Paths but,
     required Set<(String?, String)> folded,
+    required _TreeRows? before,
   }) {
     final apart = but.all.toSet();
     final files = [
       for (final file in review.listed)
         if (!apart.contains(file.path)) file,
     ];
-    return _ListRows([
+    final trees = <String?, _ReviewTree>{};
+    final rows = _byFolder(
+      'tree',
+      files,
+      before,
+      (folder, files) => _treeOf(
+        folder,
+        trees[folder] = _ReviewTree(files, before: before?.trees[folder]),
+        folded,
+        before,
+      ),
+    );
+    final lines = _allOf([for (final tree in trees.values) tree.linesIn('')]);
+    return _TreeRows([
       if (files.isNotEmpty) ...[
         ReviewInReview(
           key: const ValueKey(ReviewInReview),
           files: files.length,
-          added: _addedIn(files),
-          removed: _removedIn(files),
+          added: lines.added,
+          removed: lines.removed,
         ),
-        ..._byFolder(
-          'tree',
-          files,
-          (folder, files) => _treeOf(folder, files, folded),
-        ),
+        ...rows,
       ],
-    ]);
+    ], trees);
   }
 
   /// Generated's rows, the files [paths] name, under its heading while it's
   /// [open]; none for none.
-  _ListRows generated(_Paths paths, {required bool open}) {
+  _ListRows generated(
+    _Paths paths, {
+    required bool open,
+    required _ListRows? before,
+  }) {
     final files = _filesAt(paths);
     return _ListRows([
       if (files.isNotEmpty) ...[
@@ -958,7 +994,7 @@ class _FilesRows {
           open: open,
           onTap: turn.turnGenerated,
         ),
-        if (open) ..._rowsIn(ReviewGroup.generated, files),
+        if (open) ..._rowsIn(ReviewGroup.generated, files, before),
       ],
     ]);
   }
@@ -975,14 +1011,14 @@ class _FilesRows {
       review.ofWork &&
       (_commits[file.folderKey] ??= _commitsIn(review, file.folderKey)) > 0;
 
-  /// The tree of [files] in the folder keyed [folder], each by its path in
+  /// [tree], of the files in the folder keyed [folder], each by its path in
   /// it, as Files' tree stands (A129).
   List<Widget> _treeOf(
     String? folder,
-    List<ReviewFile> files,
+    _ReviewTree tree,
     Set<(String?, String)> folded,
+    _ListRows? before,
   ) {
-    final tree = _ReviewTree(files);
     bool open(String path) => !folded.contains((folder, path));
     return [
       for (final (:entry, :label, :lines) in walkTree(
@@ -990,28 +1026,38 @@ class _FilesRows {
         open: open,
       ))
         if (entry.folder)
-          _FolderInReview(
-            key: ValueKey(('tree', folder, entry.path, true)),
-            files: tree.filesIn(entry.path),
-            at: (folder: folder, path: entry.path),
-            label: label,
-            // Joined with the folders it holds alone.
-            path:
-                entry.path.substring(0, entry.path.length - entry.name.length) +
-                label,
-            lines: lines,
-            height: height,
-            open: open(entry.path),
-            onTurn: () => turn.turnFolder(folder, entry.path),
+          _folderRow(
+            _FolderInReview(
+              key: ValueKey(('tree', folder, entry.path, true)),
+              files: tree.filesIn(entry.path),
+              counts: tree.linesIn(entry.path),
+              at: (folder: folder, path: entry.path),
+              label: label,
+              // Joined with the folders it holds alone.
+              path:
+                  entry.path.substring(
+                    0,
+                    entry.path.length - entry.name.length,
+                  ) +
+                  label,
+              lines: lines,
+              height: height,
+              open: open(entry.path),
+              onTurn: () => turn.turnFolder(folder, entry.path),
+            ),
+            before,
           )
         else
-          _FileInReview(
-            key: ValueKey(('tree', folder, entry.path, false)),
-            file: tree.fileAt(entry.path),
-            inTree: true,
-            lines: lines,
-            height: height,
-            notCommittedHere: _notCommittedHere(tree.fileAt(entry.path)),
+          _fileRow(
+            _FileInReview(
+              key: ValueKey(('tree', folder, entry.path, false)),
+              file: tree.fileAt(entry.path),
+              inTree: true,
+              lines: lines,
+              height: height,
+              notCommittedHere: _notCommittedHere(tree.fileAt(entry.path)),
+            ),
+            before,
           ),
     ];
   }
@@ -1023,6 +1069,7 @@ class _FilesRows {
   List<Widget> _byFolder(
     Object part,
     List<ReviewFile> files,
+    _ListRows? before,
     List<Widget> Function(String? folder, List<ReviewFile> files) rowsOf,
   ) {
     final folders = _foldersListed(review);
@@ -1035,10 +1082,15 @@ class _FilesRows {
     return [
       for (final folder in folders)
         if (inFolders[folder.key] case final inFolder?) ...[
-          _row(
-            ValueKey((part, folder.key)),
-            (key) => ReviewFolderHead(key: key, review: review, folder: folder),
-          ),
+          switch (before?.byKey[ValueKey((part, folder.key))]) {
+            final ReviewFolderHead head when identical(head.review, review) =>
+              head,
+            _ => ReviewFolderHead(
+              key: ValueKey((part, folder.key)),
+              review: review,
+              folder: folder,
+            ),
+          },
           ...rowsOf(folder.key, inFolder),
         ],
       ...rowsOf(null, inFolders[null] ?? const []),
@@ -1046,44 +1098,100 @@ class _FilesRows {
   }
 
   /// The rows of [files] in [group], out of the tree.
-  List<Widget> _rowsIn(ReviewGroup group, List<ReviewFile> files) => _byFolder(
+  List<Widget> _rowsIn(
+    ReviewGroup group,
+    List<ReviewFile> files,
+    _ListRows? before,
+  ) => _byFolder(
     group,
     files,
+    before,
     (_, files) => [
       for (final file in files)
-        _row(
-          ValueKey((group, file.path)),
-          (key) => _FileInReview(
-            key: key,
+        _fileRow(
+          _FileInReview(
+            key: ValueKey((group, file.path)),
             file: file,
             waiting: group == ReviewGroup.waitingOnYou,
             height: height,
             notCommittedHere: _notCommittedHere(file),
           ),
+          before,
         ),
     ],
   );
 
-  /// The row keyed [key], as [make] made it first.
-  Widget _row(Key key, Widget Function(Key key) make) =>
-      _made[key] ??= make(key);
+  /// [row], or the one of its key that [before] held, where it says the same.
+  static Widget _fileRow(_FileInReview row, _ListRows? before) =>
+      switch (before?.byKey[row.key]) {
+        final _FileInReview was when was.says(row) => was,
+        _ => row,
+      };
+  static Widget _folderRow(_FolderInReview row, _ListRows? before) =>
+      switch (before?.byKey[row.key]) {
+        final _FolderInReview was when was.says(row) => was,
+        _ => row,
+      };
 }
 
-/// How many lines [files] add, and how many they remove.
-int _addedIn(List<ReviewFile> files) =>
-    files.fold(0, (all, file) => all + file.lines.added);
-int _removedIn(List<ReviewFile> files) =>
-    files.fold(0, (all, file) => all + file.lines.removed);
+/// How many lines [each] of a few add and remove, together.
+_LineCounts _allOf(Iterable<_LineCounts> each) {
+  var added = 0;
+  var removed = 0;
+  for (final lines in each) {
+    added += lines.added;
+    removed += lines.removed;
+  }
+  return (added: added, removed: removed);
+}
+
+/// How many lines a file or a folder adds and removes.
+typedef _LineCounts = ({int added, int removed});
 
 /// The tree of a folder's files in a review's list, each by its path in that
 /// folder, and the files under each of its folders ([filesIn]).
+///
+/// Made over the tree it was [before], a folder with the files it had, the
+/// very ones, keeps its list of them and their lines counted.
 class _ReviewTree {
-  _ReviewTree(List<ReviewFile> files)
-    : _files = {for (final file in files) file.folderPath ?? file.path: file};
+  _ReviewTree(List<ReviewFile> files, {_ReviewTree? before})
+    : this._({
+        for (final file in files) file.folderPath ?? file.path: file,
+      }, before);
+
+  _ReviewTree._(this._files, _ReviewTree? before)
+    : _tree = FilesTree.ofPaths(_files.keys, before: before?._tree) {
+    final was = before?._files ?? const <String, ReviewFile>{};
+    // The folders over each file that came, went or moved.
+    final moved = <String>{};
+    void movedOver(String path) {
+      for (
+        var cut = path.lastIndexOf('/');
+        cut > 0 && moved.add(path.substring(0, cut));
+        cut = path.lastIndexOf('/', cut - 1)
+      ) {}
+    }
+
+    for (final MapEntry(key: path, value: file) in _files.entries) {
+      if (!identical(was[path], file)) movedOver(path);
+    }
+    was.keys.where((path) => !_files.containsKey(path)).forEach(movedOver);
+    if (before != null) {
+      for (final MapEntry(key: folder, value: files) in before._in.entries) {
+        if (!moved.contains(folder)) _in[folder] = files;
+      }
+      for (final MapEntry(key: folder, value: lines) in before._lines.entries) {
+        if (folder.isNotEmpty && !moved.contains(folder)) {
+          _lines[folder] = lines;
+        }
+      }
+    }
+  }
 
   final Map<String, ReviewFile> _files;
-  late final _tree = FilesTree.ofPaths(_files.keys);
+  final FilesTree _tree;
   final _in = <String, List<ReviewFile>>{};
+  final _lines = <String, _LineCounts>{};
 
   List<FilesEntry> under(String folder) => _tree.under(folder);
 
@@ -1094,6 +1202,13 @@ class _ReviewTree {
     for (final entry in under(path))
       if (entry.folder) ...filesIn(entry.path) else fileAt(entry.path),
   ];
+
+  /// How many lines the files under the folder at [path] add and remove, the
+  /// tree's for its top, the empty path.
+  _LineCounts linesIn(String path) => _lines[path] ??= _allOf([
+    for (final entry in under(path))
+      entry.folder ? linesIn(entry.path) : fileAt(entry.path).lines,
+  ]);
 }
 
 /// The folders [review]'s list's Files stand by, a chat's work's or a team's;
@@ -1247,6 +1362,10 @@ abstract class _FilesTreeRow extends StatelessWidget {
 
   final List<TreeLine> lines;
   final double height;
+
+  /// Whether it draws a row of its own kind as [row] draws it.
+  bool _drawnAs(_FilesTreeRow row) =>
+      height == row.height && listEquals(lines, row.lines);
 }
 
 /// [file]'s row in a review's Files: in the tree, [inTree], its name alone;
@@ -1269,6 +1388,12 @@ class _FileInReview extends _FilesTreeRow {
   final bool inTree;
   final bool waiting;
   final bool notCommittedHere;
+
+  /// Whether it says all that [row], of its key, says.
+  bool says(_FileInReview row) =>
+      identical(file, row.file) &&
+      notCommittedHere == row.notCommittedHere &&
+      _drawnAs(row);
 
   @override
   Widget build(BuildContext context) {
@@ -1362,6 +1487,7 @@ class _FolderInReview extends _FilesTreeRow {
   const _FolderInReview({
     required super.key,
     required this.files,
+    required this.counts,
     required this.at,
     required this.label,
     required this.path,
@@ -1372,11 +1498,21 @@ class _FolderInReview extends _FilesTreeRow {
   });
 
   final List<ReviewFile> files;
+
+  /// The lines they add and remove.
+  final _LineCounts counts;
   final _FolderAt at;
   final String label;
   final String path;
   final bool open;
   final VoidCallback onTurn;
+
+  /// Whether it says all that [row], of its key, says.
+  bool says(_FolderInReview row) =>
+      identical(files, row.files) &&
+      path == row.path &&
+      open == row.open &&
+      _drawnAs(row);
 
   /// The row as its files stand now, which [context] depends on.
   ReviewFolderRow rowIn(BuildContext context) {
@@ -1388,8 +1524,8 @@ class _FolderInReview extends _FilesTreeRow {
       height: height,
       open: open,
       left: files.fold(0, (all, file) => all + stand.leftOf(file)),
-      added: _addedIn(files),
-      removed: _removedIn(files),
+      added: counts.added,
+      removed: counts.removed,
       reviewed: files.every(stand.reviewed),
       onTap: onTurn,
       onMark: FormFactor.of(context) == FormFactor.phone

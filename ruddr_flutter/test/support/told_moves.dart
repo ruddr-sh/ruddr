@@ -180,8 +180,10 @@ abstract final class ToldReview {
   static wire.ReviewEvent whole(wire.ReviewState state) =>
       wire.ReviewEvent(kind: wire.ReviewEventKind.state, state: state);
 
-  /// What moved since the state before it, and nothing else.
+  /// What moved since the state before it, at the same [head], and nothing
+  /// else.
   static wire.ReviewEvent moved({
+    String head = second,
     String? seenHead,
     DateTime? seenAt,
     List<String> marked = const [],
@@ -199,7 +201,7 @@ abstract final class ToldReview {
     kind: wire.ReviewEventKind.moved,
     move: wire.ReviewStateMove(
       pageId: ReviewPage.id.value,
-      head: second,
+      head: head,
       seenHead: seenHead,
       seenAt: seenAt,
       marked: marked,

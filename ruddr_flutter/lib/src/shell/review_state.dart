@@ -97,9 +97,14 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
         reading = reading.then((_) async {
           if (!identical(latest, value)) return;
           final version = value.keepingFilesOf(shown, sent: shownFrom);
+          // Those with lines, or a text, to colour.
           final files = [
             for (final file in version.files)
-              if (!file.generated) file,
+              if (!file.generated &&
+                  (file.linesIn ||
+                      version.linesAt(file, CodeSide.head) != null ||
+                      version.linesAt(file, CodeSide.base) != null))
+                file,
           ];
           if (grammar.readsNow(files, textsOf: version.linesAt)) {
             await grammar.readFiles(files, textsOf: version.linesAt);
