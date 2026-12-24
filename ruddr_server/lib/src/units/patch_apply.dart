@@ -18,10 +18,14 @@ typedef PatchGit =
 /// the repository's top, or with git's words the files whose own changes
 /// don't apply (S443).
 final class PatchConflict implements Exception {
-  const PatchConflict(this.message, {this.files = const []});
+  const PatchConflict(this.message, {this.files = const [], this.output});
 
   final String message;
   final List<String> files;
+
+  /// What the tool that couldn't make its migration again printed, whole
+  /// (L540; [MigrationRemakeFolder.said]); null when none failed.
+  final String? output;
 
   @override
   String toString() => message;
@@ -277,7 +281,8 @@ Future<RemadeMigration?> _migrationOf(
 /// [scratch].
 ///
 /// Throws [PatchConflict] for one that isn't the generator's output, or
-/// can't be made here, saying why.
+/// can't be made here, saying why; [RemakeStopped] when the server's stop
+/// ended it.
 Future<RemadeMigration> _madeAgain(
   PatchGit git,
   List<String> exact,
@@ -296,6 +301,7 @@ Future<RemadeMigration> _madeAgain(
   PatchConflict cannot(String why) => PatchConflict(
     '${conflict.message}, and its migration can\'t be made again here: $why',
     files: conflict.files,
+    output: remakes.said,
   );
   final checkout = remakes.tree;
   await Directory(checkout).create(recursive: true);

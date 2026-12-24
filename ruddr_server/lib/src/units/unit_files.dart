@@ -10,10 +10,11 @@ import 'package:crypto/crypto.dart';
 /// with its reviewer's tests (S513), `<unit>.r<round>-tests.patch`, and
 /// the patch it lands as with them, `<unit>.r<round>-passed.patch`, with
 /// the tree its review worktree was laid out as,
-/// `<unit>.r<round>-review.tree`. What a unit is and where it stands are
-/// the database's, and no file copies them (team/p7 C). The decisions a
-/// brief names are kept as its unit is added, and read again as the units
-/// start (S613), as a brief changes only through Ruddr.
+/// `<unit>.r<round>-review.tree`; and `<unit>.log`, what the tool that
+/// last failed its hand-in or its review printed (L540). What a unit is and
+/// where it stands are the database's, and no file copies them (team/p7 C).
+/// The decisions a brief names are kept as its unit is added, and read
+/// again as the units start (S613), as a brief changes only through Ruddr.
 final class UnitFiles {
   UnitFiles({required this.directory});
 
@@ -46,6 +47,19 @@ final class UnitFiles {
   /// [keepReviewTree] wrote them (S513).
   String reviewTreeOf(int chatId, String unit, int round) =>
       '${folderOf(chatId)}/$unit.r$round-review.tree';
+
+  /// The log of coordinator [chatId]'s unit [unit], as [keepLog] wrote it.
+  String logOf(int chatId, String unit) => '${folderOf(chatId)}/$unit.log';
+
+  /// Keeps [output], what the tool that failed unit [unit]'s hand-in, its
+  /// pass or its review's worktree printed, whole (L540), in place of the
+  /// one before it, and returns where.
+  Future<String> keepLog(int chatId, String unit, String output) async {
+    await Directory(folderOf(chatId)).create(recursive: true);
+    final path = logOf(chatId, unit);
+    await _writeWhole(path, output);
+    return path;
+  }
 
   /// Keeps [laidOut], the tree unit [unit]'s [round] was laid out as in
   /// its reviewer's worktree, the units under it and its own patch applied,
