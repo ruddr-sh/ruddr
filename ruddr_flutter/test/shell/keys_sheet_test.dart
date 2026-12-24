@@ -282,6 +282,45 @@ void main() {
     },
   );
 
+  test(
+    "Given the app's code in lib, "
+    'when it is read for the keys it binds with Ctrl or ⌘, '
+    'then none is bound outside Keys in window_keys.dart, but copy, paste, select all, Escape, Enter and the arrows, which every app has alike (L529).',
+    () {
+      // What every app does alike, with Ctrl or ⌘ or none.
+      const alike = {
+        'keyC',
+        'keyV',
+        'keyA',
+        'escape',
+        'enter',
+        'numpadEnter',
+        'arrowUp',
+        'arrowDown',
+        'arrowLeft',
+        'arrowRight',
+      };
+      // A key bound with the primary key, or with Ctrl or ⌘ written out.
+      final bound = RegExp(
+        r'primaryKey\(\s*LogicalKeyboardKey\.(\w+)'
+        r'|SingleActivator\(\s*LogicalKeyboardKey\.(\w+)[^)]*'
+        r'\b(?:control|meta):\s*true',
+      );
+
+      final outside = [
+        for (final file in Directory('lib').listSync(recursive: true))
+          if (file is File &&
+              file.path.endsWith('.dart') &&
+              file.path != 'lib/src/shell/window_keys.dart')
+            for (final key in bound.allMatches(file.readAsStringSync()))
+              if (!alike.contains(key.group(1) ?? key.group(2)))
+                '${file.path}: ${key.group(1) ?? key.group(2)}',
+      ];
+
+      expect(outside, isEmpty);
+    },
+  );
+
   testWidgets('Given Design pages open on the desktop, its page in the panel, '
       'when its view hands Ctrl+/ on, '
       "then Keys' sheet shows.", (tester) async {

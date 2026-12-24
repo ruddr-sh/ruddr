@@ -1134,12 +1134,18 @@ class PageEditsBar extends StatelessWidget {
                   : () => editing.actions?.discard(),
             ),
             // While its answer comes, the page takes no typing, and the
-            // button says why.
-            Button(
-              label: editing.saving ? 'Saving…' : save,
-              look: ButtonLook.primary,
-              small: true,
-              onPressed: editing.saving ? null : () => editing.actions?.save(),
+            // button says why. Its tip names its key (L529).
+            Tip(
+              tip: 'Save what you wrote',
+              keys: Keys.save,
+              child: Button(
+                label: editing.saving ? 'Saving…' : save,
+                look: ButtonLook.primary,
+                small: true,
+                onPressed: editing.saving
+                    ? null
+                    : () => editing.actions?.save(),
+              ),
             ),
           ],
         ),

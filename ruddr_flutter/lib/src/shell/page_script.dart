@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../theme/motion.dart';
 import 'page_web.dart' show handedKeys;
+import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
 
 /// The app's script on an agent's page (decisions.md, *A page in the app*;
@@ -97,10 +98,14 @@ String get pageScript =>
 
 /// The primary key, Ctrl or ⌘ on macOS (A123), as the script reads it: as
 /// a pointer's or a key's event names it held, and as its key's own event
-/// names it.
-Map<String, String> get _primary => primaryIsCommand
-    ? {'held': 'metaKey', 'key': 'Meta'}
-    : {'held': 'ctrlKey', 'key': 'Control'};
+/// names it; and the key it saves with, [Keys.save]'s, as its event names
+/// it (L529).
+Map<String, String> get _primary => {
+  ...primaryIsCommand
+      ? {'held': 'metaKey', 'key': 'Meta'}
+      : {'held': 'ctrlKey', 'key': 'Control'},
+  'save': Keys.save.trigger.keyLabel.toLowerCase(),
+};
 
 /// How long the pointer rests on an element before the outline goes there
 /// (decisions.md, *Hovering to note*), so that what it only crosses on its
@@ -1392,7 +1397,7 @@ const _script = r'''
   addEventListener('keydown', (e) => {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const held = e[primary.held] && !e.altKey;
-    if (held && key === 's' && !e.shiftKey && (edit.saves || edit.open)) {
+    if (held && key === primary.save && !e.shiftKey && (edit.saves || edit.open)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       shut(true);

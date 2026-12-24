@@ -92,6 +92,10 @@ abstract final class Keys {
   /// (decisions.md, *Ctrl+Enter sends them*; A205).
   static SingleActivator get sendNotes => primaryKey(LogicalKeyboardKey.enter);
 
+  /// Save, on a Markdown page you edit, in its whole Markdown and in a
+  /// block opened where it stands, as its Save button does (A268; L529).
+  static SingleActivator get save => primaryKey(LogicalKeyboardKey.keyS);
+
   /// The review's: marking a change and going to the next, and a name's
   /// definition (review.md; A102).
   static const markAndGo = SingleActivator(LogicalKeyboardKey.space);
@@ -191,6 +195,7 @@ abstract final class Keys {
     KeyLine(KeysPlace.page, 'Back', [back]),
     KeyLine(KeysPlace.page, 'Forward', [forward]),
     KeyLine(KeysPlace.page, 'Send the notes that wait', [sendNotes]),
+    KeyLine(KeysPlace.page, 'Save what you wrote', [save]),
     KeyLine(KeysPlace.review, 'The change after', [nextChange]),
     KeyLine(KeysPlace.review, 'The change before', [previousChange]),
     KeyLine(KeysPlace.review, 'Mark and go to the next', [markAndGo]),
