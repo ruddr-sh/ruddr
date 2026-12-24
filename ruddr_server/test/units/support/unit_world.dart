@@ -1592,6 +1592,14 @@ final class HeldTimers {
     }
   }
 
+  /// Fires each timer running that was set for [duration] or less, as that
+  /// long passes for them (L590).
+  void fireWithin(Duration duration) {
+    for (final timer in [..._made]) {
+      if (timer.isActive && timer.duration <= duration) timer.fire();
+    }
+  }
+
   /// Fires the one timer running. Throws [StateError] when none, or more
   /// than one, runs.
   void fire() {

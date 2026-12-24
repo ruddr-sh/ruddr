@@ -41,6 +41,35 @@ void main() {
   );
 
   test(
+    'Given a report of 187 MB to fetch, whose two machines left 100 and 90 MB of captures, and 8 and 4 MB of output, '
+    'when its size is read, '
+    'then it says how large it is, and how much of it its captures are (L590).',
+    () async {
+      final folder = await _report({'result.json': '{}'});
+      await _sized('$folder/machines/app-1/captures/rail.png', megabytes: 100);
+      await _sized('$folder/machines/app-2/captures/lane.png', megabytes: 90);
+      await _sized('$folder/machines/app-1/output.txt', megabytes: 8);
+      await _sized('$folder/machines/app-2/output.txt', megabytes: 4);
+
+      expect(
+        await trySize(folder, 187 * 1024 * 1024),
+        'it\'s 187 MB to fetch, and holds 202 MB, 190 MB of it captures',
+      );
+    },
+  );
+
+  test(
+    'Given a report of 49 MB to fetch, '
+    'when its size is read, '
+    'then nothing is said of it (L590).',
+    () async {
+      final folder = await _report({'result.json': '{}'});
+
+      expect(await trySize(folder, 49 * 1024 * 1024), isNull);
+    },
+  );
+
+  test(
     'Given a report whose 9 tests passed, with six files left out as each is tagged here, their paths some 60 characters long, and one as it runs on a Mac alone, '
     'when its words are read, '
     'then they say it passed, and name each file left out whole, by why.',
@@ -222,4 +251,12 @@ Future<String> _report(Map<String, String> files) async {
     await File('$folder/$path').writeAsString(text);
   }
   return folder;
+}
+
+/// Makes the file [path], [megabytes] large.
+Future<void> _sized(String path, {required int megabytes}) async {
+  final file = await File(path).create(recursive: true);
+  final open = await file.open(mode: FileMode.write);
+  await open.truncate(megabytes * 1024 * 1024);
+  await open.close();
 }

@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:ruddr_server/src/units/tries.dart';
 
+import '../../hc/support/waits.dart' show until;
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../support/executables.dart' show writeExecutable;
 import '../../team/support/team_support.dart';
@@ -225,6 +226,19 @@ done
     await world.tries.idle;
     await world.units.lands;
   }
+
+  /// A minute passes, and the download of a report it starts is on its way,
+  /// the [count]th asked for (L590).
+  Future<void> aReportStarts({int count = 1}) async {
+    timers.fireFor(Tries.lookEvery);
+    await gh.downloadsStarted(count);
+  }
+
+  /// Waits until GitHub took [branch]'s push (mechanics only).
+  Future<void> pushed(String branch) => until(
+    () => pushesOf(branch).isNotEmpty,
+    what: '$branch to be pushed',
+  );
 
   /// The fired wakes typed into [teammate], each with the lines under it,
   /// once one was.
