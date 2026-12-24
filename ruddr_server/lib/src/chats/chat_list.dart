@@ -21,6 +21,7 @@ import '../transcripts/session_titles.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
 import '../transcripts/turn_failures.dart' show TurnFailure;
+import '../units/units.dart' show Units;
 import 'chat_artifacts.dart';
 import 'start_reads.dart';
 import 'row_reads.dart';
@@ -297,6 +298,10 @@ final class ChatList {
   /// one's is read beside it.
   final _sessionReads = KeyedReads<int, Null>((_) => null);
 
+  /// The unit the member in each chat has in hand ([followUnits]); none
+  /// without it.
+  ChatUnit? Function(int chatId)? _unitOf;
+
   /// Whether each chat's record is read for its artifacts ([readArtifacts]).
   var _readsArtifacts = false;
 
@@ -335,6 +340,7 @@ final class ChatList {
   StreamSubscription<LiveLine>? _ruddrLines;
   StreamSubscription<int>? _asked;
   StreamSubscription<int>? _answers;
+  StreamSubscription<TeamUnit>? _unitSteps;
   StreamSubscription<AgentMovedEvent>? _moved;
   StreamSubscription<AgentKind>? _models;
 
@@ -659,6 +665,7 @@ final class ChatList {
     await _ruddrLines?.cancel();
     await _asked?.cancel();
     await _answers?.cancel();
+    await _unitSteps?.cancel();
     for (final changes in _titleChanges) {
       await changes.cancel();
     }
@@ -943,6 +950,7 @@ final class ChatList {
         atWork: agents.atWorkOf(chatId),
         turnOpen: agents.turnOpenOf(chatId),
         turnSince: agents.turnSinceOf(chatId),
+        unit: _unitOf?.call(chatId),
       ),
     );
     _update(
@@ -1008,6 +1016,32 @@ final class ChatList {
       _update(chatId, row.copyWith(answeredThreads: threads));
     });
   }
+
+  /// Puts on each member's row the unit it has in hand (A480;
+  /// [Units.onUnitOf]), now and as a unit of its team takes a step: only
+  /// the rows whose own unit changed are told.
+  void followUnits(Units units) {
+    void tell(int? teamId) {
+      for (final row in _rows.values.toList()) {
+        if (teamId != null && row.coordinatorChatId != teamId) continue;
+        final unit = units.onUnitOf(row.chatId);
+        if (_sameUnit(row.unit, unit)) continue;
+        _update(row.chatId, row.copyWith(unit: unit));
+      }
+    }
+
+    unawaited(_unitSteps?.cancel());
+    _unitOf = units.onUnitOf;
+    tell(null);
+    _unitSteps = units.changes.listen(
+      (unit) => tell(unit.coordinatorChatId),
+    );
+  }
+
+  static bool _sameUnit(ChatUnit? one, ChatUnit? other) =>
+      one?.name == other?.name &&
+      one?.title == other?.title &&
+      one?.reviews == other?.reviews;
 
   /// Puts whether chat [chatId] has a routine, as it stands now, on its row
   /// (S682): it moves no row.
@@ -1299,8 +1333,9 @@ final class ChatList {
 
   /// Puts on chat [event]'s row where its record stands now, as it moved
   /// (S211): whether its agent is at work, as its own turn moves it, and
-  /// whether its turn is open, a pause's too (S379), its
-  /// newest event for you with the news it moves, in one change
+  /// whether its turn is open, a pause's too (S379), when its newest was
+  /// over (A480), its newest event for you with the news it moves, in one
+  /// change
   /// ([AgentService.forYou]), and why it stopped (S213).
   void _onMoved(AgentMovedEvent event) {
     final chatId = event.chatId;
@@ -1311,6 +1346,7 @@ final class ChatList {
     final atWork = agents.atWorkOf(chatId);
     final turnOpen = agents.turnOpenOf(chatId);
     final turnSince = agents.turnSinceOf(chatId);
+    final turnOverAt = _turnOverOf(chatId);
     final forYouAt = agents.forYouAtOf(chatId);
     final newsAt = agents.newsAtOf(chatId) ?? row.newsAt;
     final stopped = _stopOf(chatId, hasAgent: row.agentId != null);
@@ -1323,6 +1359,7 @@ final class ChatList {
     if (row.atWork == atWork &&
         row.turnOpen == turnOpen &&
         row.turnSince == turnSince &&
+        row.turnOverAt == turnOverAt &&
         row.forYouAt == forYouAt &&
         row.newsAt == newsAt &&
         row.stopped == stopped &&
@@ -1337,6 +1374,7 @@ final class ChatList {
         atWork: atWork,
         turnOpen: turnOpen,
         turnSince: turnSince,
+        turnOverAt: turnOverAt,
         forYouAt: forYouAt,
         newsAt: newsAt,
         stopped: stopped,
@@ -2019,8 +2057,9 @@ final class ChatList {
   /// window it runs with ([_windowOf]); a cache warm for its life after
   /// its latest request, for an agent that tells one (AgentProgram.cacheLife),
   /// as its newest reading tells it, a working agent's too (S152), or
-  /// after its turn's end when none was read; and whether the idle rule
-  /// compacts it.
+  /// after its turn's end when none was read; when its newest turn was
+  /// over, however it ended (A480), as its record knows an interrupt's and
+  /// a failure's too; and whether the idle rule compacts it.
   ChatListRow _withContext(int chatId, ChatListRow row) {
     final chat = agents.chat(chatId);
     final context = _context[chatId];
@@ -2032,12 +2071,20 @@ final class ChatList {
       contextTokens: context?.tokens,
       contextWindow: _windowOf(chatId, row.agentKind),
       lastTurnEndedAt: ended,
+      turnOverAt: _turnOverOf(chatId),
       cacheWarmUntil: life != null && request != null
           ? request.add(life)
           : null,
       autoCompact: chat?.autoCompact ?? (program?.compactsWhenIdle ?? false),
     );
   }
+
+  /// When [chatId]'s agent's newest turn was over, however it ended (A480):
+  /// the later of its last own end, as its transcripts told it, and the end
+  /// its record knows, an interrupt's or a failure's too, which a terminal
+  /// it just came back on has none of yet.
+  DateTime? _turnOverOf(int chatId) =>
+      _later(_context[chatId]?.lastTurnEndedAt, agents.turnOverOf(chatId));
 
   /// The window [chatId]'s context is measured against (§22): for an agent
   /// whose settings give it, as Claude's, the auto-compact window its live
@@ -2777,6 +2824,7 @@ final class ChatList {
         atWork: agents.atWorkOf(chat.id!),
         turnOpen: agents.turnOpenOf(chat.id!),
         turnSince: agents.turnSinceOf(chat.id!),
+        unit: _unitOf?.call(chat.id!),
         sendId: chat.sendId,
         issues: _issuesOf(chat.id!),
       ),

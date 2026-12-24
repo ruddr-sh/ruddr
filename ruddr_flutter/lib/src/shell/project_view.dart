@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/project.dart';
@@ -36,12 +37,13 @@ import 'chat_menu.dart';
 import 'chat_pages.dart';
 import 'collaborators_list.dart' show CollaboratorsButton;
 import 'composer.dart';
-import 'context_donut.dart';
 import 'copy_button.dart';
 import 'find_field.dart';
 import 'input_while_shown.dart';
+import 'interrupted.dart';
 import 'issue_view.dart';
 import 'kept_views.dart' show KeptSwitcher;
+import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_images.dart';
 import 'message_text.dart';
 import 'notes_state.dart';
@@ -596,9 +598,10 @@ class _OverviewHeader extends ConsumerWidget {
   }
 }
 
-/// A project's Overview (the shell page, project, note 5): the pause sheet's
+/// A project's Overview (shell.md, *A project's Overview*): the pause sheet's
 /// tree ([ProjectTree]), each chat its coordinator's row, by activity, with
-/// its members under it, the oldest first, and a line between chats. Under
+/// its members under it, the oldest first, and a line between chats, their
+/// names' column as wide as the widest of them, so each stands whole. Under
 /// them, its archived chats' foot, which opens their rows, the latest
 /// archived first ([archivedLatestFirst]). Over them all, once a chat has
 /// one, the project's routines ([overviewRoutines]; routines.md, *In its
@@ -676,6 +679,21 @@ class _OverviewTree extends HookConsumerWidget {
     final open = openIn.value == project.id;
     final folds = find.trim().isEmpty && routines.length > _routinesWhole;
     final first = folds ? _routinesFirst : routines.length;
+    final names = [
+      for (final routine in routines) (routine.name, false),
+      for (final chat in all)
+        if (!chat.archived) ...[
+          (chat.name, false),
+          for (final member in membersOf(chat, found))
+            (teamNameOf(member, chat), true),
+        ],
+    ];
+    final type = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    final name = useMemoized(
+      () => TreeColumns.widestName(names, type, scaler),
+      [names.join('\n'), type, scaler],
+    );
     List<Widget> rowsOf(Iterable<Routine> routines) => [
       for (final routine in routines)
         if (chats.where((each) => each.id == routine.chat).firstOrNull
@@ -684,6 +702,7 @@ class _OverviewTree extends HookConsumerWidget {
             key: ValueKey(('routine', routine.id)),
             routine: routine,
             chat: chat,
+            name: name,
           ),
     ];
     return ProjectTree(
@@ -706,12 +725,17 @@ class _OverviewTree extends HookConsumerWidget {
             (
               chat: chat.id,
               rows: [
-                TreeRow(key: ValueKey(('chat', chat.id)), chat: chat),
+                TreeRow(
+                  key: ValueKey(('chat', chat.id)),
+                  chat: chat,
+                  name: name,
+                ),
                 for (final member in membersOf(chat, found))
                   TreeRow(
                     key: ValueKey(('member', member.id)),
                     chat: member,
                     coordinator: chat,
+                    name: name,
                   ),
               ],
             ),
@@ -963,79 +987,149 @@ class _ArchivedRow extends HookConsumerWidget {
   }
 }
 
-/// What the Overview's rows show at their width: the drawing's columns
-/// while they leave the step room for a few words. Narrower, the cache goes
-/// first, then the context, then hc's word, and the name narrows last, so
-/// that every row keeps the same columns at the same places.
+/// How many of [columns], each as wide as it is with its gap, [room] holds,
+/// in the order they stay: the first that doesn't fit takes those after it,
+/// however little room they would need, so that a row that narrows loses
+/// them in their order.
+int columnsIn(double room, List<double> columns) {
+  var left = room;
+  var held = 0;
+  for (final column in columns) {
+    if (left < column) break;
+    left -= column;
+    held++;
+  }
+  return held;
+}
+
+/// What the Overview's rows show at their width (shell.md, *A project's
+/// Overview*): each name whole, what it runs on, its state's word, what it's
+/// on, and for how long. Narrower, what it runs on goes first, then the
+/// time, then the word, and the name gives way last, once what it's on has
+/// only its first words left, so that every row keeps the same columns at
+/// the same places. On the phone, a row is its name and what it's on.
 @immutable
 class TreeColumns {
   const TreeColumns._({
+    required this.name,
     required this.word,
-    required this.context,
-    required this.cache,
-    required this.narrower,
+    required this.time,
+    required this.runsOn,
   });
 
-  /// The columns of rows [width] wide.
-  factory TreeColumns.at(double width) {
-    var room = width - _least - _stepLeast;
-    // A column that goes takes those after it, however little room they
-    // would need, so that they go in their order as the row narrows.
-    bool fits(double column) {
-      if (room < column) {
-        room = double.negativeInfinity;
-        return false;
-      }
-      room -= column;
-      return true;
-    }
-
+  /// The columns of rows [width] wide whose widest name takes [name]
+  /// ([widestName]): at least as drawn on the desktop, and on the [phone]
+  /// no wider than it is.
+  factory TreeColumns.at(
+    double width, {
+    required double name,
+    required bool phone,
+  }) {
+    final names = phone ? name : math.max(name, _name);
+    final left = width - _frame - names - _gap;
+    final held = phone
+        ? 0
+        : columnsIn(left - _onBeside, [
+            _gap + wordWidth,
+            _gap + timeWidth,
+            _gap + runsOnWidth,
+          ]);
     return TreeColumns._(
-      word: fits(_word),
-      context: fits(_context),
-      cache: fits(_cache),
-      narrower: switch (width - _least - _stepLeast) {
-        < 0 && final short => -short,
-        _ => 0,
-      },
+      name: left < _onLeast ? math.max(0, names + left - _onLeast) : names,
+      word: held > 0,
+      time: held > 1,
+      runsOn: held > 2,
     );
   }
 
-  /// A row's room for its avatar, name and gaps, with its margins: a
-  /// chat's and a member's alike, so that their columns line up.
-  static const _least = 248.0;
+  /// How wide the names' column is where [names] all stand whole, each a
+  /// member's or not, set in [type] at the text's [scaler]: a chat's and a
+  /// member's columns line up, so a member's name has less of it.
+  static double widestName(
+    Iterable<(String, bool member)> names,
+    TextStyle type,
+    TextScaler scaler,
+  ) {
+    final painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    );
+    var widest = 0.0;
+    for (final (name, member) in names) {
+      painter
+        ..text = TextSpan(text: name, style: type.merge(nameType(member)))
+        ..layout();
+      final width = painter.width.ceilToDouble() + (member ? hang : 0);
+      widest = math.max(widest, width);
+    }
+    painter.dispose();
+    return widest;
+  }
 
-  /// The room each column takes, with its gap.
-  static const _word = 66.0;
-  static const _context = 54.0;
-  static const _cache = 186.0;
+  /// A name's type: a chat's and a routine's in bold, and a member's not.
+  static TextStyle nameType(bool member) => TextStyle(
+    fontSize: FontSizes.s,
+    fontWeight: member ? null : FontWeight.w500,
+  );
 
-  /// The room the step keeps before a column goes: a few words.
-  static const _stepLeast = 120.0;
+  /// How much further in a member's name starts than its chat's.
+  static const hang = 26.0;
+
+  /// A row's margins and its avatar, with its gap.
+  static const _frame = 48.0;
+
+  static const _gap = 10.0;
+
+  /// The names' column as drawn, which wider names widen.
+  static const _name = 184.0;
+
+  /// The room a row's drawn name takes, with its margins and its avatar.
+  static const _least = _frame + _name + _gap;
+
+  static const runsOnWidth = 124.0;
+  static const wordWidth = 56.0;
+  static const timeWidth = 46.0;
+
+  /// The room what it's on keeps beside a column, which goes to leave it:
+  /// a few words.
+  static const _onBeside = 120.0;
+
+  /// The room what it's on keeps beside its name, which gives way to leave
+  /// it: its first words.
+  static const _onLeast = 96.0;
+
+  /// How wide a chat's name's column is.
+  final double name;
 
   final bool word;
-  final bool context;
-  final bool cache;
-
-  /// How much narrower than the drawing's the name is.
-  final double narrower;
+  final bool time;
+  final bool runsOn;
 }
 
-/// An agent's row in the Overview's tree (app.css's `.ptree.ov .pt-r`): its
-/// avatar, its name, a chat's in bold or a member's in its team, and its
-/// vendor muted; hc's word for it; its status message as the step, or why
-/// it stopped, or since when it is paused; its context; and its cache, with
-/// when the idle rule compacts it, each column there while the row's width
-/// has room for it ([TreeColumns]). A member's row hangs under its chat's.
-/// Tapping a row opens that agent's chat, a member's in place; a
-/// right-click, or a long press on the phone, opens its chat's menu.
+/// An agent's row in the Overview's tree (design page 118's `.ptree.ov.n2
+/// .pt-r`): its avatar and its name, a chat's in bold or a member's in its
+/// team; what it runs on, its model and effort, else its agent's name; hc's
+/// word for it; what it's on ([_OnWords]); and for how long it has been so,
+/// each column there while the row's width has room for it ([TreeColumns]).
+/// A member's row hangs under its chat's. Tapping a row opens that agent's
+/// chat, a member's in place; a right-click, or a long press on the phone,
+/// opens its chat's menu.
 class TreeRow extends HookConsumerWidget {
-  const TreeRow({super.key, required this.chat, this.coordinator});
+  const TreeRow({
+    super.key,
+    required this.chat,
+    this.coordinator,
+    required this.name,
+  });
 
   final Chat chat;
 
   /// Its chat's coordinator, when it is a member.
   final Chat? coordinator;
+
+  /// How wide its tree's widest name is ([TreeColumns.widestName]).
+  final double name;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1043,33 +1137,15 @@ class TreeRow extends HookConsumerWidget {
     final coordinator = this.coordinator;
     final member = coordinator != null;
     final ended = hasEnded(chat);
-    final pausedAt = chat.pausedAt;
     final agent = ref.watch(agentProvider(chat.kind));
-    final now = useTime(ref.watch(clockProvider), (now) {
-      final changes = [
-        ?overviewCacheLabelChanges(chat, agent, now),
-        if (pausedAt != null) ?stampLabelChanges(pausedAt, now),
-      ];
-      return changes.isEmpty
-          ? null
-          : changes.reduce((a, b) => a.isBefore(b) ? a : b);
-    });
+    final since = standsSince(chat);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => since == null ? null : waitLabelChanges(since, now),
+    );
     final word = isStarting(chat) ? '' : StatusWord.of(chat, ended: ended).$1;
-    final cache = overviewCacheLabel(chat, agent, now);
     final muted = TextStyle(color: palette.ink3);
-    // An act of yours on it on its way past its wait says so in its step's
-    // place (A426's answer 1).
-    final late = ref.watch(chatActLateProvider(chat.id));
-    final step = switch (chat) {
-      _ when late => Text('On its way', style: muted),
-      Chat(state: AgentState.stopped, :final stop?) => Text(
-        stopReason(stop, agent, interruption: chat.interruption),
-        style: muted,
-      ),
-      _ when pausedAt != null => Text(sinceLabel(pausedAt, now), style: muted),
-      // What it says it does, as its bubble reads it (A69).
-      _ => MessageLine(chat.status ?? '', style: muted),
-    };
+    final phone = FormFactor.of(context) == FormFactor.phone;
     // A right-click on it opens its chat's menu, the one its chat's ⋯
     // does, under the pointer, and on the phone a long press its sheet
     // (navigation.md, *Doors, menus and keys*, rule 2): a member's its
@@ -1078,7 +1154,11 @@ class TreeRow extends HookConsumerWidget {
       menu: (context, asked) => ChatMenu(chat: chat.id, openOn: asked),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final columns = TreeColumns.at(constraints.maxWidth);
+          final columns = TreeColumns.at(
+            constraints.maxWidth,
+            name: name,
+            phone: phone,
+          );
           return TreeRowFrame(
             chat: chat,
             member: member,
@@ -1089,56 +1169,48 @@ class TreeRow extends HookConsumerWidget {
             onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
             children: [
               SizedBox(
-                width: math.max(0, (member ? 164 : 190) - columns.narrower),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      if (coordinator != null)
-                        TextSpan(text: teamNameOf(chat, coordinator))
-                      else
-                        TextSpan(
-                          text: chat.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w500,
-                            // Muted until its agent titles it.
-                            color: chat.titled ? palette.ink : palette.ink3,
-                          ),
-                        ),
-                      TextSpan(text: ' · ${agent.name}', style: muted),
-                    ],
+                width: math.max(
+                  0,
+                  columns.name - (member ? TreeColumns.hang : 0),
+                ),
+                child: Text(
+                  coordinator == null
+                      ? chat.name
+                      : teamNameOf(chat, coordinator),
+                  style: TreeColumns.nameType(member).copyWith(
+                    // A chat's muted until its agent titles it.
+                    color: switch (member) {
+                      true => null,
+                      false when chat.titled => palette.ink,
+                      false => palette.ink3,
+                    },
                   ),
                 ),
               ),
-              if (columns.word) ...[
-                const SizedBox(width: 10),
-                SizedBox(width: 56, child: Text(word)),
-              ],
-              const SizedBox(width: 10),
-              Expanded(child: step),
-              if (columns.context) ...[
-                const SizedBox(width: 10),
-                SizedBox(width: 44, child: ContextFigure(chat.context)),
-              ],
-              if (columns.cache) ...[
+              if (columns.runsOn) ...[
                 const SizedBox(width: 10),
                 SizedBox(
-                  width: 176,
-                  child: Text.rich(
-                    TextSpan(
-                      style: muted,
-                      children: [
-                        TextSpan(text: cache.cache),
-                        if (cache.compacts case final compacts?) ...[
-                          const TextSpan(text: ', '),
-                          TextSpan(
-                            text: compacts,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              color: palette.ink2,
-                            ),
-                          ),
-                        ],
-                      ],
+                  width: TreeColumns.runsOnWidth,
+                  child: Text(chat.runsOn?.label ?? agent.name, style: muted),
+                ),
+              ],
+              if (columns.word) ...[
+                const SizedBox(width: 10),
+                SizedBox(width: TreeColumns.wordWidth, child: Text(word)),
+              ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: _OnWords(chat: chat, agent: agent),
+              ),
+              if (columns.time) ...[
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: TreeColumns.timeWidth,
+                  child: Text(
+                    since == null ? '' : spanLabel(now.difference(since)),
+                    textAlign: TextAlign.end,
+                    style: muted.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -1148,6 +1220,88 @@ class TreeRow extends HookConsumerWidget {
         },
       ),
     );
+  }
+}
+
+/// Since when [chat]'s agent stands as it does, as its project's Overview
+/// says how long (shell.md): since it paused; since its turn began while
+/// it's at work; since what holds it stopped it, as a usage limit; since it
+/// waits on you, or stopped; else since its turn was over, however it ended.
+/// Null for one that has had none.
+DateTime? standsSince(Chat chat) => switch (chat) {
+  Chat(:final pausedAt?) => pausedAt,
+  Chat(turnOpen: true) => chat.turnSince ?? chat.since,
+  Chat(interrupted: Interruption(:final since?)) => since,
+  Chat(approvals: [final asked, ...]) => asked.requestedAt,
+  Chat(state: AgentState.stopped) ||
+  Chat(word: 'blocked') => chat.since ?? chat.turnOverAt,
+  _ => chat.turnOverAt,
+};
+
+/// What [chat]'s agent, [agent], is on, on one line of its row in its
+/// project's Overview (shell.md): why it stands still, and when it goes on,
+/// in the words its chat says it, else its unit, by its name and title, or
+/// the one it reviews, else its chat's headline, or its last words.
+class _OnWords extends HookConsumerWidget {
+  const _OnWords({required this.chat, required this.agent});
+
+  final Chat chat;
+  final AgentDescriptor agent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final wait = chat.atWork ? null : chat.limitWait;
+    final interruption = chat.atWork ? null : chat.interrupted;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) =>
+          limitWaitChange(wait, now) ??
+          interruptionWordsChange(interruption, now),
+    );
+    // An act of yours on it on its way past its wait says so in its place
+    // (A426's answer 1).
+    final late = ref.watch(chatActLateProvider(chat.id));
+    // The chats its headline or its last words name by their numbers, while
+    // they name any, as its row in Chats reads them.
+    final words = chat.headline ?? chat.latest ?? '';
+    final named = chatNumbers.hasMatch(words)
+        ? ref.watch(chatNamesProvider)
+        : ChatNames.none;
+    return switch (chat) {
+      _ when late => Text('On its way', style: TextStyle(color: palette.ink3)),
+      Chat(:final switchingTo?) => MessageLine(switchingLabel(switchingTo)),
+      Chat(state: AgentState.stopped, :final stop?) => Text(
+        stopReason(stop, agent, interruption: chat.interruption),
+      ),
+      _ when wait != null => MessageLine(
+        [limitWaitWords(wait), ?limitWaitWhen(wait, now)].join(' · '),
+      ),
+      _ when interruption != null && !interruption.waitsForYou => Text(
+        interruptionWords(interruption, agent, now),
+      ),
+      Chat(:final unit?) => Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: unit.name,
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: palette.ink2,
+              ),
+            ),
+            TextSpan(
+              text: unit.reviews
+                  ? '  Reviews: ${unit.title}'
+                  : '  ${unit.title}',
+            ),
+          ],
+        ),
+      ),
+      _ => MessageLine(words, chats: named),
+    };
   }
 }
 

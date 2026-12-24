@@ -33,9 +33,8 @@ import '../widgets/tip.dart';
 String tokensLabel(int tokens) =>
     tokens < 1000 ? '$tokens' : '${tokens ~/ 1000}k';
 
-/// An agent's context as a row says it after its step, the Overview's
-/// and the team strip's (design page 1's `.ctxv`): its tokens as the donut
-/// says them, at the row's end in figures that line up; nothing while the
+/// An agent's context as its team's strip says it after its step (design
+/// page 1's `.ctxv`): its tokens as the donut says them, at the row's end in figures that line up; nothing while the
 /// server doesn't know it.
 class ContextFigure extends StatelessWidget {
   const ContextFigure(this.agentContext, {super.key});
@@ -144,8 +143,8 @@ DateTime _nextMinute(DateTime at, DateTime now) =>
     at.subtract(Duration(minutes: _minutesIn(at.difference(now)) - 1));
 
 /// [chat]'s cache, as its popover says it after Cache: warm, with the
-/// minutes left, rounded up; then cold since it went, as the Overview's rows
-/// say it, or cold alone before Claude's first turn has ended.
+/// minutes left, rounded up; then cold since it went, or cold alone before
+/// Claude's first turn has ended.
 String cacheLabel(Chat chat, DateTime now) {
   final until = chat.cacheWarmUntil;
   if (until == null) return 'cold';
@@ -194,51 +193,6 @@ DateTime? ruleTipChanges(Chat chat, DateTime now) =>
       final at? => _nextMinute(at, now),
       null => null,
     };
-
-/// [chat]'s cache as the Overview's row says it (the shell page, project,
-/// note 5), as its agent, [agent], keeps one (A147): warm, with the minutes
-/// left, rounded up; cold since it went, or cold before its first turn has
-/// ended; unknown for an agent with no warm cache to tell, as Codex. While
-/// the idle rule is due, its countdown follows, in minutes rounded up, as
-/// [compacts].
-({String cache, String? compacts}) overviewCacheLabel(
-  Chat chat,
-  AgentDescriptor agent,
-  DateTime now,
-) {
-  final until = chat.cacheWarmUntil;
-  final cache = switch (until) {
-    _ when !agent.can.contains(AgentCan.warmCache) => 'unknown',
-    null => 'cold',
-    _ when now.isBefore(until) =>
-      'warm ${_minutesIn(until.difference(now))} min',
-    _ => _coldSince(until, now),
-  };
-  final at = _compactsAt(chat, now);
-  return (
-    cache: cache,
-    compacts: at == null
-        ? null
-        : 'compacts in ${_minutesIn(at.difference(now))}',
-  );
-}
-
-/// When [overviewCacheLabel] of [chat], of [agent], next changes after
-/// [now]: as the popover's cache does, and at each minute of the idle
-/// rule's countdown.
-DateTime? overviewCacheLabelChanges(
-  Chat chat,
-  AgentDescriptor agent,
-  DateTime now,
-) {
-  final changes = [
-    if (agent.can.contains(AgentCan.warmCache)) ?cacheLabelChanges(chat, now),
-    ?ruleTipChanges(chat, now),
-  ];
-  return changes.isEmpty
-      ? null
-      : changes.reduce((a, b) => a.isBefore(b) ? a : b);
-}
 
 /// When a cache warm [until] went cold, as of [now]: at its time that day,
 /// then yesterday, then its date.

@@ -300,6 +300,18 @@ fields:
   ### waiting. It goes with its move or its compaction: a pick its session
   ### never names is refused, and its move ends with it.
   pickStep: PickPhase?
+  ### When its newest turn was over, however it ended (A480; shell.md, *A
+  ### project's Overview*): at its own end, or, which [lastTurnEndedAt]
+  ### leaves out, at an interrupt of yours or a failure, as its machine
+  ### knows them. How long it has been at rest counts from it. Null before
+  ### its first turn's end, and from a server before it.
+  turnOverAt: DateTime?
+  ### The unit it has in hand (A480; shell.md, *A project's Overview*), as
+  ### `ruddr agent ls` names it: one it fixes, else one it works on or
+  ### reviews. Told again as a step of its unit's changes it, and by no
+  ### other. Null for none, for a chat that's no member, and from a server
+  ### before it.
+  unit: ChatUnit?
   ### The id the app sent its launch with (S629; agents.launch): by it the
   ### app knows, before the launch answers, the chat it already shows.
   ### Null for one launched with none, and from a server before it.

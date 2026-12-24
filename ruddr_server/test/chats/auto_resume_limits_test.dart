@@ -217,6 +217,42 @@ void main() {
             );
           },
         );
+
+        group('when hc says its agent is on an error,', () {
+          late ChatListRow row;
+
+          setUpAll(() async {
+            await world.status(agent.agentId, 'error');
+            row = world.chats.list.rowOf(agent.chatId)!;
+          });
+
+          test(
+            'then its row tells the limit beside that error, and no stop, so its Overview says why it stands still (A480).',
+            () {
+              expect(
+                [
+                  row.status?.state,
+                  row.interruption?.cause,
+                  row.interruption?.resetsAt,
+                  row.stopped,
+                ],
+                [
+                  AgentState.error,
+                  InterruptionCause.usageLimit,
+                  DateTime.utc(2026, 11, 20, 20),
+                  null,
+                ],
+              );
+            },
+          );
+
+          test(
+            'then its row tells that its turn was over at 17:00, when the limit stopped it (A480).',
+            () {
+              expect(row.turnOverAt, DateTime.utc(2026, 11, 20, 17));
+            },
+          );
+        });
       },
     );
 

@@ -183,6 +183,35 @@ void main() {
     },
   );
 
+  test(
+    'Given a row whose last turn ended by itself at 14:02, and whose newest was over at 14:20, as you stopped it, '
+    'when the app maps it, '
+    'then its newest turn was over at 14:20, its last own end still 14:02.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          lastTurnEndedAt: DateTime.utc(2026, 11, 6, 14, 2),
+          turnOverAt: DateTime.utc(2026, 11, 6, 14, 20),
+        ),
+      );
+
+      expect(
+        (chat.turnOverAt, chat.turnEndedAt),
+        (DateTime.utc(2026, 11, 6, 14, 20), DateTime.utc(2026, 11, 6, 14, 2)),
+      );
+    },
+  );
+
+  test('Given a row from a server before A480, whose last turn ended at 14:02, '
+      'when the app maps it, '
+      'then its newest turn was over at 14:02.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(lastTurnEndedAt: DateTime.utc(2026, 11, 6, 14, 2)),
+    );
+
+    expect(chat.turnOverAt, DateTime.utc(2026, 11, 6, 14, 2));
+  });
+
   test('Given a row whose idle rule is off, '
       'when the app maps it, '
       "then the chat's idle rule is off.", () {

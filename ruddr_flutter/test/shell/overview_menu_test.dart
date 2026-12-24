@@ -11,7 +11,8 @@ import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart' show setPhoneDrawingSize;
-import 'project_overview_test.dart' show treeNames, treeRow;
+import '../support/overview.dart' show treeRow;
+import 'project_overview_test.dart' show treeNames;
 
 // An agent's row in its project's Overview opens its chat's menu, the one
 // its ⋯ opens, on a right-click under the pointer, and on the phone on a

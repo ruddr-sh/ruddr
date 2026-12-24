@@ -12831,11 +12831,26 @@ final class Units implements OwedLines, TeamUnits {
   /// The unit the member in chat [chatId] has in hand, by name (S163):
   /// one it fixes, else one it works on or reviews, handed to it; null for
   /// none, or a chat that's no member.
-  String? inHandOf(int chatId) {
+  String? inHandOf(int chatId) => _heldIn(chatId)?.name;
+
+  /// What the member in chat [chatId] is on, as its row tells it (A480):
+  /// the unit [inHandOf] names, its title, and whether it reviews it.
+  ChatUnit? onUnitOf(int chatId) => switch (_heldIn(chatId)) {
+    final unit? => ChatUnit(
+      name: unit.name,
+      title: unit.title,
+      reviews: unit.status == UnitStatus.review,
+    ),
+    null => null,
+  };
+
+  /// The unit the member in chat [chatId] has in hand ([_inHandOf]); null
+  /// for none, or a chat that's no member.
+  TeamUnit? _heldIn(int chatId) {
     final chat = team.agents.chat(chatId);
     final (coordinator, name) = (chat?.coordinatorChatId, chat?.memberName);
     if (coordinator == null || name == null) return null;
-    return _inHandOf(coordinator, name)?.name;
+    return _inHandOf(coordinator, name);
   }
 
   /// The unit member [name] of team [teamId] has in hand: one it fixes, else

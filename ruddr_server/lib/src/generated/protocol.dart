@@ -149,6 +149,7 @@ import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/chat_row_read.dart' as _i3s4ensb;
 import 'chats/chat_step.dart' as _iwcvrgwu;
 import 'chats/chat_step_kind.dart' as _ituiopa6;
+import 'chats/chat_unit.dart' as _iw0jtppu;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
@@ -573,6 +574,7 @@ export 'chats/chat_list_row.dart';
 export 'chats/chat_row_read.dart';
 export 'chats/chat_step.dart';
 export 'chats/chat_step_kind.dart';
+export 'chats/chat_unit.dart';
 export 'chats/compaction.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
@@ -1009,6 +1011,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3s4ensb.ChatRowRead>,
           _is.getType<_iwcvrgwu.ChatStep>,
           _is.getType<_ituiopa6.ChatStepKind>,
+          _is.getType<_iw0jtppu.ChatUnit>,
           _is.getType<_iyntk669.Compaction>,
           _is.getType<_iqz4l3vb.Interruption>,
           _is.getType<_i5jtqp51.InterruptionCause>,
@@ -1432,6 +1435,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3s4ensb.ChatRowRead?>,
           _is.getType<_iwcvrgwu.ChatStep?>,
           _is.getType<_ituiopa6.ChatStepKind?>,
+          _is.getType<_iw0jtppu.ChatUnit?>,
           _is.getType<_iyntk669.Compaction?>,
           _is.getType<_iqz4l3vb.Interruption?>,
           _is.getType<_i5jtqp51.InterruptionCause?>,
@@ -2082,6 +2086,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatRowRead',
           'ChatStep',
           'ChatStepKind',
+          'ChatUnit',
           'Compaction',
           'Interruption',
           'InterruptionCause',
@@ -9521,6 +9526,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ituiopa6.ChatStepKind) {
       return _ituiopa6.ChatStepKind.fromJson(data) as T;
     }
+    if (t == _iw0jtppu.ChatUnit) {
+      return _iw0jtppu.ChatUnit.fromJson(data) as T;
+    }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
     }
@@ -10823,6 +10831,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ituiopa6.ChatStepKind?>()) {
       return (data != null ? _ituiopa6.ChatStepKind.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iw0jtppu.ChatUnit?>()) {
+      return (data != null ? _iw0jtppu.ChatUnit.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
@@ -13565,6 +13576,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i3s4ensb.ChatRowRead => 'ChatRowRead',
       _iwcvrgwu.ChatStep => 'ChatStep',
       _ituiopa6.ChatStepKind => 'ChatStepKind',
+      _iw0jtppu.ChatUnit => 'ChatUnit',
       _iyntk669.Compaction => 'Compaction',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
@@ -14100,6 +14112,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatStep';
       case _ituiopa6.ChatStepKind():
         return 'ChatStepKind';
+      case _iw0jtppu.ChatUnit():
+        return 'ChatUnit';
       case _iyntk669.Compaction():
         return 'Compaction';
       case _iqz4l3vb.Interruption():
@@ -15061,6 +15075,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatStepKind') {
       return deserialize<_ituiopa6.ChatStepKind>(data['data']);
+    }
+    if (dataClassName == 'ChatUnit') {
+      return deserialize<_iw0jtppu.ChatUnit>(data['data']);
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);

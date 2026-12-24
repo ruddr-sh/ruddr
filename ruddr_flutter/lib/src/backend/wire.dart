@@ -242,6 +242,16 @@ Chat chatOf(
     // When its agent went to work on its open turn, as its machine tells
     // it (S404): its live line's count; null from a server before it.
     turnSince: row.turnSince,
+    // When its newest turn was over, however it ended (A480): from a server
+    // before it, its last turn's own end alone.
+    turnOverAt: row.turnOverAt ?? row.lastTurnEndedAt,
+    // The unit it has in hand, a member's, and its headline, for its row in
+    // its project's Overview (A480): no unit from a server before it.
+    unit: switch (row.unit) {
+      final unit? => ChatUnit(unit.name, unit.title, reviews: unit.reviews),
+      null => null,
+    },
+    headline: row.headline,
     // When your last message in it went in, which keeps it in Focus for a
     // while (S292; A217): null from a server before it.
     wroteAt: row.wroteAt,

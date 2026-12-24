@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -55,10 +53,23 @@ List<Routine> overviewRoutines(List<Routine> routines, String find) {
 /// on the phone, its next run alone. A click opens the chat on it
 /// ([showChatRoutine]).
 class RoutineTreeRow extends HookConsumerWidget {
-  const RoutineTreeRow({super.key, required this.routine, required this.chat});
+  const RoutineTreeRow({
+    super.key,
+    required this.routine,
+    required this.chat,
+    required this.name,
+  });
 
   final Routine routine;
   final Chat chat;
+
+  /// How wide its tree's widest name is ([TreeColumns.widestName]).
+  final double name;
+
+  /// How wide its chat's name's column is, in a row with room for every
+  /// column and in a narrower one.
+  static const _chat = 154.0;
+  static const _chatNarrow = 98.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,7 +79,11 @@ class RoutineTreeRow extends HookConsumerWidget {
     final muted = TextStyle(color: palette.ink3);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = TreeColumns.at(constraints.maxWidth);
+        final columns = TreeColumns.at(
+          constraints.maxWidth,
+          name: name,
+          phone: phone,
+        );
         return TreeRowFrame(
           lead: Glyph(Glyphs.clock, size: 14, color: palette.ink3),
           member: false,
@@ -78,13 +93,12 @@ class RoutineTreeRow extends HookConsumerWidget {
           onTap: () => showChatRoutine(ref, chat.id, routine.name),
           children: [
             SizedBox(
-              width: math.max(0, 190 - columns.narrower),
+              width: columns.name,
               child: Text(
                 routine.name,
-                style: TextStyle(
-                  fontWeight: FontWeight.w500,
-                  color: routine.active ? palette.ink : palette.ink3,
-                ),
+                style: TreeColumns.nameType(
+                  false,
+                ).copyWith(color: routine.active ? palette.ink : palette.ink3),
               ),
             ),
             const SizedBox(width: 10),
@@ -107,7 +121,10 @@ class RoutineTreeRow extends HookConsumerWidget {
               const SizedBox(width: 10),
               ChatAvatar(chat: chat, size: 16, ring: palette.page),
               const SizedBox(width: 6),
-              SizedBox(width: columns.cache ? 154 : 98, child: Text(chat.name)),
+              SizedBox(
+                width: columns.runsOn ? _chat : _chatNarrow,
+                child: Text(chat.name),
+              ),
             ],
           ],
         );

@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/project_screen.dart';
@@ -15,6 +16,37 @@ import '../support/routines_fixtures.dart';
 // November 2026.
 
 void main() {
+  testWidgets(
+    "Given Larch on the phone with one routine, What the stores say, a longer name than any of its agents', "
+    'when its Overview shows, '
+    'then its name stands whole, its next run after it.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [ProjectRoutinesPage.stores],
+      );
+
+      await startPhoneOnOverview(tester, backend, project: Projects.larch.id);
+
+      final row = overviewRoutine('What the stores say');
+      final name = find.descendant(
+        of: row,
+        matching: find.text('What the stores say'),
+      );
+      final runs = find.descendant(
+        of: row,
+        matching: find.text('1 December, 09:00'),
+      );
+      expect(
+        {
+          'cut': tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+          'after it': tester.getRect(runs).left >= tester.getRect(name).right,
+        },
+        {'cut': false, 'after it': true},
+      );
+    },
+  );
+
   group('Given Larch with five routines on the phone, one off,', () {
     late FakeBackend backend;
 

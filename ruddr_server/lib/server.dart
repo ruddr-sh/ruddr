@@ -1183,6 +1183,9 @@ Future<Serverpod> run(
   // Each row names the threads where its agent answered you (S356), as
   // the decisions' start tells them, then as they move.
   chatList.followAnswers(decisions);
+  // Each member's row names the unit it's on, as the units' steps move it
+  // (A480).
+  chatList.followUnits(units);
   // Each chat's row names the issues started in it (S579).
   chatList.issuesOf = decisions.reviews.issuesOfChat;
   decisions.chatIssuesMoved = chatList.issuesMoved;
