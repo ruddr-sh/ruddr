@@ -115,6 +115,13 @@ void main() {
       );
     });
 
+    test(
+      "then its app is built as the package's, which names LEMON& SOFTWARE LTDA as whose it is (windows/runner/Runner.rc).",
+      () {
+        expect(packaged.app, startsWith('RUDDR_PACKAGE=1 '));
+      },
+    );
+
     test('then it holds each image its manifest names.', () {
       final document = XmlDocument.parse(packaged.manifest!);
       final visual = the(document, 'uap:VisualElements');

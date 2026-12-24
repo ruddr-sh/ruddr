@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qr/qr.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+import 'package:ruddr_flutter/src/shell/network_marks.dart';
 import 'package:ruddr_flutter/src/shell/pair_phone.dart';
 import 'package:ruddr_flutter/src/shell/pc_network.dart';
 
@@ -20,15 +22,34 @@ import 'sign_in.dart';
 
 /// This PC's network as Windows reads it: its [addresses], each on its
 /// interface, and the interface it routes through, [routed], none while
-/// it routes through none; each as a test changes it.
-class TableNetwork implements PcNetwork {
-  TableNetwork(this.addresses, {required this.routed});
+/// it routes through none; and the interfaces whose network Windows marks
+/// [private], none unless a test says so, the rest Public; each as a test
+/// changes it. While [held] is given, a read of the marks answers as they
+/// stood as it began, once [held] ends.
+class TableNetwork implements PcNetwork, NetworkMarks {
+  TableNetwork(
+    this.addresses, {
+    required this.routed,
+    Set<int>? private = const {},
+  }) : marked = private;
 
   final List<PcAddress> addresses;
   int? routed;
 
+  /// The interfaces whose network Windows marks Private; null while Windows
+  /// can't say.
+  Set<int>? marked;
+  Completer<void>? held;
+
   @override
   PcAddresses read() => windowsAddresses(addresses, routed: routed);
+
+  @override
+  Future<Set<int>?> private() async {
+    final then = marked;
+    await held?.future;
+    return then;
+  }
 }
 
 /// A Mac's network as macOS reads it (S573): its [addresses], each on its

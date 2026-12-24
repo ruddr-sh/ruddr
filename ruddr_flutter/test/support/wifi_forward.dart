@@ -100,7 +100,7 @@ Future<void> startForwarding(
   WidgetTester tester,
   FakeBackend backend, {
   required Clock clock,
-  required PcNetwork network,
+  required TableNetwork network,
   required WifiFirewall firewall,
   required WifiListen relay,
   required WifiKept kept,
@@ -119,7 +119,7 @@ Future<void> startForwarding(
           firewall: firewall,
           relay: relay,
           kept: kept,
-          packaged: packaged,
+          marks: packaged ? network : null,
         );
         ref.onDispose(() => unawaited(forward.close()));
         unawaited(forward.start());

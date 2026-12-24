@@ -130,7 +130,9 @@ The app is one, packaged or not, and asks Windows once, as it starts
   The Store answers only for an app it installed.
 - **Its notifications** are the package's.
 - **Your phone's way in on your Wi-Fi** is the package's firewall rule, so Pair
-  a phone opens on its code and nothing asks first.
+  a phone opens on its code and nothing asks first. The rule holds on networks
+  marked Private, and the app listens on those alone, since Windows would ask
+  of itself on a Public one (`windows/runner/network_marks.h`).
 
 `windows/package_look.sh` tries all of it on a GitHub runner: it installs,
 starts, updates and removes the package there, and draws what it saw. It
@@ -147,8 +149,9 @@ does it run on a PC of yours.
 ### Where the pairing is kept
 
 The pairing's token is kept by `flutter_secure_storage`, in
-`%APPDATA%\io.github.marcelomendoncasoares\Ruddr`, which Windows keeps in the
-package's own folder for an app that runs from one. `path_provider` names that
+`%APPDATA%\io.github.marcelomendoncasoares\Ruddr`. An app that runs from its
+package keeps it in the package's own folder, under
+`LEMON& SOFTWARE LTDA\Ruddr`. `path_provider` names that
 folder after the `CompanyName` and `ProductName` of
 `windows/runner/Runner.rc`, so `CompanyName` stays as it is: another name
 would leave the pairing behind.

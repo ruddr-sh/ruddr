@@ -32,7 +32,8 @@ class Packager {
     await packager._tool(
       'flutter',
       'made=build/windows/x64/runner/Release\n'
-          r'mkdir -p "$made"; cp -R server "$made/"; echo "$@" > "$made/ruddr.exe"',
+          r'mkdir -p "$made"; cp -R server "$made/"; '
+          r'echo "RUDDR_PACKAGE=$RUDDR_PACKAGE $*" > "$made/ruddr.exe"',
     );
     await packager._tool('makepri.exe', 'true');
     await packager._tool(
@@ -74,11 +75,13 @@ class Packager {
       includeParentEnvironment: false,
     );
     final package = File('$root/out/Ruddr.msix');
+    final app = File('$root/out/layout/ruddr.exe');
     final manifest = File('$root/out/layout/AppxManifest.xml');
     return Packaged(
       exitCode: ran.exitCode,
       words: '${ran.stderr}'.trim(),
       files: package.existsSync() ? package.readAsLinesSync() : null,
+      app: app.existsSync() ? app.readAsStringSync() : null,
       manifest: manifest.existsSync() ? manifest.readAsStringSync() : null,
     );
   }
@@ -90,6 +93,7 @@ class Packaged {
     required this.exitCode,
     required this.words,
     required this.files,
+    required this.app,
     required this.manifest,
   });
 
@@ -101,6 +105,10 @@ class Packaged {
   /// The files the package holds, each from its root as `./ruddr.exe`; null
   /// with no package made.
   final List<String>? files;
+
+  /// What the stand-in's build was told, which it writes as the app: whether
+  /// it's the package's, then its arguments; null with none built.
+  final String? app;
 
   /// The package's manifest; null with none written.
   final String? manifest;

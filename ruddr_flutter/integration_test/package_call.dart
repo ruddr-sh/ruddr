@@ -2,8 +2,9 @@
 // the app on the demo's made-up chats, run from its package, so that a call
 // comes with no agent behind it. It makes one as its window starts, on the
 // demo's last chat, and once that chat opens it writes its name to
-// look-opened.txt in the package's own folder. Started by a click on that
-// notification, as from the notification centre, it makes none.
+// look-opened.txt in the package's own folder. Once look-open.txt is there,
+// it opens that chat itself, as its row does. Started by a click on that
+// notification, as from the notification centre, it makes no call.
 //
 // windows/package.sh builds it, for a GitHub runner alone, with
 // RUDDR_PACKAGE_TARGET=integration_test/package_call.dart.
@@ -67,6 +68,12 @@ Future<void> main(List<String> args) async {
   );
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
   await frame.show();
+  final ask = File([keeps, 'look-open.txt'].join(Platform.pathSeparator));
+  Timer.periodic(const Duration(milliseconds: 500), (asked) {
+    if (!ask.existsSync()) return;
+    asked.cancel();
+    container.read(openChatIdProvider.notifier).open(chat.id, fromRail: true);
+  });
   if (args.contains(_clicked)) return;
   backend.call(
     Call(

@@ -92,8 +92,15 @@ BEGIN
             // path_provider names the app's folder in %APPDATA% after the
             // CompanyName and the ProductName, and the pairing's token is
             // kept there (flutter_secure_storage): another name would leave
-            // the pairing behind, in the folder the old one named.
+            // the pairing behind, in the folder the old one named. A package
+            // of Windows' own, which windows/package.sh makes, has a folder
+            // of its own, so there it's whose app it is, as Windows shows it
+            // where it asks about the app (A444).
+#ifdef RUDDR_PACKAGE
+            VALUE "CompanyName", "LEMON& SOFTWARE LTDA" "\0"
+#else
             VALUE "CompanyName", "io.github.marcelomendoncasoares" "\0"
+#endif
             VALUE "FileDescription", "Ruddr" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "ruddr" "\0"

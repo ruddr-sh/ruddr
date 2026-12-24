@@ -12,6 +12,13 @@ function Wait-Until([int] $seconds, [scriptblock] $holds) {
   return $false
 }
 
+# Puts every window away, the runner's own terminal among them, which stands
+# over whatever opens after it and takes its keys.
+function Hide-Windows {
+  (New-Object -ComObject Shell.Application).MinimizeAll() | Out-Null
+  Start-Sleep -Seconds 1
+}
+
 function Save-Screen([string] $as) {
   $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
