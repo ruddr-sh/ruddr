@@ -2877,9 +2877,10 @@ class SheetGrab extends StatelessWidget {
 /// What scrolls in a phone's sheet, [child], fading out at its foot while
 /// more of it stands below, the fade shorter as less does (phone.md, *A
 /// sheet pulls up*; page 21's `.sh-list.fade`), [on] the phone's sheet;
-/// elsewhere, as on the desktop, as it is. What stands on another [ground]
-/// than the sheet's fades into that, as a role's instructions on their
-/// well (page 68's `.instr`).
+/// elsewhere, as on the desktop, as it is, but for a long team's strip,
+/// which fades on it too (L599). What stands on another [ground] than the
+/// sheet's fades into that, as a role's instructions on their well (page
+/// 68's `.instr`).
 class SheetFade extends StatefulWidget {
   const SheetFade({
     super.key,

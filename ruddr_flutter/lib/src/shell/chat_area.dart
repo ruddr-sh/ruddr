@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -275,7 +276,7 @@ double _riseOf(_Shown? from, _Shown? to) {
 /// An open chat, or its agent's screen in its place: another view, which
 /// fades in from below as you open it, and from above as you go back
 /// (motion.md).
-class _ChatOrScreen extends ConsumerWidget {
+class _ChatOrScreen extends HookConsumerWidget {
   const _ChatOrScreen({
     super.key,
     required this.known,
@@ -298,6 +299,10 @@ class _ChatOrScreen extends ConsumerWidget {
     // when you come back.
     if (draft == null) ref.listen(threadProvider(chat.id), (_, _) {});
     final screen = draft == null && ref.watch(openScreenProvider) == chat.id;
+    // How tall its message box last stood, held here so that the chat comes
+    // back from its agent's screen with its team's strip as it stood, from
+    // its first frame.
+    final box = useValueNotifier(0.0);
     final Widget view = screen
         ? ScreenView(key: const ValueKey(ScreenView), known: known, chat: chat)
         : _ChatView(
@@ -305,6 +310,7 @@ class _ChatOrScreen extends ConsumerWidget {
             known: known,
             chat: chat,
             draft: draft,
+            box: box,
           );
     return AnimatedSwitcher(
       duration: Motion.of(context).medium,
@@ -359,6 +365,7 @@ class _ChatView extends HookConsumerWidget {
     required this.known,
     required this.chat,
     this.draft,
+    required this.box,
   });
 
   /// What the chat is known by, as [ChatBody.known].
@@ -366,6 +373,10 @@ class _ChatView extends HookConsumerWidget {
 
   final Chat chat;
   final NewChat? draft;
+
+  /// How tall its message box stands, which its team's strip leaves its
+  /// room, told once the frame it was laid out in ends.
+  final ValueNotifier<double> box;
 
   /// How tall its header is.
   static const header = ChatArea.header;
@@ -384,10 +395,22 @@ class _ChatView extends HookConsumerWidget {
           )
         : const _Team(null, []);
     final strip = ref.watch(openTeamStripProvider) == chat.id;
+    void boxStands(Size size) {
+      if (size.height == box.value) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) box.value = size.height;
+      });
+    }
+
     // Its body draws none of its team, and stays as it was built as the
     // team or its strip changes (A181).
     final body = useMemoized(
-      () => ChatBody(known: known, chat: chat, draft: draft),
+      () => ChatBody(
+        known: known,
+        chat: chat,
+        draft: draft,
+        onBoxLaidOut: boxStands,
+      ),
       [known, chat, draft],
     );
     // Nothing typed or clicked reaches its chat once it leaves: for another
@@ -407,23 +430,36 @@ class _ChatView extends HookConsumerWidget {
               members: members,
             ),
           ),
-          // It slides down from under the header, and back up as it closes
-          // (motion.md, The state and the team strip).
-          Fold(
-            slides: true,
-            child: strip && members.isNotEmpty
-                ? TeamStrip(coordinator: chat, members: members)
-                : null,
-          ),
-          // The chat's state, which gives its place to the team's strip
-          // while that shows.
-          if (draft == null)
-            StateStrip(
-              chat: chat.id,
-              team: chat.inTeam,
-              folded: strip && members.isNotEmpty,
+          Expanded(
+            child: CustomMultiChildLayout(
+              delegate: _UnderHead(box),
+              children: [
+                // It slides down from under the header, and back up as it
+                // closes (motion.md, The state and the team strip).
+                LayoutId(
+                  id: _Under.team,
+                  child: Fold(
+                    slides: true,
+                    child: strip && members.isNotEmpty
+                        ? TeamStrip(coordinator: chat, members: members)
+                        : null,
+                  ),
+                ),
+                // The chat's state, which gives its place to the team's
+                // strip while that shows.
+                if (draft == null)
+                  LayoutId(
+                    id: _Under.state,
+                    child: StateStrip(
+                      chat: chat.id,
+                      team: chat.inTeam,
+                      folded: strip && members.isNotEmpty,
+                    ),
+                  ),
+                LayoutId(id: _Under.body, child: body),
+              ],
             ),
-          Expanded(child: body),
+          ),
         ],
       ),
     );
@@ -434,6 +470,49 @@ class _ChatView extends HookConsumerWidget {
       child: view,
     );
   }
+}
+
+/// What stands under an open chat's header, from its top down: its team's
+/// strip, its state's, and its thread over its message box.
+enum _Under { team, state, body }
+
+/// Its strips as tall as they need, one under the other, and its thread and
+/// message box in all they leave. The team's takes at most half the room
+/// between the header and the message box, [box] tall, past which its rows
+/// scroll in it (L599).
+class _UnderHead extends MultiChildLayoutDelegate {
+  _UnderHead(this.box) : super(relayout: box);
+
+  final ValueListenable<double> box;
+
+  @override
+  void performLayout(Size size) {
+    var under = 0.0;
+    void stand(_Under strip, double most) {
+      if (!hasChild(strip)) return;
+      final height = layoutChild(
+        strip,
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: math.max(0, most),
+        ),
+      ).height;
+      positionChild(strip, Offset(0, under));
+      under += height;
+    }
+
+    stand(_Under.team, (size.height - box.value) / 2);
+    stand(_Under.state, size.height - under);
+    layoutChild(
+      _Under.body,
+      BoxConstraints.tight(Size(size.width, size.height - under)),
+    );
+    positionChild(_Under.body, Offset(0, under));
+  }
+
+  @override
+  bool shouldRelayout(_UnderHead oldDelegate) => box != oldDelegate.box;
 }
 
 /// A chat's coordinator and members, as its view draws them: the same while
@@ -941,6 +1020,7 @@ class ChatBody extends HookConsumerWidget {
     required this.known,
     required this.chat,
     this.draft,
+    this.onBoxLaidOut,
   });
 
   /// What the chat is known by, which a new chat's chat keeps, and with it
@@ -951,6 +1031,10 @@ class ChatBody extends HookConsumerWidget {
 
   /// The new chat it is, until its agent starts.
   final NewChat? draft;
+
+  /// Told its message box's size, or what stands in its place, each time
+  /// it's laid out.
+  final ValueChanged<Size>? onBoxLaidOut;
 
   /// How far a new chat's card stands under its head, and in from the
   /// phone's sides, as its project chip's row does (design page 70's
@@ -1183,11 +1267,14 @@ class ChatBody extends HookConsumerWidget {
           // grows to with the caret (polish.md, *4*).
           LayoutId(
             id: ComposerPart.composer,
-            child: BoxPlace(
-              child: _BoxFold(
-                gone: draft == null && fullStateIn(context, ref, chat.id),
-                inCard: inCard,
-                child: foot,
+            child: LaidOut(
+              onLaidOut: (size) => onBoxLaidOut?.call(size),
+              child: BoxPlace(
+                child: _BoxFold(
+                  gone: draft == null && fullStateIn(context, ref, chat.id),
+                  inCard: inCard,
+                  child: foot,
+                ),
               ),
             ),
           ),
