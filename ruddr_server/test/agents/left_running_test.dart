@@ -34,23 +34,7 @@ void main() {
     final folder = await Directory.systemTemp.createTemp('left running.');
     addTearDown(() => folder.delete(recursive: true));
     program = await pidProgram(folder.path);
-    ignoresTerm = await dartCommand(
-      """
-import 'dart:async';
-import 'dart:io';
-
-void main(List<String> args) {
-  for (final signal in [ProcessSignal.sigterm, ProcessSignal.sighup]) {
-    signal.watch().listen((_) {});
-  }
-  File('\${args.single}.part').writeAsStringSync('\$pid');
-  File('\${args.single}.part').renameSync(args.single);
-  Timer(const Duration(minutes: 10), () {});
-}
-""",
-      name: 'ignores_term.dart',
-      folder: folder.path,
-    );
+    ignoresTerm = await ignoresTermProgram(folder.path);
   });
 
   withServerpod('What a chat left running', (sessionBuilder, _) {

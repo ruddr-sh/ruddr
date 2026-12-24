@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
+
 import '../machine/system_reader.dart';
 
-/// What a terminal's programs leave running as it ends (S628): each
-/// process that carries the terminal's address on its core, which hc
+/// What a terminal's programs leave running as they end (S628, S637):
+/// each process that carries the terminal's address on its core, which hc
 /// gives every program it runs as `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET`
 /// and whatever they start inherits, even one in a session of its own, as
 /// Claude runs each of its commands, or one under `nohup`; and the
@@ -12,14 +14,16 @@ import '../machine/system_reader.dart';
 /// of the environment of its own programs, as `/bin/bash`, but does show
 /// that of the program that started them.
 ///
-/// Up to 0.1.18, hc ended them all as the terminal ended; from 0.1.19 it
-/// ends its program's process group and its foreground's alone. So the
-/// server ends the rest of each terminal it ends ([end]), as 0.1.18 did,
-/// whatever the core's version: a test run, a dev server or a watcher a
-/// chat left running ends with it. Read as it ends, so nothing is read of
-/// the terminal's program: what your login shell on a Mac, which shows
-/// none of its own, left, out of its tree as `( … & )` leaves it, carries
-/// the address all the same.
+/// Up to 0.1.18, hc ended them all as the terminal's program ended; from
+/// 0.1.19 it ends its program's process group and its foreground's alone.
+/// So the server ends the rest, as 0.1.18 did, whatever the core's
+/// version: as it ends a terminal ([end]), as a program of its own
+/// terminals ends by itself, and as it finds one that ended while it was
+/// away ([follow]). A test run, a dev server or a watcher a chat left
+/// running ends with it. Read as the program ended, so nothing is read of
+/// it first: what a program that ended at once, or your login shell on a
+/// Mac, which shows none of its own, left, carries its address all the
+/// same.
 ///
 /// Never the server's own process, what it runs under or what it runs,
 /// nor hc's own processes, which carry `HC_RUNTIME`, nor what runs under
@@ -62,10 +66,18 @@ final class TerminalLeftovers {
   /// How long it waits between its looks at what's left.
   static const _look = Duration(milliseconds: 100);
 
+  /// Each end under way, by its terminal's address.
+  final _ending = <String, Future<void>>{};
+
   /// The processes [terminal] left running now, and those that run under
   /// them, as [TerminalLeftovers] tells; none where the system can't be
   /// read.
-  Future<Set<int>> leftBy(String terminal) async {
+  Future<Set<int>> leftBy(String terminal) async =>
+      (await _leftByEach({terminal}))[terminal] ?? {};
+
+  /// What each of [terminals] left running now, by its address, read of
+  /// one look at the system; those that left nothing left out.
+  Future<Map<String, Set<int>>> _leftByEach(Set<String> terminals) async {
     final processes = (await system.read())?.processes;
     if (processes == null) return {};
     final parents = {
@@ -97,19 +109,25 @@ final class TerminalLeftovers {
     final ours = _canonical(socket);
     final sockets = <String, bool>{};
     final hc = <int>{};
-    final carriers = <int>[];
+    final carriers = <String, List<int>>{};
     for (final pid in parents.keys) {
       if (kept.contains(pid)) continue;
       if (system.variableOf(pid, runtimeName) == '1') {
         hc.add(pid);
         continue;
       }
-      if (system.variableOf(pid, terminalName) != terminal) continue;
+      final terminal = system.variableOf(pid, terminalName);
+      if (terminal == null || !terminals.contains(terminal)) continue;
       final socket = system.variableOf(pid, socketName);
       if (socket == null) continue;
-      if (sockets[socket] ??= _canonical(socket) == ours) carriers.add(pid);
+      if (sockets[socket] ??= _canonical(socket) == ours) {
+        (carriers[terminal] ??= []).add(pid);
+      }
     }
-    return under(carriers, past: {...kept, ...hc});
+    return {
+      for (final MapEntry(key: terminal, value: roots) in carriers.entries)
+        terminal: under(roots, past: {...kept, ...hc}),
+    };
   }
 
   /// [path] with its links resolved, as a Mac's `/var` names
@@ -127,8 +145,15 @@ final class TerminalLeftovers {
   /// meanwhile too, and as long again for them to go. As it waits, it
   /// looks only at those it signalled, by their parents, so that a program
   /// that ignores TERM costs the server two looks at the system, not one
-  /// each time. Says in its log what it ended, and what it couldn't.
-  Future<void> end(String terminal, {required Duration grace}) async {
+  /// each time. Says in its log what it ended, and what it couldn't. One
+  /// end at a time for a terminal: while one is under way, it's the one
+  /// this waits for.
+  Future<void> end(String terminal, {required Duration grace}) =>
+      _ending[terminal] ??= _end(terminal, grace).whenComplete(() {
+        _ending.remove(terminal);
+      });
+
+  Future<void> _end(String terminal, Duration grace) async {
     var left = await leftBy(terminal);
     if (left.isEmpty) return;
     final ended = <int>{};
@@ -154,4 +179,64 @@ final class TerminalLeftovers {
       'running${left.isEmpty ? '' : '; ${left.join(', ')} still run'}',
     );
   }
+
+  /// Follows [changes], of the core's terminals the server's own (S637):
+  /// as one's program ends, by itself or as the server ended it, what it
+  /// left ends ([end]), given [grace]; and as hc gives them again whole, as
+  /// the server starts or comes back to hc, what each that ended meanwhile
+  /// left ends too. On 0.1.18, hc ended it all before it said the program
+  /// ended, so nothing's left to end. One hc lost isn't followed: hc ends
+  /// what a lost terminal left itself. Nor one that leaves the server's
+  /// terminals live, as one labelled out of them does: its program runs
+  /// on, and what it left with it.
+  StreamSubscription<HcChange> follow(
+    Stream<HcChange> changes, {
+    required Duration grace,
+  }) => changes.listen((change) {
+    switch (change) {
+      case HcChanged(:final before, :final terminal)
+          when before.live && _endedHere(terminal):
+        _follows(end(terminal.address, grace: grace));
+      case HcResync(:final terminals):
+        _follows(
+          _endEach({
+            for (final terminal in terminals.values)
+              if (_endedHere(terminal)) terminal.address,
+          }, grace: grace),
+        );
+      case _:
+    }
+  });
+
+  /// What [follow] set going and hasn't ended.
+  final _following = <Future<void>>{};
+
+  /// Keeps [work] among [_following] until it ends, its failure logged.
+  void _follows(Future<void> work) {
+    final followed = work.catchError(
+      (Object error) => _log('could not end what a terminal left: $error'),
+    );
+    _following.add(followed);
+    unawaited(followed.whenComplete(() => _following.remove(followed)));
+  }
+
+  /// Whether [terminal]'s program ended, and not as hc lost it.
+  static bool _endedHere(HcTerminal terminal) =>
+      !terminal.live && !terminal.lost;
+
+  /// Ends what each of [terminals] left ([end]), read first of one look at
+  /// the system, so that the many that left nothing cost one look.
+  Future<void> _endEach(
+    Set<String> terminals, {
+    required Duration grace,
+  }) async {
+    if (terminals.isEmpty) return;
+    final left = await _leftByEach(terminals);
+    await Future.wait([
+      for (final terminal in left.keys) end(terminal, grace: grace),
+    ]);
+  }
+
+  /// Once each end under way, and what [follow] set going, has ended.
+  Future<void> get settled => Future.wait([..._ending.values, ..._following]);
 }
