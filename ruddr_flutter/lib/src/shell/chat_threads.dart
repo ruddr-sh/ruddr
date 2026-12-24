@@ -1985,6 +1985,7 @@ class _CardBody extends HookConsumerWidget {
     final marks = useUnreadMarks(
       shows: whole,
       unread: unreadRepliesOf(thread, items),
+      sinceYours: repliesSinceYours(thread, items),
     );
     final away = useState(false);
     final (:notes, :live, :held, :seesLatest) = useThreadNotes(
@@ -2044,18 +2045,31 @@ class _CardBody extends HookConsumerWidget {
 }
 
 /// The replies of [thread] you haven't read, among [items], its messages
-/// as the window holds them: its agent's words since you last read it
-/// ([ChatThread.readAt]), all of them while you never have; none once it's
-/// read.
+/// as the window holds them: its agent's words after your last message in it
+/// ([repliesSinceYours]) and since you last read it ([ChatThread.readAt]);
+/// none once it's read.
 List<String> unreadRepliesOf(ChatThread thread, Thread items) {
   if (!thread.unread) return const [];
   final read = thread.readAt;
   return [
-    for (final item in items.items)
-      if (item is AgentMessage &&
-          !item.progress &&
-          (read == null || item.at.isAfter(read)))
-        item.id,
+    for (final reply in _sinceYours(thread, items))
+      if (read == null || reply.at.isAfter(read)) reply.id,
+  ];
+}
+
+/// The replies of [thread] after your last message in it, among [items],
+/// by their ids: what can be new to you there. All of them while you wrote
+/// none, but never the message it started from, which you answered.
+List<String> repliesSinceYours(ChatThread thread, Thread items) => [
+  for (final reply in _sinceYours(thread, items)) reply.id,
+];
+
+List<AgentMessage> _sinceYours(ChatThread thread, Thread items) {
+  final last = items.items.lastIndexWhere((item) => item is YourMessage);
+  return [
+    for (final item in items.items.skip(last + 1))
+      if (item is AgentMessage && !item.progress && item.id != thread.fromItem)
+        item,
   ];
 }
 
@@ -2931,6 +2945,7 @@ class ThreadWhole extends HookConsumerWidget {
     final marks = useUnreadMarks(
       shows: true,
       unread: unreadRepliesOf(thread, items),
+      sinceYours: repliesSinceYours(thread, items),
     );
     final away = useState(false);
     final (:notes, :live, :held, :seesLatest) = useThreadNotes(

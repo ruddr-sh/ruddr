@@ -11,6 +11,8 @@ import '../support/system.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import '../shell/chat_threads_test.dart' show longReply;
+import '../shell/thread_new_to_you_test.dart'
+    show holding, itsReply, neverRead, yourQuestion;
 
 // A chat's threads (A84), beside design page 11's v14, lane B, at its
 // 1,280 by 800 and the phone's 412 by 915: the chat's lines; the panel's
@@ -35,6 +37,24 @@ Future<void> showThreadedPhone(
 ) async {
   setSystemBrightness(tester, brightness);
   await startThreadedPhone(tester, Threaded.backend());
+}
+
+/// Design pages in [brightness] with a thread you started from a message of
+/// its agent's, answered since and never read, shown whole in its card
+/// (L606).
+Future<void> showAnswered(WidgetTester tester, Brightness brightness) async {
+  setSystemBrightness(tester, brightness);
+  await startThreaded(
+    tester,
+    holding(
+      neverRead(
+        from: Threaded.answerContext,
+        messages: [yourQuestion, itsReply],
+        unread: true,
+      ),
+    ),
+  );
+  await tapThenSettle(tester, lineOf(Threaded.pause));
 }
 
 void main() {
@@ -455,6 +475,32 @@ void main() {
       final size = await captureWindow(tester, 'threads-phone-thread.dark');
 
       expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a thread started from a message of its agent\'s and answered since, in the light theme, '
+    'when its line is clicked and the window captured, '
+    "then the capture is the size of page 11's drawing.",
+    (tester) async {
+      await showAnswered(tester, Brightness.light);
+
+      final size = await captureWindow(tester, 'thread-answered.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a thread started from a message of its agent\'s and answered since, in the dark theme, '
+    'when its line is clicked and the window captured, '
+    "then the capture is the size of page 11's drawing.",
+    (tester) async {
+      await showAnswered(tester, Brightness.dark);
+
+      final size = await captureWindow(tester, 'thread-answered.dark');
+
+      expect(size, desktopDrawing);
     },
   );
 }

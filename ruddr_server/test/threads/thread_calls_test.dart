@@ -460,6 +460,59 @@ void main() {
           );
 
           group(
+            'when its agent replies at 09:10, and you write "And the docs?" in it at 09:20 without reading it,',
+            () {
+              late ChatThread answered;
+              late ChatListRow row;
+
+              setUp(() async {
+                clock = at(10);
+                await world.threads.reply(
+                  chat.token,
+                  't1',
+                  'Fixed are listed.',
+                );
+                clock = at(20);
+                answered = await world.threads.write(
+                  thread.id!,
+                  'And the docs?',
+                );
+                row = world.chats.list.rowOf(chat.chatId)!;
+              });
+
+              test(
+                'then its reply is new to you no more, and it doesn\'t wait on you.',
+                () {
+                  expect(
+                    (answered.unread, answered.waitsOnYou),
+                    (false, false),
+                  );
+                },
+              );
+
+              test('then the chat\'s row names no thread.', () {
+                expect(row.newsThread, isNull);
+              });
+            },
+          );
+
+          test(
+            'when its agent replies at 09:10, you write "And the docs?" in it at 09:20, and its agent replies "Those too." at 09:30, '
+            'then it waits on you, its new reply unread.',
+            () async {
+              clock = at(10);
+              await world.threads.reply(chat.token, 't1', 'Fixed are listed.');
+              clock = at(20);
+              await world.threads.write(thread.id!, 'And the docs?');
+              clock = at(30);
+              await world.threads.reply(chat.token, 't1', 'Those too.');
+
+              final again = world.threadOf(chat, 1);
+              expect((again.unread, again.waitsOnYou), (true, true));
+            },
+          );
+
+          group(
             'when its agent replies at 09:10, and you resolve it at 09:20 without reading it,',
             () {
               late ChatThread resolved;

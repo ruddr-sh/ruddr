@@ -662,6 +662,65 @@ void main() {
           );
 
           test(
+            'when you note "And on the phone?" on it, '
+            'then its row is no longer marked for a reply you haven\'t seen.',
+            () async {
+              await world.decisions.note(
+                decisionId,
+                version: 1,
+                pin: 'q',
+                text: 'And on the phone?',
+              );
+
+              expect(
+                (await world.rowsOf(coordinator)).single.replyUnseen,
+                isFalse,
+              );
+            },
+          );
+
+          test(
+            'when you answer A, '
+            'then its row is no longer marked for a reply you haven\'t seen.',
+            () async {
+              await world.decisions.answer(
+                decisionId,
+                version: 1,
+                options: ['A'],
+              );
+
+              expect(
+                (await world.rowsOf(coordinator)).single.replyUnseen,
+                isFalse,
+              );
+            },
+          );
+
+          test(
+            'when you note "And on the phone?" on it and its coordinator replies to that, '
+            'then its row is marked for a reply you haven\'t seen again.',
+            () async {
+              final note = await world.decisions.note(
+                decisionId,
+                version: 1,
+                pin: 'q',
+                text: 'And on the phone?',
+              );
+              await world.decisions.reply(
+                coordinator.token,
+                'shell/p1',
+                note.id!,
+                'A sheet there.',
+              );
+
+              expect(
+                (await world.rowsOf(coordinator)).single.replyUnseen,
+                isTrue,
+              );
+            },
+          );
+
+          test(
             'when its coordinator replies to n3, '
             'then it is refused as not found: shell/p1 has no note or answer n3.',
             () async {

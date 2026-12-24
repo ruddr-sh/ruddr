@@ -93,7 +93,8 @@ class ChatThread {
   /// in it, and its latest message is its agent's.
   final bool waitsOnYou;
 
-  /// Whether a message of its agent's in it is one you haven't read.
+  /// Whether a message of its agent's in it, after your last one there, is
+  /// one you haven't read.
   final bool unread;
 
   /// The lines of a worktree's file it's on, a note of Files' (S132; A118);
@@ -178,6 +179,7 @@ class ChatThread {
     ValueGetter<DateTime?>? resolvedAt,
     ValueGetter<bool?>? resolvedByAgent,
     bool? waitsOnYou,
+    bool? unread,
   }) => ChatThread(
     id: id,
     chat: chat,
@@ -199,7 +201,7 @@ class ChatThread {
         ? this.resolvedByAgent
         : resolvedByAgent(),
     waitsOnYou: waitsOnYou ?? this.waitsOnYou,
-    unread: unread,
+    unread: unread ?? this.unread,
     lines: lines,
     sendId: sendId,
     resolveSendId: resolveSendId,

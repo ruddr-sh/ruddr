@@ -4227,11 +4227,22 @@ final class DecisionService {
   }
 
   /// Adds [entry], stamped with the time, to [row]'s thread, the file
-  /// written whole, then tells of it ([_toldAdded]). Returns the entry.
+  /// written whole, then tells of it ([_toldAdded]). Your note or answer
+  /// comes after its agent's replies, which are new to you no more
+  /// ([Decision.replyUnseen]). Returns the entry.
   Future<DecisionEntry> _addToThread(
     Decision row,
     Map<String, Object?> entry,
-  ) async => _toldAdded(row, await _threadFileOf(row).add(entry, _now()));
+  ) async {
+    final added = _toldAdded(row, await _threadFileOf(row).add(entry, _now()));
+    if (added.kind == DecisionEntryKind.note ||
+        added.kind == DecisionEntryKind.answer) {
+      if (_rows[row.id] case final now? when now.replyUnseen) {
+        await _update(now.copyWith(replyUnseen: false), (t) => [t.replyUnseen]);
+      }
+    }
+    return added;
+  }
 
   /// Tells [get]'s streams of [stamped], an entry just kept in [row]'s
   /// thread, and for a note or an answer that doesn't wait to be sent with

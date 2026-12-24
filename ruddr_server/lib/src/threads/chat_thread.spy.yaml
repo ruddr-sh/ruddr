@@ -78,8 +78,9 @@ fields:
   ### read ([unread]; L163). Read from the row each time it is sent, never
   ### kept.
   waitsOnYou: bool?, !persist
-  ### Whether a message of its agent's in it is newer than [readAt]. Read
-  ### from the row each time it is sent, never kept.
+  ### Whether a message of its agent's in it is newer than [readAt] and
+  ### than your last one there. Read from the row each time it is sent,
+  ### never kept.
   unread: bool?, !persist
   ### The id the app sent your start of it with (S629; threads.start):
   ### a start of that id sent again starts no other, and the app knows by

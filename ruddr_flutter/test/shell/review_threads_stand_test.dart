@@ -617,7 +617,6 @@ void main() {
             ReviewPage.reply,
             ReviewPage.removedNote,
             ReviewPage.line11Note,
-            ReviewPage.write,
             ReviewPage.answer,
             ReviewPage.line11Resolved,
           ],
@@ -627,7 +626,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then its answer shows with its dot, and nothing is read, its first reply folded under 2 more.',
+        'then its answer shows with its dot, and nothing is read, its first reply folded under 1 more.',
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -643,14 +642,14 @@ void main() {
         },
       );
 
-      testWidgets('when 2 more is clicked, '
+      testWidgets('when 1 more is clicked, '
           'then its replies are read, each keeping its dot in its card.', (
         tester,
       ) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await tester.tap(inCard(card42, find.text('2 more')));
+        await tester.tap(inCard(card42, find.text('1 more')));
         await letPageSettle(tester);
 
         expect(

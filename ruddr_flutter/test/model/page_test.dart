@@ -295,6 +295,33 @@ void main() {
     },
   );
 
+  test(
+    "Given your note marked with a reply you haven't read: its agent's reply, your write in the note's thread, and its agent's reply after it, "
+    'when the notes are read, '
+    "then the reply after your write alone is one you haven't read.",
+    () {
+      final notes = pageNotesOf(
+        [
+          noteOf('n1'),
+          replyIn('n1', 'n2'),
+          writeIn('n1', 'n3'),
+          replyIn('n1', 'n4'),
+        ],
+        unread: {'n1'},
+      );
+
+      expect(notes.single.unreadReplies, ['n4']);
+    },
+  );
+
+  test("Given a view of your note with its agent's reply unread, "
+      "when your write in the note's thread comes, "
+      'then the mark is cleared.', () {
+    final view = viewOf([noteOf('n1'), replyIn('n1', 'n2')], unread: {'n1'});
+
+    expect(view.gained(writeIn('n1', 'n3')).unread, isEmpty);
+  });
+
   test("Given its agent's own note you haven't read, "
       'when the notes are read with your resolve of it, '
       "then none of its words is one you haven't read.", () {
