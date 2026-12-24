@@ -32,6 +32,7 @@ import 'project_view.dart' show ViewPlus;
 import 'projects_rail.dart';
 import 'rail_choices.dart';
 import 'rail_state.dart';
+import 'star_ask.dart' show StarFoot;
 import 'whats_new.dart';
 import 'window_bar.dart';
 import 'window_frame.dart';
@@ -555,6 +556,9 @@ class _ViewsOf extends HookConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: list),
+                // The ask for a star, at Chats' foot alone (stars.md),
+                // folding away with the view.
+                StarFoot(shows: !projects),
                 Fold(
                   fades: true,
                   keeps: true,

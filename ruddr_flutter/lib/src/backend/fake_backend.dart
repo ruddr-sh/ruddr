@@ -36,6 +36,7 @@ import 'package:flutter/foundation.dart'
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 
+import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/answered_thread.dart';
@@ -133,6 +134,7 @@ class FakeBackend implements Backend {
     Map<(CodeUses, FilesPosition), List<CodeUse>> filesUses = const {},
     this._machine = const Machine(),
     this._account = const SignedIn(plan: 'anywhere'),
+    this._starAsk,
     this._disk,
     this.serverRuns,
     Clock? clock,
@@ -10113,6 +10115,62 @@ class FakeBackend implements Backend {
   Future<String> planPageLink() async {
     accountCalls.add('planPageLink');
     return planPage;
+  }
+
+  /// Whether the server asks for a star, which its stream starts with:
+  /// nothing asked, as before S642 and in the demo, unless a test gives an
+  /// ask, so that every other test finds the app as it was before it.
+  StarAsk? _starAsk;
+  final _starAskChanges = StreamController<StarAsk?>.broadcast();
+
+  @override
+  Stream<StarAsk?> watchStarAsk() => Stream.multi((listener) {
+    listener.add(_starAsk);
+    final changes = _starAskChanges.stream.listen(listener.add);
+    listener.onCancel = changes.cancel;
+  });
+
+  /// Whether the server asks for a star.
+  StarAsk? get starAsk => _starAsk;
+
+  /// Tells each watch of the ask what the server says now, as it does once
+  /// the day, the count or GitHub's read moves it.
+  set starAsk(StarAsk? ask) {
+    _starAsk = ask;
+    _starAskChanges.add(ask);
+  }
+
+  /// What a star comes to while it's set, as GitHub refusing it; else
+  /// starred where the ask names a login, and no login where it doesn't.
+  StarOutcome? starOutcome;
+
+  /// Holds each star's answer until it completes, while it's set.
+  Completer<void>? starHeld;
+
+  /// Each call the window made of the ask, in order: `star` or
+  /// `closeStar`.
+  final starCalls = <String>[];
+
+  @override
+  Future<StarOutcome> star() async {
+    starCalls.add('star');
+    await starHeld?.future;
+    final outcome =
+        starOutcome ??
+        (_starAsk?.login == null ? StarOutcome.noLogin : StarOutcome.starred);
+    if (outcome == StarOutcome.starred) {
+      starAsk = (_starAsk ?? const StarAsk()).copyWith(
+        asks: false,
+        starred: true,
+      );
+    }
+    return outcome;
+  }
+
+  @override
+  Future<void> closeStar() async {
+    starCalls.add('closeStar');
+    if (_starAsk case final ask?) starAsk = ask.copyWith(asks: false);
   }
 
   /// The machine as the server read it last, which its stream starts with:

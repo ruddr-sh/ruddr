@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/push_note.dart' show NoteKeyPair;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
+import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/call.dart';
@@ -3658,6 +3659,17 @@ final class ServerBackend implements Backend {
   /// again, and the last one stands until it comes.
   @override
   Stream<Account> watchAccount() => _watched(_api.watchAccount).map(accountOf);
+
+  /// Nothing asked until the server's half is in (S642): a server before it
+  /// has no ask to tell, so neither the card nor the R's row shows.
+  @override
+  Stream<StarAsk?> watchStarAsk() => Stream.value(null);
+
+  @override
+  Future<StarOutcome> star() async => StarOutcome.noLogin;
+
+  @override
+  Future<void> closeStar() async {}
 
   @override
   Future<String> signIn() => _refusedIn(_api.signIn);

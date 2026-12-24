@@ -16,6 +16,7 @@ import '../widgets/view_swap.dart';
 import 'feedback.dart' show AnswerSheet;
 import 'message_text.dart' show launchLinkProvider;
 import 'plan.dart';
+import 'star_ask.dart' show starAskProvider;
 import 'time.dart';
 import 'window_keys.dart' show Keys;
 
@@ -167,6 +168,7 @@ class AccountMenu extends ConsumerWidget {
     this.onPair,
     required this.onKeys,
     required this.onFeedback,
+    this.onStar,
   });
 
   final VoidCallback close;
@@ -177,6 +179,10 @@ class AccountMenu extends ConsumerWidget {
   /// What Send feedback does: opens its form (feedback.md, *Where it
   /// starts*; A403).
   final VoidCallback onFeedback;
+
+  /// What Star Ruddr does: stars it, as the ask's card does (stars.md).
+  /// The row shows while the server asks and you haven't starred it.
+  final VoidCallback? onStar;
 
   /// What Pair a phone does: none where nothing reads this PC's network,
   /// which leaves it out.
@@ -189,6 +195,10 @@ class AccountMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(accountProvider).value;
     final asked = ref.watch(signInAskProvider);
+    final starred = ref.watch(
+      starAskProvider.select((ask) => ask.value?.starred ?? true),
+    );
+    final onStar = starred ? null : this.onStar;
     final Widget face = switch ((account, asked.ended)) {
       (final SignedIn account, _) => _Yours(
         key: const ValueKey(SignedIn),
@@ -197,6 +207,7 @@ class AccountMenu extends ConsumerWidget {
         onPair: onPair,
         onKeys: onKeys,
         onFeedback: onFeedback,
+        onStar: onStar,
       ),
       (final SigningIn signingIn, _) => _Waits(
         key: const ValueKey(SigningIn),
@@ -204,6 +215,7 @@ class AccountMenu extends ConsumerWidget {
         onPair: onPair,
         onKeys: onKeys,
         onFeedback: onFeedback,
+        onStar: onStar,
       ),
       (_, final ended?) => _SignIn(
         key: const ValueKey(#ended),
@@ -212,6 +224,7 @@ class AccountMenu extends ConsumerWidget {
         onPair: onPair,
         onKeys: onKeys,
         onFeedback: onFeedback,
+        onStar: onStar,
       ),
       _ => _SignIn(
         key: const ValueKey(SignedOut),
@@ -220,6 +233,7 @@ class AccountMenu extends ConsumerWidget {
         onPair: onPair,
         onKeys: onKeys,
         onFeedback: onFeedback,
+        onStar: onStar,
       ),
     };
     return MenuPanel(
@@ -284,6 +298,7 @@ class _SignIn extends ConsumerWidget {
     required this.onPair,
     required this.onKeys,
     required this.onFeedback,
+    required this.onStar,
   });
 
   final DateTime? ended;
@@ -291,6 +306,7 @@ class _SignIn extends ConsumerWidget {
   final VoidCallback? onPair;
   final VoidCallback onKeys;
   final VoidCallback onFeedback;
+  final VoidCallback? onStar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -309,12 +325,12 @@ class _SignIn extends ConsumerWidget {
                 line: "You weren't signed in, and nothing changed",
               ),
         ..._pairItem(context, onPair),
-        ..._keysItem(onKeys, onFeedback),
+        ..._keysItem(onKeys, onFeedback, onStar),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.external,
           label: ended == null ? 'Sign in' : 'Sign in again',
-          trailing: const _Site(),
+          trailing: const _Site('ruddr.sh'),
           onTap: () => ref.read(signInAskProvider.notifier).ask(),
         ),
       ],
@@ -331,12 +347,14 @@ class _Waits extends ConsumerWidget {
     required this.onPair,
     required this.onKeys,
     required this.onFeedback,
+    required this.onStar,
   });
 
   final SigningIn signingIn;
   final VoidCallback? onPair;
   final VoidCallback onKeys;
   final VoidCallback onFeedback;
+  final VoidCallback? onStar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -366,7 +384,7 @@ class _Waits extends ConsumerWidget {
           ),
         ),
         ..._pairItem(context, onPair),
-        ..._keysItem(onKeys, onFeedback),
+        ..._keysItem(onKeys, onFeedback, onStar),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.x,
@@ -443,6 +461,7 @@ class _Yours extends ConsumerWidget {
     required this.onPair,
     required this.onKeys,
     required this.onFeedback,
+    required this.onStar,
   });
 
   final SignedIn account;
@@ -450,6 +469,7 @@ class _Yours extends ConsumerWidget {
   final VoidCallback? onPair;
   final VoidCallback onKeys;
   final VoidCallback onFeedback;
+  final VoidCallback? onStar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -487,13 +507,13 @@ class _Yours extends ConsumerWidget {
           label: held?.status == PlanStatus.pastDue
               ? 'Update card'
               : 'Manage your plan',
-          trailing: const _Site(),
+          trailing: const _Site('ruddr.sh'),
           onTap: () {
             close();
             openPlanPage(ref);
           },
         ),
-        ..._keysItem(onKeys, onFeedback),
+        ..._keysItem(onKeys, onFeedback, onStar),
         const MenuDivider(),
         MenuItem(
           glyph: Glyphs.exit,
@@ -531,8 +551,13 @@ List<Widget> _pairItem(BuildContext context, VoidCallback? onPair) => [
 /// Keys, past a line, with its key at its end (design page 97 v4, *Keys*,
 /// state ra), which opens Keys' sheet ([onKeys]); and Send feedback under
 /// it, in its group (design page 77, *send-menu* and *send-out*), which
-/// opens its form ([onFeedback]).
-List<Widget> _keysItem(VoidCallback onKeys, VoidCallback onFeedback) => [
+/// opens its form ([onFeedback]); and Star Ruddr under it, in its group,
+/// while there's [onStar] (the stars page's `#menu`), its star in ink.
+List<Widget> _keysItem(
+  VoidCallback onKeys,
+  VoidCallback onFeedback,
+  VoidCallback? onStar,
+) => [
   const MenuDivider(),
   MenuItem(
     glyph: Glyphs.keys,
@@ -541,18 +566,31 @@ List<Widget> _keysItem(VoidCallback onKeys, VoidCallback onFeedback) => [
     onTap: onKeys,
   ),
   MenuItem(glyph: Glyphs.feedback, label: AnswerSheet.title, onTap: onFeedback),
+  if (onStar != null)
+    MenuItem(
+      glyph: Glyphs.star,
+      label: starRuddrLabel,
+      trailing: const _Site('GitHub'),
+      onTap: onStar,
+    ),
 ];
 
-/// Where Sign in and Manage your plan open, beside their words, as a menu
-/// item's key stands (`.menu-i .k`): the site, ruddr.sh.
+/// Star Ruddr's words behind the R.
+const starRuddrLabel = 'Star Ruddr';
+
+/// Where Sign in, Manage your plan and Star Ruddr open, beside their words,
+/// as a menu item's key stands (`.menu-i .k`): the site, ruddr.sh, or
+/// GitHub.
 class _Site extends StatelessWidget {
-  const _Site();
+  const _Site(this.name);
+
+  final String name;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 12),
     child: Text(
-      'ruddr.sh',
+      name,
       style: TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3),
     ),
   );

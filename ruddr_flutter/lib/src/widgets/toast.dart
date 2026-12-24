@@ -142,13 +142,17 @@ class ToastSwitcher extends StatelessWidget {
 
 /// [child], a notification, which goes once it has shown [stays]: its time
 /// runs while the pointer isn't on it, and starts again as the pointer
-/// leaves it (motion.md, *Toast*). Another [shown] starts it again.
+/// leaves it (motion.md, *Toast*). Another [shown] starts it again. Its
+/// time runs only while [runs], from when it turns true, the pointer's rest
+/// on it kept from before: one card that shows something else first, as
+/// the star's ask turns into its thanks in place (A452).
 class ToastStay extends HookWidget {
   const ToastStay({
     super.key,
     required this.shown,
     required this.onGone,
     this.stays = toastStays,
+    this.runs = true,
     required this.child,
   });
 
@@ -163,6 +167,9 @@ class ToastStay extends HookWidget {
   /// Takes it down, once its time is up.
   final VoidCallback onGone;
 
+  /// Whether its time runs.
+  final bool runs;
+
   final Widget child;
 
   @override
@@ -174,9 +181,9 @@ class ToastStay extends HookWidget {
       return null;
     }, [shown]);
     useEffect(() {
-      if (hovered.value) return null;
+      if (!runs || hovered.value) return null;
       return Timer(stays, () => gone.value()).cancel;
-    }, [shown, stays, hovered.value]);
+    }, [shown, stays, hovered.value, runs]);
     return MouseRegion(
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
