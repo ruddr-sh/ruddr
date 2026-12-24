@@ -3,15 +3,19 @@ library;
 
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../team/support/team_support.dart';
 import 'support/try_team.dart';
+import 'support/unit_world.dart' show briefOf;
 
 /// The line of the members' tries for GitHub's machines (S692): each goes
 /// once it fits in what the lands leave, a review's ahead of the members',
 /// and one that doesn't fit lets those after it by, for 5 minutes. A
-/// restart keeps the line, and what each land's jobs were read to hold.
+/// coordinator lists its team's, and moves one ahead of the members' (S722).
+/// A restart keeps the line, and what each land's jobs were read to hold.
 void main() {
   withServerpod(
     'The line of the members\' tries',
@@ -146,6 +150,400 @@ void main() {
               await team.aMinutePasses();
 
               expect(await team.branches(), [branch]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a project for which GitHub runs one machine at once, a member\'s try on it since 10:00, eleven more of the members\' waiting, '
+        'and S80 in its reviewer\'s hands,',
+        () {
+          late TryTeam team;
+          late String running;
+          late List<String> waiting;
+          late String review;
+
+          setUp(() async {
+            var clock = DateTime.utc(2026, 12, 24, 10);
+            team = await _team(
+              sessionBuilder,
+              machines: 1,
+              // Each reading a little later, as a clock's are.
+              now: () => clock = clock.add(const Duration(milliseconds: 1)),
+            );
+            running = await _ask(team, 'lands', tests: 1);
+            waiting = [
+              for (var at = 2; at <= 12; at++)
+                await _ask(team, 'lands-$at', tests: 1),
+            ];
+            review = await team.inReview('S80', {'test/1_test.dart': 'S80\n'});
+          });
+
+          test(
+            'when you move the last, '
+            'then it\'s next in line, past the ten before it, and you\'re told how many machines it takes.',
+            () async {
+              final last = numberIn(waiting.last);
+              final moved = await _moves(team, last);
+              final first = await _again(team, 'lands-2');
+
+              expect(
+                moved,
+                'try $last · moved · waits for room, next in line · takes 1 machine',
+              );
+              expect(first, contains(' · waits for room, 1 try before it · '));
+            },
+          );
+
+          test(
+            'when you move the last and then the first, the one on GitHub ends, and the next one after it, '
+            'then the last went, and then the first.',
+            () async {
+              await _moves(team, numberIn(waiting.last));
+              await _moves(team, numberIn(waiting.first));
+              await _ends(team, _branchOf(running), run: '91');
+              await team.aMinutePasses();
+              final next = await team.branches();
+              await _ends(team, _branchOf(waiting.last), run: '92');
+              await team.aMinutePasses();
+
+              expect(
+                [...next, ...await team.branches()],
+                [_branchOf(waiting.last), _branchOf(waiting.first)],
+              );
+            },
+          );
+
+          test(
+            'when you move the last, and the reviewer asks for a try, '
+            'then the reviewer\'s is next in line, and the last has it alone before it.',
+            () async {
+              await _moves(team, numberIn(waiting.last));
+              final reviewers = await _asReviewer(team, review);
+              final last = await _again(team, 'lands-12');
+
+              expect(
+                reviewers,
+                contains(' · waits for room, next in line · '),
+              );
+              expect(last, contains(' · waits for room, 1 try before it · '));
+            },
+          );
+
+          test(
+            'when you move the last, the server starts again, and the one on GitHub ends, '
+            'then the last goes, alone.',
+            () async {
+              await _moves(team, numberIn(waiting.last));
+              await team.world.restart();
+              await _ends(team, _branchOf(running), run: '91');
+              await team.aMinutePasses();
+
+              expect(await team.branches(), [_branchOf(waiting.last)]);
+            },
+          );
+
+          test(
+            'when you move the last, and its member asks for its test again as its folder moved on, '
+            'then the new one is next in line, in its place.',
+            () async {
+              final last = numberIn(waiting.last);
+              await _moves(team, last);
+              await team.write(_folderOf(team, 'lands-12'), {
+                'test/1_test.dart': 'Moored\n',
+              });
+              final again = await _again(team, 'lands-12');
+
+              expect(
+                again,
+                contains(' · takes try $last\'s place, next in line · '),
+              );
+            },
+          );
+
+          test(
+            'when you move the one on GitHub, '
+            'then you\'re told it\'s there already, and since when.',
+            () async {
+              final number = numberIn(running);
+
+              expect(
+                await _refusalOf(_moves(team, number)),
+                'try $number is on GitHub already, since 10:00',
+              );
+            },
+          );
+
+          test(
+            'when you move one its member took back, '
+            'then you\'re told it\'s over.',
+            () async {
+              final last = numberIn(waiting.last);
+              await team.world.tries.drop(team.implementer.token, '$last');
+
+              expect(
+                await _refusalOf(_moves(team, last)),
+                'try $last is over already',
+              );
+            },
+          );
+
+          test(
+            'when its member moves the last, '
+            'then it\'s refused with who can, and the last has ten before it still.',
+            () async {
+              final refused = await _refusalOf(
+                team.world.tries.first(
+                  team.implementer.token,
+                  '${numberIn(waiting.last)}',
+                ),
+              );
+
+              expect(refused, startsWith('only your coordinator moves a try'));
+              expect(
+                await _again(team, 'lands-12'),
+                contains(' · waits for room, 10 tries before it · '),
+              );
+            },
+          );
+
+          test(
+            'when another team\'s coordinator moves the last, '
+            'then it\'s refused, and the last has ten before it still.',
+            () async {
+              final last = numberIn(waiting.last);
+              final other = await coordinatorIn(
+                team.world.chats,
+                cwd: team.world.repositoryOf(team.coordinator),
+              );
+              final refused = await _refusalOf(
+                team.world.tries.first(other.token, '$last'),
+              );
+
+              expect(refused, 'your team asked for no try $last');
+              expect(
+                await _again(team, 'lands-12'),
+                contains(' · waits for room, 10 tries before it · '),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a project for which GitHub runs 7 machines at once, a try of two tests on GitHub, which may take 3, '
+        'and one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:06, with one of one test, which may take 2, asked for then,',
+        () {
+          late TryTeam team;
+          late DateTime clock;
+          late String running;
+          late String large;
+          late String small;
+
+          setUp(() async {
+            clock = DateTime.utc(2026, 12, 24, 10);
+            team = await _team(sessionBuilder, machines: 7, now: () => clock);
+            running = _branchOf(await _ask(team, 'lands', tests: 2));
+            large = _branchOf(await _ask(team, 'lands-2', tests: 4));
+            clock = DateTime.utc(2026, 12, 24, 10, 6);
+            small = await _ask(team, 'lands-3', tests: 1);
+          });
+
+          test(
+            'when you move the one of one test, '
+            'then it goes as it\'s moved, and you\'re told so.',
+            () async {
+              final number = numberIn(small);
+              final moved = await _moves(team, number);
+              await team.world.tries.idle;
+
+              expect(
+                moved,
+                'try $number · moved · on its way to GitHub · takes 2 machines',
+              );
+              expect(
+                await team.branches(),
+                unorderedEquals([running, _branchOf(small)]),
+              );
+            },
+          );
+
+          test(
+            'when you move the one of one test, the two on GitHub end, and one more is asked for, '
+            'then the one of four goes before it.',
+            () async {
+              await _moves(team, numberIn(small));
+              await team.world.tries.idle;
+              final more = await _ask(team, 'lands-4', tests: 1);
+              await _ends(team, running, run: '91');
+              await _ends(team, _branchOf(small), run: '92');
+              await team.aMinutePasses();
+
+              expect(more, contains(' · waits for room, 1 try before it · '));
+              expect(
+                await team.branches(),
+                unorderedEquals([large, _branchOf(more)]),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a project for which GitHub runs 7 machines at once, a try of two tests on GitHub, which may take 3, '
+        'one of four, which may take 5, first in line since 10:00, so nothing goes by it at 10:06, another of four asked for then, and S80 in its reviewer\'s hands,',
+        () {
+          late TryTeam team;
+          late DateTime clock;
+          late int large;
+          late int later;
+          late String review;
+
+          setUp(() async {
+            clock = DateTime.utc(2026, 12, 24, 10);
+            team = await _team(sessionBuilder, machines: 7, now: () => clock);
+            await _ask(team, 'lands', tests: 2);
+            large = numberIn(await _ask(team, 'lands-2', tests: 4));
+            clock = DateTime.utc(2026, 12, 24, 10, 6);
+            later = numberIn(await _ask(team, 'lands-3', tests: 4));
+            review = await team.inReview('S80', {'test/1_test.dart': 'S80\n'});
+          });
+
+          test(
+            'when you move the later one, and the first in line a minute after, '
+            'then the later one is next, and the other has it before it.',
+            () async {
+              await _moves(team, later);
+              clock = DateTime.utc(2026, 12, 24, 10, 7);
+              final moved = await _moves(team, large);
+
+              expect(
+                moved,
+                'try $large · moved · waits for room, 1 try before it · takes 5 machines',
+              );
+              expect(
+                await team.world.tries.list(team.coordinator.token),
+                contains(
+                  'try $later · server-implementer · 5 machines · waits for room, next in line · since 10:06\n',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when you move them both, and the reviewer asks for a try of one test, '
+            'then the reviewer\'s goes at once, ahead of both.',
+            () async {
+              await _moves(team, later);
+              await _moves(team, large);
+              final reviewers = await _asReviewer(team, review);
+
+              expect(reviewers, contains(' · on GitHub · '));
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a push of a member\'s try on its way to GitHub,',
+        () {
+          late TryTeam team;
+          late Future<String> asking;
+
+          setUp(() async {
+            team = await _team(sessionBuilder, machines: 7);
+            team.holdPushes();
+            asking = _ask(team, 'lands', tests: 1);
+            await team.pushHeld();
+          });
+
+          test(
+            'when you move it, '
+            'then you\'re told it\'s on its way there already.',
+            () async {
+              final number = (await team.rows()).single.id!;
+              final refused = await _refusalOf(_moves(team, number));
+              team.letPushes();
+              await asking;
+
+              expect(refused, 'try $number is on its way to GitHub already');
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a project for which GitHub runs 3 machines at once, S80 in its reviewer\'s hands, server-implementer building S81, '
+        'and its try of two tests, which may take 3, on GitHub since 10:00, one of one test, which may take 2, waiting since 10:02, and the reviewer\'s from S80\'s review since 10:04,',
+        () {
+          late TryTeam team;
+          late int running;
+          late int waiting;
+          late int reviewers;
+
+          setUp(() async {
+            var clock = DateTime.utc(2026, 12, 24, 10);
+            team = await _team(sessionBuilder, machines: 3, now: () => clock);
+            final review = await team.inReview('S80', {
+              'test/1_test.dart': 'S80\n',
+            });
+            await team.world.units.add(
+              team.coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S81', 'The phone\'s half'),
+            );
+            await team.world.watchWith(team.implementer, 'unit S81 is yours');
+            running = numberIn(await _ask(team, 'lands', tests: 2));
+            clock = DateTime.utc(2026, 12, 24, 10, 2);
+            waiting = numberIn(await _ask(team, 'lands-2', tests: 1));
+            clock = DateTime.utc(2026, 12, 24, 10, 4);
+            reviewers = numberIn(await _asReviewer(team, review));
+          });
+
+          test(
+            'when you list your team\'s tries, '
+            'then each is there in its order, with who asked, its unit, its machines, where it stands and since when.',
+            () async {
+              final listed = await team.world.tries.list(
+                team.coordinator.token,
+              );
+
+              expect(
+                listed,
+                'try $running · server-implementer · S81 · 3 machines · on GitHub · since 10:00\n'
+                'try $reviewers · server-reviewer · S80 · 2 machines · waits for room, next in line · since 10:04\n'
+                'try $waiting · server-implementer · S81 · 2 machines · waits for room, 1 try before it · since 10:02',
+              );
+            },
+          );
+
+          test(
+            'when a member lists them, '
+            'then it\'s refused with who can.',
+            () async {
+              expect(
+                await _refusalOf(
+                  team.world.tries.list(team.implementer.token),
+                ),
+                startsWith('only your coordinator lists its team\'s tries'),
+              );
+            },
+          );
+
+          test(
+            'when another team\'s coordinator lists its own, '
+            'then it\'s told none waits or runs.',
+            () async {
+              final other = await coordinatorIn(
+                team.world.chats,
+                cwd: team.world.repositoryOf(team.coordinator),
+              );
+
+              expect(
+                await team.world.tries.list(other.token),
+                'no try of your team waits or runs',
+              );
             },
           );
         },
@@ -419,9 +817,27 @@ Future<String> _ask(TryTeam team, String folder, {required int tests}) async =>
 /// it, asked for again; returns its line.
 Future<String> _again(TryTeam team, String folder) => team.world.tries.ask(
   team.implementer.token,
-  '${Directory(team.world.repositoryOf(team.coordinator)).parent.path}/$folder',
+  _folderOf(team, folder),
   ['test/1_test.dart'],
 );
+
+/// Where [folder], one of [_ask]'s, is.
+String _folderOf(TryTeam team, String folder) =>
+    '${Directory(team.world.repositoryOf(team.coordinator)).parent.path}/$folder';
+
+/// The coordinator's move of try [number] to the front; returns its line.
+Future<String> _moves(TryTeam team, int number) =>
+    team.world.tries.first(team.coordinator.token, '$number');
+
+/// The words [call] is refused with; null for one that isn't.
+Future<String?> _refusalOf(Future<String> call) async {
+  try {
+    await call;
+    return null;
+  } on AgentException catch (error) {
+    return error.message;
+  }
+}
 
 /// server-reviewer's try of the first test in [worktree], its review's;
 /// returns its line.

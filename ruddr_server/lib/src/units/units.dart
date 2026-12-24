@@ -1132,15 +1132,39 @@ final class Units implements OwedLines, TeamUnits {
   ///
   /// Throws [LandException] with git's words.
   Future<Set<String>> laidOutIn(Chat caller, String home, String top) async {
-    final teamId = _teamOf(caller);
-    final name = ReviewWorktrees.reviewUnitOf(top.split('/').last);
-    final unit = name == null ? null : _named(teamId, name);
-    if (unit == null || top != await worktrees.pathOf(home, unit.name)) {
-      return const {};
-    }
-    final laidOut = await files.readReviewTree(teamId, unit.name, unit.round);
+    final unit = await _reviewedIn(caller, home, top);
+    if (unit == null) return const {};
+    final laidOut = await files.readReviewTree(
+      _teamOf(caller),
+      unit.name,
+      unit.round,
+    );
     if (laidOut == null) return const {};
     return {...await landing.changed(top, laidOut.head, laidOut.tree)};
+  }
+
+  /// The unit of chat [caller]'s team whose review worktree, for its folder
+  /// [home], has its top at [top]; null for any other folder.
+  Future<TeamUnit?> _reviewedIn(Chat caller, String home, String top) async {
+    final name = ReviewWorktrees.reviewUnitOf(top.split('/').last);
+    final unit = name == null ? null : _named(_teamOf(caller), name);
+    return unit != null && top == await worktrees.pathOf(home, unit.name)
+        ? unit
+        : null;
+  }
+
+  /// The units chat [caller]'s tests in the worktree whose top is [top] are
+  /// for, by their names (S722; [Tries]): the one whose review worktree that
+  /// is, for its team's folder [home], else those handed to it now.
+  Future<List<String>> testedIn(Chat caller, String home, String top) async {
+    if (await _reviewedIn(caller, home, top) case final unit?) {
+      return [unit.name];
+    }
+    final name = caller.memberName;
+    return [
+      if (name != null)
+        for (final unit in _handedTo(_teamOf(caller), name)) unit.name,
+    ];
   }
 
   @override
@@ -12800,6 +12824,13 @@ final class Units implements OwedLines, TeamUnits {
 
   static int _teamOf(Chat caller) => caller.coordinatorChatId ?? caller.id!;
 
+  /// What team [teamId] calls the agent of chat [chatId]: its member's name,
+  /// `coordinator` for its own; null for no live chat of its (S722).
+  String? nameIn(int teamId, int chatId) => switch (agents.chat(chatId)) {
+    final chat? when _teamOf(chat) == teamId => _nameOf(chat),
+    _ => null,
+  };
+
   static String _nameOf(Chat caller) =>
       caller.memberName ?? TeamService.coordinator;
 
@@ -13089,20 +13120,24 @@ final class Units implements OwedLines, TeamUnits {
   /// The unit member [name] of team [teamId] has in hand: one it fixes, else
   /// one it works on or reviews, handed to it.
   TeamUnit? _inHandOf(int teamId, String name) {
-    final inHand = [
-      for (final unit in _units.of((teamId: teamId, name: name)))
-        if (unit.handedAt != null &&
-            ((unit.member == name &&
-                    (unit.status == UnitStatus.working ||
-                        unit.status == UnitStatus.fixing)) ||
-                (unit.reviewer == name && unit.status == UnitStatus.review)))
-          unit,
-    ];
+    final inHand = _handedTo(teamId, name);
     return inHand
             .where((unit) => unit.status == UnitStatus.fixing)
             .firstOrNull ??
         inHand.firstOrNull;
   }
+
+  /// The units handed to member [name] of team [teamId] that it fixes, works
+  /// on or reviews, in the order they were added.
+  List<TeamUnit> _handedTo(int teamId, String name) => [
+    for (final unit in _units.of((teamId: teamId, name: name)))
+      if (unit.handedAt != null &&
+          ((unit.member == name &&
+                  (unit.status == UnitStatus.working ||
+                      unit.status == UnitStatus.fixing)) ||
+              (unit.reviewer == name && unit.status == UnitStatus.review)))
+        unit,
+  ];
 
   /// The unit member [name] of team [teamId] is handed next: one released
   /// to it, else its first queued that waits for no land, else the first

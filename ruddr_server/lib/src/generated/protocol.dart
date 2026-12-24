@@ -9530,6 +9530,18 @@ class Protocol extends _is.DatabaseSerializationManager
           columnDefault: 'false',
         ),
         _isp.ColumnDefinition(
+          name: 'movedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'units',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
           name: 'firstAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,

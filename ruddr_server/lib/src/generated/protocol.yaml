@@ -393,6 +393,8 @@ units:
   - done:
   - tryTests:
   - dropTry:
+  - listTries:
+  - moveTry:
   - ask:
   - findings:
   - pass:

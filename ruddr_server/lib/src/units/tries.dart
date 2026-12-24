@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' show max, min;
 
-import 'package:serverpod/serverpod.dart' show Column, Session, Transaction;
+import 'package:serverpod/serverpod.dart'
+    show Column, Expression, Session, Transaction;
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
@@ -42,6 +43,11 @@ import 'word_list.dart';
 /// (`ruddr unit try --drop <n>`; [Tries.drop]; L595): either way the one
 /// that goes is over at once, tells no one, and its run and its branch go
 /// as its next step.
+///
+/// The coordinator of a team has the tries its members ask for listed, and
+/// moves one that waits ahead of the members' (`ruddr unit try --first <n>`;
+/// [Tries.first]; S722), as what its whole team waits for can stand behind one
+/// that needs many machines.
 ///
 /// Two agents that ask for the same tests from one folder, as it stands,
 /// wait for one try, and each is woken (S721). One that takes it back, or
@@ -319,6 +325,8 @@ final class Tries {
     if (going != null) return [?takes, going].join(' · ');
     final before = _line(row.project).indexWhere((each) => each.id == row.id);
     return switch (before) {
+      // Its line has it not while it's being taken back.
+      -1 => takes ?? 'waits for room',
       0 => '${takes ?? 'waits for room'}, next in line',
       _ when takes != null => '$takes, $before before it',
       1 => 'waits for room, 1 try before it',
@@ -386,6 +394,143 @@ final class Tries {
     ].join(' · ');
   }
 
+  /// The tries the caller's team waits for, as `ruddr unit try` with no
+  /// tests lists them for its coordinator (S722): those on GitHub, the first
+  /// pushed first, then those that wait, in their line's order; a line each,
+  /// its number, who asked, the units it's for, its machines, where it stands
+  /// and since when: `try 12 · server-implementer · S80 · 3 machines · on
+  /// GitHub · since 10:04`.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live chat;
+  /// `invalid` for a member's.
+  Future<String> list(String token) async {
+    final caller = await team.callerOf(token);
+    if (caller.coordinatorChatId != null) {
+      throw _invalid(
+        'only your coordinator lists its team\'s tries: name the test files '
+        'or folders to run',
+      );
+    }
+    final askers = {
+      for (final MapEntry(key: target, value: chats)
+          in wakes.testsAwaited.entries)
+        target: [
+          for (final chatId in chats)
+            if (units.nameIn(caller.id!, chatId) case final name?)
+              chatId == caller.id ? 'you' : name,
+        ],
+    };
+    bool isTheirs(UnitTry row) => askers[_nameOf(row.id!)]?.isNotEmpty ?? false;
+    final going = [
+      for (final row in _open.values)
+        if (row.endedAt == null &&
+            (row.pushedAt != null || _moves.containsKey(row.id)) &&
+            isTheirs(row))
+          row,
+    ]..sort((a, b) => _sinceOf(a).compareTo(_sinceOf(b)));
+    final now = _now();
+    final lines = [
+      for (final row in [
+        ...going,
+        for (final project in {for (final row in _open.values) row.project})
+          ..._line(project).where(isTheirs),
+      ])
+        [
+          'try ${row.id}',
+          wordList(askers[_nameOf(row.id!)]!),
+          if (row.units case final units? when units.isNotEmpty)
+            wordList(units),
+          _machinesOf(row),
+          _standing(row, const []),
+          'since ${Wakes.timeNamed(_sinceOf(row), now)}',
+        ].join(' · '),
+    ];
+    return lines.isEmpty
+        ? 'no try of your team waits or runs'
+        : lines.join('\n');
+  }
+
+  /// Since when [row] stands where it does: on GitHub, or in its line.
+  static DateTime _sinceOf(UnitTry row) => row.pushedAt ?? row.askedAt;
+
+  static String _machinesOf(UnitTry row) =>
+      '${row.machines} ${row.machines == 1 ? 'machine' : 'machines'}';
+
+  /// Moves try [number], one the caller's team waits for that waits itself,
+  /// to the front of its project's line, as `ruddr unit try --first` does
+  /// (S722; [_line]); one moved before keeps its place. Returns the CLI's
+  /// line, `try 12 · moved · waits for room, 1 try before it · takes 7
+  /// machines`, or that it went as it was moved.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live chat;
+  /// `notFound` for no try of the caller's team so numbered; `invalid` for a
+  /// member's call, or for one on GitHub, or over.
+  Future<String> first(String token, String number) async {
+    final caller = await team.callerOf(token);
+    if (caller.coordinatorChatId != null) {
+      throw _invalid(
+        'only your coordinator moves a try: ask it with ruddr agent send '
+        'coordinator, and why it can\'t wait',
+      );
+    }
+    final id = _number.hasMatch(number) ? int.parse(number) : null;
+    if (id == null || !await _askedIn(caller.id!, id)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: id == null
+            ? 'no try $number: a try is named by its number, as 12'
+            : 'your team asked for no try $id',
+      );
+    }
+    if (_open[id] case final row?
+        when row.endedAt == null &&
+            (row.pushedAt != null || _moves.containsKey(id))) {
+      throw _invalid(switch (row.pushedAt) {
+        final at? =>
+          'try $id is on GitHub already, since ${Wakes.timeNamed(at, _now())}',
+        null => 'try $id is on its way to GitHub already',
+      });
+    }
+    await _writes.run(() async {
+      final row = _open[id];
+      if (row == null || row.endedAt != null || row.movedAt != null) return;
+      final at = _now().toUtc();
+      await withSession(
+        (session) => UnitTry.db.updateRow(
+          session,
+          row.copyWith(movedAt: at),
+          columns: (t) => [t.movedAt],
+        ),
+      );
+      // As it stands by now: it may have gone meanwhile.
+      if (_open[id] case final now?) _open[id] = now.copyWith(movedAt: at);
+    });
+    _start();
+    final row = _open[id];
+    if (row == null || row.endedAt != null) {
+      throw _invalid('try $id is over already');
+    }
+    return [
+      'try $id',
+      'moved',
+      _standing(row, const []),
+      'takes ${_machinesOf(row)}',
+    ].join(' · ');
+  }
+
+  /// Whether an agent of team [teamId] asked for try [id], by its asks, as
+  /// [_askedFor] reads them.
+  Future<bool> _askedIn(int teamId, int id) async => [
+    for (final ask in await withSession(
+      (session) => WakeAsk.db.find(session, where: (t) => _asksFor(t, id)),
+    ))
+      ask.chatId,
+  ].any((chatId) => units.nameIn(teamId, chatId) != null);
+
+  /// The asks for try [id].
+  static Expression<Object?> _asksFor(WakeAskTable t, int id) =>
+      t.kind.equals(WakeKind.tests) & t.target.equals(_nameOf(id));
+
   /// Ends [target], a try nobody waits for any more, as its last asker's chat
   /// went, or dropped its wake by itself (S721; [Wakes.testsLeft]), as [drop]
   /// does. One that fails is logged, and its run goes on, telling no one.
@@ -422,10 +567,7 @@ final class Tries {
     (session) async =>
         await WakeAsk.db.findFirstRow(
           session,
-          where: (t) =>
-              t.chatId.equals(chatId) &
-              t.kind.equals(WakeKind.tests) &
-              t.target.equals(_nameOf(id)),
+          where: (t) => t.chatId.equals(chatId) & _asksFor(t, id),
         ) !=
         null,
   );
@@ -545,6 +687,7 @@ final class Tries {
       base: await _landing.headOf(top.top),
       tree: tree,
       untracked: untracked,
+      units: await units.testedIn(caller, home, top.top),
       paths: asked,
       machines: min(
         tries.machines,
@@ -624,6 +767,7 @@ final class Tries {
               machines: change.machines,
               askedAt: _now().toUtc(),
               review: units.reviews(caller),
+              units: change.units,
             ),
             transaction: transaction,
           );
@@ -665,6 +809,7 @@ final class Tries {
             commit: commit,
             wakeId: askId,
             askedAt: first?.askedAt ?? row.askedAt,
+            movedAt: first?.movedAt,
             firstAt: first?.firstAt,
             review: row.review || (first?.review ?? false),
           ),
@@ -728,6 +873,7 @@ final class Tries {
           _open[row.id!] = now.copyWith(
             askedAt: kept.askedAt,
             firstAt: kept.firstAt,
+            movedAt: kept.movedAt,
             review: kept.review,
           );
         }
@@ -754,18 +900,21 @@ final class Tries {
     if (row == null ||
         first == null ||
         row.pushedAt != null ||
-        _moves.containsKey(id) ||
-        !first.askedAt.isBefore(row.askedAt)) {
+        _moves.containsKey(id)) {
       return null;
     }
+    final before = first.askedAt.isBefore(row.askedAt);
+    final moved = row.movedAt == null && first.movedAt != null;
+    if (!before && !moved) return null;
     return UnitTry.db.updateRow(
       session,
       row.copyWith(
-        askedAt: first.askedAt,
+        askedAt: before ? first.askedAt : row.askedAt,
         firstAt: first.firstAt ?? row.firstAt,
+        movedAt: row.movedAt ?? first.movedAt,
         review: row.review || first.review,
       ),
-      columns: (t) => [t.askedAt, t.firstAt, t.review],
+      columns: (t) => [t.askedAt, t.firstAt, t.movedAt, t.review],
       transaction: transaction,
     );
   }
@@ -851,16 +1000,14 @@ final class Tries {
 
   /// [project]'s tries that wait for room, in the order they go (S692):
   /// one nothing goes by any more, then those a review asked for, as its
-  /// answer is all that stands between a unit and its land, then the
+  /// answer is all that stands between a unit and its land, then those a
+  /// coordinator moved, in the order it moved them (S722), then the
   /// members', each in the order they were asked, one that took another's
-  /// place as that one was (L595).
+  /// place as that one was (L595). While one that was moved waits, one that
+  /// nothing goes by has no place of its own for that, but the first of the
+  /// members' for a member's: moved, it's after those moved before it.
   List<UnitTry> _line(String project) {
-    int rank(UnitTry row) => _holdsLine(row)
-        ? 0
-        : row.review
-        ? 1
-        : 2;
-    return [
+    final waiting = [
       for (final row in _open.values)
         if (row.project == project &&
             row.commit != null &&
@@ -869,10 +1016,21 @@ final class Tries {
             !_leaving.contains(row.id) &&
             !_moves.containsKey(row.id))
           row,
-    ]..sort(
+    ];
+    final moved = waiting.any((row) => row.movedAt != null);
+    int rank(UnitTry row) => switch (_holdsLine(row)) {
+      true when !moved => 0,
+      _ when row.review => 1,
+      _ when row.movedAt != null => 2,
+      true => 3,
+      false => 4,
+    };
+    DateTime since(UnitTry row) =>
+        row.review ? row.askedAt : row.movedAt ?? row.askedAt;
+    return waiting..sort(
       (a, b) => switch ((
         rank(a).compareTo(rank(b)),
-        a.askedAt.compareTo(b.askedAt),
+        since(a).compareTo(since(b)),
       )) {
         (0, 0) => a.id!.compareTo(b.id!),
         (0, final order) || (final order, _) => order,
@@ -1261,13 +1419,15 @@ typedef _Place = ({
 
 /// What a call asks to run (S679): its worktree's top [folder], at the
 /// commit [base], its files' [tree], those git doesn't track left out,
-/// [untracked]; the test files and folders, [paths], from its top; how many
+/// [untracked]; the units it's for, [units], by their names; the test files
+/// and folders, [paths], from its top; how many
 /// [machines] it may take; and its repository's name on GitHub.
 typedef _Change = ({
   String folder,
   String base,
   String tree,
   List<String> untracked,
+  List<String> units,
   List<String> paths,
   int machines,
   String onGitHub,

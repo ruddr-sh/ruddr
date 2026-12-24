@@ -38,6 +38,8 @@ abstract class UnitTry
     required this.machines,
     required this.askedAt,
     bool? review,
+    this.movedAt,
+    this.units,
     this.firstAt,
     this.pushedAt,
     this.run,
@@ -63,6 +65,8 @@ abstract class UnitTry
     required int machines,
     required DateTime askedAt,
     bool? review,
+    DateTime? movedAt,
+    List<String>? units,
     DateTime? firstAt,
     DateTime? pushedAt,
     String? run,
@@ -93,6 +97,14 @@ abstract class UnitTry
       review: jsonSerialization['review'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['review']),
+      movedAt: jsonSerialization['movedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['movedAt']),
+      units: jsonSerialization['units'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['units'],
+            ),
       firstAt: jsonSerialization['firstAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['firstAt']),
@@ -167,6 +179,16 @@ abstract class UnitTry
   /// (S692): it goes ahead of the members'.
   bool review;
 
+  /// When its team's coordinator moved it to the front of its project's line
+  /// (S722): it goes after those a review asked for and before every other,
+  /// the first moved first. Null for one never moved.
+  DateTime? movedAt;
+
+  /// The units it's for, by their names (S722): the one whose review's
+  /// worktree [folder] is, else those its asker built, fixed or reviewed as
+  /// it asked. Null for one asked for before they were kept.
+  List<String>? units;
+
   /// When it stood first in its project's line, with too few machines free
   /// for it (S692): 5 minutes on, nothing goes before it. Null till then.
   DateTime? firstAt;
@@ -216,6 +238,8 @@ abstract class UnitTry
     int? machines,
     DateTime? askedAt,
     bool? review,
+    DateTime? movedAt = const _is.$UndefinedDateTime(),
+    List<String>? units = const _is.$UndefinedList<String>(),
     DateTime? firstAt = const _is.$UndefinedDateTime(),
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     String? run,
@@ -243,6 +267,8 @@ abstract class UnitTry
       'machines': machines,
       'askedAt': askedAt.toJson(),
       'review': review,
+      if (movedAt != null) 'movedAt': movedAt?.toJson(),
+      if (units != null) 'units': units?.toJson(),
       if (firstAt != null) 'firstAt': firstAt?.toJson(),
       if (pushedAt != null) 'pushedAt': pushedAt?.toJson(),
       if (run != null) 'run': run,
@@ -305,6 +331,8 @@ class _UnitTryImpl extends UnitTry {
     required int machines,
     required DateTime askedAt,
     bool? review,
+    DateTime? movedAt,
+    List<String>? units,
     DateTime? firstAt,
     DateTime? pushedAt,
     String? run,
@@ -328,6 +356,8 @@ class _UnitTryImpl extends UnitTry {
          machines: machines,
          askedAt: askedAt,
          review: review,
+         movedAt: movedAt,
+         units: units,
          firstAt: firstAt,
          pushedAt: pushedAt,
          run: run,
@@ -357,6 +387,8 @@ class _UnitTryImpl extends UnitTry {
     int? machines,
     DateTime? askedAt,
     bool? review,
+    DateTime? movedAt = const _is.$UndefinedDateTime(),
+    List<String>? units = const _is.$UndefinedList<String>(),
     DateTime? firstAt = const _is.$UndefinedDateTime(),
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     Object? run = _Undefined,
@@ -381,6 +413,10 @@ class _UnitTryImpl extends UnitTry {
       machines: machines ?? this.machines,
       askedAt: askedAt ?? this.askedAt,
       review: review ?? this.review,
+      movedAt: movedAt is _is.UndefinedSentinel ? this.movedAt : movedAt,
+      units: units is _is.UndefinedSentinel
+          ? this.units?.map((e0) => e0).toList()
+          : units,
       firstAt: firstAt is _is.UndefinedSentinel ? this.firstAt : firstAt,
       pushedAt: pushedAt is _is.UndefinedSentinel ? this.pushedAt : pushedAt,
       run: run is String? ? run : this.run,
@@ -468,6 +504,18 @@ class UnitTryUpdateTable extends _is.UpdateTable<UnitTryTable> {
     table.review,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> movedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.movedAt,
+        value,
+      );
+
+  _is.ColumnValue<List<String>, List<String>> units(List<String>? value) =>
+      _is.ColumnValue(
+        table.units,
+        value,
+      );
 
   _is.ColumnValue<DateTime, DateTime> firstAt(DateTime? value) =>
       _is.ColumnValue(
@@ -569,6 +617,14 @@ class UnitTryTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    movedAt = _is.ColumnDateTime(
+      'movedAt',
+      this,
+    );
+    units = _is.ColumnSerializable<List<String>>(
+      'units',
+      this,
+    );
     firstAt = _is.ColumnDateTime(
       'firstAt',
       this,
@@ -648,6 +704,16 @@ class UnitTryTable extends _is.Table<int?> {
   /// (S692): it goes ahead of the members'.
   late final _is.ColumnBool review;
 
+  /// When its team's coordinator moved it to the front of its project's line
+  /// (S722): it goes after those a review asked for and before every other,
+  /// the first moved first. Null for one never moved.
+  late final _is.ColumnDateTime movedAt;
+
+  /// The units it's for, by their names (S722): the one whose review's
+  /// worktree [folder] is, else those its asker built, fixed or reviewed as
+  /// it asked. Null for one asked for before they were kept.
+  late final _is.ColumnSerializable<List<String>> units;
+
   /// When it stood first in its project's line, with too few machines free
   /// for it (S692): 5 minutes on, nothing goes before it. Null till then.
   late final _is.ColumnDateTime firstAt;
@@ -692,6 +758,8 @@ class UnitTryTable extends _is.Table<int?> {
     machines,
     askedAt,
     review,
+    movedAt,
+    units,
     firstAt,
     pushedAt,
     run,

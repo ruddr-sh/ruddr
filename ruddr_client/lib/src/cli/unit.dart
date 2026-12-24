@@ -162,15 +162,26 @@ final class UnitCommand extends RuddrFamily {
       ArgumentShape(
         rest: 'path',
         intermixed: true,
-        options: const {'drop': CliOption.value},
-        // Tests to run, or a try to take back (L595).
+        options: const {'drop': CliOption.value, 'first': CliOption.value},
+        // Tests to run, a try to take back (L595) or to move, or none of
+        // them, which lists a team's (S722).
         validate: (raw, args) => requireArguments(
-          args.tail(0).isEmpty == (args.value('drop') != null),
+          [
+                args.tail(0).isNotEmpty,
+                args.value('drop') != null,
+                args.value('first') != null,
+              ].where((given) => given).length <=
+              1,
         ),
       ),
-      (client, token, args) => switch (args.value('drop')) {
-        final number? => client.units.dropTry(token, number),
-        null => client.units.tryTests(
+      (client, token, args) => switch ((
+        args.value('drop'),
+        args.value('first'),
+      )) {
+        (final number?, _) => client.units.dropTry(token, number),
+        (_, final number?) => client.units.moveTry(token, number),
+        _ when args.tail(0).isEmpty => client.units.listTries(token),
+        _ => client.units.tryTests(
           token,
           // Each path as the caller names it, from its own folder.
           Directory.current.path,

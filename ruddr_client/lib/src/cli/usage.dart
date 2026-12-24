@@ -739,7 +739,16 @@ const commandHelps = [
       on GitHub is stopped, its branch gone and its machines the next's.
       Nothing of it is typed into your chat. Prints `try 12 · dropped`,
       and whether its run is stopped, nothing was pushed, or it goes on, as
-      another agent waits for it too.''',
+      another agent waits for it too.
+  $cliName unit try
+      As the coordinator, lists your team's tries, those on GitHub and
+      then those that wait, in their order: `try 12 · server-implementer ·
+      S80 · 3 machines · waits for room, 2 tries before it · since 10:04`.
+  $cliName unit try --first <n>
+      As the coordinator, moves a try of your team's that waits ahead of
+      the members', after the reviews' and those you moved before it.
+      Prints `try 12 · moved`, its new place, and how many machines it
+      takes; one on GitHub already says so.''',
   ),
   CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''
   $cliName unit ask <unit> [--block] <<'MD'
