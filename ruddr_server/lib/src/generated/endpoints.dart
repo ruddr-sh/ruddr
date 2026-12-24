@@ -1450,6 +1450,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'messagesFirst': _is.ParameterDescription(
+              name: 'messagesFirst',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1460,6 +1465,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
                 cards: params['cards'],
                 holdsNone: params['holdsNone'],
+                messagesFirst: params['messagesFirst'],
               ),
         ),
         'history': _is.MethodConnector(

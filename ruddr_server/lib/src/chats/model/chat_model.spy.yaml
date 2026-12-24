@@ -62,3 +62,11 @@ fields:
   ### one its event says the app holds (ChatModelEvent.asHeld), empty. None
   ### for `chat.model`'s, read whole; null from a server before it.
   follows: List<ChatModelPart>?
+  ### For `chat.model`'s answer with its messages first (S728), whose
+  ### [follows] names every other part: the key of the `follows` event by
+  ### which the app's stream says that its own copy of the chat holds all
+  ### that this answer does (ChatModelEvent.answerKey). A copy that comes
+  ### before it can be the older of the two, and takes this answer's place
+  ### only then; one of a stream opened after this answer came is the newer.
+  ### Null on every other model, and from a server before it.
+  answerKey: String?
