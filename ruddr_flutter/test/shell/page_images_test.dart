@@ -48,8 +48,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: Shell.zoom));
 
-  tearDownAll(() => chromium.close());
-
   group(
     'Given a page whose capture, lazy and with no size given, stands far under its first window,',
     () {

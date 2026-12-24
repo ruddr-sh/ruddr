@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter_test/flutter_test.dart' show addTearDown;
 import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart'
     show colorSchemeMedia, siteKeys;
@@ -15,7 +16,9 @@ import 'captures.dart';
 // Chromium too, runs it on Windows.
 
 /// A headless Chromium of the test's own, on a profile of its own and its
-/// DevTools on a free port, closed with its profile gone.
+/// DevTools on a free port, closed with its profile gone at the end of the
+/// test, or the group's setUpAll, that started it, or before when it's
+/// [close]d.
 class Chromium {
   Chromium._(this._process, this._profile, this._devTools, this._pixelRatio);
 
@@ -30,13 +33,24 @@ class Chromium {
   /// instead, and so draws a border between two device pixels where
   /// WebView2 draws it on one. Its profile goes under the home folder,
   /// where snap's Chromium may write.
-  static Future<Chromium> start({required double pixelRatio}) async {
+  ///
+  /// It waits for its DevTools' address or its end, whichever comes, with
+  /// no limit of its own but the test's (L547): a cold machine's first
+  /// Chromium, its cores compiling, took past 30 s. An end before the
+  /// address fails the start with Chromium's last lines. [program] is the
+  /// Chromium it starts, `chromium` on the PATH unless named: the name an
+  /// app job finds the files that start Chromium by (tool/ci/app.sh), which
+  /// wait for its check.
+  static Future<Chromium> start({
+    required double pixelRatio,
+    String? program,
+  }) async {
     final profile = Directory(
       Platform.environment['HOME']!,
     ).createTempSync('ruddr-chromium-');
     final Process process;
     try {
-      process = await Process.start('chromium', [
+      process = await Process.start(program ?? 'chromium', [
         '--headless=new',
         '--remote-debugging-port=0',
         '--no-first-run',
@@ -54,27 +68,46 @@ class Chromium {
     }
     unawaited(process.stdout.drain<void>());
     final listening = Completer<String>();
+    // Its last lines of stderr, which an end before the address says.
+    final said = <String>[];
+    final saidAll = Completer<void>();
     process.stderr
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen((line) {
+          said.add(line);
+          if (said.length > 20) said.removeAt(0);
           final address = RegExp(
             r'DevTools listening on (ws://\S+)',
           ).firstMatch(line)?[1];
           if (address != null && !listening.isCompleted) {
             listening.complete(address);
           }
-        });
+        }, onDone: saidAll.complete);
     try {
-      final address = await listening.future.timeout(
-        const Duration(seconds: 30),
-      );
-      return Chromium._(
+      final first = await Future.any<Object>([
+        listening.future,
+        process.exitCode,
+      ]);
+      if (first is! String) {
+        // What it said as it ended, which its stderr's end brings.
+        await saidAll.future.timeout(
+          const Duration(seconds: 1),
+          onTimeout: () {},
+        );
+        throw StateError(
+          '${program ?? 'chromium'} ended with $first before its DevTools '
+          'listened, saying:\n${said.join('\n')}',
+        );
+      }
+      final chromium = Chromium._(
         process,
         profile,
-        await _DevTools.connect(address),
+        await _DevTools.connect(first),
         pixelRatio,
       );
+      addTearDown(chromium.close);
+      return chromium;
     } on Object {
       process.kill(ProcessSignal.sigkill);
       await process.exitCode;
@@ -173,8 +206,13 @@ class Chromium {
     return page;
   }
 
-  /// Closes it as its window would, and if it lingers, stops it by its pid.
-  Future<void> close() async {
+  /// Closes it as its window would, and if it lingers, stops it by its pid;
+  /// once, however many times it's called.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void>? _closing;
+
+  Future<void> _close() async {
     try {
       await _devTools.send('Browser.close').timeout(const Duration(seconds: 5));
     } on Object {

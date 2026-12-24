@@ -166,7 +166,6 @@ void main() {
       "then the record beside it holds the run's commit, the test's full name, that size, ratio and theme.",
       () async {
         final chromium = await Chromium.start(pixelRatio: 2);
-        addTearDown(chromium.close);
         final page = await chromium.show(
           '<!doctype html><body style="background:#336699"></body>',
           size: const Size(64, 48),
@@ -198,7 +197,6 @@ void main() {
       "then the record beside it holds the run's commit, the test's full name, that size, ratio and theme.",
       () async {
         final chromium = await Chromium.start(pixelRatio: 1);
-        addTearDown(chromium.close);
         final page = await chromium.show(
           '<!doctype html><body style="background:#336699"></body>',
           size: const Size(64, 48),

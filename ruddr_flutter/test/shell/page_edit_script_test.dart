@@ -49,8 +49,6 @@ void main() {
     chromium = await Chromium.start(pixelRatio: 1);
   });
 
-  tearDownAll(() => chromium.close());
-
   /// The page shown, its bridge ready, Edit on.
   Future<ChromiumPage> editing() async {
     final shown = await chromium.show(page, bridged: true);

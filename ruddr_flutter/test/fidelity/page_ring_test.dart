@@ -42,7 +42,6 @@ void main() {
     "then the capture is their part of the page at the zoom's pixels.",
     () async {
       final chromium = await Chromium.start(pixelRatio: Shell.zoom);
-      addTearDown(chromium.close);
       final page = await showMoment(chromium, Brightness.light);
 
       final size = await capturePage(page, 'l361/ring-moment.light', rulesClip);
@@ -57,7 +56,6 @@ void main() {
     "then the capture is their part of the page at the zoom's pixels.",
     () async {
       final chromium = await Chromium.start(pixelRatio: Shell.zoom);
-      addTearDown(chromium.close);
       final page = await showMoment(chromium, Brightness.dark);
 
       final size = await capturePage(page, 'l361/ring-moment.dark', rulesClip);

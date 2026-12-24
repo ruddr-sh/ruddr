@@ -101,8 +101,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-  tearDownAll(() => chromium.close());
-
   group(
     "Given an agent's page with the app's script, its keys heard as the app hears them,",
     () {

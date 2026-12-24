@@ -21,8 +21,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: Shell.zoom));
 
-  tearDownAll(() => chromium.close());
-
   group("Given an HTML page's two rules at the app's zoom,", () {
     late ChromiumPage page;
 

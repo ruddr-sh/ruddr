@@ -19,8 +19,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: 1));
 
-  tearDownAll(() => chromium.close());
-
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   group(

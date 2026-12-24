@@ -156,8 +156,6 @@ void main() {
 
   setUpAll(() async => chromium = await Chromium.start(pixelRatio: Shell.zoom));
 
-  tearDownAll(() => chromium.close());
-
   group("Given a page at the app's zoom, its first rule ringed,", () {
     late ChromiumPage page;
     late Rect first;

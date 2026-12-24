@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_server/src/units/job_flakes.dart' show jobFlakesPrefix;
+import 'package:ruddr_server/src/units/job_flakes.dart'
+    show jobFlakesPrefix, jobStepsEnvironment;
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -17,6 +18,23 @@ import 'support/app_suite.dart';
 void main() {
   /// The repository's file at [path], from its root.
   String inRepository(String path) => '${Directory.current.parent.path}/$path';
+
+  /// The app's own Chromium for its tests, as they start it (L547).
+  String appsChromium() => File(
+    inRepository('ruddr_flutter/test/support/chromium.dart'),
+  ).readAsStringSync();
+
+  /// What [suite]'s scripts run with in a job whose own environment is
+  /// this run's, [suite]'s and [job]'s: what ci_tests.dart gives a part's
+  /// script under the land's steps, as tool/ci/tests.sh runs it (L547).
+  Map<String, String> asTheJobGives(
+    AppSuite suite,
+    Map<String, String> job,
+  ) => jobStepsEnvironment({
+    ...Platform.environment,
+    ...suite.environment,
+    ...job,
+  });
 
   test(
     'Given an app checkout whose test folders are there but test/theme, and Flutter and Dart that note each call, '
@@ -352,31 +370,35 @@ esac
   );
 
   test(
-    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/shell/page_test.dart, which pass, the last importing test/support/chromium.dart, which starts chromium, and a chromium that shows a page, '
-    'when the app\'s job runs them on a GitHub runner, '
-    'then it starts chromium once, to check it shows a page, and passes (L543).',
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/model/m_test.dart, which pass, test/shell/page_test.dart, which passes and imports the app\'s own test/support/chromium.dart, which starts chromium, and a chromium that shows a page only once test/model/m_test.dart has started, '
+    'when the app\'s job runs them on a GitHub runner, as tool/ci/tests.sh runs it, in two processes, '
+    'then it starts chromium once, as its other files run, says last that chromium shows a page, and passes (L547).',
     () async {
       final suite = await appSuite({
         'test/app_test.dart': passes,
         'test/licences_test.dart': passes,
+        'test/model/m_test.dart': passes,
         'test/shell/page_test.dart':
             "$passes\nimport '../support/chromium.dart';",
-        'test/support/chromium.dart': "Process.start('chromium', []);",
+        'test/support/chromium.dart': appsChromium(),
       });
       writeExecutable('${suite.bin}/chromium', '''#!/bin/sh
 echo "\$*" >> "\$FAKES/chromium"
-echo '<html><head></head><body><p id="shown"></p></body></html>'
+started="\$FAKES/test_model_m_test.dart.started"
+for _ in \$(seq 100); do [ -e "\$started" ] && break; sleep 0.1; done
+[ -e "\$started" ] && echo '<html><head></head><body><p id="shown"></p></body></html>'
 ''');
 
       final ran = await Process.run(
         '${suite.repository}/tool/ci/app.sh',
         ['1', '1'],
-        workingDirectory: suite.repository,
-        environment: {
-          ...suite.environment,
+        environment: asTheJobGives(suite, {
           'GITHUB_ACTIONS': 'true',
-          'RUNNER_TEMP': await scratchFolder('runner'),
-        },
+          'HOME': await scratchFolder('home'),
+          'RUDDR_TEST_JOBS': '2',
+        }),
+        includeParentEnvironment: false,
+        workingDirectory: suite.repository,
       );
 
       expect(
@@ -384,16 +406,17 @@ echo '<html><head></head><body><p id="shown"></p></body></html>'
           File(
             '${suite.environment['FAKES']}/chromium',
           ).readAsLinesSync().length,
+          LineSplitter.split('${ran.stdout}').last,
           ran.exitCode,
         ],
-        [1, 0],
+        [1, 'chromium shows a page', 0],
       );
     },
   );
 
   test(
     'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/model/m_test.dart, which pass and import no file that starts chromium, and a chromium that notes each start, '
-    'when the app\'s job runs them on a GitHub runner, '
+    'when the app\'s job runs them on a GitHub runner, as tool/ci/tests.sh runs it, '
     'then it never starts chromium, and passes (L543).',
     () async {
       final suite = await appSuite({
@@ -410,11 +433,11 @@ echo '<html><head></head><body><p id="shown"></p></body></html>'
         '${suite.repository}/tool/ci/app.sh',
         ['1', '1'],
         workingDirectory: suite.repository,
-        environment: {
-          ...suite.environment,
+        environment: asTheJobGives(suite, {
           'GITHUB_ACTIONS': 'true',
-          'RUNNER_TEMP': await scratchFolder('runner'),
-        },
+          'HOME': await scratchFolder('home'),
+        }),
+        includeParentEnvironment: false,
       );
 
       expect(
@@ -428,39 +451,107 @@ echo '<html><head></head><body><p id="shown"></p></body></html>'
   );
 
   test(
-    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/shell/page_test.dart, which pass, the last importing test/support/chromium.dart, which starts chromium, and a chromium that shows no page, '
-    'when the app\'s job runs them on a GitHub runner, '
-    'then it fails, saying chromium showed no page, before any of its tests run (L543).',
+    'Given the app\'s test files test/app_test.dart and test/licences_test.dart, which pass, test/model/m_test.dart, which runs till it\'s ended its first run, noting the INT it takes, test/shell/page_test.dart, which passes and imports the app\'s own test/support/chromium.dart, which starts chromium, and a chromium that shows no page once test/model/m_test.dart has started, '
+    'when the app\'s job runs them on a GitHub runner, as tool/ci/tests.sh runs it, in two processes, '
+    'then it ends test/model/m_test.dart with an INT, never runs page_test.dart, and fails, saying last that chromium showed no page (L547).',
     () async {
       final suite = await appSuite({
         'test/app_test.dart': passes,
         'test/licences_test.dart': passes,
+        'test/model/m_test.dart': runsTillEndedItsFirstRun,
         'test/shell/page_test.dart':
             "$passes\nimport '../support/chromium.dart';",
-        'test/support/chromium.dart': "Process.start('chromium', []);",
+        'test/support/chromium.dart': appsChromium(),
       });
       writeExecutable('${suite.bin}/chromium', '''#!/bin/sh
+started="\$FAKES/test_model_m_test.dart.started"
+for _ in \$(seq 100); do [ -e "\$started" ] && break; sleep 0.1; done
 echo 'No usable sandbox!' >&2
 ''');
 
       final ran = await Process.run(
         '${suite.repository}/tool/ci/app.sh',
         ['1', '1'],
-        workingDirectory: suite.repository,
-        environment: {
-          ...suite.environment,
+        environment: asTheJobGives(suite, {
           'GITHUB_ACTIONS': 'true',
-          'RUNNER_TEMP': await scratchFolder('runner'),
-        },
+          'HOME': await scratchFolder('home'),
+          'RUDDR_TEST_JOBS': '2',
+        }),
+        includeParentEnvironment: false,
+        workingDirectory: suite.repository,
       );
 
       expect(
-        [ran.exitCode, ran.stderr, suite.runs()],
         [
-          isNot(0),
-          contains('runner.sh: chromium showed no page'),
-          isEmpty,
+          suite.took(),
+          suite.started('test/shell/page_test.dart'),
+          ran.exitCode,
+          ran.stderr,
         ],
+        [
+          ['INT test/model/m_test.dart'],
+          false,
+          1,
+          endsWith('page.sh: chromium showed no page\n'),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/model/m_test.dart, which pass, test/shell/page_test.dart, which passes and imports the app\'s own test/support/chromium.dart, which starts chromium, and a chromium that shows a page only once it is let, '
+    'when the app\'s job runs them on a GitHub runner, as tool/ci/tests.sh runs it, in two processes, and chromium is let once the batch of app_test.dart and m_test.dart has passed, '
+    'then page_test.dart hadn\'t started by then, and the job runs it after, says last that chromium shows a page, and passes (L547).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
+        'test/model/m_test.dart': passes,
+        'test/shell/page_test.dart':
+            "$passes\nimport '../support/chromium.dart';",
+        'test/support/chromium.dart': appsChromium(),
+      });
+      final let = '${suite.environment['FAKES']}/let';
+      writeExecutable('${suite.bin}/chromium', '''#!/bin/sh
+for _ in \$(seq 300); do [ -e "$let" ] && break; sleep 0.1; done
+[ -e "$let" ] && echo '<html><head></head><body><p id="shown"></p></body></html>'
+''');
+      final job = await Process.start(
+        '${suite.repository}/tool/ci/app.sh',
+        ['1', '1'],
+        environment: asTheJobGives(suite, {
+          'GITHUB_ACTIONS': 'true',
+          'HOME': await scratchFolder('home'),
+          'RUDDR_TEST_JOBS': '2',
+        }),
+        includeParentEnvironment: false,
+        workingDirectory: suite.repository,
+      );
+      final lines = <String>[];
+      final said = job.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .forEach(lines.add);
+      unawaited(job.stderr.drain<void>());
+      await until(
+        () => lines.any(
+          (line) => line.startsWith('app.sh: batch_000, 2 files, passed'),
+        ),
+        what: 'the batch of app_test.dart and m_test.dart passing',
+      );
+      final startedBefore = suite.started('test/shell/page_test.dart');
+      await File(let).create();
+      final exit = await untilDone(job.exitCode, 'the job\'s end');
+      await untilDone(said, 'the job\'s stdout');
+
+      expect(
+        [
+          startedBefore,
+          suite.started('test/shell/page_test.dart'),
+          lines.last,
+          exit,
+        ],
+        [false, true, 'chromium shows a page', 0],
       );
     },
   );
@@ -478,14 +569,15 @@ echo 'No usable sandbox!' >&2
       });
 
       test(
-        'when the app\'s job runs them with no packages fetched before it, '
+        'when the app\'s job runs them on a GitHub runner, as tool/ci/tests.sh runs it, with no packages fetched before it, '
         'then it fetches the app\'s alone, with Flutter, once, and passes (L543).',
         () async {
           final ran = await Process.run(
             '${suite.repository}/tool/ci/app.sh',
             ['1', '1'],
             workingDirectory: suite.repository,
-            environment: {...suite.environment, 'RUDDR_FETCHED': ''},
+            environment: asTheJobGives(suite, {'RUDDR_FETCHED': ''}),
+            includeParentEnvironment: false,
           );
 
           expect(
@@ -499,17 +591,17 @@ echo 'No usable sandbox!' >&2
       );
 
       test(
-        'when the app\'s job runs them after its setup fetched the packages of ruddr_client and ruddr_flutter, as RUDDR_FETCHED says, '
+        'when the app\'s job runs them on a GitHub runner, as tool/ci/tests.sh runs it, after its setup fetched the packages of ruddr_client and ruddr_flutter, as RUDDR_FETCHED says, '
         'then it fetches none, and passes (L543).',
         () async {
           final ran = await Process.run(
             '${suite.repository}/tool/ci/app.sh',
             ['1', '1'],
             workingDirectory: suite.repository,
-            environment: {
-              ...suite.environment,
+            environment: asTheJobGives(suite, {
               'RUDDR_FETCHED': 'ruddr_client ruddr_flutter',
-            },
+            }),
+            includeParentEnvironment: false,
           );
 
           expect([suite.fetches(), ran.exitCode], [isEmpty, 0]);
