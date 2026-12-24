@@ -1125,14 +1125,20 @@ class ChatBody extends HookConsumerWidget {
                           ),
                           // Once it went, your first message stands there on
                           // its way, as its chat's thread will hold it (A425).
+                          // It stands in the thread's column, over the line
+                          // it waits by there, so that its place is its own
+                          // from the first (L602).
                           child: switch (draft.going) {
-                            final going? => Align(
+                            final going? => SizedBox(
                               key: const ValueKey(#going),
-                              alignment: AlignmentDirectional.bottomEnd,
+                              width:
+                                  Sizes.of(context).threadColumn ??
+                                  double.infinity,
                               child: BubbleView(
                                 chat: null,
                                 bubble: Bubble([going]),
                                 now: ref.watch(clockProvider).now(),
+                                line: WaitLine(label: heldLabel(null)),
                               ),
                             ),
                             null => Text(

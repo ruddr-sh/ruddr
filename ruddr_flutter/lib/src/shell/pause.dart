@@ -353,7 +353,6 @@ class HeldLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final waitsFor = message.heldFor ?? chat;
     final agent = ref.watch(
       chatsProvider.select(
@@ -361,7 +360,6 @@ class HeldLine extends ConsumerWidget {
             chats.value?.where((each) => each.id == waitsFor).firstOrNull,
       ),
     );
-    final who = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
 
     void cancel() {
       final thread = ref.read(threadProvider(chat).notifier);
@@ -384,16 +382,39 @@ class HeldLine extends ConsumerWidget {
       );
     }
 
-    final label = '${heldLabel(agent)} · ';
+    return WaitLine(label: heldLabel(agent), onCancel: cancel);
+  }
+}
+
+/// The line under a message that waits for its agent, at its right edge:
+/// [label], then Cancel once something can take it back ([onCancel]); none
+/// under a new chat's first message until the server holds it (L602).
+class WaitLine extends StatelessWidget {
+  const WaitLine({super.key, required this.label, this.onCancel});
+
+  /// What it waits for, as [heldLabel] says it.
+  final String label;
+
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final who = TextStyle(
+      fontSize: FontSizes.xs,
+      color: Palette.of(context).ink3,
+    );
+    final cancel = onCancel;
+    final before = cancel == null ? label : '$label · ';
     final line = Text.rich(
       TextSpan(
-        text: label,
+        text: before,
         children: [
-          WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: QueueLink(label: 'Cancel', style: who, onTap: cancel),
-          ),
+          if (cancel != null)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: QueueLink(label: 'Cancel', style: who, onTap: cancel),
+            ),
         ],
       ),
       style: who,
@@ -408,7 +429,7 @@ class HeldLine extends ConsumerWidget {
         builder: (context, constraints) =>
             _fitsOneLine(
               context,
-              '${label}Cancel',
+              cancel == null ? label : '${before}Cancel',
               who,
               constraints.maxWidth - QueueLink.room,
             )

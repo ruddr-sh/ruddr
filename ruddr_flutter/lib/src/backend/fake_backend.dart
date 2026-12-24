@@ -1928,6 +1928,11 @@ class FakeBackend implements Backend {
   /// its chat, when set, as a slow machine's start does (A425).
   Future<void>? launchesAfter;
 
+  /// Whether a chat launched here reads at rest until its agent takes its
+  /// first message, as the server's machine tells it: at work once its
+  /// transcript opens its first turn (L237), never as it starts.
+  bool launchesAtRest = false;
+
   /// Why the server refuses to start a chat, in its words; none is refused
   /// unless set.
   String? launchRefusal;
@@ -3833,7 +3838,9 @@ class FakeBackend implements Backend {
         palette: project?.palette ?? ProjectPalette.noProject,
         // No project's own makes it a folder of its own, by its number.
         folder: folder == noProjectFolder ? '$folder/${id.value}' : folder,
-        state: AgentState.working,
+        state: launchesAtRest ? AgentState.idle : AgentState.working,
+        machineAtWork: launchesAtRest ? false : null,
+        machineTurnOpen: launchesAtRest ? false : null,
         latest: task,
         latestAt: now,
         // Made, as the server tells it (S89), and with your first message

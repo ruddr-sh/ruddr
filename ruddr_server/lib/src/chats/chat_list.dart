@@ -298,6 +298,11 @@ final class ChatList {
 
   final _opening = <int>{};
 
+  /// The last message each chat's row said as one that waits for its agent
+  /// ([_waitingOf]) that its transcript took: Claude writes one in its own
+  /// queue before its line, which the row says once it comes, as newer.
+  final _took = <int, ChatItem>{};
+
   /// What each chat's row was last read from: its transcripts' paths,
   /// lengths and modification times.
   final _readFrom = <int, String>{};
@@ -381,6 +386,7 @@ final class ChatList {
   StreamSubscription<int>? _headlines;
   StreamSubscription<int>? _routines;
   StreamSubscription<LiveLine>? _ruddrLines;
+  StreamSubscription<({int chatId, String id})>? _heldGone;
   StreamSubscription<int>? _asked;
   StreamSubscription<int>? _answers;
   StreamSubscription<TeamUnit>? _unitSteps;
@@ -659,6 +665,7 @@ final class ChatList {
     _headlines = state?.headlineChanges.listen(_onHeadline);
     _routines = routines?.moved.listen(_onRoutines);
     _ruddrLines = agents.liveLines.listen(_onRuddrLine);
+    _heldGone = agents.heldGone.listen((gone) => _onHeld(gone.chatId));
     _asked = asks?.changes.listen(_onAsk);
     _models = agents.models?.reads?.changes.listen(_onModels);
     for (final kind in AgentKind.values) {
@@ -744,6 +751,7 @@ final class ChatList {
     await _headlines?.cancel();
     await _routines?.cancel();
     await _ruddrLines?.cancel();
+    await _heldGone?.cancel();
     await _asked?.cancel();
     await _answers?.cancel();
     await _unitSteps?.cancel();
@@ -1161,8 +1169,9 @@ final class ChatList {
 
   /// A line of Ruddr's that its agent's records keep, new or told again in
   /// place (S380): one a row names ([_ruddrRowLines]) decides its row's
-  /// line again.
+  /// line again, and so does a message held for its agent ([_onHeld]).
   void _onRuddrLine(LiveLine live) {
+    if (live.line.held) return _onHeld(live.chatId);
     if (!_ruddrRowLines.contains(live.line.kind)) return;
     final row = _rows[live.chatId];
     if (row == null) return;
@@ -1180,6 +1189,11 @@ final class ChatList {
   /// another of Ruddr's before it, is the newer, as its thread draws it
   /// after them; the headline only when it's newer than both. Null for
   /// none.
+  ///
+  /// Your message that waits for its agent stands among its words, by its
+  /// time ([_waitingOf]; L602): its transcript has none of it until its
+  /// agent takes it, as a new chat's first message while its agent starts,
+  /// or the one an agent started fresh or resumed for.
   ChatItem? _lineOf(int chatId, {DateTime? savedAt}) {
     ChatItem? ruddrs;
     for (final line in [
@@ -1189,8 +1203,15 @@ final class ChatList {
       if (!_ruddrRowLines.contains(line.kind)) continue;
       if (ruddrs == null || !line.at.isBefore(ruddrs.at)) ruddrs = line;
     }
-    final words = _words[chatId];
-    final wordsAt = words?.at ?? savedAt;
+    final waiting = _waitingOf(chatId);
+    final told = _words[chatId];
+    final toldAt = told?.at ?? savedAt;
+    final (
+      words,
+      wordsAt,
+    ) = waiting != null && (toldAt == null || waiting.at.isAfter(toldAt))
+        ? (waiting, waiting.at)
+        : (told, toldAt);
     final (newest, newestAt) = switch (ruddrs) {
       final ruddrs? when wordsAt == null || !ruddrs.at.isBefore(wordsAt) => (
         ruddrs,
@@ -1214,6 +1235,33 @@ final class ChatList {
       at: headline.at,
     );
   }
+
+  /// The newest message of yours that waits for chat [chatId]'s agent, as
+  /// you wrote it (L602): one the server holds for it, or the last of those
+  /// its transcript took ([_took]); null for none. A thread's messages stay
+  /// out, as its words do, and so do another agent's and the server's own
+  /// notes, as the one that gives an agent its role.
+  ChatItem? _waitingOf(int chatId) {
+    var newest = _took[chatId];
+    for (final item in agents.heldOf(chatId)) {
+      if (item.kind != ChatItemKind.userText ||
+          item.threadId != null ||
+          isTypedWhole(item.text ?? '')) {
+        continue;
+      }
+      if (newest == null || !item.at.isBefore(newest.at)) newest = item;
+    }
+    return newest;
+  }
+
+  /// A message held for chat [chatId]'s agent came or went: its row's line
+  /// is decided again ([_waitingOf]), once what took it has told all it
+  /// holds, so that one its transcript has now never leaves the row for
+  /// an event.
+  void _onHeld(int chatId) => scheduleMicrotask(() {
+    final row = _rows[chatId];
+    if (row != null && !_closed) _update(chatId, row);
+  });
 
   /// Retitles each chat with [session] among its own (S197), as its
   /// agent renamed it in its index.
@@ -1934,14 +1982,22 @@ final class ChatList {
       ):
         // What the server held for the agent goes once its transcript
         // holds it (§21).
+        final waiting = _waitingOf(chatId);
         agents.transcriptHolds(chatId, items, places: places);
+        if (waiting != null &&
+            !agents.heldOf(chatId).any((item) => item.id == waiting.id)) {
+          _took[chatId] = waiting;
+        }
         for (final item in items) {
           if (item.failureCause != null) {
             (_tries[chatId] ??= []).add(item);
           }
         }
         // What Up pulled back from Claude's queue brings no line (L103).
-        if (pulledIds.isNotEmpty) agents.queueLeft(chatId, ids: pulledIds);
+        if (pulledIds.isNotEmpty) {
+          agents.queueLeft(chatId, ids: pulledIds);
+          _took.remove(chatId);
+        }
         var next = row;
         final context = _context[chatId] ??= _Context();
         for (final item in items) {
@@ -1955,6 +2011,9 @@ final class ChatList {
           if (isRowWords(item) &&
               (stands(SummaryPart.words) || _words[chatId]?.id == item.id)) {
             _words[chatId] = item;
+            // What it took is among them now, or before them, whatever its
+            // clock said as it came.
+            _took.remove(chatId);
           }
           switch (item.kind) {
             case ChatItemKind.compaction:
@@ -2039,6 +2098,7 @@ final class ChatList {
         }
         // Claude's queue is read anew from the new transcript (L103).
         agents.queueLeft(chatId);
+        _took.remove(chatId);
         // The last transcript's go with it, and so do its reads under way.
         _commandReads.drop(chatId);
         _sessionReads.drop(chatId);
@@ -3108,6 +3168,7 @@ final class ChatList {
       _opening.remove(chatId);
       _readFrom.remove(chatId);
       _restored.remove(chatId);
+      _took.remove(chatId);
       _marks.remove(chatId);
       _atRest.remove(chatId);
       _failedAt.remove(chatId);
