@@ -2092,6 +2092,7 @@ Machine machineOf(wire.Machine machine) => Machine(
   },
   wslDistro: machine.wslDistro,
   coreAnswers: machine.coreAnswers,
+  coreFailure: machine.coreFailure,
   windowsStopped: machine.windowsStopped,
   proxyPort: machine.proxyPort,
   // Each gap's agent, what Ruddr adds, the agents' logins and the kinds of

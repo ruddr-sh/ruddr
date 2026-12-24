@@ -353,6 +353,69 @@ esac
     },
   );
 
+  group(
+    'Given the app\'s test files test/app_test.dart and test/licences_test.dart, which pass, and test/shell/mac_test.dart, which runs on a Mac alone, and a Flutter that ends a run with none of its tests as flutter test does, with 79,',
+    () {
+      late AppSuite suite;
+
+      setUp(() async {
+        suite = await appSuite({
+          'test/app_test.dart': passes,
+          'test/licences_test.dart': passes,
+          'test/shell/mac_test.dart': runsOnAMacAlone,
+        });
+      });
+
+      test(
+        'when the app\'s job runs the three in three processes, mac_test.dart alone in its batch, '
+        'then it passes, and says that batch ran none of its tests (L563).',
+        () async {
+          final ran = await Process.run(
+            '${suite.repository}/tool/ci/app.sh',
+            ['1', '1'],
+            workingDirectory: suite.repository,
+            environment: {...suite.environment, 'RUDDR_TEST_JOBS': '3'},
+          );
+
+          expect(suite.runs(), contains('test/shell/mac_test.dart'));
+          expect(
+            [ran.exitCode, '${ran.stdout}'],
+            [
+              0,
+              contains(
+                RegExp(
+                  r'^app\.sh: batch_002, 1 files, ran none of their tests, in \d+ s$',
+                  multiLine: true,
+                ),
+              ),
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the app\'s job is given mac_test.dart alone, '
+        'then it ends as flutter test does for a run of no test, with 79, saying so (L563).',
+        () async {
+          final ran = await Process.run(
+            '${suite.repository}/tool/ci/app.sh',
+            ['1', '1', 'test/shell/mac_test.dart'],
+            workingDirectory: suite.repository,
+            environment: suite.environment,
+          );
+
+          expect(
+            [ran.exitCode, '${ran.stderr}'],
+            [
+              79,
+              contains('app.sh: none of its files has a test this system runs'),
+            ],
+          );
+        },
+      );
+    },
+  );
+
   test(
     'Given the app\'s test files test/app_test.dart, test/licences_test.dart and test/model/m_test.dart, which pass, test/shell/page_test.dart, which passes and imports the app\'s own test/support/chromium.dart, which starts chromium, and a chromium that shows a page only once test/model/m_test.dart has started, '
     'when the app\'s job runs them on a GitHub runner, as tool/ci/tests.sh runs it, in two processes, '
