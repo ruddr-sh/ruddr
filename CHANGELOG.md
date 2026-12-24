@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-24
+<!-- at 4018d87d -->
+
+- perf: Coming back to your phone reads only the chats that changed. <!-- 20261223165319-A460.md -->
+
 ## 1.1.0-23
 <!-- at 90c2eb0a -->
 
