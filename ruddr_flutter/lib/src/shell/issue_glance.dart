@@ -48,10 +48,11 @@ import 'time.dart';
 // draft until Post sends it through Post's sheet.
 
 /// What project [ProjectId]'s issues last told, for the window's life,
-/// which a glance opens on ([KeptFollow]).
-final issuesKeptProvider = Provider<Map<(ProjectId, int), IssueGlance>>(
-  (_) => {},
-);
+/// which a glance opens on ([KeptFollow]): those of repository [String],
+/// as another one the project reads has other issues by the same numbers
+/// (S673).
+final issuesKeptProvider =
+    Provider.family<Map<(ProjectId, int), IssueGlance>, String?>((_, _) => {});
 
 /// Issue [int] of project [ProjectId], as the server tells it, read while
 /// its glance shows (github.md, *Reads and refresh*), what it last told
@@ -67,11 +68,16 @@ class IssueFollow extends KeptFollow<(ProjectId, int), IssueGlance> {
   IssueFollow(super.key);
 
   @override
-  Map<(ProjectId, int), IssueGlance> get kept => ref.read(issuesKeptProvider);
+  Map<(ProjectId, int), IssueGlance> get kept =>
+      ref.read(issuesKeptProvider(ref.read(projectGitHubProvider(key.$1))));
 
+  /// Opened again as the project reads another repository, whose issue of
+  /// that number it is then (S673).
   @override
-  Stream<IssueGlance> follow() =>
-      ref.watch(backendProvider).watchIssue(key.$1, key.$2);
+  Stream<IssueGlance> follow() {
+    ref.watch(projectGitHubProvider(key.$1));
+    return ref.watch(backendProvider).watchIssue(key.$1, key.$2);
+  }
 }
 
 /// The issue a project's PRs or Issues view shows at a glance: its number,
@@ -567,9 +573,10 @@ class IssueGlanceView extends HookConsumerWidget {
 }
 
 /// The key the box of project [project]'s issue [number] keeps its words
-/// by, among the message boxes' words.
-Object issueReplyBoxOf(ProjectId project, int number) =>
-    ('issue reply', project, number);
+/// by, among the message boxes' words: with the [repository] it reads, as
+/// another one's issue of that number has its own (S673).
+Object issueReplyBoxOf(ProjectId project, String? repository, int number) =>
+    ('issue reply', project, repository, number);
 
 /// [count] comments, as an issue's card and its glance say them.
 String commentsLabel(int count) => switch (count) {
@@ -1066,16 +1073,18 @@ IssueReplyEdits useIssueReplyEdits(
   ProjectId project,
   int number,
 ) {
-  final typeIn = useState<Object?>(null);
-  final box = issueReplyBoxOf(project, number);
+  final typeIn = useState<({Object box, Object ask})?>(null);
+  final repository = ref.watch(projectGitHubProvider(project));
+  final box = issueReplyBoxOf(project, repository, number);
   return (
     edit: () {
       final reply = ref.read(issueReadProvider((project, number))).value?.reply;
       ref.read(composerDraftsProvider.notifier).write(box, reply?.words ?? '');
       ref.read(issueReplyEditedProvider.notifier).began(box, reply);
-      typeIn.value = Object();
+      typeIn.value = (box: box, ask: Object());
     },
-    typeIn: typeIn.value,
+    // An ask for one repository's box is none for another's.
+    typeIn: typeIn.value?.box == box ? typeIn.value : null,
   );
 }
 
@@ -1143,9 +1152,10 @@ class IssueBox extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final box = issueReplyBoxOf(project, number);
+    final repository = ref.watch(projectGitHubProvider(project));
+    final box = issueReplyBoxOf(project, repository, number);
     final focus = useFocusNode();
-    final refusal = useState<String?>(null);
+    final refusal = useState<({Object box, String reason})?>(null);
     final words = ref.watch(
       composerDraftsProvider.select((all) => all[box] ?? ''),
     );
@@ -1183,6 +1193,9 @@ class IssueBox extends HookConsumerWidget {
       _ => null,
     };
     return NewNoteCard(
+      // Another repository's issue has a box of its own: the field holds
+      // its words from when it's built.
+      key: ValueKey(box),
       page: null,
       draft: box,
       chat: issue?.chat,
@@ -1191,11 +1204,11 @@ class IssueBox extends HookConsumerWidget {
       element: onLabel,
       name: null,
       focus: focus,
-      refusal: refusal.value,
+      refusal: refusal.value?.box == box ? refusal.value?.reason : null,
       ready: () => true,
       onSend: reply,
       onNotSent: (reason) {
-        if (context.mounted) refusal.value = reason;
+        if (context.mounted) refusal.value = (box: box, reason: reason);
       },
       onClose: focus.unfocus,
       hint: hint,

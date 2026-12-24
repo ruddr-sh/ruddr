@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../projects/github_fork.dart' as _ie7za58f;
 import '../projects/project_palette.dart' as _icg83g0k;
 import '../projects/project_renaming.dart' as _i51mxicm;
 
@@ -28,6 +29,7 @@ abstract class ProjectView
     required this.notes,
     this.renaming,
     this.gitHub,
+    this.gitHubFork,
     bool? repository,
     this.flagsSeenAt,
     this.notesMovedAt,
@@ -42,6 +44,7 @@ abstract class ProjectView
     required int notes,
     _i51mxicm.ProjectRenaming? renaming,
     String? gitHub,
+    _ie7za58f.GitHubFork? gitHubFork,
     bool? repository,
     DateTime? flagsSeenAt,
     DateTime? notesMovedAt,
@@ -63,6 +66,11 @@ abstract class ProjectView
               jsonSerialization['renaming'],
             ),
       gitHub: jsonSerialization['gitHub'] as String?,
+      gitHubFork: jsonSerialization['gitHubFork'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ie7za58f.GitHubFork>(
+              jsonSerialization['gitHubFork'],
+            ),
       repository: jsonSerialization['repository'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['repository']),
@@ -97,10 +105,18 @@ abstract class ProjectView
   /// Its rename while it runs (S129); null otherwise.
   _i51mxicm.ProjectRenaming? renaming;
 
-  /// Its repository on GitHub, as `owner/name` (S150): the remote gh
-  /// would take, on github.com; null for none, and Post as an issue is
-  /// refused.
+  /// Its repository on GitHub, as `owner/name` (S150): the one it reads,
+  /// its PRs, its issues, a new issue and `#123` in its chats. That's the
+  /// remote gh would take, on github.com, but the source of your fork when
+  /// the folder holds both, or the one of the two you picked (S673). Null
+  /// for none, and Post as an issue is refused.
   String? gitHub;
+
+  /// Its fork and the fork's source (S673), once its folder holds both
+  /// among its remotes: the head names [gitHub] as a door that opens the
+  /// two. Null for a project with one repository on GitHub, or none, whose
+  /// head names [gitHub] as plain words, and from a server before S673.
+  _ie7za58f.GitHubFork? gitHubFork;
 
   /// Whether its folder is a git repository's (S212): false for a folder
   /// in none, whose Files lists the folder as it stands and whose Work
@@ -130,6 +146,7 @@ abstract class ProjectView
     _i51mxicm.ProjectRenaming? renaming =
         const _UndefinedProjectView$renaming(),
     String? gitHub,
+    _ie7za58f.GitHubFork? gitHubFork = const _UndefinedProjectView$gitHubFork(),
     bool? repository,
     DateTime? flagsSeenAt = const _is.$UndefinedDateTime(),
     DateTime? notesMovedAt = const _is.$UndefinedDateTime(),
@@ -146,6 +163,7 @@ abstract class ProjectView
       'notes': notes,
       if (renaming != null) 'renaming': renaming?.toJson(),
       if (gitHub != null) 'gitHub': gitHub,
+      if (gitHubFork != null) 'gitHubFork': gitHubFork?.toJson(),
       'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
       if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
@@ -164,6 +182,7 @@ abstract class ProjectView
       'notes': notes,
       if (renaming != null) 'renaming': renaming?.toJsonForProtocol(),
       if (gitHub != null) 'gitHub': gitHub,
+      if (gitHubFork != null) 'gitHubFork': gitHubFork?.toJsonForProtocol(),
       'repository': repository,
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
       if (notesMovedAt != null) 'notesMovedAt': notesMovedAt?.toJson(),
@@ -183,6 +202,11 @@ class _UndefinedProjectView$renaming extends _is.UndefinedSentinel
   const _UndefinedProjectView$renaming();
 }
 
+class _UndefinedProjectView$gitHubFork extends _is.UndefinedSentinel
+    implements _ie7za58f.GitHubFork {
+  const _UndefinedProjectView$gitHubFork();
+}
+
 class _ProjectViewImpl extends ProjectView {
   _ProjectViewImpl({
     required int id,
@@ -193,6 +217,7 @@ class _ProjectViewImpl extends ProjectView {
     required int notes,
     _i51mxicm.ProjectRenaming? renaming,
     String? gitHub,
+    _ie7za58f.GitHubFork? gitHubFork,
     bool? repository,
     DateTime? flagsSeenAt,
     DateTime? notesMovedAt,
@@ -205,6 +230,7 @@ class _ProjectViewImpl extends ProjectView {
          notes: notes,
          renaming: renaming,
          gitHub: gitHub,
+         gitHubFork: gitHubFork,
          repository: repository,
          flagsSeenAt: flagsSeenAt,
          notesMovedAt: notesMovedAt,
@@ -224,6 +250,7 @@ class _ProjectViewImpl extends ProjectView {
     _i51mxicm.ProjectRenaming? renaming =
         const _UndefinedProjectView$renaming(),
     Object? gitHub = _Undefined,
+    _ie7za58f.GitHubFork? gitHubFork = const _UndefinedProjectView$gitHubFork(),
     bool? repository,
     DateTime? flagsSeenAt = const _is.$UndefinedDateTime(),
     DateTime? notesMovedAt = const _is.$UndefinedDateTime(),
@@ -239,6 +266,9 @@ class _ProjectViewImpl extends ProjectView {
           ? this.renaming?.copyWith()
           : renaming,
       gitHub: gitHub is String? ? gitHub : this.gitHub,
+      gitHubFork: gitHubFork is _is.UndefinedSentinel
+          ? this.gitHubFork?.copyWith()
+          : gitHubFork,
       repository: repository ?? this.repository,
       flagsSeenAt: flagsSeenAt is _is.UndefinedSentinel
           ? this.flagsSeenAt

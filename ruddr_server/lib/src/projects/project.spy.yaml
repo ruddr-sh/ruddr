@@ -23,6 +23,17 @@ fields:
   ### When you last opened its flags' fold in Notes (S150; flags.md), on
   ### any device; null until you do. The flags filed after it are new.
   flagsSeenAt: DateTime?
+  ### Your fork's source and your fork, as `owner/name`, as GitHub last
+  ### named them for its folder's remotes (S673; github.md, Which
+  ### repository a project reads): the fork's parent, kept so that a
+  ### restart or GitHub out of reach changes nothing. Null for none, and
+  ### for a project GitHub was never asked about.
+  sourceRepository: String?
+  forkRepository: String?
+  ### The one of the two you picked, as `owner/name` (S673): it's read over
+  ### the rule until you pick again or its folder loses that remote. Null
+  ### for none.
+  pickedRepository: String?
 indexes:
   project_folder_idx:
     fields: folder

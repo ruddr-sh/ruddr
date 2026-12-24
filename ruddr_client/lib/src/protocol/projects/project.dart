@@ -27,6 +27,9 @@ abstract class Project
     this.color,
     required this.createdAt,
     this.flagsSeenAt,
+    this.sourceRepository,
+    this.forkRepository,
+    this.pickedRepository,
   });
 
   factory Project({
@@ -38,6 +41,9 @@ abstract class Project
     String? color,
     required DateTime createdAt,
     DateTime? flagsSeenAt,
+    String? sourceRepository,
+    String? forkRepository,
+    String? pickedRepository,
   }) = _ProjectImpl;
 
   factory Project.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -58,6 +64,9 @@ abstract class Project
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['flagsSeenAt'],
             ),
+      sourceRepository: jsonSerialization['sourceRepository'] as String?,
+      forkRepository: jsonSerialization['forkRepository'] as String?,
+      pickedRepository: jsonSerialization['pickedRepository'] as String?,
     );
   }
 
@@ -92,6 +101,20 @@ abstract class Project
   /// any device; null until you do. The flags filed after it are new.
   DateTime? flagsSeenAt;
 
+  /// Your fork's source and your fork, as `owner/name`, as GitHub last
+  /// named them for its folder's remotes (S673; github.md, Which
+  /// repository a project reads): the fork's parent, kept so that a
+  /// restart or GitHub out of reach changes nothing. Null for none, and
+  /// for a project GitHub was never asked about.
+  String? sourceRepository;
+
+  String? forkRepository;
+
+  /// The one of the two you picked, as `owner/name` (S673): it's read over
+  /// the rule until you pick again or its folder loses that remote. Null
+  /// for none.
+  String? pickedRepository;
+
   /// Returns a shallow copy of this [Project]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -104,6 +127,9 @@ abstract class Project
     String? color,
     DateTime? createdAt,
     DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
+    String? sourceRepository,
+    String? forkRepository,
+    String? pickedRepository,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -117,6 +143,9 @@ abstract class Project
       if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
+      if (sourceRepository != null) 'sourceRepository': sourceRepository,
+      if (forkRepository != null) 'forkRepository': forkRepository,
+      if (pickedRepository != null) 'pickedRepository': pickedRepository,
     };
   }
 
@@ -132,6 +161,9 @@ abstract class Project
       if (color != null) 'color': color,
       'createdAt': createdAt.toJson(),
       if (flagsSeenAt != null) 'flagsSeenAt': flagsSeenAt?.toJson(),
+      if (sourceRepository != null) 'sourceRepository': sourceRepository,
+      if (forkRepository != null) 'forkRepository': forkRepository,
+      if (pickedRepository != null) 'pickedRepository': pickedRepository,
     };
   }
 
@@ -153,6 +185,9 @@ class _ProjectImpl extends Project {
     String? color,
     required DateTime createdAt,
     DateTime? flagsSeenAt,
+    String? sourceRepository,
+    String? forkRepository,
+    String? pickedRepository,
   }) : super._(
          id: id,
          name: name,
@@ -162,6 +197,9 @@ class _ProjectImpl extends Project {
          color: color,
          createdAt: createdAt,
          flagsSeenAt: flagsSeenAt,
+         sourceRepository: sourceRepository,
+         forkRepository: forkRepository,
+         pickedRepository: pickedRepository,
        );
 
   /// Returns a shallow copy of this [Project]
@@ -177,6 +215,9 @@ class _ProjectImpl extends Project {
     Object? color = _Undefined,
     DateTime? createdAt,
     DateTime? flagsSeenAt = const _isc.$UndefinedDateTime(),
+    Object? sourceRepository = _Undefined,
+    Object? forkRepository = _Undefined,
+    Object? pickedRepository = _Undefined,
   }) {
     return Project(
       id: id is int? ? id : this.id,
@@ -189,6 +230,15 @@ class _ProjectImpl extends Project {
       flagsSeenAt: flagsSeenAt is _isc.UndefinedSentinel
           ? this.flagsSeenAt
           : flagsSeenAt,
+      sourceRepository: sourceRepository is String?
+          ? sourceRepository
+          : this.sourceRepository,
+      forkRepository: forkRepository is String?
+          ? forkRepository
+          : this.forkRepository,
+      pickedRepository: pickedRepository is String?
+          ? pickedRepository
+          : this.pickedRepository,
     );
   }
 }

@@ -7,8 +7,8 @@ import 'dart:async';
 /// it's done, when it gives one. The snapshot is taken as the stream starts
 /// listening to [told], so it and the events after it miss nothing and
 /// repeat nothing. [left] runs as the stream is cancelled. An error of
-/// [before] or [snapshot] goes on the stream, which ends; so does it once
-/// one of [told] ends.
+/// [before], [snapshot] or [after], or on one of [told], goes on the
+/// stream, which ends; so does it once one of [told] ends.
 Stream<E> keptThenTold<E>({
   Future<void> Function()? before,
   required E Function() snapshot,
@@ -19,6 +19,12 @@ Stream<E> keptThenTold<E>({
   final changes = <StreamSubscription<E>>[];
   var cancelled = false;
   late final StreamController<E> controller;
+  void refuse(Object error, StackTrace stack) {
+    if (cancelled || controller.isClosed) return;
+    controller.addError(error, stack);
+    unawaited(controller.close());
+  }
+
   controller = StreamController<E>(
     onListen: () async {
       try {
@@ -27,16 +33,20 @@ Stream<E> keptThenTold<E>({
         // What's kept and what's told after it, with no gap between.
         controller.add(snapshot());
         for (final stream in told) {
-          changes.add(stream.listen(controller.add, onDone: controller.close));
+          changes.add(
+            stream.listen(
+              controller.add,
+              onError: refuse,
+              onDone: controller.close,
+            ),
+          );
         }
         final last = await after?.call();
         if (last != null && !cancelled && !controller.isClosed) {
           controller.add(last);
         }
       } on Object catch (error, stack) {
-        if (cancelled || controller.isClosed) return;
-        controller.addError(error, stack);
-        await controller.close();
+        refuse(error, stack);
       }
     },
     onCancel: () async {

@@ -106,14 +106,22 @@ final class HarborPulls {
   /// Each PR's head, by its number, as [put] committed it.
   final heads = <int, String>{};
 
-  /// The open PRs' entries of GitHub's list, by their numbers.
-  final _listed = <int, Map<String, Object?>>{};
+  /// The open PRs' entries of GitHub's lists, by their repositories, then
+  /// by their numbers.
+  final _listed = <String, Map<int, Map<String, Object?>>>{};
 
-  /// Puts [pulls] on GitHub among its open PRs, the list last updated at
-  /// [updated]: each PR's branch committed and pushed as GitHub's
-  /// `refs/pull/{n}/head`, and its parts put, its own read and its
-  /// commits' as its review reads them (S567) among them.
-  Future<void> put(List<HarborPull> pulls, {required DateTime updated}) async {
+  /// Puts [pulls] on GitHub among the open PRs of [repository], harbor's
+  /// unless given, the list last updated at [updated]: each PR's branch
+  /// committed and pushed as GitHub's `refs/pull/{n}/head`, and its parts
+  /// put, its own read and its commits' as its review reads them (S567)
+  /// among them. [heads] and that ref have the last one put of a number.
+  Future<void> put(
+    List<HarborPull> pulls, {
+    required DateTime updated,
+    String repository = HarborPulls.repository,
+  }) async {
+    final api = '/repos/$repository';
+    final listed = _listed[repository] ??= {};
     for (final pull in pulls) {
       await gitIn(checkout, ['checkout', '-q', main]);
       final head = await commitChanges(
@@ -125,7 +133,7 @@ final class HarborPulls {
       );
       heads[pull.number] = head;
       await pushTo(checkout, bare, head, 'refs/pull/${pull.number}/head');
-      _listed[pull.number] = listedPullShape(
+      listed[pull.number] = listedPullShape(
         repository: repository,
         number: pull.number,
         title: pull.title,
@@ -145,7 +153,7 @@ final class HarborPulls {
       );
       final number = pull.number;
       github
-        ..put('$api/pulls/$number', _listed[number]!, modified: updated)
+        ..put('$api/pulls/$number', listed[number]!, modified: updated)
         ..putList('$api/pulls/$number/commits', [
           {
             'sha': head,
@@ -185,25 +193,59 @@ final class HarborPulls {
           'statuses': pull.statuses,
         }, modified: updated);
     }
-    _putList(updated);
+    _putList(repository, updated);
   }
 
-  /// PR [number] closed on GitHub, its list last updated at [updated].
+  /// Harbor's PR [number] closed on GitHub, its list last updated at
+  /// [updated].
   void close(int number, {required DateTime updated}) {
-    _listed.remove(number);
-    _putList(updated);
+    _listed[repository]!.remove(number);
+    _putList(repository, updated);
   }
 
-  void _putList(DateTime updated) => github.putList('$api/pulls', [
-    for (final number in _listed.keys.toList()..sort()) _listed[number],
-  ], modified: updated);
+  void _putList(String repository, DateTime updated) {
+    final listed = _listed[repository]!;
+    github.putList('/repos/$repository/pulls', [
+      for (final number in listed.keys.toList()..sort()) listed[number],
+    ], modified: updated);
+  }
+
+  /// Puts [fork], your fork of harbor, with no open PR, on GitHub, its list
+  /// last updated at [updated], and adds it to the project's folder as its
+  /// remote [remote]; done once GitHub named the two (S673).
+  Future<void> addFork(
+    String fork, {
+    required String remote,
+    required DateTime updated,
+  }) async {
+    github
+      ..putRepository(repository)
+      ..putRepository(fork, parent: repository)
+      ..putList('/repos/$fork/pulls', const [], modified: updated);
+    await gitIn(checkout, [
+      'remote',
+      'add',
+      remote,
+      'https://github.com/$fork.git',
+    ]);
+    await world.projects.gitHubOf(projectId);
+  }
 
   /// What a device watching the project's PRs is told, followed until the
-  /// test or group ends, once their first reading ended.
-  Future<List<PullRequestEvent>> watch() async {
+  /// test or group ends, once its snapshot came, their first reading under
+  /// way or not.
+  Future<List<PullRequestEvent>> follow() async {
     final events = <PullRequestEvent>[];
     final watching = world.reviews.pullRequests(projectId).listen(events.add);
     addTearDown(watching.cancel);
+    await until(() => events.isNotEmpty, what: 'harbor\'s snapshot');
+    return events;
+  }
+
+  /// What a device watching the project's PRs is told, as [follow]'s, once
+  /// their first reading ended.
+  Future<List<PullRequestEvent>> watch() async {
+    final events = await follow();
     await until(
       () => events.any((event) => event.kind == PullRequestEventKind.read),
       what: 'harbor\'s PRs read',
@@ -228,14 +270,16 @@ final class HarborPulls {
     return events;
   }
 
-  /// Puts issue [issue] of harbor on GitHub, its number's, with
-  /// [comments], oldest first, as an issue's glance reads them (S569),
-  /// last modified at [modified].
+  /// Puts issue [issue] of [repository], harbor's unless given, on GitHub,
+  /// its number's, with [comments], oldest first, as an issue's glance reads
+  /// them (S569), last modified at [modified].
   void putIssue(
     Map<String, Object?> issue, {
     List<Map<String, Object?>> comments = const [],
     required DateTime modified,
+    String repository = HarborPulls.repository,
   }) {
+    final api = '/repos/$repository';
     final number = issue['number']! as int;
     github
       ..put('$api/issues/$number', issue, modified: modified)

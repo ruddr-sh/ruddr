@@ -210,6 +210,52 @@ void main() {
       },
     );
 
+    test(
+      'when the snapshot of harbor-dev/harbor comes with #11, its reading ends, '
+      'and then harbor-owner/harbor\'s comes with none, '
+      'then the app has each telling\'s repository, the last not read yet (S673).',
+      () async {
+        final stream = api.pullRequestStreams[harbor]!.last;
+        stream
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              repository: 'harbor-dev/harbor',
+              rows: [
+                pullRow(
+                  11,
+                  title: 'Moor the ferries',
+                  author: 'mira',
+                  lane: wire.PullRequestLane.collaborators,
+                  move: 'Review requested',
+                ),
+              ],
+            ),
+          )
+          ..add(wire.PullRequestEvent(kind: wire.PullRequestEventKind.read))
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              repository: 'harbor-owner/harbor',
+              rows: const [],
+            ),
+          );
+        final told = [await pulls.next, await pulls.next, await pulls.next];
+
+        expect(
+          [
+            for (final each in told)
+              (each.repository, each.rows.length, each.read),
+          ],
+          [
+            ('harbor-dev/harbor', 1, false),
+            ('harbor-dev/harbor', 1, true),
+            ('harbor-owner/harbor', 0, false),
+          ],
+        );
+      },
+    );
+
     test('when a row of a lane the app doesn\'t know comes, '
         'then the app passes it by.', () async {
       api.pullRequestStreams[harbor]!.last

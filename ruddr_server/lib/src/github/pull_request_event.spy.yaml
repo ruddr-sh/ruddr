@@ -6,6 +6,12 @@
 class: PullRequestEvent
 fields:
   kind: PullRequestEventKind
+  ### A snapshot's: the repository its rows are of, and each event's after
+  ### it until the next, as `owner/name` (S673), as [ProjectView.gitHub]
+  ### names it: the project's change and this one come on two streams, in
+  ### either order. Null on every other kind, and from a server before
+  ### S673.
+  repository: String?
   ### A snapshot's: every row, in no order the app keeps.
   rows: List<PullRequestRow>?
   ### A change's: the row as it is now, a new one included.

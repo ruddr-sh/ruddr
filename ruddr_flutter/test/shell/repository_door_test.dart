@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Size, Text;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/backend/backend.dart' show OutOfReach;
+import 'package:ruddr_flutter/src/backend/backend.dart'
+    show OutOfReach, Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/shell/collaborators_list.dart'
     show CollaboratorsButton;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
@@ -618,6 +620,98 @@ void main() {
 
           expect(laneRead(tester), isEmpty);
           expect(columnsRead(tester), ["Reading harbor's PRs…"]);
+        },
+      );
+
+      testWidgets(
+        "when harbor is told to read harbor-owner/harbor, its PRs' snapshot comes with none, and GitHub refuses that repository, "
+        "then its lane says Couldn't read harbor's PRs with GitHub's words, never Reading for good (A471).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          tellHarbor(
+            backend,
+            harborForked(
+              source: source,
+              fork: fork,
+              ghDefault: fork,
+              reads: fork,
+            ),
+          );
+          await deliver(tester);
+          backend.tellPullRequests(MadeUp.harbor.id, const [], read: false);
+          await deliver(tester);
+          backend.failPullRequests(
+            MadeUp.harbor.id,
+            Refused("GitHub can't read harbor's PRs: Not Found"),
+          );
+          await deliver(tester);
+          await tester.pump(onItsWayAfter);
+          await waitOutMotion(tester);
+
+          expect(columnsRead(tester), [
+            "Couldn't read harbor's PRs",
+            "GitHub can't read harbor's PRs: Not Found",
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when harbor is told to read harbor-owner/harbor, the server then doesn't answer in 20 s, and Couldn't read harbor's PRs is clicked once it reads that repository, with none open, "
+        'then its lane says No open PRs with harbor-owner/harbor under it.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          tellHarbor(
+            backend,
+            harborForked(
+              source: source,
+              fork: fork,
+              ghDefault: fork,
+              reads: fork,
+            ),
+          );
+          backend.tellPullRequests(MadeUp.harbor.id, const [], read: false);
+          await deliver(tester);
+          backend.failPullRequests(
+            MadeUp.harbor.id,
+            TimeoutException('', const Duration(seconds: 20)),
+          );
+          await waitOutMotion(tester);
+          backend.tellPullRequests(MadeUp.harbor.id, const []);
+
+          await tester.tap(find.text("Couldn't read harbor's PRs"));
+          await waitOutMotion(tester);
+
+          expect(columnsRead(tester), ['No open PRs', fork]);
+        },
+      );
+
+      testWidgets(
+        'when harbor is told to read harbor-owner/harbor, GitHub refuses that repository, and harbor is told to read harbor-dev/harbor again, '
+        "then its lane lists page 98's Collaborators again, from #5007 and #5602.",
+        (tester) async {
+          Project harborOn(String reads) => harborForked(
+            source: source,
+            fork: fork,
+            ghDefault: fork,
+            reads: reads,
+          );
+          await startOnHarbor(tester, backend);
+          tellHarbor(backend, harborOn(fork));
+          backend.tellPullRequests(MadeUp.harbor.id, const [], read: false);
+          await deliver(tester);
+          backend.failPullRequests(
+            MadeUp.harbor.id,
+            Refused("GitHub can't read harbor's PRs: Not Found"),
+          );
+          await waitOutMotion(tester);
+
+          tellHarbor(backend, harborOn(source));
+          backend.tellPullRequests(MadeUp.harbor.id, HarborPulls.all);
+          await deliver(tester);
+          await waitOutMotion(tester);
+
+          expect(laneRead(tester).take(2), ['#5007', '#5602']);
         },
       );
     },

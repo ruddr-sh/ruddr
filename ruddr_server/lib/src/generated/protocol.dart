@@ -38,6 +38,8 @@ import 'package:ruddr_server/src/generated/projects/project_folder.dart'
     as _ig2k17o8;
 import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
+import 'package:ruddr_server/src/generated/projects/repository_pulls.dart'
+    as _iy62xirw;
 import 'package:ruddr_server/src/generated/reviews/review_commit_changes.dart'
     as _ivci8ckf;
 import 'package:ruddr_server/src/generated/reviews/review_found_symbol.dart'
@@ -301,6 +303,7 @@ import 'projects/artifacts_event.dart' as _i3vc1mrf;
 import 'projects/artifacts_event_kind.dart' as _ild5ak9t;
 import 'projects/folder_work_kind.dart' as _i36s2wkv;
 import 'projects/folder_work_view.dart' as _iarn4dbw;
+import 'projects/github_fork.dart' as _i2wxef9x;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_author.dart' as _i2vbbbi4;
 import 'projects/note_view.dart' as _ihroa95k;
@@ -315,6 +318,7 @@ import 'projects/project_numbers_event_kind.dart' as _iaf5tbg4;
 import 'projects/project_palette.dart' as _iwd98cku;
 import 'projects/project_renaming.dart' as _i4z6w5vh;
 import 'projects/project_view.dart' as _i9095ikn;
+import 'projects/repository_pulls.dart' as _ind04dd7;
 import 'reviews/review.dart' as _ih60ug28;
 import 'reviews/review_blame.dart' as _iky56yb7;
 import 'reviews/review_blame_commit.dart' as _i4a9wbs7;
@@ -724,6 +728,7 @@ export 'projects/artifacts_event.dart';
 export 'projects/artifacts_event_kind.dart';
 export 'projects/folder_work_kind.dart';
 export 'projects/folder_work_view.dart';
+export 'projects/github_fork.dart';
 export 'projects/note.dart';
 export 'projects/note_author.dart';
 export 'projects/note_view.dart';
@@ -738,6 +743,7 @@ export 'projects/project_numbers_event_kind.dart';
 export 'projects/project_palette.dart';
 export 'projects/project_renaming.dart';
 export 'projects/project_view.dart';
+export 'projects/repository_pulls.dart';
 export 'reviews/review.dart';
 export 'reviews/review_blame.dart';
 export 'reviews/review_blame_commit.dart';
@@ -1162,6 +1168,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ild5ak9t.ArtifactsEventKind>,
           _is.getType<_i36s2wkv.FolderWorkKind>,
           _is.getType<_iarn4dbw.FolderWorkView>,
+          _is.getType<_i2wxef9x.GitHubFork>,
           _is.getType<_iiahb00e.Note>,
           _is.getType<_i2vbbbi4.NoteAuthor>,
           _is.getType<_ihroa95k.NoteView>,
@@ -1176,6 +1183,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iwd98cku.ProjectPalette>,
           _is.getType<_i4z6w5vh.ProjectRenaming>,
           _is.getType<_i9095ikn.ProjectView>,
+          _is.getType<_ind04dd7.RepositoryPulls>,
           _is.getType<_ih60ug28.Review>,
           _is.getType<_iky56yb7.ReviewBlame>,
           _is.getType<_i4a9wbs7.ReviewBlameCommit>,
@@ -1586,6 +1594,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ild5ak9t.ArtifactsEventKind?>,
           _is.getType<_i36s2wkv.FolderWorkKind?>,
           _is.getType<_iarn4dbw.FolderWorkView?>,
+          _is.getType<_i2wxef9x.GitHubFork?>,
           _is.getType<_iiahb00e.Note?>,
           _is.getType<_i2vbbbi4.NoteAuthor?>,
           _is.getType<_ihroa95k.NoteView?>,
@@ -1600,6 +1609,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iwd98cku.ProjectPalette?>,
           _is.getType<_i4z6w5vh.ProjectRenaming?>,
           _is.getType<_i9095ikn.ProjectView?>,
+          _is.getType<_ind04dd7.RepositoryPulls?>,
           _is.getType<_ih60ug28.Review?>,
           _is.getType<_iky56yb7.ReviewBlame?>,
           _is.getType<_i4a9wbs7.ReviewBlameCommit?>,
@@ -1974,6 +1984,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i0g739lz.NoteView>>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_im1p91kr.ArtifactLink>>,
+          _is.getType<List<_iy62xirw.RepositoryPulls>>,
           _is.getType<List<_ig2k17o8.ProjectFolder>>,
           _is.getType<List<_ivci8ckf.ReviewCommitChanges>>,
           _is.getType<List<_ibmyhy2k.ReviewText>>,
@@ -2237,6 +2248,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ArtifactsEventKind',
           'FolderWorkKind',
           'FolderWorkView',
+          'GitHubFork',
           'Note',
           'NoteAuthor',
           'NoteView',
@@ -2251,6 +2263,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ProjectPalette',
           'ProjectRenaming',
           'ProjectView',
+          'RepositoryPulls',
           'Review',
           'ReviewBlame',
           'ReviewBlameCommit',
@@ -5159,6 +5172,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'int',
         ),
         _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'number',
           columnType: _isp.ColumnType.bigint,
           isNullable: false,
@@ -5189,11 +5208,15 @@ class Protocol extends _is.DatabaseSerializationManager
             ),
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
               definition: 'number',
             ),
           ],
           type: 'btree',
-          isUnique: true,
+          isUnique: false,
           isPrimary: false,
         ),
       ],
@@ -6082,6 +6105,24 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,
           dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sourceRepository',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'forkRepository',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pickedRepository',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
       ],
       foreignKeys: [],
@@ -9979,6 +10020,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iarn4dbw.FolderWorkView) {
       return _iarn4dbw.FolderWorkView.fromJson(data) as T;
     }
+    if (t == _i2wxef9x.GitHubFork) {
+      return _i2wxef9x.GitHubFork.fromJson(data) as T;
+    }
     if (t == _iiahb00e.Note) {
       return _iiahb00e.Note.fromJson(data) as T;
     }
@@ -10020,6 +10064,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i9095ikn.ProjectView) {
       return _i9095ikn.ProjectView.fromJson(data) as T;
+    }
+    if (t == _ind04dd7.RepositoryPulls) {
+      return _ind04dd7.RepositoryPulls.fromJson(data) as T;
     }
     if (t == _ih60ug28.Review) {
       return _ih60ug28.Review.fromJson(data) as T;
@@ -11379,6 +11426,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _iarn4dbw.FolderWorkView.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i2wxef9x.GitHubFork?>()) {
+      return (data != null ? _i2wxef9x.GitHubFork.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_iiahb00e.Note?>()) {
       return (data != null ? _iiahb00e.Note.fromJson(data) : null) as T;
     }
@@ -11431,6 +11481,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i9095ikn.ProjectView?>()) {
       return (data != null ? _i9095ikn.ProjectView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ind04dd7.RepositoryPulls?>()) {
+      return (data != null ? _ind04dd7.RepositoryPulls.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ih60ug28.Review?>()) {
       return (data != null ? _ih60ug28.Review.fromJson(data) : null) as T;
@@ -13399,6 +13453,12 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iy62xirw.RepositoryPulls>) {
+      return (data as List)
+              .map((e) => deserialize<_iy62xirw.RepositoryPulls>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_ig2k17o8.ProjectFolder>) {
       return (data as List)
               .map((e) => deserialize<_ig2k17o8.ProjectFolder>(e))
@@ -13727,6 +13787,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ild5ak9t.ArtifactsEventKind => 'ArtifactsEventKind',
       _i36s2wkv.FolderWorkKind => 'FolderWorkKind',
       _iarn4dbw.FolderWorkView => 'FolderWorkView',
+      _i2wxef9x.GitHubFork => 'GitHubFork',
       _iiahb00e.Note => 'Note',
       _i2vbbbi4.NoteAuthor => 'NoteAuthor',
       _ihroa95k.NoteView => 'NoteView',
@@ -13741,6 +13802,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iwd98cku.ProjectPalette => 'ProjectPalette',
       _i4z6w5vh.ProjectRenaming => 'ProjectRenaming',
       _i9095ikn.ProjectView => 'ProjectView',
+      _ind04dd7.RepositoryPulls => 'RepositoryPulls',
       _ih60ug28.Review => 'Review',
       _iky56yb7.ReviewBlame => 'ReviewBlame',
       _i4a9wbs7.ReviewBlameCommit => 'ReviewBlameCommit',
@@ -14414,6 +14476,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'FolderWorkKind';
       case _iarn4dbw.FolderWorkView():
         return 'FolderWorkView';
+      case _i2wxef9x.GitHubFork():
+        return 'GitHubFork';
       case _iiahb00e.Note():
         return 'Note';
       case _i2vbbbi4.NoteAuthor():
@@ -14442,6 +14506,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ProjectRenaming';
       case _i9095ikn.ProjectView():
         return 'ProjectView';
+      case _ind04dd7.RepositoryPulls():
+        return 'RepositoryPulls';
       case _ih60ug28.Review():
         return 'Review';
       case _iky56yb7.ReviewBlame():
@@ -15529,6 +15595,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'FolderWorkView') {
       return deserialize<_iarn4dbw.FolderWorkView>(data['data']);
     }
+    if (dataClassName == 'GitHubFork') {
+      return deserialize<_i2wxef9x.GitHubFork>(data['data']);
+    }
     if (dataClassName == 'Note') {
       return deserialize<_iiahb00e.Note>(data['data']);
     }
@@ -15570,6 +15639,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ProjectView') {
       return deserialize<_i9095ikn.ProjectView>(data['data']);
+    }
+    if (dataClassName == 'RepositoryPulls') {
+      return deserialize<_ind04dd7.RepositoryPulls>(data['data']);
     }
     if (dataClassName == 'Review') {
       return deserialize<_ih60ug28.Review>(data['data']);

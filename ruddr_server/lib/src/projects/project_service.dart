@@ -18,6 +18,17 @@ import '../serial.dart';
 /// git.
 typedef MadeProject = ({Project project, Set<String> clonesName});
 
+/// A git project's folder's repositories on GitHub, as its config's
+/// [stamp] has them (S673): the one gh would read, and every remote's on
+/// github.com, as `owner/name`, by name. Whether git [read] them: with
+/// false they're none, which says nothing of what the folder holds.
+typedef _Local = ({
+  String? stamp,
+  String? ghDefault,
+  List<String> remotes,
+  bool read,
+});
+
 /// The projects and their notes (SPEC §6, §19).
 ///
 /// A project is a folder its chats run in. A chat in a git repository
@@ -107,6 +118,17 @@ final class ProjectService {
   /// clones' too.
   Stream<MadeProject> get made => _made.stream;
   final _made = StreamController<MadeProject>.broadcast(sync: true);
+
+  /// Each project whose repository on GitHub moved (S673), by your pick,
+  /// by GitHub's answer or by its folder's remotes, as a read of it found
+  /// it: its id, and the one it reads now, null for none. The PRs' watches
+  /// follow it (`_PullLanes`).
+  Stream<({int projectId, String? gitHub})> get gitHubMoves =>
+      _gitHubMoves.stream;
+  final _gitHubMoves =
+      StreamController<({int projectId, String? gitHub})>.broadcast(
+        sync: true,
+      );
 
   /// How many folders [complete] answers at most.
   static const completions = 30;
@@ -381,13 +403,123 @@ final class ProjectService {
 
   /// Project [projectId]'s repository on GitHub, as `owner/name`, as its
   /// view names it ([ProjectView.gitHub]); none for one outside git, or
-  /// whose remotes name none (S556).
+  /// whose remotes name none (S556). Its PRs, its issues and a new issue
+  /// go by it: once GitHub answers what it was asked of the project's
+  /// remotes, when it was ([_answeredReadOf]; S673).
   ///
   /// Throws [AgentException] `notFound` for no such project.
   Future<String?> gitHubOf(int projectId) async {
     await _read.future;
-    return _gitHubOf(_project(projectId));
+    return (await _answeredReadOf(projectId)).gitHub;
   }
+
+  /// The repository gh reads in project [projectId]'s folder, as
+  /// `owner/name` ([Repositories.gitHubOf]), whatever the project reads
+  /// (S673); null for none.
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<String?> ghDefaultOf(int projectId) async {
+    final project = await this.project(projectId);
+    return project.gitDir == null ? null : (await _localOf(project)).ghDefault;
+  }
+
+  /// Project [projectId]'s two repositories as its door opens (S673;
+  /// github.md, Which repository a project reads): its [GitHubFork]'s
+  /// source, then its fork, each with how many PRs it has open, read from
+  /// GitHub now in one GraphQL read. None for a project with no
+  /// [GitHubFork]. A count GitHub can't give now is null, and the door
+  /// still opens.
+  ///
+  /// Throws [AgentException] `notFound` for no such project.
+  Future<List<RepositoryPulls>> openPulls(int projectId) async {
+    await _read.future;
+    final fork = (await _answeredReadOf(projectId)).fork;
+    if (fork == null) return const [];
+    final counts = await _openPullsOf(fork);
+    return [
+      RepositoryPulls(repository: fork.source, open: counts.source),
+      RepositoryPulls(repository: fork.fork, open: counts.fork),
+    ];
+  }
+
+  /// How many PRs [fork]'s two have open, as GitHub's GraphQL counts them;
+  /// null for one it can't give now, or with no GitHub.
+  Future<({int? source, int? fork})> _openPullsOf(GitHubFork fork) async {
+    final client = gitHub;
+    if (client == null) return (source: null, fork: null);
+    final [sourceOwner, sourceName] = fork.source.split('/');
+    final [forkOwner, forkName] = fork.fork.split('/');
+    final Map<String, Object?> data;
+    try {
+      data = await client.graphql(
+        _openPullsQuery,
+        variables: {
+          'sourceOwner': sourceOwner,
+          'sourceName': sourceName,
+          'forkOwner': forkOwner,
+          'forkName': forkName,
+        },
+        nullsRefused: true,
+      );
+    } on GitHubException catch (error) {
+      _log('open PRs of ${fork.source} and ${fork.fork}: not read now: $error');
+      return (source: null, fork: null);
+    }
+    int? countOf(String alias) => switch (data[alias]) {
+      {'pullRequests': {'totalCount': final int count}} => count,
+      _ => null,
+    };
+    return (source: countOf('source'), fork: countOf('fork'));
+  }
+
+  /// The open PRs' counts of a fork's two, as [_openPullsOf] asks them.
+  static const _openPullsQuery = r'''
+query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkName: String!) {
+  source: repository(owner: $sourceOwner, name: $sourceName) {
+    pullRequests(states: OPEN) { totalCount }
+  }
+  fork: repository(owner: $forkOwner, name: $forkName) {
+    pullRequests(states: OPEN) { totalCount }
+  }
+}''';
+
+  /// Reads [repository], `owner/name` in any case, for project [projectId]
+  /// from now on, one of its [GitHubFork]'s two (S673: a click on the other
+  /// one): kept with the project, over the rule, until you pick again or
+  /// its folder loses that remote, and told to [watch]'s listeners, its
+  /// PRs' watches following it ([gitHubMoves]). Returns it as it is now.
+  ///
+  /// Throws [AgentException]: `invalid` for a project with no
+  /// [GitHubFork], or a repository that isn't one of its two; `notFound`
+  /// for no such project.
+  Future<ProjectView> pickGitHub(int projectId, String repository) =>
+      _find(() async {
+        await _read.future;
+        final project = _project(projectId);
+        final fork = (await _readOf(project)).fork;
+        final picked = fork == null
+            ? null
+            : _named([fork.source, fork.fork], repository);
+        if (picked == null) {
+          throw AgentException(
+            kind: AgentErrorKind.invalid,
+            message: fork == null
+                ? '${project.name} has no fork beside its source on GitHub'
+                : '$repository is neither ${fork.source} nor ${fork.fork}',
+          );
+        }
+        final kept = await _change(
+          projectId,
+          (project) => project.copyWith(pickedRepository: picked),
+          (t) => [t.pickedRepository],
+        );
+        _log('project $projectId reads $picked on GitHub, as you picked');
+        final view = await _counted(kept);
+        _changes.add(
+          ProjectEvent(kind: ProjectEventKind.changed, project: view),
+        );
+        return view;
+      });
 
   /// Project [projectId] as the app shows it now (S129).
   ///
@@ -446,7 +578,7 @@ final class ProjectService {
       (t) => [t.folder, t.gitDir, t.name],
     );
     _remotes.remove(projectId);
-    _gitHubs.remove(projectId);
+    _locals.remove(projectId);
     _log('project $projectId is $name, at $folder');
     _changes.add(
       ProjectEvent(
@@ -481,7 +613,7 @@ final class ProjectService {
       if (_ownerOf(repository) case final project?) return project.id!;
       // A clone, where its remote's repository is (S100; agents.md, By
       // repository): the project whose repository it was cloned from.
-      final remotes = await repositories.remotesOf(top);
+      final remotes = await repositories.remotesOf(top) ?? const <String>{};
       if (await _cloneOf(remotes) case final project?) return project.id!;
       return make
           ? _make(
@@ -598,7 +730,7 @@ final class ProjectService {
   /// Keeps [change] of project [projectId], writing its [columns] alone:
   /// the project kept here takes [change] over what it holds then, so
   /// another change made meanwhile stays, as a repository's adoption on a
-  /// read ([_gitHubOf], S150) beside a write of the flags' fold. Returns
+  /// read ([_readOf], S150) beside a write of the flags' fold. Returns
   /// it as kept.
   Future<Project> _change(
     int projectId,
@@ -618,9 +750,14 @@ final class ProjectService {
   }
 
   /// [project]'s folder and its repository's remotes (S100), as [_cloneOf]
-  /// reads them: read again once its git directory's config changed, as a
-  /// remote added since changes it (S106).
-  Future<Set<String>> _keysOf(Project project) async {
+  /// reads them: its folder alone where git can't read them now.
+  Future<Set<String>> _keysOf(Project project) async =>
+      await _keysRead(project) ?? {project.folder};
+
+  /// [_keysOf] [project], read again once its git directory's config
+  /// changed, as a remote added since changes it (S106); null, with nothing
+  /// kept, where git can't read them now, as with its folder away.
+  Future<Set<String>?> _keysRead(Project project) async {
     final stamp = await _stampOf(File('${project.gitDir}/config'));
     if (_remotes[project.id!] case (
       stamp: final kept,
@@ -628,10 +765,11 @@ final class ProjectService {
     ) when kept == stamp) {
       return keys;
     }
-    final keys = {
-      project.folder,
-      ...await repositories.remotesOf(project.folder),
-    };
+    final remotes = stamp == null
+        ? null
+        : await repositories.remotesOf(project.folder);
+    if (remotes == null) return null;
+    final keys = {project.folder, ...remotes};
     _remotes[project.id!] = (stamp: stamp, keys: keys);
     return keys;
   }
@@ -743,6 +881,7 @@ final class ProjectService {
   /// ([_repositoryOf]), and its repository on GitHub.
   Future<ProjectView> _view(Project project, int notes) async {
     final now = await _repositoryOf(project);
+    final read = await _readOf(now);
     return ProjectView(
       id: now.id!,
       name: now.name,
@@ -751,7 +890,8 @@ final class ProjectService {
       color: now.color,
       notes: notes,
       renaming: _renaming[now.id],
-      gitHub: await _gitHubOf(now),
+      gitHub: read.gitHub,
+      gitHubFork: read.fork,
       repository: now.gitDir != null,
       flagsSeenAt: now.flagsSeenAt,
       notesMovedAt: _notesMovedAt[now.id],
@@ -762,29 +902,302 @@ final class ProjectService {
   /// (S501): kept while the server runs, each later than the one before.
   final _notesMovedAt = <int, DateTime>{};
 
-  /// [project]'s repository on GitHub, as `owner/name` (S150), as
-  /// [Repositories.gitHubOf] reads it: kept until its git config changes;
-  /// none for a project outside git. One made of a folder in no
-  /// repository counts once its folder is a repository's top
+  /// What [given] reads on GitHub (S150, S673; github.md, Which repository
+  /// a project reads), from its folder's git config ([_localOf]) and what
+  /// GitHub said of its remotes, kept with the project: [gitHub] is the one
+  /// it reads, and [fork] the door's two, once its folder holds your fork
+  /// and its source. None for a project outside git; one made of a folder
+  /// in no repository counts once its folder is a repository's top
   /// ([_repositoryOf]), as [_cloneOf] has it (S106).
-  Future<String?> _gitHubOf(Project given) async {
-    final project = await _repositoryOf(given);
-    if (project.gitDir == null) return null;
-    final stamp = await _stampOf(File('${project.gitDir}/config'));
-    if (_gitHubs[project.id!] case (
-      stamp: final kept,
-      :final gitHub,
-    ) when kept == stamp) {
-      return gitHub;
+  ///
+  /// It reads the one gh would ([Repositories.gitHubOf]), but the source of
+  /// your fork once GitHub named the two ([_ask]), as long as both are
+  /// still among the folder's remotes and gh reads one of them. Your pick of
+  /// the two ([pickGitHub]) is read over that until the folder loses its
+  /// remote, which drops it; a folder git can't read now lost none, and
+  /// reads nothing until it's back. A project GitHub was never asked about reads
+  /// as gh would until GitHub answers; with [ask], it's asked then, in the
+  /// background, once for each state of its config, when its folder has
+  /// more than one remote on GitHub.
+  Future<({String? gitHub, GitHubFork? fork})> _readOf(
+    Project given, {
+    bool ask = true,
+  }) async {
+    var project = await _repositoryOf(given);
+    if (project.gitDir == null) return (gitHub: null, fork: null);
+    final local = await _localOf(project);
+    if (project.pickedRepository case final picked?
+        when local.read && _named(local.remotes, picked) == null) {
+      project = await _change(
+        project.id!,
+        (project) => project.copyWith(pickedRepository: null),
+        (t) => [t.pickedRepository],
+      );
+      _log('project ${project.id} drops your pick of $picked: no remote is it');
     }
-    final gitHub = await repositories.gitHubOf(project.folder);
-    _gitHubs[project.id!] = (stamp: stamp, gitHub: gitHub);
-    return gitHub;
+    final fork = _forkOf(project, local);
+    final gitHub = fork == null
+        ? local.ghDefault
+        : _named([fork.source, fork.fork], project.pickedRepository) ??
+              fork.source;
+    // A folder with one repository on GitHub holds no door: nothing to ask.
+    if (ask &&
+        fork == null &&
+        local.remotes.length > 1 &&
+        !(_answered.containsKey(project.id) &&
+            _answered[project.id] == local.stamp)) {
+      _ask(project.id!, local);
+    }
+    _movedTo(project.id!, gitHub);
+    return (gitHub: gitHub, fork: fork);
   }
 
-  /// Each git project's repository on GitHub, as [_gitHubOf] last read it,
-  /// with its config's stamp then.
-  final _gitHubs = <int, ({String? stamp, String? gitHub})>{};
+  /// [_readOf] project [projectId], once GitHub answered what that read
+  /// asked of it, when it asked: what a new issue, the PRs and the door go
+  /// by, so that a project's first read never goes to the repository it's
+  /// about to leave. GitHub out of reach leaves it as gh reads it.
+  Future<({String? gitHub, GitHubFork? fork})> _answeredReadOf(
+    int projectId,
+  ) async {
+    final read = await _readOf(_project(projectId));
+    final asking = _asking[projectId];
+    if (asking == null) return read;
+    await asking;
+    return _readOf(_project(projectId), ask: false);
+  }
+
+  /// [project]'s folder's repositories on GitHub, from its git config, read
+  /// again once that config changed (S150, S673): the one gh would read
+  /// ([Repositories.gitHubOf]), and each remote's on github.com, as
+  /// `owner/name` as the remote writes it, by name. None of them, and
+  /// nothing kept, where git can't read it now ([_keysRead]).
+  Future<_Local> _localOf(Project project) async {
+    final stamp = await _stampOf(File('${project.gitDir}/config'));
+    if (_locals[project.id!] case final kept? when kept.stamp == stamp) {
+      return kept;
+    }
+    final keys = await _keysRead(project);
+    if (keys == null) {
+      return (
+        stamp: stamp,
+        ghDefault: null,
+        remotes: const <String>[],
+        read: false,
+      );
+    }
+    final ghDefault = await repositories.gitHubOf(project.folder);
+    final remotes = [
+      for (final key in keys)
+        if (key.startsWith(_onGitHub) &&
+            _ownerName.hasMatch(key.substring(_onGitHub.length)))
+          key.substring(_onGitHub.length),
+    ]..sort();
+    return _locals[project.id!] = (
+      stamp: stamp,
+      ghDefault: ghDefault,
+      remotes: remotes,
+      read: true,
+    );
+  }
+
+  /// Each git project's repositories on GitHub, as [_localOf] last read
+  /// them, with its config's stamp then.
+  final _locals = <int, _Local>{};
+
+  static const _onGitHub = 'github.com/';
+  static final _ownerName = RegExp(r'^[^/\s]+/[^/\s]+$');
+
+  /// [project]'s fork and its source, as GitHub last named them (S673),
+  /// once both are among [local]'s remotes and gh reads one of them; null
+  /// otherwise. Each is named as its remote writes it.
+  static GitHubFork? _forkOf(Project project, _Local local) {
+    final source = _named(local.remotes, project.sourceRepository);
+    final fork = _named(local.remotes, project.forkRepository);
+    if (source == null || fork == null) return null;
+    final ghDefault = _named([source, fork], local.ghDefault);
+    if (ghDefault == null) return null;
+    return GitHubFork(source: source, fork: fork, ghDefault: ghDefault);
+  }
+
+  /// The one of [among] that is [repository], as GitHub compares their
+  /// names, in any case; null for none, or no [repository].
+  static String? _named(Iterable<String> among, String? repository) {
+    if (repository == null) return null;
+    final name = repository.toLowerCase();
+    return among.where((each) => each.toLowerCase() == name).firstOrNull;
+  }
+
+  /// Notes that project [projectId] reads [gitHub] now, and tells
+  /// [gitHubMoves] when an earlier read found another.
+  void _movedTo(int projectId, String? gitHub) {
+    final read = _reads.containsKey(projectId);
+    final before = _reads[projectId];
+    _reads[projectId] = gitHub;
+    if (read && before != gitHub && !_gitHubMoves.isClosed) {
+      _gitHubMoves.add((projectId: projectId, gitHub: gitHub));
+    }
+  }
+
+  /// What each project read on GitHub when last read ([_readOf]).
+  final _reads = <int, String?>{};
+
+  /// Asks GitHub, in the background, what [local]'s repositories are to
+  /// one another (S673; [_sourceAndFork]), one ask at a time for each
+  /// project. Its answer is kept with project [projectId], and told to
+  /// [watch]'s listeners once the project reads another repository or holds
+  /// the door's two. One GitHub fails to give now leaves the project as it
+  /// is, and its next read asks again. With no GitHub, nothing is asked.
+  void _ask(int projectId, _Local local) {
+    final client = gitHub;
+    final ghDefault = local.ghDefault;
+    if (client == null || ghDefault == null) return;
+    if (_asking.containsKey(projectId)) return;
+    final asking = _asks(client, projectId, ghDefault, local);
+    _asking[projectId] = asking;
+    unawaited(
+      asking.whenComplete(() {
+        if (identical(_asking[projectId], asking)) _asking.remove(projectId);
+      }),
+    );
+  }
+
+  /// The asks of GitHub under way ([_ask]), by their projects' ids.
+  final _asking = <int, Future<void>>{};
+
+  /// The config's stamp of each project GitHub answered for ([_ask]).
+  final _answered = <int, String?>{};
+
+  Future<void> _asks(
+    GitHubClient client,
+    int projectId,
+    String ghDefault,
+    _Local local,
+  ) async {
+    final ({String source, String fork})? found;
+    try {
+      found = await _sourceAndFork(client, ghDefault, local.remotes);
+    } on GitHubException catch (error) {
+      _log('project $projectId\'s fork on GitHub: not read now: $error');
+      return;
+    }
+    try {
+      await _kept(projectId, found, local);
+    } on Object catch (error) {
+      // Nothing was kept: the next read asks again.
+      _log('project $projectId\'s fork on GitHub: not kept: $error');
+    }
+  }
+
+  /// Keeps [found], what GitHub answered of [local]'s repositories, with
+  /// project [projectId], and tells [watch]'s listeners the project once it
+  /// reads another repository or holds another door ([_ask]).
+  Future<void> _kept(
+    int projectId,
+    ({String source, String fork})? found,
+    _Local local,
+  ) async {
+    await _find(() async {
+      if (!_projects.any((project) => project.id == projectId)) return;
+      final project = _project(projectId);
+      final before = await _readOf(project, ask: false);
+      final kept =
+          project.sourceRepository == found?.source &&
+              project.forkRepository == found?.fork
+          ? project
+          : await _change(
+              projectId,
+              (project) => project.copyWith(
+                sourceRepository: found?.source,
+                forkRepository: found?.fork,
+              ),
+              (t) => [t.sourceRepository, t.forkRepository],
+            );
+      _answered[projectId] = local.stamp;
+      final after = await _readOf(kept, ask: false);
+      if (before.gitHub == after.gitHub &&
+          before.fork?.source == after.fork?.source &&
+          before.fork?.fork == after.fork?.fork) {
+        return;
+      }
+      _log(
+        'project $projectId reads ${after.gitHub} on GitHub'
+        '${after.fork == null ? '' : ', the source of ${after.fork!.fork}'}',
+      );
+      _changes.add(
+        ProjectEvent(
+          kind: ProjectEventKind.changed,
+          project: await _counted(kept),
+        ),
+      );
+    });
+  }
+
+  /// Your fork and its source among [remotes] (S673), as GitHub names
+  /// them: [ghDefault], gh's, beside its parent when GitHub names it a fork
+  /// whose parent is one of [remotes]; else [ghDefault] itself as the
+  /// source, beside the first remote under your login, by name, that GitHub
+  /// names a fork of it. Only those are asked about: the forks of other
+  /// people's stay out. None for neither, nor for one GitHub doesn't let you
+  /// read.
+  ///
+  /// Throws [GitHubException] for an answer GitHub fails to give now: out
+  /// of reach, its rate limit, a 5xx, or no gh login.
+  static Future<({String source, String fork})?> _sourceAndFork(
+    GitHubClient client,
+    String ghDefault,
+    List<String> remotes,
+  ) async {
+    final read = await _repositoryAt(client, ghDefault);
+    if (read == null) return null;
+    if (read.fork) {
+      final source = _named(remotes, read.parent);
+      return source == null ? null : (source: source, fork: ghDefault);
+    }
+    final login = (await client.login()).toLowerCase();
+    for (final remote in remotes) {
+      if (remote.toLowerCase() == ghDefault.toLowerCase()) continue;
+      if (remote.split('/').first.toLowerCase() != login) continue;
+      final yours = await _repositoryAt(client, remote);
+      if (yours != null &&
+          yours.fork &&
+          yours.parent?.toLowerCase() == read.name.toLowerCase()) {
+        return (source: ghDefault, fork: remote);
+      }
+    }
+    return null;
+  }
+
+  /// What GitHub says of [repository]: its `owner/name` as GitHub writes it,
+  /// whether it's a fork, and its parent's `owner/name` for one. Null for
+  /// one GitHub doesn't let you read, its 403 or 404.
+  ///
+  /// Throws [GitHubException] for an answer GitHub fails to give now.
+  static Future<({String name, bool fork, String? parent})?> _repositoryAt(
+    GitHubClient client,
+    String repository,
+  ) async {
+    final Object? json;
+    try {
+      json = (await client.read('/repos/$repository')).json;
+    } on GitHubException catch (error) {
+      if (error.failure == GitHubFailure.refused &&
+          (error.status == 403 || error.status == 404)) {
+        return null;
+      }
+      rethrow;
+    }
+    if (json case {'full_name': final String name}) {
+      return (
+        name: name,
+        fork: json['fork'] == true,
+        parent: switch (json['parent']) {
+          {'full_name': final String parent} => parent,
+          _ => null,
+        },
+      );
+    }
+    return null;
+  }
 
   /// Project [projectId]'s notes, the last updated first.
   ///
@@ -1168,7 +1581,7 @@ final class ProjectService {
     }
     final project = _project(note.projectId);
     final repository =
-        await _gitHubOf(project) ??
+        (await _answeredReadOf(note.projectId)).gitHub ??
         (throw AgentException(
           kind: AgentErrorKind.invalid,
           message: '${project.name} has no repository on GitHub',

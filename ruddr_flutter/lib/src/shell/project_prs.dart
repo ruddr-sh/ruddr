@@ -91,9 +91,13 @@ class ProjectPullRequestsFollow extends KeptFollow<ProjectId, PullRequests> {
   @override
   Map<ProjectId, PullRequests> get kept => ref.read(pullRequestsKeptProvider);
 
+  /// Opened again as the project reads another repository: the server ends
+  /// its watch where GitHub refuses the one it read (S673).
   @override
-  Stream<PullRequests> follow() =>
-      ref.watch(backendProvider).watchPullRequests(key);
+  Stream<PullRequests> follow() {
+    ref.watch(projectGitHubProvider(key));
+    return ref.watch(backendProvider).watchPullRequests(key);
+  }
 
   /// Its reading ends once the server says it's read.
   @override

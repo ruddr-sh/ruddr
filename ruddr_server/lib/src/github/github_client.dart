@@ -371,19 +371,26 @@ final class GitHubClient {
   /// with [nullsMissing], not for one whose errors each name a place in
   /// its `data` that GitHub couldn't find (`NOT_FOUND`), which it answers
   /// null there, as `nodes(ids:)` answers an id it can't resolve (S374's
-  /// probe).
+  /// probe); and, with [nullsRefused], for whatever reason it gives there,
+  /// as `FORBIDDEN` for a repository whose organization asks for its SSO
+  /// (S673).
   Future<Map<String, Object?>> graphql(
     String query, {
     Map<String, Object?> variables = const {},
     bool nullsMissing = false,
+    bool nullsRefused = false,
   }) async {
     final answer = await _postJson('/graphql', {
       'query': query,
       'variables': variables,
     });
-    if (answer case {
-      'errors': final List errors,
-    } when errors.isNotEmpty && !(nullsMissing && errors.every(_missing))) {
+    if (answer
+        case {
+          'errors': final List errors,
+        }
+        when errors.isNotEmpty &&
+            !(nullsRefused && errors.every(_placed)) &&
+            !(nullsMissing && errors.every(_missing))) {
       final said = [
         for (final error in errors)
           if (error case {'message': final String message}) message,
@@ -403,8 +410,12 @@ final class GitHubClient {
   /// Whether [error], one of a GraphQL answer's `errors`, is GitHub's
   /// `NOT_FOUND` of a place in its `data`.
   static bool _missing(Object? error) =>
+      _placed(error) && (error! as Map)['type'] == 'NOT_FOUND';
+
+  /// Whether [error], one of a GraphQL answer's `errors`, names a place in
+  /// its `data`.
+  static bool _placed(Object? error) =>
       error is Map &&
-      error['type'] == 'NOT_FOUND' &&
       error['path'] is List &&
       (error['path'] as List).isNotEmpty;
 

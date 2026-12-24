@@ -2288,6 +2288,19 @@ final projectsProvider = StreamProvider<List<Project>>(
   ),
 );
 
+/// The repository project [ProjectId] reads on GitHub, as `owner/name`;
+/// null for none, or before the projects are read. What an app holds of it
+/// by a number alone, as an issue's, is another repository's once it moves
+/// (S673).
+final projectGitHubProvider = Provider.autoDispose.family<String?, ProjectId>(
+  (ref, id) => ref.watch(
+    projectsProvider.select(
+      (projects) =>
+          projects.value?.where((each) => each.id == id).firstOrNull?.gitHub,
+    ),
+  ),
+);
+
 /// [listed] as the backend tells it, each list as [draw] draws it with the
 /// colour tried then, and drawn [again] each time the try changes. The
 /// stream's own events tell what changed, as the backend's do: a provider

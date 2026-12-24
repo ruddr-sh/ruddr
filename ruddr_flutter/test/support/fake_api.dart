@@ -1328,6 +1328,28 @@ class FakeApi implements ServerApi {
     return colouredViews[projectId]!;
   }
 
+  /// How many open PRs each project's two repositories have (S673), by its
+  /// id; none for one not named.
+  final openPullsOf = <int, List<wire.RepositoryPulls>>{};
+
+  @override
+  Future<List<wire.RepositoryPulls>> openPulls(int projectId) async {
+    calls.add(['openPulls', projectId]);
+    return openPullsOf[projectId] ?? const [];
+  }
+
+  /// What each pick of a project's repository answers (S673), by its id; a
+  /// refusal when set.
+  final pickedViews = <int, wire.ProjectView>{};
+  Object? pickRefusal;
+
+  @override
+  Future<wire.ProjectView> pickGitHub(int projectId, String repository) async {
+    calls.add(['pickGitHub', projectId, repository]);
+    if (pickRefusal case final refusal?) throw refusal;
+    return pickedViews[projectId]!;
+  }
+
   /// What each rename answers, as the server keeps the project once it
   /// moved, by its id; a refusal when set; and what it waits for before it
   /// is answered, as a rename that runs, none when null.

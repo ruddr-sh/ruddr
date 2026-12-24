@@ -261,7 +261,8 @@ final class FoundAgents {
     }
     final remotesOf = await _atOnce(
       readAt.keys.toList(),
-      (gitDir) => repositories.remotesOf(readAt[gitDir]!),
+      (gitDir) async =>
+          await repositories.remotesOf(readAt[gitDir]!) ?? const <String>{},
     );
     final projectOf =
         await projects?.projectsHolding(repositoryOf, remotesOf) ??

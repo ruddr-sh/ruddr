@@ -24,6 +24,7 @@ abstract class PullRequestEvent
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   PullRequestEvent._({
     required this.kind,
+    this.repository,
     this.rows,
     this.row,
     this.number,
@@ -31,6 +32,7 @@ abstract class PullRequestEvent
 
   factory PullRequestEvent({
     required _io8ay6y0.PullRequestEventKind kind,
+    String? repository,
     List<_id6pmqjy.PullRequestRow>? rows,
     _id6pmqjy.PullRequestRow? row,
     int? number,
@@ -41,6 +43,7 @@ abstract class PullRequestEvent
       kind: _io8ay6y0.PullRequestEventKind.fromJson(
         (jsonSerialization['kind'] as String),
       ),
+      repository: jsonSerialization['repository'] as String?,
       rows: jsonSerialization['rows'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_id6pmqjy.PullRequestRow>>(
@@ -57,6 +60,13 @@ abstract class PullRequestEvent
 
   _io8ay6y0.PullRequestEventKind kind;
 
+  /// A snapshot's: the repository its rows are of, and each event's after
+  /// it until the next, as `owner/name` (S673), as [ProjectView.gitHub]
+  /// names it: the project's change and this one come on two streams, in
+  /// either order. Null on every other kind, and from a server before
+  /// S673.
+  String? repository;
+
   /// A snapshot's: every row, in no order the app keeps.
   List<_id6pmqjy.PullRequestRow>? rows;
 
@@ -71,6 +81,7 @@ abstract class PullRequestEvent
   @_isc.useResult
   PullRequestEvent copyWith({
     _io8ay6y0.PullRequestEventKind? kind,
+    String? repository,
     List<_id6pmqjy.PullRequestRow>? rows =
         const _isc.$UndefinedList<_id6pmqjy.PullRequestRow>(),
     _id6pmqjy.PullRequestRow? row = const _UndefinedPullRequestEvent$row(),
@@ -81,6 +92,7 @@ abstract class PullRequestEvent
     return {
       '__className__': 'PullRequestEvent',
       'kind': kind.toJson(),
+      if (repository != null) 'repository': repository,
       if (rows != null) 'rows': rows?.toJson(valueToJson: (v) => v.toJson()),
       if (row != null) 'row': row?.toJson(),
       if (number != null) 'number': number,
@@ -92,6 +104,7 @@ abstract class PullRequestEvent
     return {
       '__className__': 'PullRequestEvent',
       'kind': kind.toJson(),
+      if (repository != null) 'repository': repository,
       if (rows != null)
         'rows': rows?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (row != null) 'row': row?.toJsonForProtocol(),
@@ -115,11 +128,13 @@ class _UndefinedPullRequestEvent$row extends _isc.UndefinedSentinel
 class _PullRequestEventImpl extends PullRequestEvent {
   _PullRequestEventImpl({
     required _io8ay6y0.PullRequestEventKind kind,
+    String? repository,
     List<_id6pmqjy.PullRequestRow>? rows,
     _id6pmqjy.PullRequestRow? row,
     int? number,
   }) : super._(
          kind: kind,
+         repository: repository,
          rows: rows,
          row: row,
          number: number,
@@ -131,6 +146,7 @@ class _PullRequestEventImpl extends PullRequestEvent {
   @override
   PullRequestEvent copyWith({
     _io8ay6y0.PullRequestEventKind? kind,
+    Object? repository = _Undefined,
     List<_id6pmqjy.PullRequestRow>? rows =
         const _isc.$UndefinedList<_id6pmqjy.PullRequestRow>(),
     _id6pmqjy.PullRequestRow? row = const _UndefinedPullRequestEvent$row(),
@@ -138,6 +154,7 @@ class _PullRequestEventImpl extends PullRequestEvent {
   }) {
     return PullRequestEvent(
       kind: kind ?? this.kind,
+      repository: repository is String? ? repository : this.repository,
       rows: rows is _isc.UndefinedSentinel
           ? this.rows?.map((e0) => e0.copyWith()).toList()
           : rows,
