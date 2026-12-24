@@ -297,4 +297,44 @@ void main() {
       expect(size, _screen);
     },
   );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, in the light theme, "
+    "when you tap Ask an agent at its review's foot and the screen is captured, "
+    "then the capture is the size of the phone's screen.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarborPhone(
+        tester,
+        HarborAsk.backend(thread: [HarborAsk.note]),
+        size: _screen,
+      );
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+
+      final size = await captureWindow(tester, 'phone-prs-notes-ask.light');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, in the dark theme, "
+    "when you tap Ask an agent at its review's foot and the screen is captured, "
+    "then the capture is the size of the phone's screen.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarborPhone(
+        tester,
+        HarborAsk.backend(thread: [HarborAsk.note]),
+        size: _screen,
+      );
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+
+      final size = await captureWindow(tester, 'phone-prs-notes-ask.dark');
+
+      expect(size, _screen);
+    },
+  );
 }

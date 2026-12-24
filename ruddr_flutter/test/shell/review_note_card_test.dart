@@ -96,7 +96,7 @@ void main() {
         tester,
         PullReview.backend(github: PullReview.githubOf(threads: const [])),
       );
-      await openReviewExpanded(tester);
+      await openReviewOnFile(tester, 'picker.dart');
 
       await ctrlClick(tester, line44);
 
@@ -123,7 +123,7 @@ void main() {
         "when Comment is clicked on its head, then line 44 stands shaded in GitHub's blue, and the card's left side is blue.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
 
           await clickInNewNote(tester, BoxSwitch.commentLabel);
@@ -143,7 +143,7 @@ void main() {
         'when its suggestion is clicked, then its box holds line 44 in a suggestion block.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
 
           await suggestInNewNote(tester);
@@ -157,7 +157,7 @@ void main() {
         'then Preview shows the change, line 44 removed and the changed line added, under Suggested change.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await writeInNewNote(
             tester,
@@ -186,7 +186,7 @@ void main() {
         "then Suggested change's head stands on the composer's grey, as the words over it do (review-r6/p3 A).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await writeInNewNote(
             tester,
@@ -211,7 +211,7 @@ void main() {
         tester,
       ) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await ctrlClick(tester, line44);
         await writeInNewNote(tester, 'Keep it once.');
 
@@ -237,7 +237,7 @@ void main() {
         "then one note goes on line 44, asking its agent for your comment on GitHub, and no comment of yours.",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await writeInNewNote(tester, 'Keep it once.');
 
@@ -264,7 +264,7 @@ void main() {
         'then one comment on line 44 goes to GitHub now.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await clickInNewNote(tester, BoxSwitch.commentLabel);
           await writeInNewNote(tester, 'Keep it once.');
@@ -291,7 +291,7 @@ void main() {
             ..singleCommentRefusal = 'GitHub took no comment now'
             ..singleCommentAnsweredAfter = gitHub.future;
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await clickInNewNote(tester, BoxSwitch.commentLabel);
           await writeInNewNote(tester, 'Keep it once.');
@@ -317,7 +317,7 @@ void main() {
         'then one comment on line 44 goes into your review, for Post review.',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await clickInNewNote(tester, BoxSwitch.commentLabel);
           await writeInNewNote(tester, 'Keep it once.');
@@ -340,7 +340,7 @@ void main() {
         'then its thread shows your comment Pending, as GitHub will, not as a draft you edited (S516).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await clickInNewNote(tester, BoxSwitch.commentLabel);
           await writeInNewNote(tester, 'Keep it once.');
@@ -360,7 +360,7 @@ void main() {
       testWidgets('when "Keep it once." is written and Cancel is clicked, '
           'then the card closes, and nothing goes.', (tester) async {
         await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+        await openReviewOnFile(tester, 'picker.dart');
         await ctrlClick(tester, line44);
         await writeInNewNote(tester, 'Keep it once.');
 
@@ -396,7 +396,7 @@ void main() {
         'then it offers Add review comment, and no Add single comment (S516).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
 
           await clickInNewNote(tester, BoxSwitch.commentLabel);
@@ -418,7 +418,7 @@ void main() {
         'then one comment on line 44 goes into the review that waits, for Post review (S516).',
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
           await clickInNewNote(tester, BoxSwitch.commentLabel);
           await writeInNewNote(tester, 'Keep it once.');
@@ -455,7 +455,7 @@ void main() {
         "then your note's card keeps its pink left side while the new card's is blue (n16).",
         (tester) async {
           await startWithReview(tester, backend);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await ctrlClick(tester, line44);
 
           await clickInNewNote(tester, BoxSwitch.commentLabel);
@@ -523,7 +523,7 @@ void main() {
         "when its box is clicked and its suggestion is clicked, then its box holds lines 42 and 43 in a suggestion block.",
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           final box = find.descendant(
             of: n1Card,
             matching: find.byType(EditableText),
@@ -560,7 +560,7 @@ void main() {
         "then Note and Comment stand on its card's head, and no words stand under its box (gh-reply/p1 A, as review-r6/p3 A moves them).",
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
 
           await openGitHubThread(tester);
 
@@ -588,7 +588,7 @@ void main() {
         "then your reply goes into your review once, on tvaldez's thread.",
         (tester) async {
           await startWithReview(tester, backend, size: wideWindow);
-          await openReviewExpanded(tester);
+          await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
           await tester.tap(
             find
