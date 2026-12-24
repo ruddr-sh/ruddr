@@ -32,7 +32,7 @@ void main() {
     final trialing = MachinePlan(
       plan: MachinePlanName.anywhere,
       cycle: MachinePlanCycle.monthly,
-      through: MachinePlanHolding.paddle,
+      through: MachinePlanHolding.subscription,
       status: MachinePlanStatus.trialing,
     );
 
@@ -294,7 +294,7 @@ void main() {
             ..machinePlan = MachinePlan(
               plan: MachinePlanName.anywhere,
               cycle: MachinePlanCycle.monthly,
-              through: MachinePlanHolding.paddle,
+              through: MachinePlanHolding.subscription,
               status: MachinePlanStatus.pastDue,
             );
           await world.signsIn(
@@ -307,7 +307,7 @@ void main() {
             ..machinePlan = MachinePlan(
               plan: MachinePlanName.anywhere,
               cycle: MachinePlanCycle.monthly,
-              through: MachinePlanHolding.paddle,
+              through: MachinePlanHolding.subscription,
               status: MachinePlanStatus.ended,
             );
           world.clock.moveTo(DateTime.utc(2026, 12, 10, 12));
@@ -350,7 +350,7 @@ void main() {
               ..machinePlan = MachinePlan(
                 plan: MachinePlanName.anywhere,
                 cycle: MachinePlanCycle.monthly,
-                through: MachinePlanHolding.paddle,
+                through: MachinePlanHolding.subscription,
                 status: MachinePlanStatus.active,
               );
             world.clock.moveTo(DateTime.utc(2026, 12, 10, 12, 0, 10));

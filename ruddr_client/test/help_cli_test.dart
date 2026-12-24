@@ -134,7 +134,7 @@ void main() {
 
   test(
     'Given the help goldens, when `ruddr --help` is read, '
-    'then it lists each group\'s commands and savings, a line each.',
+    'then it lists each group\'s commands and savings, a line each, but those left to their own help.',
     () {
       // Each command's words fill the 18 columns after the indent.
       final listed = [
@@ -143,7 +143,8 @@ void main() {
       ];
 
       expect(listed, [
-        for (final help in commandHelps) help.call,
+        for (final help in commandHelps)
+          if (help.listed) help.call,
       ]);
     },
   );

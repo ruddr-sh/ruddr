@@ -34,23 +34,17 @@ void main() {
   );
 
   test(
-    'Given Ruddr\'s cloud answering the plan of an account on a plan named team, one this Ruddr doesn\'t know, monthly through Paddle, past due, on a Visa ending 4242, '
+    'Given Ruddr\'s cloud answering the plan of an account on a plan named team, one this Ruddr doesn\'t know, monthly by subscription, past due, '
     'when the server reads it, and the app reads what the server sends of it, '
-    'then the app reads no known plan, past due, on that Visa.',
+    'then the app reads no known plan, monthly by subscription, past due.',
     () {
       final fromCloud = cloud.Protocol().deserialize<cloud.MachinePlan>(
         jsonDecode(
           jsonEncode({
             'plan': 'team',
             'cycle': 'monthly',
-            'through': 'paddle',
+            'through': 'subscription',
             'status': 'pastDue',
-            'card': {
-              'brand': 'visa',
-              'last4': '4242',
-              'expiryMonth': 12,
-              'expiryYear': 2028,
-            },
           }),
         ),
       );
@@ -63,12 +57,12 @@ void main() {
 
       final held = (Protocol().decodeWithType(sent) as RuddrAccount).planHeld;
       expect(
-        [held?.plan, held?.cycle, held?.status, held?.card?.last4],
+        [held?.plan, held?.cycle, held?.through, held?.status],
         [
           MachinePlanName.unknown,
           MachinePlanCycle.monthly,
+          MachinePlanHolding.subscription,
           MachinePlanStatus.pastDue,
-          '4242',
         ],
       );
     },

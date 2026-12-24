@@ -9,6 +9,7 @@ import 'arguments.dart';
 import 'chat.dart';
 import 'command.dart';
 import 'decision.dart';
+import 'feedback.dart';
 import 'hook.dart';
 import 'note.dart';
 import 'page.dart';
@@ -52,6 +53,7 @@ final class RuddrCommandRunner
       RowsCommand(context),
       WakeCommand(context),
       PairingCommand(context),
+      FeedbackCommand(context),
       savingsCommand(context),
       HookCommand(context),
     ]);

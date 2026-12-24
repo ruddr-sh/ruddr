@@ -1,5 +1,5 @@
 {
-  "writtenBy": "serverpod_serialization 4.1.1",
+  "writtenBy": "serverpod_serialization 4.2.0",
   "answers": {
     "machineSignIn.start": {
       "status": 200,
@@ -19,7 +19,7 @@
     },
     "machine.plan": {
       "status": 200,
-      "body": "{\"__className__\":\"MachinePlan\",\"plan\":\"anywhere\",\"cycle\":\"yearly\",\"through\":\"paddle\",\"status\":\"active\",\"until\":\"2027-12-10T00:00:00.000Z\",\"nextCharge\":{\"__className__\":\"NextCharge\",\"at\":\"2027-12-10T00:00:00.000Z\",\"total\":{\"__className__\":\"Money\",\"amount\":\"96.00\",\"currency\":\"USD\"}},\"card\":{\"__className__\":\"PaymentCard\",\"brand\":\"visa\",\"last4\":\"4242\",\"expiryMonth\":12,\"expiryYear\":2028}}"
+      "body": "{\"__className__\":\"MachinePlan\",\"plan\":\"anywhere\",\"cycle\":\"yearly\",\"through\":\"subscription\",\"status\":\"active\",\"until\":\"2027-12-10T00:00:00.000Z\",\"nextCharge\":{\"__className__\":\"NextCharge\",\"at\":\"2027-12-10T00:00:00.000Z\",\"total\":{\"__className__\":\"Money\",\"amount\":\"96.00\",\"currency\":\"USD\"}}}"
     },
     "machine.push": {
       "status": 200,

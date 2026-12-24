@@ -70,6 +70,7 @@ import '../chats/chat_endpoint.dart' as _islzekqx;
 import '../chats/chats_endpoint.dart' as _itdgmvvj;
 import '../decisions/decisions_endpoint.dart' as _inug42qn;
 import '../feedback/feedback_endpoint.dart' as _i3n4p88h;
+import '../feedback/reported_answers_endpoint.dart' as _i8unk7c2;
 import '../files/files_endpoint.dart' as _idx8vriz;
 import '../github/pull_requests_endpoint.dart' as _i9r9dxb6;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
@@ -161,6 +162,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'feedback',
+          null,
+        ),
+      'reportedAnswers': _i8unk7c2.ReportedAnswersEndpoint()
+        ..initialize(
+          server,
+          'reportedAnswers',
           null,
         ),
       'files': _idx8vriz.FilesEndpoint()
@@ -2743,6 +2750,75 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['answer'],
                   ),
+        ),
+      },
+    );
+    connectors['reportedAnswers'] = _is.EndpointConnector(
+      name: 'reportedAnswers',
+      endpoint: endpoints['reportedAnswers']!,
+      methodConnectors: {
+        'list': _is.MethodConnector(
+          name: 'list',
+          params: {
+            'onlyNew': _is.ParameterDescription(
+              name: 'onlyNew',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reportedAnswers']
+                          as _i8unk7c2.ReportedAnswersEndpoint)
+                      .list(
+                        session,
+                        onlyNew: params['onlyNew'],
+                      ),
+        ),
+        'show': _is.MethodConnector(
+          name: 'show',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reportedAnswers']
+                          as _i8unk7c2.ReportedAnswersEndpoint)
+                      .show(
+                        session,
+                        params['id'],
+                      ),
+        ),
+        'remove': _is.MethodConnector(
+          name: 'remove',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reportedAnswers']
+                          as _i8unk7c2.ReportedAnswersEndpoint)
+                      .remove(
+                        session,
+                        params['id'],
+                      ),
         ),
       },
     );
