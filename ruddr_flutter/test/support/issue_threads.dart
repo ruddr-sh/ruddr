@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart'
-    show EditableText, MatrixUtils, Offset, Rect;
+    show EditableText, MatrixUtils, Offset, Rect, Size;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -72,14 +72,16 @@ FakeBackend backendSaying(String body, {required ChatId chat}) {
   );
 }
 
-/// Starts on harbor's Issues, with [overrides], and opens #6150 in the
-/// list's place.
+/// Starts on harbor's Issues, with [overrides], in a window of size
+/// [window], a desktop drawing's for null, and opens #6150 in the list's
+/// place.
 Future<void> openLocalDatabase(
   WidgetTester tester,
   FakeBackend backend, {
   List<Override> overrides = const [],
+  Size? window,
 }) async {
-  await startOnIssues(tester, backend, overrides: overrides);
+  await startOnIssues(tester, backend, overrides: overrides, window: window);
   await showIssueTab(tester, IssueTab.community);
   await tester.tap(issueRow(number));
   await settle(tester);

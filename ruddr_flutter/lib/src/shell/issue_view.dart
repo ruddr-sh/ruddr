@@ -31,7 +31,6 @@ import 'open_chat.dart' show openChatIdProvider;
 import 'page_pane.dart' show IssuePageTools, IssueThreads;
 import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'rail_state.dart' show ProjectPage;
-import 'review_conversation.dart' show conversationWidth;
 import 'time.dart';
 import 'window_bar.dart';
 
@@ -99,9 +98,6 @@ class IssueView extends HookConsumerWidget {
 
   final Project project;
   final IssueOpened opened;
-
-  /// How far in from its sides what it reads stands (`.io-c`).
-  static const side = 28.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -322,8 +318,8 @@ class IssueView extends HookConsumerWidget {
                         issue: issue!,
                         now: now,
                         onEdit: edits.edit,
-                        width: conversationWidth,
-                        padding: const EdgeInsets.fromLTRB(side, 2, side, 20),
+                        width: IssueThreads.column,
+                        padding: IssueThreads.around,
                         shown: (said) => shows(issue, said),
                         opensAt: opens.value?.at,
                         opensAtFoot: opens.value?.foot ?? false,
@@ -335,7 +331,9 @@ class IssueView extends HookConsumerWidget {
                               number: number,
                               issue: issue,
                               now: now,
-                              padding: const EdgeInsets.only(top: 18),
+                              // The gap over it is all the room it has
+                              // under the bar (`.io-h`).
+                              padding: EdgeInsets.zero,
                             ),
                           ),
                           if (opened.pull case final pull?)
@@ -351,25 +349,14 @@ class IssueView extends HookConsumerWidget {
                     ),
                   ),
             ),
-            foot: Padding(
-              padding: const EdgeInsets.fromLTRB(side, 8, side, 16),
-              child: Align(
-                alignment: AlignmentDirectional.topStart,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: conversationWidth,
-                  ),
-                  child: IssueBox(
-                    project: project.id,
-                    number: number,
-                    issue: issue,
-                    edits: edits,
-                    page: page,
-                    onFirstNote: firstNote,
-                    onNoted: (note) => showThreads(PageNoteShows(note)),
-                  ),
-                ),
-              ),
+            foot: IssueBox(
+              project: project.id,
+              number: number,
+              issue: issue,
+              edits: edits,
+              page: page,
+              onFirstNote: firstNote,
+              onNoted: (note) => showThreads(PageNoteShows(note)),
             ),
           ),
         ),
