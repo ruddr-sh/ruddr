@@ -1,3 +1,4 @@
+import 'dart:collection' show UnmodifiableMapBase;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -267,29 +268,40 @@ class ReviewList extends HookConsumerWidget {
     // and what's folded, never for a mark, a thread, a pick or the lines a
     // file shown reads: each reads where it stands by itself
     // ([_FilesStand]), so that a mark in a review of thousands of files
-    // builds the rows it moves alone (A462).
+    // builds the rows it moves alone (A462). Each part's are made apart, so
+    // that a file that comes to wait on you makes its own there and none of
+    // the tree's (A464).
     final files = keyed == ReviewKey.files;
-    final groups = files ? _FilesGroups.of(review) : null;
     final phone = FormFactor.of(context) == FormFactor.phone;
     final filesRows = useMemoized(
-      () => groups == null
-          ? const <Widget>[]
-          : _filesRowsOf(
-              review,
-              groups,
-              folds: folds,
-              turn: turn,
-              phone: phone,
-            ),
+      () => files ? _FilesRows(review, turn: turn, phone: phone) : null,
       [
+        files,
         review.listed,
         review.commits,
         review.folders,
         review.units,
-        groups,
-        folds,
         phone,
       ],
+    );
+    final (:waiting, :generated) = files
+        ? _filesApart(review)
+        : (waiting: const _Paths([]), generated: const _Paths([]));
+    final waitingRows = useMemoized(() => filesRows?.waitingOnYou(waiting), [
+      filesRows,
+      waiting,
+    ]);
+    final treeRows = useMemoized(
+      () => filesRows?.inTree(but: generated, folded: folds.folders),
+      [filesRows, generated, folds.folders],
+    );
+    final generatedRows = useMemoized(
+      () => filesRows?.generated(generated, open: folds.generated),
+      [filesRows, generated, folds.generated],
+    );
+    final filesParts = useMemoized(
+      () => [?waitingRows, ?treeRows, ?generatedRows],
+      [waitingRows, treeRows, generatedRows],
     );
     final named = useMemoized(
       () => files
@@ -382,7 +394,8 @@ class ReviewList extends HookConsumerWidget {
           ],
       ];
     } else if (files) {
-      parts = filesRows;
+      // Made above, each part apart.
+      parts = const [];
     } else if (keyed == ReviewKey.commits) {
       // The commits on History's line (A154), the one open there selected.
       parts = [
@@ -456,29 +469,31 @@ class ReviewList extends HookConsumerWidget {
     }
 
     final listed = files
-        ? parts
-        : <Widget>[
-            // History's head and its radios (round 4's `.hs-h`, `.rds`).
-            if (keyed == ReviewKey.commits) ...[
-              HistoryListHead(
-                key: const ValueKey(('history', 'head')),
-                onTap: onHistory,
-              ),
-              // Since your review's count, its lenses read as it shows.
-              AsksLenses(
-                key: const ValueKey(('history', 'radios')),
-                page: review.page,
-                commits: sinceCommitsOf(review),
-                child: HistoryRadios(
-                  all: progress.all,
-                  sinceCount: sinceCountOf(review),
-                  since: shows is ReviewSinceShows,
-                  onAll: onAll,
-                  onSince: onSince,
+        ? filesParts
+        : [
+            _ListRows([
+              // History's head and its radios (round 4's `.hs-h`, `.rds`).
+              if (keyed == ReviewKey.commits) ...[
+                HistoryListHead(
+                  key: const ValueKey(('history', 'head')),
+                  onTap: onHistory,
                 ),
-              ),
-            ],
-            ...parts,
+                // Since your review's count, its lenses read as it shows.
+                AsksLenses(
+                  key: const ValueKey(('history', 'radios')),
+                  page: review.page,
+                  commits: sinceCommitsOf(review),
+                  child: HistoryRadios(
+                    all: progress.all,
+                    sinceCount: sinceCountOf(review),
+                    since: shows is ReviewSinceShows,
+                    onAll: onAll,
+                    onSince: onSince,
+                  ),
+                ),
+              ],
+              ...parts,
+            ]),
           ];
     final stood = ref
         .watch(reviewListPlacesProvider(review.page))
@@ -486,10 +501,10 @@ class ReviewList extends HookConsumerWidget {
     // The rows, by their keys, the heads each stands under, and the list
     // that glides them: one list while its rows are the ones they were.
     final (:rowOfKey, :headsOver, :list) = useMemoized(() {
-      final rowOfKey = {for (final row in listed) row.key!: row};
+      final rowOfKey = _OfRows([for (final rows in listed) rows.byKey]);
       return (
         rowOfKey: rowOfKey,
-        headsOver: _headsOver(listed),
+        headsOver: _OfRows([for (final rows in listed) rows.heads]),
         list: GlideList(
           key: ValueKey((keyed, review.scope)),
           rows: stood.rows,
@@ -499,7 +514,7 @@ class ReviewList extends HookConsumerWidget {
             _FilesTreeRow(:final height) => height,
             _ => null,
           },
-          children: listed,
+          children: [for (final rows in listed) ...rows.all],
         ),
       );
     }, [listed, stood.rows, keyed, review.scope]);
@@ -726,80 +741,177 @@ class ReviewList extends HookConsumerWidget {
   }
 }
 
-/// How a review's files are grouped in its list's Files, by their paths, in
-/// the review's order: those [waiting] on you, and those of [generated] code,
-/// every other in the tree alone. A mark moves none of them but the last of
-/// a generated file's, so the rows stand while this does.
-@immutable
-class _FilesGroups {
-  const _FilesGroups(this.waiting, this.generated);
+/// Rows of a review's list, made together: all of them, each by its key, and
+/// the heads each stands under among them ([_headsOver]).
+class _ListRows {
+  _ListRows(this.all);
 
-  factory _FilesGroups.of(Review review) {
-    final rows = review.state.files;
-    final waiting = <String>[];
-    final generated = <String>[];
-    for (final file in review.listed) {
-      switch (rows.rowOf(file.path)?.group) {
-        case ReviewGroup.waitingOnYou:
-          waiting.add(file.path);
-        case ReviewGroup.generated:
-          generated.add(file.path);
-        case ReviewGroup.toReview || ReviewGroup.reviewed || null:
-          break;
-      }
+  final List<Widget> all;
+  late final byKey = {for (final row in all) row.key!: row};
+  late final heads = _headsOver(all);
+}
+
+/// What each row of a list has, by its key, its rows made in parts: a map of
+/// each part's.
+class _OfRows<V> extends UnmodifiableMapBase<Key, V> {
+  _OfRows(this._parts);
+
+  final List<Map<Key, V>> _parts;
+
+  @override
+  V? operator [](Object? key) {
+    for (final part in _parts) {
+      if (part[key] case final has?) return has;
     }
-    return _FilesGroups(waiting, generated);
+    return null;
   }
 
-  final List<String> waiting;
-  final List<String> generated;
+  @override
+  Iterable<Key> get keys => _parts.expand((part) => part.keys);
+
+  @override
+  Iterable<V> get values => _parts.expand((part) => part.values);
+}
+
+/// Files of a review, by their paths, in its order: equal to any others that
+/// name the same.
+@immutable
+class _Paths {
+  const _Paths(this.all);
+
+  final List<String> all;
 
   @override
   bool operator ==(Object other) =>
-      other is _FilesGroups &&
-      listEquals(other.waiting, waiting) &&
-      listEquals(other.generated, generated);
+      other is _Paths && listEquals(other.all, all);
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(waiting), Object.hashAll(generated));
+  int get hashCode => Object.hashAll(all);
 }
 
-/// The rows of [review]'s Files (round 4, *Files*), its files grouped as
-/// [groups] says and folded as [folds] says, [turn] folding them: Waiting on
-/// you's; In the review over the tree of each folder's files but generated
+/// [review]'s files that its list's Files holds apart from the tree: those
+/// [waiting] on you, in the tree too, and those of [generated] code, in it no
+/// more. A mark moves none of them but the last of a generated file's.
+({_Paths waiting, _Paths generated}) _filesApart(Review review) {
+  final rows = review.state.files;
+  final waiting = <String>[];
+  final generated = <String>[];
+  for (final file in review.listed) {
+    switch (rows.rowOf(file.path)?.group) {
+      case ReviewGroup.waitingOnYou:
+        waiting.add(file.path);
+      case ReviewGroup.generated:
+        generated.add(file.path);
+      case ReviewGroup.toReview || ReviewGroup.reviewed || null:
+        break;
+    }
+  }
+  return (waiting: _Paths(waiting), generated: _Paths(generated));
+}
+
+/// The rows of [review]'s Files (round 4, *Files*), a part at a time: Waiting
+/// on you's; In the review over the tree of each folder's files but generated
 /// code's; then Generated's. They hold nothing a mark moves: each reads it
 /// where it stands ([_FilesStand]).
-List<Widget> _filesRowsOf(
-  Review review,
-  _FilesGroups groups, {
-  required ReviewListFolds folds,
-  required ReviewListFoldsNotifier turn,
-  required bool phone,
-}) {
-  final height = phone ? 40.0 : _treeRow;
-  final byPath = {for (final file in review.listed) file.path: file};
-  final waiting = [for (final path in groups.waiting) byPath[path]!];
-  final generated = [for (final path in groups.generated) byPath[path]!];
-  final apart = groups.generated.toSet();
-  final inTree = [
-    for (final file in review.listed)
-      if (!apart.contains(file.path)) file,
+class _FilesRows {
+  _FilesRows(this.review, {required this.turn, required bool phone})
+    : height = phone ? 40.0 : _treeRow;
+
+  final Review review;
+
+  /// Folds what a click on a head of theirs folds.
+  final ReviewListFoldsNotifier turn;
+
+  /// How tall a file's row stands, and a folder's in the tree.
+  final double height;
+
+  late final _byPath = {for (final file in review.listed) file.path: file};
+
+  /// How many commits each folder holds, by its key, as its files ask.
+  final _commits = <String, int>{};
+
+  /// The rows out of the tree, by their keys, each made as it first shows:
+  /// one stays the row it was as others come beside it and go.
+  final _made = <Key, Widget>{};
+
+  /// Waiting on you's rows, the files [paths] name; none for none.
+  _ListRows waitingOnYou(_Paths paths) => _ListRows([
+    if (paths.all.isNotEmpty) ...[
+      ListSection(
+        ReviewGroup.waitingOnYou.label,
+        paths.all.length,
+        key: const ValueKey(ReviewGroup.waitingOnYou),
+      ),
+      ..._rowsIn(ReviewGroup.waitingOnYou, _filesAt(paths)),
+    ],
+  ]);
+
+  /// In the review's rows: the tree of every file [but] those, its folders
+  /// open but those [folded], each by its folder's key and its path.
+  _ListRows inTree({
+    required _Paths but,
+    required Set<(String?, String)> folded,
+  }) {
+    final apart = but.all.toSet();
+    final files = [
+      for (final file in review.listed)
+        if (!apart.contains(file.path)) file,
+    ];
+    return _ListRows([
+      if (files.isNotEmpty) ...[
+        ReviewInReview(
+          key: const ValueKey(ReviewInReview),
+          files: files.length,
+          added: _addedIn(files),
+          removed: _removedIn(files),
+        ),
+        ..._byFolder(
+          'tree',
+          files,
+          (folder, files) => _treeOf(folder, files, folded),
+        ),
+      ],
+    ]);
+  }
+
+  /// Generated's rows, the files [paths] name, under its heading while it's
+  /// [open]; none for none.
+  _ListRows generated(_Paths paths, {required bool open}) {
+    final files = _filesAt(paths);
+    return _ListRows([
+      if (files.isNotEmpty) ...[
+        _GeneratedFiles(
+          key: const ValueKey(ReviewGroup.generated),
+          files: files,
+          open: open,
+          onTap: turn.turnGenerated,
+        ),
+        if (open) ..._rowsIn(ReviewGroup.generated, files),
+      ],
+    ]);
+  }
+
+  List<ReviewFile> _filesAt(_Paths paths) => [
+    for (final path in paths.all) _byPath[path]!,
   ];
-  // Where the folder's head says it holds commits, a file that isn't
-  // committed says so; where it holds nothing committed, the head says it of
-  // them all.
-  final commitsIn = <String, int>{};
-  bool notCommittedHere(ReviewFile file) =>
+
+  /// Whether [file]'s row says it isn't committed: where its folder's head
+  /// says it holds commits. Where it holds nothing committed, the head says
+  /// it of them all.
+  bool _notCommittedHere(ReviewFile file) =>
       file.uncommitted &&
       review.ofWork &&
-      (commitsIn[file.folderKey] ??= _commitsIn(review, file.folderKey)) > 0;
+      (_commits[file.folderKey] ??= _commitsIn(review, file.folderKey)) > 0;
 
-  // The tree of [files] in the folder keyed [folder], each by its path in
-  // it, as Files' tree stands (A129).
-  List<Widget> treeOf(String? folder, List<ReviewFile> files) {
+  /// The tree of [files] in the folder keyed [folder], each by its path in
+  /// it, as Files' tree stands (A129).
+  List<Widget> _treeOf(
+    String? folder,
+    List<ReviewFile> files,
+    Set<(String?, String)> folded,
+  ) {
     final tree = _ReviewTree(files);
-    bool open(String path) => !folds.folders.contains((folder, path));
+    bool open(String path) => !folded.contains((folder, path));
     return [
       for (final (:entry, :label, :lines) in walkTree(
         under: tree.under,
@@ -827,21 +939,21 @@ List<Widget> _filesRowsOf(
             inTree: true,
             lines: lines,
             height: height,
-            notCommittedHere: notCommittedHere(tree.fileAt(entry.path)),
+            notCommittedHere: _notCommittedHere(tree.fileAt(entry.path)),
           ),
     ];
   }
 
-  // A chat's work's rows of a part stand by their folder, in its order,
-  // each folder's under its head (round 3's `.ct-f`), as a team's stand by
-  // what landed and each unit's; one of a folder it doesn't name, after
-  // them.
-  final folders = _foldersListed(review);
-  List<Widget> byFolder(
+  /// A chat's work's rows of a [part] stand by their folder, in its order,
+  /// each folder's under its head (round 3's `.ct-f`), as a team's stand by
+  /// what landed and each unit's; one of a folder it doesn't name, after
+  /// them.
+  List<Widget> _byFolder(
     Object part,
     List<ReviewFile> files,
     List<Widget> Function(String? folder, List<ReviewFile> files) rowsOf,
   ) {
+    final folders = _foldersListed(review);
     if (folders.isEmpty) return rowsOf('', files);
     final standsIn = _standsIn(review);
     final inFolders = <String?, List<ReviewFile>>{};
@@ -851,10 +963,9 @@ List<Widget> _filesRowsOf(
     return [
       for (final folder in folders)
         if (inFolders[folder.key] case final inFolder?) ...[
-          ReviewFolderHead(
-            key: ValueKey((part, folder.key)),
-            review: review,
-            folder: folder,
+          _row(
+            ValueKey((part, folder.key)),
+            (key) => ReviewFolderHead(key: key, review: review, folder: folder),
           ),
           ...rowsOf(folder.key, inFolder),
         ],
@@ -862,49 +973,28 @@ List<Widget> _filesRowsOf(
     ];
   }
 
-  List<Widget> rowsIn(ReviewGroup group, List<ReviewFile> files) => byFolder(
+  /// The rows of [files] in [group], out of the tree.
+  List<Widget> _rowsIn(ReviewGroup group, List<ReviewFile> files) => _byFolder(
     group,
     files,
     (_, files) => [
       for (final file in files)
-        _FileInReview(
-          key: ValueKey((group, file.path)),
-          file: file,
-          waiting: group == ReviewGroup.waitingOnYou,
-          height: height,
-          notCommittedHere: notCommittedHere(file),
+        _row(
+          ValueKey((group, file.path)),
+          (key) => _FileInReview(
+            key: key,
+            file: file,
+            waiting: group == ReviewGroup.waitingOnYou,
+            height: height,
+            notCommittedHere: _notCommittedHere(file),
+          ),
         ),
     ],
   );
 
-  return [
-    if (waiting.isNotEmpty) ...[
-      ListSection(
-        ReviewGroup.waitingOnYou.label,
-        waiting.length,
-        key: const ValueKey(ReviewGroup.waitingOnYou),
-      ),
-      ...rowsIn(ReviewGroup.waitingOnYou, waiting),
-    ],
-    if (inTree.isNotEmpty) ...[
-      ReviewInReview(
-        key: const ValueKey(ReviewInReview),
-        files: inTree.length,
-        added: _addedIn(inTree),
-        removed: _removedIn(inTree),
-      ),
-      ...byFolder('tree', inTree, treeOf),
-    ],
-    if (generated.isNotEmpty) ...[
-      _GeneratedFiles(
-        key: const ValueKey(ReviewGroup.generated),
-        files: generated,
-        open: folds.generated,
-        onTap: turn.turnGenerated,
-      ),
-      if (folds.generated) ...rowsIn(ReviewGroup.generated, generated),
-    ],
-  ];
+  /// The row keyed [key], as [make] made it first.
+  Widget _row(Key key, Widget Function(Key key) make) =>
+      _made[key] ??= make(key);
 }
 
 /// How many lines [files] add, and how many they remove.

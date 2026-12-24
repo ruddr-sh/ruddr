@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 
 import '../backend/server_backend_test.dart' show backendOver;
@@ -135,6 +136,24 @@ List<String> filesRowsIn(List<StatelessWidget> built) => [
       _ => null,
     },
 ].nonNulls.toList();
+
+/// [review] with [waiting]'s files waiting on you, their agent having
+/// answered your notes on them, and nothing else moved.
+Review waitingIn(Review review, Set<String> waiting) => review.standing(
+  ReviewState(
+    head: review.state.head,
+    seenHead: review.state.seenHead,
+    files: review.state.files.withRows([
+      for (final path in waiting)
+        ReviewRow(
+          key: path,
+          group: ReviewGroup.waitingOnYou,
+          changes: review.state.files.rowOf(path)!.changes,
+        ),
+    ]),
+    commits: review.state.commits,
+  ),
+);
 
 void main() {
   readsSemantics();
@@ -309,6 +328,27 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given a review of 5,052 files given the window, desk 1's case 3 waiting on you, "
+    "when its case 5 comes to wait on you too, "
+    "then case 5's rows alone build among the files'.",
+    (tester) async {
+      final [_, _, case3, _, case5, ...] = BigReview.paths;
+      final review = waitingIn(BigReview.reviewOf(), {case3});
+      final backend = ReviewPage.backend(review: review);
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      final built = await builtOf<ReviewFileRow>(() async {
+        backend.tellReview(waitingIn(review, {case3, case5}));
+        await deliver(tester);
+        await letPageSettle(tester);
+      });
+
+      expect({for (final row in built) row.path}, {case5});
     },
   );
 
