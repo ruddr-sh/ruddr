@@ -270,14 +270,20 @@ void main() {
         });
 
         test(
-          'then its keyring plugin\'s JSON library stands, and no other platform\'s SDK.',
+          'then the JSON library of its keyring plugin and of its web view stands, and no other platform\'s SDK.',
           () {
             expect(_sdks(entries), {'JSON for Modern C++'});
             expect(
               _of(entries, 'JSON for Modern C++').single,
-              contains(
-                'in flutter_secure_storage_linux '
-                '${locked['flutter_secure_storage_linux']}:',
+              allOf(
+                contains(
+                  'in flutter_secure_storage_linux '
+                  '${locked['flutter_secure_storage_linux']}',
+                ),
+                contains(
+                  'in flutter_inappwebview_linux '
+                  '${locked['flutter_inappwebview_linux']}',
+                ),
               ),
             );
           },
@@ -531,6 +537,28 @@ void main() {
       );
     },
   );
+
+  test('Given an app on Linux that carries a WebKit, '
+      'when it registers its licences, '
+      "then its WebKit's and its libraries' stand.", () async {
+    final app = await Directory.systemTemp.createTemp('carried-webkit.');
+    addTearDown(() => app.delete(recursive: true));
+    await _writes('${app.path}/webkit-1/NOTICES', [
+      tool.Notice(const ['WebKit'], 'Its BSD licence.'),
+      tool.Notice(const ['libsoup'], 'The Lesser General Public License.'),
+    ]);
+    await Link('${app.path}/webkit').create('webkit-1');
+
+    final entries = await _registeredOn(
+      TargetPlatform.linux,
+      executable: '${app.path}/ruddr',
+    );
+
+    expect(
+      [..._of(entries, 'WebKit'), ..._of(entries, 'libsoup')],
+      ['Its BSD licence.', 'The Lesser General Public License.'],
+    );
+  });
 
   group('Given an app that carries no server, ', () {
     late Directory app;

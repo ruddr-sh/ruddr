@@ -18,6 +18,7 @@ import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
 import 'chat_avatar.dart';
+import 'copy_well.dart';
 import 'info_run.dart';
 import 'out_of_reach.dart';
 import 'time.dart';
@@ -228,6 +229,27 @@ final class ViewNone extends ViewWait {
   int get hashCode => Object.hash(words, where);
 }
 
+/// What a view shows stands in another place, as a page that this Linux has
+/// the app draw none of, in your browser (A485): [words], the button that
+/// [open]s it there again, [why] on a line under them, and the [command] that
+/// has it show here, in a well of its own, on [well], to copy. Never a wait: a lost
+/// server leaves it as it is, and nothing opens it but your click.
+final class ViewElsewhere extends ViewWait {
+  const ViewElsewhere(
+    this.words, {
+    required this.open,
+    this.why,
+    this.command,
+    this.well,
+  });
+
+  final String words;
+  final VoidCallback open;
+  final String? why;
+  final String? command;
+  final Color? well;
+}
+
 /// What [value], a view's reading, waits for: nothing once it has a value,
 /// whatever it reads again since; its failure, as [failed] says it, with
 /// why and, unless trying again can't change it, [again]; else, as while
@@ -372,6 +394,12 @@ class OnItsWayFace extends HookConsumerWidget {
     final lost = useReadsAgainAsReached(ref, wait);
     final (working, words, why, again) = switch (wait) {
       ViewNone(:final words, :final where) => (false, words, where, null),
+      ViewElsewhere(:final words, :final why, :final open) => (
+        false,
+        words,
+        why,
+        open,
+      ),
       _ when lost => (false, 'Waiting for the server', null, null),
       ViewReading(:final what) => (true, what, null, null),
       ViewFailed(:final words, :final why, :final again) => (
@@ -422,11 +450,30 @@ class OnItsWayFace extends HookConsumerWidget {
           ),
         ),
         switch (again) {
-          final again? => _Again(onTap: again, child: said),
+          final again? => _Again(
+            onTap: again,
+            tip: wait is ViewElsewhere ? 'Open it there again' : 'Try again',
+            child: said,
+          ),
           null => said,
         },
+        if (wait case ViewElsewhere(:final command?, :final well))
+          CopyWell(command, label: 'Copy', whole: true, ground: well),
       ],
     );
+    // Its why and its command are longer than a view's few words.
+    if (wait is ViewElsewhere) {
+      return _Lifted(
+        lift: phone ? 90 : 70,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: face,
+          ),
+        ),
+      );
+    }
     return lifted ? _Lifted(lift: phone ? 90 : 70, child: face) : face;
   }
 }
@@ -479,11 +526,17 @@ bool useReadsAgainAsReached(WidgetRef ref, ViewWait? wait) {
 }
 
 /// A failed reading's words as the button that reads again (page 26's
-/// `.again`), with its tip.
+/// `.again`), with its [tip].
 class _Again extends StatelessWidget {
-  const _Again({required this.onTap, this.line = false, required this.child});
+  const _Again({
+    required this.onTap,
+    this.tip = 'Try again',
+    this.line = false,
+    required this.child,
+  });
 
   final VoidCallback onTap;
+  final String tip;
 
   /// Whether it's a line's, which keeps its own room.
   final bool line;
@@ -491,7 +544,7 @@ class _Again extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tip(
-    tip: 'Try again',
+    tip: tip,
     child: TouchTarget(
       child: Semantics(
         button: true,

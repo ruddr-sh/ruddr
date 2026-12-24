@@ -33,6 +33,7 @@ import 'src/shell/search_engine.dart';
 import 'src/shell/open_chat.dart';
 import 'src/shell/linux_notifications.dart';
 import 'src/shell/linux_presence.dart';
+import 'src/shell/linux_web_kit.dart';
 import 'src/shell/mac_notifications.dart';
 import 'src/shell/mac_presence.dart';
 import 'src/shell/out_of_reach.dart';
@@ -142,6 +143,17 @@ Future<void> main(List<String> args) async {
     TargetPlatform.linux => LinuxNotifications(),
     _ => null,
   };
+  // The WebKit beside the executable, which draws pages and sites on Linux
+  // where a page's sandbox holds (A485).
+  final webKit = defaultTargetPlatform == TargetPlatform.linux
+      ? LinuxWebKit(
+          executable: Platform.resolvedExecutable,
+          keeps:
+              keptFileHere('pages')?.path ??
+              '${Directory.systemTemp.path}/ruddr-pages',
+          home: Platform.environment['HOME'],
+        )
+      : null;
   // The distro its server last named, which Start the WSL starts, on
   // Windows, where this machine's server runs in WSL (startup.md); none for
   // a build that names its server.
@@ -394,6 +406,7 @@ Future<void> main(List<String> args) async {
     pcNetworkProvider.overrideWithValue(network),
     wifiForwardProvider.overrideWithValue(forward),
     systemNotificationsProvider.overrideWithValue(notifications),
+    linuxWebKitProvider.overrideWithValue(webKit),
     // WSL, which the foot asks whether it runs, and starts (A179).
     wslProvider.overrideWithValue(wsl),
     wslSetUpProvider.overrideWithValue(wslSetUp),

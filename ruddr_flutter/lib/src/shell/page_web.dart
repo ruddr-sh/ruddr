@@ -11,6 +11,8 @@ import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
 import 'package:flutter_inappwebview_ios/flutter_inappwebview_ios.dart'
     show IOSInAppWebViewController, IOSInAppWebViewPlatform;
+import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart'
+    show LinuxInAppWebViewController;
 import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart'
     show MacOSInAppWebViewController, MacOSInAppWebViewPlatform;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
@@ -34,6 +36,7 @@ import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/project.dart' show ProjectId;
 import '../model/quoted_words.dart';
+import 'linux_web_kit.dart';
 import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
 import 'out_of_reach.dart' show onTailscale, serverAddressProvider;
@@ -666,7 +669,8 @@ abstract class WebSurface {
   /// `prefers-color-scheme` reads it, rather than the system's
   /// (navigation.md, *Ctrl+Shift+L turns the theme*): on WebView2 through
   /// DevTools' emulated media ([colorSchemeMedia]), which holds through
-  /// each page it loads after, a load waiting for it. A Mac's views take
+  /// each page it loads after, a load waiting for it; on Linux, every view's
+  /// at once (A485). A Mac's views take
   /// their window's appearance instead, which the window takes from the
   /// app's theme as a whole (`MacAppearance`; A374), and Android's keep the
   /// system's. Once its view is made, for one asked before.
@@ -690,17 +694,20 @@ Map<String, Object> colorSchemeMedia(Brightness brightness) => {
 };
 
 /// Has [view] draw its pages in [brightness]'s scheme ([WebSurface.scheme]):
-/// on WebView2 alone; nothing on a view gone meanwhile.
+/// on WebView2 and on Linux alone; nothing on a view gone meanwhile.
 Future<void> _schemeIn(
   PlatformInAppWebViewController view,
   Brightness brightness,
 ) async {
-  if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
   try {
-    await view.callDevToolsProtocolMethod(
-      methodName: 'Emulation.setEmulatedMedia',
-      parameters: colorSchemeMedia(brightness),
-    );
+    if (view is LinuxInAppWebViewController) {
+      await view.setDarkMode(brightness == Brightness.dark);
+    } else if (InAppWebViewPlatform.instance is WindowsInAppWebViewPlatform) {
+      await view.callDevToolsProtocolMethod(
+        methodName: 'Emulation.setEmulatedMedia',
+        parameters: colorSchemeMedia(brightness),
+      );
+    }
   } on Object {
     // Its view went.
   }
@@ -1107,7 +1114,8 @@ abstract class PageWeb {
 
   /// Makes ready, as the app starts, what its first page would otherwise
   /// wait for (chat/p1 B): WebView2's environment on Windows, so that a
-  /// run's first page opens as fast as the next; nothing elsewhere.
+  /// run's first page opens as fast as the next, and WebKit on Linux
+  /// (A485); nothing elsewhere.
   void warm();
 
   /// Has every web view of the phone's reach localhost through [proxy],
@@ -1191,7 +1199,10 @@ String? localhostHostOf(
 /// The web side of pages the window uses: WebView2 on Windows, and each
 /// version served from the server's copy.
 final pageWebProvider = Provider<PageWeb>((ref) {
-  final web = WebPageWeb(ref.watch(backendProvider));
+  final web = WebPageWeb(
+    ref.watch(backendProvider),
+    linux: ref.watch(linuxWebKitProvider),
+  );
   ref.onDispose(web.dispose);
   return web;
 });
@@ -1205,7 +1216,7 @@ const _proxyRealm = 'Ruddr';
 /// server's copy of each version, with WebView2's data in the app's own
 /// folder, its environment made once, as the app starts ([warm]).
 class WebPageWeb implements PageWeb {
-  WebPageWeb(this.backend, {bool? windows})
+  WebPageWeb(this.backend, {bool? windows, this.linux})
     : windows = windows ?? Platform.isWindows;
 
   final Backend backend;
@@ -1213,6 +1224,10 @@ class WebPageWeb implements PageWeb {
   /// Whether it runs on Windows, where its pages take WebView2's
   /// environment: as the app runs, unless a test says.
   final bool windows;
+
+  /// The WebKit its pages draw with on Linux (A485); null on every other
+  /// system.
+  final LinuxWebKit? linux;
 
   /// How many times WebView2 is asked for the environment before it stands
   /// refused, and how long apart (S415): about 20 seconds in all.
@@ -1382,8 +1397,9 @@ class WebPageWeb implements PageWeb {
   }
 
   /// WebView2's environment, its data in the app's own folder
-  /// ([windowsKeepsIn]), made once and taken by every page after; none away
-  /// from Windows.
+  /// ([windowsKeepsIn]), made once and taken by every page after; on Linux,
+  /// WebKit's, which comes once its sandbox holds ([LinuxWebKit.environment]);
+  /// none away from both.
   ///
   /// It checks spelling in English, the app's own language, which its own
   /// menus and what it tells sites take too, at every start, a profile made
@@ -1397,8 +1413,8 @@ class WebPageWeb implements PageWeb {
   /// Reopen starts this one, until it quits: so it's asked again,
   /// [environmentTries] times, [environmentAgain] apart. One it refused each
   /// time isn't kept, and the next page asks again.
-  Future<PlatformWebViewEnvironment?> environment() =>
-      _environment ??= windows ? _made() : Future.value();
+  Future<PlatformWebViewEnvironment?> environment() => _environment ??=
+      linux?.environment ?? (windows ? _made() : Future.value());
 
   Future<PlatformWebViewEnvironment?> _made() async {
     for (var tried = 1; ; tried++) {
@@ -1430,8 +1446,14 @@ class WebPageWeb implements PageWeb {
   /// Makes WebView2's environment now, on Windows: its 321 to 439 ms and
   /// its 185 MB come as the app starts rather than with its first page
   /// (chat/p1 B). One that can't be made fails each page as it would have.
+  /// On Linux, tries a page's sandbox, and starts WebKit where it holds
+  /// ([LinuxWebKit.tried]; A485).
   @override
   void warm() {
+    if (linux case final linux?) {
+      unawaited(linux.tried());
+      return;
+    }
     unawaited(environment().then<void>((_) {}, onError: (Object _) {}));
   }
 

@@ -61,12 +61,14 @@ final class LinuxHome {
 
   /// Puts out [build], its number [number], as the newest release: each
   /// of its files says which build it is, but [program], the app's own. It's
-  /// signed by our key, or by [signedBy]'s.
+  /// signed by our key, or by [signedBy]'s. It carries the WebKit
+  /// [webKit], by its folder's name, when given.
   Future<void> release(
     String build, {
     required int number,
     String program = opensInHome,
     String signedBy = 'ours',
+    String? webKit,
   }) async {
     final packed = await Directory(
       '$root/packed/ruddr',
@@ -82,6 +84,10 @@ final class LinuxHome {
     await write('lib/libapp.so', build);
     await write('data/flutter_assets/version.json', '{}');
     await write('server/ruddr.tar.gz', build);
+    if (webKit != null) {
+      await write('$webKit/libWPEWebKit-2.0.so.1', build);
+      await Link('${packed.path}/webkit').create(webKit);
+    }
     await write('ruddr.png', build);
     await write('ruddr.number', '$number\n');
     await write('ruddr.build', '$build\n');
@@ -151,13 +157,34 @@ final class LinuxHome {
     includeParentEnvironment: false,
   );
 
-  /// Runs the script the app holds as the app runs it.
-  Future<ProcessResult> update() => Process.run(
+  /// Runs the script the app holds as the app runs it, its files from [from],
+  /// else this home's releases.
+  Future<ProcessResult> update({String? from}) => Process.run(
     '/bin/sh',
     ['$app/install.sh', '--update'],
-    environment: environment(),
+    environment: environment(from: from),
     includeParentEnvironment: false,
   );
+
+  /// Has the app installed run, until it's killed or the test ends: a program
+  /// of its own, so the one that runs is the app's file: a shell, which runs
+  /// under any name, where Ubuntu 26.04's sleep, all of its tools in one file,
+  /// knows itself by no other. It waits for a line that never comes, once it
+  /// says that it runs.
+  Future<Process> runs() async {
+    File('/bin/sh').copySync('$app/ruddr');
+    final running = await Process.start('$app/ruddr', [
+      '-c',
+      'echo runs; read line',
+    ]);
+    addTearDown(() async {
+      running.kill();
+      await running.exitCode.timeout(const Duration(seconds: 10));
+    });
+    // Fails where it ended instead, saying nothing.
+    await running.stdout.first.timeout(const Duration(seconds: 10));
+    return running;
+  }
 
   /// The build each of the app's files says it is, by its path; none for
   /// one that's missing.
@@ -169,6 +196,14 @@ final class LinuxHome {
       'ruddr.build',
     ])
       path: textIn('$app/$path'),
+  };
+
+  /// The build that brought each WebKit the app's folder holds, by its name.
+  Map<String, String?> get webKits => {
+    for (final entry in Directory(app).listSync(followLinks: false))
+      if (entry.path.split('/').last case final name
+          when name.startsWith('webkit-'))
+        name: textIn('${entry.path}/libWPEWebKit-2.0.so.1'),
   };
 
   /// What the app's folder holds that isn't the app's: what a run left.

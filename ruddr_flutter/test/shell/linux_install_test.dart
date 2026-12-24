@@ -151,6 +151,25 @@ void main() {
     );
   });
 
+  test('Given a Linux with apt and no GBM, which only the WebKit asks for, '
+      'when the command runs, '
+      'then it names it, with the command that adds it.', () async {
+    await linux.release('b7', number: 7, webKit: 'webkit-1');
+    await linux.stand('apt-get', 'exit 1');
+    await linux.stand('ldd', r'''
+case "$*" in
+  *webkit*) printf '\tlibgbm.so.1 => not found\n' ;;
+esac''');
+
+    final ran = await linux.install();
+
+    expect(
+      ran.stderr,
+      'Ruddr needs libgbm1, which this Linux lacks. '
+      'Add it with sudo apt-get install libgbm1, then run this again.\n',
+    );
+  });
+
   test("Given a Linux whose C library is older than the build's, "
       'when the command runs, '
       'then it says which Linux it takes, '
@@ -311,21 +330,7 @@ exec /bin/mv "$@"''');
     setUp(() async {
       await linux.release('b7', number: 7);
       await linux.install();
-      // A program of its own, so the one that runs is the app's file: a
-      // shell, which runs under any name, where Ubuntu 26.04's sleep, all of
-      // its tools in one file, knows itself by no other. It waits for a line
-      // that never comes, once it says that it runs.
-      File('/bin/sh').copySync('${linux.app}/ruddr');
-      running = await Process.start('${linux.app}/ruddr', [
-        '-c',
-        'echo runs; read line',
-      ]);
-      addTearDown(() async {
-        running.kill();
-        await running.exitCode.timeout(const Duration(seconds: 10));
-      });
-      // Fails where it ended instead, saying nothing.
-      await running.stdout.first;
+      running = await linux.runs();
       await linux.release('b8', number: 8);
     });
 
@@ -369,6 +374,85 @@ exec /bin/mv "$@"''');
     });
   });
 
+  group('Given b7 installed with the WebKit webkit-1, '
+      'and running,', () {
+    late Process running;
+
+    setUp(() async {
+      await linux.release('b7', number: 7, webKit: 'webkit-1');
+      await linux.install();
+      running = await linux.runs();
+    });
+
+    test('when b8 comes in with the same WebKit, '
+        "then b7's stays where it was, for both to draw with.", () async {
+      await linux.release('b8', number: 8, webKit: 'webkit-1');
+
+      await linux.install();
+
+      expect(
+        [linux.builds, linux.webKits],
+        [
+          whole('b8'),
+          {'webkit-1': 'b7'},
+        ],
+      );
+    });
+
+    group('when b8 comes in with webkit-2,', () {
+      setUp(() async {
+        await linux.release('b8', number: 8, webKit: 'webkit-2');
+        await linux.install();
+      });
+
+      test('then b7 keeps the one it draws with, beside it.', () {
+        expect(linux.webKits, {'webkit-1': 'b7', 'webkit-2': 'b8'});
+      });
+
+      test('then the app draws with webkit-2 from its next start.', () {
+        expect(Link('${linux.app}/webkit').targetSync(), 'webkit-2');
+      });
+    });
+
+    test('and b8 in its place with webkit-2, '
+        'when b7 ends and the command runs once more, '
+        'then webkit-1 is gone.', () async {
+      await linux.release('b8', number: 8, webKit: 'webkit-2');
+      await linux.install();
+      running.kill();
+      await running.exitCode.timeout(const Duration(seconds: 10));
+
+      await linux.install();
+
+      expect(linux.webKits, {'webkit-2': 'b8'});
+    });
+  });
+
+  test("Given b7 installed with webkit-1, and b8's swap to webkit-2 cut short, "
+      'when the app runs its own install.sh with nothing coming down, '
+      'then b7 draws with webkit-1 again.', () async {
+    await linux.release('b7', number: 7, webKit: 'webkit-1');
+    await linux.install();
+    await linux.release('b8', number: 8, webKit: 'webkit-2');
+    // The machine goes down as webkit-2 goes in, its link in already.
+    await linux.stand('mv', r'''
+case $1 in */.new.*/webkit-2) kill -9 $PPID ;; esac
+exec /bin/mv "$@"''');
+    await linux.install();
+    await File('${linux.root}/bin/mv').delete();
+
+    await linux.update(from: 'file:///nowhere');
+
+    expect(
+      [linux.builds, Link('${linux.app}/webkit').targetSync(), linux.webKits],
+      [
+        whole('b7'),
+        'webkit-1',
+        {'webkit-1': 'b7'},
+      ],
+    );
+  });
+
   group("Given b7 installed, with its server's data beside it,", () {
     late String server;
 
@@ -401,6 +485,42 @@ exec /bin/mv "$@"''');
           false,
           'chats',
         ),
+      );
+    });
+  });
+
+  group('Given b7 installed, and the profile that allow-pages.sh wrote,', () {
+    late File profile;
+
+    setUp(() async {
+      await linux.release('b7', number: 7);
+      await linux.install();
+      profile = File('${linux.root}/system/etc/apparmor.d/ruddr-pages');
+      await profile.create(recursive: true);
+    });
+
+    test('when the command runs with --remove where it may take it out, '
+        'then the profile is gone, with no more said.', () async {
+      final ran = await linux.install(arguments: ['--remove']);
+
+      expect(
+        (ran.stdout, profile.existsSync()),
+        ('Ruddr is out of your apps.\n', false),
+      );
+    });
+
+    test('when the command runs with --remove where only root may take it out, '
+        "then it says that it's there, and what takes it out.", () async {
+      await Process.run('chmod', ['555', profile.parent.path]);
+      addTearDown(() => Process.run('chmod', ['755', profile.parent.path]));
+
+      final ran = await linux.install(arguments: ['--remove']);
+
+      expect(
+        ran.stdout,
+        'Ruddr is out of your apps.\n'
+        'What allow-pages.sh wrote stays, and allows nothing now: '
+        'sudo rm /etc/apparmor.d/ruddr-pages\n',
       );
     });
   });

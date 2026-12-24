@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # build.sh's part in the container: configures and compiles the WebKit in
 # /src into /build, and leaves its archive, and the time it took, in /folder.
+# The archive holds a folder, ruddr-webkit, with its version in `version`.
 set -euo pipefail
 
 version=$1
@@ -44,5 +45,18 @@ echo "- **Time:** $(((compiled - configured) / 60)) minutes to compile, $JOBS fi
   | tee -a /folder/report.md
 
 DESTDIR=/out cmake --install /build --strip
-XZ_OPT=-T0 tar -C /out/usr/lib -cJf "/folder/webkit-$version-dev.tar.xz" \
-  ruddr-webkit
+
+# The licences of what's compiled into it, each named by the folder it stands
+# in: none of its inspector's, which no app carries, nor of the tools it's
+# built with, nor of another system's part.
+built=/out$prefix
+echo "$version" > "$built/version"
+mkdir "$built/licences"
+(cd /src/Source && find . -type f \( -name 'LICENSE*' -o -name 'COPYING*' \)) \
+  | sed 's|^\./||' \
+  | grep -vE '^WebInspectorUI/|/unifdef/|/flex-bison/|/test|[aA]ndroid|/proguard/|/r8/|/turbine/|/colorama/|/windows/' \
+  | while read -r licence; do
+    cp "/src/Source/$licence" "$built/licences/${licence//\//__}"
+  done
+
+XZ_OPT=-T0 tar -C /out/usr/lib -cJf /folder/webkit-dev.tar.xz ruddr-webkit

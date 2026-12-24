@@ -42,7 +42,8 @@ import 'pages_state.dart';
 import 'time.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
-import 'web_page_pane.dart' show LiveMore, LivePageRow, addressShownOf;
+import 'web_page_pane.dart'
+    show LiveMore, LivePageRow, addressShownOf, showSite;
 import 'on_its_way.dart';
 
 // A chat's pages from its header's Pages (design page 9, *The chat's pages*;
@@ -1145,14 +1146,8 @@ class ChatPagesList extends HookConsumerWidget {
       return soonest;
     });
     final panel = ref.read(sidePanelProvider.notifier);
-    final live = ref.read(livePagesProvider.notifier);
     void remove(String url) =>
         ref.read(chatLinksProvider(chat!).notifier).remove(url);
-    // Shows one of the chat's open live pages again, in the panel.
-    void showLive(LivePage page) {
-      live.show(page.id);
-      panel.openWeb(page.url, from: chat);
-    }
 
     // How many pictures a line of the gallery holds in [look]'s room,
     // [width] wide, and how wide each is.
@@ -1420,12 +1415,12 @@ class ChatPagesList extends HookConsumerWidget {
                             menu: (context, asked) => LiveMore.onRow(
                               page: page,
                               openOn: asked,
-                              onShow: () => showLive(page),
+                              onShow: () => showSite(ref, page),
                             ),
                             child: LivePageRow(
                               page: page,
                               padding: look.listRow,
-                              onTap: () => showLive(page),
+                              onTap: () => showSite(ref, page),
                             ),
                           ),
                       ],

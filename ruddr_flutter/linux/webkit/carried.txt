@@ -1,0 +1,16 @@
+glib-networking
+libatomic1
+libgcrypt20
+libharfbuzz-icu0
+libicu70
+libjpeg-turbo8
+liblcms2-2
+libseccomp2
+libsoup-3.0-0
+libsqlite3-0
+libtasn1-6
+libwebp7
+libwebpdemux2
+libwebpmux3
+libxml2
+libxslt1.1
