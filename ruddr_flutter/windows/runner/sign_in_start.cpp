@@ -92,6 +92,17 @@ bool HasWsl() {
          ::GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
 }
 
+// Whether this PC's processor is ARM's, as Windows says of the PC itself, not
+// of this program, which is made for Intel's and AMD's and runs there too
+// (windows_processor.dart). Ruddr's server isn't made for one yet, so there's
+// none to start.
+bool OnArm() {
+  USHORT program = 0;
+  USHORT machine = 0;
+  return ::IsWow64Process2(::GetCurrentProcess(), &program, &machine) &&
+         machine == IMAGE_FILE_MACHINE_ARM64;
+}
+
 // The first line with words that [pipe] holds, whose writer has gone; empty
 // for none.
 std::string FirstLineIn(HANDLE pipe) {
@@ -206,6 +217,9 @@ bool RunSignInStart(const std::vector<std::string>& arguments) {
   }
   if (TakeOpenAgain()) {
     return false;
+  }
+  if (OnArm()) {
+    return true;
   }
   ::Sleep(kWaitMs);
   if (distro.empty()) {

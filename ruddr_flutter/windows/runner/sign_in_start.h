@@ -10,8 +10,9 @@
 // 3 minutes after you sign in, then starts WSL and holds it for 10 minutes,
 // which gets a slow start to Ruddr's server (wsl_start.h), in the distro the
 // entry names after `--distro`, or that the packaged app keeps, else WSL's
-// default; on a PC with no WSL it runs nothing. It leaves what it did in
-// `sign-in-start.log`, beside the app's other files. It opens no window and
+// default; on a PC with no WSL it runs nothing, and on one with an ARM
+// processor, where no server of Ruddr's runs, it ends at once. It leaves what
+// it did in `sign-in-start.log`, beside the app's other files. It opens no window and
 // starts no engine, and returns true once done; for any other arguments it
 // returns false at once, and so it does where the packaged app asked for a
 // restart and to be opened after it, so that its window opens.

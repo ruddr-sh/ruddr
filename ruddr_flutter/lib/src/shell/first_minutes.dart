@@ -783,7 +783,7 @@ class FirstMinutesView extends HookConsumerWidget {
 
   /// Where a step's view, by [_keyOf], comes in a first start's order.
   static int _orderOf(Object step) => switch (step) {
-    WslStop.asked || WslStop.notAllowed => 0,
+    WslStop.asked || WslStop.notAllowed || WslStop.armProcessor => 0,
     WslStop() => 1,
     FirstStop.ruddr => 2,
     FirstStop.agent => 3,

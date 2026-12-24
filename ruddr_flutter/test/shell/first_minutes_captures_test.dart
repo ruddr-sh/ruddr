@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart' show tryDemoProvider;
 import 'package:ruddr_flutter/src/shell/mac_install.dart';
+import 'package:ruddr_flutter/src/shell/windows_processor.dart';
 
 import '../support/captures.dart';
 import '../support/desktop_roots.dart' show startFirstRoots;
@@ -26,8 +27,8 @@ import 'first_minutes_test.dart'
 // two kinds of account on Windows', and each of them again in a window
 // 500 by 700, the phone's frame, for the coordinator to hold page 104 to;
 // a Mac's offer to install Ruddr, page 107's, with Try a demo beside it, as
-// it offers, installs and fails (A408); and WSL's stop on a PC with none, in
-// each of its five drawn states (A465).
+// it offers, installs and fails (A408); WSL's stop on a PC with none, in
+// each of its five drawn states (A465); and an ARM PC's (A495).
 
 /// A desktop window narrowed to the phone's frame, as page 104's narrow
 /// state is drawn from.
@@ -881,6 +882,46 @@ void main() {
         tester,
         'first-wsl-not-allowed.windows.dark',
       );
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with an ARM processor and no WSL, and the light theme, "
+    'when it says so and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final pc = WslPc(
+        withWsl: false,
+        defaultName: null,
+        machine: WindowsProcessor.arm64,
+      );
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(tester, 'first-arm.windows');
+
+      expect(size, desktopDrawing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    "Given Ruddr's first start on a PC with an ARM processor and no WSL, and the dark theme, "
+    'when it says so and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final pc = WslPc(
+        withWsl: false,
+        defaultName: null,
+        machine: WindowsProcessor.arm64,
+      );
+      await openOn(tester, pc, overrides: [triesDemo]);
+
+      final size = await captureWindow(tester, 'first-arm.windows.dark');
 
       expect(size, desktopDrawing);
     },

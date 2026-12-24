@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/server_setup.dart';
 import 'package:ruddr_flutter/src/shell/sign_in_start.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart';
+import 'package:ruddr_flutter/src/shell/windows_processor.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
 import 'package:ruddr_flutter/src/shell/wsl_set_up.dart';
 
@@ -40,8 +41,9 @@ const virtualizationIsOff = (
 );
 
 /// A PC [withWsl], whose distros are its default, none unless named, and
-/// [others]; whose Windows [hasPart], the one WSL's machine runs on; and
-/// whose [virtualization] is on. Each thing the app asks of it is kept in
+/// [others]; whose Windows [hasPart], the one WSL's machine runs on; whose
+/// [virtualization] is on; and whose processor is [machine]'s, Intel's or
+/// AMD's unless told, null for one Windows doesn't say. Each thing the app asks of it is kept in
 /// [asked], in order. What takes time there, Windows' prompt, its installer
 /// and Ubuntu's, ends as the test says.
 class WslPc extends FakeWsl implements WslInstaller {
@@ -52,6 +54,7 @@ class WslPc extends FakeWsl implements WslInstaller {
     super.running,
     bool hasPart = true,
     this.virtualization = true,
+    this.machine = WindowsProcessor.x64,
   }) {
     if (hasPart) registry.ofMachine.add(_machineService);
   }
@@ -66,6 +69,7 @@ class WslPc extends FakeWsl implements WslInstaller {
 
   bool withWsl;
   bool virtualization;
+  final int? machine;
 
   final registry = MemoryRegistry();
   final kept = KeptWslSetUp();
@@ -228,6 +232,7 @@ class WslPc extends FakeWsl implements WslInstaller {
     again: OpensAgain(registry: registry, executable: ruddrHere),
     kept: kept,
     person: 'Zoë',
+    machine: machine,
     named: named.read,
     pause: () => (_pause = Completer()).future,
   );
