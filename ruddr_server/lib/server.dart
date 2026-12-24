@@ -273,10 +273,10 @@ Future<Serverpod> run(
     pod.experimental.shutdownTasks.addTask('WSL', wslHold.close);
   }
   // A device's streams go compressed, as they did before Serverpod 4.2.0
-  // and relic_io 2.1 stopped asking (S550; SPEC §5.3).
-  compressStreams(pod.server);
-  // And its calls' answers, for a caller that takes them gzipped, on
-  // another machine: this one's own go as they are (S616).
+  // and relic_io 2.1 stopped asking (S550; SPEC §5.3), and its calls'
+  // answers, for a caller that takes them gzipped (S616): on another
+  // machine, this one's own going as they are (S622).
+  compressStreams(pod.server, asItIs: requestFromThisMachine);
   compressAnswers(pod.server, asItIs: requestFromThisMachine);
   if (adoptFormerMigrations(
     database: pod.config.database,

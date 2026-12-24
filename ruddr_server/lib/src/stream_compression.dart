@@ -9,7 +9,27 @@ import 'package:serverpod/serverpod.dart';
 /// device's first stream of chat 5's records would go 5.35 MB, not 1.47
 /// (`docs/probes/s526-stream-compression.md`). An upgrade that asks for
 /// its own compression keeps it.
-void compressStreams(Server server) => server.addMiddleware(_compressed);
+///
+/// An upgrade that [asItIs] holds goes as Serverpod made it, with no
+/// compression: on the API's port, one of this machine itself, the
+/// desktop's and the agents' command's (S622), as their calls' answers go
+/// (`compressAnswers`'s `asItIs`). Deflate saves them no byte on any
+/// network, and it takes the server's one thread for each event it sends:
+/// 120 ms of one chat's first stream, and the desktop's inflate 136 (S526).
+void compressStreams(
+  Server server, {
+  bool Function(Request request) asItIs = _none,
+}) => server.addMiddleware(
+  (next) =>
+      (request) async => switch (asItIs(request)) {
+        true => next(request),
+        false => _compressed(next)(request),
+      },
+);
+
+/// No upgrade: each one asking for no compression asks for relic's
+/// defaults.
+bool _none(Request request) => false;
 
 /// [next]'s answers, each WebSocket upgrade that asks for no compression
 /// asking for relic's defaults.
