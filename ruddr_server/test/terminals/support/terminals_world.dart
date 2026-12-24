@@ -81,6 +81,10 @@ final class TerminalsWorld {
   late AgentService agents;
   late ChatTerminals terminals;
 
+  /// What its servers said in their agents' log, in the order they said
+  /// it.
+  final logged = <String>[];
+
   /// The time its terminals' clock reads, which a test moves.
   DateTime now = DateTime.utc(2026, 12, 8, 9);
 
@@ -130,10 +134,15 @@ final class TerminalsWorld {
 
   /// Runs a stand-in of [chat]'s agent in hc before its server starts, a
   /// shell that runs [script] in the chat's folder, by default one that
-  /// sleeps, labelled as a launch labels it, which the server takes up as
-  /// the chat's live agent as it starts, as after a restart; returns its
-  /// address (mechanics only).
-  Future<String> agentRuns(Chat chat, {String script = 'sleep 600'}) async {
+  /// sleeps, labelled as a launch labels it, and with [labels] besides, as
+  /// its session's hook adds, which the server takes up as the chat's live
+  /// agent as it starts, as after a restart; returns its address (mechanics
+  /// only).
+  Future<String> agentRuns(
+    Chat chat, {
+    String script = 'sleep 600',
+    Map<String, String> labels = const {},
+  }) async {
     final gateway = serverGateway(_socketPath)..start();
     addTearDown(gateway.stop);
     await until(() => gateway.connected, what: 'hc connected');
@@ -144,10 +153,31 @@ final class TerminalsWorld {
         'app': 'ruddr',
         'ruddr.agent': chat.agentKind.name,
         'ruddr.chat': '${chat.id}',
+        ...labels,
       },
     );
     await gateway.stop();
     return agent.address;
+  }
+
+  /// Runs a terminal in hc that isn't Ruddr's, as one of yours outside the
+  /// app is: a shell that runs [script] in [folder], with none of the
+  /// labels the server follows; returns it as hc started it (mechanics
+  /// only).
+  Future<HcTerminal> runsOutside(
+    String folder, {
+    required String script,
+  }) async {
+    final gateway = serverGateway(_socketPath)..start();
+    addTearDown(gateway.stop);
+    await until(() => gateway.connected, what: 'hc connected');
+    final terminal = await gateway.run(
+      argv: ['sh', '-c', script],
+      cwd: folder,
+      labels: {'app': 'yours'},
+    );
+    await gateway.stop();
+    return terminal;
   }
 
   /// Starts its server: its agents read the chats and hc's terminals, and
@@ -170,6 +200,7 @@ final class TerminalsWorld {
       // what they left running is read of (S628); a fake one's pids are
       // none of its.
       system: _core == null ? null : system ?? SystemReader.here(),
+      log: logged.add,
     );
     final terminals = this.terminals = ChatTerminals(
       agents: agents,

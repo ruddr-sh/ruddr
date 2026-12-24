@@ -170,9 +170,11 @@ final class AgentService {
   final Duration stopWait;
 
   /// What a chat's terminal left running, which ends with it (S628): its
-  /// agent's, and a terminal of its own's (ChatTerminals); as the system's
-  /// processes tell, the server's one reader of them. None without it, as
-  /// for a test's fake core, whose terminals' pids are no processes of its.
+  /// agent's, and a terminal of its own's (ChatTerminals), as the server
+  /// ends it, as its program ends by itself, and as the server finds it
+  /// ended while it was away (S637; [connect]); as the system's processes
+  /// tell, the server's one reader of them. None without it, as for a
+  /// test's fake core, whose terminals' pids are no processes of its.
   late final TerminalLeftovers? leftovers;
 
   /// How soon a held message, a launch's first task among them, is typed
@@ -730,6 +732,9 @@ final class AgentService {
   var _closed = false;
   StreamSubscription<HcChange>? _changes;
 
+  /// [leftovers] following hc's terminals, from [connect] (S637).
+  StreamSubscription<HcChange>? _leftoversFollowed;
+
   /// Completes once [load] has read the chat rows: until then [chat] and
   /// [chats] know none of them, as while the server starts. Fails with the
   /// read's error, or as `unavailable` when the service closes first.
@@ -994,6 +999,9 @@ final class AgentService {
     // Closed while it read: nothing more starts.
     if (_closed || _changes != null) return;
     _changes = gateway.changes.listen(_onChange);
+    // What a terminal's program left, as it ends, and as the first
+    // snapshot shows one that ended while the server was away (S637).
+    _leftoversFollowed = leftovers?.follow(gateway.changes, grace: stopWait);
     gateway.start();
   }
 
@@ -2607,6 +2615,9 @@ final class AgentService {
       );
     }
     await _changes?.cancel();
+    // An end of what a terminal left, under way, goes on to its KILL.
+    await _leftoversFollowed?.cancel();
+    await leftovers?.settled;
     // Nothing from hc squares the records any more.
     if (!_ready.isCompleted) {
       _ready.completeError(

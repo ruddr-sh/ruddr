@@ -62,6 +62,32 @@ void main(List<String> args) {
   folder: folder,
 );
 
+/// [pidProgram]'s, but one that ignores TERM and HUP, so that only KILL
+/// ends it, and, given a file's name, writes `<name>.termed` as each TERM
+/// comes, written to `ignores_term.dart` in [folder] ([dartCommand])
+/// (mechanics only).
+Future<String> ignoresTermProgram(String folder) => dartCommand(
+  """
+import 'dart:async';
+import 'dart:io';
+
+void main(List<String> args) {
+  final name = args.isEmpty ? null : args.single;
+  ProcessSignal.sigterm.watch().listen((_) {
+    if (name != null) File('\$name.termed').writeAsStringSync('\$pid');
+  });
+  ProcessSignal.sighup.watch().listen((_) {});
+  if (name != null) {
+    File('\$name.part').writeAsStringSync('\$pid');
+    File('\$name.part').renameSync(name);
+  }
+  Timer(const Duration(minutes: 10), () {});
+}
+""",
+  name: 'ignores_term.dart',
+  folder: folder,
+);
+
 /// The pid each program left running wrote to its file of [names] in
 /// [folder], as [pidProgram]'s writes it, in their order, once written
 /// whole (mechanics only).

@@ -112,7 +112,8 @@ extension TerminalEnd on HcGateway {
   /// terminal once the program ended or [within] passed, by [now]. With
   /// [leftovers], what its programs left running ends before its terminal
   /// goes, as [TerminalLeftovers.end] ends it, given as long (S628), so
-  /// that a terminal gone from hc left nothing running. Throws what hc
+  /// that a terminal gone from hc left nothing running: the one end its
+  /// program's end started already, if it did (S637). Throws what hc
   /// throws, [HcException] `not_found` for a terminal it no longer holds.
   Future<void> endTerminal(
     String address, {
