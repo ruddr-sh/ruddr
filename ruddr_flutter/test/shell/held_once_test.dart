@@ -767,7 +767,7 @@ void main() {
 
       test(
         "when the first's line from 14:33 comes as Claude's copy leaves the queue, "
-        'then the thread holds the second and the line.',
+        'then the thread holds the line, and the second under it, which waits (A514).',
         () async {
           await api.tell(
             2,
@@ -778,7 +778,7 @@ void main() {
             ),
           );
 
-          expect(idsIn(container, search), ['held:2', 'line:1']);
+          expect(idsIn(container, search), ['line:1', 'held:2']);
         },
       );
     },
