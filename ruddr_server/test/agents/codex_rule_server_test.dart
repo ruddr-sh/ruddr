@@ -42,12 +42,12 @@ void main() {
         });
 
         test(
-          'then ruddr.rules holds the members\' rules, for next, show, done, ask, findings and pass, for agent send to any target, and for the navigator\'s rows add, mark and ls.',
+          'then ruddr.rules holds the members\' rules, for next, show, done, ask, findings, pass and try, for agent send to any target, and for the navigator\'s rows add, mark and ls.',
           () {
             expect(
               rule,
               'prefix_rule(pattern=["ruddr", "unit", '
-              '["next", "show", "done", "ask", "findings", "pass"]], '
+              '["next", "show", "done", "ask", "findings", "pass", "try"]], '
               'decision="allow")\n'
               'prefix_rule(pattern=["ruddr", "agent", "send"], '
               'decision="allow")\n'
@@ -79,7 +79,7 @@ void main() {
         await Directory('${codexHome.path}/rules').create();
         await File('${codexHome.path}/rules/ruddr.rules').writeAsString(
           'prefix_rule(pattern=["ruddr", "unit", '
-          '["next", "show", "done", "ask", "findings", "pass"]], '
+          '["next", "show", "done", "ask", "findings", "pass", "try"]], '
           'decision="allow")\n'
           'prefix_rule(pattern=["ruddr", "agent", "send"], '
           'decision="allow")\n'
@@ -104,7 +104,7 @@ void main() {
           expect(
             rule,
             'prefix_rule(pattern=["ruddr", "unit", '
-            '["next", "show", "done", "ask", "findings", "pass"]], '
+            '["next", "show", "done", "ask", "findings", "pass", "try"]], '
             'decision="allow")\n'
             'prefix_rule(pattern=["ruddr", "agent", "send"], '
             'decision="allow")\n'
@@ -131,7 +131,7 @@ void main() {
       expect(
         rule,
         'prefix_rule(pattern=["ruddr", "unit", '
-        '["next", "show", "done", "ask", "findings", "pass"]], '
+        '["next", "show", "done", "ask", "findings", "pass", "try"]], '
         'decision="allow")\n'
         'prefix_rule(pattern=["ruddr", "agent", "send"], '
         'decision="allow")\n'

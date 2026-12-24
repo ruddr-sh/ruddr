@@ -15,10 +15,10 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../units/wake_kind.dart' as _iiqwh2v0;
 
 /// An agent's ask to be woken (S157): once a land of a unit of its team
-/// ends, another agent rests, or a set time comes (S297). It fires once,
-/// in the transaction of what fires it: its line is owed to the agent that
-/// asked as a unit's line is, and goes in once, typed as a line of a
-/// `<ruddr-watch>` message.
+/// ends, another agent rests, a set time comes (S297), or a try it asked
+/// for ends (S679). It fires once, in the transaction of what fires it: its
+/// line is owed to the agent that asked as a unit's line is, and goes in
+/// once, typed as a line of a `<ruddr-watch>` message.
 abstract class WakeAsk
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   WakeAsk._({
@@ -95,7 +95,8 @@ abstract class WakeAsk
   int? restChatId;
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
-  /// the agent's, as `reviewer` or `chat:12`, or the time's, as `11:00`.
+  /// the agent's, as `reviewer` or `chat:12`, the time's, as `11:00`, or
+  /// the try's, as `try 12`.
   String target;
 
   /// A time's: when it fires (S297).
@@ -400,7 +401,8 @@ class WakeAskTable extends _is.Table<int?> {
   late final _is.ColumnInt restChatId;
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
-  /// the agent's, as `reviewer` or `chat:12`, or the time's, as `11:00`.
+  /// the agent's, as `reviewer` or `chat:12`, the time's, as `11:00`, or
+  /// the try's, as `try 12`.
   late final _is.ColumnString target;
 
   /// A time's: when it fires (S297).

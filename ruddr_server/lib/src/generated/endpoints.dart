@@ -9397,6 +9397,37 @@ class Endpoints extends _is.EndpointDispatch {
                 params['note'],
               ),
         ),
+        'tryTests': _is.MethodConnector(
+          name: 'tryTests',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'paths': _is.ParameterDescription(
+              name: 'paths',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['units'] as _idwbktqj.UnitsEndpoint).tryTests(
+                    session,
+                    params['token'],
+                    params['folder'],
+                    params['paths'],
+                  ),
+        ),
         'ask': _is.MethodConnector(
           name: 'ask',
           params: {

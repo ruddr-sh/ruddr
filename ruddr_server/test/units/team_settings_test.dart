@@ -333,6 +333,59 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose project kestrel\'s tries run by try.yml on 12 machines at most, project heron\'s by checks.yaml, and project tern names none, '
+    'when the server reads it, then each has its own, heron 20 machines, and tern none (S679; team/p33 A).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    tries: { workflow: try.yml, machines: 12 }
+  heron:
+    branch: main
+    tries: { workflow: checks.yaml }
+  tern:
+    branch: main
+''');
+
+      final projects = TeamSettings(path: path).current.projects;
+
+      expect(
+        [
+          for (final name in ['kestrel', 'heron', 'tern'])
+            projects[name]?.tries,
+        ],
+        [
+          (workflow: 'try.yml', machines: 12),
+          (workflow: 'checks.yaml', machines: 20),
+          null,
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project kestrel\'s tries name a workflow by its path, '
+    'when the server reads it, then it is refused on that line: they name its file in .github/workflows/ (S679).',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    tries: { workflow: .github/workflows/try.yml }
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 4: project kestrel\'s tries name their workflow, a file in '
+        '.github/workflows/: workflow: try.yml',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose project kestrel runs a nightly at 2am, '
     'when the server reads it, then it is refused on that line: a nightly runs at a time of day, its hours and minutes (S473).',
     () async {

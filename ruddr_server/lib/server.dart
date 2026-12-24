@@ -140,6 +140,7 @@ import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/starts/spawner.dart';
 import 'src/units/units.dart';
+import 'src/units/tries.dart';
 import 'src/units/wakes.dart';
 import 'src/pages/save_lines.dart';
 import 'src/agents/model_reads.dart';
@@ -674,6 +675,16 @@ Future<Serverpod> run(
     units: units,
     log: (message) => stderr.writeln('wakes: $message'),
   );
+  // The members' tests on GitHub's machines (S679; team/p33 A), each one's
+  // end a wake of its asker's; closed before the wakes it fires.
+  final tries = RuddrServices.tries = Tries(
+    withSession: withSession,
+    team: team,
+    units: units,
+    wakes: wakes,
+    log: (message) => stderr.writeln('tries: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Tries', tries.close);
   // Each project's nightly (S473; lands-speed/p5 C): all its tests at its
   // branch's tip each night, beside the checkers, waking its coordinator.
   final nightlies = Nightlies(
@@ -1603,6 +1614,7 @@ Future<Serverpod> run(
   // Before the decisions, which give its lines.
   await units.start();
   await wakes.start();
+  await tries.start();
   await saves.start();
   // Before the gateway starts, for hc's first snapshot's ready, as the
   // state (S545).
@@ -1766,6 +1778,7 @@ Future<Serverpod> run(
   // Once the lands a stop left are taken up: a night's line wakes as theirs.
   unawaited(units.follow().then((_) => nightlies.follow()));
   unawaited(wakes.follow());
+  tries.follow();
   unawaited(saves.follow());
   notSeen.follow();
   await history.start();
