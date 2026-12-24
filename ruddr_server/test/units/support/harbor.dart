@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:test/test.dart';
 
 /// harbor, a Serverpod project of SQLite (S496; mechanics only): its
@@ -23,6 +25,9 @@ final class Harbor {
   /// The Serverpod version its pubspecs pin: this server's.
   static const serverpod = '4.2.0';
 
+  /// Where its server package's models and migrations are, from its top.
+  static const sources = ['harbor_server/lib', 'harbor_server/migrations'];
+
   /// harbor with [models], `lib/src/<name>.spy.yaml` each, by its name,
   /// and the migration its `serverpod_cli` makes of them (mechanics only).
   static Future<Harbor> make(Map<String, String> models) async {
@@ -38,7 +43,13 @@ final class Harbor {
           'dependencies:\n'
           '  serverpod: $serverpod\n'
           'dev_dependencies:\n'
-          '  serverpod_cli: $serverpod\n',
+          '  serverpod_cli: $serverpod\n'
+          // Making a migration opens no database, so its build takes the
+          // system's SQLite, and never waits to download one.
+          'hooks:\n'
+          '  user_defines:\n'
+          '    sqlite3:\n'
+          '      source: system\n',
       'harbor_server/config/generator.yaml': 'type: server\n',
       'harbor_server/config/development.yaml':
           'apiServer:\n'
@@ -114,6 +125,32 @@ final class Harbor {
     return migration;
   }
 
+  /// Where the migrations of patches on harbor are made again, a folder of
+  /// its own: harbor's server package built in each of its trees already, as
+  /// it is here, and as a folder that made one before holds it. A package's
+  /// first `dart run` builds it, some half a minute, and every one after
+  /// starts from that (mechanics only).
+  Future<MigrationRemakes> remakes() async {
+    final folder = await Directory.systemTemp.createTemp('remakes.');
+    addTearDown(() => folder.delete(recursive: true));
+    final remakes = MigrationRemakes(root: folder.path);
+    for (final tree in [
+      remakes.of(folder.path).tree,
+      remakes.of(folder.path, checks: true).tree,
+    ]) {
+      await Directory('$tree/harbor_server').create(recursive: true);
+      // With their times, by which `dart` tells what's built.
+      final copied = await Process.run('cp', [
+        '-Rp',
+        '$_server/.dart_tool',
+        '$_server/pubspec.lock',
+        '$tree/harbor_server/',
+      ]);
+      if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
+    }
+    return remakes;
+  }
+
   /// Writes [files] in its folder, by their paths from the top; returns
   /// what its migrations' folder held before.
   Future<List<FileSystemEntity>> _written(Map<String, String> files) async {
@@ -187,4 +224,35 @@ final class Harbor {
       throw StateError('dart ${args.join(' ')}: ${ran.stdout}${ran.stderr}');
     }
   }
+}
+
+/// The migrations [files] adds, by their folders' names, in their order
+/// (mechanics only).
+List<String> migrationsIn(Map<String, String> files) => [
+  for (final path in files.keys)
+    if (RegExp(
+          r'^harbor_server/migrations/([^/]+)/migration\.sql$',
+        ).firstMatch(path)
+        case final found?)
+      found[1]!,
+];
+
+/// The migrations a registry's [text] lists, in their order (mechanics
+/// only).
+List<String> registryIn(String text) => [
+  for (final line in text.split('\n'))
+    if (line.trim().isNotEmpty && !line.startsWith('#')) line.trim(),
+];
+
+/// The columns of table [table] in a migration's [definition], in their
+/// order (mechanics only).
+List<String> columnsOf(String definition, String table) {
+  final read = jsonDecode(definition) as Map<String, dynamic>;
+  final tables = (read['tables'] as List).cast<Map<String, dynamic>>();
+  final found = tables.singleWhere((each) => each['name'] == table);
+  return [
+    for (final column
+        in (found['columns'] as List).cast<Map<String, dynamic>>())
+      column['name'] as String,
+  ];
 }

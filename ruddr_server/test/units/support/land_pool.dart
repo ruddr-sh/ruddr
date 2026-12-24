@@ -280,6 +280,24 @@ final class LandPool {
     return log.isEmpty ? const [] : log.split('\n');
   }
 
+  /// The files main holds under [folders], by their paths from the top
+  /// (mechanics only).
+  Future<Map<String, String>> onMain(List<String> folders) async {
+    final listed = await world.git(repository, [
+      'ls-tree',
+      '-r',
+      '--name-only',
+      'main',
+      '--',
+      ...folders,
+    ]);
+    return {
+      for (final path in listed.split('\n'))
+        if (path.isNotEmpty)
+          path: await world.git(repository, ['show', 'main:$path']),
+    };
+  }
+
   /// Whether unit [name], of [of]'s team, this one's unless given, landed.
   bool hasLanded(String name, {Teammate? of}) => world.units
       .unitsOf((of ?? coordinator).chatId)
