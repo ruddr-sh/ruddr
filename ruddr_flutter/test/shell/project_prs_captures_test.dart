@@ -37,6 +37,32 @@ void main() {
     expect(size, desktopDrawing);
   });
 
+  testWidgets('Given harbor with no open PR and the light theme, '
+      'when its Collaborators shows and the window is captured, '
+      'then the capture is the size of a desktop drawing (A470).', (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarbor(tester, HarborPulls.backend(const []));
+
+    final size = await captureWindow(tester, 'project-prs-none');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets('Given harbor with no open PR and the dark theme, '
+      'when its Collaborators shows and the window is captured, '
+      'then the capture is the size of a desktop drawing (A470).', (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarbor(tester, HarborPulls.backend(const []));
+
+    final size = await captureWindow(tester, 'project-prs-none.dark');
+
+    expect(size, desktopDrawing);
+  });
+
   testWidgets("Given harbor's PRs in page 98's shapes and the light theme, "
       "when you rest on #5690's badge of #3410 and the window is captured, "
       'then the capture is the size of a desktop drawing (github-prs/p2 B).', (

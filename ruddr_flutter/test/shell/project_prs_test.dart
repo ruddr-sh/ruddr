@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectViewRow;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 
 import '../support/app.dart';
@@ -1065,40 +1066,111 @@ void main() {
     },
   );
 
-  group(
-    "Given harbor on GitHub, its PRs' reading going on, none told yet,",
-    () {
-      late FakeBackend backend;
+  group("Given harbor on GitHub, its PRs' reading going on, none told yet,", () {
+    late FakeBackend backend;
 
-      setUp(
-        () =>
-            backend = HarborPulls.backend(const [])
-              ..tellPullRequests(MadeUp.harbor.id, const [], read: false),
+    setUp(
+      () =>
+          backend = HarborPulls.backend(const [])
+            ..tellPullRequests(MadeUp.harbor.id, const [], read: false),
+    );
+
+    testWidgets('when its PRs show, '
+        'then its lane stands blank, with no columns over it.', (tester) async {
+      await startOnHarbor(tester, backend);
+
+      expect(
+        find.descendant(of: prsLane, matching: find.text('Pull request')),
+        findsNothing,
       );
+    });
 
-      testWidgets('when its PRs show, '
-          'then its lane stands blank, with no columns over it.', (
-        tester,
-      ) async {
+    testWidgets(
+      'when its PRs show and the frames that follow are watched for a second, '
+      'then none of them says No open PRs, the reading not ended (A470).',
+      (tester) async {
         await startOnHarbor(tester, backend);
 
-        expect(
-          find.descendant(of: prsLane, matching: find.text('Pull request')),
-          findsNothing,
+        final said = await eachFrame(
+          tester,
+          const Duration(seconds: 1),
+          () => noPrs.evaluate().length,
         );
-      });
 
-      testWidgets('when its PRs show and the reading then ends with #1, '
-          'then its lane lists #1.', (tester) async {
+        expect(said, everyElement(0));
+      },
+    );
+
+    testWidgets(
+      'when its PRs show, its face comes in and the reading then ends with none, '
+      'then the face that waited says No open PRs and harbor-dev/harbor, at rest (A470).',
+      (tester) async {
         await startOnHarbor(tester, backend);
+        final waited = tester.widget<Avatar>(prsFace).working;
 
-        backend.tellPullRequests(MadeUp.harbor.id, [pr(1, days: 2)]);
+        backend.tellPullRequests(MadeUp.harbor.id, const []);
         await waitOutMotion(tester);
 
-        expect(laneRead(tester), ['#1']);
-      });
-    },
-  );
+        expect(columnsRead(tester), ['No open PRs', 'harbor-dev/harbor']);
+        expect(
+          (waited: waited, now: tester.widget<Avatar>(prsFace).working),
+          (waited: true, now: false),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its PRs show, its face comes in, the reading then ends with none and the frames that follow are watched, '
+      'then the face stands where it waited on each of them (A470).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await waitOutMotion(tester);
+        final waited = tester.getRect(prsFace);
+
+        backend.tellPullRequests(MadeUp.harbor.id, const []);
+        final stood = await eachFrame(
+          tester,
+          motionLimit,
+          () => tester.getRect(prsFace),
+        );
+
+        expect(noPrs, findsOneWidget);
+        expect(stood, everyElement(waited));
+      },
+    );
+
+    testWidgets(
+      'when PRs is clicked and the reading ends with none 100 ms later, before its face shows, '
+      "then the face fades in over No open PRs, partly midway and whole by motion.md's limit (A470).",
+      (tester) async {
+        await startOnHarbor(tester, backend, page: ProjectPage.overview);
+        await tester.tap(projectViewNamed('PRs'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final before = prsFace.evaluate().length;
+
+        backend.tellPullRequests(MadeUp.harbor.id, const []);
+        await deliver(tester);
+        await tester.pump(midMotion);
+        final midway = shownOf(tester, noPrs);
+        await tester.pump(motionLimit - midMotion);
+
+        expect(before, 0);
+        expect(midway, inExclusiveRange(0, 1));
+        expect(shownOf(tester, noPrs), 1);
+      },
+    );
+
+    testWidgets('when its PRs show and the reading then ends with #1, '
+        'then its lane lists #1.', (tester) async {
+      await startOnHarbor(tester, backend);
+
+      backend.tellPullRequests(MadeUp.harbor.id, [pr(1, days: 2)]);
+      await waitOutMotion(tester);
+
+      expect(laneRead(tester), ['#1']);
+    });
+  });
 
   group(
     "Given harbor on GitHub, its PRs' reading told going on, none told yet,",
@@ -1133,6 +1205,22 @@ void main() {
         },
       );
 
+      testWidgets(
+        "when its PRs show and the server then doesn't answer in 20 s, "
+        "then its lane doesn't say No open PRs (A470).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          backend.failPullRequests(
+            MadeUp.harbor.id,
+            TimeoutException('', const Duration(seconds: 20)),
+          );
+          await waitOutMotion(tester);
+
+          expect(noPrs, findsNothing);
+        },
+      );
+
       testWidgets("when its PRs show, the server then doesn't answer in 20 s, "
           "and Couldn't read harbor's PRs is clicked once #1 is read, "
           'then its lane lists #1.', (tester) async {
@@ -1154,6 +1242,238 @@ void main() {
 
         expect(laneRead(tester), ['#1']);
       });
+    },
+  );
+
+  group('Given harbor on GitHub as harbor-dev/harbor, with no open PR,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = HarborPulls.backend(const []));
+
+    testWidgets(
+      'when its PRs show, '
+      "then Collaborators says No open PRs and harbor-dev/harbor, with no columns' names (A470).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        expect(columnsRead(tester), ['No open PRs', 'harbor-dev/harbor']);
+      },
+    );
+
+    testWidgets('when #1 then opens, '
+        "then its lane lists #1 under its columns' names alone (A470).", (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend);
+
+      backend.tellPullRequests(MadeUp.harbor.id, [pr(1, days: 0)]);
+      await deliver(tester);
+      await waitOutMotion(tester);
+
+      expect(laneRead(tester), ['#1']);
+      expect(columnsRead(tester), [
+        'Pull request',
+        'Whose move',
+        'Review load',
+        'CI',
+        'Age',
+      ]);
+    });
+
+    testWidgets(
+      'when #1 then opens and half the rise passes, '
+      'then the face has risen from where it stood, fading, as #1 rises in under it, part shown (A470).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        final stood = tester.getCenter(prsFace).dy;
+
+        backend.tellPullRequests(MadeUp.harbor.id, [pr(1, days: 0)]);
+        await deliver(tester);
+        await tester.pump(Motion.full.long ~/ 2);
+        final face = (
+          at: tester.getCenter(prsFace).dy,
+          shows: opacityOf(tester, prsFace),
+        );
+        final row = (
+          at: tester.getTopLeft(prRow(1)).dy,
+          shows: opacityOf(tester, prRow(1)),
+        );
+        await tester.pump(Motion.full.long);
+
+        expect(face.at, lessThan(stood));
+        expect(face.shows, inExclusiveRange(0, 1));
+        expect(row.at, greaterThan(tester.getTopLeft(prRow(1)).dy));
+        expect(row.shows, inExclusiveRange(0, 1));
+      },
+    );
+
+    testWidgets(
+      'when its PRs show again, their reading going on, and the frames that follow are watched for a second, '
+      'then each still says No open PRs (A470).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await tester.tap(projectViewNamed('Overview'));
+        await waitOutMotion(tester);
+        backend.tellPullRequests(MadeUp.harbor.id, const [], read: false);
+
+        await tester.tap(projectViewNamed('PRs'));
+        final said = await eachFrame(
+          tester,
+          const Duration(seconds: 1),
+          () => noPrs.evaluate().length,
+        );
+
+        expect(said, everyElement(1));
+      },
+    );
+
+    testWidgets(
+      "when its PRs show again and the server doesn't answer their reading in 20 s, "
+      "then its lane says Couldn't read harbor's PRs in place of No open PRs (A470).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+        await tester.tap(projectViewNamed('Overview'));
+        await waitOutMotion(tester);
+        backend.tellPullRequests(MadeUp.harbor.id, const [], read: false);
+        await tester.tap(projectViewNamed('PRs'));
+        await waitOutMotion(tester);
+
+        backend.failPullRequests(
+          MadeUp.harbor.id,
+          TimeoutException('', const Duration(seconds: 20)),
+        );
+        await waitOutMotion(tester);
+
+        expect(columnsRead(tester), [
+          "Couldn't read harbor's PRs",
+          "The server didn't answer in 20 s",
+        ]);
+      },
+    );
+  });
+
+  group('Given harbor on GitHub with #1 alone, in its Community lane,', () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = HarborPulls.backend([
+        pr(1, days: 9, lane: PullRequestLane.community),
+      ]),
+    );
+
+    testWidgets('when its PRs show, '
+        'then Collaborators says No open PRs and harbor-dev/harbor (A470).', (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend);
+
+      expect(columnsRead(tester), ['No open PRs', 'harbor-dev/harbor']);
+    });
+
+    testWidgets('when you click Community, '
+        "then it lists #1 under its columns' names alone (A470).", (
+      tester,
+    ) async {
+      await startOnHarbor(tester, backend);
+
+      await showLane(tester, PullRequestLane.community);
+      await waitOutMotion(tester);
+
+      expect(laneRead(tester), ['#1']);
+      expect(columnsRead(tester), [
+        'Pull request',
+        'Whose move',
+        'Review load',
+        'CI',
+        'Age',
+      ]);
+    });
+  });
+
+  group('Given harbor on GitHub with #1 alone, in its Collaborators lane,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = HarborPulls.backend([pr(1, days: 9)]));
+
+    testWidgets(
+      'when you click Community, '
+      "then it says No open PRs and harbor-dev/harbor, with no columns' names (A470).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        await showLane(tester, PullRequestLane.community);
+        await waitOutMotion(tester);
+
+        expect(columnsRead(tester), ['No open PRs', 'harbor-dev/harbor']);
+      },
+    );
+
+    testWidgets(
+      'when #1 is then merged, '
+      'then its lane says No open PRs and harbor-dev/harbor in its place (A470).',
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        backend.tellPullRequests(MadeUp.harbor.id, const []);
+        await deliver(tester);
+        await waitOutMotion(tester);
+
+        expect(laneRead(tester), isEmpty);
+        expect(columnsRead(tester), ['No open PRs', 'harbor-dev/harbor']);
+      },
+    );
+
+    testWidgets(
+      'when #1 is then merged, '
+      "then the face fades in as #1 fades out, both partly midway, #1 gone by motion.md's limit (A470).",
+      (tester) async {
+        await startOnHarbor(tester, backend);
+
+        backend.tellPullRequests(MadeUp.harbor.id, const []);
+        await deliver(tester);
+        await tester.pump(midMotion);
+        final midway = (
+          face: opacityOf(tester, prsFace),
+          row: opacityOf(tester, prRow(1)),
+        );
+        await tester.pump(motionLimit - midMotion);
+        await tester.pump();
+
+        expect(midway.face, inExclusiveRange(0, 1));
+        expect(midway.row, inExclusiveRange(0, 1));
+        expect(opacityOf(tester, prsFace), 1);
+        expect(prRow(1), findsNothing);
+      },
+    );
+  });
+
+  testWidgets(
+    "Given harbor on GitHub with dependabot's #1 alone, "
+    'when its PRs show, '
+    "then its lane reads its upgrades fold, and no words that it has none (A470).",
+    (tester) async {
+      await startOnHarbor(
+        tester,
+        HarborPulls.backend([pr(1, days: 9, dependabot: true)]),
+      );
+
+      expect(laneRead(tester), ['1 upgrade, by dependabot · none fail CI']);
+      expect(noPrs, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given harbor on GitHub with the draft #1 alone, '
+    'when its PRs show, '
+    "then its lane reads its drafts fold, and no words that it has none (A470).",
+    (tester) async {
+      await startOnHarbor(
+        tester,
+        HarborPulls.backend([pr(1, days: 9, draft: true)]),
+      );
+
+      expect(laneRead(tester), ['1 draft, never your move until marked ready']);
+      expect(noPrs, findsNothing);
     },
   );
 

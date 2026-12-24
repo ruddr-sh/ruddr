@@ -210,18 +210,22 @@ final class ViewFailed extends ViewWait {
 
 /// A view's reading found nothing: [words], as "state has no definition"
 /// (A251; L373), said where a failure is, under the still face, with
-/// nothing to read again, as trying again can't change it. What it read,
-/// never a wait: a lost server leaves it as it is.
+/// nothing to read again, as trying again can't change it; and [where] it
+/// looked, on a line under them, as the repository of a project's pull
+/// requests (design page 115; A470). What it read, never a wait: a lost
+/// server leaves it as it is.
 final class ViewNone extends ViewWait {
-  const ViewNone(this.words);
+  const ViewNone(this.words, {this.where});
 
   final String words;
+  final String? where;
 
   @override
-  bool operator ==(Object other) => other is ViewNone && other.words == words;
+  bool operator ==(Object other) =>
+      other is ViewNone && other.words == words && other.where == where;
 
   @override
-  int get hashCode => words.hashCode;
+  int get hashCode => Object.hash(words, where);
 }
 
 /// What [value], a view's reading, waits for: nothing once it has a value,
@@ -323,8 +327,9 @@ String underWay(String words) {
 /// button that reads again, with its tip, unless trying again can't change
 /// it; one that failed while the server couldn't be reached reads again as
 /// it answers. One that found nothing, still, says so, whether the server
-/// can be reached or not ([ViewNone]). One not [lifted] stands at the top of its room, its own
-/// height, as where a thread's older history will come (design page 57, 3).
+/// can be reached or not ([ViewNone]), the face where it stood as it
+/// waited. One not [lifted] stands at the top of its room, its own height,
+/// as where a thread's older history will come (design page 57, 3).
 class OnItsWayFace extends HookConsumerWidget {
   const OnItsWayFace({
     super.key,
@@ -366,7 +371,7 @@ class OnItsWayFace extends HookConsumerWidget {
     final wait = this.wait;
     final lost = useReadsAgainAsReached(ref, wait);
     final (working, words, why, again) = switch (wait) {
-      ViewNone(:final words) => (false, words, null, null),
+      ViewNone(:final words, :final where) => (false, words, where, null),
       _ when lost => (false, 'Waiting for the server', null, null),
       ViewReading(:final what) => (true, what, null, null),
       ViewFailed(:final words, :final why, :final again) => (
@@ -383,9 +388,9 @@ class OnItsWayFace extends HookConsumerWidget {
       decorationColor: palette.line2,
     );
     final whyStyle = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final gap = again == null ? 6.0 : 4.0;
     final said = Column(
       mainAxisSize: MainAxisSize.min,
-      spacing: again == null ? 6 : 4,
       children: [
         Text(
           working ? underWay(words) : words,
@@ -393,7 +398,11 @@ class OnItsWayFace extends HookConsumerWidget {
           textAlign: TextAlign.center,
         ),
         if (why != null)
-          Text(why, style: whyStyle, textAlign: TextAlign.center),
+          _Under(
+            gap: gap,
+            hangs: lifted && wait is ViewNone,
+            child: Text(why, style: whyStyle, textAlign: TextAlign.center),
+          ),
       ],
     );
     final face = Column(
@@ -419,6 +428,35 @@ class OnItsWayFace extends HookConsumerWidget {
       ],
     );
     return lifted ? _Lifted(lift: phone ? 90 : 70, child: face) : face;
+  }
+}
+
+/// [child], the line under a face's words, [gap] below them. One that
+/// [hangs] takes no room of its own, so that a face centred with its words
+/// stays where it stood as the line comes under them (page 115's n4).
+class _Under extends StatelessWidget {
+  const _Under({required this.gap, required this.hangs, required this.child});
+
+  final double gap;
+  final bool hangs;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = Padding(
+      padding: EdgeInsets.only(top: gap),
+      child: child,
+    );
+    return hangs
+        ? SizedBox(
+            height: 0,
+            child: OverflowBox(
+              maxHeight: double.infinity,
+              alignment: Alignment.topCenter,
+              child: line,
+            ),
+          )
+        : line;
   }
 }
 
@@ -589,8 +627,9 @@ class OnItsWayLine extends HookConsumerWidget {
 /// it and leaves at the top as it fades ([FaceLeaves]), and the view rises
 /// [historyRise] as it fades in ([RisesIn]), over [Motion.long] on the one
 /// curve. One that comes sooner shows at once, and a failed reading says so
-/// at once; a face that showed stays while a wait holds, as when its failed
-/// reading is read again (A182). Both fill the room they're given, unless
+/// at once, as one that found nothing does ([ViewNone]); a face that showed
+/// stays while a wait holds, as when its failed reading is read again
+/// (A182). Both fill the room they're given, unless
 /// not [expand]ed; the face stands in its [frame], when it has one, such as
 /// what the view keeps over it while it waits.
 ///
@@ -643,7 +682,7 @@ class WaitsFor extends HookWidget {
         null;
     final faced = useRef(false);
     final face = switch (wait) {
-      final wait? when long || wait is ViewFailed || faced.value =>
+      final wait? when long || wait is! ViewReading || faced.value =>
         KeyedSubtree(
           key: const ValueKey(#face),
           child: switch ((frame, OnItsWayFace(wait: wait, chat: chat))) {

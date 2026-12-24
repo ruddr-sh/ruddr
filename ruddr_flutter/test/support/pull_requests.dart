@@ -7,11 +7,13 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/collaborators_list.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitFace;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/github_face.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
@@ -535,6 +537,18 @@ Finder prFold(String label) => find.byWidgetPredicate(
   (widget) => widget is GroupRow && widget.label == label,
 );
 
+/// What the lane says where it holds no pull request (A470).
+Finder get noPrs =>
+    find.descendant(of: prsLane, matching: find.text('No open PRs'));
+
+/// Ruddr's face in the lane, while it waits, couldn't read or holds none.
+Finder get prsFace => find.descendant(
+  of: prsLane,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Avatar && widget.seed == WaitFace.ruddrSeed,
+  ),
+);
+
 /// The lane's rows and folds, in their order: a row as its number, as
 /// "#5007", a fold as its words, as "2 upgrades, by dependabot · both fail
 /// CI".
@@ -655,8 +669,9 @@ String _wordsOf(Text text) {
   );
 }
 
-/// The names of the lane's columns over its rows, in their order, as
-/// "Pull request".
+/// What the lane reads outside its rows and folds: the names of its columns
+/// over them, in their order, as "Pull request", or what its face says while
+/// it has none.
 List<String> columnsRead(WidgetTester tester) {
   final inRows = tester
       .widgetList<Text>(
