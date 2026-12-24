@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,13 +37,74 @@ Future<void> openTeamSheet(
   WidgetTester tester, {
   required String row,
   required List<Chat> chats,
+}) => openTeamSheetOn(tester, FakeBackend(chats: chats), row: row);
+
+/// Opens the chat of Home's row [row] on the phone on [backend], and taps
+/// the team button under its app bar.
+Future<void> openTeamSheetOn(
+  WidgetTester tester,
+  FakeBackend backend, {
+  required String row,
 }) async {
-  await pumpApp(tester, backend: FakeBackend(chats: chats));
+  await pumpApp(tester, backend: backend);
   await tester.tap(find.text(row));
   await settle(tester);
   await tester.tap(find.byType(TeamButton));
   await settle(tester);
 }
+
+/// What the sheet's row of the member named [name] shows, in order: the
+/// words of each of its texts that has room, one laid out with none showing
+/// nothing.
+List<String> sheetTextsOf(WidgetTester tester, String name) => [
+  for (final text in _shownIn(tester, name))
+    switch (text.widget) {
+      final Text text => text.data ?? text.textSpan!.toPlainText(),
+      _ => throw StateError('Not a text: $text'),
+    },
+];
+
+/// Where the second line of the sheet's row of the member named [name]
+/// stands, under its name; null with none. More than one throws.
+Rect? secondLineOf(WidgetTester tester, String name) {
+  final foot = tester.getRect(sheetNameOf(name)).bottom;
+  final under = [
+    for (final text in _shownIn(tester, name))
+      if (tester.getRect(find.byWidget(text.widget)) case final line
+          when line.top >= foot)
+        line,
+  ];
+  if (under.length > 1) {
+    throw StateError("$name's row shows ${under.length} texts under its name.");
+  }
+  return under.firstOrNull;
+}
+
+/// The name in the sheet's row of the member named [name].
+Finder sheetNameOf(String name) => find.descendant(
+  of: find.widgetWithText(StripRow, name),
+  matching: find.text(name),
+);
+
+/// Whether [words] in the sheet's row of the member named [name] are cut
+/// short.
+bool isCutShort(WidgetTester tester, String name, String words) => tester
+    .renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.widgetWithText(StripRow, name),
+        matching: find.text(words),
+      ),
+    )
+    .didExceedMaxLines;
+
+/// The texts of the sheet's row of the member named [name] that have room.
+Iterable<Element> _shownIn(WidgetTester tester, String name) => find
+    .descendant(
+      of: find.widgetWithText(StripRow, name),
+      matching: find.byType(Text),
+    )
+    .evaluate()
+    .where((text) => !text.size!.isEmpty);
 
 /// Whether every column of [row] lies inside it.
 bool fitsIn(WidgetTester tester, Finder row) {

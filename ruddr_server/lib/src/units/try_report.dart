@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show max;
 
-import 'landing.dart' show Landing;
+import 'landing.dart' show JobStop, Landing;
 
 /// The artifact a try's run on GitHub leaves (S675; S679;
 /// `.github/workflows/try.yml`): [tryResultFile], what it came to, or
@@ -70,20 +70,30 @@ const _machineLines = 15;
 /// What the try whose report is in [folder] came to, as its member is told
 /// (S679): `passed · 214 tests`, or `failed · 2 of 214 tests`, the tests
 /// that failed under it, each its file, its name and its own lines, then
-/// each machine whose run didn't end or failed with no test failing; last,
+/// each machine whose run failed with no test failing, or didn't end: where
+/// it failed, when [stops] has it, by its folder, as one whose setup did
+/// (S694), or that GitHub lost it, or stopped it past its time; last,
 /// the test files of the folders it asked for that no machine could run,
 /// with why (S686); or why it ran nothing, a line each path it can't run.
 /// [where] says where the report is, on its first line, or last, for more
 /// such paths than the mail carries. No line is longer than [tryLineChars].
-Future<String> tryWords(String folder, {required String where}) async => [
-  for (final line in await _wordsIn(folder, where))
+Future<String> tryWords(
+  String folder, {
+  required String where,
+  Map<String, JobStop> stops = const {},
+}) async => [
+  for (final line in await _wordsIn(folder, where, stops))
     line.length <= tryLineChars
         ? line
         : '${line.substring(0, tryLineChars - 1)}…',
 ].join('\n');
 
 /// [tryWords]' lines, each as long as it is.
-Future<List<String>> _wordsIn(String folder, String where) async {
+Future<List<String>> _wordsIn(
+  String folder,
+  String where,
+  Map<String, JobStop> stops,
+) async {
   final refused = File('$folder/$tryRefusedFile');
   if (await refused.exists()) {
     final words = (await refused.readAsString()).trim();
@@ -91,6 +101,8 @@ Future<List<String>> _wordsIn(String folder, String where) async {
     return [
       ..._fitted([
         for (final line in lines) [line],
+        // Its deal, which is no machine, may never have got set up.
+        if (stops['deal'] case final stop?) stopWords('deal', stop),
       ]),
       if (lines.length > tryMailLines) where,
     ];
@@ -121,7 +133,10 @@ Future<List<String>> _wordsIn(String folder, String where) async {
         })
           ['$file · $name', ..._indented(words, tryFailureLines)],
       for (final machine in unfinished)
-        ['$machine didn\'t end: GitHub lost it, or it ran past its time'],
+        if (stops[machine] case final stop?)
+          stopWords('$machine', stop)
+        else
+          ['$machine didn\'t end: GitHub lost it, or it ran past its time'],
       for (final run in outside)
         if (run case {'machine': final String machine, 'why': final String why})
           [
@@ -142,6 +157,15 @@ Future<List<String>> _wordsIn(String folder, String where) async {
   }
   return ['ended with a result that can\'t be read · $where'];
 }
+
+/// Where a try's job [name] failed, [stop], its step's last lines under it.
+List<String> stopWords(String name, JobStop stop) => [
+  '$name: ${stop.setup ? 'its setup' : 'it'} failed at ${stop.step}',
+  ..._indented(
+    stop.lines.skip(max(0, stop.lines.length - _machineLines)).join('\n'),
+    _machineLines,
+  ),
+];
 
 /// The lines for [left], the test files a try left out, each with why: a
 /// line for each why, its files under it, a line each, so none is cut.

@@ -17,6 +17,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/fold.dart';
+import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -597,6 +598,71 @@ class _TeamButtonState extends State<TeamButton> {
   }
 }
 
+/// What [useTeamRows] reads for a team's rows: its units, by member; the time
+/// it was read at; the item a unit goes under; what of a member's waits on
+/// you, by its name in the team, with its item's question when that waits on
+/// a decision; and the widest word of the rows ([StripRow.word]).
+typedef TeamRows = ({
+  TodayTeam team,
+  DateTime now,
+  StateBlock? Function(StateUnit unit) itemOf,
+  ({String title, String? question})? Function(String name) waitsOf,
+  double word,
+});
+
+/// Reads what the rows of [members] say beside each member's own, from the
+/// state of their [coordinator]: the team's strip and the phone's sheet say
+/// the same, and differ by their layout alone.
+TeamRows useTeamRows(
+  BuildContext context,
+  WidgetRef ref, {
+  required Chat coordinator,
+  required List<Chat> members,
+}) {
+  final state = ref.watch(stateViewProvider(coordinator.id));
+  // A unit's card says its times as today's, or another day's.
+  final now = useTime(
+    ref.watch(clockProvider),
+    (now) => DateTime(now.year, now.month, now.day + 1),
+  );
+  // Its units' column stands from the strip's first frame, while the
+  // state is still to come too, so that the first unit to come opens in
+  // at its place, as each after it does.
+  final team = useMemoized(() => TodayTeam.of(state ?? const StateView()), [
+    state,
+  ]);
+  StateBlock? itemOf(StateUnit unit) => switch (unit.item) {
+    final id? => state?.blockOf(id),
+    null => null,
+  };
+  // What of [name]'s waits on you, the first of its dots in the accent:
+  // its title, and its item's question when the item waits on a decision.
+  ({String title, String? question})? waitsOf(String name) {
+    final unit = [
+      ...?team.inHand[name],
+      ...?team.next[name],
+    ].where((unit) => team.waitOnYou.contains(unit.name)).firstOrNull;
+    if (unit == null) return null;
+    return (title: unit.title, question: itemOf(unit)?.waits?.question);
+  }
+
+  // Its rows' words stand in one column, as wide as the widest of them.
+  final word = [
+    for (final member in members)
+      if (!isStarting(member))
+        StatusWord.widthOf(
+          context,
+          member,
+          ended: hasEnded(member),
+          waits:
+              waitsOf(teamNameOf(member, coordinator)) != null &&
+              StatusWord.waitsShow(member, ended: hasEnded(member)),
+          now: now,
+        ),
+  ].fold(0.0, math.max);
+  return (team: team, now: now, itemOf: itemOf, waitsOf: waitsOf, word: word);
+}
+
 /// The team's strip (app.css's `.strip`), read-only: a row per member, ended
 /// ones too, the oldest first. A row opens its member's chat in place. Each
 /// row carries a dot a unit queued for its member, in a column of its own
@@ -616,22 +682,12 @@ class TeamStrip extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final state = ref.watch(stateViewProvider(coordinator.id));
-    // A unit's card says its times as today's, or another day's.
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => DateTime(now.year, now.month, now.day + 1),
+    final (:team, :now, :itemOf, :waitsOf, :word) = useTeamRows(
+      context,
+      ref,
+      coordinator: coordinator,
+      members: members,
     );
-    // Its units' column stands from the strip's first frame, while the
-    // state is still to come too, so that the first unit to come opens in
-    // at its place, as each after it does.
-    final team = useMemoized(() => TodayTeam.of(state ?? const StateView()), [
-      state,
-    ]);
-    StateBlock? itemOf(StateUnit unit) => switch (unit.item) {
-      final id? => state?.blockOf(id),
-      null => null,
-    };
     // As a click on its bar or block does, it reads the item it opens.
     void open(StateUnit unit) {
       final block = itemOf(unit);
@@ -640,31 +696,6 @@ class TeamStrip extends HookConsumerWidget {
       ref.read(openStateProvider.notifier).openAt(coordinator.id, block.id);
     }
 
-    // What of [name]'s waits on you, the first of its dots in the accent:
-    // its title, and its item's question when the item waits on a decision.
-    ({String title, String? question})? waitsOf(String name) {
-      final unit = [
-        ...?team.inHand[name],
-        ...?team.next[name],
-      ].where((unit) => team.waitOnYou.contains(unit.name)).firstOrNull;
-      if (unit == null) return null;
-      return (title: unit.title, question: itemOf(unit)?.waits?.question);
-    }
-
-    // Its rows' words stand in one column, as wide as the widest of them.
-    final word = [
-      for (final member in members)
-        if (!isStarting(member))
-          StatusWord.widthOf(
-            context,
-            member,
-            ended: hasEnded(member),
-            waits:
-                waitsOf(teamNameOf(member, coordinator)) != null &&
-                StatusWord.waitsShow(member, ended: hasEnded(member)),
-            now: now,
-          ),
-    ].fold(0.0, math.max);
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
       decoration: BoxDecoration(
@@ -753,6 +784,11 @@ class _RenderWidest extends RenderProxyBox {
 /// ([waits]), its word says so, in an Allow?'s look, and its step says what,
 /// unless it stopped, waits on an Allow?, ended or is paused. Its units'
 /// dots ([queue]) come before its context. Tapping it opens its chat in place.
+///
+/// In the phone's team sheet, its step stands on a line of its own under its
+/// name, as wide as the row, for want of room beside the rest (shell.md, *One
+/// list by activity*; L578). With no step it has no second line, which opens
+/// in as a step comes and folds away as it goes.
 class StripRow extends HookConsumerWidget {
   const StripRow({
     super.key,
@@ -788,6 +824,11 @@ class StripRow extends HookConsumerWidget {
   /// What else its tap does, after it opens the member's chat, as closing the
   /// phone's sheet.
   final VoidCallback? onOpened;
+
+  /// How wide its avatar is and the room after it, past which its name
+  /// starts, and its step under it in the phone's sheet.
+  static const _face = 16.0;
+  static const _afterFace = 8.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -827,6 +868,9 @@ class StripRow extends HookConsumerWidget {
     // An act of yours on it on its way past its wait says so in its step's
     // place (A426's answer 1).
     final late = ref.watch(chatActLateProvider(member.id));
+    final ran = commandSince == null
+        ? null
+        : spanLabel(now.difference(commandSince));
     final step = switch (member) {
       _ when late => const Text('On its way'),
       Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
@@ -844,13 +888,14 @@ class StripRow extends HookConsumerWidget {
         '${waits!.title}: ${waits.question}',
       ),
       // A call in its turn, or a command it left running in the background
-      // (the shell page, failed, note 1).
-      Chat(running: true, :final command?) => Text(
-        runningLabel(
-          command,
-          commandSince == null ? null : spanLabel(now.difference(commandSince)),
-        ),
+      // (the shell page, failed, note 1). In the phone's sheet, where no tip
+      // says it, how long it has run stays whole, the command cut short
+      // before it, as on its row in Chats (L386).
+      Chat(running: true, :final command?) when sheet && ran != null => EndCut(
+        command,
+        kept: ' \u00b7 $ran',
       ),
+      Chat(running: true, :final command?) => Text(runningLabel(command, ran)),
       // What it picked as it applies (polish.md, *9*; L253): its
       // compaction first, then the switch, each naming what comes.
       Chat(pickStep: PickStep.compacting) => Text(
@@ -863,8 +908,21 @@ class StripRow extends HookConsumerWidget {
         'Switching to $comes',
       ),
       // What it says it does, as its bubble reads it (A69).
-      _ => MessageLine(member.status ?? ''),
+      Chat(:final status?) when status.isNotEmpty => MessageLine(status),
+      _ => null,
     };
+    // The sheet's second line, at the size of an item's detail there.
+    final under = Fold(
+      child: step == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(left: _face + _afterFace, top: 1),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+                child: step,
+              ),
+            ),
+    );
     return TouchTarget(
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -880,12 +938,101 @@ class StripRow extends HookConsumerWidget {
             on: hovered.value,
             builder: (context, t, _) {
               final ring = Color.lerp(ground, palette.hoverRaised, t)!;
-              // In the phone's team sheet, a sheet's row (L128).
+              final columns = _StripColumns(
+                trailing: queue == null ? 0 : UnitDots.width,
+                word: word,
+                wordWhole: sheet,
+                children: [
+                  Row(
+                    children: [
+                      // One whose chat ended fades, as the team's
+                      // avatars fade those that aren't working.
+                      MemberAvatar(
+                        member: member,
+                        ring: ring,
+                        dim: ended,
+                        size: _face,
+                      ),
+                      const SizedBox(width: _afterFace),
+                      Flexible(
+                        child: AnimatedOpacity(
+                          opacity: ended ? Avatar.faded : 1,
+                          duration: Motion.of(context).short,
+                          curve: Motion.curve,
+                          child: Text(
+                            name,
+                            style: TextStyle(
+                              fontSize: sheet ? SheetSizes.words : FontSizes.m,
+                              fontWeight: FontWeight.w500,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // While a pick waits, an arrow opens in before what
+                  // comes, in ink, and what it runs on until then is
+                  // its tip; both fold back as it runs on it
+                  // (polish.md, *9*; L253).
+                  Row(
+                    children: [
+                      Fold(
+                        axis: Axis.horizontal,
+                        child: comes == null
+                            ? null
+                            : const Padding(
+                                padding: EdgeInsets.only(right: 6),
+                                child: Text('\u2192'),
+                              ),
+                      ),
+                      Flexible(
+                        child: comes == null
+                            ? Text(member.runsOn?.label ?? agent)
+                            : Tip(
+                                tip: waitsTip(member, agent, next: next),
+                                child: Text(
+                                  comes,
+                                  style: TextStyle(
+                                    color: palette.ink,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    // One just started has no word until it has its
+                    // terminal.
+                    child: isStarting(member)
+                        ? null
+                        : StatusWord(
+                            member: member,
+                            ended: ended,
+                            waits: waits != null,
+                            now: now,
+                          ),
+                  ),
+                  // In the sheet, it stands under the name.
+                  if (sheet)
+                    const SizedBox.shrink()
+                  else
+                    step ?? const MessageLine(''),
+                  ?queue,
+                  ContextFigure(member.context),
+                ],
+              );
+              // In the phone's team sheet, a sheet's row (L128), taller as
+              // its second line needs, as an item's with a detail is.
               final height = sheet ? SheetSizes.row : 30.0;
               return Container(
-                height: height,
+                height: sheet ? null : height,
+                constraints: sheet ? BoxConstraints(minHeight: height) : null,
                 padding: EdgeInsets.symmetric(
                   horizontal: MenuPanel.wordsInset(context),
+                  vertical: sheet ? 7 : 0,
                 ),
                 decoration: BoxDecoration(
                   color: palette.hoverRaised.withValues(
@@ -901,84 +1048,14 @@ class StripRow extends HookConsumerWidget {
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
-                  child: _StripColumns(
-                    trailing: queue == null ? 0 : UnitDots.width,
-                    word: word,
-                    children: [
-                      Row(
-                        children: [
-                          // One whose chat ended fades, as the team's
-                          // avatars fade those that aren't working.
-                          MemberAvatar(member: member, ring: ring, dim: ended),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: AnimatedOpacity(
-                              opacity: ended ? Avatar.faded : 1,
-                              duration: Motion.of(context).short,
-                              curve: Motion.curve,
-                              child: Text(
-                                name,
-                                style: TextStyle(
-                                  fontSize: sheet
-                                      ? SheetSizes.words
-                                      : FontSizes.m,
-                                  fontWeight: FontWeight.w500,
-                                  color: palette.ink,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      // While a pick waits, an arrow opens in before what
-                      // comes, in ink, and what it runs on until then is
-                      // its tip; both fold back as it runs on it
-                      // (polish.md, *9*; L253).
-                      Row(
-                        children: [
-                          Fold(
-                            axis: Axis.horizontal,
-                            child: comes == null
-                                ? null
-                                : const Padding(
-                                    padding: EdgeInsets.only(right: 6),
-                                    child: Text('\u2192'),
-                                  ),
-                          ),
-                          Flexible(
-                            child: comes == null
-                                ? Text(member.runsOn?.label ?? agent)
-                                : Tip(
-                                    tip: waitsTip(member, agent, next: next),
-                                    child: Text(
-                                      comes,
-                                      style: TextStyle(
-                                        color: palette.ink,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        // One just started has no word until it has its
-                        // terminal.
-                        child: isStarting(member)
-                            ? null
-                            : StatusWord(
-                                member: member,
-                                ended: ended,
-                                waits: waits != null,
-                                now: now,
-                              ),
-                      ),
-                      step,
-                      ?queue,
-                      ContextFigure(member.context),
-                    ],
-                  ),
+                  child: !sheet
+                      ? columns
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [columns, under],
+                        ),
                 ),
               );
             },
@@ -995,13 +1072,14 @@ class StripRow extends HookConsumerWidget {
 /// wide when it's more than nothing, its units, in the columns of a strip
 /// that carries them (design page 8's `.strip.q .strip-row`), and last
 /// the member's context (design page 1's `.ctxv`). In a row too
-/// narrow for all of them, as on a narrow phone, the step gives way first,
+/// narrow for all of them, as in a narrow window, the step gives way first,
 /// then the context, and then the columns, each as much as its width.
 class _StripColumns extends MultiChildRenderObjectWidget {
   const _StripColumns({
     required super.children,
     this.trailing = 0,
     this.word = 0,
+    this.wordWhole = false,
   });
 
   final double trailing;
@@ -1010,15 +1088,21 @@ class _StripColumns extends MultiChildRenderObjectWidget {
   /// least as wide as.
   final double word;
 
+  /// Whether it is in a row too narrow for the columns too, what it runs on
+  /// giving way for it, as in the phone's sheet, where no tip says a word
+  /// cut short.
+  final bool wordWhole;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderColumns(trailing, word);
+      _RenderColumns(trailing, word, wordWhole: wordWhole);
 
   @override
   void updateRenderObject(BuildContext context, _RenderColumns renderObject) =>
       renderObject
         ..trailing = trailing
-        ..word = word;
+        ..word = word
+        ..wordWhole = wordWhole;
 }
 
 class _ColumnData extends ContainerBoxParentData<RenderBox> {}
@@ -1027,19 +1111,21 @@ class _RenderColumns extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ColumnData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ColumnData> {
-  _RenderColumns(this._trailing, this._word);
+  _RenderColumns(this._trailing, this._word, {required this._wordWhole});
 
   /// The columns' widths before the step's, as the page has them (design
   /// page 12's `.strip-row`, whose second says the model and effort), and
   /// in a strip that carries its units (page 8's `.strip.q .strip-row`,
-  /// whose word can say waits on you); the word's as wide as its strip's
-  /// widest word, when that's wider, as a usage limit's wait with its time
-  /// (A165).
+  /// whose word can say waits on you).
   static const _plain = [136.0, 132.0, 72.0];
   static const _queued = [136.0, 96.0, 104.0];
+  List<double> get _drawn => _trailing > 0 ? _queued : _plain;
+
+  /// Them with the word's as wide as its strip's widest word, when that's
+  /// wider, as a usage limit's wait with its time (A165).
   List<double> get _widths {
-    final widths = _trailing > 0 ? _queued : _plain;
-    return [widths[0], widths[1], math.max(widths[2], _word)];
+    final [name, runsOn, word] = _drawn;
+    return [name, runsOn, math.max(word, _word)];
   }
 
   /// The widest word of the strip's rows.
@@ -1048,6 +1134,16 @@ class _RenderColumns extends RenderBox
   set word(double word) {
     if (word == _word) return;
     _word = word;
+    markNeedsLayout();
+  }
+
+  /// Whether the word's column is as wide as that word in a row too narrow
+  /// for the columns too.
+  bool _wordWhole;
+
+  set wordWhole(bool wordWhole) {
+    if (wordWhole == _wordWhole) return;
+    _wordWhole = wordWhole;
     markNeedsLayout();
   }
 
@@ -1096,7 +1192,7 @@ class _RenderColumns extends RenderBox
   /// step, its gap goes with it, and the rest share what there is. Without
   /// room for the rest at their widths, the context goes next, with its
   /// gap, so the names stay whole (L203), and the others share what's
-  /// left, up to their widths.
+  /// left, up to their widths ([_besideWord] where the word stays whole).
   List<double> _widthsIn(double room) {
     final others = _others;
     final width = room.isFinite ? room : _natural;
@@ -1111,6 +1207,13 @@ class _RenderColumns extends RenderBox
         for (final each in trailing) each * share,
       ];
     }
+    if (_wordWhole) {
+      return [
+        ..._besideWord(width - _gap * (_widths.length - 1)),
+        0,
+        for (final _ in trailing) 0,
+      ];
+    }
     final named = others.take(others.length - 1);
     final left = math.min(
       1.0,
@@ -1122,6 +1225,21 @@ class _RenderColumns extends RenderBox
       0,
       for (final each in trailing.take(trailing.length - 1)) each * left,
       0,
+    ];
+  }
+
+  /// The columns' widths before the step's in [room], the word whole: the
+  /// name's as beside any word, so that the names, and what they run on,
+  /// start in place as a wider word comes, and what it runs on takes what's
+  /// left.
+  List<double> _besideWord(double room) {
+    final [name, runsOn, word] = _drawn;
+    final share = math.min(1.0, math.max(0.0, room) / (name + runsOn + word));
+    final whole = math.max(word * share, _word);
+    return [
+      name * share,
+      (room - name * share - whole).clamp(0.0, runsOn),
+      whole,
     ];
   }
 
@@ -1219,7 +1337,7 @@ class _RenderColumns extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // A column given no room, as the step on a narrow phone, shows nothing.
+    // A column given no room, as the step in a narrow strip, shows nothing.
     for (final child in _children) {
       if (child.size.width > 0) {
         context.paintChild(
