@@ -1,0 +1,23 @@
+### A comment of an issue in the server's copy (S579; [IssueCopy]), by
+### GitHub's id.
+class: IssueCopyComment
+serverOnly: true
+table: issue_copy_comment
+fields:
+  repository: String
+  ### Its issue's number.
+  number: int
+  commentId: int
+  author: String
+  avatarUrl: String
+  association: String
+  body: String
+  ### When it was written, and GitHub's `updated_at`.
+  at: DateTime
+  updatedAt: DateTime
+indexes:
+  issue_copy_comment_idx:
+    fields: repository, commentId
+    unique: true
+  issue_copy_comment_issue_idx:
+    fields: repository, number

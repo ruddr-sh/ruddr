@@ -97,6 +97,10 @@ final class HarborPulls {
   final int projectId;
 
   static const repository = 'harbor-dev/harbor';
+
+  /// Another repository on GitHub, which the project's folder can name in
+  /// place of [repository] ([remoteNames]).
+  static const other = 'sam/harbor';
   static const api = '/repos/$repository';
 
   /// Each PR's head, by its number, as [put] committed it.
@@ -248,6 +252,123 @@ final class HarborPulls {
     return glances;
   }
 
+  /// Puts [issue] among harbor's issues on GitHub, as REST gives one, with
+  /// [comments], oldest first, in place of what it held of it (S579): the
+  /// issues' lists, their comments and GraphQL's open issues answer from
+  /// them.
+  void putRepoIssue(
+    Map<String, Object?> issue, {
+    List<Map<String, Object?>> comments = const [],
+  }) => github.putRepoIssue(repository, issue, comments: comments);
+
+  /// The project's folder names [repository] as its remote on GitHub from
+  /// now on, in place of the one it named.
+  Future<void> remoteNames(String repository) => gitIn(checkout, [
+    'remote',
+    'set-url',
+    'origin',
+    'https://github.com/$repository.git',
+  ]);
+
+  /// What a device watching the project's open issues is told (S579),
+  /// followed until the test or group ends, once the read of GitHub its
+  /// opening started ended.
+  Future<List<IssuesEvent>> watchIssues() async {
+    final events = <IssuesEvent>[];
+    final watching = world.reviews.openIssues(projectId).listen(events.add);
+    addTearDown(watching.cancel);
+    await until(
+      () => events.any((event) => event.kind == IssuesEventKind.reach),
+      what: 'harbor\'s issues read',
+    );
+    return events;
+  }
+
+  /// A second project named [name] on harbor's repository, in a checkout
+  /// of its own whose remote names it: its id (S579).
+  Future<int> projectOnRepository(String name) async {
+    final other = await gitRepository(name: name);
+    await commitChanges(
+      other,
+      'chore: Lay the $name out',
+      branch: 'main',
+      at: '2026-12-01T08:00:00Z',
+      files: {'lib/$name.dart': '$name\n'},
+    );
+    await gitIn(other, [
+      'remote',
+      'add',
+      'origin',
+      'https://github.com/$repository.git',
+    ]);
+    return (await world.projects.make(other, name: name)).id;
+  }
+
+  /// What a device that opens the project's open issues is told until the
+  /// read of GitHub its opening started ends and #[number]'s row names PR
+  /// #[pull], which its opening reads apart, as it leaves then (S579).
+  Future<List<IssuesEvent>> issuesReadOnce({
+    required int number,
+    required int pull,
+  }) async {
+    final events = <IssuesEvent>[];
+    final watching = world.reviews.openIssues(projectId).listen(events.add);
+    try {
+      await until(
+        () =>
+            events.any((event) => event.kind == IssuesEventKind.reach) &&
+            events.any(
+              (event) =>
+                  event.kind == IssuesEventKind.changed &&
+                  event.row!.number == number &&
+                  event.row!.pulls.contains(pull),
+            ),
+        what: 'harbor\'s issues read, #$number naming PR #$pull',
+      );
+    } finally {
+      await watching.cancel();
+    }
+    return events;
+  }
+
+  /// What a device watching the open issues of the project, or of
+  /// [project], is told (S579), followed until the test or group ends,
+  /// once its snapshot came, whatever the read of GitHub its opening
+  /// started does.
+  Future<List<IssuesEvent>> watchIssuesShown({int? project}) async {
+    final events = <IssuesEvent>[];
+    final watching = world.reviews
+        .openIssues(project ?? projectId)
+        .listen(events.add);
+    addTearDown(watching.cancel);
+    await until(
+      () => events.any((event) => event.kind == IssuesEventKind.snapshot),
+      what: 'harbor\'s issues shown',
+    );
+    return events;
+  }
+
+  /// Restarts the world's server as a new start does, on a new GitHub
+  /// client, which has read no login yet (S579).
+  Future<void> restart() => world.restart(
+    github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
+  );
+
+  /// GitHub read again for the project's issues, as a device that opens
+  /// them reads it, then leaves them: once [watching], another's watch,
+  /// was told that read ended (S579).
+  Future<void> readIssuesAgain(List<IssuesEvent> watching) async {
+    int reaches() =>
+        watching.where((event) => event.kind == IssuesEventKind.reach).length;
+    final had = reaches();
+    final opening = world.reviews.openIssues(projectId).listen((_) {});
+    try {
+      await until(() => reaches() > had, what: 'harbor\'s issues read again');
+    } finally {
+      await opening.cancel();
+    }
+  }
+
   /// What a device watching the project's Collaborators list is told,
   /// followed until the test or group ends, once its first list came.
   Future<List<CollaboratorsEvent>> watchList() async {
@@ -288,6 +409,35 @@ Map<int, PullRequestRow> rowsHeld(Iterable<PullRequestEvent> events) {
   return rows;
 }
 
+/// The issues' rows [events] hold, by their numbers: the snapshot's, then
+/// each that changed, came or went (S579).
+Map<int, IssueRow> issueRowsHeld(Iterable<IssuesEvent> events) {
+  final rows = <int, IssueRow>{};
+  for (final event in events) {
+    switch (event) {
+      case IssuesEvent(kind: IssuesEventKind.snapshot, rows: final snapshot?):
+        rows
+          ..clear()
+          ..addAll({for (final row in snapshot) row.number: row});
+      case IssuesEvent(kind: IssuesEventKind.changed, row: final row?):
+        rows[row.number] = row;
+      case IssuesEvent(kind: IssuesEventKind.removed, number: final number?):
+        rows.remove(number);
+      default:
+    }
+  }
+  return rows;
+}
+
+/// The looks [events] last told, the snapshot's or a look's (S579).
+IssueLooks looksHeld(Iterable<IssuesEvent> events) => [
+  for (final event in events) ?event.looks,
+].last;
+
+/// The reach [events] last told (S579).
+IssuesEvent reachHeld(Iterable<IssuesEvent> events) =>
+    events.lastWhere((event) => event.kind == IssuesEventKind.reach);
+
 /// [HarborPulls], its PRs read again every [pullEvery], an hour unless
 /// given, so that no read comes but the first watch's, its chats starting
 /// in [roles] when given, and with [typesNotes], what the decisions give
@@ -320,6 +470,22 @@ Future<HarborPulls> harborPulls(
   ]);
   final bare = await bareRepository();
   await pushTo(checkout, bare, main, 'refs/heads/main');
+  // Each harbor's GitHub is a new one: the server's copy of its issues,
+  // kept by repository past each test's end, starts empty (S579).
+  final session = sessionBuilder.build();
+  const repositories = {HarborPulls.repository, HarborPulls.other};
+  await IssueCopyComment.db.deleteWhere(
+    session,
+    where: (t) => t.repository.inSet(repositories),
+  );
+  await IssueCopy.db.deleteWhere(
+    session,
+    where: (t) => t.repository.inSet(repositories),
+  );
+  await IssueCopyRead.db.deleteWhere(
+    session,
+    where: (t) => t.repository.inSet(repositories),
+  );
   final gh = await FakeGh.make(token: 'gho_harbor');
   final github = await FakeGitHub.start(token: 'gho_harbor', login: 'sam');
   addTearDown(github.close);

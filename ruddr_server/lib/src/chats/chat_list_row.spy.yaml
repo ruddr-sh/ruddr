@@ -304,3 +304,7 @@ fields:
   ### app knows, before the launch answers, the chat it already shows.
   ### Null for one launched with none, and from a server before it.
   sendId: String?
+  ### The numbers of its project's issues started in it (S579; github.md,
+  ### *Issues*, Start), oldest first, which its head names: null or empty
+  ### for none. Sent again as a link starts or ends.
+  issues: List<int>?

@@ -123,7 +123,9 @@ String _inPackage(List<String> tests) => [
 
 /// What `reads` prints for [part], or for every part its script gives
 /// tests when none: a line for each read its tests make outside its paths
-/// in tool/ci/parts.txt, as `<part> <file>:<line> <path>`; one for a part
+/// in tool/ci/parts.txt, as `<part> <file>:<line> <path>`, and for each
+/// file its package takes from outside them, when they hold the whole
+/// package, as its check then analyzes all of it (L549); one for a part
 /// with no line there, and one for a [part] whose script gives no tests,
 /// so no part goes unread. None when there's nothing outside (S466).
 ///
@@ -138,7 +140,11 @@ List<String> ciReadsOutside(String root, {String? part}) {
         (null, _) => ['$name: no line in $ciPartsFile'],
         (_, null) => ['$name: tool/ci/$name.sh lists no tests'],
         (final kept?, final runs?) => [
-          for (final read in ciReadsOf(root, runs))
+          for (final read in {
+            ...ciReadsOf(root, runs),
+            if (kept.contains('${_packageOf(runs.first)}/'))
+              ...ciImportsOf(root, _packageOf(runs.first)),
+          })
             if (read.path == null || !partHas(kept, read.path!))
               '$name ${read.file}:${read.line} '
                   '${read.path ?? 'a path not given as a string: give it as a string'}',
@@ -161,6 +167,9 @@ typedef CiRead = ({String file, int line, String? path});
 /// by the analyzer (`parseString`), as test_batches.dart parses a test. A
 /// part's tests run in its package's folder, so a read is:
 ///
+/// - a file so taken from outside the `test/` folder of the tests' own
+///   package (L549): another package's, as a stand-in the app's tests share
+///   with the server's, or a tool of its own;
 /// - a string whose interpolation `${Directory.current.parent.path}`, or
 ///   `${Directory.current.path}` then `/../`, goes on with `/` and a path:
 ///   that path from the root;
@@ -194,6 +203,11 @@ List<CiRead> ciReadsOf(String root, List<String> tests) {
       for (var at = file.indexOf('/'); at >= 0; at = file.indexOf('/', at + 1))
         file.substring(0, at),
   };
+  // The test folder of the package the tests are in.
+  final own = {
+    for (final entry in tests) '${_packageOf(entry)}/test/',
+  };
+  final reads = <CiRead>{};
   // Each test file, then its support, each parsed once.
   final scanned = <String, _Source>{};
   final queue = [
@@ -210,10 +224,13 @@ List<CiRead> ciReadsOf(String root, List<String> tests) {
     if (scanned.containsKey(file)) continue;
     final source = _Source(file, File('$root/$file').readAsStringSync());
     scanned[file] = source;
-    for (final uri in source.uris) {
+    for (final (:line, :uri) in source.uris) {
       if (_taken(file, uri) case final imported?
           when files.contains(imported)) {
         queue.add(imported);
+        if (!own.any(imported.startsWith)) {
+          reads.add((file: file, line: line, path: imported));
+        }
       }
     }
   }
@@ -231,9 +248,8 @@ List<CiRead> ciReadsOf(String root, List<String> tests) {
   final helpers = {
     for (final source in scanned.values) ...source.helpers,
   };
-  final reads = <CiRead>{};
   for (final MapEntry(key: file, value: source) in scanned.entries) {
-    final package = file.substring(0, file.indexOf('/'));
+    final package = _packageOf(file);
     for (final anchor in source.anchors) {
       if (anchor.text case final text?) {
         if (held(anchor.fromRoot ? '' : package, text) case final path?) {
@@ -268,11 +284,55 @@ List<CiRead> ciReadsOf(String root, List<String> tests) {
       }
     }
   }
-  return reads.toList()..sort((a, b) {
+  return _inOrder(reads);
+}
+
+/// Each file outside [package], a folder at the root of the repository at
+/// [root], that a Dart file of it imports, exports or takes as a part by a
+/// relative path, or that one so taken does, in the order of their files
+/// and lines (L549): what the package's analysis reads, its tests that no
+/// part runs included, so a change to one can break it.
+List<CiRead> ciImportsOf(String root, String package) {
+  final files = _filesIn(root);
+  final reads = <CiRead>{};
+  final read = <String>{};
+  bool outside(String? taken) =>
+      taken != null && files.contains(taken) && !taken.startsWith('$package/');
+  void readIn(String file) {
+    if (!read.add(file)) return;
+    final text = File('$root/$file').readAsStringSync();
+    // One that takes none is never parsed: they're most of a package's.
+    if (!_takes
+        .allMatches(text)
+        .any((take) => outside(_taken(file, take[1]!)))) {
+      return;
+    }
+    for (final (:line, :uri) in _Source(file, text).uris) {
+      if (_taken(file, uri) case final taken? when outside(taken)) {
+        reads.add((file: file, line: line, path: taken));
+        readIn(taken);
+      }
+    }
+  }
+
+  files
+      .where((file) => file.startsWith('$package/') && file.endsWith('.dart'))
+      .forEach(readIn);
+  return _inOrder(reads);
+}
+
+/// A line that takes a file by its path, as `dart format` writes it.
+final _takes = RegExp("^(?:import|export|part) '([^':]+)'", multiLine: true);
+
+/// [reads] in the order of their files and lines.
+List<CiRead> _inOrder(Iterable<CiRead> reads) => reads.toList()
+  ..sort((a, b) {
     final byFile = a.file.compareTo(b.file);
     return byFile != 0 ? byFile : a.line.compareTo(b.line);
   });
-}
+
+/// The package [path], from the repository's root, is in: its first folder.
+String _packageOf(String path) => path.substring(0, path.indexOf('/'));
 
 /// The calls that open a path from where the test runs ([ciReadsOf]).
 const _opens = {'File', 'Directory', 'Link'};
@@ -355,17 +415,19 @@ class _Source {
       path: path,
       throwIfDiagnostics: false,
     );
+    int lineOf(int offset) => parsed.lineInfo.getLocation(offset).lineNumber;
     for (final directive in parsed.unit.directives) {
       if (directive case UriBasedDirective(:final uri)) {
-        if (uri.stringValue case final value?) uris.add(value);
+        if (uri.stringValue case final value?) {
+          uris.add((line: lineOf(uri.offset), uri: value));
+        }
       }
     }
-    parsed.unit.accept(
-      _Reader(this, (offset) => parsed.lineInfo.getLocation(offset).lineNumber),
-    );
+    parsed.unit.accept(_Reader(this, lineOf));
   }
 
-  final uris = <String>[];
+  /// Each file it imports, exports or takes as a part, with its line.
+  final uris = <({int line, String uri})>[];
 
   final anchors = <_Anchor>[];
 

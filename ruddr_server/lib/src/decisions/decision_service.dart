@@ -73,6 +73,7 @@ import '../timing/call_timing.dart';
 
 part 'answers.dart';
 part 'issue_glances.dart';
+part 'issue_lists.dart';
 part 'pages.dart';
 part 'pull_github.dart';
 part 'pull_lanes.dart';
@@ -177,6 +178,16 @@ final class DecisionService {
   /// reviewer deletes the chat it started (S567). Set once the deletes
   /// are, which need the decisions; without it, that chat stays.
   Future<void> Function(int chatId)? deleteChat;
+
+  /// Forgets the chats [chatIds], deleted (S101): the issues started in
+  /// them are linked to none (S579), their rows told.
+  Future<void> forgetChats(List<int> chatIds) =>
+      reviews._issueLists.forgetChats(chatIds);
+
+  /// Tells the chats' list that chat [chatId]'s issues moved, as Start
+  /// links one to it or Undo takes the link back (S579;
+  /// [ChatListRow.issues]): its row is sent again.
+  void Function(int chatId)? chatIssuesMoved;
 
   /// The agents your notes and answers are typed into, and whose chats
   /// are told their decisions' and pages' events for you (S89, S211;
@@ -514,6 +525,7 @@ final class DecisionService {
         reviewRows,
         folderRows,
         unitRows,
+        issueChats,
       ) = await withSession(
         (session) async => (
           await Decision.db.find(session, orderBy: (t) => t.id),
@@ -521,10 +533,13 @@ final class DecisionService {
           await Review.db.find(session, orderBy: (t) => t.id),
           await ReviewFolder.db.find(session, orderBy: (t) => t.id),
           await ReviewUnit.db.find(session, orderBy: (t) => t.id),
+          await IssueChat.db.find(session, orderBy: (t) => t.id),
         ),
       );
       // A review's page is titled by its review's row (S115).
       reviews._take(reviewRows, folderRows, unitRows);
+      // Each chat's row names the issues started in it (S579).
+      reviews._issueLists._take(issueChats);
       // The pages first: whom a page's question waits on reads whether its
       // page's notes go together (S81).
       await pages._start(pageRows);

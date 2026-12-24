@@ -27,6 +27,7 @@ import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
 import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
 import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
+import 'package:ruddr_client/src/protocol/github/issue_found.dart' as _i5nt18m8;
 import 'package:ruddr_client/src/protocol/pages/markdown_change.dart'
     as _is8424n4;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
@@ -199,9 +200,18 @@ import 'github/collaborator_place.dart' as _iq5qxngv;
 import 'github/collaborators_event.dart' as _iniuhj0q;
 import 'github/collaborators_event_kind.dart' as _i3fcdrj6;
 import 'github/issue_comment.dart' as _i4hil7kp;
+import 'github/issue_found.dart' as _i8w51v2d;
+import 'github/issue_found_in.dart' as _idumqfu9;
 import 'github/issue_glance.dart' as _idvieb44;
+import 'github/issue_group.dart' as _iftmie1b;
+import 'github/issue_looks.dart' as _impy0val;
 import 'github/issue_post_sheet.dart' as _iz0dxfog;
 import 'github/issue_reply.dart' as _ij8h1vzf;
+import 'github/issue_row.dart' as _i00ixar5;
+import 'github/issue_tab.dart' as _iqzkmego;
+import 'github/issue_word.dart' as _i3y88x1a;
+import 'github/issues_event.dart' as _iai7w7ge;
+import 'github/issues_event_kind.dart' as _ig0eamvc;
 import 'github/pull_request_event.dart' as _i3lfmblc;
 import 'github/pull_request_event_kind.dart' as _iahhz987;
 import 'github/pull_request_issue.dart' as _inr2scs9;
@@ -555,9 +565,18 @@ export 'github/collaborator_place.dart';
 export 'github/collaborators_event.dart';
 export 'github/collaborators_event_kind.dart';
 export 'github/issue_comment.dart';
+export 'github/issue_found.dart';
+export 'github/issue_found_in.dart';
 export 'github/issue_glance.dart';
+export 'github/issue_group.dart';
+export 'github/issue_looks.dart';
 export 'github/issue_post_sheet.dart';
 export 'github/issue_reply.dart';
+export 'github/issue_row.dart';
+export 'github/issue_tab.dart';
+export 'github/issue_word.dart';
+export 'github/issues_event.dart';
+export 'github/issues_event_kind.dart';
 export 'github/pull_request_event.dart';
 export 'github/pull_request_event_kind.dart';
 export 'github/pull_request_issue.dart';
@@ -926,9 +945,18 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iniuhj0q.CollaboratorsEvent>,
           _isc.getType<_i3fcdrj6.CollaboratorsEventKind>,
           _isc.getType<_i4hil7kp.IssueComment>,
+          _isc.getType<_i8w51v2d.IssueFound>,
+          _isc.getType<_idumqfu9.IssueFoundIn>,
           _isc.getType<_idvieb44.IssueGlance>,
+          _isc.getType<_iftmie1b.IssueGroup>,
+          _isc.getType<_impy0val.IssueLooks>,
           _isc.getType<_iz0dxfog.IssuePostSheet>,
           _isc.getType<_ij8h1vzf.IssueReply>,
+          _isc.getType<_i00ixar5.IssueRow>,
+          _isc.getType<_iqzkmego.IssueTab>,
+          _isc.getType<_i3y88x1a.IssueWord>,
+          _isc.getType<_iai7w7ge.IssuesEvent>,
+          _isc.getType<_ig0eamvc.IssuesEventKind>,
           _isc.getType<_i3lfmblc.PullRequestEvent>,
           _isc.getType<_iahhz987.PullRequestEventKind>,
           _isc.getType<_inr2scs9.PullRequestIssue>,
@@ -1282,9 +1310,18 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iniuhj0q.CollaboratorsEvent?>,
           _isc.getType<_i3fcdrj6.CollaboratorsEventKind?>,
           _isc.getType<_i4hil7kp.IssueComment?>,
+          _isc.getType<_i8w51v2d.IssueFound?>,
+          _isc.getType<_idumqfu9.IssueFoundIn?>,
           _isc.getType<_idvieb44.IssueGlance?>,
+          _isc.getType<_iftmie1b.IssueGroup?>,
+          _isc.getType<_impy0val.IssueLooks?>,
           _isc.getType<_iz0dxfog.IssuePostSheet?>,
           _isc.getType<_ij8h1vzf.IssueReply?>,
+          _isc.getType<_i00ixar5.IssueRow?>,
+          _isc.getType<_iqzkmego.IssueTab?>,
+          _isc.getType<_i3y88x1a.IssueWord?>,
+          _isc.getType<_iai7w7ge.IssuesEvent?>,
+          _isc.getType<_ig0eamvc.IssuesEventKind?>,
           _isc.getType<_i3lfmblc.PullRequestEvent?>,
           _isc.getType<_iahhz987.PullRequestEventKind?>,
           _isc.getType<_inr2scs9.PullRequestIssue?>,
@@ -1525,6 +1562,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i6x84fa7.TeamMember>?>,
           _isc.getType<List<_i2wdaqwy.AnsweredThread>>,
           _isc.getType<List<_i2wdaqwy.AnsweredThread>?>,
+          _isc.getType<List<int>>,
+          _isc.getType<List<int>?>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>?>,
           _isc.getType<List<_itjlei9x.GoalAction>>,
@@ -1534,8 +1573,6 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ia7fzy07.ChatModelPart>>,
           _isc.getType<List<_ia7fzy07.ChatModelPart>?>,
           _isc.getType<List<_i57mmuz2.ChatThread>>,
-          _isc.getType<List<int>>,
-          _isc.getType<List<int>?>,
           _isc.getType<List<_i57mmuz2.ChatThread>?>,
           _isc.getType<List<_i9jqdasl.PageEntry>>,
           _isc.getType<List<_i9jqdasl.PageEntry>?>,
@@ -1561,6 +1598,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i7qm067u.Collaborator>>,
           _isc.getType<List<_i7qm067u.Collaborator>?>,
           _isc.getType<List<_i4hil7kp.IssueComment>>,
+          _isc.getType<List<_i00ixar5.IssueRow>>,
+          _isc.getType<List<_i00ixar5.IssueRow>?>,
           _isc.getType<List<_igofs35x.PullRequestRow>>,
           _isc.getType<List<_igofs35x.PullRequestRow>?>,
           _isc.getType<List<_inr2scs9.PullRequestIssue>>,
@@ -1670,6 +1709,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i7xydf8l.ReviewFoundSymbol>>,
           _isc.getType<List<_icxckvz5.ReviewPlace>>,
           _isc.getType<List<_is8424n4.MarkdownChange>>,
+          _isc.getType<List<_i5nt18m8.IssueFound>>,
           _isc.getType<List<_i0459iad.NoteView>>,
           _isc.getType<List<_ijf67sg8.ProjectView>>,
           _isc.getType<List<_i5uuxpii.ArtifactLink>>,
@@ -1839,9 +1879,18 @@ class Protocol extends _isc.SerializationManager
           'CollaboratorsEvent',
           'CollaboratorsEventKind',
           'IssueComment',
+          'IssueFound',
+          'IssueFoundIn',
           'IssueGlance',
+          'IssueGroup',
+          'IssueLooks',
           'IssuePostSheet',
           'IssueReply',
+          'IssueRow',
+          'IssueTab',
+          'IssueWord',
+          'IssuesEvent',
+          'IssuesEventKind',
           'PullRequestEvent',
           'PullRequestEventKind',
           'PullRequestIssue',
@@ -2510,14 +2559,41 @@ class Protocol extends _isc.SerializationManager
     if (t == _i4hil7kp.IssueComment) {
       return _i4hil7kp.IssueComment.fromJson(data) as T;
     }
+    if (t == _i8w51v2d.IssueFound) {
+      return _i8w51v2d.IssueFound.fromJson(data) as T;
+    }
+    if (t == _idumqfu9.IssueFoundIn) {
+      return _idumqfu9.IssueFoundIn.fromJson(data) as T;
+    }
     if (t == _idvieb44.IssueGlance) {
       return _idvieb44.IssueGlance.fromJson(data) as T;
+    }
+    if (t == _iftmie1b.IssueGroup) {
+      return _iftmie1b.IssueGroup.fromJson(data) as T;
+    }
+    if (t == _impy0val.IssueLooks) {
+      return _impy0val.IssueLooks.fromJson(data) as T;
     }
     if (t == _iz0dxfog.IssuePostSheet) {
       return _iz0dxfog.IssuePostSheet.fromJson(data) as T;
     }
     if (t == _ij8h1vzf.IssueReply) {
       return _ij8h1vzf.IssueReply.fromJson(data) as T;
+    }
+    if (t == _i00ixar5.IssueRow) {
+      return _i00ixar5.IssueRow.fromJson(data) as T;
+    }
+    if (t == _iqzkmego.IssueTab) {
+      return _iqzkmego.IssueTab.fromJson(data) as T;
+    }
+    if (t == _i3y88x1a.IssueWord) {
+      return _i3y88x1a.IssueWord.fromJson(data) as T;
+    }
+    if (t == _iai7w7ge.IssuesEvent) {
+      return _iai7w7ge.IssuesEvent.fromJson(data) as T;
+    }
+    if (t == _ig0eamvc.IssuesEventKind) {
+      return _ig0eamvc.IssuesEventKind.fromJson(data) as T;
     }
     if (t == _i3lfmblc.PullRequestEvent) {
       return _i3lfmblc.PullRequestEvent.fromJson(data) as T;
@@ -3646,8 +3722,20 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_i4hil7kp.IssueComment?>()) {
       return (data != null ? _i4hil7kp.IssueComment.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_i8w51v2d.IssueFound?>()) {
+      return (data != null ? _i8w51v2d.IssueFound.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_idumqfu9.IssueFoundIn?>()) {
+      return (data != null ? _idumqfu9.IssueFoundIn.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_idvieb44.IssueGlance?>()) {
       return (data != null ? _idvieb44.IssueGlance.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iftmie1b.IssueGroup?>()) {
+      return (data != null ? _iftmie1b.IssueGroup.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_impy0val.IssueLooks?>()) {
+      return (data != null ? _impy0val.IssueLooks.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iz0dxfog.IssuePostSheet?>()) {
       return (data != null ? _iz0dxfog.IssuePostSheet.fromJson(data) : null)
@@ -3655,6 +3743,22 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ij8h1vzf.IssueReply?>()) {
       return (data != null ? _ij8h1vzf.IssueReply.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i00ixar5.IssueRow?>()) {
+      return (data != null ? _i00ixar5.IssueRow.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iqzkmego.IssueTab?>()) {
+      return (data != null ? _iqzkmego.IssueTab.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i3y88x1a.IssueWord?>()) {
+      return (data != null ? _i3y88x1a.IssueWord.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iai7w7ge.IssuesEvent?>()) {
+      return (data != null ? _iai7w7ge.IssuesEvent.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ig0eamvc.IssuesEventKind?>()) {
+      return (data != null ? _ig0eamvc.IssuesEventKind.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_i3lfmblc.PullRequestEvent?>()) {
       return (data != null ? _i3lfmblc.PullRequestEvent.fromJson(data) : null)
@@ -4613,6 +4717,15 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
+    if (t == _isc.getType<List<int>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<int>(e)).toList()
+              : null)
+          as T;
+    }
     if (t == List<_iir6lv4h.DecisionEntry>) {
       return (data as List)
               .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
@@ -4671,15 +4784,6 @@ class Protocol extends _isc.SerializationManager
       return (data as List)
               .map((e) => deserialize<_i57mmuz2.ChatThread>(e))
               .toList()
-          as T;
-    }
-    if (t == List<int>) {
-      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
-    }
-    if (t == _isc.getType<List<int>?>()) {
-      return (data != null
-              ? (data as List).map((e) => deserialize<int>(e)).toList()
-              : null)
           as T;
     }
     if (t == _isc.getType<List<_i57mmuz2.ChatThread>?>()) {
@@ -4848,6 +4952,20 @@ class Protocol extends _isc.SerializationManager
       return (data as List)
               .map((e) => deserialize<_i4hil7kp.IssueComment>(e))
               .toList()
+          as T;
+    }
+    if (t == List<_i00ixar5.IssueRow>) {
+      return (data as List)
+              .map((e) => deserialize<_i00ixar5.IssueRow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i00ixar5.IssueRow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i00ixar5.IssueRow>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_igofs35x.PullRequestRow>) {
@@ -5571,6 +5689,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i5nt18m8.IssueFound>) {
+      return (data as List)
+              .map((e) => deserialize<_i5nt18m8.IssueFound>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i0459iad.NoteView>) {
       return (data as List)
               .map((e) => deserialize<_i0459iad.NoteView>(e))
@@ -5810,9 +5934,18 @@ class Protocol extends _isc.SerializationManager
       _iniuhj0q.CollaboratorsEvent => 'CollaboratorsEvent',
       _i3fcdrj6.CollaboratorsEventKind => 'CollaboratorsEventKind',
       _i4hil7kp.IssueComment => 'IssueComment',
+      _i8w51v2d.IssueFound => 'IssueFound',
+      _idumqfu9.IssueFoundIn => 'IssueFoundIn',
       _idvieb44.IssueGlance => 'IssueGlance',
+      _iftmie1b.IssueGroup => 'IssueGroup',
+      _impy0val.IssueLooks => 'IssueLooks',
       _iz0dxfog.IssuePostSheet => 'IssuePostSheet',
       _ij8h1vzf.IssueReply => 'IssueReply',
+      _i00ixar5.IssueRow => 'IssueRow',
+      _iqzkmego.IssueTab => 'IssueTab',
+      _i3y88x1a.IssueWord => 'IssueWord',
+      _iai7w7ge.IssuesEvent => 'IssuesEvent',
+      _ig0eamvc.IssuesEventKind => 'IssuesEventKind',
       _i3lfmblc.PullRequestEvent => 'PullRequestEvent',
       _iahhz987.PullRequestEventKind => 'PullRequestEventKind',
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
@@ -6332,12 +6465,30 @@ class Protocol extends _isc.SerializationManager
         return 'CollaboratorsEventKind';
       case _i4hil7kp.IssueComment():
         return 'IssueComment';
+      case _i8w51v2d.IssueFound():
+        return 'IssueFound';
+      case _idumqfu9.IssueFoundIn():
+        return 'IssueFoundIn';
       case _idvieb44.IssueGlance():
         return 'IssueGlance';
+      case _iftmie1b.IssueGroup():
+        return 'IssueGroup';
+      case _impy0val.IssueLooks():
+        return 'IssueLooks';
       case _iz0dxfog.IssuePostSheet():
         return 'IssuePostSheet';
       case _ij8h1vzf.IssueReply():
         return 'IssueReply';
+      case _i00ixar5.IssueRow():
+        return 'IssueRow';
+      case _iqzkmego.IssueTab():
+        return 'IssueTab';
+      case _i3y88x1a.IssueWord():
+        return 'IssueWord';
+      case _iai7w7ge.IssuesEvent():
+        return 'IssuesEvent';
+      case _ig0eamvc.IssuesEventKind():
+        return 'IssuesEventKind';
       case _i3lfmblc.PullRequestEvent():
         return 'PullRequestEvent';
       case _iahhz987.PullRequestEventKind():
@@ -7210,14 +7361,41 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'IssueComment') {
       return deserialize<_i4hil7kp.IssueComment>(data['data']);
     }
+    if (dataClassName == 'IssueFound') {
+      return deserialize<_i8w51v2d.IssueFound>(data['data']);
+    }
+    if (dataClassName == 'IssueFoundIn') {
+      return deserialize<_idumqfu9.IssueFoundIn>(data['data']);
+    }
     if (dataClassName == 'IssueGlance') {
       return deserialize<_idvieb44.IssueGlance>(data['data']);
+    }
+    if (dataClassName == 'IssueGroup') {
+      return deserialize<_iftmie1b.IssueGroup>(data['data']);
+    }
+    if (dataClassName == 'IssueLooks') {
+      return deserialize<_impy0val.IssueLooks>(data['data']);
     }
     if (dataClassName == 'IssuePostSheet') {
       return deserialize<_iz0dxfog.IssuePostSheet>(data['data']);
     }
     if (dataClassName == 'IssueReply') {
       return deserialize<_ij8h1vzf.IssueReply>(data['data']);
+    }
+    if (dataClassName == 'IssueRow') {
+      return deserialize<_i00ixar5.IssueRow>(data['data']);
+    }
+    if (dataClassName == 'IssueTab') {
+      return deserialize<_iqzkmego.IssueTab>(data['data']);
+    }
+    if (dataClassName == 'IssueWord') {
+      return deserialize<_i3y88x1a.IssueWord>(data['data']);
+    }
+    if (dataClassName == 'IssuesEvent') {
+      return deserialize<_iai7w7ge.IssuesEvent>(data['data']);
+    }
+    if (dataClassName == 'IssuesEventKind') {
+      return deserialize<_ig0eamvc.IssuesEventKind>(data['data']);
     }
     if (dataClassName == 'PullRequestEvent') {
       return deserialize<_i3lfmblc.PullRequestEvent>(data['data']);

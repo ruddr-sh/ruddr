@@ -96,6 +96,7 @@ final class ChatDeletes {
       await said?.forget(id);
     }
     await routines?.forgetChats(ids);
+    await decisions.forgetChats(ids);
     return ids;
   }
 }

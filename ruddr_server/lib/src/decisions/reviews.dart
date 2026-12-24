@@ -378,6 +378,10 @@ final class ReviewService {
   /// The issues their PRs close, at a glance, and your replies (S569).
   late final _glances = _IssueGlances(this);
 
+  /// A project's open issues, from the server's copy of its repository's
+  /// (S579).
+  late final _issueLists = _IssueLists(this);
+
   /// Project [projectId]'s open PRs, as `pullRequests.watch` streams them
   /// (S556; [_PullLanes]): a snapshot of their rows, then each row as it
   /// changes, comes or goes, and `read` once they're read from GitHub.
@@ -437,6 +441,51 @@ final class ReviewService {
     int number, {
     required String words,
   }) => _glances.post(projectId, number, words: words);
+
+  /// Project [projectId]'s open issues, as `issues.watchOpen` streams
+  /// them (S579; [_IssueLists]): the copy's rows, with your looks, then
+  /// each as it moves.
+  Stream<IssuesEvent> openIssues(int projectId) =>
+      _issueLists.watchOpen(projectId);
+
+  /// You left [tab] of project [projectId]'s Issues view, shown what came
+  /// up to [upTo]: its look moves there, never back (S579).
+  Future<void> lookedAtIssues(int projectId, IssueTab tab, DateTime upTo) =>
+      _issueLists.lookedAt(projectId, tab, upTo);
+
+  /// Find in [tab] of project [projectId]'s Issues view, over the copy
+  /// (S579).
+  Future<List<IssueFound>> findIssues(
+    int projectId,
+    IssueTab tab,
+    String words,
+  ) => _issueLists.find(projectId, tab, words);
+
+  /// Start: project [projectId]'s issue [number] given to chat [chatId]
+  /// with [ask] (S579).
+  Future<void> giveIssueTo(
+    int projectId,
+    int number,
+    int chatId,
+    String ask,
+  ) => _issueLists.giveTo(projectId, number, chatId, ask);
+
+  /// Start on New coordinator: [request]'s chat started for project
+  /// [projectId]'s issue [number], given it (S579); returns its agent.
+  Future<AgentView> startIssueCoordinator(
+    int projectId,
+    int number,
+    LaunchRequest request,
+  ) => _issueLists.startCoordinator(projectId, number, request);
+
+  /// Undo of Start: project [projectId]'s issue [number] linked to no chat
+  /// (S579).
+  Future<void> takeIssueBack(int projectId, int number) =>
+      _issueLists.takeBack(projectId, number);
+
+  /// The numbers of the issues started in chat [chatId], oldest first, as
+  /// its row names them (S579).
+  List<int> issuesOfChat(int chatId) => _issueLists.issuesOf(chatId);
 
   /// Project [projectId]'s work, as `reviews.work` streams it (S130;
   /// [_WorkRows]): a snapshot of its rows, then each row as it changes or
@@ -598,6 +647,7 @@ final class ReviewService {
     await _github.close();
     await _lanes.close();
     await _glances.close();
+    await _issueLists.close();
     await _views.close();
     await _cards.close();
   }

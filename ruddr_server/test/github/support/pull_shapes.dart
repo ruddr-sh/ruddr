@@ -347,7 +347,8 @@ Map<String, Object?> checkRunShape(
 /// An issue of [repository] (`issues/{n}`; S556): [number] and [title],
 /// open or closed by [state], with [comments] and [labels], opened [at] by
 /// [author], standing in the repository as [association], with [body] as
-/// its opening post (S569), last updated at [updated], else [at].
+/// its opening post (S569), last updated at [updated], else [at], assigned
+/// to [assignees] (S579).
 Map<String, Object?> issueShape({
   required String repository,
   required int number,
@@ -360,6 +361,7 @@ Map<String, Object?> issueShape({
   String author = 'harbor-bot-free',
   String association = 'NONE',
   String body = '',
+  List<String> assignees = const [],
 }) => {
   'id': 7000000 + number,
   'number': number,
@@ -372,6 +374,7 @@ Map<String, Object?> issueShape({
   'created_at': gitHubTime(at),
   'updated_at': gitHubTime(updated ?? at),
   'user': gitHubUser(author),
+  'assignees': [for (final login in assignees) gitHubUser(login)],
   'author_association': association,
   'body': body,
   'html_url': 'https://github.com/$repository/issues/$number',
@@ -379,7 +382,8 @@ Map<String, Object?> issueShape({
 
 /// A comment of issue [number] of [repository] (`issues/{n}/comments`;
 /// S569): its [id], written by [author], standing in the repository as
-/// [association], at [at], its words [body].
+/// [association], at [at], its words [body], last edited at [updated],
+/// else [at] (S579).
 Map<String, Object?> issueCommentShape({
   required String repository,
   required int number,
@@ -387,13 +391,14 @@ Map<String, Object?> issueCommentShape({
   required String author,
   String association = 'NONE',
   required DateTime at,
+  DateTime? updated,
   required String body,
 }) => {
   'id': id,
   'user': gitHubUser(author),
   'author_association': association,
   'created_at': gitHubTime(at),
-  'updated_at': gitHubTime(at),
+  'updated_at': gitHubTime(updated ?? at),
   'body': body,
   'html_url': 'https://github.com/$repository/issues/$number#issuecomment-$id',
 };

@@ -336,34 +336,40 @@ final class _ReviewGives {
     }
   }
 
-  /// Deletes chat [chatId], a reviewer New reviewer started, as Delete
-  /// does (S101): its agent ends. A failure is logged.
+  /// Deletes chat [chatId], a reviewer New reviewer started, or a
+  /// coordinator an issue's Start did (S579), as Delete does (S101): its
+  /// agent ends. A failure is logged.
   Future<void> _deleted(int chatId) async {
     final delete = _decisions.deleteChat;
     if (delete == null) return;
     try {
       await delete(chatId);
     } on Object catch (error) {
-      _decisions._log('could not delete reviewer chat $chatId: $error');
+      _decisions._log('could not delete chat $chatId: $error');
     }
   }
 
   /// Throws [AgentException] unless chat [chatId] may take review
-  /// [pageId]: `notFound` for no such chat; `invalid` for one of another
-  /// project, archived or deleted.
-  void _checkTaker(int pageId, int chatId) {
+  /// [pageId] ([_checkChat]).
+  void _checkTaker(int pageId, int chatId) =>
+      _checkChat(_pages._rows[pageId]!.projectId, chatId, 'a review');
+
+  /// Throws [AgentException] unless chat [chatId] may take [what], work of
+  /// project [projectId]'s, a review or an issue (S579): `notFound` for no
+  /// such chat; `invalid` for one of another project, archived or
+  /// deleted.
+  void _checkChat(int projectId, int chatId, String what) {
     final agents = _decisions.agents;
     final chat = agents?.chat(chatId);
     if (agents == null || chat == null) {
       throw DecisionService._notFound('no chat $chatId');
     }
-    final projectId = _pages._rows[pageId]!.projectId;
     if (chat.projectId != projectId ||
         chat.deletedAt != null ||
         agents.rowOf(chatId)?.archivedAt != null) {
       throw DecisionService._invalid(
-        'chat $chatId isn\'t one of project $projectId\'s chats to give a '
-        'review to',
+        'chat $chatId isn\'t one of project $projectId\'s chats to give '
+        '$what to',
       );
     }
   }
