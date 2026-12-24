@@ -148,17 +148,8 @@ class LiveLine extends HookConsumerWidget {
     final says = underway == null && left == null && stepping
         ? this.words
         : null;
-    // The call it runs, when it names something: one with no summary, as
-    // a to-do list's read, leaves the step to Thinking or Working. A change
-    // to its state or a call of its team names itself as its run does.
-    final call = switch (this.call) {
-      _ when underway != null => null,
-      ToolCall(:final summary?) && final call when summary.trim().isNotEmpty =>
-        call,
-      final StateChange line => line,
-      final TeamCall line => line,
-      _ => null,
-    };
+    // The call it runs, while nothing else is under way.
+    final call = underway == null ? this.call : null;
     // The command its poll waits on, within its turn, as its card names it.
     final waitsOn = underway == null && stepping ? this.waitsOn : null;
     final since = switch (underway) {
@@ -187,57 +178,8 @@ class LiveLine extends HookConsumerWidget {
     // Its words end in one … while its face moves, as what's under way
     // does; a call's line, drawn as its run draws it, takes none
     // (polish.md, *3*).
-    String said(String text) => chat.works ? underWay(text) : text;
-    Widget words(String text) => Text(
-      said(text),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-    );
-    // What its agent says it does, as its bubble reads it (A69), a chat
-    // written by its number its chip (L248).
-    Widget agentWords(String text) => MessageLine(
-      said(text),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: style,
-      chips: true,
-    );
-    // Words that name a file's path show it as the run draws a file: the
-    // verb, then the file's name and its folder, the whole path its tip on
-    // the desktop (chat.md, *Its next step*, 6).
-    Widget? file(String text) {
-      if (pathWordsOf(text) case (:final verb, :final path)) {
-        final (:name, :folder) = filePlaceOf(path, chatFolder: chat.folder);
-        final line = InfoLineRow(
-          what: verb,
-          detail: InfoDetail.file(name, folder: folder),
-        );
-        return FormFactor.of(context) == FormFactor.phone
-            ? line
-            : PathTip(path: path, copies: false, child: line);
-      }
-      return null;
-    }
-
-    // A command as its card names it, the one a poll waits on or the one
-    // left running once its turn ended, set whole as its run sets the
-    // call's words, by its adapter's mark, alone, with no … after it: code,
-    // a script's path too, or words in Geist, a description of it, a path
-    // it names too (S426). Unmarked, from a server before S426, it reads
-    // as it did before, its file or code (chat.md, *One machine decides
-    // it*, 3).
-    Widget asCalled(String command, {required bool? code}) => switch (code) {
-      final code? => InfoLineRow(
-        what: '',
-        detail: InfoDetail.called(command, code: code),
-      ),
-      null =>
-        file(command) ??
-            InfoLineRow(what: '', detail: InfoDetail.code(command)),
-    };
+    Widget words(String text) =>
+        LiveWords.said(chat.works ? underWay(text) : text, style: style);
 
     final line = LineBox(
       fontSize: FontSizes.s,
@@ -254,8 +196,13 @@ class LiveLine extends HookConsumerWidget {
           // What it does takes the row, cut short as a run's line is, a
           // file's folder giving way first.
           Expanded(
-            child: switch ((underway, left, says, call)) {
-              _ when switching != null => agentWords(switchingLabel(switching)),
+            child: switch ((underway, left)) {
+              _ when switching != null => LiveWords.written(
+                chat.works
+                    ? underWay(switchingLabel(switching))
+                    : switchingLabel(switching),
+                style: style,
+              ),
               _ when held => const SizedBox.shrink(),
               _ when interruption != null => words(
                 interruptionWords(
@@ -264,23 +211,28 @@ class LiveLine extends HookConsumerWidget {
                   now,
                 ),
               ),
-              (final step?, _, _, _) => words(
-                underwayLabel(step, chat.context),
-              ),
-              (_, final left?, _, _) => asCalled(left, code: leftCode),
-              (_, _, final says?, _) => file(says) ?? agentWords(says),
-              _ when waitsOn != null => asCalled(waitsOn, code: waitsOnCode),
-              (_, _, _, final call?) => InfoLine(
-                item: call,
+              (final step?, _) => words(underwayLabel(step, chat.context)),
+              (_, final left?) => LiveWords.called(
+                left,
+                code: leftCode,
                 chat: chat,
-                live: true,
               ),
               // At rest, with nothing left running, underway, interrupted
               // or switching, as while you read further up its place is
               // kept until you're back at the foot (A185): no words and no
               // count, at its height.
-              _ when !stepping => const SizedBox.shrink(),
-              _ => words(thinking ? 'Thinking' : 'Working'),
+              _ when !stepping && !LiveWords.names(call) =>
+                const SizedBox.shrink(),
+              _ => LiveWords(
+                chat: chat,
+                words: says,
+                waitsOn: waitsOn,
+                waitsOnCode: waitsOnCode,
+                call: call,
+                thinking: thinking,
+                trails: chat.works,
+                style: style,
+              ),
             },
           ),
           // Its height overflows the line's, which keeps its own.
@@ -321,5 +273,150 @@ class LiveLine extends HookConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// What an agent does now, in words alone, on one line (chat.md, *Its next
+/// step*): its own [words] for it, which name a file as its run does; else
+/// the command its poll [waitsOn], as its card names it; else the [call] it
+/// runs, or ran last, as its run draws it, when it names something; else
+/// Thinking or Working. The live line's, and a row's on Pause all's sheet,
+/// whose words end the row where the text around them does.
+class LiveWords extends StatelessWidget {
+  const LiveWords({
+    super.key,
+    required this.chat,
+    this.words,
+    this.waitsOn,
+    this.waitsOnCode,
+    this.call,
+    this.thinking = false,
+    this.trails = false,
+    required this.style,
+  });
+
+  /// The words for [step], which the server decided for [chat]'s agent;
+  /// Working while it tells none.
+  LiveWords.of(
+    LiveStep? step, {
+    super.key,
+    required this.chat,
+    required this.style,
+  }) : words = switch (step) {
+         StepWords(:final text) => text,
+         _ => null,
+       },
+       waitsOn = switch (step) {
+         StepWaits(:final command) => command,
+         _ => null,
+       },
+       waitsOnCode = switch (step) {
+         StepWaits(:final code) => code,
+         _ => null,
+       },
+       call = switch (step) {
+         StepCall(:final item) => item,
+         _ => null,
+       },
+       thinking = step is StepThinking,
+       trails = false;
+
+  final Chat chat;
+  final String? words;
+  final String? waitsOn;
+  final bool? waitsOnCode;
+  final ThreadItem? call;
+  final bool thinking;
+
+  /// Whether its words end in one …, as what's under way does while a face
+  /// moves beside it (polish.md, *3*); a call's line takes none.
+  final bool trails;
+
+  /// The type of its words; a call's is its run's.
+  final TextStyle style;
+
+  /// Whether [call] names something: one with no summary, as a to-do list's
+  /// read, leaves the step to Thinking or Working. A change to its state or
+  /// a call of its team names itself as its run does.
+  static bool names(ThreadItem? call) => switch (call) {
+    ToolCall(:final summary?) => summary.trim().isNotEmpty,
+    StateChange() || TeamCall() => true,
+    _ => false,
+  };
+
+  /// The app's own words, [text], cut short at the line's end.
+  static Widget said(String text, {required TextStyle style}) => Text(
+    text,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  );
+
+  /// What an agent says, [text], as its bubble reads it (A69), a chat
+  /// written by its number its chip (L248).
+  static Widget written(String text, {required TextStyle style}) => MessageLine(
+    text,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+    chips: true,
+  );
+
+  /// Words that name a file's path show it as the run draws a file: the
+  /// verb, then the file's name and its folder, the whole path its tip on
+  /// the desktop (chat.md, *Its next step*, 6); null for any others.
+  static Widget? _file(BuildContext context, String text, Chat chat) {
+    if (pathWordsOf(text) case (:final verb, :final path)) {
+      final (:name, :folder) = filePlaceOf(path, chatFolder: chat.folder);
+      final line = InfoLineRow(
+        what: verb,
+        detail: InfoDetail.file(name, folder: folder),
+      );
+      return FormFactor.of(context) == FormFactor.phone
+          ? line
+          : PathTip(path: path, copies: false, child: line);
+    }
+    return null;
+  }
+
+  /// A command as its card names it, the one a poll waits on or the one
+  /// left running once its turn ended, set whole as its run sets the
+  /// call's words, by its adapter's mark, alone, with no … after it: code,
+  /// a script's path too, or words in Geist, a description of it, a path
+  /// it names too (S426). Unmarked, from a server before S426, it reads
+  /// as it did before, its file or code (chat.md, *One machine decides
+  /// it*, 3).
+  static Widget called(
+    String command, {
+    required bool? code,
+    required Chat chat,
+  }) => switch (code) {
+    final code? => InfoLineRow(
+      what: '',
+      detail: InfoDetail.called(command, code: code),
+    ),
+    null => Builder(
+      builder: (context) =>
+          _file(context, command, chat) ??
+          InfoLineRow(what: '', detail: InfoDetail.code(command)),
+    ),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    String ended(String text) => trails ? underWay(text) : text;
+    return switch ((words, waitsOn, call)) {
+      (final words?, _, _) =>
+        _file(context, words, chat) ?? written(ended(words), style: style),
+      (_, final waitsOn?, _) => called(waitsOn, code: waitsOnCode, chat: chat),
+      (_, _, final call?) when names(call) => InfoLine(
+        item: call,
+        chat: chat,
+        live: true,
+      ),
+      _ => said(ended(thinking ? 'Thinking' : 'Working'), style: style),
+    };
   }
 }

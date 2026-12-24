@@ -648,7 +648,8 @@ class _RuddrVersion extends ConsumerWidget {
 /// The foot's line of the machine, under what the bar says of Pause all
 /// while it has anything to say ([pauseAllWords]); while it pauses or
 /// resumes, a tap on its words shows its sheet again, its steps or its
-/// agents coming back (return/p1 A).
+/// agents coming back (return/p1 A), and once paused too, where the server
+/// stops each agent at its step, as the sheet stays then (A489).
 class _PauseAllFoot extends HookConsumerWidget {
   const _PauseAllFoot({required this.pulls, required this.figures});
 
@@ -668,6 +669,9 @@ class _PauseAllFoot extends HookConsumerWidget {
           : interruptedWordsChange(interrupted, now),
     );
     final words = pauseAllWords(all, now);
+    final stays = ref.watch(
+      pauseAllToldProvider.select((told) => told.value != null),
+    );
     // How many agents are interrupted, and the next try, on a line of its
     // own, a tap on which opens Pause all's panel at them (S146).
     final interruptedLine = switch (interruptedWords(interrupted, now)) {
@@ -719,7 +723,8 @@ class _PauseAllFoot extends HookConsumerWidget {
           child: switch (line) {
             final line?
                 when all.step == PauseAllStep.pausing ||
-                    all.step == PauseAllStep.resuming =>
+                    all.step == PauseAllStep.resuming ||
+                    all.step == PauseAllStep.paused && stays =>
               TouchTarget(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
