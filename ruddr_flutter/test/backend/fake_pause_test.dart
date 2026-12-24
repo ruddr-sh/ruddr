@@ -49,22 +49,16 @@ void main() {
     expect([for (final row in rows) row.agentId], [null, null, null, null]);
   });
 
-  test(
-    "Given Search's team at rest, its reviewer paused, "
-    'when Search is paused, '
-    "then Search's thread has its members' pauses and then its own.",
-    () async {
-      final backend = FakeBackend(chats: PauseOneState.atRest);
+  test("Given Search's team at rest, its reviewer paused, "
+      'when Search is paused, '
+      "then Search's thread has its own pause alone.", () async {
+    final backend = FakeBackend(chats: PauseOneState.atRest);
 
-      await backend.pause(TeamState.search.id);
+    await backend.pause(TeamState.search.id);
 
-      final lines = await pausesIn(backend, TeamState.search.id);
-      expect(
-        [for (final line in lines) line.member],
-        ['prototyper', 'implementer', null],
-      );
-    },
-  );
+    final lines = await pausesIn(backend, TeamState.search.id);
+    expect([for (final line in lines) line.resumed], [false]);
+  });
 
   test("Given Search's team at rest, "
       'when Search is paused, '
@@ -74,10 +68,7 @@ void main() {
     await backend.pause(TeamState.search.id);
 
     final lines = await pausesIn(backend, TeamState.prototyper.id);
-    expect(
-      [for (final line in lines) (line.member, line.resumed)],
-      [(null, false)],
-    );
+    expect([for (final line in lines) line.resumed], [false]);
   });
 
   test("Given Search's reviewer paused, "

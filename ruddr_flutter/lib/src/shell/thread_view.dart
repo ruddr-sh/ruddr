@@ -1837,13 +1837,13 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
               words: freshLabel(item, widget.now),
               solid: true,
             ),
-            // When it paused or resumed, or which member did, with when after
-            // it (the shell page, pauseone).
+            // When it paused or resumed (the shell page, pauseone), and what
+            // stopped it, a restart, after it.
             PauseLine(:final item) => InfoLineRow(
               glyph: item.resumed ? Glyphs.resume : Glyphs.pause,
               what: pauseLabel(item, widget.now),
-              detail: switch (pauseDetail(item, widget.now)) {
-                final at? => InfoDetail.plain(at),
+              detail: switch (pauseDetail(item)) {
+                final why? => InfoDetail.plain(why),
                 null => null,
               },
             ),

@@ -31,14 +31,10 @@ bool _sameDay(DateTime at, DateTime now) {
       day.day == today.day;
 }
 
-/// What [pause]'s line says (the shell page, pauseone): in its own chat,
-/// Paused or Resumed and when, at its time today, then yesterday, then on
-/// its date; in its coordinator's, Paused or Resumed and the member.
-String pauseLabel(Pause pause, DateTime now) {
-  final what = pause.resumed ? 'Resumed' : 'Paused';
-  if (pause.member case final member?) return '$what $member';
-  return whenLabelOf(what, pause.at, now);
-}
+/// What [pause]'s line says (the shell page, pauseone): Paused or Resumed
+/// and when, at its time today, then yesterday, then on its date.
+String pauseLabel(Pause pause, DateTime now) =>
+    whenLabelOf(pause.resumed ? 'Resumed' : 'Paused', pause.at, now);
 
 /// What the line where an agent started fresh says (design page 17, Started
 /// fresh): `Started fresh at 01:14 · a new session`, in its own chat alone,
@@ -58,14 +54,12 @@ String whenLabelOf(String what, DateTime at, DateTime now) {
   return '$what ${when == 'Yesterday' ? 'yesterday' : 'on $when'}';
 }
 
-/// What [pause]'s line says after a member's, in its coordinator's chat:
-/// when, as a message's time says it. Its own chat's says when in its
-/// words, and after a restart's what stopped it (S233; design page 41,
-/// section 4): `Paused at 14:33 · WSL restarted`.
-String? pauseDetail(Pause pause, DateTime now) => switch (pause) {
-  Pause(member: null, why: null) => null,
-  Pause(member: null, :final why?) => '· $why',
-  _ => stampLabel(pause.at, now),
+/// What [pause]'s line says after its words: after a restart's, what
+/// stopped it (S233; design page 41, section 4): `Paused at 14:33 · WSL
+/// restarted`.
+String? pauseDetail(Pause pause) => switch (pause.why) {
+  final why? => '· $why',
+  null => null,
 };
 
 /// What a message waiting for [agent]'s chat says before Cancel (the shell

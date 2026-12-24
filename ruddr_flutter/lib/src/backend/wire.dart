@@ -2892,15 +2892,17 @@ ThreadItem? itemOf(wire.ChatItem item) {
       before: item.contextBefore,
       after: item.contextAfter,
     ),
-    // An agent's pause and resume, from the server's records: in its own
-    // chat, or in its coordinator's with the member's name (SPEC §21).
+    // An agent's pause and resume, from the server's records, in its own
+    // chat (SPEC §21). A server before A482 names a member's in its
+    // coordinator's too, which shows none.
+    wire.ChatItemKind.paused ||
+    wire.ChatItemKind.resumed when item.toName != null => null,
     wire.ChatItemKind.paused || wire.ChatItemKind.resumed => Pause(
       id: id,
       at: at,
       runId: item.runId,
       runAt: item.runAt,
       resumed: item.kind == wire.ChatItemKind.resumed,
-      member: item.toName,
       why: item.pauseWhy,
     ),
     // Where the agent started fresh, from the server's records (S101;

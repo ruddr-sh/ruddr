@@ -61,7 +61,7 @@ class SaysGoneLater extends FakeBackend {
 
 void main() {
   group(
-    "Given Search's thread with the reviewer's pause at 15:10 and your message for the paused reviewer, and the clock at 15:12,",
+    "Given Search's thread with your message for the reviewer, paused at 15:10, and the clock at 15:12,",
     () {
       final now = DateTime(2026, 11, 6, 15, 12);
       // Your message as its bubble draws it, the reviewer a chip.
@@ -72,20 +72,6 @@ void main() {
         threads: {PauseOneState.search.id: PauseOneState.searchThread},
         clock: drawingClock(now),
       );
-
-      testWidgets('when it is open, '
-          'then the pause says Paused reviewer, with 15:10 after it.', (
-        tester,
-      ) async {
-        await openAt(
-          tester,
-          pauseOne(),
-          now: now,
-          chat: PauseOneState.search.id,
-        );
-
-        expect(lineSaying(tester, 'Paused reviewer').detail?.text, '15:10');
-      });
 
       testWidgets('when it is open, '
           'then your message waits dimmed.', (tester) async {
