@@ -542,12 +542,19 @@ final class Landing {
   /// Whether [branch] of [cwd]'s repository is at [commit] or after it.
   ///
   /// Throws [LandException] with git's words when it can't tell.
-  Future<bool> holds(String cwd, String branch, String commit) async {
+  Future<bool> holds(String cwd, String branch, String commit) =>
+      leadsTo(cwd, commit, 'refs/heads/$branch');
+
+  /// Whether [to], a commit or a branch's ref of [cwd]'s repository, is
+  /// [commit] or comes after it.
+  ///
+  /// Throws [LandException] with git's words when it can't tell.
+  Future<bool> leadsTo(String cwd, String commit, String to) async {
     final ancestor = await _git(cwd, [
       'merge-base',
       '--is-ancestor',
       commit,
-      'refs/heads/$branch',
+      to,
     ]);
     return switch (ancestor.exitCode) {
       0 => true,
@@ -1043,7 +1050,8 @@ final class Landing {
   }
 
   /// Fetches [branch] of [cwd]'s repository from its remote, else
-  /// `origin` (S425): its pull request's merge, which the branch follows.
+  /// `origin` (S425): its pull request's merge, or what someone else put
+  /// there (S687), which the branch follows.
   ///
   /// Throws [LandException] with git's words.
   Future<void> fetch(String cwd, String branch) async {

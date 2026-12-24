@@ -6,6 +6,8 @@ import 'package:ruddr_server/src/units/units.dart';
 
 import '../../hc/support/waits.dart' show until;
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../projects/support/folders.dart' show scratchFolder;
+import '../../support/executables.dart' show writeExecutable;
 import 'land_pool.dart';
 import 'stand_in_gh.dart';
 import 'unit_world.dart' show HeldTimers;
@@ -111,6 +113,43 @@ final class PullLands {
   /// The commit [branch] of its `origin` is at.
   Future<String> headOf(String branch) =>
       pool.world.git(remote, ['rev-parse', 'refs/heads/$branch']);
+
+  /// A commit of someone else's, [subject], on the remote's main, writing
+  /// [path] as its text [text], kept there and not on main yet
+  /// ([theyPush]; mechanics only); returns it.
+  Future<String> theirCommit(
+    String subject, {
+    required String path,
+    required String text,
+  }) async {
+    final git = pool.world.git;
+    final theirs = '${await scratchFolder('theirs')}/app';
+    await git(remote, ['clone', '-q', '-b', 'main', remote, theirs]);
+    await File('$theirs/$path').create(recursive: true);
+    await File('$theirs/$path').writeAsString(text);
+    await git(theirs, ['add', path]);
+    await git(theirs, ['commit', '-q', '-m', subject]);
+    await git(theirs, ['push', '-q', 'origin', 'HEAD:refs/heads/theirs']);
+    return git(theirs, ['rev-parse', 'HEAD']);
+  }
+
+  /// Someone else puts [commit], as [theirCommit] kept it, on the remote's
+  /// main (mechanics only).
+  Future<void> theyPush(String commit) =>
+      pool.world.git(remote, ['update-ref', 'refs/heads/main', commit]);
+
+  /// Has each read of its repository's `origin` run [script], a bash one,
+  /// in place of git's own `upload-pack` of the repository `$1`, which it
+  /// runs itself, as a remote slow to answer (mechanics only).
+  Future<void> remoteReadsBy(String script) async {
+    final reads = '${await scratchFolder('reads')}/upload-pack';
+    writeExecutable(reads, '#!/bin/bash\n$script\n');
+    await pool.world.git(pool.repository, [
+      'config',
+      'remote.origin.uploadpack',
+      reads,
+    ]);
+  }
 
   /// A minute passes, and the reads of the pull requests it times start,
   /// not waited for, as while a check waits at its gate.

@@ -25,9 +25,11 @@ import '../../support/executables.dart' show writeExecutable;
 /// the first read of a merged pull request fail, as GitHub briefly
 /// unreachable; a pull request's `shown` holding the head GitHub
 /// shows for it yet, as just after a push; `merge-hangs` making a
-/// merge answer never; and `checks-held/<number>`, a script the next
-/// `pr checks` of that pull request runs first, its lock let go, as
-/// GitHub slow to answer. The runs a push of a commit started are in
+/// merge answer never; `merge-runs/<number>.before` and `.after`, scripts
+/// a merge of that pull request runs just before and just after GitHub
+/// merges it, before its answer (S687); and `checks-held/<number>`, a
+/// script the next `pr checks` of that pull request runs first, its lock
+/// let go, as GitHub slow to answer. The runs a push of a commit started are in
 /// `started/<commit>.json`, none until it's there (S679); and `offline`
 /// makes each call fail, as with the connection lost.
 const _standInGh = r'''#!/bin/bash
@@ -196,6 +198,9 @@ case "$1 $2" in
       echo 'GraphQL: Head branch was modified. Review and try the merge again.' >&2
       exit 1
     fi
+    if [[ -f $here/merge-runs/$number.before ]]; then
+      bash "$here/merge-runs/$number.before" || exit 1
+    fi
     base=refs/heads/$(cat "$here/prs/$number/base")
     parent=$(git -C "$origin" rev-parse "$base")
     subject=$(option --subject "$@")
@@ -213,6 +218,11 @@ case "$1 $2" in
     echo "$head" > "$here/prs/$number/head"
     echo "$commit" > "$here/prs/$number/merged"
     echo MERGED > "$here/prs/$number/state"
+    if [[ -f $here/merge-runs/$number.after ]]; then
+      # The calls after it go on as it waits.
+      flock -u 9
+      bash "$here/merge-runs/$number.after" || exit 1
+    fi
     ;;
   'pr close')
     echo CLOSED > "$here/prs/$3/state"
@@ -382,6 +392,20 @@ final class StandInGh {
   Future<void> checksWaitFor(int number, String script) async {
     await Directory('$folder/checks-held').create();
     await File('$folder/checks-held/$number').writeAsString('$script\n');
+  }
+
+  /// Has the merge of pull request [number] run [before] just before
+  /// GitHub merges it, as what comes to its branch meanwhile, and [after]
+  /// once it merged, its answer after that script, the other calls going on
+  /// (S687).
+  Future<void> mergeRuns(int number, {String? before, String? after}) async {
+    await Directory('$folder/merge-runs').create();
+    for (final (name, script) in [('before', before), ('after', after)]) {
+      if (script == null) continue;
+      await File(
+        '$folder/merge-runs/$number.$name',
+      ).writeAsString('$script\n');
+    }
   }
 
   /// Answers `run view [run] --json jobs` with each of [jobs], by its
