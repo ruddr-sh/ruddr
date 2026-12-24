@@ -65,11 +65,14 @@ typedef IssueWordsOf = Widget Function(IssueComment said, Widget words);
 /// a comment and Note on these words opens a new note's card on them
 /// ([Quotable]); Ctrl+click, or any click while [noting], opens one on the
 /// paragraph clicked, and tells [onNoted]. A note goes to the chat that
-/// holds the issue's [page]. The issue's box, [foot], stands under the talk,
-/// as wide as it, the margin beside both. The margin slides in from the end
-/// as it opens and out as it closes, the talk laid out once at the width it
-/// leaves, and a drag on the line between them shares it (motion.md, *The
-/// page's margin*; L95).
+/// holds the issue's [page]. The talk's column and the issue's box, [foot],
+/// under it, as wide as it, stand in the middle of the view, the margin
+/// beside both (`.io-c`; L612). The margin slides in from the end as it
+/// opens and out as it closes, the talk laid out once at the width it
+/// leaves; the column and the box glide with it, only as far as it needs,
+/// so that the words you noted stay under your eyes, and back as it closes.
+/// A drag on the line between them shares the room (motion.md, *The page's
+/// margin*; L95).
 class IssueThreads extends HookConsumerWidget {
   const IssueThreads({
     super.key,
@@ -98,6 +101,11 @@ class IssueThreads extends HookConsumerWidget {
   /// How wide the talk stays at the least beside the margin: what its box's
   /// head takes, what it's on, the eye, and Note and Comment.
   static const talkLeast = 360.0;
+
+  /// How wide the talk's column and the box stand at the most, and the room
+  /// around the column, its sides the box's too (`.io-c`).
+  static const column = conversationWidth;
+  static const around = EdgeInsets.fromLTRB(28, 2, 28, 20);
 
   final bool open;
   final VoidCallback onClose;
@@ -407,21 +415,45 @@ class IssueThreads extends HookConsumerWidget {
             marginLeft,
             math.min(talkLeast, room.maxWidth),
           );
+          // Where the column and the box start in the talk, in the middle of
+          // the whole view or as far from it as the margin takes them; and
+          // how far on they stand still, gliding there from the middle as it
+          // slides in, and back as it slides out.
+          final ratio = MediaQuery.devicePixelRatioOf(context);
+          double startIn(double width) => SliverCentredColumn.startIn(
+            width,
+            padding: around,
+            column: column,
+            ratio: ratio,
+            across: room.maxWidth,
+          );
+          final start = startIn(talkWidth);
+          final glides = (startIn(room.maxWidth) - start) * (1 - sliding);
           final on = click.value;
           return PageShowingScope(
             showing: _IssueShowing(onShows),
             child: Stack(
               children: [
                 Positioned(
-                  left: 0,
+                  left: glides,
                   top: 0,
                   bottom: 0,
                   width: talkWidth,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(child: talk),
-                      foot,
+                      Expanded(
+                        child: ColumnAcross(width: room.maxWidth, child: talk),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          start,
+                          8,
+                          math.max(around.right, talkWidth - column - start),
+                          16,
+                        ),
+                        child: foot,
+                      ),
                     ],
                   ),
                 ),
@@ -502,8 +534,10 @@ class IssueThreads extends HookConsumerWidget {
                       ),
                     ),
                   ),
+                // In the talk's own room, which its words' places are in.
                 if (open)
                   Positioned.fill(
+                    left: glides,
                     child: IgnorePointer(
                       child: ListenableBuilder(
                         listenable: Listenable.merge([rested, element]),
@@ -519,7 +553,7 @@ class IssueThreads extends HookConsumerWidget {
                           places: places,
                           element: element.value,
                           pageWidth: talkWidth,
-                          marginLeft: marginLeft,
+                          marginLeft: marginLeft - glides,
                         ),
                       ),
                     ),

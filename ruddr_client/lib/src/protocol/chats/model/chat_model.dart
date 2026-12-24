@@ -47,6 +47,7 @@ abstract class ChatModel
     this.goal,
     this.loop,
     this.follows,
+    this.answerKey,
   });
 
   factory ChatModel({
@@ -65,6 +66,7 @@ abstract class ChatModel
     _i1hs3qj5.ChatGoal? goal,
     _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
+    String? answerKey,
   }) = _ChatModelImpl;
 
   factory ChatModel.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -120,6 +122,7 @@ abstract class ChatModel
           : _iiuo4gst.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
               jsonSerialization['follows'],
             ),
+      answerKey: jsonSerialization['answerKey'] as String?,
     );
   }
 
@@ -195,6 +198,15 @@ abstract class ChatModel
   /// for `chat.model`'s, read whole; null from a server before it.
   List<_i7pko1tr.ChatModelPart>? follows;
 
+  /// For `chat.model`'s answer with its messages first (S728), whose
+  /// [follows] names every other part: the key of the `follows` event by
+  /// which the app's stream says that its own copy of the chat holds all
+  /// that this answer does (ChatModelEvent.answerKey). A copy that comes
+  /// before it can be the older of the two, and takes this answer's place
+  /// only then; one of a stream opened after this answer came is the newer.
+  /// Null on every other model, and from a server before it.
+  String? answerKey;
+
   /// Returns a shallow copy of this [ChatModel]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -216,6 +228,7 @@ abstract class ChatModel
     _ih3syzvh.ChatLoop? loop = const _UndefinedChatModel$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
+    String? answerKey,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -241,6 +254,7 @@ abstract class ChatModel
       if (loop != null) 'loop': loop?.toJson(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
+      if (answerKey != null) 'answerKey': answerKey,
     };
   }
 
@@ -268,6 +282,7 @@ abstract class ChatModel
       if (loop != null) 'loop': loop?.toJsonForProtocol(),
       if (follows != null)
         'follows': follows?.toJson(valueToJson: (v) => v.toJson()),
+      if (answerKey != null) 'answerKey': answerKey,
     };
   }
 
@@ -306,6 +321,7 @@ class _ChatModelImpl extends ChatModel {
     _i1hs3qj5.ChatGoal? goal,
     _ih3syzvh.ChatLoop? loop,
     List<_i7pko1tr.ChatModelPart>? follows,
+    String? answerKey,
   }) : super._(
          chatId: chatId,
          turn: turn,
@@ -322,6 +338,7 @@ class _ChatModelImpl extends ChatModel {
          goal: goal,
          loop: loop,
          follows: follows,
+         answerKey: answerKey,
        );
 
   /// Returns a shallow copy of this [ChatModel]
@@ -346,6 +363,7 @@ class _ChatModelImpl extends ChatModel {
     _ih3syzvh.ChatLoop? loop = const _UndefinedChatModel$loop(),
     List<_i7pko1tr.ChatModelPart>? follows =
         const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
+    Object? answerKey = _Undefined,
   }) {
     return ChatModel(
       chatId: chatId ?? this.chatId,
@@ -370,6 +388,7 @@ class _ChatModelImpl extends ChatModel {
       follows: follows is _isc.UndefinedSentinel
           ? this.follows?.map((e0) => e0).toList()
           : follows,
+      answerKey: answerKey is String? ? answerKey : this.answerKey,
     );
   }
 }
