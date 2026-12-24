@@ -145,6 +145,18 @@ final class UnitCommand extends RuddrFamily {
       timeout: (_) => const Duration(minutes: 2),
     );
     action(
+      'try',
+      const ArgumentShape(rest: 'path', minimumRest: 1),
+      (client, token, args) => client.units.tryTests(
+        token,
+        // Each path as the caller names it, from its own folder.
+        Directory.current.path,
+        args.tail(0),
+      ),
+      // Its change is checked and pushed first; its run goes on without it.
+      timeout: (_) => const Duration(minutes: 2),
+    );
+    action(
       'ask',
       const ArgumentShape(
         positional: ['unit'],

@@ -13,7 +13,8 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// while [admits] holds, each ticket told in [admitted]. Each reach
 /// answers once [answering] has, as a dial that takes its time; it says a
 /// server doesn't admit the phone ([refusedBy]); and it tells whether it was
-/// [closed], and how many times the phone [left] it.
+/// [closed], how many times the phone [left] it, and how many times it was
+/// told to dial at its next reach ([triedNow]).
 final class StandInAnywhere implements AnywhereWay {
   StandInAnywhere({
     required this.behind,
@@ -30,6 +31,9 @@ final class StandInAnywhere implements AnywhereWay {
 
   /// How many times the phone left it.
   var left = 0;
+
+  /// How many times it was told to dial at its next reach.
+  var triedNow = 0;
 
   /// The port on 127.0.0.1 its streams reach, the Wi-Fi listener's.
   final int behind;
@@ -75,6 +79,9 @@ final class StandInAnywhere implements AnywhereWay {
     reaches = false;
     _notAdmitted.add(server);
   }
+
+  @override
+  void tryNow() => triedNow++;
 
   @override
   void leave() => left++;

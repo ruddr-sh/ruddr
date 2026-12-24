@@ -27,7 +27,9 @@ import '../../support/executables.dart' show writeExecutable;
 /// shows for it yet, as just after a push; `merge-hangs` making a
 /// merge answer never; and `checks-held/<number>`, a script the next
 /// `pr checks` of that pull request runs first, its lock let go, as
-/// GitHub slow to answer.
+/// GitHub slow to answer. The runs a push of a commit started are in
+/// `started/<commit>.json`, none until it's there (S679); and `offline`
+/// makes each call fail, as with the connection lost.
 const _standInGh = r'''#!/bin/bash
 here=$(cd "$(dirname "$0")" && pwd)
 exec 9> "$here/lock"
@@ -36,6 +38,11 @@ mkdir -p "$here/calls" "$here/prs" "$here/checks" "$here/runs"
 count=$(find "$here/calls" -type f | wc -l)
 printf '%s\0' "$@" > "$here/calls/$(printf '%06d' "$count")"
 origin=$(git remote get-url origin) || exit 1
+if [[ -f $here/offline ]]; then
+  echo 'error connecting to api.github.com' >&2
+  echo 'check your internet connection or https://githubstatus.com' >&2
+  exit 1
+fi
 
 # The value after option $1 among the arguments after it.
 option() {
@@ -163,6 +170,15 @@ case "$1 $2" in
       listed+="${listed:+,}{\"name\":\"${artifact##*/}\",\"expired\":false}"
     done
     printf '{"artifacts":[%s]}\n' "$listed"
+    ;;
+  'api repos/{owner}/{repo}/actions/runs?head_sha='*'&per_page=100')
+    commit=${2#*head_sha=}
+    commit=${commit%%&*}
+    if [[ -f $here/started/$commit.json ]]; then
+      cat "$here/started/$commit.json"
+    else
+      echo '{"workflow_runs":[]}'
+    fi
     ;;
   'pr merge')
     number=$3
@@ -479,6 +495,36 @@ final class StandInGh {
       await kept.create(recursive: true);
       await kept.writeAsString(text);
     }
+  }
+
+  /// Has a push of [commit] have started run [run] of the workflow
+  /// [workflow], a file in `.github/workflows/` (S679).
+  Future<void> startedBy(
+    String commit, {
+    required String run,
+    required String workflow,
+  }) async {
+    await Directory('$folder/started').create(recursive: true);
+    await File('$folder/started/$commit.json').writeAsString(
+      jsonEncode({
+        'workflow_runs': [
+          {
+            'id': int.parse(run),
+            'path': '.github/workflows/$workflow',
+            'html_url': 'https://github.com/owner/app/actions/runs/$run',
+          },
+        ],
+      }),
+    );
+  }
+
+  /// Loses the connection to GitHub (S679): each call fails until [online].
+  Future<void> offline() => File('$folder/offline').create();
+
+  /// Finds the connection to GitHub again, if it was lost.
+  Future<void> online() async {
+    final lost = File('$folder/offline');
+    if (await lost.exists()) await lost.delete();
   }
 
   /// Has the next list of a run's artifacts fail once, as GitHub briefly

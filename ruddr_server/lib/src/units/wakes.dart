@@ -6,6 +6,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../team/team_service.dart';
+import 'tries.dart' show Tries;
 import 'units.dart';
 
 /// The agents' asks to be woken (S157; protocol/p1 A): no agent holds a
@@ -13,7 +14,8 @@ import 'units.dart';
 /// and fires it once. `ruddr wake land <unit>` waits for a land of that
 /// unit of its team to end, landed or failed; `ruddr wake rest <name>` for
 /// that agent's turn to end and it to rest; `ruddr wake at <time>` for a
-/// set time, such as a limit's reset (S297).
+/// set time, such as a limit's reset (S297). `ruddr unit try` asks one too,
+/// for its tests on GitHub to end (S679; [Tries]).
 ///
 /// A land's ask fires in the transaction of the unit's step that ends its
 /// land ([Units]): its landed step, or the coordinator's wake of a land
@@ -293,6 +295,83 @@ final class Wakes implements OwedLines {
     });
   }
 
+  /// Asks the server to wake chat [chatId] once [target], a try of its
+  /// tests on GitHub, as `try 12`, ends (S679), with what [write] writes
+  /// for that ask, in one transaction, so neither is kept alone: an ask no
+  /// try ends would hold its agent's stall for good.
+  Future<void> askTests(
+    int chatId,
+    String target,
+    Future<void> Function(Session session, Transaction transaction, int askId)
+    write,
+  ) => units.locked(() async {
+    final saved = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        final ask = await WakeAsk.db.insertRow(
+          session,
+          WakeAsk(
+            chatId: chatId,
+            kind: WakeKind.tests,
+            target: target,
+            at: _now().toUtc(),
+          ),
+          transaction: transaction,
+        );
+        await write(session, transaction, ask.id!);
+        return ask;
+      }),
+    );
+    _asks[saved.id!] = saved;
+    // A wait of its: its stall waits too (S297).
+    units.wakesMoved();
+  });
+
+  /// Fires ask [askId], a try's ([askTests]), with [words], what it came
+  /// to, and what [write] writes, in one transaction (S679). One dropped,
+  /// or gone with its chat, tells no one; what [write] writes is kept.
+  Future<void> fireTests(
+    int? askId,
+    String words,
+    Future<void> Function(Session session, Transaction transaction) write,
+  ) => units.locked(() async {
+    final ask = _asks[askId];
+    final woken = ask == null || ask.firedAt != null
+        ? null
+        : ask.copyWith(
+            line: 'wake ${_codeOf(ask)} · ${ask.target} $words',
+            firedAt: _now().toUtc(),
+          );
+    await withSession(
+      (session) => session.db.transaction((transaction) async {
+        if (woken != null) {
+          await WakeAsk.db.updateRow(session, woken, transaction: transaction);
+        }
+        await write(session, transaction);
+      }),
+    );
+    if (woken != null) fired([woken]);
+  });
+
+  /// Forgets ask [askId], a try's whose call refused it after all
+  /// ([askTests]), with what [write] writes, in one transaction (S679).
+  Future<void> unaskTests(
+    int? askId,
+    Future<void> Function(Session session, Transaction transaction) write,
+  ) => units.locked(() async {
+    await withSession(
+      (session) => session.db.transaction((transaction) async {
+        await write(session, transaction);
+        await WakeAsk.db.deleteWhere(
+          session,
+          where: (t) => t.id.equals(askId),
+          transaction: transaction,
+        );
+      }),
+    );
+    _asks.remove(askId);
+    units.wakesMoved();
+  });
+
   /// A time of day, `11:00` or `9:05`.
   static final _clock = RegExp(r'^([01]?[0-9]|2[0-3]):([0-5][0-9])$');
 
@@ -454,18 +533,19 @@ final class Wakes implements OwedLines {
   static String _codeOf(WakeAsk ask) => 'w${ask.id}';
 
   /// When [ask] wakes its agent, as its line says it: `once S154's land
-  /// ends`, `once reviewer rests`, `at 11:00`.
+  /// ends`, `once reviewer rests`, `at 11:00`, `once try 12 ends`.
   static String _awaited(WakeAsk ask) => switch (ask.kind) {
     WakeKind.land => 'once ${ask.target}\'s land ends',
     WakeKind.time => 'at ${ask.target}',
+    WakeKind.tests => 'once ${ask.target} ends',
     _ => 'once ${ask.target} rests',
   };
 
   /// What [ask] waited on, as a stall names it (S297): `S154's land`,
-  /// `reviewer's rest`, `11:00`.
+  /// `reviewer's rest`, `11:00`, `try 12`.
   static String waitedOn(WakeAsk ask) => switch (ask.kind) {
     WakeKind.land => '${ask.target}\'s land',
-    WakeKind.time => ask.target,
+    WakeKind.time || WakeKind.tests => ask.target,
     _ => '${ask.target}\'s rest',
   };
 

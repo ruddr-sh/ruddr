@@ -1,0 +1,52 @@
+### A run of a folder's tests on GitHub's machines (S679; team/p33 A), asked
+### for by `ruddr unit try`: the folder's change as one commit, pushed as
+### [branch], whose push starts the project's workflow. Its id is its number,
+### as `try 12`. Its report is fetched and its asker woken once its run
+### ended, then its branch goes, each kept as it's done, so a restart takes
+### it up where it stood.
+class: UnitTry
+serverOnly: true
+table: unit_try
+fields:
+  ### Its project's name, whose tries hold its machines between them.
+  project: String
+  ### The folder git and gh run in for it, its team's, which outlives
+  ### [folder].
+  repository: String
+  ### The branch its team lands on, whose remote [branch] is pushed to.
+  onto: String
+  ### The top of the folder it was asked from, whose `.ruddr/scratch/tries/`
+  ### takes its report.
+  folder: String
+  ### The workflow its push starts, its file's name.
+  workflow: String
+  branch: String
+  ### The commit [folder] was at, and the tree of its files.
+  base: String
+  tree: String
+  ### The commit pushed: [tree] over [base]. Null while it's made and
+  ### checked, before its call answered: a start drops one left so.
+  commit: String?
+  ### The test files and folders it runs, from the repository's root.
+  paths: List<String>
+  ### How many of GitHub's machines it may take at the most, as [commit]'s
+  ### message says, and how many it holds once pushed: [most], then those its
+  ### run's jobs hold still.
+  most: int
+  machines: int
+  askedAt: DateTime
+  ### When its push went through; null while it waits for room, or for
+  ### GitHub.
+  pushedAt: DateTime?
+  ### Its run on GitHub, and that run's page, once found.
+  run: String?
+  url: String?
+  ### When its asker's wake was fired with what it came to.
+  endedAt: DateTime?
+  ### When its branch was gone from GitHub.
+  branchGoneAt: DateTime?
+  ### Its asker's wake; null once it's gone, with its chat.
+  wakeId: int?, relation(parent=wake_ask, onDelete=SetNull)
+indexes:
+  unit_try_gone_idx:
+    fields: branchGoneAt

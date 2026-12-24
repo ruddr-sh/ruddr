@@ -101,6 +101,7 @@ typedef ProjectLand = ({
   bool prs,
   int prsAtOnce,
   LandNightly? nightly,
+  LandTries? tries,
 });
 
 /// How many lands by pull request run their CI at once on a branch of a
@@ -108,6 +109,23 @@ typedef ProjectLand = ({
 /// 20 machines GitHub's free plan runs at once, and past that a run waits
 /// for the machines another holds.
 const prsAtOnceUnlessNamed = 2;
+
+/// How a project's members run tests on GitHub's machines before a unit is
+/// handed in, by `ruddr unit try` (S679; team/p33 A): the [workflow] a push
+/// of a `try/` branch starts, its file's name in `.github/workflows/`, and
+/// how many [machines] the tries hold between them at the most, so a land's
+/// checks find the rest free, [tryMachines] unless named.
+///
+/// The workflow reads what to run from its branch's last commit's message:
+/// after its title and a blank line, `machines <n>`, the most it may take,
+/// then a test file or folder a line. It leaves its result as its artifact
+/// [tryArtifact], as `.github/workflows/try.yml` does here.
+typedef LandTries = ({String workflow, int machines});
+
+/// How many machines a project's tries hold between them at the most, when
+/// it names no other number (S679): of the 60 GitHub runs at once for this
+/// repository, a land's checks find 40 free.
+const tryMachines = 20;
 
 /// A project's nightly (S473; lands-speed/p5 C): every test its lands
 /// leave out, run each night at its branch's tip, in a worktree of its
@@ -713,6 +731,7 @@ ProjectLand _project(YamlNode node, String name) {
     'prs',
     'prs_at_once',
     'nightly',
+    'tries',
   });
   final branch = fields.nodes['branch'];
   if (branch == null) {
@@ -824,8 +843,39 @@ ProjectLand _project(YamlNode node, String name) {
       null => null,
       final node => _nightly(node, name),
     },
+    tries: switch (fields.nodes['tries']) {
+      null => null,
+      final node => _tries(node, name),
+    },
   );
 }
+
+/// How project [name]'s members run tests on GitHub's machines, as its
+/// `tries:` line gives it (S679).
+LandTries _tries(YamlNode node, String name) {
+  final what = 'project $name\'s tries';
+  final fields = _map(node, what);
+  _known(fields, const {'workflow', 'machines'});
+  return (
+    workflow: switch (fields.nodes['workflow']) {
+      YamlScalar(:final String value) when _workflow.hasMatch(value) => value,
+      final other => throw TeamSettingsException(
+        '${_at(other ?? node)}: $what name their workflow, a file in '
+        '.github/workflows/: workflow: try.yml',
+      ),
+    },
+    machines: switch (fields.nodes['machines']) {
+      null => tryMachines,
+      YamlScalar(:final int value) when value > 0 => value,
+      final other => throw TeamSettingsException(
+        '${_at(other)}: $what\' machines is a whole number from 1',
+      ),
+    },
+  );
+}
+
+/// A workflow's file name, as `try.yml`.
+final _workflow = RegExp(r'^[A-Za-z0-9._-]+\.ya?ml$');
 
 /// Project [name]'s nightly, as its `nightly:` line gives it (S473).
 LandNightly _nightly(YamlNode node, String name) {

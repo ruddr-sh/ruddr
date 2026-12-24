@@ -791,6 +791,27 @@ void main() {
         expect(outside.looks - looks, 1);
       });
 
+      test(
+        "when the phone's network changes, "
+        'then Anywhere is dialled at its next look, whatever a relay said (A441).',
+        () async {
+          outside.moves.add(null);
+          await pumpEventQueue();
+
+          expect(outside.anywhere.triedNow, 1);
+        },
+      );
+
+      test(
+        'when you ask it to try again, '
+        'then Anywhere is dialled at its next look, whatever a relay said (A441).',
+        () {
+          runtime.backend.reach.tryNow();
+
+          expect(outside.anywhere.triedNow, 1);
+        },
+      );
+
       test("when its runtime ended and the phone's network changes, "
           'then nothing asks its ways in (A435).', () async {
         await runtime.end();

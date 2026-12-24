@@ -464,7 +464,7 @@ void main() {
 
       test(
         "when the phone starts, waits past its endpoint's close and then past iroh's redials, looks again and waits past the close once more, "
-        "then the gate was asked about the phone's key at each look and never between them, and the phone found no way in.",
+        "then the gate was asked about the phone's key at its first look alone, and the phone found no way in (A441).",
         () async {
           final said = ReceivePort();
           final asks = <int>[];
@@ -483,7 +483,7 @@ void main() {
           final [atFirst, beforeSecond, atSecond] = asks;
           expect(
             [atFirst, beforeSecond - atFirst, atSecond - beforeSecond, found],
-            [greaterThan(0), 0, greaterThan(0), false],
+            [greaterThan(0), 0, 0, false],
           );
         },
       );

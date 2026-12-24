@@ -309,11 +309,19 @@ final class PhoneWays {
   /// coming to the front, until it [end]s (A435): the ways in nearer than
   /// the one the phone goes by are asked again, and its calls and streams
   /// move to the first that answers ([LocalServer.lookNearer]). It asks at
-  /// no other time.
+  /// no other time. Anywhere, where a relay refused the phone, is dialled
+  /// again at the next look ([tryNow]).
   void hear(Stream<void> changes) {
     if (_ended) return;
-    _changes = changes.listen((_) => unawaited(server.lookNearer()));
+    _changes = changes.listen((_) {
+      tryNow();
+      unawaited(server.lookNearer());
+    });
   }
+
+  /// Has the next look dial Anywhere, whatever a relay's refusal has it
+  /// wait for ([AnywhereWay.tryNow]; A441), as you ask for the PC again.
+  void tryNow() => _anywhere?.tryNow();
 
   StreamSubscription<void>? _changes;
 

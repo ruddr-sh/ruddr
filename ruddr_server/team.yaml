@@ -65,3 +65,8 @@ projects: # how each project's units land (S80), by its name
     #   files: cd ruddr_server && ../tool/ci/nightly.sh --files
     #   tests: tool/ci/nightly.sh
     #   rerun: tool/ci/nightly.sh "$@"
+    # tries: # members' tests on GitHub's machines before a unit is handed in, by ruddr unit try (S679):
+    #   # a push of a try/ branch starts the workflow, which reads what to run from its commit's message
+    #   # and leaves its result as the artifact try-result; the tries hold machines between them at most
+    #   workflow: try.yml
+    #   machines: 20

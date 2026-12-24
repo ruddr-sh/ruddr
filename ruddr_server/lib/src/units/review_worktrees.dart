@@ -445,12 +445,20 @@ final class ReviewWorktrees {
   /// Unit [unit]'s review worktree for [cwd]'s repository, made or reset
   /// detached at [cwd]'s HEAD, with [patches] applied in order, each one's
   /// migration made again over HEAD when its registry is its one conflict
-  /// (S496). Returns its path, the commit it's at, and what was made of
-  /// each patch's migration, in their order: null for one that applied.
+  /// (S496). Returns its path, the commit it's at, the tree each patch left
+  /// there, in their order, and what was made of each one's migration, in
+  /// theirs: null for one that applied.
   ///
   /// Throws [ReviewWorktreeException] with git's words when a patch doesn't
   /// apply, or the worktree can't be made.
-  Future<({String path, String head, List<RemadeMigration?> migrations})>
+  Future<
+    ({
+      String path,
+      String head,
+      List<String> trees,
+      List<RemadeMigration?> migrations,
+    })
+  >
   prepare(String cwd, String unit, List<String> patches) => _locked(
     cwd,
     reviewOf([unit]),
@@ -467,7 +475,12 @@ final class ReviewWorktrees {
         home: home,
         migrations: MigrationRemake.remake,
       );
-      return (path: prepared.path, head: head, migrations: prepared.migrations);
+      return (
+        path: prepared.path,
+        head: head,
+        trees: prepared.trees,
+        migrations: prepared.migrations,
+      );
     },
   );
 
@@ -868,6 +881,11 @@ final class ReviewWorktrees {
       return null;
     }
   }
+
+  /// Keeps Ruddr's folder out of the status of [cwd]'s repository
+  /// ([RuddrFolder.keepOutOfStatus]), as a try's report goes in it (S679).
+  Future<void> keepOutOfStatus(String cwd) async =>
+      RuddrFolder.keepOutOfStatus((await _repositoryOf(cwd)).common);
 
   /// Where unit [unit]'s review worktree is for [cwd]'s repository, made
   /// or not; [cwd] itself's `.ruddr/` for a folder in no repository.

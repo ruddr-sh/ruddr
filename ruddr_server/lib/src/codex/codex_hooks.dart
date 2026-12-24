@@ -338,7 +338,8 @@ Future<CodexHookTrust> trustCodexHook(
 /// The rules a Codex member needs for the team through Ruddr (S79, S107,
 /// L161; team/p9 A), run with no approval and outside its sandbox: a
 /// member's verbs of `ruddr unit`, `next`, `show`, `done`, `ask`,
-/// `findings` and `pass`, and `ruddr agent send` to any of its targets,
+/// `findings`, `pass` and `try` (S679), and `ruddr agent send` to any of
+/// its targets,
 /// `coordinator`, the member's own by their tie whatever its role or name,
 /// a sibling's name or `chat:<n>`, so the rule names none; and the
 /// navigator's `ruddr rows`, `add`, `mark` and `ls` (S372), so no Allow?
@@ -350,7 +351,7 @@ Future<CodexHookTrust> trustCodexHook(
 /// from `--file` too (docs/probes/s107-probe.txt).
 const codexUnitRule =
     'prefix_rule(pattern=["ruddr", "unit", '
-    '["next", "show", "done", "ask", "findings", "pass"]], '
+    '["next", "show", "done", "ask", "findings", "pass", "try"]], '
     'decision="allow")\n'
     'prefix_rule(pattern=["ruddr", "agent", "send"], decision="allow")\n'
     'prefix_rule(pattern=["ruddr", "rows", ["add", "mark", "ls"]], '

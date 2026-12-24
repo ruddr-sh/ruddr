@@ -35,7 +35,8 @@ class ServerReach {
 /// failed to open again too, with no stream hearing the server since it
 /// dropped, since that drop; and reached again as soon as any stream hears
 /// the server, when every stream still waiting to open again opens at once.
-/// [tryNow] cuts every stream's wait short. A stop the server said it
+/// [tryNow] cuts every stream's wait short, as you ask, and says so first
+/// ([asked]). A stop the server said it
 /// makes, as it restarts, is no loss for [restartWithin] ([restarting]).
 /// It tells time by its own clock, when given one, else by the zone's.
 class Reach extends ValueNotifier<ServerReach> {
@@ -94,6 +95,11 @@ class Reach extends ValueNotifier<ServerReach> {
   /// what a watch a server from before it ended opens again by.
   final heardAgain = ValueNotifier(0);
 
+  /// How many times you asked it to try now ([tryNow]), told before any
+  /// stream opens: a phone's ways in then dial Anywhere whatever they waited
+  /// for (A441).
+  final asked = ValueNotifier(0);
+
   /// The server said it's restarting, as it stops (S301): its streams'
   /// drops say nothing for [restartWithin], the app keeping all it shows;
   /// past it, the server still away, it's lost since they dropped, as for
@@ -125,7 +131,7 @@ class Reach extends ValueNotifier<ServerReach> {
     _waiting.remove(stream);
     if (value.lost) {
       value = const ServerReach.reached();
-      tryNow();
+      _openWaiting();
     }
     if (dropped) heardAgain.value++;
   }
@@ -134,6 +140,7 @@ class Reach extends ValueNotifier<ServerReach> {
   void dispose() {
     _restartEnds?.cancel();
     heardAgain.dispose();
+    asked.dispose();
     super.dispose();
   }
 
@@ -143,8 +150,14 @@ class Reach extends ValueNotifier<ServerReach> {
     if (_waiting.remove(stream) != null && value.lost) _tell();
   }
 
-  /// Opens every stream waiting to open again, at once.
+  /// Opens every stream waiting to open again, at once, as you ask it to.
   void tryNow() {
+    asked.value++;
+    _openWaiting();
+  }
+
+  /// Opens every stream waiting to open again, at once.
+  void _openWaiting() {
     for (final waiting in [..._waiting.values]) {
       waiting.now();
     }
