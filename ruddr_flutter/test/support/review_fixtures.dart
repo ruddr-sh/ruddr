@@ -1127,24 +1127,20 @@ abstract final class ReviewPage {
   /// A backend with Design pages' chats, the review's [row] on its chat
   /// with [view] as its thread, [review] as the server reads it, the
   /// picker as its head holds it, with the other [files] and their
-  /// [tokens], and the review's card in the chat with
-  /// [lines] after it; with [opens], Review in the chat's ⋮ opens it,
-  /// listing its page then, else the server refuses it. Its language
-  /// knows the picker's [definitions], and says [hovers], [ReviewPage.hovers]
-  /// unless given, where names are used or implemented, [uses], and the
-  /// places of its symbols, [places]; git blames its files as [blames]
-  /// say, by their paths; History reads each commit's own diff as
-  /// [commitDiffs] say, by their keys (A154), and its files' texts and code
-  /// at the commit as [commitTexts] and [commitCodes] say, by the commit's
-  /// key and their blobs or paths (S410); Go to finds [symbols], and
-  /// Files' find looks in [worktreeFiles] (A155).
+  /// [tokens], and the review's card in the chat, which opens it, with
+  /// [lines] after it. Its language knows the picker's [definitions], and
+  /// says [hovers], [ReviewPage.hovers] unless given, where names are used
+  /// or implemented, [uses], and the places of its symbols, [places]; git
+  /// blames its files as [blames] say, by their paths; History reads each
+  /// commit's own diff as [commitDiffs] say, by their keys (A154), and its
+  /// files' texts and code at the commit as [commitTexts] and [commitCodes]
+  /// say, by the commit's key and their blobs or paths (S410); Go to finds
+  /// [symbols], and Files' find looks in [worktreeFiles] (A155).
   static FakeBackend backend({
     AgentPage? row,
     AgentPageView? view,
     Review? review,
     List<ThreadItem> lines = const [],
-    bool listed = true,
-    bool opens = true,
     Map<ReviewPosition, String>? hovers,
     Map<ReviewPosition, List<ReviewDefinition>>? definitions,
     Map<(PageId, String, CodeSide), List<String>> files = const {},
@@ -1163,14 +1159,14 @@ abstract final class ReviewPage {
           chats: chats ?? DecisionsPage.chats,
           projects: Projects.all,
           threads: {
-            chat.id: [if (listed) card, ...lines],
+            chat.id: [card, ...lines],
           },
           decisions: DecisionsPage.decisions,
           decisionViews: DecisionsPage.views,
-          pages: [if (listed) row ?? ReviewPage.row],
+          pages: [row ?? ReviewPage.row],
           pageViews: {id: view ?? viewOf()},
           reviews: {id: review ?? reviewOf()},
-          reviewOpens: {if (opens) chat.id: row ?? ReviewPage.row},
+          reviewOpens: {chat.id: row ?? ReviewPage.row},
           reviewFiles: {(id, picker, CodeSide.head): pickerAtHead, ...files},
           reviewTokens: {
             (id, picker, CodeSide.head): pickerTokensAtHead,
@@ -1461,13 +1457,11 @@ abstract final class FoldersReview {
   );
 
   /// A backend with Design pages' chats and [review] on Design pages'
-  /// chat, its card there while [listed], and [view] as its notes; Review
-  /// its work in the chat's ⋮ opens it, listing its page then. A file's
-  /// lines at an end are as [files] say, and its names defined where
+  /// chat, its card there, which opens it, and [view] as its notes. A
+  /// file's lines at an end are as [files] say, and its names defined where
   /// [definitions] say.
   static FakeBackend backend({
     required Review review,
-    bool listed = true,
     AgentPageView? view,
     Map<(PageId, String, CodeSide), List<String>> files = const {},
     Map<ReviewPosition, List<ReviewDefinition>> definitions = const {},
@@ -1475,11 +1469,11 @@ abstract final class FoldersReview {
     chats: DecisionsPage.chats,
     projects: Projects.all,
     threads: {
-      chat.id: [if (listed) card],
+      chat.id: [card],
     },
     decisions: DecisionsPage.decisions,
     decisionViews: DecisionsPage.views,
-    pages: [if (listed) row],
+    pages: [row],
     pageViews: {id: view ?? AgentPageView(page: id, version: 0, file: '')},
     reviews: {id: review},
     reviewOpens: {chat.id: row},
@@ -1626,9 +1620,8 @@ abstract final class TeamReview {
   );
 
   /// A backend with Sync v2's team and [review] on Sync v2's chat, its
-  /// card there, [view] as its threads and [state] as Sync v2's state; Review
-  /// its work in the chat's ⋮, and Review on a unit's card, open it, listing
-  /// its page then.
+  /// card there, [view] as its threads and [state] as Sync v2's state; the
+  /// card, and Review on a unit's, open it.
   static FakeBackend backend({
     required Review review,
     AgentPageView? view,
@@ -1890,10 +1883,10 @@ abstract final class TwoUnits {
   );
 }
 
-/// Design pages, holding the decisions page, with Review in its chat's ⋮
-/// opening the review, on a server whose list of the pages' rows drops once
-/// [drop] comes, after its first list, and lists them again, as the app's
-/// watch reconnects, only once [recovered] comes (A138's round 3).
+/// Design pages, holding the decisions page, on a server whose list of the
+/// pages' rows drops once [drop] comes, after its first list, and lists
+/// them again, as the app's watch reconnects, only once [recovered] comes
+/// (A138's round 3).
 class RecoveringPages extends FakeBackend {
   RecoveringPages({required this.drop, required this.recovered})
     : super(

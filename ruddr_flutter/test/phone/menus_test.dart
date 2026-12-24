@@ -85,7 +85,7 @@ void main() {
 
       testWidgets(
         'when its row on Home is long-pressed, '
-        'then its sheet holds what its ⋮ holds: New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….',
+        "then its sheet holds what its ⋮ holds: New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
         (tester) async {
           setPhoneDrawingSize(tester);
           await pumpApp(
@@ -102,7 +102,7 @@ void main() {
             (
               sheet: true,
               items:
-                  'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+                  "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
             ),
           );
         },

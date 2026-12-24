@@ -28,7 +28,6 @@ import 'package:ruddr_flutter/src/shell/side_panel.dart'
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
 import '../support/captures.dart' show desktopDrawing;
-import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/keys.dart';
@@ -50,8 +49,9 @@ import 'window_keys_test.dart' show clickComposer;
 // opens the chat's work in the side panel as Code's Work lists it for this
 // chat, a row opening its review there, ‹ back to the work, and its
 // worktree's files; Expand gives the review the window in the project's
-// Code. A review is never a page: Review its work opens it in the door, and
-// one held as a page moves there. The review's list's button at its head's
+// Code. A review is never a page: its work's row opens it in the door, and
+// one held as a page moves there; it lands in its chat's panel, its chat
+// shown or not (A132). The review's list's button at its head's
 // left shows the list or folds it, given the window too.
 
 /// The chat's Code door.
@@ -254,34 +254,6 @@ void main() {
           expect(
             tester.widget<HeaderChip>(worktreeChip).label,
             'kestrel · projects',
-          );
-        },
-      );
-
-      testWidgets(
-        "when Brief's Code door shows its Files, Review its work is chosen in Brief's ⋮, and the review's ‹ is clicked, "
-        "then the door lists Brief's work, not its files.",
-        (tester) async {
-          await startOnKestrel(tester, backend);
-          await openCodeDoor(tester, CodeWork.brief.id);
-          await showDoorsFiles(tester);
-
-          await chooseInChatMenu(tester, 'Review its work');
-          await letPageSettle(tester);
-          await tester.tap(backToWork);
-          await letPageSettle(tester);
-
-          expect(
-            (
-              work: workListed(tester).join(' | '),
-              tree: filesTree.evaluate().length,
-            ),
-            (
-              work:
-                  'TO REVIEW 1 | '
-                  'Brief / Claude / kestrel · not committed / 2 files · +14 −3 / 14:20',
-              tree: 0,
-            ),
           );
         },
       );
@@ -515,26 +487,55 @@ void main() {
           );
         },
       );
+    },
+  );
 
+  // A chat's review lands in its own panel, its chat shown or not (A132,
+  // round 4's rule 1), from its Code door's row as from Code's. The
+  // server's answer is held inside the tester's zone, where it can come
+  // while the test runs.
+  group(
+    "Given kestrel's work: Optimizer's waiting on you, Brief's to review, and app-implementer with none, and a server slow to open Brief's review, on the desktop,",
+    () {
       testWidgets(
-        "when Review its work is chosen in Brief's ⋮, "
-        'then its review stands in its Code door, and no page in its place.',
+        "when Brief's Code door and its work's row are clicked, Optimizer shown as the review is on its way, and the server opens it, "
+        "then Optimizer's panel stays closed.",
         (tester) async {
+          final opens = Completer<void>();
+          addTearDown(() => opens.isCompleted ? null : opens.complete());
+          final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
           await startOnKestrel(tester, backend);
-          await showChat(tester, CodeWork.brief.id);
+          await openCodeDoor(tester, CodeWork.brief.id);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
 
-          await chooseInChatMenu(tester, 'Review its work');
+          await showChat(tester, CodeWork.optimizer.id);
+          opens.complete();
           await letPageSettle(tester);
 
-          final panel = containerOf(tester).read(sidePanelProvider);
-          expect(
-            (
-              kind: panel.kind,
-              review: panel.code.review,
-              page: find.byType(PagePane).evaluate().length,
-            ),
-            (kind: PanelKind.code, review: CodeWork.briefReview, page: 0),
-          );
+          expect(containerOf(tester).read(sidePanelProvider).open, isFalse);
+        },
+      );
+
+      testWidgets(
+        "when Brief's Code door and its work's row are clicked, Optimizer shown as the review is on its way, the server opens it, and Brief shown again, "
+        "then the review of Brief's work stands beside it.",
+        (tester) async {
+          final opens = Completer<void>();
+          addTearDown(() => opens.isCompleted ? null : opens.complete());
+          final backend = CodeWork.backend()..reviewOpensWait.add(opens.future);
+          await startOnKestrel(tester, backend);
+          await openCodeDoor(tester, CodeWork.brief.id);
+          await tester.tap(workRow('Brief'));
+          await tester.pump();
+
+          await showChat(tester, CodeWork.optimizer.id);
+          opens.complete();
+          await letPageSettle(tester);
+          await showChat(tester, CodeWork.brief.id);
+          await letPageSettle(tester);
+
+          expect(theReview, findsOneWidget);
         },
       );
     },

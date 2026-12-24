@@ -52,15 +52,22 @@ List<Touch<Chat>> pausing(ChatId chat, List<Chat>? chats) => [
     makes: (row) => row.copyWith(pausing: true, resuming: false),
     shows: (row) => row.pausing || row.paused,
   ),
+  for (final member in pausedWith(chat, chats))
+    Touch(
+      chatActs,
+      member.id,
+      makes: (row) => row.copyWith(pausing: true, resuming: false),
+      shows: (row) => row.pausing || row.paused || !_runs(row),
+    ),
+];
+
+/// The members [chat]'s pause takes with it, as [chats] list them: a
+/// coordinator's whose agents run (S379), none for a chat with no team.
+List<Chat> pausedWith(ChatId chat, List<Chat>? chats) => [
   for (final member in _teamOf(chat, chats).skip(1))
     if (chats?.where((each) => each.id == member).firstOrNull case final row?
         when _runs(row))
-      Touch(
-        chatActs,
-        member,
-        makes: (row) => row.copyWith(pausing: true, resuming: false),
-        shows: (row) => row.pausing || row.paused || !_runs(row),
-      ),
+      row,
 ];
 
 /// Whether [row]'s agent runs: its terminal live, paused or pausing not,

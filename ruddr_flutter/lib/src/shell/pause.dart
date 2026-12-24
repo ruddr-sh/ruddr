@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -9,9 +10,11 @@ import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import 'chat_acts.dart' show pausedWith;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'queue_link.dart';
 import 'team.dart';
@@ -166,6 +169,19 @@ class PauseButton extends ConsumerWidget {
       ),
     };
     final Widget? button = switch (glyph) {
+      // Pause asks first, by the button, while what it stops works
+      // ([PauseAsk]; small-r4/p2 A).
+      final glyph? when pauseOfferOf(chat) == PauseOffer.pause => PauseAsk(
+        chat: chat.id,
+        toEnd: false,
+        anchor: (context, pause, asking) => IconButtonGhost(
+          glyph: glyph,
+          label: label,
+          tip: tip,
+          on: asking,
+          onPressed: pause,
+        ),
+      ),
       final glyph? => IconButtonGhost(
         glyph: glyph,
         label: label,
@@ -186,6 +202,137 @@ class PauseButton extends ConsumerWidget {
         ),
         null => const SizedBox.shrink(),
       },
+    );
+  }
+}
+
+/// What [chat]'s Pause asks before it stops anything (shell.md, *One chat's
+/// Pause asks first*; small-r4/p2 A), as [chats] list it and the members
+/// it takes ([pausedWith]): its title by its name as its head has it
+/// ([teamNameOf]), "and its team" for a coordinator that takes members;
+/// how many of them work, as their rows say ([Chat.works]), a command one
+/// left running too, and that each stops once its turn ends, with what
+/// still runs in its terminal; and that their sessions stay. Once none
+/// works, as one that came to rest while it asks, it says so. [works] says
+/// whether any does: with none, nothing is interrupted, and it pauses at
+/// once ([pauseOrAsk]).
+({String title, String words, String more, bool works}) pauseAskOf(
+  Chat chat,
+  List<Chat> chats,
+) {
+  final coordinator = switch (chat.coordinator) {
+    final id? => chats.where((each) => each.id == id).firstOrNull,
+    null => null,
+  };
+  final name = teamNameOf(chat, coordinator);
+  final members = pausedWith(chat.id, chats);
+  final working = [chat, ...members].where((each) => each.works).length;
+  const stops =
+      'stops once its turn ends, with what still runs in its '
+      'terminal.';
+  if (members.isEmpty) {
+    return (
+      title: 'Pause $name?',
+      words: working > 0 ? "It's at work. It $stops" : "It's at rest now.",
+      more: 'Its session stays, and Resume goes on from there.',
+      works: working > 0,
+    );
+  }
+  final all = members.length + 1;
+  return (
+    title: 'Pause $name and its team?',
+    words: switch (working) {
+      0 => 'None of its $all agents is at work now.',
+      1 => '1 of its $all agents is at work. It $stops',
+      _ => '$working of its $all agents are at work. Each $stops',
+    },
+    more: 'Their sessions stay, and Resume goes on from there.',
+    works: working > 0,
+  );
+}
+
+/// [chat]'s Pause, as its head's, its menu's Pause… and the phone's ask it:
+/// [ask] while anything it stops works ([pauseAskOf]), else at once, as
+/// nothing is interrupted (shell.md, *One chat's Pause asks first*).
+void pauseOrAsk(WidgetRef ref, ChatId chat, VoidCallback ask) {
+  final chats = ref.read(chatsProvider).value ?? const <Chat>[];
+  final row = chats.where((each) => each.id == chat).firstOrNull;
+  if (row == null) return;
+  if (pauseAskOf(row, chats).works) return ask();
+  ref.read(chatActionsProvider).pause(chat);
+}
+
+/// [chat]'s Pause asking first ([AskOnce]; small-r4/p2 A, design page 118's
+/// `#menu-pause` and `#phone-pause`): what [pauseAskOf] says, its words
+/// following the rows while it asks, Cancel, and Pause in ink, which pauses
+/// it unless it no longer offers a pause. Resume asks nothing. On the
+/// desktop it asks by what asked, its start on [anchor]'s unless [toEnd];
+/// on the phone at the screen's centre. [anchor] is given what pauses
+/// ([pauseOrAsk]) and whether it asks, as the head's Pause stands on
+/// meanwhile; [openOn] asks it as it changes, as the menu's Pause… does.
+/// It goes once the chat is gone.
+class PauseAsk extends HookConsumerWidget {
+  const PauseAsk({
+    super.key,
+    required this.chat,
+    this.anchor,
+    this.openOn,
+    this.onOpen,
+    this.toEnd = true,
+  });
+
+  final ChatId chat;
+  final Widget Function(BuildContext context, VoidCallback pause, bool asking)?
+  anchor;
+  final Object? openOn;
+  final ValueChanged<bool>? onOpen;
+  final bool toEnd;
+
+  /// How wide it is in place, as drawn.
+  static const width = 330.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final asks = ref.watch(
+      chatsProvider.select((chats) {
+        final all = chats.value ?? const <Chat>[];
+        return switch (all.where((each) => each.id == chat).firstOrNull) {
+          final row? => pauseAskOf(row, all),
+          null => null,
+        };
+      }),
+    );
+    final asking = useState(false);
+    if (asks == null) return const SizedBox.shrink();
+    final anchor = this.anchor;
+    return AskOnce(
+      title: asks.title,
+      words: asks.words,
+      more: asks.more,
+      yes: 'Pause',
+      look: ButtonLook.ink,
+      toEnd: toEnd,
+      widthInPlace: width,
+      openOn: openOn,
+      onOpen: (open) {
+        asking.value = open;
+        onOpen?.call(open);
+      },
+      onYes: () {
+        // Paused meanwhile, as from another device, it asks nothing more.
+        final row = ref
+            .read(chatsProvider)
+            .value
+            ?.where((each) => each.id == chat)
+            .firstOrNull;
+        if (row != null && pauseOfferOf(row) == PauseOffer.pause) {
+          ref.read(chatActionsProvider).pause(chat);
+        }
+        return null;
+      },
+      anchor: (context, ask) => anchor == null
+          ? const SizedBox.shrink()
+          : anchor(context, () => pauseOrAsk(ref, chat, ask), asking.value),
     );
   }
 }

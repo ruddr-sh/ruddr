@@ -159,8 +159,7 @@ void main() {
             (
               sheet: true,
               items:
-                  'New thread, New page, New terminal, Rename, Save as a template…, Start fresh, '
-                  'Review its work, Terminal, Pause, —, Archive, Delete…',
+                  "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
             ),
           );
         },

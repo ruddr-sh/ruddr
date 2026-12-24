@@ -12,8 +12,6 @@ import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
-import 'package:ruddr_flutter/src/shell/save_template.dart'
-    show SaveTemplatePopover;
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
@@ -100,7 +98,7 @@ void main() {
 
     testWidgets(
       "when you right-click Triage's row, "
-      'then its menu holds New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….',
+      "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
       (tester) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
@@ -109,7 +107,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
         );
       },
     );
@@ -147,7 +145,7 @@ void main() {
 
     testWidgets(
       "when you right-click Triage's row, "
-      "then its menu builds neither Delete's sheet nor Save as a template's before its item is chosen (A318).",
+      "then its menu builds neither Delete's sheet nor Pause's ask before its item is chosen (A318).",
       (tester) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
@@ -158,9 +156,9 @@ void main() {
           (
             menu: chatMenu.evaluate().length,
             delete: inTriagesRow(DeleteSheetPopover).evaluate().length,
-            template: inTriagesRow(SaveTemplatePopover).evaluate().length,
+            pause: inTriagesRow(PauseAsk).evaluate().length,
           ),
-          (menu: 1, delete: 0, template: 0),
+          (menu: 1, delete: 0, pause: 0),
         );
       },
     );
@@ -710,7 +708,7 @@ void main() {
 
     testWidgets(
       "when you click ⋯ at its header's end, "
-      'then its menu holds New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete….',
+      "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, a line, Archive and Delete…, with no Pause, which stands by its name (small-r4/p2 A).",
       (tester) async {
         await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
@@ -719,7 +717,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, —, Archive, Delete…",
         );
       },
     );
@@ -819,14 +817,17 @@ void main() {
       );
     });
 
-    testWidgets('when you choose Pause in ⋯, '
-        "then the server is asked to pause Triage's agent.", (tester) async {
-      await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+    testWidgets(
+      "when you choose Pause… on Triage's row, "
+      "then the server is asked to pause Triage's agent at once, as it's at rest (small-r4/p2 A).",
+      (tester) async {
+        await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
-      await chooseInHeader(tester, 'Pause');
+        await chooseOnTriagesRow(tester, 'Pause…');
 
-      expect(backend.pauses, [AgentsPage.triage.id]);
-    });
+        expect(backend.pauses, [AgentsPage.triage.id]);
+      },
+    );
 
     testWidgets('when you choose Rename in ⋯, '
         'then its name is a field with all of it selected.', (tester) async {
@@ -943,11 +944,11 @@ void main() {
         },
       );
 
-      testWidgets('when you choose Pause in ⋯, '
+      testWidgets("when you choose Pause… on Triage's row, "
           "then a toast says Triage, with the server's words.", (tester) async {
         await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
-        await chooseInHeader(tester, 'Pause');
+        await chooseOnTriagesRow(tester, 'Pause…');
         tester.takeException();
 
         expect(
@@ -1818,7 +1819,7 @@ void main() {
 
     testWidgets(
       "when you tap ⋮ in Triage's app bar, "
-      'then its sheet holds New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, a line, Archive and Delete…, as its desktop menu does.',
+      "then its sheet holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete…, as its row's menu does on the desktop (small-r4/p2 A).",
       (tester) async {
         await showAgentsPageOnPhone(
           tester,
@@ -1834,7 +1835,7 @@ void main() {
           (
             sheet: true,
             items:
-                'New thread, New page, New terminal, Rename, Start fresh, Review its work, Terminal, Pause, —, Archive, Delete…',
+                "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           ),
         );
       },

@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/shell/review_state.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 
 import '../support/calls.dart' show containerOf;
-import '../support/chat_menu.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -22,8 +21,8 @@ import 'state_today_test.dart' show openTodayOnPhone;
 
 // A team's work's review on the phone (A117; review.md, *Round 3*, a
 // team's work): Review on a unit's sheet opens its row over the chat, its
-// files in the code; the team's review, from Review its work, keyed Units
-// first, as the desktop's; and a reviewer's finding's thread in its sheet,
+// files in the code; the team's review, from its card in the chat, keyed
+// Units first, as the desktop's; and a reviewer's finding's thread in its sheet,
 // the reviewer's, with no field, as its card in the desktop's margin.
 
 void main() {
@@ -122,12 +121,12 @@ void main() {
       );
 
       testWidgets(
-        "when Review its work is chosen in Sync v2's ⋮, "
+        "when its review's card's Open review is tapped in Sync v2's chat, "
         'then its review comes over the chat, its list on Units, A1 to review.',
         (tester) async {
           await openTodayOnPhone(tester, backend);
 
-          await chooseInChatMenu(tester, 'Review its work');
+          await tester.tap(find.text('Open review'));
           await letPageSettle(tester);
 
           expect(
@@ -147,12 +146,12 @@ void main() {
       );
 
       testWidgets(
-        "when Review its work is chosen in Sync v2's ⋮, "
+        "when its review's card's Open review is tapped in Sync v2's chat, "
         "then its four keys, Units, Files, Threads and Commits, share the list's width, each as wide (review-r5 v2).",
         (tester) async {
           await openTodayOnPhone(tester, backend);
 
-          await chooseInChatMenu(tester, 'Review its work');
+          await tester.tap(find.text('Open review'));
           await letPageSettle(tester);
 
           final keys = [

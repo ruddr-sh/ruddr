@@ -40,6 +40,7 @@ import 'new_team.dart';
 import 'open_chat.dart';
 import 'project_view.dart';
 import 'rail_state.dart';
+import 'save_template.dart';
 import 'read_selection.dart';
 import 'on_its_way.dart';
 
@@ -366,7 +367,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
     state = null;
   }
 
-  /// A team saved as a template from its chat's menu has come: reads the
+  /// A team saved as a template from Teams' + has come: reads the
   /// roles and teams again while it shows, and has what keeps a reading of
   /// them elsewhere read them again ([templateWritesProvider]).
   void reread() {
@@ -1065,6 +1066,8 @@ class TemplateList extends ConsumerWidget {
             label: 'Teams',
             add: 'New team template',
             onAdd: () => views.startNaming(place: newPlace, team: true),
+            menu: (plus, onEmpty) =>
+                _NewTeamTemplate(plus: plus, onEmpty: onEmpty),
           ),
           ...groups<TeamTemplate>(
             team: true,
@@ -1132,6 +1135,7 @@ class _ListHead extends StatelessWidget {
     required this.label,
     required this.add,
     required this.onAdd,
+    this.menu,
   });
 
   final String label;
@@ -1140,19 +1144,28 @@ class _ListHead extends StatelessWidget {
   final String add;
   final VoidCallback onAdd;
 
+  /// What stands in +'s place when + opens a menu rather than [onAdd]
+  /// alone, as Teams' does: given + pressing as asked, and [onAdd].
+  final Widget Function(
+    Widget Function(VoidCallback onPressed) plus,
+    VoidCallback onAdd,
+  )?
+  menu;
+
   @override
   Widget build(BuildContext context) {
     final phone = FormFactor.of(context) == FormFactor.phone;
+    Widget plus(VoidCallback onPressed) => IconButtonGhost(
+      glyph: Glyphs.plus,
+      label: add,
+      small: !phone,
+      color: phone ? Palette.of(context).ink2 : Palette.of(context).ink3,
+      onPressed: onPressed,
+    );
     final row = Row(
       children: [
         Expanded(child: SectionLabel(label, padding: EdgeInsets.zero)),
-        IconButtonGhost(
-          glyph: Glyphs.plus,
-          label: add,
-          small: !phone,
-          color: phone ? Palette.of(context).ink2 : Palette.of(context).ink3,
-          onPressed: onAdd,
-        ),
+        menu?.call(plus, onAdd) ?? plus(onAdd),
       ],
     );
     return phone
@@ -1161,6 +1174,82 @@ class _ListHead extends StatelessWidget {
             child: SizedBox(height: 40, child: row),
           )
         : Padding(padding: const EdgeInsets.fromLTRB(10, 6, 2, 0), child: row);
+  }
+}
+
+/// Teams' + (small-r4/p2 A; agents.md, *A chat's menu*): while a team runs,
+/// a menu of Empty team, which names a new one as + did ([onEmpty]), then
+/// under a line each running team by its coordinator's face and name, in
+/// the chat list's order ([needsYouFirst]), which opens Save as a
+/// template's sheet for it, as it was ([SaveTemplatePopover]; S101); with
+/// none, + names an empty one at once. [plus] is +, pressing as asked.
+class _NewTeamTemplate extends HookConsumerWidget {
+  const _NewTeamTemplate({required this.plus, required this.onEmpty});
+
+  final Widget Function(VoidCallback onPressed) plus;
+  final VoidCallback onEmpty;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // As they draw, so that a change elsewhere in the list builds none of it
+    // (A181).
+    final teams = ref
+        .watch(
+          chatsProvider.select((chats) {
+            final all = chats.value ?? const <Chat>[];
+            return DrawnChats([
+              for (final chat in needsYouFirst(all))
+                if (!chat.archived && savesAsTemplate(chat, all)) chat,
+            ]);
+          }),
+        )
+        .chats;
+    final saving = useState(0);
+    final team = useState<ChatId?>(null);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (teams.isEmpty)
+          plus(onEmpty)
+        else
+          Popover(
+            toEnd: true,
+            anchor: (context, toggle) => plus(toggle),
+            panel: (context, close) => MenuPanel(
+              children: [
+                MenuItem(
+                  label: 'Empty team',
+                  onTap: () {
+                    close();
+                    onEmpty();
+                  },
+                ),
+                const MenuDivider(),
+                for (final each in teams)
+                  MenuItem(
+                    key: ValueKey(each.id),
+                    label: each.name,
+                    lead: (size) =>
+                        ChatAvatar(chat: each, size: size, dot: false),
+                    onTap: () {
+                      close();
+                      team.value = each.id;
+                      saving.value++;
+                    },
+                  ),
+              ],
+            ),
+          ),
+        // Its sheet, built once a team is picked (A318), for the last one.
+        AskedFor(
+          asked: saving.value,
+          builder: (context, asked) => switch (team.value) {
+            final chat? => SaveTemplatePopover(chat: chat, asked: asked),
+            null => const SizedBox.shrink(),
+          },
+        ),
+      ],
+    );
   }
 }
 

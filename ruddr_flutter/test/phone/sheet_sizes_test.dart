@@ -129,7 +129,7 @@ void main() {
           const labels = [
             'Rename',
             'Start fresh',
-            'Pause',
+            'Pause…',
             'Archive',
             'Delete…',
           ];

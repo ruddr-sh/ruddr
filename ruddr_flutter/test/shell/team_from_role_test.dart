@@ -21,7 +21,7 @@ import 'agent_card_test.dart' show roleMenu, rolesOf;
 import 'new_chat_roles_test.dart' show openRoles, opened;
 import 'new_chat_test.dart' as fresh show chip, item;
 import 'new_team_test.dart' show startedOf;
-import 'save_template_test.dart' show openSaveFromRow, tapSave;
+import 'save_template_test.dart' show tapSave;
 
 // A team starts from a new chat's Role (A234; navigation.md, *One + per
 // page*; design page 63, rules 7 and 8): the Role on a new chat's card lists
@@ -125,15 +125,14 @@ void main() {
       });
 
       testWidgets(
-        "when Design pages is saved as a team template from its row with a new chat open, and the roles on its card open, "
+        "when Design pages is saved as a team template from Teams' + in Roles and teams, and a new chat's roles then open, "
         "then they list Design pages among kestrel's templates, before your Small team.",
         (tester) async {
           await show(tester);
-          await openNewChat(tester);
 
-          await openSaveFromRow(tester, 'Design pages');
+          await openSaveFromTeams(tester, 'Design pages');
           await tapSave(tester);
-          await openRoles(tester);
+          await openNewChatsRoles(tester);
 
           expect(
             rolesOf(tester),

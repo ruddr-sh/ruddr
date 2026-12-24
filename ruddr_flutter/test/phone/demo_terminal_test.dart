@@ -121,12 +121,12 @@ void main() {
     "Given an Android phone that holds no token, in the demo, Search's chat open,",
     () {
       testWidgets(
-        'when Terminal is chosen in its menu, '
+        "when Agent's terminal is chosen in its menu, "
         "then its agent's terminal shows its last command, npm test -- search, what it printed, and its prompt in harbor's folder.",
         (tester) async {
           await openInTheDemo(tester, DemoWorld.searchId);
 
-          await chooseInItsMenu(tester, 'Terminal');
+          await chooseInItsMenu(tester, "Agent's terminal");
 
           expect(
             terminalText(tester, agentTerminal),
@@ -229,7 +229,7 @@ void main() {
     'then it says the tree is clean under what its agent ran, and gives the prompt back.',
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       await typeIn(tester, agentTerminal, 'git status');
 
@@ -248,12 +248,12 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, Onboarding's reviewer's chat open, "
-    'when Terminal is chosen in its menu, '
+    "when Agent's terminal is chosen in its menu, "
     "then its agent's terminal shows its last command, git diff main -- src/layers, what it printed, and its prompt in atlas's folder.",
     (tester) async {
       await openInTheDemo(tester, DemoWorld.reviewerId);
 
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(
         terminalText(tester, agentTerminal),
@@ -268,17 +268,17 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, git status typed into Search's agent's terminal, "
-    'when Back, Start fresh and Terminal are chosen, '
+    "when Back, Start fresh and Agent's terminal are chosen, "
     "then its fresh agent's terminal opens on its prompt alone, as that agent ran nothing yet.",
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
       await typeIn(tester, agentTerminal, 'git status');
       await tester.binding.handlePopRoute();
       await letTheDemoMove(tester);
 
       await chooseInItsMenu(tester, 'Start fresh');
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(terminalText(tester, agentTerminal), '/work/harbor \$');
     },
@@ -286,7 +286,7 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, a message sent to Search, "
-    "when Start fresh is chosen as its agent thinks, its turn's beats pass, and Terminal is chosen, "
+    "when Start fresh is chosen as its agent thinks, its turn's beats pass, and Agent's terminal is chosen, "
     "then its fresh agent's terminal opens on its prompt alone, the old turn's command never run in it.",
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
@@ -294,7 +294,7 @@ void main() {
 
       await chooseInItsMenu(tester, 'Start fresh');
       await letBeats(tester, 3);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(terminalText(tester, agentTerminal), '/work/harbor \$');
     },
@@ -302,23 +302,23 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, git status typed into Search's agent's terminal, then Start fresh, and ls typed into its fresh agent's, "
-    'when Back and Undo are tapped, and Terminal is chosen, '
+    "when Back and Undo are tapped, and Agent's terminal is chosen, "
     'then the terminal of the session Undo put back stands as it was, with git status, none of the fresh one\'s ls in it.',
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
       await typeIn(tester, agentTerminal, 'git status');
       await tester.binding.handlePopRoute();
       await letTheDemoMove(tester);
       await chooseInItsMenu(tester, 'Start fresh');
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
       await typeIn(tester, agentTerminal, 'ls');
 
       await tester.binding.handlePopRoute();
       await letTheDemoMove(tester);
       await tester.tap(find.text('Undo'));
       await letTheDemoMove(tester);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(
         terminalText(tester, agentTerminal),
@@ -335,7 +335,7 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, a message sent to Search's fresh agent, "
-    "when Undo is tapped as that agent thinks, the turn's beats pass, and Terminal is chosen, "
+    "when Undo is tapped as that agent thinks, the turn's beats pass, and Agent's terminal is chosen, "
     "then the terminal of the session Undo put back opens on its last command, the undone turn's never run in it.",
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
@@ -345,7 +345,7 @@ void main() {
       await tester.tap(find.text('Undo'));
       await letTheDemoMove(tester);
       await letBeats(tester, 4);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(
         terminalText(tester, agentTerminal),
@@ -359,12 +359,12 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, git status typed into the terminal of Search's fresh agent, "
-    'when Back and Undo are tapped, then Start fresh and Terminal chosen, '
+    "when Back and Undo are tapped, then Start fresh and Agent's terminal chosen, "
     "then the new fresh agent's terminal opens on its prompt alone, as it ran nothing yet.",
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
       await chooseInItsMenu(tester, 'Start fresh');
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
       await typeIn(tester, agentTerminal, 'git status');
 
       await tester.binding.handlePopRoute();
@@ -372,7 +372,7 @@ void main() {
       await tester.tap(find.text('Undo'));
       await letTheDemoMove(tester);
       await chooseInItsMenu(tester, 'Start fresh');
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(terminalText(tester, agentTerminal), '/work/harbor \$');
     },
@@ -380,14 +380,14 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, Search's chat open, "
-    'when a message is sent, its turn runs to its reply, and Terminal is chosen, '
+    "when a message is sent, its turn runs to its reply, and Agent's terminal is chosen, "
     "then its agent's terminal opens on the command that turn ran, npm run lint -- src/search, and what it printed.",
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
 
       await sendFromComposer(tester, 'Run the lint on the search code.');
       await letBeats(tester, 3);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(
         terminalText(tester, agentTerminal),
@@ -405,7 +405,7 @@ void main() {
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
       await sendFromComposer(tester, 'Run the lint on the search code.');
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       await letBeats(tester, 3);
 
@@ -423,11 +423,11 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, ls typed into Search's agent's terminal, "
-    "when Leave is tapped, Try a demo again, and Search's Terminal chosen, "
+    "when Leave is tapped, Try a demo again, and Agent's terminal chosen in Search's menu, "
     'then its terminal starts afresh, on its last command and its prompt.',
     (tester) async {
       await openInTheDemo(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
       await typeIn(tester, agentTerminal, 'ls');
       await tester.binding.handlePopRoute();
       await letTheDemoMove(tester);
@@ -437,7 +437,7 @@ void main() {
       await leaveTheDemo(tester);
       await tryTheDemo(tester);
       await showChat(tester, DemoWorld.searchId);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(
         terminalText(tester, agentTerminal),
@@ -451,7 +451,7 @@ void main() {
 
   testWidgets('Given an Android phone that holds no token, in the demo, '
       "when each of its chats' menus is opened, "
-      'then each offers Terminal.', (tester) async {
+      "then each offers Agent's terminal.", (tester) async {
     await openOnPairing(tester);
     await tryTheDemo(tester);
 
@@ -474,7 +474,7 @@ void main() {
         ),
       );
       await letTheDemoMove(tester);
-      offered[name] = menuOf(tester).split(', ').contains('Terminal');
+      offered[name] = menuOf(tester).split(', ').contains("Agent's terminal");
       await tester.binding.handlePopRoute();
       await letTheDemoMove(tester);
     }
@@ -493,7 +493,7 @@ void main() {
 
   testWidgets(
     "Given an Android phone that holds no token, in the demo, Empty's New team open from New chat's Role, "
-    "when Start the team is tapped, a beat passes, and Terminal is chosen in its coordinator's menu, "
+    "when Start the team is tapped, a beat passes, and Agent's terminal is chosen in its coordinator's menu, "
     "then the coordinator's agent's terminal opens on its prompt in the team's folder.",
     (tester) async {
       await openOnPairing(tester);
@@ -518,7 +518,7 @@ void main() {
       await tester.tap(inTeamSheet(buttonSaying('Start the team')));
       await letTheDemoMove(tester);
       await letBeats(tester, 1);
-      await chooseInItsMenu(tester, 'Terminal');
+      await chooseInItsMenu(tester, "Agent's terminal");
 
       expect(terminalText(tester, agentTerminal), '/work/atlas \$');
     },

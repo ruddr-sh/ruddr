@@ -27,8 +27,9 @@ import 'app_bar.dart';
 /// standing on the keyboard when one is up. A new chat's app bar has New
 /// chat, muted, over its chips, whose menus rise as sheets.
 ///
-/// The app bar ends in the chat's ⋮, which holds Pause, or Resume once its
-/// agent paused, with the rest of its menu (page 21, phone/p1 A). A
+/// The app bar ends in the chat's ⋮, which holds Pause…, asking first, or
+/// Resume once its agent paused, with the rest of its menu (page 21,
+/// phone/p1 A; small-r4/p2 A). A
 /// member's chat comes over its coordinator's, and its app bar has its
 /// name in the team over its title, muted. Under the app bar, the chat's
 /// doors take a row of their own: a coordinator's team's avatars at its

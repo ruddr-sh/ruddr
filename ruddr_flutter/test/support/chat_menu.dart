@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/menu_toast.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
+import 'package:ruddr_flutter/src/widgets/control.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
 
@@ -23,19 +24,21 @@ import 'phone.dart';
 
 /// Starts the app on [backend] in a desktop window the size of a drawing,
 /// or [window], at one pixel a point, at the time design page 17's rows
-/// were drawn, and opens [chat] when given, letting what comes in come.
+/// were drawn, or [at], and opens [chat] when given, letting what comes in
+/// come.
 Future<void> showAgentsPage(
   WidgetTester tester,
   FakeBackend backend, {
   ChatId? chat,
   Size window = desktopDrawing,
+  DateTime? at,
 }) async {
   setWindowSize(tester, window);
   await pumpApp(
     tester,
     backend: backend,
     frame: FakeFrame(),
-    clock: drawingClock(AgentsPage.drawnAt),
+    clock: drawingClock(at ?? AgentsPage.drawnAt),
   );
   await readDecisions(tester);
   if (chat != null) await showChat(tester, chat);
@@ -43,18 +46,19 @@ Future<void> showAgentsPage(
 }
 
 /// Starts the app on [backend] at the phone drawing's size, at the time
-/// design page 17's rows were drawn, and pushes [chat] over Home when
-/// given, letting it slide in.
+/// design page 17's rows were drawn, or [at], and pushes [chat] over Home
+/// when given, letting it slide in.
 Future<void> showAgentsPageOnPhone(
   WidgetTester tester,
   FakeBackend backend, {
   ChatId? chat,
+  DateTime? at,
 }) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
-    clock: drawingClock(AgentsPage.drawnAt),
+    clock: drawingClock(at ?? AgentsPage.drawnAt),
   );
   await readDecisions(tester);
   if (chat != null) await showChat(tester, chat);
@@ -127,25 +131,37 @@ Finder get headerMenu => find.descendant(
 /// The menu that shows.
 Finder get chatMenu => find.byType(ChatMenuPanel);
 
-/// What the menu that shows holds, in its order: each item's words, and
-/// `—` for a line between them.
+/// What the menu that shows holds, in its order: each item's words, a row
+/// of buttons as its word and its buttons' names, `New: New thread · New
+/// page · New terminal`, and `—` for a line between them.
 String menuOf(WidgetTester tester) => [
   for (final widget in tester.widgetList<Widget>(
     find.descendant(
       of: chatMenu,
       matching: find.byWidgetPredicate(
-        (widget) => widget is MenuItem || widget is MenuDivider,
+        (widget) =>
+            widget is MenuItem ||
+            widget is MenuDivider ||
+            widget is MenuButtonsRow,
       ),
     ),
   ))
-    widget is MenuItem ? widget.label : '—',
+    switch (widget) {
+      MenuItem(:final label) => label,
+      MenuButtonsRow(:final label, :final buttons) =>
+        '$label: ${buttons.map((button) => button.label).join(' · ')}',
+      _ => '—',
+    },
 ].join(', ');
 
-/// The item of the menu that shows that says [label].
+/// The item of the menu that shows that says [label], or the button of its
+/// row of buttons that [label] names, as New's New page.
 Finder menuItem(String label) => find.descendant(
   of: chatMenu,
   matching: find.byWidgetPredicate(
-    (widget) => widget is MenuItem && widget.label == label,
+    (widget) =>
+        (widget is MenuItem && widget.label == label) ||
+        (widget is Control && widget.label == label),
   ),
 );
 

@@ -643,11 +643,12 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
         },
       ),
     );
-    // Its menu, at the row's end (design page 17, menu).
+    // Its menu, at the row's end (design page 17, menu), with no Pause, which
+    // stands beside its name (navigation.md, rule 2; small-r4/p2 A).
     final menu = [
       if (draft == null) ...[
         const SizedBox(width: 6),
-        ChatMenuButton(chat: chat.id),
+        ChatMenuButton(chat: chat.id, pauses: false),
       ],
     ];
     final decoration = BoxDecoration(

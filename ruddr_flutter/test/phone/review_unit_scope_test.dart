@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show unscopeLabel;
 import 'package:ruddr_flutter/src/shell/state_today.dart' show TodayWork;
 
-import '../support/chat_menu.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
@@ -21,14 +20,14 @@ import 'state_today_test.dart' show openTodayOnPhone;
 // × does (A297's answer), the Threads sheet holds the unit's threads alone,
 // and the state strip's card opens the review narrowed to its unit.
 
-/// The review of Sync v2's team's work over its chat, from Review its work
-/// in its ⋮.
+/// The review of Sync v2's team's work over its chat, from its card's Open
+/// review in the chat.
 Future<void> openTeamReviewOnPhone(
   WidgetTester tester,
   FakeBackend backend,
 ) async {
   await showStatePageOnPhone(tester, backend, TeamReview.chat.id);
-  await chooseInChatMenu(tester, 'Review its work');
+  await tester.tap(find.text('Open review'));
   await letPageSettle(tester);
 }
 
@@ -56,7 +55,7 @@ void main() {
   readsSemantics();
 
   group(
-    "Given Sync v2's team's work on the phone, its review open from Review its work: what landed on sync-v2, A110 in review in round 2 adding two lines to card.dart, and S128 fixing round 1's findings adding a line to each of timing_test.dart and clock_test.dart,",
+    "Given Sync v2's team's work on the phone, its review open from its card in the chat: what landed on sync-v2, A110 in review in round 2 adding two lines to card.dart, and S128 fixing round 1's findings adding a line to each of timing_test.dart and clock_test.dart,",
     () {
       late FakeBackend backend;
 
@@ -124,7 +123,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Sync v2's team's work on the phone, its review open from Review its work, with the reviewer's findings on A110's card.dart line 1, The card opens past the window's edge., and on S128's clock_test.dart line 1, The clock stops before the test ends., "
+    "Given Sync v2's team's work on the phone, its review open from its card in the chat, with the reviewer's findings on A110's card.dart line 1, The card opens past the window's edge., and on S128's clock_test.dart line 1, The clock stops before the test ends., "
     "when S128's row is tapped and Threads is tapped in the app bar, "
     "then its sheet lists S128's finding alone (review-r5/p2 A).",
     (tester) async {

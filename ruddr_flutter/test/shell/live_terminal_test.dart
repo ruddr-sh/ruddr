@@ -441,7 +441,7 @@ void main() {
   );
 
   testWidgets('Given Retry fix open, its agent in t7, '
-      'when you choose Terminal in its ⋯, '
+      "when you choose Agent's terminal in its ⋯, "
       'then its live terminal shows in place of its thread.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -449,7 +449,7 @@ void main() {
     )..screens[ChatState.retryFix.id] = FailedState.screen;
     await openChatOf(tester, backend, ChatState.retryFix.id);
 
-    await chooseInChatMenu(tester, 'Terminal');
+    await chooseInChatMenu(tester, "Agent's terminal");
     await letItDraw(tester);
 
     expect(find.byType(ThreadView), findsNothing);
@@ -458,7 +458,7 @@ void main() {
 
   testWidgets('Given Search open, its agent with no terminal, '
       'when you open its ⋯, '
-      'then it offers no Terminal.', (tester) async {
+      "then it offers no Agent's terminal.", (tester) async {
     final backend = FakeBackend(chats: ChatState.atRest);
     await openChatOf(tester, backend, ChatState.search.id);
 
@@ -466,13 +466,13 @@ void main() {
     await settle(tester);
 
     expect(chatMenu, findsOneWidget);
-    expect(menuItem('Terminal'), findsNothing);
+    expect(menuItem("Agent's terminal"), findsNothing);
   });
 
   testWidgets(
     "Given Retry fix open, its agent's program exited, its terminal's id t7 kept, "
     'when you open its ⋯, '
-    'then it offers no Terminal.',
+    "then it offers no Agent's terminal.",
     (tester) async {
       final backend = FakeBackend(
         chats: [FailedState.blocked.copyWith(stop: AgentStop.exited)],
@@ -483,7 +483,7 @@ void main() {
       await settle(tester);
 
       expect(chatMenu, findsOneWidget);
-      expect(menuItem('Terminal'), findsNothing);
+      expect(menuItem("Agent's terminal"), findsNothing);
     },
   );
 
@@ -505,7 +505,7 @@ void main() {
 
   testWidgets("Given Retry fix open and paused, its terminal's id t7 kept, "
       'when you open its ⋯, '
-      'then it offers no Terminal.', (tester) async {
+      "then it offers no Agent's terminal.", (tester) async {
     final backend = FakeBackend(
       chats: [FailedState.blocked.copyWith(pausedAt: FailedState.drawnAt)],
     );
@@ -515,7 +515,7 @@ void main() {
     await settle(tester);
 
     expect(chatMenu, findsOneWidget);
-    expect(menuItem('Terminal'), findsNothing);
+    expect(menuItem("Agent's terminal"), findsNothing);
   });
 
   testWidgets('Given Retry fix open, its agent in t7, '

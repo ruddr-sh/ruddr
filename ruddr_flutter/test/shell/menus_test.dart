@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart'
 
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart' show showProject;
+import '../support/chat_menu.dart' as chat_menu show menuItem;
 import '../support/chat_menu.dart'
     show
         menuOf,
@@ -17,20 +18,22 @@ import '../support/chat_menu.dart'
         showAgentsPage;
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
+import '../support/keys.dart' show tipSays;
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
 import '../support/templates.dart' show openChatOf;
 import '../support/threads.dart';
-import 'icon_tips_test.dart' show inChat, keyBeside, menuItem;
+import 'icon_tips_test.dart' show inChat, menuItem;
 import 'new_page_test.dart' show drift, livePagesOf;
 import 'web_page_test.dart' show addressField;
 import 'window_keys_test.dart' show openDesignPages, openDrift, withAllDoors;
 
 // Each thing has one menu (navigation.md, *Doors, menus and keys*, rule 2;
 // design page 23, Menus): a chat's, opened by its ⋯ or a right-click on its
-// row, with New page beside New thread, an archived chat's in its project's
+// row, with New page between New thread and New terminal in its first row
+// (small-r4/p2 A), an archived chat's in its project's
 // Overview too; and a live page's, opened by its head's ⋯ or a right-click
 // on its row in Pages. The rail's + opens none (navigation.md, *One + per
 // page*).
@@ -67,7 +70,7 @@ void main() {
     () {
       testWidgets(
         "when the chat's ⋯ is clicked, "
-        'then its menu holds New thread, New page, New terminal, Rename, Start fresh, Review its work, a line, Archive and Delete….',
+        "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, a line, Archive and Delete… (small-r4/p2 A).",
         (tester) async {
           await openDesignPages(tester, withAllDoors());
 
@@ -75,19 +78,26 @@ void main() {
 
           expect(
             menuOf(tester),
-            'New thread, New page, New terminal, Rename, Start fresh, Review its work, —, Archive, Delete…',
+            'New: New thread · New page · New terminal, —, Rename, Start fresh, —, Archive, Delete…',
           );
         },
       );
 
-      testWidgets("when the chat's ⋯ is clicked, "
-          'then its New page names Ctrl+T beside it.', (tester) async {
-        await openDesignPages(tester, withAllDoors());
+      testWidgets(
+        "when the chat's ⋯ is clicked and the pointer rests on New's page, "
+        'then its tip says New page, naming Ctrl+T (small-r4/p2 A).',
+        (tester) async {
+          await openDesignPages(tester, withAllDoors());
+          await tapThenSettle(tester, inChat(iconNamed('More')));
 
-        await tapThenSettle(tester, inChat(iconNamed('More')));
+          await restOn(tester, chat_menu.menuItem('New page'));
 
-        expect(keyBeside(tester, 'New page'), 'Ctrl+T');
-      });
+          expect(
+            tipSays(chat_menu.menuItem('New page'), 'New page', keys: 'Ctrl+T'),
+            findsOneWidget,
+          );
+        },
+      );
 
       testWidgets("when Design pages' row is right-clicked, "
           'then its menu holds what its ⋯ holds, in the same order.', (
@@ -100,7 +110,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New thread, New page, New terminal, Rename, Start fresh, Review its work, —, Archive, Delete…',
+          'New: New thread · New page · New terminal, —, Rename, Start fresh, —, Archive, Delete…',
         );
       });
 
@@ -109,7 +119,7 @@ void main() {
         await openDesignPages(tester, withAllDoors());
         await tapThenSettle(tester, inChat(iconNamed('More')));
 
-        await tapThenSettle(tester, menuItem('New page'));
+        await tapThenSettle(tester, chat_menu.menuItem('New page'));
 
         expect(
           (open: panelOf(tester).open, newPage: panelOf(tester).newPageOf),
@@ -125,7 +135,7 @@ void main() {
         await rightClick(tester, railRowOf('Brief'));
         await letPageSettle(tester);
 
-        await tapThenSettle(tester, menuItem('New page'));
+        await tapThenSettle(tester, chat_menu.menuItem('New page'));
 
         expect(
           (open: openChatOf(tester), newPage: panelOf(tester).newPageOf),

@@ -943,7 +943,7 @@ void main() {
   );
 
   testWidgets("Given Retry fix's chat pushed, its agent in t7, "
-      'when you choose Terminal in its ⋮, '
+      "when you choose Agent's terminal in its ⋮, "
       'then its live terminal is pushed over it, showing its screen.', (
     tester,
   ) async {
@@ -961,7 +961,7 @@ void main() {
     );
     await pumpThrough(tester);
 
-    await chooseInChatMenu(tester, 'Terminal');
+    await chooseInChatMenu(tester, "Agent's terminal");
     await pumpThrough(tester);
 
     expect(terminalText(tester, emergency), FailedState.screen);

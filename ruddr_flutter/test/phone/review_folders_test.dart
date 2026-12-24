@@ -5,15 +5,14 @@ import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 
 import '../shell/review_folders_test.dart' show inWorkLine;
 import '../support/app.dart' show showChat;
-import '../support/chat_menu.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 
 // A chat's review of its work on the phone (A116; review.md, *Round 3*):
-// Review its work in the chat's ⋮, and its line in the chat, open it over
-// the chat, its list a group for each folder, as the desktop's.
+// its line in the chat opens it over the chat, its list a group for each
+// folder, as the desktop's.
 
 /// Opens Design pages on the phone, on [backend].
 Future<void> showDesignPagesOnPhone(
@@ -130,20 +129,18 @@ void main() {
         ),
       );
 
-      group('with no review of it open yet,', () {
+      group('with its review opened, its line in the chat,', () {
         late FakeBackend backend;
 
-        setUp(
-          () => backend = FoldersReview.backend(review: review, listed: false),
-        );
+        setUp(() => backend = FoldersReview.backend(review: review));
 
-        testWidgets("when Review its work is chosen in Design pages' ⋮, "
+        testWidgets('when the line is tapped, '
             "then the phone's review comes over the chat, its list in kestrel's group and kestrel-optimizer's.", (
           tester,
         ) async {
           await showDesignPagesOnPhone(tester, backend);
 
-          await chooseInChatMenu(tester, 'Review its work');
+          await tester.tap(inWorkLine(find.text('Its work')));
           await letPageSettle(tester);
 
           expect(
@@ -164,12 +161,6 @@ void main() {
             ),
           );
         });
-      });
-
-      group('with its review opened, its line in the chat,', () {
-        late FakeBackend backend;
-
-        setUp(() => backend = FoldersReview.backend(review: review));
 
         testWidgets('when the line is tapped, '
             "then the phone's review comes over the chat, on its list.", (
