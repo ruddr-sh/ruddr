@@ -53,6 +53,8 @@ import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
 /// - **One phone, one pairing** (S574): a phone that pairs again, naming the
 ///   EndpointId it paired with before, ends its pairing from before; its
 ///   pushes go on with its new one.
+/// - **An app hears it's unpaired first** (S667; [_tellUnpaired]), before
+///   anything it holds is ended for it.
 ///
 /// Claims, codes, unpairs and resets change it one at a time, and its
 /// watchers ([watch]) are told after each claim, unpair and reset, as is
@@ -149,9 +151,10 @@ final class Pairing {
   /// here, once it's kept (S574).
   final _apps = StreamController<void>.broadcast(sync: true);
 
-  /// How many watches ([watch]) each paired app holds open, by its id: it's
-  /// here now while it holds one (S574).
-  final _here = <int, int>{};
+  /// The watches ([watch]) each paired app holds open, by its id, each to
+  /// have it told where it stands now, done once it is: the app is here now
+  /// while it holds one (S574).
+  final _here = <int, Set<Future<void> Function()>>{};
 
   /// Whether it [close]d.
   var _closed = false;
@@ -254,6 +257,7 @@ final class Pairing {
         'paired a ${platform.name} app (${paired.way.name})'
         '${claimed.before.isEmpty ? '' : ', its pairing from before ended'}',
       );
+      await _tellUnpaired(claimed.before);
       _tell(_changes, null);
       if (claimed.code case final code?) {
         _wrongTries.remove(code);
@@ -686,13 +690,12 @@ final class Pairing {
         '${codes ? 'reset: ' : ''}${apps.length} paired '
         '${apps.length == 1 ? 'app' : 'apps'} unpaired',
       );
+      await _tellUnpaired(apps);
       _tell(_changes, null);
       if (codes) _tell(_resets, null);
       return apps;
     });
     await _closeStreams(unpaired, revoke);
-    // Only now, so that each phone's streams say it's unpaired before your
-    // network is shut out.
     unawaited(reachNetwork());
     return unpaired;
   }
@@ -752,6 +755,24 @@ final class Pairing {
   void _readAgain() {
     _paired = null;
     _openHeld = null;
+  }
+
+  /// Has each of [apps], just unpaired, told so on every watch it holds
+  /// open ([watch]), done once each word has left (S667). It goes before all
+  /// that ends what the app holds: [_changes], which ends what [whilePaired]
+  /// opened and has ruddr.sh let its key in no more, its streams' closing
+  /// ([_closeStreams]) and your network's ([reachNetwork]). A phone whose
+  /// connection ends with no word looks for its PC, which refuses it.
+  Future<void> _tellUnpaired(List<int> apps) async {
+    final told = [
+      for (final app in apps)
+        for (final tell in [...?_here[app]]) tell(),
+    ];
+    if (told.isEmpty) return;
+    await Future.wait(told);
+    // A word goes through its stream to the app's websocket within the turn
+    // of the event loop it's told in.
+    await Future<void>.delayed(Duration.zero);
   }
 
   /// Closes the streams of each of [apps], unpaired, by [revoke].
@@ -868,20 +889,18 @@ final class Pairing {
     final model => model,
   };
 
-  /// [app], paired, opened a watch (S574): it's here from now, telling its
-  /// [model], if it does.
-  void _comes(int app, String? model) {
-    _here[app] = (_here[app] ?? 0) + 1;
+  /// [app], paired, opened a watch (S574), which [tell] has it told on: it's
+  /// here from now, telling its [model], if it does.
+  void _comes(int app, Future<void> Function() tell, String? model) {
+    (_here[app] ??= {}).add(tell);
     _keepHere({app}, model: _told(model));
   }
 
-  /// A watch of [app]'s closed: with its last, it was last here now.
-  void _goes(int app) {
-    final open = (_here[app] ?? 1) - 1;
-    if (open > 0) {
-      _here[app] = open;
-      return;
-    }
+  /// [app]'s watch, which [tell] has it told on, closed: with its last, it
+  /// was last here now.
+  void _goes(int app, Future<void> Function() tell) {
+    final open = _here[app]?..remove(tell);
+    if (open != null && open.isNotEmpty) return;
     _here.remove(app);
     _keepHere({app});
   }
@@ -957,28 +976,26 @@ final class Pairing {
     StreamSubscription<void>? changes;
     PairingStand? told;
     var reading = Future<void>.value();
-    void read() {
-      reading = reading.then((_) async {
-        try {
-          final now = await stateOf(session, pushTarget: pushTarget);
-          if (now.stand != told && !out.isClosed) {
-            told = now.stand;
-            out.add(now);
-          }
-        } on Object catch (error) {
-          _log('could not read an app\'s pairing: $error');
+    Future<void> read() => reading = reading.then((_) async {
+      try {
+        final now = await stateOf(session, pushTarget: pushTarget);
+        if (now.stand != told && !out.isClosed) {
+          told = now.stand;
+          out.add(now);
         }
-      });
-    }
+      } on Object catch (error) {
+        _log('could not read an app\'s pairing: $error');
+      }
+    });
 
     out = StreamController<PairingState>(
       onListen: () {
-        if (app != null) _comes(app, model);
+        if (app != null) _comes(app, read, model);
         changes = _changes.stream.listen((_) => read());
         read();
       },
       onCancel: () {
-        if (app != null) _goes(app);
+        if (app != null) _goes(app, read);
         return changes?.cancel();
       },
     );
