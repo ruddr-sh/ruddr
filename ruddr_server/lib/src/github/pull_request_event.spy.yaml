@@ -1,8 +1,10 @@
 ### What `pullRequests.watch` streams of a project's open pull requests
 ### (S556; SPEC §12.1; github.md, *PR lanes and a project's PRs*): a
-### snapshot of the rows the server holds, read before or none, then each
-### row that changes, comes or goes as they're read again from GitHub, and
-### `read` once the first reading ends.
+### snapshot of the rows in the server's copy, kept over a restart (S672),
+### or none, then each row that changes, comes or goes as they're read
+### again from GitHub, and `read` once the first reading ends. Once the
+### project's folder names another repository on GitHub, that one's
+### snapshot, and its `read` in turn.
 class: PullRequestEvent
 fields:
   kind: PullRequestEventKind
@@ -18,3 +20,11 @@ fields:
   row: PullRequestRow?
   ### A removal's: the number of the PR that closed, or left the project.
   number: int?
+  ### A snapshot's, and a reach's: when the copy last matched GitHub, null
+  ### before its first reading ended (S672).
+  readAt: DateTime?
+  ### A snapshot's, and a reach's: whether GitHub was reached the last time
+  ### it was read; null on a snapshot before a read since the server
+  ### started. While it isn't, the rows stand as they were at `readAt`, and
+  ### the view says since when, as the issues' list does (S672).
+  reached: bool?

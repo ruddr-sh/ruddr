@@ -110,6 +110,9 @@ final class HarborPulls {
   /// by their numbers.
   final _listed = <String, Map<int, Map<String, Object?>>>{};
 
+  /// The bare repository GitHub clones [other] from, once it holds a PR.
+  String? _otherBare;
+
   /// Puts [pulls] on GitHub among the open PRs of [repository], harbor's
   /// unless given, the list last updated at [updated]: each PR's branch
   /// committed and pushed as GitHub's `refs/pull/{n}/head`, and its parts
@@ -121,6 +124,12 @@ final class HarborPulls {
     String repository = HarborPulls.repository,
   }) async {
     final api = '/repos/$repository';
+    final bare = repository == other
+        ? _otherBare ??= await bareRepository()
+        : this.bare;
+    if (repository == other) {
+      await pushTo(checkout, bare, main, 'refs/heads/main');
+    }
     final listed = _listed[repository] ??= {};
     for (final pull in pulls) {
       await gitIn(checkout, ['checkout', '-q', main]);
@@ -306,6 +315,37 @@ final class HarborPulls {
     return events;
   }
 
+  /// What a device watching the PRs of the project, or of [project], is
+  /// told (S672), followed until the test or group ends, once its snapshot
+  /// came, whatever the read of GitHub its opening started does. A refusal
+  /// of the watch goes in [refusals], when given, else fails the test.
+  Future<List<PullRequestEvent>> watchShown({
+    int? project,
+    List<Object>? refusals,
+  }) async {
+    final events = <PullRequestEvent>[];
+    final watching = world.reviews
+        .pullRequests(project ?? projectId)
+        .listen(events.add, onError: refusals?.add);
+    addTearDown(watching.cancel);
+    await until(
+      () => events.any((event) => event.kind == PullRequestEventKind.snapshot),
+      what: 'harbor\'s PRs shown',
+    );
+    return events;
+  }
+
+  /// Holds each of GitHub's answers from now on, as one slow to answer,
+  /// until what it returns completes, or the test or group ends.
+  Completer<void> holdGitHub() {
+    final held = Completer<void>();
+    addTearDown(() {
+      if (!held.isCompleted) held.complete();
+    });
+    github.holdsAnswers = held.future;
+    return held;
+  }
+
   /// Puts issue [issue] of [repository], harbor's unless given, on GitHub,
   /// its number's, with [comments], oldest first, as an issue's glance reads
   /// them (S569), last modified at [modified].
@@ -489,6 +529,22 @@ Map<int, PullRequestRow> rowsHeld(Iterable<PullRequestEvent> events) {
   return rows;
 }
 
+/// Whether [events] told a device its PRs were read, since its last
+/// snapshot (S672); false before one.
+bool readHeld(List<PullRequestEvent> events) {
+  final snapshot = events.lastIndexWhere(
+    (event) => event.kind == PullRequestEventKind.snapshot,
+  );
+  return snapshot >= 0 &&
+      events
+          .skip(snapshot)
+          .any((event) => event.kind == PullRequestEventKind.read);
+}
+
+/// The reach of the PRs that [events] last told (S672).
+PullRequestEvent pullReachHeld(Iterable<PullRequestEvent> events) =>
+    events.lastWhere((event) => event.kind == PullRequestEventKind.reach);
+
 /// The issues' rows [events] hold, by their numbers: the snapshot's, then
 /// each that changed, came or went (S579).
 Map<int, IssueRow> issueRowsHeld(Iterable<IssuesEvent> events) {
@@ -550,10 +606,15 @@ Future<HarborPulls> harborPulls(
   ]);
   final bare = await bareRepository();
   await pushTo(checkout, bare, main, 'refs/heads/main');
-  // Each harbor's GitHub is a new one: the server's copy of its issues,
-  // kept by repository past each test's end, starts empty (S579).
+  // Each harbor's GitHub is a new one: the server's copy of its issues and
+  // its PRs, kept by repository past each test's end, starts empty (S579;
+  // S672).
   final session = sessionBuilder.build();
   const repositories = {HarborPulls.repository, HarborPulls.other};
+  await PullCopy.db.deleteWhere(
+    session,
+    where: (t) => t.repository.inSet(repositories),
+  );
   await IssueCopyComment.db.deleteWhere(
     session,
     where: (t) => t.repository.inSet(repositories),

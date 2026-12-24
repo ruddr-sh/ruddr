@@ -1610,7 +1610,7 @@ void main() {
 
         test(
           'when you pick your fork sam/harbor, '
-          'then the watch is sent sam/harbor\'s snapshot, with no PR, and then read, with none of harbor\'s.',
+          'then the watch is sent sam/harbor\'s snapshot, with no PR, that GitHub was reached, and then read, with none of harbor\'s.',
           () async {
             final before = events.length;
             await harbor.world.projects.pickGitHub(
@@ -1631,6 +1631,7 @@ void main() {
               ],
               [
                 (PullRequestEventKind.snapshot, 'sam/harbor', 0),
+                (PullRequestEventKind.reach, null, null),
                 (PullRequestEventKind.read, null, null),
               ],
             );
@@ -1710,7 +1711,7 @@ void main() {
         });
 
         test(
-          'then the device is sent harbor-dev/harbor\'s snapshot, sam/harbor\'s, and read, with none of harbor\'s PRs.',
+          'then the device is sent harbor-dev/harbor\'s snapshot, sam/harbor\'s, that GitHub was reached, and read, with none of harbor\'s PRs.',
           () {
             expect(
               [
@@ -1720,6 +1721,7 @@ void main() {
               [
                 (PullRequestEventKind.snapshot, 'harbor-dev/harbor', 0),
                 (PullRequestEventKind.snapshot, 'sam/harbor', 0),
+                (PullRequestEventKind.reach, null, null),
                 (PullRequestEventKind.read, null, null),
               ],
             );
@@ -1773,7 +1775,7 @@ void main() {
         });
 
         test(
-          'then the second is sent sam/harbor\'s snapshot, with no PR, and read once.',
+          'then the second is sent sam/harbor\'s snapshot, with no PR, that GitHub was reached, and read once.',
           () {
             expect(
               [
@@ -1782,6 +1784,7 @@ void main() {
               ],
               [
                 (PullRequestEventKind.snapshot, 'sam/harbor', 0),
+                (PullRequestEventKind.reach, null, null),
                 (PullRequestEventKind.read, null, null),
               ],
             );

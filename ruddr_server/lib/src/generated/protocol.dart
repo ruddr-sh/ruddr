@@ -236,6 +236,7 @@ import 'github/issue_tab.dart' as _iqzkmego;
 import 'github/issue_word.dart' as _i3y88x1a;
 import 'github/issues_event.dart' as _iai7w7ge;
 import 'github/issues_event_kind.dart' as _ig0eamvc;
+import 'github/pull_copy.dart' as _ik93z6nn;
 import 'github/pull_request_event.dart' as _i3lfmblc;
 import 'github/pull_request_event_kind.dart' as _iahhz987;
 import 'github/pull_request_issue.dart' as _inr2scs9;
@@ -665,6 +666,7 @@ export 'github/issue_tab.dart';
 export 'github/issue_word.dart';
 export 'github/issues_event.dart';
 export 'github/issues_event_kind.dart';
+export 'github/pull_copy.dart';
 export 'github/pull_request_event.dart';
 export 'github/pull_request_event_kind.dart';
 export 'github/pull_request_issue.dart';
@@ -1109,6 +1111,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3y88x1a.IssueWord>,
           _is.getType<_iai7w7ge.IssuesEvent>,
           _is.getType<_ig0eamvc.IssuesEventKind>,
+          _is.getType<_ik93z6nn.PullCopy>,
           _is.getType<_i3lfmblc.PullRequestEvent>,
           _is.getType<_iahhz987.PullRequestEventKind>,
           _is.getType<_inr2scs9.PullRequestIssue>,
@@ -1539,6 +1542,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i3y88x1a.IssueWord?>,
           _is.getType<_iai7w7ge.IssuesEvent?>,
           _is.getType<_ig0eamvc.IssuesEventKind?>,
+          _is.getType<_ik93z6nn.PullCopy?>,
           _is.getType<_i3lfmblc.PullRequestEvent?>,
           _is.getType<_iahhz987.PullRequestEventKind?>,
           _is.getType<_inr2scs9.PullRequestIssue?>,
@@ -1869,9 +1873,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i4hil7kp.IssueComment>>,
           _is.getType<List<_i00ixar5.IssueRow>>,
           _is.getType<List<_i00ixar5.IssueRow>?>,
+          _is.getType<List<_inr2scs9.PullRequestIssue>>,
           _is.getType<List<_igofs35x.PullRequestRow>>,
           _is.getType<List<_igofs35x.PullRequestRow>?>,
-          _is.getType<List<_inr2scs9.PullRequestIssue>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>>,
           _is.getType<List<_i8oxjd3o.UsageWindow>?>,
           _is.getType<List<_i6czu3bj.ProjectDisk>>,
@@ -2198,6 +2202,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'IssueWord',
           'IssuesEvent',
           'IssuesEventKind',
+          'PullCopy',
           'PullRequestEvent',
           'PullRequestEventKind',
           'PullRequestIssue',
@@ -5125,6 +5130,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
+          name: 'pullsReadAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
           name: 'since',
           columnType: _isp.ColumnType.text,
           isNullable: true,
@@ -6155,6 +6166,210 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'folder',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'pull_copy',
+      dartName: 'PullCopy',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'repository',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'number',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'author',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'avatarUrl',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'association',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draft',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'closing',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<int>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'closes',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<protocol:PullRequestIssue>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'openedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'updatedAt',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'head',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'move',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'onYou',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'requestedAgain',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lines',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'files',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'generatedLines',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'uncounted',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'countedByGit',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'checks',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'doneChecks',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'failedChecks',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'failingCheck',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'reviewPending',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'whole',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+        ),
+        _isp.ColumnDefinition(
+          name: 'readAs',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'rules',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'pull_copy_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'repository',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'number',
             ),
           ],
           type: 'btree',
@@ -9852,6 +10067,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ig0eamvc.IssuesEventKind) {
       return _ig0eamvc.IssuesEventKind.fromJson(data) as T;
     }
+    if (t == _ik93z6nn.PullCopy) {
+      return _ik93z6nn.PullCopy.fromJson(data) as T;
+    }
     if (t == _i3lfmblc.PullRequestEvent) {
       return _i3lfmblc.PullRequestEvent.fromJson(data) as T;
     }
@@ -11225,6 +11443,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ig0eamvc.IssuesEventKind?>()) {
       return (data != null ? _ig0eamvc.IssuesEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_ik93z6nn.PullCopy?>()) {
+      return (data != null ? _ik93z6nn.PullCopy.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i3lfmblc.PullRequestEvent?>()) {
       return (data != null ? _i3lfmblc.PullRequestEvent.fromJson(data) : null)
@@ -12632,6 +12853,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_inr2scs9.PullRequestIssue>) {
+      return (data as List)
+              .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_igofs35x.PullRequestRow>) {
       return (data as List)
               .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
@@ -12644,12 +12871,6 @@ class Protocol extends _is.DatabaseSerializationManager
                     .map((e) => deserialize<_igofs35x.PullRequestRow>(e))
                     .toList()
               : null)
-          as T;
-    }
-    if (t == List<_inr2scs9.PullRequestIssue>) {
-      return (data as List)
-              .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
-              .toList()
           as T;
     }
     if (t == List<_i8oxjd3o.UsageWindow>) {
@@ -13786,6 +14007,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i3y88x1a.IssueWord => 'IssueWord',
       _iai7w7ge.IssuesEvent => 'IssuesEvent',
       _ig0eamvc.IssuesEventKind => 'IssuesEventKind',
+      _ik93z6nn.PullCopy => 'PullCopy',
       _i3lfmblc.PullRequestEvent => 'PullRequestEvent',
       _iahhz987.PullRequestEventKind => 'PullRequestEventKind',
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
@@ -14412,6 +14634,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'IssuesEvent';
       case _ig0eamvc.IssuesEventKind():
         return 'IssuesEventKind';
+      case _ik93z6nn.PullCopy():
+        return 'PullCopy';
       case _i3lfmblc.PullRequestEvent():
         return 'PullRequestEvent';
       case _iahhz987.PullRequestEventKind():
@@ -15472,6 +15696,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'IssuesEventKind') {
       return deserialize<_ig0eamvc.IssuesEventKind>(data['data']);
     }
+    if (dataClassName == 'PullCopy') {
+      return deserialize<_ik93z6nn.PullCopy>(data['data']);
+    }
     if (dataClassName == 'PullRequestEvent') {
       return deserialize<_i3lfmblc.PullRequestEvent>(data['data']);
     }
@@ -16308,6 +16535,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ir3plvk2.IssueCopyRead.t;
       case _ikcpceif.IssueReplyDraft:
         return _ikcpceif.IssueReplyDraft.t;
+      case _ik93z6nn.PullCopy:
+        return _ik93z6nn.PullCopy.t;
       case _ivx8oo22.PullRequestPin:
         return _ivx8oo22.PullRequestPin.t;
       case _ig2gi11t.AgentSubscription:

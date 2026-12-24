@@ -92,6 +92,29 @@ final class GitHubPages {
   Duration? get pollInterval => _pages.first.pollInterval;
 }
 
+/// The calls that the reads given it made of GitHub (S672), as a first
+/// reading of a project's PRs counts its own.
+final class GitHubCalls {
+  /// How many were made, a page of a list each: a 304 too, and one that the
+  /// rate limit held, but not an answer that the poll interval kept.
+  var made = 0;
+
+  /// How many of them failed.
+  var failed = 0;
+
+  /// Whether GitHub was out of reach for one: it didn't answer, its rate
+  /// limit held the call, or gh's login was missing or refused. An answer
+  /// with another error isn't that.
+  var lost = false;
+
+  /// Counts [other]'s too.
+  void add(GitHubCalls other) {
+    made += other.made;
+    failed += other.failed;
+    lost = lost || other.lost;
+  }
+}
+
 /// GitHub's REST API, read as your gh login (S60; SPEC §15, §26).
 ///
 /// The token is gh's (`gh auth token`), asked at the first call and again
@@ -245,9 +268,10 @@ final class GitHubClient {
   String? _trouble;
 
   /// Your login, from `GET /user`; asked again once gh's token changes.
-  Future<String> login() async {
+  /// [calls] counts the call it makes, none for a login it holds.
+  Future<String> login({GitHubCalls? calls}) async {
     final login = _login ??= () async {
-      final user = await read('/user');
+      final user = await read('/user', calls: calls);
       return (user.json as Map<String, Object?>)['login'] as String;
     }();
     try {
@@ -290,10 +314,11 @@ final class GitHubClient {
     }
   }
 
-  /// Reads [url], a path of the API or one of its own URLs.
-  Future<GitHubRead> read(String url) async {
+  /// Reads [url], a path of the API or one of its own URLs, its call
+  /// counted in [calls].
+  Future<GitHubRead> read(String url, {GitHubCalls? calls}) async {
     final resolved = _resolve(url);
-    final kept = await _get(resolved);
+    final kept = await _get(resolved, calls);
     return GitHubRead._(_answered('read $resolved', [kept.body]), kept);
   }
 
@@ -301,14 +326,18 @@ final class GitHubClient {
   /// next: its answer's, or the last one's for a 304 that carries none, as
   /// the notifications' don't. Each page is the list, or, with [listOf], an
   /// object whose field [listOf] holds its part of it, as a compare's
-  /// `commits` (S374).
-  Future<GitHubPages> readPages(String url, {String? listOf}) async {
+  /// `commits` (S374). [calls] counts a call a page.
+  Future<GitHubPages> readPages(
+    String url, {
+    String? listOf,
+    GitHubCalls? calls,
+  }) async {
     final resolved = _resolve(url);
     final pages = <_Kept>[];
     final seen = <Uri>{};
     Uri? next = resolved;
     while (next != null && seen.add(next)) {
-      final kept = await _get(next);
+      final kept = await _get(next, calls);
       pages.add(kept);
       next = kept.next;
     }
@@ -467,12 +496,28 @@ final class GitHubClient {
     }
   }
 
-  /// [url]'s answer: GitHub's, or the one kept while the poll interval holds.
-  Future<_Kept> _get(Uri url) async {
+  /// [url]'s answer: GitHub's, its call counted in [calls], or the one kept
+  /// while the poll interval holds.
+  Future<_Kept> _get(Uri url, GitHubCalls? calls) async {
     final before = _kept[url];
     if (before?.pollAfter case final after? when _now().isBefore(after)) {
       return before!;
     }
+    calls?.made++;
+    try {
+      return await _answerOf(url, before);
+    } on GitHubException catch (error) {
+      if (calls != null) {
+        calls
+          ..failed += 1
+          ..lost = calls.lost || error.failure != GitHubFailure.refused;
+      }
+      rethrow;
+    }
+  }
+
+  /// GitHub's answer to [url], [before] the one kept of it.
+  Future<_Kept> _answerOf(Uri url, _Kept? before) async {
     _holdForLimit();
     final token = await _tokenNow();
     var response = await _send(url, token, before);

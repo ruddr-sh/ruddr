@@ -11,7 +11,7 @@ import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart';
 import 'package:ruddr_client/standing.dart';
-import 'package:serverpod/serverpod.dart' show Column;
+import 'package:serverpod/serverpod.dart' show Column, Session;
 
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart'

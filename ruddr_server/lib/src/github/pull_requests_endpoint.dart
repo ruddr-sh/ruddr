@@ -14,11 +14,13 @@ class PullRequestsEndpoint extends Endpoint {
   @override
   bool get requireLogin => true;
 
-  /// Project [projectId]'s open PRs: a snapshot of the rows the server
-  /// holds, then each row as it changes, comes or goes, read from GitHub
-  /// as the view opens and every minute while it's open, and `read` once
-  /// the first reading ends. A project with no repository on GitHub, or a
-  /// GitHub that refused the first read, is an error on the stream.
+  /// Project [projectId]'s open PRs: a snapshot of the rows the server's
+  /// copy holds, kept over a restart, then each row as it changes, comes or
+  /// goes, read from GitHub as the view opens and every minute while it's
+  /// open, `read` once the first reading ends, and a reach as each read
+  /// does: whether it reached GitHub, and when the copy last matched it. A
+  /// project with no repository on GitHub, or a GitHub that refused the
+  /// first read with no copy yet, is an error on the stream.
   Stream<PullRequestEvent> watch(Session session, int projectId) =>
       RuddrServices.ownerVoice.checkedStream(
         session,

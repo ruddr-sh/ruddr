@@ -57,39 +57,43 @@ final class _PullChecks {
   ReviewChecks? readOf(int pageId) => _held[pageId];
 
   /// [head]'s checks in [repository], as `owner/name`: its check runs, the
-  /// latest of each, and its commit statuses. Each review of it a device
-  /// looks at takes them.
+  /// latest of each, and its commit statuses, the calls counted in
+  /// [calls]. Each review of it a device looks at takes them.
   ///
   /// Throws [GitHubException] as GitHub's client does.
-  Future<List<ReviewChecksRow>> readHead(String repository, String head) =>
-      _heads.run('${repository.toLowerCase()} $head', () async {
-        final github = _decisions.github!;
-        final runs = await github.readPages(
-          '/repos/$repository/commits/$head/check-runs?per_page=100',
-          listOf: 'check_runs',
-        );
-        final status = await github.read(
-          '/repos/$repository/commits/$head/status?per_page=100',
-        );
-        final _HeadChecks read = (
-          rows: checkRowsOf(runs.items, switch (status.json) {
-            {'statuses': final List<Object?> statuses} => statuses,
-            _ => const [],
-          }),
-          jobs: jobsOf(runs.items),
-        );
-        for (final MapEntry(key: pageId, value: pull) in [
-          ..._reviews._github._pulls.entries,
-        ]) {
-          if (pull.headSha == head &&
-              '${pull.address.owner}/${pull.address.repository}'
-                      .toLowerCase() ==
-                  repository.toLowerCase()) {
-            _took(pageId, head, read);
-          }
-        }
-        return read.rows;
-      });
+  Future<List<ReviewChecksRow>> readHead(
+    String repository,
+    String head, {
+    GitHubCalls? calls,
+  }) => _heads.run('${repository.toLowerCase()} $head', () async {
+    final github = _decisions.github!;
+    final runs = await github.readPages(
+      '/repos/$repository/commits/$head/check-runs?per_page=100',
+      listOf: 'check_runs',
+      calls: calls,
+    );
+    final status = await github.read(
+      '/repos/$repository/commits/$head/status?per_page=100',
+      calls: calls,
+    );
+    final _HeadChecks read = (
+      rows: checkRowsOf(runs.items, switch (status.json) {
+        {'statuses': final List<Object?> statuses} => statuses,
+        _ => const [],
+      }),
+      jobs: jobsOf(runs.items),
+    );
+    for (final MapEntry(key: pageId, value: pull) in [
+      ..._reviews._github._pulls.entries,
+    ]) {
+      if (pull.headSha == head &&
+          '${pull.address.owner}/${pull.address.repository}'.toLowerCase() ==
+              repository.toLowerCase()) {
+        _took(pageId, head, read);
+      }
+    }
+    return read.rows;
+  });
 
   /// Reads review [pageId]'s PR's checks again, after the read under way,
   /// once for all asked meanwhile, its PR's row taking their counts

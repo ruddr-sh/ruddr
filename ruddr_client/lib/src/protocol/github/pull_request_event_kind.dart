@@ -22,6 +22,10 @@ enum PullRequestEventKind implements _isc.SerializableModel {
   /// stream's first reading ended, so an empty lane is known to be one.
   /// Once, after each snapshot.
   read,
+
+  /// Each read of GitHub that ends, reached or not, as the issues' reach
+  /// (S672).
+  reach,
   unknown;
 
   static PullRequestEventKind fromJson(String name) {
@@ -34,6 +38,8 @@ enum PullRequestEventKind implements _isc.SerializableModel {
         return PullRequestEventKind.removed;
       case 'read':
         return PullRequestEventKind.read;
+      case 'reach':
+        return PullRequestEventKind.reach;
       case 'unknown':
         return PullRequestEventKind.unknown;
       default:

@@ -119,6 +119,43 @@ void main() {
       },
     );
 
+    test(
+      'when it, #8, which isn\'t there, and 120 threads, 50 a page, are read in one count of calls, '
+      'then it counts 5 calls, 1 of them failed, GitHub not out of reach.',
+      () async {
+        fake.threads.addAll([
+          for (var n = 1001; n <= 1120; n++)
+            fake.thread(
+              id: '$n',
+              updatedAt: DateTime.utc(2026, 11, 10, 20),
+              unread: true,
+            ),
+        ]);
+        final calls = GitHubCalls();
+
+        await client.read(pull7, calls: calls);
+        await failureOf(
+          client.read('/repos/acme/rocket-sled/pulls/8', calls: calls),
+        );
+        await client.readPages(notifications, calls: calls);
+
+        expect((calls.made, calls.failed, calls.lost), (5, 1, false));
+      },
+    );
+
+    test(
+      'when it\'s read with none of the rate limit left, '
+      'then the count of its calls says GitHub was out of reach.',
+      () async {
+        fake.remaining = 0;
+        final calls = GitHubCalls();
+
+        await failureOf(client.read(pull7, calls: calls));
+
+        expect((calls.made, calls.failed, calls.lost), (1, 1, true));
+      },
+    );
+
     test('when a read names another host than the API\'s, '
         'then it fails before any call.', () async {
       await expectLater(
