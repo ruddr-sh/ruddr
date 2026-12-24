@@ -1,0 +1,9 @@
+### What an [UnpostedEvent] tells.
+enum: UnpostedEventKind
+serialized: byName
+default: unknown
+values:
+  - snapshot
+  - changed
+  - removed
+  - unknown

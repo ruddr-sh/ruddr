@@ -145,6 +145,59 @@ void main() {
       },
     );
 
+    group(
+      'Given a live Claude chat its agent titled after your message, "List the ferries by size.",',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await ChatWorld.start(builder);
+          final String path;
+          (:agent, :path) = await titled(world);
+          await appendLines(path, [
+            _title('List the ferries by size.'),
+            _message('first', 'List the ferries by size.'),
+          ]);
+          await until(
+            () =>
+                rowOf(world.list, agent.chatId).latestMessage ==
+                    'List the ferries by size.' &&
+                rowOf(world.list, agent.chatId).name != null,
+            what: 'its row to show its message and its title',
+          );
+        });
+
+        test(
+          'when its row shows, '
+          'then it is named "List the ferries by size", with no full stop (L605).',
+          () {
+            expect(
+              rowOf(world.list, agent.chatId).name,
+              'List the ferries by size',
+            );
+          },
+        );
+
+        test(
+          'when you rename it "Ferries, etc.", '
+          'then its row keeps the full stop you typed (L605).',
+          () async {
+            await world.agents.rename(agent.chatId, 'Ferries, etc.');
+            await until(
+              () => rowOf(
+                world.list,
+                agent.chatId,
+              ).name!.startsWith('Ferries'),
+              what: 'its row to show your name',
+            );
+
+            expect(rowOf(world.list, agent.chatId).name, 'Ferries, etc.');
+          },
+        );
+      },
+    );
+
     group('Given a live chat with no title that you named "Lexer",', () {
       late ChatWorld world;
       late AgentView agent;

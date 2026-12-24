@@ -256,7 +256,7 @@ void main() {
       test(
         'Given the repository notes, and Grok\'s session run in it that Grok hasn\'t titled, its store holding its first turn as Grok\'s kit recorded it, '
         'when Bring in lists them, '
-        'then notes holds it named after its first message, read from its store.',
+        'then notes holds it named after its first message, with no closing full stop (L605), read from its store.',
         () async {
           const recorded = '8cd064c0-d6b0-4345-8351-548bfd753347';
           final homes = await OutsideHomes.create();
@@ -288,7 +288,7 @@ void main() {
                 'notes',
                 recorded,
                 'Run `ls` with your shell tool, then reply with how many '
-                    'entries it lists.',
+                    'entries it lists',
               ),
             ],
           );

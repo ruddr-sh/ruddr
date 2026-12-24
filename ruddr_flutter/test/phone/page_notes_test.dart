@@ -94,7 +94,7 @@ void main() {
         (tester) async {
           await openFromCard(tester);
 
-          await tester.tap(sendNotes);
+          await tester.tap(inSheet(sendNotes));
           await letPageSettle(tester);
 
           expect(backend.notesSent, [PagesPage.id]);

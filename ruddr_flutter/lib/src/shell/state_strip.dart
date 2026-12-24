@@ -268,10 +268,37 @@ void _report(Object error, StackTrace stack, String doing) =>
       ),
     );
 
-/// Whether a chat whose state is [state] shows it under its header, unless
-/// what opens there takes its place: a chat with no state shows none (quiet.md,
-/// *No state, no strip*).
-bool stateShows(StateView? state) => state != null && !state.isEmpty;
+/// Whether chat [ChatId] shows its state's strip under its header, unless
+/// what opens there takes its place: while it has words to say, its
+/// headline, else what Ruddr knows by itself ([StateView.known]), else, in
+/// a chat with no team, what's new to you; so it never stands empty (L608;
+/// state.md, *The strip*). While its state is open, it stays, its chevron
+/// closing it.
+final stateShowsProvider = Provider.autoDispose.family<bool, ChatId>((
+  ref,
+  chat,
+) {
+  final state = ref.watch(stateViewProvider(chat));
+  if (state == null || state.isEmpty) return false;
+  if (ref.watch(openStateProvider.select((open) => open == chat))) return true;
+  final team = ref.watch(
+    chatsProvider.select(
+      (chats) =>
+          chats.value?.where((each) => each.id == chat).firstOrNull?.inTeam ??
+          false,
+    ),
+  );
+  return _headlineOf(state) != null ||
+      state.known(team: team) != null ||
+      (!team &&
+          unreadOf(state, ref.watch(stateReadsProvider(chat))).isNotEmpty);
+});
+
+/// [state]'s headline, null for one with no words.
+String? _headlineOf(StateView state) => switch (state.headline?.trim()) {
+  null || '' => null,
+  _ => state.headline,
+};
 
 /// [words], a headline's drawn as its bubble reads it, with its lead, its
 /// words up to and with their first colon, in [bold]; no lead when they
@@ -296,7 +323,8 @@ List<InlineSpan> _withLead(List<TextSpan> words, TextStyle bold) {
 /// Where things stand, under a chat's header (state.md, *The strip*; design
 /// page 8's `.st-strip`, page 47's `.sst`): one line, the headline, its
 /// words up to a first colon in bold, and when it was written, muted, as
-/// the panel's times read, so an old one reads as old (state-r3/p1 A);
+/// the panel's times read, so an old one reads as old (state-r3/p1 A), or,
+/// with none, what Ruddr knows by itself, with no time (L608);
 /// then, in a chat with no team, how many items are new to you, open or
 /// not, which drops as you read each; and a chevron. Coming to a chat with
 /// no team with items new to you, the line lists what changed on each
@@ -309,8 +337,8 @@ List<InlineSpan> _withLead(List<TextSpan> words, TextStyle bold) {
 /// state full screen, it brings it back under the app bar first, still
 /// open.
 ///
-/// A chat with no state shows none (*No state, no strip*), and none shows
-/// while [folded], as while the team's strip takes its place. On the phone,
+/// A chat with nothing to say there shows none ([stateShowsProvider]), and
+/// none shows while [folded], as while the team's strip takes its place. On the phone,
 /// under the app bar, it draws the thread's top border: with [rule], that
 /// border stands alone while no strip shows.
 class StateStrip extends HookConsumerWidget {
@@ -347,7 +375,10 @@ class StateStrip extends HookConsumerWidget {
         : unreadOf(state, reads);
     // When the headline was written, read again as what it says of it
     // changes, as a time becomes Yesterday.
-    final written = state?.blockOf(StateBlock.now)?.latest?.at;
+    final headline = state == null ? null : _headlineOf(state);
+    final written = headline == null
+        ? null
+        : state?.blockOf(StateBlock.now)?.latest?.at;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => lineTimeLabelChanges(written ?? now, now),
@@ -369,16 +400,25 @@ class StateStrip extends HookConsumerWidget {
       came.value = [for (final block in unread) ?block.latest?.text];
     }
     if (open) opened.value = true;
-    final shows = state != null && stateShows(state) && !folded;
+    final shows = ref.watch(stateShowsProvider(chat)) && !folded;
+    // Its words, or, once they went while its state is open, as its last
+    // unit landed, those it had, until it closes.
+    final words = headline ?? state?.known(team: team);
+    final said = useRef<({String words, List<String> since})?>(null);
+    final since = switch (came.value) {
+      final came? when came.isNotEmpty && !opened.value => came,
+      _ when words == null => [for (final block in unread) ?block.latest?.text],
+      _ => const <String>[],
+    };
+    if (words != null || since.isNotEmpty) {
+      said.value = (words: words ?? '', since: since);
+    }
     final Widget? line;
-    if (shows) {
-      final since = opened.value
-          ? const <String>[]
-          : came.value ?? const <String>[];
+    if (shows && said.value != null) {
       line = _Line(
-        headline: state.headline ?? '',
+        headline: said.value?.words ?? '',
         written: written == null ? null : lineTimeLabel(written, now),
-        since: since,
+        since: said.value?.since ?? const [],
         count: unread.length,
         open: open,
         // Full screen, it comes back first, the state staying open, as Back

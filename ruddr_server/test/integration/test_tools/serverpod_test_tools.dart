@@ -120,6 +120,8 @@ import 'package:ruddr_server/src/generated/github/issues_event.dart'
     as _i5d0hnlu;
 import 'package:ruddr_server/src/generated/github/pull_request_event.dart'
     as _i5nn0gfy;
+import 'package:ruddr_server/src/generated/github/unposted_event.dart'
+    as _i3ktkw3i;
 import 'package:ruddr_server/src/generated/machine/disk_event.dart'
     as _iw4m6igo;
 import 'package:ruddr_server/src/generated/machine/machine_event.dart'
@@ -411,6 +413,8 @@ class TestEndpoints {
 
   late final _PullRequestsEndpoint pullRequests;
 
+  late final _UnpostedEndpoint unposted;
+
   late final _MachineEndpoint machine;
 
   late final _RuddrEndpoint ruddr;
@@ -510,6 +514,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     pullRequests = _PullRequestsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    unposted = _UnpostedEndpoint(
       endpoints,
       serializationManager,
     );
@@ -5156,8 +5164,9 @@ class _IssuesEndpoint {
   _ida.Stream<_iiyi3bfd.IssueGlance> watch(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
-    int number,
-  ) {
+    int number, {
+    String? repository,
+  }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_iiyi3bfd.IssueGlance>();
     _ist.callStreamFunctionAndHandleExceptions(
@@ -5175,6 +5184,7 @@ class _IssuesEndpoint {
               arguments: {
                 'projectId': projectId,
                 'number': number,
+                'repository': repository,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
@@ -5194,8 +5204,9 @@ class _IssuesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
     int number,
-    String words,
-  ) async {
+    String words, {
+    String? repository,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5211,6 +5222,44 @@ class _IssuesEndpoint {
             'projectId': projectId,
             'number': number,
             'words': words,
+            'repository': repository,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> replyFromBox(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'replyFromBox',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'replyFromBox',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );
@@ -5230,8 +5279,9 @@ class _IssuesEndpoint {
   _ida.Future<void> discardReply(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
-    int number,
-  ) async {
+    int number, {
+    String? repository,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5246,6 +5296,7 @@ class _IssuesEndpoint {
           parameters: _ist.testObjectToJson({
             'projectId': projectId,
             'number': number,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );
@@ -5265,8 +5316,9 @@ class _IssuesEndpoint {
   _ida.Future<_iw1j5u4w.IssuePostSheet> postSheet(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
-    int number,
-  ) async {
+    int number, {
+    String? repository,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5281,6 +5333,7 @@ class _IssuesEndpoint {
           parameters: _ist.testObjectToJson({
             'projectId': projectId,
             'number': number,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );
@@ -5301,8 +5354,9 @@ class _IssuesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
     int number,
-    String words,
-  ) async {
+    String words, {
+    String? repository,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5318,6 +5372,7 @@ class _IssuesEndpoint {
             'projectId': projectId,
             'number': number,
             'words': words,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );
@@ -5571,8 +5626,9 @@ class _IssuesEndpoint {
   _ida.Future<_i6jhwx2h.Page> open(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
-    int number,
-  ) async {
+    int number, {
+    String? repository,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5587,6 +5643,7 @@ class _IssuesEndpoint {
           parameters: _ist.testObjectToJson({
             'projectId': projectId,
             'number': number,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );
@@ -5660,6 +5717,7 @@ class _IssuesEndpoint {
     int number,
     String? note,
     String text, {
+    String? repository,
     String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
@@ -5678,6 +5736,7 @@ class _IssuesEndpoint {
             'number': number,
             'note': note,
             'text': text,
+            'repository': repository,
             'sendId': sendId,
           }),
           serializationManager: _serializationManager,
@@ -5699,8 +5758,9 @@ class _IssuesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
     int number,
-    int upTo,
-  ) async {
+    int upTo, {
+    String? repository,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5716,6 +5776,7 @@ class _IssuesEndpoint {
             'projectId': projectId,
             'number': number,
             'upTo': upTo,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );
@@ -5738,6 +5799,7 @@ class _IssuesEndpoint {
     int number,
     String text, {
     bool? note,
+    String? repository,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5755,6 +5817,7 @@ class _IssuesEndpoint {
             'number': number,
             'text': text,
             'note': note,
+            'repository': repository,
           }),
           serializationManager: _serializationManager,
         );
@@ -5940,6 +6003,112 @@ class _PullRequestsEndpoint {
             'projectId': projectId,
             'login': login,
           }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _UnpostedEndpoint {
+  _UnpostedEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Stream<_i3ktkw3i.UnpostedEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+    int? projectId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i3ktkw3i.UnpostedEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'unposted',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'unposted',
+              methodName: 'watch',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<String> drop(
+    _ist.TestSessionBuilder sessionBuilder,
+    String key,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'unposted',
+            method: 'drop',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'unposted',
+          methodName: 'drop',
+          parameters: _ist.testObjectToJson({'key': key}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> restore(
+    _ist.TestSessionBuilder sessionBuilder,
+    String dropped,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'unposted',
+            method: 'restore',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'unposted',
+          methodName: 'restore',
+          parameters: _ist.testObjectToJson({'dropped': dropped}),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

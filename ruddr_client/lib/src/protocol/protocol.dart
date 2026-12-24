@@ -220,6 +220,11 @@ import 'github/pull_request_event_kind.dart' as _iahhz987;
 import 'github/pull_request_issue.dart' as _inr2scs9;
 import 'github/pull_request_lane.dart' as _i8gj18a2;
 import 'github/pull_request_row.dart' as _igofs35x;
+import 'github/unposted_event.dart' as _ia1uixvt;
+import 'github/unposted_event_kind.dart' as _io94r724;
+import 'github/unposted_kind.dart' as _ibsrmlfs;
+import 'github/unposted_row.dart' as _i0buhxpv;
+import 'github/unposted_state.dart' as _ixfww8wf;
 import 'machine/agent_sessions.dart' as _i1pfxwxd;
 import 'machine/agent_sign_in_way.dart' as _i1urz4px;
 import 'machine/disk_event.dart' as _i8yxadr1;
@@ -592,6 +597,11 @@ export 'github/pull_request_event_kind.dart';
 export 'github/pull_request_issue.dart';
 export 'github/pull_request_lane.dart';
 export 'github/pull_request_row.dart';
+export 'github/unposted_event.dart';
+export 'github/unposted_event_kind.dart';
+export 'github/unposted_kind.dart';
+export 'github/unposted_row.dart';
+export 'github/unposted_state.dart';
 export 'machine/agent_sessions.dart';
 export 'machine/agent_sign_in_way.dart';
 export 'machine/disk_event.dart';
@@ -979,6 +989,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_inr2scs9.PullRequestIssue>,
           _isc.getType<_i8gj18a2.PullRequestLane>,
           _isc.getType<_igofs35x.PullRequestRow>,
+          _isc.getType<_ia1uixvt.UnpostedEvent>,
+          _isc.getType<_io94r724.UnpostedEventKind>,
+          _isc.getType<_ibsrmlfs.UnpostedKind>,
+          _isc.getType<_i0buhxpv.UnpostedRow>,
+          _isc.getType<_ixfww8wf.UnpostedState>,
           _isc.getType<_i1pfxwxd.AgentSessions>,
           _isc.getType<_i1urz4px.AgentSignInWay>,
           _isc.getType<_i8yxadr1.DiskEvent>,
@@ -1351,6 +1366,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_inr2scs9.PullRequestIssue?>,
           _isc.getType<_i8gj18a2.PullRequestLane?>,
           _isc.getType<_igofs35x.PullRequestRow?>,
+          _isc.getType<_ia1uixvt.UnpostedEvent?>,
+          _isc.getType<_io94r724.UnpostedEventKind?>,
+          _isc.getType<_ibsrmlfs.UnpostedKind?>,
+          _isc.getType<_i0buhxpv.UnpostedRow?>,
+          _isc.getType<_ixfww8wf.UnpostedState?>,
           _isc.getType<_i1pfxwxd.AgentSessions?>,
           _isc.getType<_i1urz4px.AgentSignInWay?>,
           _isc.getType<_i8yxadr1.DiskEvent?>,
@@ -1633,6 +1653,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_igofs35x.PullRequestRow>>,
           _isc.getType<List<_igofs35x.PullRequestRow>?>,
           _isc.getType<List<_inr2scs9.PullRequestIssue>>,
+          _isc.getType<List<_i0buhxpv.UnpostedRow>>,
+          _isc.getType<List<_i0buhxpv.UnpostedRow>?>,
           _isc.getType<List<_i6czu3bj.ProjectDisk>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>>,
           _isc.getType<List<_i8oxjd3o.UsageWindow>?>,
@@ -1929,6 +1951,11 @@ class Protocol extends _isc.SerializationManager
           'PullRequestIssue',
           'PullRequestLane',
           'PullRequestRow',
+          'UnpostedEvent',
+          'UnpostedEventKind',
+          'UnpostedKind',
+          'UnpostedRow',
+          'UnpostedState',
           'AgentSessions',
           'AgentSignInWay',
           'DiskEvent',
@@ -2651,6 +2678,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _igofs35x.PullRequestRow) {
       return _igofs35x.PullRequestRow.fromJson(data) as T;
+    }
+    if (t == _ia1uixvt.UnpostedEvent) {
+      return _ia1uixvt.UnpostedEvent.fromJson(data) as T;
+    }
+    if (t == _io94r724.UnpostedEventKind) {
+      return _io94r724.UnpostedEventKind.fromJson(data) as T;
+    }
+    if (t == _ibsrmlfs.UnpostedKind) {
+      return _ibsrmlfs.UnpostedKind.fromJson(data) as T;
+    }
+    if (t == _i0buhxpv.UnpostedRow) {
+      return _i0buhxpv.UnpostedRow.fromJson(data) as T;
+    }
+    if (t == _ixfww8wf.UnpostedState) {
+      return _ixfww8wf.UnpostedState.fromJson(data) as T;
     }
     if (t == _i1pfxwxd.AgentSessions) {
       return _i1pfxwxd.AgentSessions.fromJson(data) as T;
@@ -3843,6 +3885,24 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_igofs35x.PullRequestRow?>()) {
       return (data != null ? _igofs35x.PullRequestRow.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ia1uixvt.UnpostedEvent?>()) {
+      return (data != null ? _ia1uixvt.UnpostedEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_io94r724.UnpostedEventKind?>()) {
+      return (data != null ? _io94r724.UnpostedEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ibsrmlfs.UnpostedKind?>()) {
+      return (data != null ? _ibsrmlfs.UnpostedKind.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i0buhxpv.UnpostedRow?>()) {
+      return (data != null ? _i0buhxpv.UnpostedRow.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ixfww8wf.UnpostedState?>()) {
+      return (data != null ? _ixfww8wf.UnpostedState.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i1pfxwxd.AgentSessions?>()) {
@@ -5073,6 +5133,20 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i0buhxpv.UnpostedRow>) {
+      return (data as List)
+              .map((e) => deserialize<_i0buhxpv.UnpostedRow>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i0buhxpv.UnpostedRow>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i0buhxpv.UnpostedRow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i6czu3bj.ProjectDisk>) {
       return (data as List)
               .map((e) => deserialize<_i6czu3bj.ProjectDisk>(e))
@@ -6049,6 +6123,11 @@ class Protocol extends _isc.SerializationManager
       _inr2scs9.PullRequestIssue => 'PullRequestIssue',
       _i8gj18a2.PullRequestLane => 'PullRequestLane',
       _igofs35x.PullRequestRow => 'PullRequestRow',
+      _ia1uixvt.UnpostedEvent => 'UnpostedEvent',
+      _io94r724.UnpostedEventKind => 'UnpostedEventKind',
+      _ibsrmlfs.UnpostedKind => 'UnpostedKind',
+      _i0buhxpv.UnpostedRow => 'UnpostedRow',
+      _ixfww8wf.UnpostedState => 'UnpostedState',
       _i1pfxwxd.AgentSessions => 'AgentSessions',
       _i1urz4px.AgentSignInWay => 'AgentSignInWay',
       _i8yxadr1.DiskEvent => 'DiskEvent',
@@ -6605,6 +6684,16 @@ class Protocol extends _isc.SerializationManager
         return 'PullRequestLane';
       case _igofs35x.PullRequestRow():
         return 'PullRequestRow';
+      case _ia1uixvt.UnpostedEvent():
+        return 'UnpostedEvent';
+      case _io94r724.UnpostedEventKind():
+        return 'UnpostedEventKind';
+      case _ibsrmlfs.UnpostedKind():
+        return 'UnpostedKind';
+      case _i0buhxpv.UnpostedRow():
+        return 'UnpostedRow';
+      case _ixfww8wf.UnpostedState():
+        return 'UnpostedState';
       case _i1pfxwxd.AgentSessions():
         return 'AgentSessions';
       case _i1urz4px.AgentSignInWay():
@@ -7532,6 +7621,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'PullRequestRow') {
       return deserialize<_igofs35x.PullRequestRow>(data['data']);
+    }
+    if (dataClassName == 'UnpostedEvent') {
+      return deserialize<_ia1uixvt.UnpostedEvent>(data['data']);
+    }
+    if (dataClassName == 'UnpostedEventKind') {
+      return deserialize<_io94r724.UnpostedEventKind>(data['data']);
+    }
+    if (dataClassName == 'UnpostedKind') {
+      return deserialize<_ibsrmlfs.UnpostedKind>(data['data']);
+    }
+    if (dataClassName == 'UnpostedRow') {
+      return deserialize<_i0buhxpv.UnpostedRow>(data['data']);
+    }
+    if (dataClassName == 'UnpostedState') {
+      return deserialize<_ixfww8wf.UnpostedState>(data['data']);
     }
     if (dataClassName == 'AgentSessions') {
       return deserialize<_i1pfxwxd.AgentSessions>(data['data']);

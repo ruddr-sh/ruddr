@@ -1563,6 +1563,8 @@ final class PageService {
         'kind': kind,
         'note': starter,
         'text': text,
+        // Its author for good, whichever chat holds the review next (S709).
+        if (kind == 'draft') 'byChatId': caller.chatId,
       });
       return '$topic/${added.id}';
     });
@@ -3158,12 +3160,32 @@ final class PageService {
   /// Whether [entry] is its agent's word in a note's thread: a reply, or a
   /// draft for GitHub it wrote as Draft comment asked (S258), never your
   /// edit of one, nor the draft you made of its reply (S304;
-  /// [_PullGitHub.makeDraft]), which said nothing new.
+  /// [_PullGitHub.makeDraft]), nor one your Undo put back (S709;
+  /// [_Unposted.restore]), which said nothing new.
   static bool _agentSaid(Map<String, Object?> entry) =>
       entry['kind'] == 'reply' ||
       (entry['kind'] == 'draft' &&
           entry['yours'] != true &&
-          entry['answer'] == null);
+          entry['answer'] == null &&
+          entry['restores'] == null);
+
+  /// The chat whose agent wrote [entry], a reply or a draft of [row]'s
+  /// [thread]: the one it names, else, as one from before S709 names none,
+  /// the chat that held the page then, which the next move left; null for
+  /// one no chat holds now.
+  static int? _writerOf(
+    Page row,
+    List<Map<String, Object?>> thread,
+    Map<String, Object?> entry,
+  ) {
+    if (entry['byChatId'] case final int by) return by;
+    for (final after in thread.skip(thread.indexOf(entry) + 1)) {
+      if (after case {'kind': 'move', 'fromChatId': final int from}) {
+        return from;
+      }
+    }
+    return row.holder;
+  }
 
   /// Whether [entry], your note or write, holds nothing for its agent: no
   /// words, no image and no draft asked, as the note Resolve begins in a
@@ -3819,6 +3841,9 @@ final class PageService {
   /// Keeps [summed], and tells the watchers of it. Returns it.
   Page _kept(Page summed) {
     _rows[summed.id!] = summed;
+    if (summed.kind == PageKind.review) {
+      _decisions.reviews._unposted.pageMoved(summed.id!);
+    }
     if (!_changes.isClosed) {
       _changes.add(PageEvent(kind: PageEventKind.changed, page: summed));
     }

@@ -1019,7 +1019,7 @@ class _WarmPlace extends HookConsumerWidget {
     final panel = ref.watch(
       sidePanelsProvider.select((panels) => panels[warm.owner]),
     );
-    final level = ref.watch(stateViewProvider(warm.chat).select(stateShows));
+    final level = ref.watch(stateShowsProvider(warm.chat));
     // What it fades with has its panel docked: yours, or the preview it
     // cross-fades with.
     final against = this.against;

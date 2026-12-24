@@ -30,6 +30,10 @@ abstract class IssueYours
     this.draftAt,
     int? draftVersion,
     bool? draftNote,
+    this.title,
+    this.author,
+    this.avatarUrl,
+    this.closed,
   }) : draftVersion = draftVersion ?? 0,
        draftNote = draftNote ?? false;
 
@@ -44,6 +48,10 @@ abstract class IssueYours
     DateTime? draftAt,
     int? draftVersion,
     bool? draftNote,
+    String? title,
+    String? author,
+    String? avatarUrl,
+    bool? closed,
   }) = _IssueYoursImpl;
 
   factory IssueYours.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -64,6 +72,12 @@ abstract class IssueYours
       draftNote: jsonSerialization['draftNote'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['draftNote']),
+      title: jsonSerialization['title'] as String?,
+      author: jsonSerialization['author'] as String?,
+      avatarUrl: jsonSerialization['avatarUrl'] as String?,
+      closed: jsonSerialization['closed'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['closed']),
     );
   }
 
@@ -104,6 +118,19 @@ abstract class IssueYours
   /// agent, else on its Comment side.
   bool draftNote;
 
+  /// Its title, its author's login and the address of their avatar, as
+  /// GitHub last gave them (S709): a reply waiting here names its issue by
+  /// them once it closed, and with GitHub out of reach. Null before a read
+  /// gave them.
+  String? title;
+
+  String? author;
+
+  String? avatarUrl;
+
+  /// Whether it was closed as GitHub last gave it (S709); null as [title].
+  bool? closed;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -121,6 +148,10 @@ abstract class IssueYours
     DateTime? draftAt = const _is.$UndefinedDateTime(),
     int? draftVersion,
     bool? draftNote,
+    String? title,
+    String? author,
+    String? avatarUrl,
+    bool? closed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -136,6 +167,10 @@ abstract class IssueYours
       if (draftAt != null) 'draftAt': draftAt?.toJson(),
       'draftVersion': draftVersion,
       'draftNote': draftNote,
+      if (title != null) 'title': title,
+      if (author != null) 'author': author,
+      if (avatarUrl != null) 'avatarUrl': avatarUrl,
+      if (closed != null) 'closed': closed,
     };
   }
 
@@ -186,6 +221,10 @@ class _IssueYoursImpl extends IssueYours {
     DateTime? draftAt,
     int? draftVersion,
     bool? draftNote,
+    String? title,
+    String? author,
+    String? avatarUrl,
+    bool? closed,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -197,6 +236,10 @@ class _IssueYoursImpl extends IssueYours {
          draftAt: draftAt,
          draftVersion: draftVersion,
          draftNote: draftNote,
+         title: title,
+         author: author,
+         avatarUrl: avatarUrl,
+         closed: closed,
        );
 
   /// Returns a shallow copy of this [IssueYours]
@@ -214,6 +257,10 @@ class _IssueYoursImpl extends IssueYours {
     DateTime? draftAt = const _is.$UndefinedDateTime(),
     int? draftVersion,
     bool? draftNote,
+    Object? title = _Undefined,
+    Object? author = _Undefined,
+    Object? avatarUrl = _Undefined,
+    Object? closed = _Undefined,
   }) {
     return IssueYours(
       id: id is int? ? id : this.id,
@@ -226,6 +273,10 @@ class _IssueYoursImpl extends IssueYours {
       draftAt: draftAt is _is.UndefinedSentinel ? this.draftAt : draftAt,
       draftVersion: draftVersion ?? this.draftVersion,
       draftNote: draftNote ?? this.draftNote,
+      title: title is String? ? title : this.title,
+      author: author is String? ? author : this.author,
+      avatarUrl: avatarUrl is String? ? avatarUrl : this.avatarUrl,
+      closed: closed is bool? ? closed : this.closed,
     );
   }
 }
@@ -279,6 +330,26 @@ class IssueYoursUpdateTable extends _is.UpdateTable<IssueYoursTable> {
     table.draftNote,
     value,
   );
+
+  _is.ColumnValue<String, String> title(String? value) => _is.ColumnValue(
+    table.title,
+    value,
+  );
+
+  _is.ColumnValue<String, String> author(String? value) => _is.ColumnValue(
+    table.author,
+    value,
+  );
+
+  _is.ColumnValue<String, String> avatarUrl(String? value) => _is.ColumnValue(
+    table.avatarUrl,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> closed(bool? value) => _is.ColumnValue(
+    table.closed,
+    value,
+  );
 }
 
 class IssueYoursTable extends _is.Table<int?> {
@@ -322,6 +393,22 @@ class IssueYoursTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    title = _is.ColumnString(
+      'title',
+      this,
+    );
+    author = _is.ColumnString(
+      'author',
+      this,
+    );
+    avatarUrl = _is.ColumnString(
+      'avatarUrl',
+      this,
+    );
+    closed = _is.ColumnBool(
+      'closed',
+      this,
+    );
   }
 
   late final IssueYoursUpdateTable updateTable;
@@ -356,6 +443,19 @@ class IssueYoursTable extends _is.Table<int?> {
   /// agent, else on its Comment side.
   late final _is.ColumnBool draftNote;
 
+  /// Its title, its author's login and the address of their avatar, as
+  /// GitHub last gave them (S709): a reply waiting here names its issue by
+  /// them once it closed, and with GitHub out of reach. Null before a read
+  /// gave them.
+  late final _is.ColumnString title;
+
+  late final _is.ColumnString author;
+
+  late final _is.ColumnString avatarUrl;
+
+  /// Whether it was closed as GitHub last gave it (S709); null as [title].
+  late final _is.ColumnBool closed;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -368,6 +468,10 @@ class IssueYoursTable extends _is.Table<int?> {
     draftAt,
     draftVersion,
     draftNote,
+    title,
+    author,
+    avatarUrl,
+    closed,
   ];
 }
 
