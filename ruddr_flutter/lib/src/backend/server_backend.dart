@@ -2879,30 +2879,35 @@ final class ServerBackend implements Backend {
   Future<void> removeCollaborator(ProjectId project, String login) =>
       _refusedIn(() => _api.removeCollaborator(project.value, login));
 
-  /// An issue's glance comes from the server with S569, A397's server half,
-  /// which adds its endpoint and its read, and its reply's draft and Post.
+  /// The issue's glance as the server reads it from GitHub, then again as
+  /// it or your reply moves (S569). After a drop, the server's watch gives
+  /// it again whole.
   @override
   Stream<IssueGlance> watchIssue(ProjectId project, int number) =>
-      throw UnimplementedError("An issue's glance comes with S569.");
+      _watched(() => _api.watchIssue(project.value, number)).map(issueGlanceOf);
 
   @override
   Future<void> replyToIssue(ProjectId project, int number, String words) =>
-      throw UnimplementedError('A reply to an issue comes with S569.');
+      _refusedIn(() => _api.replyToIssue(project.value, number, words));
 
   @override
   Future<void> discardIssueReply(ProjectId project, int number) =>
-      throw UnimplementedError('A reply to an issue comes with S569.');
+      _refusedIn(() => _api.discardIssueReply(project.value, number));
 
   @override
-  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) =>
-      throw UnimplementedError("A reply's Post comes with S569.");
+  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) async =>
+      issuePostSheetOf(
+        await _refusedIn(() => _api.issuePostSheet(project.value, number)),
+      );
 
+  /// Answered once GitHub took it, or refused it in GitHub's words or the
+  /// server's (S569).
   @override
   Future<void> postIssueReply(
     ProjectId project,
     int number, {
     required String words,
-  }) => throw UnimplementedError("A reply's Post comes with S569.");
+  }) => _refusedIn(() => _api.postIssueReply(project.value, number, words));
 
   /// Your place in an issue comes from the server with S591, A432's server
   /// half (`issues.seen`).

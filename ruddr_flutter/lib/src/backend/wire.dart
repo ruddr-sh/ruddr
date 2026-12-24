@@ -3961,3 +3961,40 @@ Collaborator? collaboratorOf(wire.Collaborator collaborator) {
     place: place,
   );
 }
+
+/// [issue], an issue a PR closes as the server reads it from GitHub, with
+/// your reply waiting for Post (S569), as A397's glance draws it.
+IssueGlance issueGlanceOf(wire.IssueGlance issue) => IssueGlance(
+  number: issue.number,
+  title: issue.title,
+  open: issue.open,
+  labels: List.unmodifiable(issue.labels),
+  url: issue.url,
+  post: issueCommentOf(issue.post),
+  comments: List.unmodifiable(issue.comments.map(issueCommentOf)),
+  reply: switch (issue.reply) {
+    final reply? => IssueReply(words: reply.words, at: reply.at),
+    null => null,
+  },
+  login: issue.login,
+);
+
+/// [comment], an issue's opening post or one of its comments, as the
+/// server read it (S569), as the glance's thread draws it.
+IssueComment issueCommentOf(wire.IssueComment comment) => IssueComment(
+  id: comment.id,
+  login: comment.login,
+  avatarUrl: comment.avatarUrl,
+  association: comment.association,
+  at: comment.at,
+  body: comment.body,
+);
+
+/// [sheet], Post's sheet for your reply to an issue as the server read it
+/// (S569).
+IssuePostSheet issuePostSheetOf(wire.IssuePostSheet sheet) => IssuePostSheet(
+  login: sheet.login,
+  repository: sheet.repository,
+  notifies: List.unmodifiable(sheet.notifies),
+  words: sheet.words,
+);

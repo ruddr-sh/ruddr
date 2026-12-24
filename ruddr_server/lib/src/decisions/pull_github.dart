@@ -99,8 +99,9 @@ final class _PullGitHub {
 
   /// The writes of Posts whose answer was lost, unconfirmed ([_send]), by
   /// their reviews' pages' ids, looked for by the review's next sheet
-  /// before it offers their drafts again ([_settle]).
-  final _unanswered = <int, List<_Sent>>{};
+  /// before it offers their drafts again ([_settle]), as an issue's reply
+  /// is (S569).
+  final _unanswered = UnansweredWrites<int, _Sent, _Wrote>();
 
   /// Review [pageId]'s PR's own parts, as last read; null before a read.
   ReviewGitHub? readOf(int pageId) => _read[pageId];
@@ -1705,7 +1706,10 @@ query($ids: [ID!]!) {
   /// ([GitHubFailure.unreachable]) may be one GitHub took, whatever a read
   /// right after it shows, as GitHub's lists can lag (S258's rulings): it
   /// stays unconfirmed in [_unanswered], its drafts drafts, and null
-  /// answers; the next sheet's read decides ([_settle]).
+  /// answers; a later sheet's read that shows it confirms it ([_settle]).
+  /// One waiting that carried any of [sent]'s drafts goes as [sent] goes,
+  /// which takes its place; for the rest, what [sent] is answered as is
+  /// never theirs, as it's known to be [sent]'s.
   ///
   /// Throws [GitHubException] when GitHub refused it.
   Future<({int? id, String? url})?> _send(
@@ -1713,11 +1717,19 @@ query($ids: [ID!]!) {
     _Sent sent,
     Future<Object?> Function() write,
   ) async {
+    _unanswered.resent(
+      pageId,
+      (waiting) => waiting.drafts.any(sent.drafts.contains),
+    );
     try {
-      return _postedAs(await write());
+      final posted = _postedAs(await write());
+      if (posted.id case final id?) {
+        _unanswered.answered(pageId, _wroteBy(sent, id));
+      }
+      return posted;
     } on GitHubException catch (error) {
       if (error.failure != GitHubFailure.unreachable) rethrow;
-      (_unanswered[pageId] ??= []).add(sent);
+      _unanswered.lost(pageId, sent);
       _decisions._log(
         'review $pageId: GitHub didn\'t answer whether it took '
         '${sent.what}: ${error.message}',
@@ -1728,8 +1740,9 @@ query($ids: [ID!]!) {
 
   /// Looks on GitHub, read now, for each write of review [pageId]'s Posts
   /// whose answer was lost ([_send]): the drafts of one GitHub holds leave
-  /// their `posted` entries, as they went; those of one it doesn't go with
-  /// the rest (S258's rulings).
+  /// their `posted` entries, as they went; those of one it doesn't show go
+  /// with the rest, and it waits on until a read shows it or they go again
+  /// (S258's rulings; [UnansweredWrites]).
   ///
   /// Throws [AgentException] `failed` when GitHub can't be read: nothing
   /// is sent until it can.
@@ -1737,13 +1750,11 @@ query($ids: [ID!]!) {
     int pageId,
     GitHubClient github,
     _PullAddress address,
-  ) async {
-    final unanswered = _unanswered[pageId];
-    if (unanswered == null) return;
-    for (final sent in [...unanswered]) {
-      final ({int? id, String? url})? found;
+  ) => _unanswered.settle<({int? id, String? url})>(
+    pageId,
+    find: (sent, wrote) async {
       try {
-        found = await _found(github, pageId, address, sent);
+        return await _found(github, pageId, address, sent, wrote);
       } on GitHubException catch (error) {
         throw AgentException(
           kind: AgentErrorKind.failed,
@@ -1753,20 +1764,24 @@ query($ids: [ID!]!) {
               'sends nothing until it can',
         );
       }
-      if (found != null) {
-        await _posted(pageId, sent.drafts, github: found.id, url: found.url);
-      }
-      unanswered.remove(sent);
-    }
-    if (unanswered.isEmpty) _unanswered.remove(pageId);
-  }
+    },
+    wroteOf: (sent, found) => _wroteBy(sent, found.id),
+    confirmed: (sent, found) =>
+        _posted(pageId, sent.drafts, github: found.id, url: found.url),
+  );
+
+  /// What [sent] wrote on GitHub, as its id [id] there: a review, or a
+  /// review comment.
+  static _Wrote _wroteBy(_Sent sent, int? id) =>
+      (review: sent.to == null && sent.anchor == null, id: id);
 
   /// [sent] as GitHub holds it, read now, by your login: a review begun
   /// on GitHub no longer pending; a review drafted here on its commit
   /// with its words, none of your reviews before it; a reply to its
   /// comment, or a single comment that answers none on its commit, its
   /// file, its lines and their side (S516), with its words, none of the
-  /// PR's review comments before it. Null for none.
+  /// PR's review comments before it. Never one of [wrote], what Post's
+  /// other writes are known to have written. Null for none.
   ///
   /// Throws [GitHubException] when GitHub can't be read.
   Future<({int? id, String? url})?> _found(
@@ -1774,6 +1789,7 @@ query($ids: [ID!]!) {
     int pageId,
     _PullAddress address,
     _Sent sent,
+    Set<_Wrote> wrote,
   ) async {
     final me = (await github.login()).toLowerCase();
     bool yours(Map<String, Object?> item) => switch (item['user']) {
@@ -1791,6 +1807,7 @@ query($ids: [ID!]!) {
                 } &&
                 yours(comment) &&
                 !sent.before.contains(id) &&
+                !wrote.contains(_wroteBy(sent, id)) &&
                 comment['body'] == sent.body) {
           return _postedAs(comment);
         }
@@ -1810,6 +1827,7 @@ query($ids: [ID!]!) {
           final pendingId? => id == pendingId,
           null =>
             !sent.before.contains(id) &&
+                !wrote.contains(_wroteBy(sent, id)) &&
                 review['commit_id'] == sent.commit &&
                 (review['body'] ?? '') == sent.body,
         };
@@ -2069,21 +2087,12 @@ query($ids: [ID!]!) {
           comment.copyWith(touched: touched.files.contains(comment.path)),
       ],
     );
-    final me = login.toLowerCase();
-    final notifies = <String>[];
-    void notify(String? who) {
-      if (who == null || who.isEmpty || who.toLowerCase() == me) return;
-      if (!notifies.any((each) => each.toLowerCase() == who.toLowerCase())) {
-        notifies.add(who);
-      }
-    }
-
-    notify(pull.description.who);
-    for (final reply in replies) {
-      for (final comment in threads[reply.to]?.comments ?? const []) {
-        notify(comment.who);
-      }
-    }
+    final notifies = notifiedOf(login, [
+      pull.description.who,
+      for (final reply in replies)
+        for (final comment in threads[reply.to]?.comments ?? const [])
+          comment.who,
+    ]);
     String hashOf(Object? value) => sha256
         .convert(utf8.encode(jsonEncode(value)))
         .toString()
@@ -2291,6 +2300,10 @@ typedef _Sent = ({
   String body,
   Set<int> before,
 });
+
+/// What one of Post's writes wrote on GitHub, known by its id there: a
+/// review, or a review comment, as their ids are counted apart.
+typedef _Wrote = ({bool review, int? id});
 
 /// Where a single comment was written on GitHub (S516): its commit, its
 /// file, its last line and its first when it spans several, and their
