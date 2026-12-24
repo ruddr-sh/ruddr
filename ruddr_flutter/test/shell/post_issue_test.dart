@@ -214,6 +214,24 @@ void main() {
       ]);
     });
 
+    testWidgets('when you title it "Keep `--berth` on restart" and click Post, '
+        "then its toast names the issue's title without its backticks.", (
+      tester,
+    ) async {
+      await openNotes(tester, kestrelsNotes(kestrelOnGitHub));
+
+      await openPost(tester, fidelityCard);
+      await tester.enterText(fieldOf('Title'), 'Keep `--berth` on restart');
+      await tester.tap(post);
+      await settle(tester);
+
+      expect(toastWords(tester), [
+        'Posted as issue #41',
+        'Keep --berth on restart',
+        'Open',
+      ]);
+    });
+
     testWidgets('when GitHub refuses the issue, '
         'then the sheet stays open, saying why, and the note stays.', (
       tester,

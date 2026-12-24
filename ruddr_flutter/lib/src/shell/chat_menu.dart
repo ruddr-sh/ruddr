@@ -895,7 +895,7 @@ class ChatMenuPanel extends ConsumerWidget {
     // (design page 21, A menu): none for a chat in no project.
     final title = SheetTitle(
       title: Text(chat.name),
-      under: chat.project.isEmpty ? null : chat.project,
+      under: chat.project.isEmpty ? null : TextSpan(text: chat.project),
     );
     final delete = MenuItem(
       glyph: Glyphs.trash,
@@ -1119,7 +1119,7 @@ class DraftMenu extends StatelessWidget {
         return MenuPanel(
           sheetTitle: SheetTitle(
             title: Text(chat.name),
-            under: chat.project.isEmpty ? null : chat.project,
+            under: chat.project.isEmpty ? null : TextSpan(text: chat.project),
           ),
           children: [
             MenuItem(

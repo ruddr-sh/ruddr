@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show LineRun, titleRunsOf;
 
 import '../backend/backend.dart';
 import '../model/code_grammar.dart';
@@ -1836,6 +1837,13 @@ ReviewFile? nextFileLeft(Review review, String path, Set<String> marked) {
 /// branch.
 String reviewTitleOf(ReviewHead review) =>
     review.ofWork ? 'Its work' : review.title ?? review.branch;
+
+/// [reviewTitleOf] [review] as its bar draws it: a PR's title as GitHub
+/// reads it, its code apart ([titleRunsOf]).
+List<LineRun> reviewTitleRunsOf(ReviewHead review) => switch (review) {
+  ReviewHead(ofWork: false, :final title?) => titleRunsOf(title),
+  _ => [LineRun(reviewTitleOf(review))],
+};
 
 /// What follows its title given the window: a chat's work's folders and
 /// files, as `2 folders · 4 files`; a team's units and files, as

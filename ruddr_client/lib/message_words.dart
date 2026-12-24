@@ -713,7 +713,12 @@ List<LineRun> titleRunsOf(String title) {
 
 /// The name of a chat started on an issue or a pull request titled [title]:
 /// its words, as GitHub reads them ([titleRunsOf]).
-String startedNameOf(String title) =>
+String startedNameOf(String title) => titleWordsOf(title);
+
+/// An issue's or a pull request's [title] as its words alone, as GitHub
+/// reads them ([titleRunsOf]), where nothing draws its code: read aloud, in
+/// a toast or in a sentence.
+String titleWordsOf(String title) =>
     titleRunsOf(title).map((run) => run.words).join();
 
 /// The runs of [text]'s line, or of its lines, as a message's line draws

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/message_words.dart' show LineRun, titleRunsOf;
 import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 import 'package:ruddr_client/standing.dart';
 
@@ -189,6 +190,11 @@ class AgentPage {
     final title? when title.isNotEmpty => title,
     _ => topicLabel,
   };
+
+  /// [titleLabel] as it's drawn: a review's as GitHub reads its PR's title,
+  /// its code apart ([titleRunsOf]); a page's own as its file has it.
+  List<LineRun> get titleRuns =>
+      review ? titleRunsOf(titleLabel) : [LineRun(titleLabel)];
 
   /// It, held by [chat], or by no chat for none: a PR's review given by
   /// Ask an agent, or given back with Undo (S567; A392).

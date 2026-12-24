@@ -63,7 +63,7 @@ class PageBar extends StatelessWidget {
   /// What its title says: the page's own, as its view read it (L259), or a
   /// review's (A101); null for the title the server saved of it, else its
   /// topic.
-  final String? title;
+  final List<LineRun>? title;
 
   /// What it says given the window after the chat, in the file's place: a
   /// review's head and commits; null for the page's file.
@@ -237,7 +237,7 @@ class _PageNamed extends StatelessWidget {
   });
 
   final AgentPage? page;
-  final String? title;
+  final List<LineRun>? title;
   final String? chatName;
   final String? chatFolder;
   final String? detail;
@@ -265,8 +265,14 @@ class _PageNamed extends StatelessWidget {
   Widget _titled(Palette palette, AgentPage page, {required double gap}) {
     Widget titled = _TitleLink(
       onPressed: onTitle,
-      child: Text(
-        title ?? page.titleLabel,
+      child: Text.rich(
+        TextSpan(
+          children: titleSpansOf(
+            title ?? page.titleRuns,
+            palette: palette,
+            fontSize: PageHeadTitle._titleType.fontSize!,
+          ),
+        ),
         style: PageHeadTitle._titleType.copyWith(color: palette.ink),
       ),
     );
@@ -813,7 +819,7 @@ class PageHeadTitle extends HookConsumerWidget {
         final title = life == null || life.title.isEmpty ? null : life.title;
         final named = _PageNamed(
           page: row,
-          title: title,
+          title: title == null ? null : [LineRun(title)],
           chatName: chatName,
           chatFolder: chatFolder,
           detail: null,
@@ -1360,7 +1366,7 @@ class PagePhoneBar extends ConsumerWidget {
 
   /// What it says in the page's title's place, and under it in place of
   /// its version and its chat.
-  final String? title;
+  final List<LineRun>? title;
   final String? detail;
 
   /// What its [detail] ends with, whole, the detail cut short before it
@@ -1424,8 +1430,14 @@ class PagePhoneBar extends ConsumerWidget {
     };
     Widget titled = _TitleLink(
       onPressed: onTitle,
-      child: Text(
-        title ?? page?.titleLabel ?? '',
+      child: Text.rich(
+        TextSpan(
+          children: titleSpansOf(
+            title ?? page?.titleRuns ?? const [],
+            palette: palette,
+            fontSize: _titleSize,
+          ),
+        ),
         style: TextStyle(
           fontSize: _titleSize,
           fontWeight: FontWeight.w600,

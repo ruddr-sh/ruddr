@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
+import 'package:ruddr_client/message_words.dart' show titleWordsOf;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -1075,7 +1076,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
     state = (
       project: project,
       note: note,
-      line: title.trim(),
+      line: titleWordsOf(title.trim()),
       sentTo: null,
       posted: issue,
       review: null,

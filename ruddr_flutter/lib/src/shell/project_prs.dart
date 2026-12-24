@@ -32,7 +32,7 @@ import 'chat_area.dart' show viewRise;
 import 'issue_glance.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
-import 'message_text.dart' show launchLinkProvider;
+import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
@@ -1077,6 +1077,7 @@ class _PullRequestMenu extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = Palette.of(context);
     final asked = useState(0);
     final ask = this.ask;
     return Stack(
@@ -1095,7 +1096,13 @@ class _PullRequestMenu extends HookWidget {
                 title: Text(
                   '#${row.number} · ${row.byYou ? 'you' : row.author}',
                 ),
-                under: row.title,
+                under: TextSpan(
+                  children: gitHubTitleSpans(
+                    row.title,
+                    palette: palette,
+                    fontSize: SheetTitle.underSize,
+                  ),
+                ),
               ),
               children: [
                 if (ask != null)
@@ -1137,13 +1144,16 @@ class _Title extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Text(
-      row.title,
+    final size = Sizes.of(context).rowName;
+    return Text.rich(
+      TextSpan(
+        children: gitHubTitleSpans(row.title, palette: palette, fontSize: size),
+      ),
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        fontSize: Sizes.of(context).rowName,
+        fontSize: size,
         fontWeight: row.draft ? FontWeight.w400 : FontWeight.w500,
         color: row.draft ? palette.ink2 : palette.ink,
       ),
@@ -1694,8 +1704,14 @@ class IssueCard extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: Text(
-                    issue.title,
+                  child: Text.rich(
+                    TextSpan(
+                      children: gitHubTitleSpans(
+                        issue.title,
+                        palette: palette,
+                        fontSize: FontSizes.m,
+                      ),
+                    ),
                     style: const TextStyle(
                       fontSize: FontSizes.m,
                       fontWeight: FontWeight.w500,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show LineRun;
 
 import '../model/chat_thread.dart';
 import '../model/project.dart';
@@ -279,7 +280,7 @@ class FilesFileScreen extends HookConsumerWidget {
                   listOpen.value = !listOpen.value;
                 },
                 onTitle: null,
-                title: path.split('/').last,
+                title: [LineRun(path.split('/').last)],
                 // Its mark, Seti's, in the path bar's place (review.md,
                 // *File icons*).
                 titleLead: FileMark(path: path),
