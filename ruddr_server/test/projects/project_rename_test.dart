@@ -2022,7 +2022,7 @@ void main() {
           inside = await world.threads.begin(
             claude.chatId,
             'Why slow?',
-            place: (
+            place: () => (
               folder: world.folder,
               path: 'lib/sled.sled',
               first: 1,
@@ -2033,7 +2033,7 @@ void main() {
           beside = await world.threads.begin(
             claude.chatId,
             'And here?',
-            place: (
+            place: () => (
               folder: '${world.parent}/herdlet-sled',
               path: 'lib/sled.sled',
               first: 1,
@@ -2140,7 +2140,7 @@ void main() {
           note = await world.threads.begin(
             claude.chatId,
             'Why slow?',
-            place: (
+            place: () => (
               folder: world.folder,
               path: 'lib/sled.sled',
               first: 1,
@@ -2205,7 +2205,7 @@ void main() {
           first = await world.threads.begin(
             claude.chatId,
             'Why slow?',
-            place: (
+            place: () => (
               folder: world.folder,
               path: 'lib/sled.sled',
               first: 1,
@@ -2216,7 +2216,7 @@ void main() {
           second = await world.threads.begin(
             claude.chatId,
             'And here?',
-            place: (
+            place: () => (
               folder: world.folder,
               path: 'lib/sled.sled',
               first: 2,

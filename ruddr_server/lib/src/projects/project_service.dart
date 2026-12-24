@@ -129,10 +129,10 @@ final class ProjectService {
   /// The finding, making and colouring of projects, one at a time: two
   /// chats in one new folder make one project, and [watch]'s snapshot falls
   /// between two of them.
-  Future<void> _finding = Future.value();
+  final _finding = Serial('projects');
 
   /// The writes of notes, one at a time, in the order they came.
-  final _writes = Serial();
+  final _writes = Serial('project notes');
 
   /// Whether the projects kept were read: every call waits for it, so one
   /// that comes as the server starts never finds a project missing.
@@ -367,11 +367,7 @@ final class ProjectService {
   }
 
   /// [find] once the finding before it is done, the next waiting on it.
-  Future<T> _find<T>(Future<T> Function() find) {
-    final found = _finding.then((_) => find());
-    _finding = found.then<void>((_) {}, onError: (Object _) {});
-    return found;
-  }
+  Future<T> _find<T>(Future<T> Function() find) => _finding.run(find);
 
   /// Project [projectId] as it's kept now (S129), its repository as its
   /// folder holds it now ([_repositoryOf]; S212): Files' and Work's reads

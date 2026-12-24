@@ -1330,7 +1330,7 @@ final class _Client {
   /// in the order they came (S347): its model's build, then what came for
   /// it, then its going. A chat's steps never wait for another's, so each
   /// model is told once it's built, whatever another's build costs.
-  final _steps = KeyedSerial<int>();
+  final _steps = KeyedSerial<int>('chat steps');
 
   /// Its models' builds, in the start's order (S520; StartReads.alike): the
   /// chat its device shows first, the others' held back until its model is
@@ -3067,7 +3067,7 @@ final class _BuildClock {
       if (part == BuildPart.map) _mapPart = took;
       if (part == BuildPart.records) {
         _add(BuildPart.records, took);
-        _add(BuildPart.lock, waits.of(CallPart.lock));
+        _add(BuildPart.lock, waits.lock(DecisionService.lockName));
       } else {
         final recorded = lines.lines < took ? lines.lines : took;
         _add(part, took - recorded);

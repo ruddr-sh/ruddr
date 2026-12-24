@@ -87,7 +87,7 @@ final class ReviewWorktrees {
   /// touches (S599): a scratch index's, as a done's check or a reviewer's
   /// tests' read, never waits for a worktree being made or removed, nor
   /// any for another repository's.
-  final _chains = KeyedSerial<(String, _Lane)>();
+  final _chains = KeyedSerial<(String, _Lane)>('worktrees');
 
   /// The folder that holds the review worktrees of [cwd]'s repository.
   static const folder = RuddrFolder.name;

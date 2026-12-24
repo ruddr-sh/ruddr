@@ -1,13 +1,16 @@
 import 'package:serverpod/serverpod.dart';
 
+import 'call_time.dart';
 import 'call_times.dart';
 import 'call_timing.dart';
+import 'loop_watch.dart';
 
 /// Times every call of [endpoints]' (S155), but a stream's: each runs in a
 /// [CallTiming] of its own, counted among the calls running
-/// ([CallTiming.idle]), and as its session closes, its time goes to
-/// [times] and, when it took [slow] or more, where that time went goes in
-/// its session's log, which Serverpod writes as the slow session's.
+/// ([CallTiming.idle]), and as its session closes, its time and where it
+/// went go to [times] (S629), with how long [loop] saw the event loop held
+/// meanwhile, and, when it took [slow] or more, in its session's log, which
+/// Serverpod writes as the slow session's.
 ///
 /// A call's time runs from its method's start to its session's close on
 /// a [watch] of its own, a [Stopwatch]: never the session's duration, which
@@ -16,6 +19,7 @@ import 'call_timing.dart';
 void timeCalls(
   EndpointDispatch endpoints,
   CallTimes times, {
+  LoopWatch? loop,
   Duration slow = const Duration(milliseconds: 100),
   Stopwatch Function() watch = Stopwatch.new,
 }) {
@@ -32,12 +36,18 @@ void timeCalls(
         call: (session, params) {
           final timing = CallTiming()..begin();
           final clock = watch()..start();
+          final before = loop?.late ?? Duration.zero;
           session.addWillCloseListener((session) {
             timing.end();
-            final took = clock.elapsed;
-            times.record(call, took);
-            if (took >= slow) {
-              session.log('where its time went: ${timing.summary(took)}');
+            final time = CallTime.of(
+              call,
+              clock.elapsed,
+              timing,
+              loop: (loop?.late ?? Duration.zero) - before,
+            );
+            times.record(time);
+            if (time.took >= slow) {
+              session.log('where its time went: ${time.words}');
             }
           });
           return timing.run(() => method.call(session, params));

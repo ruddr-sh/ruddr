@@ -14,7 +14,7 @@ void main() {
     late Future<void> firstWrite;
 
     setUpAll(() {
-      lock = Serial();
+      lock = Serial('units');
       held = Completer<void>();
       firstWrite = CallTiming().run(() => lock.run(() => held.future));
     });
@@ -39,7 +39,7 @@ void main() {
           'then the second counts all the time it waited as its lock time.',
           () {
             expect(
-              second.of(CallPart.lock),
+              second.lock('units'),
               greaterThanOrEqualTo(waited),
             );
           },
@@ -47,6 +47,51 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given one file\'s saves held by a first call\'s, each file\'s one at a time,',
+    () {
+      late KeyedSerial<String> saves;
+      late Completer<void> held;
+      late Future<void> firstSave;
+
+      setUpAll(() {
+        saves = KeyedSerial('file saves');
+        held = Completer<void>();
+        firstSave = CallTiming().run(
+          () => saves.run('notes.md', () => held.future),
+        );
+      });
+
+      group(
+        'when a second call\'s save of that file waits behind it until the first\'s ends,',
+        () {
+          late CallTiming second;
+          late Duration waited;
+
+          setUpAll(() async {
+            second = CallTiming();
+            final secondSave = second.run(
+              () => saves.run('notes.md', () async {}),
+            );
+            final watch = Stopwatch()..start();
+            await pumpEventQueue();
+            waited = watch.elapsed;
+            held.complete();
+            await Future.wait([firstSave, secondSave]);
+          });
+
+          test(
+            'then the second counts all the time it waited for the lock by its name, never the file\'s.',
+            () {
+              expect(second.locks.keys, ['file saves']);
+              expect(second.lock('file saves'), greaterThanOrEqualTo(waited));
+            },
+          );
+        },
+      );
+    },
+  );
 
   test(
     'Given a call that reads a file and asks the database inside its timing, '
@@ -61,12 +106,12 @@ void main() {
       });
 
       expect(
-        (
+        [
           timing.of(CallPart.files) > Duration.zero,
           timing.of(CallPart.database) > Duration.zero,
-          timing.of(CallPart.lock),
-        ),
-        (true, true, Duration.zero),
+          timing.locks,
+        ],
+        [true, true, <String, Duration>{}],
       );
     },
   );

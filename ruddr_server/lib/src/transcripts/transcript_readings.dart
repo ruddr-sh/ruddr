@@ -100,7 +100,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
   final _loaded = <int>{};
 
   /// Each chat's work, one at a time.
-  final _turns = KeyedSerial<int>();
+  final _turns = KeyedSerial<int>('transcript readings');
 
   /// What [sum] makes of chat [chatId]'s readings of its transcripts at
   /// [paths], each once, in their order, once each was read on: each by the

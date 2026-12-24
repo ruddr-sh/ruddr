@@ -138,7 +138,8 @@ import 'src/units/nightly.dart';
 import 'src/units/review_worktrees.dart';
 import 'src/units/team_settings.dart';
 import 'src/timing/call_times.dart';
-import 'src/timing/call_timing.dart';
+import 'src/timing/loop_watch.dart';
+import 'src/timing/timed_database.dart';
 import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/starts/spawner.dart';
@@ -258,11 +259,16 @@ Future<Serverpod> run(
     folder: '${thisMachine.dataFolder}/call-times',
     log: (message) => stderr.writeln('timing: $message'),
   );
+  // How long the event loop is held, beside them, each time it is (S629).
+  final loop = LoopWatch(onStall: callTimes.recordStall)..start();
+  // Each write's turn on the database's one writer, whichever session asks.
+  final writer = WriterTurns();
   final pod = _RuddrPod(
     args,
     Protocol(),
-    _TimedEndpoints(callTimes),
+    _TimedEndpoints(callTimes, loop),
     serverDirectory: Directory(thisMachine.dataFolder),
+    databaseInterceptor: (_, database) => TimedDatabase(database, writer),
     // Every call carries a token (S446; SPEC §15): a paired app's, its
     // scope the owner's (S269), or an agent's own, its chat's.
     authenticationHandler: (session, token) async =>
@@ -350,16 +356,16 @@ Future<Serverpod> run(
     asHcHasIt: hcEnvironment,
     log: (message) => stderr.writeln('hc: $message'),
   );
-  // Its time counts as the call's database time (S155).
-  Future<T> withSession<T>(Future<T> Function(Session) action) =>
-      CallTiming.timed(CallPart.database, () async {
-        final session = await pod.createSession(enableLogging: false);
-        try {
-          return await action(session);
-        } finally {
-          await session.close();
-        }
-      });
+  // Its statements count as the call's database time, and their waits for
+  // the writer apart (S155, S629; TimedDatabase).
+  Future<T> withSession<T>(Future<T> Function(Session) action) async {
+    final session = await pod.createSession(enableLogging: false);
+    try {
+      return await action(session);
+    } finally {
+      await session.close();
+    }
+  }
 
   final home = thisMachine.home;
   // The folder of the chats in no project (S353), there from the start,
@@ -902,7 +908,10 @@ Future<Serverpod> run(
     accounts.close,
   );
   // The calls' times that wait are written as the server stops (S155).
-  pod.experimental.shutdownTasks.addTask('Call times', callTimes.close);
+  pod.experimental.shutdownTasks.addTask('Call times', () {
+    loop.stop();
+    return callTimes.close();
+  });
   // Each subscription no chat runs on, read with no message (S223): a
   // hidden terminal on its token, in a folder of the server's own, its
   // token's file where the chats' launches leave theirs, launched as
@@ -1855,6 +1864,7 @@ final class _RuddrPod extends Serverpod {
     super.endpoints, {
     super.serverDirectory,
     super.authenticationHandler,
+    super.databaseInterceptor,
     super.configOverride,
   });
 
@@ -1876,14 +1886,15 @@ final class _RuddrPod extends Serverpod {
 
 /// The generated endpoints, each call timed (S155; [timeCalls]).
 final class _TimedEndpoints extends Endpoints {
-  _TimedEndpoints(this.times);
+  _TimedEndpoints(this.times, this.loop);
 
   final CallTimes times;
+  final LoopWatch loop;
 
   @override
   void initializeEndpoints(Server server) {
     super.initializeEndpoints(server);
-    timeCalls(this, times);
+    timeCalls(this, times, loop: loop);
   }
 }
 

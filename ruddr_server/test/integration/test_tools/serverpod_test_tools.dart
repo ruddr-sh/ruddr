@@ -836,8 +836,9 @@ class _AgentsEndpoint {
 
   _ida.Future<_ilf6m0r6.AgentView> launch(
     _ist.TestSessionBuilder sessionBuilder,
-    _iu2qilf2.LaunchRequest request,
-  ) async {
+    _iu2qilf2.LaunchRequest request, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -849,7 +850,10 @@ class _AgentsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'agents',
           methodName: 'launch',
-          parameters: _ist.testObjectToJson({'request': request}),
+          parameters: _ist.testObjectToJson({
+            'request': request,
+            'sendId': sendId,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -4841,6 +4845,7 @@ class _FilesEndpoint {
     int? chatId,
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -4864,6 +4869,7 @@ class _FilesEndpoint {
             'chatId': chatId,
             'images': images,
             'chips': chips,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -12085,6 +12091,7 @@ class _ThreadsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     _i4vdkbz7.QuotedWords? words,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -12105,6 +12112,7 @@ class _ThreadsEndpoint {
             'images': images,
             'chips': chips,
             'words': words,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -12164,8 +12172,9 @@ class _ThreadsEndpoint {
 
   _ida.Future<_ism7id8u.ChatThread> resolve(
     _ist.TestSessionBuilder sessionBuilder,
-    int threadId,
-  ) async {
+    int threadId, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -12177,7 +12186,10 @@ class _ThreadsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'threads',
           methodName: 'resolve',
-          parameters: _ist.testObjectToJson({'threadId': threadId}),
+          parameters: _ist.testObjectToJson({
+            'threadId': threadId,
+            'sendId': sendId,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

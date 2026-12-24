@@ -252,7 +252,7 @@ final class TerminalSizes {
   final _terminals = <String, _Sizing>{};
 
   /// Each terminal's moves, one after another.
-  final _moves = KeyedSerial<String>();
+  final _moves = KeyedSerial<String>('terminal sizes');
 
   /// [view] shows [address]'s terminal at [cols] × [rows], each 1 to
   /// 65535: done once the terminal is at the narrowest open view's size,

@@ -149,7 +149,7 @@ final class CloudAccount {
   String get _file => '$folder/$fileName';
 
   /// The file's writes, one after another.
-  final _writes = Serial();
+  final _writes = Serial('account');
   final _changes = StreamController<RuddrAccount>.broadcast();
   _Stage _stage = const _SignedOut();
   RuddrAccount _shown = const _SignedOut().wire;
@@ -161,7 +161,7 @@ final class CloudAccount {
   final _renewing = <String>{};
 
   /// What Anywhere tells the cloud, one after another (S480).
-  final _tells = Serial();
+  final _tells = Serial('account tells');
 
   /// The checkout looked for: the credential it was started under, and
   /// when the looks end; and the next look, while one waits.

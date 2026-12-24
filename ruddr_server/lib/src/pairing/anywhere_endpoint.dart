@@ -146,7 +146,7 @@ final class AnywhereEndpoint {
   final Timer Function(Duration after, void Function() then) _timer;
 
   /// Its binds and closes, one after another.
-  final _turns = Serial();
+  final _turns = Serial('anywhere');
   Endpoint? _endpoint;
   StreamSubscription<RuddrAccount>? _following;
   StreamSubscription<List<RelayStatus>>? _relayStatus;

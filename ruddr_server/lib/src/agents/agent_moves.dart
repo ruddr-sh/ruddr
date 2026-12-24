@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../serial.dart';
 import 'agent_machine.dart';
 
 /// A move an agent's record took ([AgentMoves.moved]): the record before
@@ -75,7 +76,7 @@ final class AgentMoves {
   /// launch's own, and the log's rows that never went in. The next move taken
   /// stores it all, whether or not that move changes it.
   final _unsaved = <int, ({AgentRecord? stored, List<MoveLog> logs})>{};
-  final _turns = <int, Future<void>>{};
+  final _turns = KeyedSerial<int>('agent records');
   final _moved = StreamController<AgentMovedEvent>.broadcast(sync: true);
 
   /// Every move a record took, as it's stored, before its effects run.
@@ -97,10 +98,10 @@ final class AgentMoves {
   }
 
   /// Completes once each move under way now is done.
-  Future<void> get idle => Future.wait(_turns.values.toList());
+  Future<void> get idle => _turns.idle;
 
   /// Completes once each move of chat [chatId]'s asked by now is done.
-  Future<void> idleOf(int chatId) => _turns[chatId] ?? Future<void>.value();
+  Future<void> idleOf(int chatId) => _turns.idleOf(chatId);
 
   /// Asks [move] of chat [chatId]'s record: refused there and then, or
   /// stored, then its effects run. Completes once it's stored, or refused.
@@ -303,16 +304,6 @@ final class AgentMoves {
 
   /// Runs [step] once [chatId]'s move before it is done, and holds the next
   /// until it is.
-  Future<T> _inTurn<T>(int chatId, Future<T> Function() step) {
-    final before = _turns[chatId] ?? Future<void>.value();
-    final result = before.then((_) => step());
-    final done = result.then<void>((_) {}, onError: (Object _) {});
-    _turns[chatId] = done;
-    unawaited(
-      done.whenComplete(() {
-        if (identical(_turns[chatId], done)) _turns.remove(chatId);
-      }),
-    );
-    return result;
-  }
+  Future<T> _inTurn<T>(int chatId, Future<T> Function() step) =>
+      _turns.run(chatId, step);
 }

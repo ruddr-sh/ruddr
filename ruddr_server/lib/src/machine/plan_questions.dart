@@ -63,7 +63,7 @@ final class PlanQuestions {
   final int Function(int chatId) askIn;
 
   final void Function(String message) _log;
-  final _serial = Serial();
+  final _serial = Serial('plan questions');
   final _started = Completer<void>();
   late final StreamSubscription<SubscriptionRead> _reads;
   StreamSubscription<ServerAnswer>? _answers;

@@ -71,6 +71,17 @@ fields:
   ### Whether a message of its agent's in it is newer than [readAt]. Read
   ### from the row each time it is sent, never kept.
   unread: bool?, !persist
+  ### The id the app sent your start of it with (S629; threads.start):
+  ### a start of that id sent again starts no other, and the app knows by
+  ### it the thread it already shows. Null for one its agent started, one
+  ### started with no id, and one from before it. Last, as a migration
+  ### adds its column.
+  sendId: String?
+  ### The id the app sent your latest Resolve of it with (S629;
+  ### threads.resolve), through its opening again: a Resolve of that id
+  ### sent again changes nothing. Null for none sent with one. Last, as a
+  ### migration adds its column.
+  resolveSendId: String?
 indexes:
   chat_thread_number_idx:
     fields: chatId, number

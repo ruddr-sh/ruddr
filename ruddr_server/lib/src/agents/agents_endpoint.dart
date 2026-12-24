@@ -20,15 +20,22 @@ class AgentsEndpoint extends Endpoint {
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
   /// with a session, resumes it in the new chat (§8.5). One with a first
   /// task, your first message, or its images (S72), refuses an agent's
-  /// process (§20, Only the app speaks for you).
-  Future<AgentView> launch(Session session, LaunchRequest request) =>
+  /// process (§20, Only the app speaks for you). With the app's [sendId]
+  /// for it, it launches once, through a restart (S629): a launch of an id
+  /// sent before returns its chat's agent, and the chat's row carries the
+  /// id, on every event of it.
+  Future<AgentView> launch(
+    Session session,
+    LaunchRequest request, {
+    String? sendId,
+  }) =>
       (request.task?.trim().isNotEmpty ?? false) ||
           (request.images?.isNotEmpty ?? false)
       ? RuddrServices.ownerVoice.speak(
           session,
-          () => RuddrServices.agents.launch(request),
+          () => RuddrServices.agents.launch(request, sendId: sendId),
         )
-      : RuddrServices.agents.launch(request);
+      : RuddrServices.agents.launch(request, sendId: sendId);
 
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may

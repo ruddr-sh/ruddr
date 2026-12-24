@@ -79,7 +79,7 @@ final class RuleRows {
   final Timer Function(Duration duration, void Function() callback) _timer;
   final void Function(String message) _log;
 
-  final _writes = Serial();
+  final _writes = Serial('rules');
   StreamSubscription<Decision>? _settles;
   Timer? _next;
   var _closed = false;

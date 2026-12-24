@@ -20,6 +20,7 @@ import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
+import '../timing/call_timing.dart' show CallTiming;
 import '../serial.dart';
 import '../transcripts/adapter.dart'
     show
@@ -3433,7 +3434,13 @@ final class AgentService {
       return unstored ? _stoppedFirst<T>() : _sent(agentId, type);
     }
 
-    final typed = before == null ? call() : before.then((_) => call());
+    final waiting = Stopwatch()..start();
+    final typed = before == null
+        ? call()
+        : before.then((_) {
+            CallTiming.addLock('an agent\'s typing', waiting.elapsed);
+            return call();
+          });
     // Held by a form's store alone, it went to the lane already: a pull
     // that comes now waits for its answer, as for one sent.
     if (before != null && !byPull) _owed(agentId, typed);
@@ -5076,8 +5083,89 @@ final class AgentService {
   /// first snapshot, so a session a chat holds is never taken for a free
   /// one and no process is signalled before both are read; it fails as
   /// `unavailable` when hc's first try gives no snapshot.
-  Future<AgentView> launch(LaunchRequest request) async =>
-      (await _launch(request)).agent;
+  ///
+  /// With your [sendId], the app's id for it, it launches once (S629), its
+  /// chat's row keeping the id ([Chat.sendId]): a launch of an id sent
+  /// before waits for the one before it, then answers with that chat's
+  /// agent ([_launchedBefore]). One hc refused left no chat, and goes as a
+  /// first. A session comes in once by itself, however often it's asked
+  /// ([bringIn]), its id unread.
+  Future<AgentView> launch(LaunchRequest request, {String? sendId}) async {
+    if (sendId == null || request.session != null) {
+      return (await _launch(request)).agent;
+    }
+    return sendOnce.once(sendId, () async {
+      await _readBoth();
+      final before = _chats.values
+          .where((chat) => chat.sendId == sendId)
+          .firstOrNull;
+      return before == null
+          ? (await _launch(request, sendId: sendId)).agent
+          : _launchedBefore(before.id!, request);
+    });
+  }
+
+  /// The answer to a launch sent again, as [request], whose id chat
+  /// [chatId] was launched with (S629): the chat's agent, live or not, as
+  /// hc reports it, or as it was once hc no longer does. A chat whose launch
+  /// never ran, as a restart found hc never took it or its answer was lost
+  /// and no terminal came, launches again now, in its place ([_replay]),
+  /// with the first message it holds for its agent, or [request]'s where a
+  /// stop came before it was held ([_holdFirst]). While hc may still run it,
+  /// its answer lost, it waits for its terminal, or for its record's wait
+  /// for one to run out.
+  Future<AgentView> _launchedBefore(int chatId, LaunchRequest request) async {
+    // Squared with what hc runs, as a restart leaves it to.
+    await ready;
+    await _moves.idleOf(chatId);
+    bool waits() =>
+        agentOf(chatId) == null &&
+        _moves.recordOf(chatId)?.starting?.phase == m.LaunchPhase.lost;
+    if (waits()) {
+      await _moves.moved.firstWhere(
+        (event) => event.chatId == chatId && !waits(),
+        orElse: () => throw AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'the server stopped while chat $chatId waited for its agent',
+        ),
+      );
+      await _moves.idleOf(chatId);
+    }
+    if (agentOf(chatId) case final agent?) return agent;
+    final record = _moves.recordOf(chatId);
+    final chat = _chats[chatId];
+    if (record == null || chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    if (record.stand is m.Ended && !record.hadTerminal && !record.archived) {
+      await _holdFirst(
+        chat,
+        session: null,
+        firstTask: _firstTask(request, yours: true),
+        firstImages: request.images ?? const [],
+        taskFrom: null,
+      );
+      return _replay(
+        chat,
+        request,
+        null,
+        because:
+            'chat $chatId never ran, and its launch was sent again: '
+            'launching it',
+      );
+    }
+    return AgentView(
+      id: _stateOf(chatId).hcAddress ?? '',
+      chatId: chatId,
+      kind: chat.agentKind,
+      cwd: chat.cwd,
+      live: false,
+      pendingApprovals: [],
+    );
+  }
 
   /// Brings [request]'s session in (§8.5), again as often as it's asked:
   ///
@@ -5325,7 +5413,8 @@ final class AgentService {
   /// chat once it stands, with how the session is coming; [waiting], a
   /// session that runs elsewhere comes in once it can, as [beginBringIn]
   /// has it. [taskFrom] is the terminal its task comes from, for hc's
-  /// wrapper (§9.4); null for yours.
+  /// wrapper (§9.4); null for yours. [sendId] is the app's id for it, which
+  /// its chat's row keeps (S629).
   Future<({BringInOutcome outcome, AgentView agent})> _launch(
     LaunchRequest request, {
     _Member? member,
@@ -5333,6 +5422,7 @@ final class AgentService {
     bool waiting = false,
     String? taskFrom,
     Asker by = Asker.you,
+    String? sendId,
   }) async {
     await _readBoth();
     if (request.kind == AgentKind.unknown) {
@@ -5548,6 +5638,7 @@ final class AgentService {
                 skills: skills,
                 leaving: leaving,
                 subscription: subscription,
+                sendId: sendId,
               ),
               moved.record,
               moved.logs,
@@ -5770,6 +5861,7 @@ final class AgentService {
     required String? skills,
     required _Leaving leaving,
     required int? subscription,
+    required String? sendId,
   }) => Chat(
     agentKind: kind,
     cwd: cwd,
@@ -5811,6 +5903,7 @@ final class AgentService {
         : _hashAtStart(request.kind, body: roleBody, skills: skills),
     leftOutHash: leaving.leftOut.hash,
     subscriptionId: subscription,
+    sendId: sendId,
   );
 
   /// [chat]'s first launch, once its session can come in: its first task
@@ -5885,35 +5978,17 @@ final class AgentService {
       rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(request.kind),
     );
-    // A new session of an agent that takes its role as text is given it as
-    // its first message, ahead of its task (other-agents/p8 B), held as a
-    // first task is, its hash on its row from the insert.
-    if (_heldRoleOf(kept, session: session) case final note?) {
-      try {
-        await _hold(chatId, note);
-      } on Object {
-        await _forgetNew(chat);
-        rethrow;
-      }
-    }
-    // The first task goes in once the agent is ready, not in argv (§8.3),
-    // kept on disk until then (§6), its images saved in the chat's folder,
-    // each path on a line of its own after its words (S72); a coordinator's
-    // typed as its mail, as from its terminal (S120).
-    if ((firstTask?.isNotEmpty ?? false) || firstImages.isNotEmpty) {
-      try {
-        await _hold(
-          chatId,
-          ChatImages.messageWith(
-            firstTask ?? '',
-            firstImages.isEmpty ? const [] : _saveImages(chatId, firstImages),
-          ),
-          caller: taskFrom,
-        );
-      } on Object {
-        await _forgetNew(chat);
-        rethrow;
-      }
+    try {
+      await _holdFirst(
+        kept,
+        session: session,
+        firstTask: firstTask,
+        firstImages: firstImages,
+        taskFrom: taskFrom,
+      );
+    } on Object {
+      await _forgetNew(chat);
+      rethrow;
     }
     // A label that came while the server looked, read with nothing awaited
     // before the launch: never two agents on one session (§8.5).
@@ -5984,6 +6059,45 @@ final class AgentService {
       outcome: BringInOutcome.broughtIn,
       agent: _viewFor(terminal, chatId),
     );
+  }
+
+  /// Holds what [chat]'s first launch gives its agent, that it doesn't hold
+  /// yet, as after a stop that cut its launch short (S629).
+  ///
+  /// A new session of an agent that takes its role as text is given it as
+  /// its first message, ahead of its task (other-agents/p8 B), held as a
+  /// first task is, its hash on its row from the insert. [firstTask] goes in
+  /// once the agent is ready, not in argv (§8.3), kept on disk until then
+  /// (§6), [firstImages] saved in the chat's folder, each path on a line of
+  /// its own after its words (S72); a coordinator's typed as its mail, as
+  /// from its terminal, [taskFrom] (S120).
+  Future<void> _holdFirst(
+    Chat chat, {
+    required String? session,
+    required String? firstTask,
+    required List<ChatImage> firstImages,
+    required String? taskFrom,
+  }) async {
+    final chatId = chat.id!;
+    bool isNote(HeldMessage held) =>
+        held.caller == null &&
+        (isRoleNote(held.text) || isSkillsNote(held.text));
+    final held = [...?_held[chatId]];
+    if (_heldRoleOf(chat, session: session) case final note?
+        when !held.any(isNote)) {
+      await _hold(chatId, note);
+    }
+    if (((firstTask?.isNotEmpty ?? false) || firstImages.isNotEmpty) &&
+        held.every(isNote)) {
+      await _hold(
+        chatId,
+        ChatImages.messageWith(
+          firstTask ?? '',
+          firstImages.isEmpty ? const [] : _saveImages(chatId, firstImages),
+        ),
+        caller: taskFrom,
+      );
+    }
   }
 
   /// hc's answer to chat [chatId]'s launch of [attempt], [terminal], as its
@@ -6522,10 +6636,14 @@ final class AgentService {
   /// stays out of the fleet until it loaded the session (§8.5, In only once
   /// loaded); one that doesn't ends the chat, saying why, its terminal
   /// stopped and removed, as a launch's that doesn't load, and throws why.
+  ///
+  /// With no [session], a new chat's launch that never ran, sent again
+  /// (S629; [_launchedBefore]): what it holds for its agent, its first
+  /// message among it, goes in once it's ready, as a first launch's does.
   Future<AgentView> _replay(
     Chat chat,
     LaunchRequest request,
-    String session, {
+    String? session, {
     String? because,
     bool loads = false,
   }) async {
@@ -6551,7 +6669,7 @@ final class AgentService {
   Future<AgentView> _replayed(
     Chat chat,
     LaunchRequest request,
-    String session,
+    String? session,
     String? because,
     bool loads,
   ) async {
@@ -6559,7 +6677,11 @@ final class AgentService {
     // A stuck chat's, ended once its wait ran out: its lost launch runs
     // again, Starting as it was (S168).
     if (_moves.recordOf(chatId)?.stand is m.Ended) {
-      await _move(chatId, const m.Rerun(), kind: AgentErrorKind.invalid);
+      await _move(
+        chatId,
+        m.Rerun(sent: session == null),
+        kind: AgentErrorKind.invalid,
+      );
     }
     final attempt = _startingAttempt(chatId) ?? 1;
     final launchLabels = _launchLabels(chatId, attempt);
@@ -6568,6 +6690,77 @@ final class AgentService {
           'chat $chatId\'s launch of session $session had no answer and hc '
               'shows nothing of it: launching it again',
     );
+    final ({LaunchRecipe recipe, String token, _Leaving leaving}) again;
+    try {
+      again = await _recipeAgain(chat, request, session);
+    } on Object catch (error) {
+      // Ruddr couldn't run it, its rules or its token's file not written
+      // (S385). A new chat's, sent again (S629), ends as it was, for the
+      // next send of its id to launch.
+      if (session == null) {
+        await _moves.ask(chatId, m.LaunchNotRun(attempt, '$error'));
+      }
+      rethrow;
+    }
+    final (:recipe, :token, :leaving) = again;
+    _tellUnknownFeatures(chatId, attempt, leaving.leftOut);
+    // A member's, as a child of its coordinator's terminal (S54).
+    final coordinator = chat.coordinatorChatId;
+    final parent = coordinator == null ? null : agentOf(coordinator);
+    final HcTerminal terminal;
+    try {
+      terminal = await gateway.run(
+        argv: recipe.argv,
+        cwd: chat.cwd,
+        env: recipe.env,
+        labels: {...recipe.labels, ...launchLabels},
+        parent: parent != null && parent.live ? parent.id : null,
+        outliveParent: coordinator != null,
+        noNotify: coordinator != null,
+        timeout: runTimeout,
+      );
+    } on Object catch (error) {
+      if (_refused(error)) {
+        await _dropCredential(chatId);
+        // A new chat's, sent again (S629), ends as it was too.
+        if (session == null) {
+          await _moves.ask(chatId, m.LaunchRefused(attempt, '$error'));
+        }
+        throw _agentError(error) ?? error;
+      }
+      await _keepToken(chatId, token);
+      return _lost(chatId, error, attempt: attempt);
+    }
+    // In only once loaded (§8.5), out of the fleet until then, its row
+    // saying so.
+    if (loads && session != null) {
+      await _setComing(chatId, ComingIn.loading);
+      final failure = await _loadOf(terminal, chat.agentKind, session);
+      if (failure != null) throw _NotLoaded(terminal.address, failure);
+    }
+    // Its hash is of what it left out (S121, S124), in its terminal's own
+    // write.
+    _launchRows[(chatId, attempt)] = (
+      row: (chat) => chat.copyWith(
+        tokenHash: tokenHashOf(token),
+        leftOutHash: leaving.leftOut.hash,
+      ),
+      columns: (t) => [t.tokenHash, t.leftOutHash],
+    );
+    await _joinedAs(chatId, attempt, terminal);
+    _stopSeconds();
+    return _viewFor(terminal, chatId);
+  }
+
+  /// What runs [chat] again for its launch of [session], or its new chat's
+  /// for none ([_replayed]), with the token it gives its agent and what it
+  /// leaves out. Its rules' folder and its token's file are written by then.
+  Future<({LaunchRecipe recipe, String token, _Leaving leaving})> _recipeAgain(
+    Chat chat,
+    LaunchRequest request,
+    String? session,
+  ) async {
+    final chatId = chat.id!;
     // What it leaves out as its role's file says now (S121), read before
     // its token is made.
     final leaving = await _leavingOut(
@@ -6583,9 +6776,6 @@ final class AgentService {
     // As its launch ran (§8.5): what the chat kept, else what the repeat
     // names, for a chat from before it kept them.
     final kept = _chats[chatId]!;
-    // A member's, as a child of its coordinator's terminal (S54).
-    final coordinator = chat.coordinatorChatId;
-    final parent = coordinator == null ? null : agentOf(coordinator);
     await _trust(chat.cwd);
     // Its rules first, as a first launch writes them: one that can't be
     // written runs nothing, as a token's file that can't (S385).
@@ -6596,7 +6786,6 @@ final class AgentService {
       coordinatorChatId: chat.coordinatorChatId,
     );
     final credential = await _credentialOf(kept);
-    _tellUnknownFeatures(chatId, attempt, leaving.leftOut);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
@@ -6621,45 +6810,7 @@ final class AgentService {
       rulesFolder: rulesFolder,
       cliVersion: installedVersion?.call(chat.agentKind),
     );
-    final HcTerminal terminal;
-    try {
-      terminal = await gateway.run(
-        argv: recipe.argv,
-        cwd: chat.cwd,
-        env: recipe.env,
-        labels: {...recipe.labels, ...launchLabels},
-        parent: parent != null && parent.live ? parent.id : null,
-        outliveParent: coordinator != null,
-        noNotify: coordinator != null,
-        timeout: runTimeout,
-      );
-    } on Object catch (error) {
-      if (_refused(error)) {
-        await _dropCredential(chatId);
-        throw _agentError(error) ?? error;
-      }
-      await _keepToken(chatId, token);
-      return _lost(chatId, error, attempt: attempt);
-    }
-    // In only once loaded (§8.5), out of the fleet until then, its row
-    // saying so.
-    if (loads) {
-      await _setComing(chatId, ComingIn.loading);
-      final failure = await _loadOf(terminal, chat.agentKind, session);
-      if (failure != null) throw _NotLoaded(terminal.address, failure);
-    }
-    // Its hash is of what it left out (S121, S124), in its terminal's own
-    // write.
-    _launchRows[(chatId, attempt)] = (
-      row: (chat) => chat.copyWith(
-        tokenHash: tokenHashOf(token),
-        leftOutHash: leaving.leftOut.hash,
-      ),
-      columns: (t) => [t.tokenHash, t.leftOutHash],
-    );
-    await _joinedAs(chatId, attempt, terminal);
-    _stopSeconds();
-    return _viewFor(terminal, chatId);
+    return (recipe: recipe, token: token, leaving: leaving);
   }
 
   /// Keeps [token], a launch's whose answer hc lost, as [chatId]'s, on disk
@@ -10791,11 +10942,11 @@ final class AgentService {
   /// The chats' reads of the choices their agents last ran with
   /// ([_keepChoices]), one after another for each: a launch builds on what
   /// they keep (S216).
-  final _choiceReads = KeyedSerial<int>();
+  final _choiceReads = KeyedSerial<int>('choice reads');
 
   /// The writes of what the chats run on ([_writeRunsOn]), one after
   /// another for each chat (S216).
-  final _runsOnWrites = KeyedSerial<int>();
+  final _runsOnWrites = KeyedSerial<int>('runs on');
 
   /// The writes of the chats' rows not awaited where they're made, which
   /// [close] waits for (S216): the next start reads what this one kept.

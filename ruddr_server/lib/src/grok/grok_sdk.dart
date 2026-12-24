@@ -146,7 +146,7 @@ final class GrokSdk {
   http.Client? _client;
 
   /// The changes of [folder], one at a time.
-  final _changes = Serial();
+  final _changes = Serial('Cursor SDK folder');
 
   /// How many readers run from each SDK's folder.
   final _readers = <String, int>{};
