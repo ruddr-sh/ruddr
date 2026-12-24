@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-16
+<!-- at 7c115f2f -->
+
+- feat: A chat started on a model's short name, as Opus, moves to its newest version by itself at its next rest, for every agent <!-- 20261222031644-S568.md -->
+- fix: A permission whose hook came late no longer leaves a second line, or calls you twice. <!-- 20261223183550-S657.md -->
+- fix: Prevents a message sent to an agent at work from answering a permission the agent asks for at that moment: it waits, shown as waiting, and goes in once the permission is over. <!-- 20261223201737-S661.md -->
+- feat: A project's PRs are on your phone too: its lanes, a PR's review at a tap, and Ask an agent. <!-- 20261224012635-A472.md -->
+- fix: After a restart of Windows, Ruddr comes back by itself even where WSL is slow to start. <!-- on windows --> <!-- 20261224050815-A481.md -->
+
 ## 1.1.0-15
 <!-- at 046d6e68 -->
 
