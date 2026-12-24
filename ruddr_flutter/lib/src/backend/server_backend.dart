@@ -2516,6 +2516,10 @@ final class ServerBackend implements Backend {
         case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
             when shown != null:
           review = shown.standing(reviewStateOf(state));
+        // What moved of its state since the one told before it (S626).
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.moved, :final move?)
+            when shown != null:
+          review = shown.standing(reviewStateMoved(shown.state, move));
         // A file's code at its own folder's ends, in a chat's work (S130),
         // through the one check.
         case wire.ReviewEvent(kind: wire.ReviewEventKind.code, :final code?):

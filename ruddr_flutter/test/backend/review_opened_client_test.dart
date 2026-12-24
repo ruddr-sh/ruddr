@@ -6,25 +6,33 @@ import 'note_images_client_test.dart' show RecordingClient, backendOver;
 // A review's follow and your open reach the server's endpoints as A199 has
 // them: through the backend, the app's API and the server's generated
 // client, `reviews.get` with `tellsOpened` true, so following it isn't your
-// open, and `reviews.opened` once its pane shows to you. The server's own
+// open, with `readsMoves` true, so its state is told by what moved (A462),
+// and `reviews.opened` once its pane shows to you. The server's own
 // tests go on from there (ruddr_server/test/reviews/review_opened_test.dart).
 
 void main() {
-  test("Given the server's generated client, its calls recorded, "
-      'when the app follows review 42, '
-      'then reviews.get is called for it with tellsOpened true.', () async {
-    final client = RecordingClient(Object());
+  test(
+    "Given the server's generated client, its calls recorded, "
+    'when the app follows review 42, '
+    'then reviews.get is called for it with tellsOpened and readsMoves true.',
+    () async {
+      final client = RecordingClient(Object());
 
-    final following = backendOver(
-      client,
-    ).watchReview(const PageId(42)).listen((_) {});
-    addTearDown(following.cancel);
-    await pumpEventQueue();
+      final following = backendOver(
+        client,
+      ).watchReview(const PageId(42)).listen((_) {});
+      addTearDown(following.cancel);
+      await pumpEventQueue();
 
-    final [call] = client.streamed;
-    expect((call.endpoint, call.method), ('reviews', 'get'));
-    expect(call.args, {'pageId': 42, 'tellsOpened': true});
-  });
+      final [call] = client.streamed;
+      expect((call.endpoint, call.method), ('reviews', 'get'));
+      expect(call.args, {
+        'pageId': 42,
+        'tellsOpened': true,
+        'readsMoves': true,
+      });
+    },
+  );
 
   test("Given the server's generated client, its calls recorded, "
       'when review 42 shows to you, '

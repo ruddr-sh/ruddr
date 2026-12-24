@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/review_notes.dart'
     show reviewItselfPath, reviewSummaryPath;
@@ -1051,12 +1053,61 @@ class ReviewRow {
   int get hashCode => Object.hash(key, group, changes, marked);
 }
 
+/// A review's rows, by file or by commit, in the review's order, each found
+/// by its key ([rowOf]): a row that moves is replaced in its place, the
+/// others the rows they were ([withRows]; S626).
+class ReviewRows extends UnmodifiableListView<ReviewRow> {
+  /// [rows] as a review's: themselves when they are already.
+  factory ReviewRows(Iterable<ReviewRow> rows) {
+    if (rows is ReviewRows) return rows;
+    final all = List<ReviewRow>.of(rows, growable: false);
+    return ReviewRows._(all, {
+      for (final (at, row) in all.indexed) row.key: at,
+    });
+  }
+
+  ReviewRows._(this._rows, this._places) : super(_rows);
+
+  final List<ReviewRow> _rows;
+
+  /// Where each row stands, by its key: the same for every rows made of
+  /// these by a move, which takes no row to another place.
+  final Map<String, int> _places;
+
+  /// The row keyed [key]; null for none.
+  ReviewRow? rowOf(String key) => switch (_places[key]) {
+    final at? => _rows[at],
+    null => null,
+  };
+
+  /// These with each of [moved] in its key's place; one of a key they don't
+  /// hold changes nothing.
+  ReviewRows withRows(Iterable<ReviewRow> moved) {
+    if (moved.isEmpty) return this;
+    final rows = List<ReviewRow>.of(_rows, growable: false);
+    for (final row in moved) {
+      if (_places[row.key] case final at?) rows[at] = row;
+    }
+    return ReviewRows._(rows, _places);
+  }
+
+  /// Those of these that aren't what [was] has at their keys, each with its
+  /// place.
+  Iterable<(int, ReviewRow)> movedSince(ReviewRows was) sync* {
+    for (final (at, row) in _rows.indexed) {
+      // The row it was, in the place it was, as a move leaves the others.
+      if (at < was._rows.length && identical(was._rows[at], row)) continue;
+      if (was.rowOf(row.key) != row) yield (at, row);
+    }
+  }
+}
+
 /// Where a review stands: the head it stands at, the head you last looked
 /// at, your marks, the commits since your review, its rows by file and by
 /// commit, and your notes whose lines a later head changed.
 @immutable
 class ReviewState {
-  const ReviewState({
+  ReviewState({
     required this.head,
     this.seenHead,
     this.seenAt,
@@ -1064,14 +1115,15 @@ class ReviewState {
     this.marked = const {},
     this.parts = const {},
     this.since = const [],
-    this.files = const [],
-    this.commits = const [],
+    Iterable<ReviewRow> files = const [],
+    Iterable<ReviewRow> commits = const [],
     this.changed = const {},
     this.places = const {},
     this.resolvedBases = const {},
     this.box = ReviewBox.note,
     this.ask,
-  });
+  }) : files = ReviewRows(files),
+       commits = ReviewRows(commits);
 
   final String head;
 
@@ -1095,8 +1147,10 @@ class ReviewState {
 
   /// The commits since your review, by their keys, oldest first.
   final List<String> since;
-  final List<ReviewRow> files;
-  final List<ReviewRow> commits;
+
+  /// Its files' rows, and its commits'.
+  final ReviewRows files;
+  final ReviewRows commits;
 
   /// Your notes whose lines a later head changed, by id, as `n3`, as a
   /// server before S284 says them; [places] tells those it placed.
@@ -1259,6 +1313,7 @@ class Review implements ReviewHead {
     this.url,
     this.title,
     this.files = const [],
+    List<ReviewFile>? listed,
     this.commits = const [],
     this.code = const {},
     this.texts = const {},
@@ -1273,7 +1328,7 @@ class Review implements ReviewHead {
     this.github,
     this.closed,
     this.scope,
-  });
+  }) : listed = listed ?? files;
 
   final PageId page;
 
@@ -1401,6 +1456,11 @@ class Review implements ReviewHead {
 
   final List<ReviewFile> files;
 
+  /// Its [files] as they were listed, before the lines of any came: what a
+  /// list of them reads, which a file's lines, read as it shows, never move
+  /// (A462).
+  final List<ReviewFile> listed;
+
   /// Its commits, oldest first.
   final List<ReviewCommit> commits;
   final ReviewState state;
@@ -1447,7 +1507,10 @@ class Review implements ReviewHead {
     Map<String, ReviewFileCode>? code,
     Map<String, List<String>>? texts,
     List<ReviewFile>? files,
+    List<ReviewFile>? listed,
     List<ReviewCommit>? commits,
+    List<ReviewFolder>? folders,
+    List<ReviewUnit>? units,
     Map<String, Object>? linesFailed,
     Map<String, Object>? lensesFailed,
     ReviewWritten? written,
@@ -1462,12 +1525,13 @@ class Review implements ReviewHead {
     base: base,
     head: head,
     files: files ?? this.files,
+    listed: listed ?? this.listed,
     commits: commits ?? this.commits,
     state: state ?? this.state,
     code: code ?? this.code,
     texts: texts ?? this.texts,
-    folders: folders,
-    units: units,
+    folders: folders ?? this.folders,
+    units: units ?? this.units,
     pushes: pushes,
     path: path,
     wslDistro: wslDistro,
@@ -1517,14 +1581,15 @@ class Review implements ReviewHead {
   /// doesn't hold, as one that landed.
   Review scopedTo(String unit) {
     if (!ofTeam || closed != null || unitOf(unit) == null) return this;
-    final files = _scoped(
-      this.files,
+    List<ReviewFile> filesOf(List<ReviewFile> files) => _scoped(
+      files,
       unit,
       () => [
-        for (final file in this.files)
+        for (final file in files)
           if (file.folderKey == unit) file,
       ],
     );
+    final listed = filesOf(this.listed);
     final commits = _scoped(
       this.commits,
       unit,
@@ -1542,9 +1607,10 @@ class Review implements ReviewHead {
       baseBranch: baseBranch,
       base: base,
       head: head,
-      files: files,
+      files: filesOf(files),
+      listed: listed,
       commits: commits,
-      state: _scopedState(unit, files, commits),
+      state: _scopedState(unit, listed, commits),
       code: code,
       texts: texts,
       folders: _scoped(
@@ -1600,30 +1666,30 @@ class Review implements ReviewHead {
     return list;
   }
 
-  /// Its [state] narrowed to [unit], whose [files] and [commits] are
-  /// those given: the rows and flags of its state that are theirs, and the
+  /// Its [state] narrowed to [unit], whose files, as [listed], and [commits]
+  /// are those given: the rows and flags of its state that are theirs, and the
   /// commits since your review that are its own; the one it gave before
   /// for the same state, unit, files and commits ([_narrowed]).
   ReviewState _scopedState(
     String unit,
-    List<ReviewFile> files,
+    List<ReviewFile> listed,
     List<ReviewCommit> commits,
   ) {
     if (_narrowed[state]
         case (
           final was,
           (
-            final List<ReviewFile> filesWere,
+            final List<ReviewFile> listedWere,
             final List<ReviewCommit> commitsWere,
             final ReviewState narrowed,
           ),
         )
         when was == unit &&
-            identical(filesWere, files) &&
+            identical(listedWere, listed) &&
             identical(commitsWere, commits)) {
       return narrowed;
     }
-    final paths = {for (final file in files) file.path};
+    final paths = {for (final file in listed) file.path};
     final keys = {for (final commit in commits) commit.key};
     final narrowed = ReviewState(
       head: state.head,
@@ -1653,7 +1719,7 @@ class Review implements ReviewHead {
       box: state.box,
       ask: state.ask,
     );
-    _narrowed[state] = (unit, (files, commits, narrowed));
+    _narrowed[state] = (unit, (listed, commits, narrowed));
     return narrowed;
   }
 
@@ -1836,37 +1902,55 @@ class Review implements ReviewHead {
   /// head the server sends brings its files anew, and what the window
   /// keeps by a file, as the colours its grammar read ([ChangesGrammar])
   /// and the rows drawn of its lines, stands for the same file in the next
-  /// (A211). Sent with [sent], the files [before] was made from, as a
-  /// file's code comes with the list the server kept, it takes [before]'s
-  /// at once, compared already.
-  Review keepingFilesOf(Review? before, {List<ReviewFile>? sent}) {
+  /// (A211). Its files as [listed], the same (A462), and its commits, its
+  /// folders and its units, each [before]'s list while it holds the same: a
+  /// review told whole again as it was shows nothing by itself, and its lists,
+  /// come with the next file's lines, would make every row anew. Sent with
+  /// [sent], the review [before] was made from, as a file's code comes with
+  /// the lists the server kept, it takes [before]'s at once, compared already.
+  Review keepingFilesOf(Review? before, {Review? sent}) {
     if (before == null || identical(before, this)) return this;
-    if (identical(this.files, sent)) {
-      return identical(this.files, before.files)
-          ? this
-          : _with(files: before.files);
-    }
-    final had = {for (final file in before.files) file.path: file};
+    return _with(
+      files: _keeping(files, before.files, sent: sent?.files),
+      listed: _keeping(listed, before.listed, sent: sent?.listed),
+      commits: _sameAs(commits, before.commits, sent: sent?.commits),
+      folders: _sameAs(folders, before.folders, sent: sent?.folders),
+      units: _sameAs(units, before.units, sent: sent?.units),
+    );
+  }
+
+  /// [before] while [list] holds the same, else [list] ([keepingFilesOf]).
+  static List<T> _sameAs<T>(List<T> list, List<T> before, {List<T>? sent}) =>
+      identical(list, sent) || listEquals(list, before) ? before : list;
+
+  /// [files] with each of [before] they hold the same in its place, or
+  /// [before] itself ([keepingFilesOf]).
+  static List<ReviewFile> _keeping(
+    List<ReviewFile> files,
+    List<ReviewFile> before, {
+    List<ReviewFile>? sent,
+  }) {
+    if (identical(files, sent)) return before;
+    final had = {for (final file in before) file.path: file};
     var kept = false;
-    final files = <ReviewFile>[];
-    for (final file in this.files) {
+    final keeping = <ReviewFile>[];
+    for (final file in files) {
       final was = had[file.path];
       if (was != null && !identical(was, file) && was == file) {
         kept = true;
-        files.add(was);
+        keeping.add(was);
       } else {
-        files.add(file);
+        keeping.add(file);
       }
     }
-    if (!kept) return this;
+    if (!kept) return files;
     // All of them, in the same order, as the list before them.
     final all =
-        files.length == before.files.length &&
+        keeping.length == before.length &&
         [
-          for (final (at, file) in files.indexed)
-            identical(file, before.files[at]),
+          for (final (at, file) in keeping.indexed) identical(file, before[at]),
         ].every((same) => same);
-    return _with(files: all ? before.files : List.unmodifiable(files));
+    return all ? before : List.unmodifiable(keeping);
   }
 
   /// It, read again, with the code [before] had while its base and head
