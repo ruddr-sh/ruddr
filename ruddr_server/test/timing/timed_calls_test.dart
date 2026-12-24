@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/serial.dart';
@@ -21,30 +22,33 @@ import '../transcripts/support/large_transcripts.dart' show holdReadsApart;
 /// and a call of 100 ms or more telling its session's log, which
 /// Serverpod writes as a slow session's, where that time went; and where it
 /// went kept beside it (S629): the lock it waited for, a long read's turn
-/// (L589), the database's writer, and the event loop, each by its name; and
-/// of a chat's call, which chat's.
+/// (L589), the database's writer, and the event loop, each by its name; of
+/// a chat's call, which chat's; and who held the writer in a long wait for
+/// it (L598).
 void main() {
   /// How long a call is held in these tests: far over what one takes here
   /// with nothing in its way.
   const holds = Duration(milliseconds: 100);
 
-  /// The call [name] of an endpoint `asks`, timed in [folder]'s records, that
-  /// runs [work], the event loop watched by [loop] (mechanics only).
+  /// The call [name], timed in [folder]'s records, that runs [work], the
+  /// event loop watched by [loop] (mechanics only).
   Future<CallTime> Function() timedCall(
     String folder,
     Future<void> Function() work, {
     LoopWatch? loop,
+    String name = 'asks.one',
   }) {
+    final [endpoint, method] = name.split('.');
     final endpoints = _Endpoints({
-      'asks': {
-        'one': (session, params) => work(),
+      endpoint: {
+        method: (session, params) => work(),
       },
     });
     final times = CallTimes(folder: folder);
     addTearDown(times.close);
     timeCalls(endpoints, times, loop: loop);
     final call =
-        endpoints.connectors['asks']!.methodConnectors['one']!
+        endpoints.connectors[endpoint]!.methodConnectors[method]!
             as MethodConnector;
     return () async {
       final session = _Session();
@@ -265,7 +269,7 @@ void main() {
     },
   );
 
-  final writer = WriterTurns();
+  var writer = WriterTurns();
 
   withServerpod(
     'A call that writes to the database',
@@ -405,6 +409,241 @@ void main() {
           );
         },
       );
+
+      group('Given a call timed that inserts a project\'s row,', () {
+        late String folder;
+        late Future<CallTime> Function() inserts;
+
+        setUp(() async {
+          folder = (await scratchFolder()).path;
+          // No row of another test's: a project's folder is its alone.
+          await Project.db.deleteWhere(
+            builder.build(),
+            where: (t) => Constant.bool(true),
+          );
+          writer = WriterTurns();
+          inserts = timedCall(
+            folder,
+            () => Project.db.insertRow(builder.build(), project('tide')),
+          );
+        });
+
+        /// A transaction that has the writer until it's let go
+        /// ([_Held.letGo]), asked for through [ask] (mechanics only).
+        _Held holdsTheWriter(
+          Future<void> Function(Future<void> Function() transaction) ask, {
+          Future<void> Function(Session session, Transaction tx)? writes,
+        }) {
+          final held = _Held();
+          addTearDown(held.letGo);
+          held.ended = ask(() {
+            final session = builder.build();
+            return session.db.transaction((tx) async {
+              await writes?.call(session, tx);
+              held.begun.complete();
+              return held._gone.future;
+            });
+          });
+          return held;
+        }
+
+        /// Lets [held] go 100 ms from now, and waits for its end.
+        Future<void> letGoAfter100Ms(_Held held) async {
+          final waited = Stopwatch()..start();
+          await until(() => waited.elapsed >= holds, what: '100 ms to pass');
+          held.letGo();
+          await untilDone(held.ended, 'the write ended');
+        }
+
+        test(
+          'when it waits 100 ms behind a write of chats.seen\'s, '
+          'then its record says chats.seen held the writer for that long.',
+          () async {
+            final other = (await scratchFolder()).path;
+            final seen = holdsTheWriter(
+              (transaction) =>
+                  timedCall(other, transaction, name: 'chats.seen')(),
+            );
+            await untilDone(seen.begun.future, 'the write begun');
+
+            final answered = inserts();
+            await letGoAfter100Ms(seen);
+            final kept = await answered;
+
+            expect(
+              {
+                for (final MapEntry(key: name, value: hold)
+                    in kept.holds.entries)
+                  name: hold.held >= holds,
+              },
+              {'chats.seen': true},
+            );
+          },
+        );
+
+        test(
+          'when it waits behind a write of the server\'s own, the threads\', for 100 ms, '
+          'then its record says threads held the writer for that long.',
+          () async {
+            final own = holdsTheWriter(
+              (transaction) => WriterTurns.as('threads', transaction),
+            );
+            await untilDone(own.begun.future, 'the write begun');
+
+            final answered = inserts();
+            await letGoAfter100Ms(own);
+            final kept = await answered;
+
+            expect(
+              {
+                for (final MapEntry(key: name, value: hold)
+                    in kept.holds.entries)
+                  name: hold.held >= holds,
+              },
+              {'threads': true},
+            );
+          },
+        );
+
+        test(
+          'when it waits behind two writes, chats.seen\'s for 100 ms and then the threads\' for 100 ms, '
+          'then its record says how long each held the writer, together no longer than it waited.',
+          () async {
+            final other = (await scratchFolder()).path;
+            final seen = holdsTheWriter(
+              (transaction) =>
+                  timedCall(other, transaction, name: 'chats.seen')(),
+            );
+            await untilDone(seen.begun.future, 'the first write begun');
+            final own = holdsTheWriter(
+              (transaction) => WriterTurns.as('threads', transaction),
+            );
+
+            final answered = inserts();
+            await letGoAfter100Ms(seen);
+            await untilDone(own.begun.future, 'the second write begun');
+            await letGoAfter100Ms(own);
+            final kept = await answered;
+
+            final together = kept.holds.values.fold(
+              Duration.zero,
+              (sum, hold) => sum + hold.held,
+            );
+            expect(
+              (
+                chatsSeen: kept.holds['chats.seen']!.held >= holds,
+                threads: kept.holds['threads']!.held >= holds,
+                names: kept.holds.length,
+                withinItsWait: together <= kept.of(CallPart.writer),
+              ),
+              (chatsSeen: true, threads: true, names: 2, withinItsWait: true),
+            );
+          },
+        );
+
+        test(
+          'when it waits behind what chats.seen handed on to the threads and replied, '
+          'then its record says threads held the writer.',
+          () async {
+            final other = (await scratchFolder()).path;
+            final replied = Completer<void>();
+            late final _Held own;
+            await timedCall(other, () async {
+              own = holdsTheWriter(
+                (transaction) => replied.future.then(
+                  (_) => WriterTurns.as('threads', transaction),
+                ),
+              );
+            }, name: 'chats.seen')();
+            replied.complete();
+            await untilDone(own.begun.future, 'the write begun');
+
+            final answered = inserts();
+            await letGoAfter100Ms(own);
+            final kept = await answered;
+
+            expect(kept.holds.keys, ['threads']);
+          },
+        );
+
+        test(
+          'when its wait is shorter than the least one named, '
+          'then its record says how long it waited, and names no one.',
+          () async {
+            writer = WriterTurns(named: const Duration(hours: 1));
+            final own = holdsTheWriter(
+              (transaction) => WriterTurns.as('threads', transaction),
+            );
+            await untilDone(own.begun.future, 'the write begun');
+
+            final answered = inserts();
+            await letGoAfter100Ms(own);
+            final kept = await answered;
+
+            expect(
+              [kept.of(CallPart.writer) >= holds, kept.holds],
+              [true, isEmpty],
+            );
+          },
+        );
+
+        test(
+          'when the event loop is held for 100 ms as it waits behind the threads\' write, '
+          'then its record says how long the loop was held beside the threads\' hold.',
+          () async {
+            final loop = LoopWatch(every: const Duration(milliseconds: 10))
+              ..start();
+            addTearDown(loop.stop);
+            writer = WriterTurns(loop: loop);
+            final own = holdsTheWriter(
+              (transaction) => WriterTurns.as('threads', transaction),
+            );
+            await untilDone(own.begun.future, 'the write begun');
+
+            final answered = inserts();
+            _holdTheLoop(holds);
+            own.letGo();
+            final kept = await answered;
+
+            expect(
+              kept.holds['threads']!.loop,
+              greaterThanOrEqualTo(holds - loop.every),
+            );
+          },
+        );
+
+        test(
+          'when it waits behind the threads\' write of a project named harbor, '
+          'then its line holds neither harbor nor the row\'s table.',
+          () async {
+            final own = holdsTheWriter(
+              (transaction) => WriterTurns.as('threads', transaction),
+              writes: (session, tx) => Project.db.insertRow(
+                session,
+                project('harbor'),
+                transaction: tx,
+              ),
+            );
+            await untilDone(own.begun.future, 'the write begun');
+
+            final answered = inserts();
+            await letGoAfter100Ms(own);
+            await answered;
+            final lines = [
+              for (final file in Directory(folder).listSync())
+                (file as File).readAsStringSync(),
+            ].join();
+
+            expect(
+              [
+                for (final word in ['threads', 'harbor', 'project'])
+                  lines.contains(word),
+              ],
+              [true, false, false],
+            );
+          },
+        );
+      });
     },
     rollbackDatabase: RollbackDatabase.disabled,
     databaseInterceptor: (_, database) => TimedDatabase(database, writer),
@@ -480,6 +719,20 @@ void main() {
       );
     },
   );
+}
+
+/// A write that has the database's writer until it's let go.
+final class _Held {
+  /// Done once it has the writer.
+  final begun = Completer<void>();
+  final _gone = Completer<void>();
+
+  /// Done once it ended.
+  late final Future<void> ended;
+
+  void letGo() {
+    if (!_gone.isCompleted) _gone.complete();
+  }
 }
 
 /// Holds the event loop for [time], as work that never lets go of it does

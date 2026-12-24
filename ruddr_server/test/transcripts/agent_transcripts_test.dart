@@ -53,7 +53,7 @@ void main() {
                   TranscriptPager(adapter: adapter, minItems: 4),
             );
             await moves.writes('s-1', [
-              for (final line in fixtureLines('claude/turn.jsonl'))
+              for (final line in fixtureLines('claude/first_turn.jsonl'))
                 swapped(line, {
                   '"text":"0"': '"text":"See https://atlas.example/claude"',
                 }),
@@ -412,7 +412,7 @@ void main() {
               agent: AgentKind.claude,
               createdAt: DateTime.utc(2026, 11, 30, 15),
             );
-            await moves.writes('s-1', fixtureLines('claude/turn.jsonl'));
+            await moves.writes('s-1', fixtureLines('claude/first_turn.jsonl'));
             await moves.labels(
               AgentKind.claude,
               's-1',
@@ -484,7 +484,7 @@ void main() {
               agent: AgentKind.claude,
               createdAt: DateTime.utc(2026, 11, 30, 15),
             );
-            await moves.writes('s-1', fixtureLines('claude/turn.jsonl'));
+            await moves.writes('s-1', fixtureLines('claude/first_turn.jsonl'));
             await moves.labels(
               AgentKind.claude,
               's-1',
@@ -766,7 +766,7 @@ void main() {
               at: DateTime.utc(2026, 12, 7, 22, 40),
             );
             moves.movesTo(AgentKind.claude);
-            await moves.writes('s-1', fixtureLines('claude/turn.jsonl'));
+            await moves.writes('s-1', fixtureLines('claude/first_turn.jsonl'));
             await moves.labels(
               AgentKind.claude,
               's-1',
@@ -812,7 +812,7 @@ void main() {
               agent: AgentKind.claude,
               createdAt: DateTime.utc(2026, 11, 10, 19),
             );
-            await moves.writes('s-1', fixtureLines('claude/turn.jsonl'));
+            await moves.writes('s-1', fixtureLines('claude/first_turn.jsonl'));
             await moves.labels(
               AgentKind.claude,
               's-1',
@@ -1037,7 +1037,7 @@ void main() {
         final folder = await scratchFolder();
         await writeLines(
           '${folder.path}/s-1.jsonl',
-          fixtureLines('claude/turn.jsonl'),
+          fixtureLines('claude/first_turn.jsonl'),
         );
         await writeLines(
           '${folder.path}/c-1.jsonl',

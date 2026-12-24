@@ -491,8 +491,8 @@ class WslSetUp {
       await kept?.write(left);
     }
     _pressed = _pressed || left.ubuntu != null;
-    // What a distro said of its first questions, asked of each once.
-    final said = <String, String?>{};
+    // What a distro said of its first questions, asked until it answers.
+    final said = <String, String>{};
     while (turn == _turn) {
       var stop = WslStop.asked;
       if (await wsl.installed()) {
@@ -521,7 +521,10 @@ class WslSetUp {
           if (said.isEmpty && !await _wasOpened(yours)) {
             yield WslStopped(_pressed ? WslStop.installing : stop);
           }
-          if (await _isThere(yours, said)) {
+          final there = await _isThere(yours, said, turn);
+          // A press meanwhile looks for itself, and opens the one window.
+          if (turn != _turn) return;
+          if (there) {
             await kept?.write(WslSetUpFile.nothing);
             yield WslReady(here: distros, putIn: false);
             return;
@@ -549,12 +552,18 @@ class WslSetUp {
   /// one starts as root until they're answered, and Ruddr and your agents
   /// would run as root in it (A486).
   ///
-  /// WSL's own mark says who never went through them, and the distro itself,
-  /// asked once, whether it was given its person some other way; [said]
-  /// keeps its answer. Your press opens a window on the questions, where none
-  /// has them open. A window closed on them stops the distro a while later,
-  /// which brings Install WSL back.
-  Future<bool> _isThere(List<String> yours, Map<String, String?> said) async {
+  /// WSL's entry says so at each look, whichever window they were answered
+  /// in, and the distro itself, whether it was given its person some other
+  /// way; [said] keeps its answer. WSL holds any command in it back until its
+  /// questions are over, so one with no answer in [_startWithin] still asks
+  /// them, and is asked again (A506). Your press opens a window on the
+  /// questions, where none has them open. A window closed on them stops the
+  /// distro a while later, which brings Install WSL back.
+  Future<bool> _isThere(
+    List<String> yours,
+    Map<String, String> said,
+    int turn,
+  ) async {
     if (await _wasOpened(yours)) return true;
     final distro = yours.first;
     if (await wsl.standOf(distro) == DistroStand.goingIn) return false;
@@ -565,7 +574,8 @@ class WslSetUp {
         '-c',
         _firstQuestions,
       ], within: _startWithin);
-      said[distro] = ran?.out.trim();
+      if (ran == null || turn != _turn) return false;
+      said[distro] = ran.out.trim();
     }
     final has = said[distro];
     if (has != _unasked && has != _asking) return true;

@@ -264,13 +264,17 @@ Future<Serverpod> run(
   // How long the event loop is held, beside them, each time it is (S629).
   final loop = LoopWatch(onStall: callTimes.recordStall)..start();
   // Each write's turn on the database's one writer, whichever session asks.
-  final writer = WriterTurns();
+  final writer = WriterTurns(loop: loop);
   final pod = _RuddrPod(
     args,
     Protocol(),
     _TimedEndpoints(callTimes, loop),
     serverDirectory: Directory(thisMachine.dataFolder),
-    databaseInterceptor: (_, database) => TimedDatabase(database, writer),
+    databaseInterceptor: (session, database) => TimedDatabase(
+      database,
+      writer,
+      by: TimedDatabase.nameOf(session),
+    ),
     // Every call carries a token (S446; SPEC §15): a paired app's, its
     // scope the owner's (S269), or an agent's own, its chat's.
     authenticationHandler: (session, token) async =>
@@ -369,6 +373,11 @@ Future<Serverpod> run(
     }
   }
 
+  // [withSession] for one service, whose writes are its [name]'s where a
+  // call's record says who held the writer (L598), as its lock's is.
+  WithSession sessionsOf(String name) =>
+      <T>(action) => WriterTurns.as(name, () => withSession<T>(action));
+
   final home = thisMachine.home;
   // The folder of the chats in no project (S353), there from the start,
   // before anything can ask about it: a draft's lists in No project are
@@ -418,7 +427,7 @@ Future<Serverpod> run(
     log: (message) => stderr.writeln('github: $message'),
   );
   final projects = RuddrServices.projects = ProjectService(
-    withSession: withSession,
+    withSession: sessionsOf('projects'),
     images: images,
     // The folder New project reads `~` as (S106).
     home: home,
@@ -456,7 +465,7 @@ Future<Serverpod> run(
   // each agent runs on when nothing names it (S98).
   final own = OwnDefaults(
     settings: settings,
-    withSession: withSession,
+    withSession: sessionsOf('session defaults'),
     log: (message) => stderr.writeln('models: $message'),
   );
   // Each agent's own models, each with its efforts, asked through its own
@@ -557,7 +566,7 @@ Future<Serverpod> run(
     // The folder a launch's `~` names.
     home: home,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
-    withSession: withSession,
+    withSession: sessionsOf('agents'),
     roles: roles,
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
@@ -653,7 +662,7 @@ Future<Serverpod> run(
   // directory's units/, and the team's workflow in its team.yaml, beside
   // the roles; the checkout's own for a development run (README).
   final units = RuddrServices.units = Units(
-    withSession: withSession,
+    withSession: sessionsOf('units'),
     team: team,
     files: UnitFiles(directory: pod.serverDirectory.path),
     // A land's git, and a review's worktree's, run as yours does (S303):
@@ -684,7 +693,7 @@ Future<Serverpod> run(
   // The agents' asks to be woken once a land ends or an agent rests
   // (S157), a land's fired with the units' steps.
   final wakes = RuddrServices.wakes = units.wakes = Wakes(
-    withSession: withSession,
+    withSession: sessionsOf('wakes'),
     team: team,
     units: units,
     log: (message) => stderr.writeln('wakes: $message'),
@@ -692,7 +701,7 @@ Future<Serverpod> run(
   // The members' tests on GitHub's machines (S679; team/p33 A), each one's
   // end a wake of its asker's; closed before the wakes it fires.
   final tries = RuddrServices.tries = Tries(
-    withSession: withSession,
+    withSession: sessionsOf('tries'),
     team: team,
     units: units,
     wakes: wakes,
@@ -702,14 +711,14 @@ Future<Serverpod> run(
   // Each project's nightly (S473; lands-speed/p5 C): all its tests at its
   // branch's tip each night, beside the checkers, waking its coordinator.
   final nightlies = Nightlies(
-    withSession: withSession,
+    withSession: sessionsOf('nightlies'),
     units: units,
     log: (message) => stderr.writeln('nightly: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Nightlies', nightlies.close);
   // A member's Allow?s and stops, which reach its coordinator first (S55).
   final asks = MemberAsks(
-    withSession: withSession,
+    withSession: sessionsOf('member asks'),
     agents: agents,
     log: (message) => stderr.writeln('asks: $message'),
   );
@@ -722,14 +731,17 @@ Future<Serverpod> run(
   );
   // The lines your saves of a Markdown file owe its chat (S408), kept
   // until typed in at its agent's rest, as a wake's fires.
-  final saves = SaveLines(withSession: withSession, agents: agents);
+  final saves = SaveLines(
+    withSession: sessionsOf('save lines'),
+    agents: agents,
+  );
   // A member's compaction its coordinator asked, not seen (S483).
   final notSeen = NotSeenLines(agents);
   // The routines agents set (S682), each one's time a Future Call's.
   final routines = RuddrServices.routines = Routines(
-    withSession: withSession,
+    withSession: sessionsOf('routines'),
     team: team,
-    times: RoutineFutureCalls(pod, withSession: withSession),
+    times: RoutineFutureCalls(pod, withSession: sessionsOf('routine times')),
     log: (message) => stderr.writeln('routines: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Routines', routines.close);
@@ -740,7 +752,7 @@ Future<Serverpod> run(
   // the checkout's for a development run (README).
   final decisions = RuddrServices.decisions = DecisionService(
     directory: pod.serverDirectory.path,
-    withSession: withSession,
+    withSession: sessionsOf('decisions'),
     team: team,
     agents: agents,
     asks: asks,
@@ -792,7 +804,7 @@ Future<Serverpod> run(
   // Beside the decisions.
   final state = RuddrServices.state = StateService(
     directory: pod.serverDirectory.path,
-    withSession: withSession,
+    withSession: sessionsOf('state'),
     team: team,
     // Your questions on a block are typed into its chat's agent.
     agents: agents,
@@ -864,7 +876,7 @@ Future<Serverpod> run(
   // and Grok's (S319), each a login file, signed out (S411), then gone
   // with its folder.
   final subscriptions = RuddrServices.subscriptions = Subscriptions(
-    withSession: withSession,
+    withSession: sessionsOf('subscriptions'),
     check: (token) => accounts.checkToken(tokenAgent, token),
     logins: logins,
     signOut: accounts.signOut,
@@ -960,7 +972,7 @@ Future<Serverpod> run(
     subscriptions: subscriptions,
     tokenReads: tokenReads,
     // What ran out of each subscription, read back at its start (S219).
-    limits: SubscriptionLimits(withSession: withSession),
+    limits: SubscriptionLimits(withSession: sessionsOf('subscription limits')),
     // Main's plan, as its login names it (S222).
     loginPlan: () async =>
         programOf(tokenAgent)?.loginPlanIn(environment, home),
@@ -1007,12 +1019,14 @@ Future<Serverpod> run(
     if (tool.agent case final kind?) await signIns.readOwn(only: [kind]);
   };
   // The phones calls are pushed to (§24).
-  final devices = RuddrServices.devices = Devices(withSession: withSession);
-  final compactions = CompactionLog(withSession: withSession);
+  final devices = RuddrServices.devices = Devices(
+    withSession: sessionsOf('devices'),
+  );
+  final compactions = CompactionLog(withSession: sessionsOf('compactions'));
   // The lines of the Allow?s that went (S31).
   final approvalLines = ApprovalLines(
     agents: agents,
-    withSession: withSession,
+    withSession: sessionsOf('approval lines'),
     log: (message) => stderr.writeln('approvals: $message'),
   );
   // Claude's status lines as their hook sends them (S268), which label
@@ -1024,14 +1038,14 @@ Future<Serverpod> run(
   // What it knows of a terminal goes with the terminal.
   final linesGone = statusLines.follow(gateway.changes);
   final scans = KeptScans(
-    DatabaseScanKeeps(withSession),
+    DatabaseScanKeeps(sessionsOf('transcript scans')),
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // What the scans read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Transcript scans', scans.keepNow);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
-    withSession: withSession,
+    withSession: sessionsOf('transcripts'),
     chatOf: agents.chat,
     addressOf: agents.addressOf,
     senderChat: agents.chatAt,
@@ -1168,7 +1182,7 @@ Future<Serverpod> run(
     titles: titles,
     // Each row's read, kept as it changes, which a start serves at once
     // (S301).
-    reads: DatabaseRowReads(withSession),
+    reads: DatabaseRowReads(sessionsOf('row reads')),
     log: (message) => stderr.writeln('chats: $message'),
   )..routines = routines;
   // What the rows read and haven't kept yet is kept as the server stops.
@@ -1215,7 +1229,7 @@ Future<Serverpod> run(
   // Beside the decisions; the rows' tails tell their lines.
   final threads = RuddrServices.threads = ThreadService(
     directory: pod.serverDirectory.path,
-    withSession: withSession,
+    withSession: sessionsOf('threads'),
     agents: agents,
     transcripts: transcripts,
     team: team,
@@ -1360,7 +1374,7 @@ Future<Serverpod> run(
   final star = RuddrServices.star = StarAsks(
     github: github,
     path: '${thisMachine.dataFolder}/${StarAsks.fileName}',
-    withSession: withSession,
+    withSession: sessionsOf('star asks'),
     log: (message) => stderr.writeln('star: $message'),
   );
   await star.start(
@@ -1382,7 +1396,7 @@ Future<Serverpod> run(
   );
   // The apps that answer as you, each by its own token (S269).
   final pairing = RuddrServices.pairing = Pairing(
-    withSession: withSession,
+    withSession: sessionsOf('pairing'),
     log: (message) => stderr.writeln('pairing: $message'),
   )..machineName = (() => machine.name ?? 'Ruddr');
   pairing.unpaired.listen((_) => views.unpaired());
@@ -1397,7 +1411,7 @@ Future<Serverpod> run(
   // As the server stops, each app here is kept as last here then (S574).
   pod.experimental.shutdownTasks.addTask('Pairing', pairing.close);
   final calls = RuddrServices.calls = CallService(
-    withSession: withSession,
+    withSession: sessionsOf('calls'),
     agents: agents,
     list: chatList,
     decisions: decisions,
@@ -1410,7 +1424,7 @@ Future<Serverpod> run(
   );
   RuddrServices.pulls = QueuePulls(agents: agents, transcripts: transcripts);
   RuddrServices.memberAnswers = MemberAnswers(
-    withSession: withSession,
+    withSession: sessionsOf('member answers'),
     team: team,
     agents: agents,
     approvals: approvals,
@@ -1559,7 +1573,7 @@ Future<Serverpod> run(
   // gaps, its wakes the units'; their clocks start at their decisions'
   // settles.
   final rows = RuddrServices.rows = units.rows = RuleRows(
-    withSession: withSession,
+    withSession: sessionsOf('rules'),
     team: team,
     wake: units.wakeWith,
     decisionIn: decisions.decisionIn,
@@ -1595,7 +1609,7 @@ Future<Serverpod> run(
     final proxy = LocalProxy(
       apiPort: pod.server.port,
       isPaired: (token) async =>
-          await withSession(
+          await sessionsOf('proxy')(
             (session) => pairing.authenticate(session, token),
           ) !=
           null,

@@ -3666,6 +3666,7 @@ class FakeBackend implements Backend {
         runs: was.runs,
         nextAt: active ? routineNextRuns[routine] : null,
         active: active,
+        startsFresh: was.startsFresh,
       ),
     );
   }

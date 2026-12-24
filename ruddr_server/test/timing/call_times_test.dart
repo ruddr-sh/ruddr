@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/timing/call_time.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
+import 'package:ruddr_server/src/timing/call_timing.dart';
 import 'package:ruddr_server/src/timing/model_build.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart' show MapRead;
 import 'package:test/test.dart';
@@ -124,6 +125,62 @@ void main() {
               ),
             },
           );
+        },
+      );
+
+      group(
+        'when chats.seen is kept, taking 412 ms, 310 of them waiting for the database\'s writer, held by the threads for 190.5 ms, the loop held for 40 of them, and by state.fact for 110 ms, '
+        'and the calls are read,',
+        () {
+          late Object? line;
+          late CallTime read;
+
+          setUp(() async {
+            times.record(
+              const CallTime(
+                'chats.seen',
+                Duration(milliseconds: 412),
+                parts: {CallPart.writer: Duration(milliseconds: 310)},
+                holds: {
+                  'state.fact': WriterHold(Duration(milliseconds: 110)),
+                  'threads': WriterHold(
+                    Duration(microseconds: 190500),
+                    loop: Duration(milliseconds: 40),
+                  ),
+                },
+              ),
+            );
+            await times.flush();
+            line = jsonDecode(
+              File('$folder/2026-11-21T09.jsonl').readAsStringSync(),
+            );
+            read = (await CallTimes.readCalls(
+              folder,
+              since: DateTime.utc(2026, 11, 21, 7),
+            )).single.call;
+          });
+
+          test('then its line names each holder beside the wait.', () {
+            expect(line, {
+              'at': '2026-11-21T09:59:00.000Z',
+              'call': 'chats.seen',
+              'ms': 412,
+              'writer': 310,
+              'holds': {
+                'threads': {'ms': 190.5, 'loop': 40},
+                'state.fact': {'ms': 110},
+              },
+            });
+          });
+
+          test('then its words name each holder, the longest first.', () {
+            expect(
+              read.words,
+              'writer 310 ms · the rest 102 ms · '
+              'threads held the writer 190 ms, the loop 40 ms of it · '
+              'state.fact held the writer 110 ms',
+            );
+          });
         },
       );
 

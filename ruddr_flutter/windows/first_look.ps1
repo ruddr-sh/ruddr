@@ -490,15 +490,16 @@ while ($clock.Elapsed.TotalMinutes -lt 5) {
 '@)
   $watch = Start-Process powershell.exe -WindowStyle Hidden -PassThru `
     -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $marks -Wsl `"$wsl`" -To $(Join-Path $Out 'marks.txt')"
-  Test-Held 'As a terminal installs WSL and its Ubuntu, until it asks for a name, Ruddr stays at Install WSL.' -As 'by-hand' {
+  Test-Held 'As a terminal installs WSL and its Ubuntu, and for 200 s once it asks for a name, Ruddr stays at Install WSL.' -As 'by-hand' {
     if (-not ((Open-Anew) -and (Wait-Stop 'needs-wsl' 60))) { throw 'Ruddr never opened there' }
     $script:terminal = Start-Process cmd.exe -ArgumentList '/k wsl.exe --install' -PassThru
     $asked = Wait-Until 900 {
       Get-Stop | Out-Null
       $script:way.Count -gt 1 -or (Find-Terminal $asksName)
     }
-    Start-Sleep -Seconds 10
-    Get-Stop | Out-Null
+    # WSL holds back what Ruddr asks inside until the questions are over, and
+    # Ruddr waits 3 minutes on it: someone may take longer to come back to them.
+    Wait-Until 200 { (Get-Stop) -ne 'needs-wsl' } | Out-Null
     Save-Moment 'ubuntu-asks'
     $asked -and $script:way.Count -eq 1 -and (Find-Shown (Get-AppWindow) 'Install WSL')
   }

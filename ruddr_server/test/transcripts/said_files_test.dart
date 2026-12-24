@@ -441,7 +441,7 @@ void main() {
       );
 
       test(
-        'Given a Claude chat whose transcript is the contract kit\'s claude/turn.jsonl, your "Run `ls`…" at 15:08 UTC on 30 November and its Bash call described "List entries in working directory", '
+        'Given a Claude chat whose transcript is the contract kit\'s claude/first_turn.jsonl, your "Run `ls`…" at 15:08 UTC on 30 November and its Bash call described "List entries in working directory", '
         'when its said file is written, '
         'then it reads your words, its call\'s line and its answer 0.',
         () async {
@@ -449,7 +449,7 @@ void main() {
           final chat = await kitChat(
             world,
             AgentKind.claude,
-            'claude/turn.jsonl',
+            'claude/first_turn.jsonl',
           );
           final said = SaidFiles(
             directory: '${(await scratchFolder()).path}/said',

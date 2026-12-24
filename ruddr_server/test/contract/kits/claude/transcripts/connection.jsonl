@@ -2,61 +2,71 @@
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
-{"type":"atis-latch"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"347ea461-7b11-4517-973c-7f38a80f34bc","timestamp":"2026-11-30T15:12:03.453Z"}
+{"type":"api-request-route"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"872e0ddc-eec3-48c4-bd6c-2256357ad940","timestamp":"2026-12-24T17:23:47.138Z"}
 {"type":"file-history-snapshot"}
-{"isSidechain":false,"promptId":"506e2414-79e4-47b1-915e-9877fd620ddf","type":"user","message":{"content":"Reply with one word: first."},"uuid":"fa5d60ce-eb12-4c4e-bfd6-e3c8259d72dc","timestamp":"2026-11-30T15:12:09.488Z","origin":{"kind":"human"}}
-{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"04c9f7d8-1f99-4b49-88f1-a15bd37bbaf8","timestamp":"2026-11-30T15:12:09.485Z"}
-{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"98a8ef09-d08a-4e92-975e-d148592f1540","timestamp":"2026-11-30T15:12:09.486Z"}
-{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"d502230d-3cf1-45e1-9832-febb413f106e","timestamp":"2026-11-30T15:12:09.486Z"}
-{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"0e4d6da7-e896-4dd1-92c0-0c81a9100f5b","timestamp":"2026-11-30T15:12:09.486Z"}
-{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"acc07502-a52f-46d0-b8f3-0e5509bbaded","timestamp":"2026-11-30T15:12:09.486Z"}
-{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"4711ce64-0c29-4e1b-9bbf-99e1bd47511d","timestamp":"2026-11-30T15:12:09.486Z"}
-{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"47f295f4-32d6-4728-ab58-66e1fe406b8a","timestamp":"2026-11-30T15:12:09.486Z"}
-{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"27b6dc6e-788c-4717-8482-69dec01eaa91","timestamp":"2026-11-30T15:12:09.588Z"}
-{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"1944a056-380c-4550-a391-52c661d83725","timestamp":"2026-11-30T15:12:09.588Z"}
-{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"b7bb894c-a496-4afa-996a-5217645b2e76","timestamp":"2026-11-30T15:12:09.588Z"}
-{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"61c1d98c-46aa-424f-94c7-a352a251a457","timestamp":"2026-11-30T15:12:09.599Z"}
-{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"5228a0fc-6d8f-4bce-9de3-c39d75616b23","timestamp":"2026-11-30T15:12:09.604Z"}
-{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"eecb98a0-c869-4732-8e98-4ade61b25ca1","timestamp":"2026-11-30T15:12:09.609Z"}
+{"isSidechain":false,"promptId":"aeffcaea-e354-42ee-8e6b-ad1b786ad956","type":"user","message":{"content":"Reply with one word: first."},"uuid":"0efb18a5-b396-4b92-817d-69f23dd62dd2","timestamp":"2026-12-24T17:23:53.209Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"auto_mode_rules"},"type":"attachment","uuid":"8200e013-7aa5-457e-ac10-db78ebebf375","timestamp":"2026-12-24T17:23:53.207Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"f0f6b326-5d05-48de-931e-b00d7c184bb8","timestamp":"2026-12-24T17:23:53.208Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"8307a034-b134-4f32-bdbc-368d1e6582bd","timestamp":"2026-12-24T17:23:53.208Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"bf5ad47b-2f2b-41e1-a351-f9d7ad9fc528","timestamp":"2026-12-24T17:23:53.208Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"74f791d4-fcc2-4708-bf23-da6681662690","timestamp":"2026-12-24T17:23:53.208Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"40523614-f42a-405c-9e4d-9b40daf54305","timestamp":"2026-12-24T17:23:53.208Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"448361ef-6e30-467e-9cab-749b49662916","timestamp":"2026-12-24T17:23:53.208Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode"},"type":"attachment","uuid":"6aa12b2f-64a3-47aa-8ac1-a2dea2a8c357","timestamp":"2026-12-24T17:23:53.208Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"ffc69688-ad5b-4440-9e2a-0d5d05e382cd","timestamp":"2026-12-24T17:23:53.208Z"}
 {"type":"data-flow-records"}
-{"type":"api-request-shape","timestamp":"2026-11-30T15:12:09.781Z"}
-{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"cbd64ab5-9f49-4698-b07b-11b5d785667a","timestamp":"2026-12-24T17:23:53.370Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"6bde4869-16ac-40d6-b738-1bb0861cc0f3","timestamp":"2026-12-24T17:23:53.375Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"02b41b4d-4e87-41be-b3a7-2ce56106d285","timestamp":"2026-12-24T17:23:53.378Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"2b466c1d-fd5d-46f7-844e-80ca1ce1463a","timestamp":"2026-12-24T17:23:53.390Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"238d2f70-a955-4a2f-8245-95c3b006a09d","timestamp":"2026-12-24T17:23:53.392Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"12b25ba1-7467-4719-83c8-755642077e96","timestamp":"2026-12-24T17:23:53.397Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"api-request-shape","timestamp":"2026-12-24T17:23:53.473Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
 {"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
-{"type":"api-request","timestamp":"2026-11-30T15:12:09.781Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:23:53.473Z"}
 {"type":"last-prompt"}
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
 {"type":"atis-latch"}
-{"type":"ai-title","aiTitle":"First one-word reply"}
+{"type":"api-request-route"}
+{"type":"ai-title","aiTitle":"One-word reply test"}
 {"type":"data-flow-records"}
-{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChZKyW9nMAY7AgX4ofUdr","content":[{"type":"thinking","thinking":""}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":12825,"cache_read_input_tokens":29467}},"type":"assistant","uuid":"e1df7dbc-0d2c-45b7-9004-05b468e70d6f","timestamp":"2026-11-30T15:12:11.019Z"}
-{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011ChZKyW9nMAY7AgX4ofUdr","content":[{"type":"text","text":"first"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":12825,"cache_read_input_tokens":29467}},"type":"assistant","uuid":"c1056722-0aeb-4fa2-a782-c0f9ca0a6344","timestamp":"2026-11-30T15:12:11.025Z"}
-{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"99a62d02-2833-4ffd-a7d2-cb9d0111d9c9","timestamp":"2026-11-30T15:12:11.043Z"}
-{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"4ef14b89-91ca-4095-bd7f-40c0f757b4a2","timestamp":"2026-11-30T15:12:11.084Z"}
-{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-11-30T15:12:11.088Z","uuid":"3641dba9-27af-49db-a968-4799f08e5d02"}
-{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1665,"timestamp":"2026-11-30T15:12:11.101Z","uuid":"0c7d05d3-698e-45a2-8547-d9791ff018e6","isMeta":false}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiLwS6ykx97KrrESPvXXS","content":[{"type":"text","text":"first"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":17048,"cache_read_input_tokens":19881}},"type":"assistant","uuid":"3a9c406b-7e6f-4af1-8ca7-75bbdcc7a422","timestamp":"2026-12-24T17:23:54.308Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"4e23f7ea-3532-4f65-b944-3f2dd8f19e16","timestamp":"2026-12-24T17:23:54.334Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"486ca72a-21f1-45f1-83e1-b7dba58ea244","timestamp":"2026-12-24T17:23:54.360Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-24T17:23:54.364Z","uuid":"f6dbb163-ad47-4221-a59b-84dc43e98f58"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1225,"timestamp":"2026-12-24T17:23:54.369Z","uuid":"3c3034c9-ce6f-4f66-8182-5ee47edc1b9b","isMeta":false}
 {"type":"last-prompt"}
-{"type":"ai-title","aiTitle":"First one-word reply"}
+{"type":"ai-title","aiTitle":"One-word reply test"}
 {"type":"mode"}
 {"type":"permission-mode"}
 {"type":"session-owner"}
 {"type":"atis-latch"}
+{"type":"api-request-route"}
 {"type":"file-history-snapshot"}
-{"isSidechain":false,"promptId":"32197a45-ef69-4c28-b42c-4c0aea5778fb","type":"user","message":{"content":"Reply with one word: second."},"uuid":"d524240e-fbd4-4294-b264-590592b16e1a","timestamp":"2026-11-30T15:12:12.638Z","origin":{"kind":"human"}}
-{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"c1e32f57-4bfa-4d0b-9527-673f28536c51","timestamp":"2026-11-30T15:12:12.638Z"}
+{"isSidechain":false,"promptId":"4eaf81a4-a01e-48ad-989d-172e8160bce7","type":"user","message":{"content":"Reply with one word: second."},"uuid":"e33ddb2d-413c-4669-994b-764562bb8f8e","timestamp":"2026-12-24T17:23:55.865Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"8f03a661-cc33-403e-9b96-fa454e31e979","timestamp":"2026-12-24T17:23:55.864Z"}
 {"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
-{"type":"api-request","timestamp":"2026-11-30T15:12:12.796Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:12:13.363Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:12:13.881Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:12:16.020Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:12:18.170Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:12:22.863Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:12:32.071Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:12:52.401Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:13:31.390Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:14:04.714Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:14:38.710Z"}
-{"type":"api-request","timestamp":"2026-11-30T15:15:13.471Z"}
-{"isSidechain":false,"type":"assistant","uuid":"dee9320c-7ca2-4f2e-a266-551d7283a0a2","timestamp":"2026-11-30T15:15:13.477Z","message":{"id":"1539252b-e49b-4e27-8167-f56f97edb901","model":"<synthetic>","stop_reason":"stop_sequence","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[{"type":"text","text":"API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)"}]},"apiError":"connection_failed","error":"server_error","isApiErrorMessage":true}
+{"type":"api-request","timestamp":"2026-12-24T17:23:56.056Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:23:56.426Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:23:57.041Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:23:58.337Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:24:00.664Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:24:04.720Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:24:13.706Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:24:30.959Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:25:07.157Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:25:44.616Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:26:18.857Z"}
+{"type":"api-request","timestamp":"2026-12-24T17:26:51.707Z"}
+{"isSidechain":false,"type":"assistant","uuid":"73f91d14-5d26-416f-a677-56112fd12e12","timestamp":"2026-12-24T17:26:51.713Z","message":{"id":"7ba29c6a-45e2-4773-b88f-5744170b1b2f","model":"<synthetic>","stop_reason":"stop_sequence","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[{"type":"text","text":"API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)"}]},"apiError":"connection_failed","error":"server_error","isApiErrorMessage":true}

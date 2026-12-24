@@ -36,6 +36,7 @@ final class LiveAgent {
     this.dialogMode,
     this.asking = 'touch notes.txt',
     this.history,
+    this.stopsSooner = const {},
   });
 
   /// The agent a kit named [name] records.
@@ -57,6 +58,7 @@ final class LiveAgent {
     loggedOutEnv: _claudeLoggedOut,
     hookTerminals: true,
     recordsTrust: true,
+    stopsSooner: {'CLAUDE_CODE_MAX_RETRIES': '10'},
   );
 
   static const codex = LiveAgent(
@@ -246,6 +248,12 @@ final class LiveAgent {
   /// follows that store (AgentProgram.mirror), as Grok's: the run keeps it
   /// at each phase's end, its kit's `history/`; null for another.
   final String Function(String home, String session)? history;
+
+  /// What its lost connection's session exports so it stops its turn within
+  /// minutes (tool/live/stops.dart): Claude's tries, 10, as 2.1.358 made 22
+  /// over 61 minutes with none named (S710); none for one that does by
+  /// itself.
+  final Map<String, String> stopsSooner;
 
   String get name => kind.name;
 }
