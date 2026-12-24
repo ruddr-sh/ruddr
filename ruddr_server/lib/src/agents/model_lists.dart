@@ -30,12 +30,15 @@ typedef AgentList = ({
 /// its own models, each with its own efforts ([reads]); the server's
 /// settings, [path] (config/models.yaml), only name its main models, the
 /// card's tabs, in their order, each `<name>: <id>`, and hide the models it
-/// lists that you never pick, by their ids:
+/// lists that you never pick, by their ids. A tab named with no number
+/// follows its family's latest, and names its family alone, as
+/// [_modelVersionOf] writes it, so nothing in the file goes out of date
+/// (L521):
 ///
 /// ```yaml
 /// claude:
 ///   models:
-///     Opus: claude-opus-5-5
+///     Opus: claude-opus-*
 ///   hide: [claude-opus-4-6]
 /// ```
 ///
@@ -202,14 +205,29 @@ final class ModelLists {
   /// and moves on to the next with no change there. A name with a version,
   /// as Grok 4.6, keeps its id, as each does while its agent's list was
   /// never read.
+  ///
+  /// A tab that names its family alone ([_isFamily]; L521) is its family's
+  /// latest whatever its name, and while its agent's list was never read,
+  /// the name its agent takes for that latest by itself, as Claude's
+  /// `opus` ([ModelPart.latestNameOf]), else its family still, which no
+  /// launch passes ([settled]).
   List<ListedModel> _tabsOf(AgentKind agent, List<ReadModel>? read) {
     final list = current[agent];
     final main = list?.models ?? const <ListedModel>[];
-    if (read == null) return main;
+    if (read == null) {
+      final part = programOf(agent)?.models;
+      return [
+        for (final model in main)
+          if (_isFamily(model.id))
+            (name: model.name, id: part?.latestNameOf(model.id) ?? model.id)
+          else
+            model,
+      ];
+    }
     final hidden = list?.hide ?? const <String>{};
     return [
       for (final model in main)
-        if (model.name.contains(_digit))
+        if (model.name.contains(_digit) && !_isFamily(model.id))
           model
         else
           (name: model.name, id: _latestOf(model.id, read, hidden)),
@@ -217,6 +235,26 @@ final class ModelLists {
   }
 
   static final _digit = RegExp('[0-9]');
+
+  /// Whether [id], a tab's in models.yaml, names a family alone, as
+  /// `claude-opus-*` (L521), and no model.
+  static bool _isFamily(String id) => id.contains('*');
+
+  /// [id], a tab's as [_tabsOf] gives it, as a launch passes it: null for
+  /// a family no list has made a model yet (L521).
+  static String? _launchable(String id) => _isFamily(id) ? null : id;
+
+  /// Waits, before [agent]'s launch, for its list's first read (L521;
+  /// [ModelReads.listed]), when it was never read and one of its tabs
+  /// names a family its agent takes no name of its own for, as Codex's
+  /// astra: such a tab's latest is known only from its list. At once
+  /// otherwise, as for Claude, whose `opus` is its latest by itself.
+  Future<void> settled(AgentKind agent) async {
+    final reads = this.reads;
+    if (reads == null || reads.of(agent) != null) return;
+    if (!_tabsOf(agent, null).any((tab) => _isFamily(tab.id))) return;
+    await reads.listed(agent);
+  }
 
   /// The id of [read]'s latest model of [id]'s family ([_modelVersionOf]),
   /// of those [hidden] doesn't hide, as you never pick those: the one whose
@@ -332,6 +370,13 @@ final class ModelLists {
   /// session names it, `gpt-6-luna[context=272k]`, goes by that model's
   /// name.
   String nameOf(AgentKind agent, String id) {
+    // A family, as a card's tab showed it while its list was never read,
+    // goes by that tab's name (L521).
+    if (_isFamily(id)) {
+      for (final model in current[agent]?.models ?? const <ListedModel>[]) {
+        if (model.id == id) return model.name;
+      }
+    }
     final models = _tabsOf(agent, reads?.of(agent));
     final lower = id.toLowerCase();
     final all = [...models, ...?listedOf(agent)?.map(_listed)];
@@ -392,16 +437,22 @@ final class ModelLists {
   /// is gpt-6.2-astra; null for one neither is. A listed model's id is
   /// taken as it is, as a card's pick carries the id its tab showed
   /// (L428): a list read meanwhile never points it at another model.
-  Future<String?> idOf(AgentKind agent, String name) async {
+  ///
+  /// A tab's family, as the card showed it while its list was never read,
+  /// is that tab's (L521): null while no list has made it a model.
+  Future<String?> idOf(AgentKind agent, String asked) async {
+    final name = _isFamily(asked) ? nameOf(agent, asked) : asked;
     final models = [
       ..._tabsOf(agent, reads?.of(agent)),
       ...?listedOf(agent)?.map(_listed),
     ];
     for (final model in models) {
-      if (_listedIdOf(agent, model.id) == name) return name;
+      if (_listedIdOf(agent, model.id) == name) return _launchable(name);
     }
     for (final model in models) {
-      if (model.name == name) return _listedIdOf(agent, model.id);
+      if (model.name == name) {
+        return _launchable(_listedIdOf(agent, model.id));
+      }
     }
     for (final model in (await _roleModels())[agent] ?? const <String>[]) {
       final id = modelIdOf(agent, model);
@@ -473,10 +524,13 @@ final class ModelLists {
 
   /// The id of tab [tab]'s latest, the main model named so with no version
   /// ([mainOf]), as a chat that follows it launches (S568); null once no
-  /// main model goes by that name.
+  /// main model goes by that name, and while it names a family no list
+  /// has made a model yet (L521).
   String? latestOf(AgentKind agent, String tab) {
     for (final main in mainOf(agent)) {
-      if (!main.name.contains(_digit) && main.name == tab) return main.id;
+      if (!main.name.contains(_digit) && main.name == tab) {
+        return _launchable(main.id);
+      }
     }
     return null;
   }
@@ -488,9 +542,16 @@ final class ModelLists {
   /// once; null for one of no such tab's family.
   String? familyTabOf(AgentKind agent, String model) {
     final family = _modelVersionOf(_bareOf(model)).family;
+    // Each tab's family by models.yaml's id, as a tab's own, while its
+    // list was never read, may be its agent's name for it, as `opus`.
+    final named = {
+      for (final tab in current[agent]?.models ?? const <ListedModel>[])
+        tab.name: tab.id,
+    };
     for (final tab in mainOf(agent)) {
       if (!tab.name.contains(_digit) &&
-          _modelVersionOf(_bareOf(tab.id)).family == family) {
+          _modelVersionOf(_bareOf(named[tab.name] ?? tab.id)).family ==
+              family) {
         return tab.name;
       }
     }

@@ -298,6 +298,11 @@ abstract interface class ServerApi {
     bool cards = false,
   });
 
+  /// `projects.watchNumbers(projectId)` (S621): the numbers its views show
+  /// in the rail, all of them, then all of them again as one moves. A
+  /// server from before it has none: its stream says null, and ends.
+  Stream<wire.ProjectNumbersEvent?> watchProjectNumbers(int projectId);
+
   /// `projects.watch()`: every project, then each one made and each colour
   /// picked (S106).
   Stream<wire.ProjectEvent> watchProjects();
@@ -2047,6 +2052,12 @@ class ClientApi implements ServerApi {
     bool cards = false,
   }) =>
       _watched(() => streams.projects.watchArtifacts(projectId, cards: cards));
+
+  @override
+  Stream<wire.ProjectNumbersEvent?> watchProjectNumbers(int projectId) =>
+      _watched<wire.ProjectNumbersEvent>(
+        () => streams.projects.watchNumbers(projectId),
+      ).transform(_orNone());
 
   @override
   Stream<wire.ProjectEvent> watchProjects() =>

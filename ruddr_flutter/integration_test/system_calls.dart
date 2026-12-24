@@ -9,8 +9,11 @@
 // the driver can't see from outside, and takes what to do from its input, a
 // line each:
 //
-//   call     has Observações's check call you, as the server's calls come;
+//   call     has Observações's check call you, as the server's calls come,
+//            each with an id of its own;
 //   answer   settles the check, as your phone's answer does;
+//   drawn    says so once its window, in sight, holds still with all it had
+//            to show drawn;
 //   state    says which chat and which decision are open, whether the
 //            server was last told that the app is in front, and what the
 //            desktop tells of you: the seconds since your last input and
@@ -18,6 +21,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +47,21 @@ import '../test/support/fixtures.dart' show ChatState;
 
 void _say(String what) => stdout.writeln('A405 $what');
 
+/// Ends once the window holds still and the machine has drawn it: one with no
+/// graphics card draws a frame long after the app made it.
+Future<void> _drawn() async {
+  final binding = WidgetsBinding.instance;
+  final drawn = StreamController<int>();
+  void timed(List<FrameTiming> timings) => drawn.add(timings.last.frameNumber);
+  binding.addTimingsCallback(timed);
+  do {
+    await binding.endOfFrame;
+  } while (binding.hasScheduledFrame);
+  final last = binding.platformDispatcher.frameData.frameNumber;
+  await drawn.stream.firstWhere((frame) => frame >= last);
+  binding.removeTimingsCallback(timed);
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final frame = await DesktopFrame.start();
@@ -67,17 +86,27 @@ Future<void> main() async {
   app.read(openChatIdProvider.notifier).open(ChatState.search.id);
   _say('ready');
 
+  var calls = 0;
   await for (final line
       in stdin.transform(utf8.decoder).transform(const LineSplitter())) {
     switch (line) {
       case 'call':
-        backend.call(shownAs(CallsPage.screenCheck, CallShow.notification));
+        backend.call(
+          shownAs(
+            CallsPage.screenCheck,
+            CallShow.notification,
+            id: CallsPage.screenCheck.id + 100 * calls++,
+          ),
+        );
         _say('done');
       case 'answer':
         backend.decisions = DecisionsPage.decisionsWith(
           DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
         );
         _say('done');
+      case 'drawn':
+        await _drawn();
+        _say('drawn');
       case 'state':
         await presence.refresh();
         final there = app.read(openChatIdProvider) == ChatState.observacoes.id;

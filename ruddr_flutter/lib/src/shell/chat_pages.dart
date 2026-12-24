@@ -235,20 +235,41 @@ class _PageIds {
   int get hashCode => Object.hashAll(ids);
 }
 
+/// The ids of project [ProjectId]'s pages that live chat models hold
+/// (A138), in the order they were opened.
+final _heldPageIdsProvider = Provider.autoDispose.family<_PageIds, ProjectId>(
+  (ref, project) => ref.watch(
+    liveChatModelsProvider.select(
+      (models) => _PageIds([
+        for (final model in models.values)
+          for (final MapEntry(key: id, value: state) in model.pages.entries)
+            if (state.page.project == project) id,
+      ]),
+    ),
+  ),
+);
+
+/// How many of project [ProjectId]'s pages that live chat models hold wait
+/// on you: what the window knows of them with nothing read, for the rail
+/// until the server's number comes (A440).
+final heldPagesWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
+  (ref, project) => [
+    for (final id in ref.watch(_heldPageIdsProvider(project)).ids)
+      if (ref.watch(_heldListedPageProvider(id)) case final listed?
+          when !listed.page.dropped &&
+              !listed.page.review &&
+              listed.standing.standing == Standing.waiting)
+        id,
+  ].length,
+);
+
 /// The ids of project [ProjectId]'s pages the window holds (S173): those a
-/// live chat model holds as the project's (A138), and those its kept list
-/// holds, an archived chat's among them, in the order they were opened.
+/// live chat model holds as the project's ([_heldPageIdsProvider]), and
+/// those its kept list holds, an archived chat's among them, in the order
+/// they were opened.
 final _projectPageIdsProvider = Provider.autoDispose
     .family<_PageIds, ProjectId>((ref, project) {
-      final held = ref.watch(
-        liveChatModelsProvider.select(
-          (models) => _PageIds([
-            for (final model in models.values)
-              for (final MapEntry(key: id, value: state) in model.pages.entries)
-                if (state.page.project == project) id,
-          ]),
-        ),
-      );
+      final held = ref.watch(_heldPageIdsProvider(project));
       final kept = ref.watch(
         projectKeptProvider(project).select((kept) => kept.value?.pages),
       );

@@ -19,14 +19,12 @@ import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
-import 'chat_doors.dart' show projectPagesWaitingProvider;
 import 'chat_terminals.dart' show PrintedDot;
 import 'chat_list.dart' show rowGround;
 import 'find_field.dart' show findsIn;
 import 'needs_you.dart';
-import 'project_work.dart' show workWaitingProvider;
 import 'project_menu.dart';
-import 'project_terminals.dart' show projectTerminalsUnseenProvider;
+import 'project_numbers.dart';
 import 'project_rename.dart' show RenamingWords, projectRenamingProvider;
 import 'rail_choices.dart';
 import 'rail_state.dart';
@@ -139,7 +137,7 @@ class ProjectViews extends ConsumerWidget {
             key: const ValueKey(ProjectPage.code),
             glyph: Glyphs.code,
             label: ProjectPage.code.label,
-            count: ref.watch(workWaitingProvider(project.id)),
+            count: ref.watch(projectWorkWaitingProvider(project.id)),
             selected: page == ProjectPage.code,
             onTap: () => views.openPage(ProjectPage.code),
           ),

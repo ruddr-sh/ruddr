@@ -1208,6 +1208,18 @@ class FakeApi implements ServerApi {
     return stream.stream;
   }
 
+  /// Each watch of a project's numbers, by its project, in order: what the
+  /// test sends on it (S621), null as a server from before them says.
+  final numbersStreams =
+      <int, List<StreamController<wire.ProjectNumbersEvent?>>>{};
+
+  @override
+  Stream<wire.ProjectNumbersEvent?> watchProjectNumbers(int projectId) {
+    final stream = StreamController<wire.ProjectNumbersEvent?>();
+    (numbersStreams[projectId] ??= []).add(stream);
+    return stream.stream;
+  }
+
   /// The projects, in the order they were made, which [projects] lists.
   var projectViews = <wire.ProjectView>[];
 
