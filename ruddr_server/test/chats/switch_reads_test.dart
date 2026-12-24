@@ -9,7 +9,8 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import '../transcripts/support/held_reads.dart';
 import 'support/chat_world.dart';
-import 'support/compaction_world.dart' show claudePrompt, claudeReply;
+import 'support/compaction_world.dart'
+    show claudePrompt, claudeReply, codexReply;
 
 /// A chat's reads of its transcript under way as its session switches to
 /// another, as a `/clear` switches it (S185; SPEC §12.5): what its agent
@@ -208,6 +209,275 @@ void main() {
                 'then its row says its session began at 09:00: the read of "mid" wrote none.',
                 () {
                   expect(since, DateTime.utc(2026, 11, 14, 9));
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat whose latest message is "Old message", its tail slow to leave its transcript, and a `/clear` that starts the transcript "next", with "New message" at 09:00, while hc is away,',
+        () {
+          late HeldTranscript held;
+          late ChatWorld world;
+          late AgentView agent;
+          late String next;
+
+          setUpAll(() async {
+            final old = '${(await scratchFolder()).path}/old.jsonl';
+            next = '$old.next';
+            held = HeldTranscript(old);
+            world = await held.run(() => ChatWorld.start(sessionBuilder));
+            addTearDown(held.release);
+            agent = await world.launch();
+            await writeLines(old, [
+              claudePrompt('p1', 'Old message', DateTime.utc(2026, 11, 7, 8)),
+            ]);
+            await world.labelSession(agent.id, sessionId: 'old', path: old);
+            await until(
+              () =>
+                  world.list.rowOf(agent.chatId)?.latestMessage ==
+                  'Old message',
+              what: 'its row to read "Old message"',
+            );
+            held.holdLeaving();
+            await world.core.down();
+            await until(
+              () => !world.agents.gateway.connected,
+              what: 'hc gone',
+            );
+            await writeLines(next, [
+              claudePrompt('p2', 'New message', DateTime.utc(2026, 11, 7, 9)),
+            ]);
+            world.labelUnheard(
+              agent.id,
+              sessionId: 'next',
+              path: next,
+              source: 'clear',
+              at: DateTime.utc(2026, 11, 7, 9).millisecondsSinceEpoch,
+            );
+          });
+
+          group(
+            'when hc comes back, its row reads the end of "next", and its tail moves there after,',
+            () {
+              late String? message;
+
+              setUpAll(() async {
+                await world.core.restart(
+                  seq: 0,
+                  terminals: world.terminals.records.values.toList(),
+                );
+                // That read tells when "next" began last.
+                await until(
+                  () =>
+                      world.list.rowOf(agent.chatId)?.sessionSince ==
+                      DateTime.utc(2026, 11, 7, 9),
+                  what: 'its row to read "next"',
+                );
+                await untilDone(held.held, 'its tail leaving its transcript');
+                held.release();
+                await until(
+                  () => world.transcripts.placeOf(agent.chatId)?.path == next,
+                  what: 'its tail on "next"',
+                );
+                message = world.list.rowOf(agent.chatId)?.latestMessage;
+              });
+
+              test('then its row says "New message".', () {
+                expect(message, 'New message');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat that a `/clear` moved from the transcript "first" to "second", its latest message "Second message" at 09:00, its tail slow to leave "second", and a `/resume` back to "first", with "Back again" at 10:00, while hc is away,',
+        () {
+          late HeldTranscript held;
+          late ChatWorld world;
+          late AgentView agent;
+          late String first;
+
+          setUpAll(() async {
+            first = '${(await scratchFolder()).path}/first.jsonl';
+            final second = '$first.second';
+            held = HeldTranscript(second);
+            world = await held.run(() => ChatWorld.start(sessionBuilder));
+            addTearDown(held.release);
+            agent = await world.launch();
+            await writeLines(first, [
+              claudePrompt('p1', 'First message', DateTime.utc(2026, 11, 7, 8)),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'first',
+              path: first,
+              at: DateTime.utc(2026, 11, 7, 8).millisecondsSinceEpoch,
+            );
+            await until(
+              () =>
+                  world.list.rowOf(agent.chatId)?.latestMessage ==
+                  'First message',
+              what: 'its row to read "First message"',
+            );
+            await writeLines(second, [
+              claudePrompt(
+                'p2',
+                'Second message',
+                DateTime.utc(2026, 11, 7, 9),
+              ),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'second',
+              path: second,
+              source: 'clear',
+              at: DateTime.utc(2026, 11, 7, 9).millisecondsSinceEpoch,
+            );
+            await until(
+              () {
+                final row = world.list.rowOf(agent.chatId);
+                return row?.latestMessage == 'Second message' &&
+                    row?.sessionSince == DateTime.utc(2026, 11, 7, 9) &&
+                    world.transcripts.placeOf(agent.chatId)?.path == second;
+              },
+              what: 'its row to read "second", and its tail to follow it',
+            );
+            held.holdLeaving();
+            await world.core.down();
+            await until(
+              () => !world.agents.gateway.connected,
+              what: 'hc gone',
+            );
+            await appendLines(first, [
+              claudePrompt('p3', 'Back again', DateTime.utc(2026, 11, 7, 10)),
+            ]);
+            world.labelUnheard(
+              agent.id,
+              sessionId: 'first',
+              path: first,
+              source: 'resume',
+              at: DateTime.utc(2026, 11, 7, 10).millisecondsSinceEpoch,
+            );
+          });
+
+          group(
+            'when hc comes back, its row reads the end of "first", and its tail moves there after,',
+            () {
+              late String? message;
+
+              setUpAll(() async {
+                await world.core.restart(
+                  seq: 0,
+                  terminals: world.terminals.records.values.toList(),
+                );
+                // That read tells when "first" began last.
+                await until(
+                  () =>
+                      world.list.rowOf(agent.chatId)?.sessionSince ==
+                      DateTime.utc(2026, 11, 7, 8),
+                  what: 'its row to read "first"',
+                );
+                await untilDone(held.held, 'its tail leaving "second"');
+                held.release();
+                await until(
+                  () => world.transcripts.placeOf(agent.chatId)?.path == first,
+                  what: 'its tail on "first"',
+                );
+                message = world.list.rowOf(agent.chatId)?.latestMessage;
+              });
+
+              test('then its row says "Back again".', () {
+                expect(message, 'Back again');
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat whose latest message is "Old message", and the rollout "next" its agent began since, "New message" in it, which hc doesn\'t name yet,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String next;
+
+          setUpAll(() async {
+            final old = '${(await scratchFolder()).path}/old.jsonl';
+            next = '$old.next';
+            world = await ChatWorld.start(sessionBuilder);
+            agent = await world.launch(kind: AgentKind.codex);
+            await writeLines(old, [
+              codexReply('r1', 'Old message', DateTime.utc(2026, 11, 7, 8)),
+            ]);
+            await world.labelSession(agent.id, sessionId: 'old', path: old);
+            await until(
+              () =>
+                  world.list.rowOf(agent.chatId)?.latestMessage ==
+                  'Old message',
+              what: 'its row to read "Old message"',
+            );
+            await writeLines(next, [
+              codexReply('r2', 'New message', DateTime.utc(2026, 11, 7, 9)),
+            ]);
+          });
+
+          group(
+            'when hc goes away and comes back, naming "old" still, names "next" after, and its agent writes "Newer message" there,',
+            () {
+              final shown = <String?>[];
+
+              setUpAll(() async {
+                await world.core.down();
+                await until(
+                  () => !world.agents.gateway.connected,
+                  what: 'hc gone',
+                );
+                await world.core.restart(
+                  seq: 0,
+                  terminals: world.terminals.records.values.toList(),
+                );
+                await until(
+                  () => world.agents.gateway.connected,
+                  what: 'hc back',
+                );
+                await world.labelSession(
+                  agent.id,
+                  sessionId: 'next',
+                  path: next,
+                  source: 'clear',
+                  at: DateTime.utc(2026, 11, 7, 9).millisecondsSinceEpoch,
+                );
+                await until(
+                  () =>
+                      world.list.rowOf(agent.chatId)?.latestMessage ==
+                      'New message',
+                  what: 'its row to read "New message"',
+                );
+                final told = world.list.changes
+                    .where((event) => event.row?.chatId == agent.chatId)
+                    .listen((event) => shown.add(event.row!.latestMessage));
+                addTearDown(told.cancel);
+                await appendLines(next, [
+                  codexReply(
+                    'r3',
+                    'Newer message',
+                    DateTime.utc(2026, 11, 7, 9, 1),
+                  ),
+                ]);
+                await until(
+                  () => shown.lastOrNull == 'Newer message',
+                  what: 'its row to read "Newer message"',
+                );
+              });
+
+              test(
+                'then its row never goes back to "Old message".',
+                () {
+                  expect(shown, isNot(contains('Old message')));
                 },
               );
             },

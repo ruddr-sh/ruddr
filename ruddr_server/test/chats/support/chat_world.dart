@@ -668,6 +668,31 @@ final class ChatWorld {
     String source = 'startup',
     int at = 1794034700000,
   }) async {
+    final labels = labelUnheard(
+      agentId,
+      sessionId: sessionId,
+      path: path,
+      source: source,
+      at: at,
+    );
+    terminals.push(agentId, 'labels', {'labels': labels});
+    await hcHolds(
+      agents.gateway,
+      address: agentId,
+      shows: (terminal) => terminal.labels['ruddr.transcript'] == path,
+    );
+  }
+
+  /// Labels [agentId]'s terminal as [labelSession] does, but tells no one,
+  /// as its hook does while hc is away: hc's next snapshot tells it. Returns
+  /// its labels.
+  Map<String, String> labelUnheard(
+    String agentId, {
+    required String sessionId,
+    required String path,
+    required String source,
+    required int at,
+  }) {
     final record = terminals.records[agentId]!;
     final labels = {
       ...(record['labels'] as Map).cast<String, String>(),
@@ -681,12 +706,7 @@ final class ChatWorld {
       }),
     };
     record['labels'] = labels;
-    terminals.push(agentId, 'labels', {'labels': labels});
-    await hcHolds(
-      agents.gateway,
-      address: agentId,
-      shows: (terminal) => terminal.labels['ruddr.transcript'] == path,
-    );
+    return labels;
   }
 
   /// Labels [agentId]'s terminal as [labelSession] does, but as one

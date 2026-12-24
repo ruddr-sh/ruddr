@@ -4153,13 +4153,26 @@ final class TranscriptService {
 
   /// Whether [line] comes after [other] among chat [chatId]'s transcripts,
   /// as known by now, each in its stretch, its agent's last (S674;
-  /// [TranscriptOrder]).
+  /// [TranscriptOrder], [_writesIn]).
   bool comesAfter(int chatId, PlacedLine line, PlacedLine other) =>
       line.place.isAfter(other.place) ??
       TranscriptOrder(
         [...?_rows[chatId]?.values],
-        current: _feeding[chatId]?.path,
+        current: _writesIn(chatId),
       ).comesAfter(line, other);
+
+  /// The transcript chat [chatId]'s agent writes now, by its path: the one
+  /// its live terminal's label names (S725). Its tail moves there only
+  /// after, when lines read of it may have been told already. Else the one
+  /// its tail follows, as while an agent relaunched has named none yet; null
+  /// for neither.
+  String? _writesIn(int chatId) => switch (_terminalOf(
+    chatId,
+    gateway.terminals,
+  )) {
+    HcTerminal(live: true, labels: {'ruddr.transcript': final path}) => path,
+    _ => _feeding[chatId]?.path,
+  };
 
   /// What chat [chatId]'s transcript told before [tail] started on it, past
   /// [after], as that tail would have told it ([ChatTail.replay]): what the

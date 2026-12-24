@@ -199,18 +199,13 @@ void main() {
             jsonEncode({'type': 'ai-title', 'aiTitle': 'New title'}),
             prompt('new', 'New message', at: '2026-11-07T09:00:00Z'),
           ]);
-          final record = world.terminals.records[agent.id]!;
-          record['labels'] = {
-            ...(record['labels'] as Map).cast<String, String>(),
-            'ruddr.session': 'next',
-            'ruddr.transcript': nextPath,
-            'ruddr.source': 'clear',
-            'ruddr.s.next': jsonEncode({
-              'path': nextPath,
-              'source': 'clear',
-              'at': 1794034800000,
-            }),
-          };
+          world.labelUnheard(
+            agent.id,
+            sessionId: 'next',
+            path: nextPath,
+            source: 'clear',
+            at: 1794034800000,
+          );
         });
 
         group(
