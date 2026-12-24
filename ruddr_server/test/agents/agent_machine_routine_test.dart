@@ -1,4 +1,6 @@
 import 'package:ruddr_server/src/agents/agent_machine.dart';
+import 'package:ruddr_server/src/generated/protocol.dart'
+    show AgentKind, AgentState;
 import 'package:test/test.dart';
 
 import 'support/agent_run.dart';
@@ -7,6 +9,8 @@ import 'support/agent_run.dart';
 /// routines.md, *A run*): after a week without a turn, or by a restart.
 /// Your pause holds the run, Pause all's and a coordinator's among it, and
 /// so do an archive, a rename and a turn cut short, which goes on first.
+/// One that starts its chat fresh (S705) does so at the agent's rest alone,
+/// with nothing it left running, and is owed nothing where it can't.
 void main() {
   test(
     'Given an agent Ruddr paused from "t1" after a week without a turn, '
@@ -176,6 +180,93 @@ void main() {
           expect([asked is Refused, run.record.toFullJson()], [true, before]);
         },
       );
+    },
+  );
+
+  test(
+    'Given an agent resting on "t1", '
+    'when its routine starts it fresh, '
+    'then it is Moving to a fresh start at once, its terminal ended, for its routine.',
+    () {
+      final run = AgentRun.restingOn('t1');
+
+      run.ask(const StartFresh.forRoutine());
+
+      expect(
+        [run.record.stand, run.effects.last, run.record.cause],
+        [
+          const Moving(
+            MoveKind.fresh,
+            from: Running(),
+            step: MoveStep.stopping,
+          ),
+          const EndTerminal('t1'),
+          const Cause(Asker.server, 'its routine starts fresh'),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given an agent at work on "t1", '
+    'when its routine starts it fresh, '
+    'then it works on as it did, owed no fresh start.',
+    () {
+      final run = AgentRun.restingOn('t1')
+        ..askAll([
+          const Typed('t1'),
+          const LaneAnswered('t1'),
+          const Reported('t1', AgentState.working),
+        ]);
+      final before = run.record.toFullJson();
+
+      final asked = run.ask(const StartFresh.forRoutine());
+
+      expect([asked is Refused, run.record.toFullJson()], [true, before]);
+    },
+  );
+
+  test(
+    'Given a Claude agent resting on "t1" that left its command "b1" running, '
+    'when its routine starts it fresh, '
+    'then it rests on as it did, owed no fresh start.',
+    () {
+      final run = AgentRun.restingOn('t1')
+        ..ask(const BackgroundRead('t1', running: {'b1'}));
+      final before = run.record.toFullJson();
+
+      final asked = run.ask(const StartFresh.forRoutine());
+
+      expect([asked is Refused, run.record.toFullJson()], [true, before]);
+    },
+  );
+
+  test(
+    'Given a Codex agent resting on "t1" that left its command "b1" running, '
+    'when its routine starts it fresh, '
+    'then it rests on as it did, owed no fresh start.',
+    () {
+      final run = AgentRun.restingOn('t1', kind: AgentKind.codex)
+        ..ask(const BackgroundRead('t1', running: {'b1'}));
+      final before = run.record.toFullJson();
+
+      final asked = run.ask(const StartFresh.forRoutine());
+
+      expect([asked is Refused, run.record.toFullJson()], [true, before]);
+    },
+  );
+
+  test(
+    'Given an agent resting on "t1", whose project a rename holds, '
+    'when its routine starts it fresh, '
+    'then it rests on as it did, owed no fresh start.',
+    () {
+      final run = AgentRun.restingOn('t1')..projectHeld = true;
+      final before = run.record.toFullJson();
+
+      final asked = run.ask(const StartFresh.forRoutine());
+
+      expect([asked is Refused, run.record.toFullJson()], [true, before]);
     },
   );
 }

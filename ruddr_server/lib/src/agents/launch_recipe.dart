@@ -364,8 +364,9 @@ final class LaunchRecipe {
   /// CLI's skill (S688), which changes neither kind's latest, as 40's; 45 a
   /// routine's set in that skill (S682), its description naming what you
   /// ask for at a time that comes back, which changes neither kind's
-  /// latest, as 40's.
-  static const version = 45;
+  /// latest, as 40's; 46 when a routine starts fresh in it (S705), which
+  /// changes neither kind's latest, as 40's.
+  static const version = 46;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way

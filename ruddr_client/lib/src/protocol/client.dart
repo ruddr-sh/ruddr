@@ -5443,13 +5443,16 @@ class EndpointRoutines extends _isc.EndpointRef {
     {'id': id},
   );
 
-  /// `ruddr routine set <name> --cron "<cron>"` ([Routines.set]).
+  /// `ruddr routine set <name> --cron "<cron>"` ([Routines.set]), each run
+  /// starting its chat fresh first with [startsFresh], its `--fresh`
+  /// (S705); null, as a CLI before it sends none, for one that goes on.
   _ida.Future<String> set(
     String token,
     String name,
     String cron,
-    String instructions,
-  ) => caller.callServerEndpoint<String>(
+    String instructions, {
+    bool? startsFresh,
+  }) => caller.callServerEndpoint<String>(
     'routines',
     'set',
     {
@@ -5457,6 +5460,7 @@ class EndpointRoutines extends _isc.EndpointRef {
       'name': name,
       'cron': cron,
       'instructions': instructions,
+      'startsFresh': startsFresh,
     },
   );
 

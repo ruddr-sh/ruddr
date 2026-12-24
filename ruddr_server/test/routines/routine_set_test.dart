@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/generated/protocol.dart' show RoutineStep;
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -41,6 +42,25 @@ void main() {
             expect(
               said,
               'The week\'s posts · Sundays at 10:00, next on 27 December',
+            );
+          },
+        );
+
+        test(
+          'when its agent sets "The numbers" to start fresh on Sundays at 10:00, '
+          'then it reads back that it starts fresh.',
+          () async {
+            final said = await world.routines.set(
+              chat.token,
+              'The numbers',
+              '0 10 * * 0',
+              'Read the numbers.',
+              startsFresh: true,
+            );
+
+            expect(
+              said,
+              'The numbers · Sundays at 10:00, next on 27 December · starts fresh',
             );
           },
         );
@@ -240,6 +260,52 @@ void main() {
               );
 
               expect(said, 'The week\'s posts · Sundays at 10:00, off');
+            },
+          );
+
+          test(
+            'when its agent sets "The numbers" to start fresh, turns it off, and lists its routines, '
+            'then that one alone says it starts fresh.',
+            () async {
+              await world.routines.set(
+                chat.token,
+                'The numbers',
+                '0 11 * * 0',
+                'Read the numbers.',
+                startsFresh: true,
+              );
+              await world.routines.turn(chat.token, 'The numbers', on: false);
+              final said = await world.routines.list(chat.token);
+
+              expect(
+                said,
+                'The week\'s posts · Sundays at 10:00, next on 27 December\n'
+                'The numbers · Sundays at 11:00, off · starts fresh',
+              );
+            },
+          );
+
+          test(
+            'when its agent sets it again to start fresh, all else as it was, '
+            'then it reads back that it starts fresh, and the thread says it changed.',
+            () async {
+              final said = await world.routines.set(
+                chat.token,
+                'The week\'s posts',
+                '0 10 * * 0',
+                'Write the week\'s posts.',
+                startsFresh: true,
+              );
+              final lines = await world.linesOf(chat);
+
+              expect(
+                (said, [for (final line in lines) line.step].join(', ')),
+                (
+                  'The week\'s posts · Sundays at 10:00, next on 27 December '
+                      '· starts fresh',
+                  '${RoutineStep.wasSet}, ${RoutineStep.changed}',
+                ),
+              );
             },
           );
 

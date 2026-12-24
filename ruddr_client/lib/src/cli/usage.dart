@@ -114,10 +114,11 @@ const groupIntros = {
       'through restarts, a fresh start and its own pauses. At each one your\n'
       'instructions come typed into your chat as a message of their own, once\n'
       'you rest: `<ruddr-routine name="<its name>">`, the instructions, then\n'
-      '`</ruddr-routine>`, with `due="<when>"` for one that comes late. Do\n'
-      'what they say; what needs the owner is a decision or a page, and a\n'
-      'run with nothing for them ends with `·` alone. A loop is for minutes,\n'
-      'and `wake at` for one time.',
+      '`</ruddr-routine>`, with `due="<when>"` for one that comes late, and\n'
+      '`not-fresh="<why>"` for one that couldn\'t start fresh. Do what they\n'
+      'say; what needs the owner is a decision or a page, and a run with\n'
+      'nothing for them ends with `·` alone. A loop is for minutes, and\n'
+      '`wake at` for one time.',
   'decision':
       'The owner answers in Ruddr, in Needs you and Not blocking, not in your\n'
       'chat. A choice between ways to go is a decision; something for them to\n'
@@ -854,17 +855,25 @@ const commandHelps = [
     'set',
     'Sets what you do by yourself at a time that comes back.',
     '''
-  $cliName routine set <name> --cron "<cron>" <<'MD'
+  $cliName routine set <name> --cron "<cron>" [--fresh] <<'MD'
       Sets your routine <name>, the few words the owner knows it by, as
       "The week's posts", with the instructions you give: all each run
       needs, as it may come in a fresh session.
+      With --fresh, each run starts your chat fresh first, so it reads its
+      own instructions and not the whole conversation: for a routine whose
+      runs need nothing said before in the chat, as a daily report. Leave it
+      out for one the owner wants continued, whose runs go on in the
+      conversation. So does a run that finds a command you left running,
+      which a fresh start would end: it says so, with `not-fresh="<why>"`,
+      and once you stop what you no longer need, the next one starts fresh.
       <cron> is five fields on this machine's clock, the minute, the hour,
       the day of the month, the month and the day of the week from 0,
       Sunday: "0 10 * * 0" is Sundays at 10:00. Its runs are an hour apart
       or more. Prints what Ruddr understood, as `The week's posts · Sundays
-      at 10:00, next on 27 December`: check it against what they asked. The
-      same name again changes that routine. A member's coordinator sets it
-      for its team, in its own chat.''',
+      at 10:00, next on 27 December`, with ` · starts fresh` after it for
+      --fresh: check it against what they asked. The same name again changes
+      that routine, and without --fresh its runs go on in the conversation. A
+      member's coordinator sets it for its team, in its own chat.''',
   ),
   CommandHelp('routine', 'ls', 'Lists your routines.', '''
   $cliName routine ls

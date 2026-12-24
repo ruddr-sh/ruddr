@@ -10831,8 +10831,9 @@ class _RoutinesEndpoint {
     String token,
     String name,
     String cron,
-    String instructions,
-  ) async {
+    String instructions, {
+    bool? startsFresh,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -10849,6 +10850,7 @@ class _RoutinesEndpoint {
             'name': name,
             'cron': cron,
             'instructions': instructions,
+            'startsFresh': startsFresh,
           }),
           serializationManager: _serializationManager,
         );

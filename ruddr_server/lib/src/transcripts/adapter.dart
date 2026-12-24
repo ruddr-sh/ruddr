@@ -510,17 +510,22 @@ bool isResumeNote(String text) => resumeLineIn(text) != null;
 /// `<ruddr-routine name="…">` and `</ruddr-routine>`, each on a line of its
 /// own, so it reads as Ruddr's, never yours. One that comes at another
 /// moment than it was [due] says when that was, on the PC's clock, its
-/// offset from UTC [offsetAt]'s: `due="2026-12-27T10:00+01:00"`. Its own
-/// tag, quoted in the instructions, goes in harmless, as [typedNote]'s do.
+/// offset from UTC [offsetAt]'s: `due="2026-12-27T10:00+01:00"`; and one
+/// that goes on in the conversation where its routine starts its chat fresh
+/// says why, in the words of [notFresh] (S705; notFreshWords):
+/// `not-fresh="You set this routine to start fresh, …"`. Its own tag, quoted
+/// in the instructions, goes in harmless, as [typedNote]'s do.
 String routineNote({
   required String name,
   required String instructions,
   DateTime? due,
+  String? notFresh,
   Duration Function(DateTime at) offsetAt = localOffsetAt,
 }) => [
   [
     '<ruddr-routine name="${_attribute(name)}"',
     if (due != null) ' due="${_shownAt(due, offsetAt(due))}"',
+    if (notFresh != null) ' not-fresh="${_attribute(notFresh)}"',
     '>',
   ].join(),
   _quoted(instructions, _routineTag),
@@ -545,7 +550,8 @@ String routineNote({
 };
 
 final _routineNote = RegExp(
-  r'^<ruddr-routine name="([^"\n]*)"(?: due="([^"\n]*)")?>\n'
+  r'^<ruddr-routine name="([^"\n]*)"(?: due="([^"\n]*)")?'
+  r'(?: not-fresh="[^"\n]*")?>\n'
   r'((?:(?!</?ruddr-routine[\s>])[\s\S])*)\n</ruddr-routine>$',
 );
 

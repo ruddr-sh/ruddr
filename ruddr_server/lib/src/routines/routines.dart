@@ -38,6 +38,12 @@ abstract interface class RoutineTimes {
 ///   times came meanwhile, the latest of them. It goes as every line an
 ///   agent is owed ([OwedLines]), in a message of its own, once its agent
 ///   rests: a chat at work takes it at its turn's end.
+/// - **One that starts fresh** ([Routine.startsFresh]; S705) starts its
+///   chat fresh first, by Start fresh's own path ([textOf]), once for the
+///   run it owes ([Routine.startedFresh]), and goes into the new session.
+///   Where that would end what its agent left running, which may never end
+///   itself, the run goes on in the conversation, and says why
+///   ([notFreshWords]).
 /// - **Ruddr's own pause ends for it,** the weekly one's and a restart's;
 ///   yours, a limit's and a rename's hold it until the chat goes on
 ///   ([m.ResumeCause.routine]).
@@ -48,7 +54,7 @@ abstract interface class RoutineTimes {
 /// which opens its turn ([ChatItemKind.routineRun]); one set, changed,
 /// turned off or on, or deleted has a line from the server's records
 /// ([linesOf]).
-final class Routines implements OwedLines {
+final class Routines implements OwedRuns {
   Routines({
     required this.withSession,
     required this.team,
@@ -228,8 +234,14 @@ final class Routines implements OwedLines {
   }
 
   /// What the app reads of [row].
-  static Object _reads(Routine row) =>
-      (row.name, row.instructions, row.runs, row.nextAt, row.active);
+  static Object _reads(Routine row) => (
+    row.name,
+    row.instructions,
+    row.runs,
+    row.nextAt,
+    row.active,
+    row.startsFresh ?? false,
+  );
 
   /// Your switch: turns routine [id] on, from its next time on, or off, a
   /// run it's owed with it.
@@ -278,9 +290,11 @@ final class Routines implements OwedLines {
   // The agents' CLI.
 
   /// `ruddr routine set <name> --cron "<cron>"`: sets the caller's routine
-  /// [name] to run at [cron] with [instructions], or changes the one so
-  /// named, off as it was if it was. Returns the CLI's line, what Ruddr
-  /// understood: `The week's posts · Sundays at 10:00, next on 27 December`.
+  /// [name] to run at [cron] with [instructions], each run starting the
+  /// chat fresh first with [startsFresh], its `--fresh` (S705), or changes
+  /// the one so named, off as it was if it was. Returns the CLI's line,
+  /// what Ruddr understood: `The week's posts · Sundays at 10:00, next on
+  /// 27 December`, with ` · starts fresh` after it for one that does.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live chat;
   /// `invalid` for a member's, whose coordinator sets it, a blank name or
@@ -290,8 +304,9 @@ final class Routines implements OwedLines {
     String token,
     String name,
     String cron,
-    String instructions,
-  ) async {
+    String instructions, {
+    bool startsFresh = false,
+  }) async {
     final caller = await team.callerOf(token);
     if (caller.coordinatorChatId != null) {
       throw _invalid(
@@ -340,22 +355,21 @@ final class Routines implements OwedLines {
             name: called,
             instructions: text,
             active: true,
+            startsFresh: startsFresh,
             cron: fields,
           ),
         );
         await _tellLine(made, RoutineStep.wasSet, by: GoalActor.agent);
         await _settle(made);
-      } else if (was.cron != fields || was.instructions != text) {
+      } else if (was.cron != fields ||
+          was.instructions != text ||
+          (was.startsFresh ?? false) != startsFresh) {
         // Its times changed: what it's owed at the ones before goes.
+        final now = was.copyWith(instructions: text, startsFresh: startsFresh);
         final changed = await _write(
           was.cron == fields
-              ? was.copyWith(instructions: text)
-              : was.copyWith(
-                  instructions: text,
-                  cron: fields,
-                  nextAt: null,
-                  dueAt: null,
-                ),
+              ? now
+              : now.copyWith(cron: fields, nextAt: null, dueAt: null),
         );
         await _tellLine(changed, RoutineStep.changed, by: GoalActor.agent);
         await _settle(changed);
@@ -553,6 +567,14 @@ final class Routines implements OwedLines {
     null => false,
   };
 
+  /// Whether [row]'s chat starts fresh before the run it owes: its routine
+  /// says so, and it hasn't yet. One whose agent named no session has said
+  /// nothing there: it's fresh as it stands.
+  bool _freshFirst(Routine row) =>
+      (row.startsFresh ?? false) &&
+      !(row.startedFresh ?? false) &&
+      (agents.recordOf(row.chatId)?.hasSession ?? false);
+
   @override
   bool owes(int chatId) => owedTo(chatId).isNotEmpty;
 
@@ -561,7 +583,6 @@ final class Routines implements OwedLines {
   @override
   List<OwedLine> owedTo(int chatId) {
     if (!_rests(chatId)) return const [];
-    final now = _now().toUtc();
     return [
       for (final row in _rows.values)
         if (row.chatId == chatId && _runs(row))
@@ -569,14 +590,59 @@ final class Routines implements OwedLines {
             (
               id: row.id!,
               at: due,
-              line: routineNote(
-                name: row.name,
-                instructions: row.instructions,
-                due: now.difference(due) > late ? due : null,
-                offsetAt: offsetAt,
-              ),
+              line: _noteOf(row),
             ),
     ]..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  /// [row]'s run as its agent gets it, saying when it was due where it
+  /// comes late, and why it doesn't start fresh, [notFresh], where its
+  /// routine does.
+  String _noteOf(Routine row, {String? notFresh}) => routineNote(
+    name: row.name,
+    instructions: row.instructions,
+    due: switch (row.dueAt) {
+      final due? when _now().toUtc().difference(due) > late => due,
+      _ => null,
+    },
+    notFresh: notFresh,
+    offsetAt: offsetAt,
+  );
+
+  /// Run [id] as it goes in. One that starts its chat fresh first
+  /// ([_freshFirst]) does, as its role's between units
+  /// ([AgentService.startFreshForRoutine]), and that it did is kept, so a
+  /// restart starts it fresh no second time. What its agent left running is
+  /// read first, as before any launch at its rest (Relaunches): where a
+  /// fresh start would end it, the run goes in as it stands, with why.
+  @override
+  Future<String?> textOf(int id) async {
+    final row = _rows[id];
+    if (row == null || !_freshFirst(row)) {
+      return row == null ? null : _noteOf(row);
+    }
+    final chatId = row.chatId;
+    await agents.readBackground(chatId);
+    if (await agents.startFreshForRoutine(chatId)) {
+      await _lock.run(() async {
+        final now = _rows[id];
+        if (now?.dueAt == null) return;
+        await _write(now!.copyWith(startedFresh: true));
+      });
+      return null;
+    }
+    // At work since, or held by a rename: it waits for its rest.
+    final live = agents.recordOf(chatId)?.liveTerminal;
+    if (!_rests(chatId) || live == null || !(live.holdsLaunch || live.shells)) {
+      return null;
+    }
+    return _noteOf(
+      row,
+      notFresh: notFreshWords(
+        agents.backgroundRunning(chatId),
+        wakes: live.wakes.isNotEmpty,
+      ),
+    );
   }
 
   @override
@@ -685,9 +751,13 @@ final class Routines implements OwedLines {
     await times.cancel(row.id!);
   }
 
-  /// Writes [row], a new one with no id, and tells what the app shows of
-  /// it; with [without], the line its Undo takes back, in one transaction.
-  Future<Routine> _write(Routine row, {RoutineMove? without}) async {
+  /// Writes [changed], a new one with no id, and tells what the app shows
+  /// of it; with [without], the line its Undo takes back, in one
+  /// transaction. One that owes no run has started fresh for none.
+  Future<Routine> _write(Routine changed, {RoutineMove? without}) async {
+    final row = changed.dueAt == null
+        ? changed.copyWith(startedFresh: null)
+        : changed;
     final written = await withSession(
       (session) => session.db.transaction((transaction) async {
         if (without != null) {
@@ -758,8 +828,8 @@ final class Routines implements OwedLines {
     _ => throw _notFound('no routine $id'),
   };
 
-  /// [row] as the CLI says it: its name, its words, and its next run or
-  /// that it's off.
+  /// [row] as the CLI says it: its name, its words, its next run or that
+  /// it's off, and that it starts fresh, where it does.
   String _sayOf(Routine row) => [
     row.name,
     [
@@ -769,6 +839,7 @@ final class Routines implements OwedLines {
       else
         'off',
     ].join(', '),
+    if (row.startsFresh ?? false) 'starts fresh',
   ].join(' · ');
 
   static AgentException _invalid(String message) =>

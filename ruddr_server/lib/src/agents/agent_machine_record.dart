@@ -944,28 +944,36 @@ final class AgentRecord {
   /// Its version move the fleet may admit now (S147; [StartMove]): asked,
   /// due on its live terminal, or at its current rest for the relaunch it
   /// owes the launch, which goes with it; at its rest as a relaunch at rest
-  /// is, with a session to resume and nothing it started still running or
-  /// held, as this server read its tasks (S239), its wakes pending
-  /// included (S452; [TerminalRec.holdsLaunch]). Null otherwise.
+  /// is ([restsForLaunch]). Null otherwise.
   VersionRec? get admissible {
     final it = openVersionMove;
     final live = liveTerminal;
     if (it == null || it.phase != VersionPhase.asked || live == null) {
       return null;
     }
-    if (stand is! Running ||
-        !settled ||
-        openMove != null ||
-        openPause != null ||
+    if (!restsForLaunch ||
         !(it.dueOn(live) ||
-            (choices.relaunch != null && choices.role == null)) ||
-        !hasSession ||
-        !live.tasksRead ||
-        live.holdsLaunch ||
-        held != 0) {
+            (choices.relaunch != null && choices.role == null))) {
       return null;
     }
     return it;
+  }
+
+  /// Whether it rests for a launch of its own to go in now (compaction.md,
+  /// *At rest*), a relaunch or a fresh start for its routine's run (S705):
+  /// its turn ended, nothing waiting or held for it, with a session, and
+  /// nothing it started still running, as this server read its tasks
+  /// (S239), its wakes pending included (S452; [TerminalRec.holdsLaunch]).
+  bool get restsForLaunch {
+    final live = liveTerminal;
+    return live != null &&
+        stand is Running &&
+        settled &&
+        openMove == null &&
+        openPause == null &&
+        hasSession &&
+        live.tasksRead &&
+        !live.holdsLaunch;
   }
 
   /// The newer version it moves to (S147): its open move's target; or, kept

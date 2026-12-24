@@ -79,6 +79,34 @@ void main() {
   );
 
   test(
+    'Given a late run that says why it doesn\'t start fresh, naming `echo "a" > b.txt` (S705), '
+    'when its message is read, '
+    'then its line is the run\'s, its instructions alone in it.',
+    () {
+      final item = messageItem(
+        id: 'm1',
+        at: at,
+        text: routineNote(
+          name: 'The numbers',
+          instructions: 'Read the numbers.',
+          due: DateTime.utc(2026, 12, 27, 8),
+          notFresh: 'It would end `echo "a" > b.txt`.',
+        ),
+      );
+
+      expect(
+        (item.kind, item.routine?.name, item.text, item.routine?.dueAt),
+        (
+          ChatItemKind.routineRun,
+          'The numbers',
+          'Read the numbers.',
+          DateTime.utc(2026, 12, 27, 8),
+        ),
+      );
+    },
+  );
+
+  test(
     'Given a routine whose name holds quotes and an ampersand, '
     'when its run is written and read back, '
     'then its name is as it was.',

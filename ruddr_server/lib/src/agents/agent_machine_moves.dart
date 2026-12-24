@@ -1530,14 +1530,25 @@ final class CompactNow extends AgentMove {
   String get name => 'compactNow';
 }
 
-/// Start fresh, yours or, at its next rest, its role's (S125).
+/// Start fresh, yours or, at its next rest, its role's (S125); or its
+/// routine's, before a run (S705), at its rest now or not at all.
 final class StartFresh extends AgentMove {
-  const StartFresh({this.byRole = false});
+  const StartFresh({this.byRole = false}) : forRoutine = false;
+
+  const StartFresh.forRoutine() : byRole = false, forRoutine = true;
 
   final bool byRole;
 
+  /// Whether a run of its routine asks it: refused, owing nothing, unless
+  /// its agent rests with nothing it left running
+  /// ([AgentRecord.restsForLaunch]), as its run goes on in the conversation
+  /// where a fresh start would end that.
+  final bool forRoutine;
+
   @override
-  Cause get cause => byRole
+  Cause get cause => forRoutine
+      ? const Cause(Asker.server, 'its routine starts fresh')
+      : byRole
       ? const Cause(Asker.server, 'its role starts fresh')
       : const Cause(Asker.you, 'Start fresh');
 
