@@ -153,6 +153,10 @@ runs on a PC of yours either.
 after a restart that nobody signs in to, and draws how long each stays up. Nor
 does it run on a PC of yours.
 
+`windows/slow_start_look.sh` builds the app there, and signs someone in to a PC
+whose Ubuntu is slow to start: the app's start at sign-in holds WSL for 10
+minutes, so that its server comes. It too stays off your PC.
+
 ### Where the pairing is kept
 
 The pairing's token is kept by `flutter_secure_storage`, in

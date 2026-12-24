@@ -8,8 +8,9 @@
 # signed in; how long what it starts stays up, held by nothing and by the
 # server; the person signing in over it, and out, and a package's own ways;
 # the same start at a sign-in; a task whose WSL ends; and last the task's own
-# trigger.
-param([Parameter(Mandatory = $true)] [string] $Out)
+# trigger. With $App, the folder of a built app, it goes through that app's
+# own start at a sign-in instead, over a slow Ubuntu, for slow_start_look.sh.
+param([Parameter(Mandatory = $true)] [string] $Out, [string] $App = '')
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
   Write-Host "restart_look.ps1: it runs on GitHub's own runner alone"
@@ -205,7 +206,25 @@ function Invoke-SignIn([string] $name, [scriptblock] $then, [int] $after) {
   Watch-Linux $after
 }
 
-Set-Content -Path $report -Value "# WSL after a restart nobody signs in to, on $([System.Environment]::OSVersion.VersionString)" -Encoding UTF8
+# Ubuntu with its user, lingering, and the stand-in for Ruddr's server as
+# their service.
+function Install-Ubuntu {
+  if (-not (Test-Path "$env:ProgramFiles\WSL\wsl.exe")) {
+    Invoke-Step 'wsl' "WSL's install, by the administrator." '& $wsl --install --no-distribution' -Seconds 600
+  }
+  Invoke-Step 'ubuntu' 'Ubuntu, never launched.' '& $wsl --install Ubuntu --no-launch' -As harbor -Seconds 900
+  Invoke-Step 'ubuntu-server' 'Its user, lingering, and their service.' @'
+& $wsl -d Ubuntu -u root --cd $PWD --exec bash ./wsl_look_ubuntu.sh user reef
+& $wsl -d Ubuntu -u root --cd $PWD --exec bash ./restart_look_ubuntu.sh reef
+$came = $LASTEXITCODE
+& $wsl --shutdown
+$global:LASTEXITCODE = $came
+'@ -As harbor -Seconds 300
+}
+
+$about = 'a restart nobody signs in to'
+if ($App) { $about = 'a sign-in to a slow Ubuntu' }
+Set-Content -Path $report -Value "# WSL after $about, on $([System.Environment]::OSVersion.VersionString)" -Encoding UTF8
 Invoke-Part 'privacy page' { Hide-PrivacyPage }
 
 Invoke-Step 'runner' 'The PC as the runner has it.' @'
@@ -220,6 +239,11 @@ foreach ($name in 'WSLService', 'Schedule') {
 }
 $global:LASTEXITCODE = 0
 '@ -As harbor
+
+if ($App) {
+  . (Join-Path $PSScriptRoot 'slow_start_look.ps1')
+  exit 0
+}
 
 # 1. Who can make the task: harbor, an administrator whose programs have no
 # such rights until Windows asks, and tide, who is none.
@@ -266,17 +290,7 @@ Start-Sleep -Seconds 10
 
 # 2. An Ubuntu with a stand-in for Ruddr's server, first as today: started
 # by a program in a session, which holds it.
-if (-not (Test-Path "$env:ProgramFiles\WSL\wsl.exe")) {
-  Invoke-Step 'wsl' "WSL's install, by the administrator." '& $wsl --install --no-distribution' -Seconds 600
-}
-Invoke-Step 'ubuntu' 'Ubuntu, never launched.' '& $wsl --install Ubuntu --no-launch' -As harbor -Seconds 900
-Invoke-Step 'ubuntu-server' 'Its user, lingering, and their service.' @'
-& $wsl -d Ubuntu -u root --cd $PWD --exec bash ./wsl_look_ubuntu.sh user reef
-& $wsl -d Ubuntu -u root --cd $PWD --exec bash ./restart_look_ubuntu.sh reef
-$came = $LASTEXITCODE
-& $wsl --shutdown
-$global:LASTEXITCODE = $came
-'@ -As harbor -Seconds 300
+Install-Ubuntu
 Invoke-Step 'in-a-session' 'Started by a program in a session, which holds it.' @"
 `$held = Start-Process `$wsl '-d Ubuntu --exec sleep 300' -WindowStyle Hidden -PassThru
 `$till = (Get-Date).AddSeconds(180)

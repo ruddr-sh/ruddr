@@ -8,9 +8,9 @@ import 'windows_package.dart';
 // The app's entry in Windows' Startup apps (platform.md, *The app sets up
 // its own server*; run-anywhere/p1 A): a value of the Run key, which runs
 // the app with [SignInStart.flag] when you sign in. That run opens no window
-// and starts no engine: the runner waits 3 minutes, then starts WSL as Start
-// the WSL does, which starts nothing in a distro that runs already, and
-// ends (`windows/runner/sign_in_start.cpp`).
+// and starts no engine: the runner waits 3 minutes, then starts WSL and
+// holds it for 10, as Start the WSL does, which starts nothing in a distro
+// that runs already, and ends (`windows/runner/sign_in_start.cpp`).
 //
 // An app that runs from a package writes no entry ([SignInStart.forStart]):
 // its package's startup task runs it with the same flag
