@@ -97,6 +97,10 @@ final class ScriptedReader implements SystemReader {
   List<String>? commandOf(int pid) => throw UnimplementedError('commandOf');
 
   @override
+  String? variableOf(int pid, String name) =>
+      throw UnimplementedError('variableOf');
+
+  @override
   Map<String, List<int>> holding(String folder) =>
       throw UnimplementedError('holding');
 

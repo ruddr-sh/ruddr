@@ -187,6 +187,68 @@ void main() {
   );
 
   group(
+    'Given a /proc folder listing process 48, whose environment holds HOME=/home/atlas, HC_SCOPE=4417-a1b2 and a value that isn\'t UTF-8, and 49, a zombie under it, whose environment is empty, as a zombie\'s is,',
+    () {
+      late Directory proc;
+
+      setUpAll(() async {
+        proc = await Directory.systemTemp.createTemp('proc.');
+        addTearDown(() => proc.delete(recursive: true));
+        for (final (pid, state, parent) in [(48, 'S', 1), (49, 'Z', 48)]) {
+          await Directory('${proc.path}/$pid').create();
+          await File('${proc.path}/$pid/stat').writeAsString(
+            '$pid (runs) $state $parent $pid $pid 0 -1 4194304 100 0 0 0 30 12 5 3 20 0 1 0 900 1000000 1000 18446744073709551615\n',
+          );
+          await File(
+            '${proc.path}/$pid/statm',
+          ).writeAsString('2000 1000 400 10 0 500 0\n');
+        }
+        await File('${proc.path}/48/environ').writeAsBytes([
+          ...'HOME=/home/atlas\x00LANG=\xff\x00HC_SCOPE=4417-a1b2\x00'
+              .codeUnits,
+        ]);
+        await File('${proc.path}/49/environ').writeAsBytes(const []);
+        await File(
+          '${proc.path}/meminfo',
+        ).writeAsString(meminfoOf(total: 60, available: 47));
+      });
+
+      test(
+        'when HC_SCOPE, HC_RUNTIME and HC_SCOP are read of 48, and HC_SCOPE of 49, '
+        'then 48\'s HC_SCOPE is 4417-a1b2 and it holds neither other, and 49 holds none.',
+        () {
+          final reader = ProcReader(proc: proc.path, pageSize: 4096);
+
+          expect(
+            [
+              reader.variableOf(48, 'HC_SCOPE'),
+              reader.variableOf(48, 'HC_RUNTIME'),
+              reader.variableOf(48, 'HC_SCOP'),
+              reader.variableOf(49, 'HC_SCOPE'),
+            ],
+            ['4417-a1b2', null, null, null],
+          );
+        },
+      );
+
+      test(
+        'when it is read, then 49 is a zombie, and 48 isn\'t.',
+        () async {
+          final reading = await ProcReader(
+            proc: proc.path,
+            pageSize: 4096,
+          ).read();
+
+          expect(
+            [reading.processes![49]!.zombie, reading.processes![48]!.zombie],
+            [true, false],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a /proc folder listing process 47, whose stat and statm were there, and whose command line went as it ended after they were read,',
     () {
       late Directory proc;

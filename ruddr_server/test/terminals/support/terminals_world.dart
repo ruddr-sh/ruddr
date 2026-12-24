@@ -6,6 +6,7 @@ import 'package:hc_client/testing.dart' show FakeHcCore, ScratchCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:ruddr_server/src/terminals/chat_terminals.dart';
 import 'package:test/test.dart';
 
@@ -128,15 +129,16 @@ final class TerminalsWorld {
   );
 
   /// Runs a stand-in of [chat]'s agent in hc before its server starts, a
-  /// shell that sleeps, labelled as a launch labels it, which the server
-  /// takes up as the chat's live agent as it starts, as after a restart;
-  /// returns its address (mechanics only).
-  Future<String> agentRuns(Chat chat) async {
+  /// shell that runs [script] in the chat's folder, by default one that
+  /// sleeps, labelled as a launch labels it, which the server takes up as
+  /// the chat's live agent as it starts, as after a restart; returns its
+  /// address (mechanics only).
+  Future<String> agentRuns(Chat chat, {String script = 'sleep 600'}) async {
     final gateway = serverGateway(_socketPath)..start();
     addTearDown(gateway.stop);
     await until(() => gateway.connected, what: 'hc connected');
     final agent = await gateway.run(
-      argv: ['sh', '-c', 'sleep 600'],
+      argv: ['sh', '-c', script],
       cwd: chat.cwd,
       labels: {
         'app': 'ruddr',
@@ -150,16 +152,24 @@ final class TerminalsWorld {
 
   /// Starts its server: its agents read the chats and hc's terminals, and
   /// its chats' terminals follow them, on the clock [now] reads, each
-  /// printing until it printed nothing for [quiet]. Stopped after the test
-  /// or group that started it, or by [serverStops].
+  /// printing until it printed nothing for [quiet]; on a real core, what a
+  /// chat's terminal left running ends with it, as the server ends it
+  /// (S628), as [system] reads this machine's processes, its own reader by
+  /// default. Stopped after the test or group that started it, or by
+  /// [serverStops].
   Future<void> serverStarts({
     Duration quiet = const Duration(seconds: 5),
+    SystemReader? system,
   }) async {
     final agents = this.agents = AgentService(
       gateway: serverGateway(_socketPath),
       hooksDirectory: '${Directory.current.path}/hooks',
       withSession: <T>(action) => action(_sessionBuilder.build()),
       home: home,
+      // A real core's terminals run as this machine's processes, which
+      // what they left running is read of (S628); a fake one's pids are
+      // none of its.
+      system: _core == null ? null : system ?? SystemReader.here(),
     );
     final terminals = this.terminals = ChatTerminals(
       agents: agents,

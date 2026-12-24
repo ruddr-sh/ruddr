@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'mac_reader.dart';
 import 'process_command.dart';
@@ -15,6 +17,7 @@ final class ProcessSample {
     required this.ticks,
     required this.childTicks,
     this.command = const [],
+    this.zombie = false,
   });
 
   final int pid;
@@ -45,6 +48,10 @@ final class ProcessSample {
   /// Its command line, its program first (S163), as it was started or as
   /// it set it since; empty for one with none, as the kernel's own.
   final List<String> command;
+
+  /// Whether it ended and waits for its parent to take its end, a zombie
+  /// (S628): it runs nothing, and a signal ends nothing of it.
+  final bool zombie;
 }
 
 /// One reading of the system the server runs on (S143): its processes and
@@ -111,6 +118,11 @@ abstract interface class SystemReader {
   /// Throws [FormatException] for one that isn't UTF-8.
   List<String>? commandOf(int pid);
 
+  /// The value of [name] in process [pid]'s environment, as it was started
+  /// (S628); null when it holds none, or it's gone or can't be read, as
+  /// another user's, and on macOS one of the system's own programs.
+  String? variableOf(int pid, String name);
+
   /// The processes with a file open right in [folder], by that file's
   /// name, each lowest first, as `fuser` reads them: [folder] as named
   /// and as its links resolve. None where [folder] isn't there; a process
@@ -135,6 +147,35 @@ extension ProcessParents on SystemReader {
     }
     return false;
   }
+}
+
+/// The value of [name] among the environment's entries in [bytes], from
+/// [from] on, each `NAME=value` ended by a zero byte, as Linux's `environ`
+/// and macOS's `KERN_PROCARGS2` hold them: the first entry's that names
+/// it, as UTF-8, a byte that isn't read as its replacement; null for none.
+String? variableIn(Uint8List bytes, String name, {int from = 0}) {
+  final key = utf8.encode('$name=');
+  var at = from;
+  while (at < bytes.length) {
+    var end = at;
+    while (end < bytes.length && bytes[end] != 0) {
+      end++;
+    }
+    if (end - at >= key.length) {
+      var matches = true;
+      for (var index = 0; index < key.length && matches; index++) {
+        matches = bytes[at + index] == key[index];
+      }
+      if (matches) {
+        return utf8.decode(
+          bytes.sublist(at + key.length, end),
+          allowMalformed: true,
+        );
+      }
+    }
+    at = end + 1;
+  }
+  return null;
 }
 
 /// The processes [proc], Linux's `/proc`, lists now, by pid: [ProcReader]'s
@@ -257,6 +298,16 @@ final class ProcReader implements SystemReader {
 
   @override
   List<String>? commandOf(int pid) => commandAt(proc, pid);
+
+  /// From `<proc>/<pid>/environ`, which a zombie holds empty.
+  @override
+  String? variableOf(int pid, String name) {
+    try {
+      return variableIn(File('$proc/$pid/environ').readAsBytesSync(), name);
+    } on FileSystemException {
+      return null;
+    }
+  }
 
   /// Read from `<proc>/<pid>/fd`, each descriptor's link to what it has
   /// open, `/proc` and each `fd` as [_listedAtOnce] lists them: a process
@@ -383,6 +434,8 @@ final class ProcReader implements SystemReader {
       ticks: utime + stime,
       childTicks: cutime + cstime,
       command: command ?? const [],
+      // Its state is the first field: Z a zombie, X one being taken.
+      zombie: fields.first == 'Z' || fields.first == 'X',
     );
   }
 
