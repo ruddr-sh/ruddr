@@ -1114,6 +1114,65 @@ void main() {
       }, variant: windows);
 
       testWidgets(
+        'when its Ubuntu asks there for a name, in an older WSL that runs commands in it meanwhile, '
+        'then Install WSL stays, and no server is set up in it (A486).',
+        (tester) async {
+          final setup = await openOn(tester, pc..holdsBack = false);
+
+          pc
+            ..someonesAsks('Ubuntu')
+            ..aMomentPasses();
+          await letItMove(tester);
+
+          expect([firstSays(tester), setup.installs], [needsWsl, isEmpty]);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when its Ubuntu asks there for a name for longer than Ruddr waits on it, '
+        'then Install WSL stays, and no server is set up in it (A506).',
+        (tester) async {
+          final setup = await openOn(tester, pc);
+          pc
+            ..someonesAsks('Ubuntu')
+            ..aMomentPasses();
+          await letItMove(tester);
+
+          pc.theyTakeTheirTime();
+          await letItMove(tester);
+
+          expect([firstSays(tester), setup.installs], [needsWsl, isEmpty]);
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when its Ubuntu asks there for a name for longer than Ruddr waits on it, and they then give one, '
+        'then Ruddr goes on by itself, and sets its server up there (A506).',
+        (tester) async {
+          final setup = await openOn(tester, pc);
+          pc
+            ..someonesAsks('Ubuntu')
+            ..aMomentPasses();
+          await letItMove(tester);
+          pc.theyTakeTheirTime();
+          await letItMove(tester);
+
+          pc
+            ..theyAnswer('Ubuntu')
+            ..aMomentPasses();
+          await letItMove(tester);
+
+          expect(
+            [firstSays(tester), setup.installs.length],
+            [ruddrOnWindows, 1],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
         'when its Ubuntu asks there for a name, and they give one, '
         'then Ruddr goes on by itself, and sets its server up there (A486).',
         (tester) async {
@@ -1160,6 +1219,48 @@ void main() {
               ['ask whether Ubuntu has a person'],
             ],
           );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Install WSL is clicked while its Ubuntu asks there for a name, and they give one, '
+        'then the server is set up there, once (A506).',
+        (tester) async {
+          final setup = await openOn(tester, pc);
+          pc
+            ..someonesAsks('Ubuntu')
+            ..aMomentPasses();
+          await letItMove(tester);
+          await press(tester, 'Install WSL');
+
+          pc.theyAnswer('Ubuntu');
+          await letItMove(tester);
+
+          expect(
+            [firstSays(tester), setup.installs.length],
+            [ruddrOnWindows, 1],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        'when Install WSL is clicked while its Ubuntu asks there for a name, and they close it with none, '
+        'then Ubuntu opens in one window, for its questions (A506).',
+        (tester) async {
+          await openOn(tester, pc);
+          pc
+            ..someonesAsks('Ubuntu')
+            ..aMomentPasses();
+          await letItMove(tester);
+          await press(tester, 'Install WSL');
+          pc.asked.clear();
+
+          pc.theyClose('Ubuntu');
+          await letItMove(tester);
+
+          expect(pc.asked, ['open Ubuntu in a window']);
         },
         variant: windows,
       );
