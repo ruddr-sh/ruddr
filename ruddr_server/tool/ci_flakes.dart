@@ -144,7 +144,11 @@ _Runs _filesRuns(
   int times,
   FlakeCompany company,
 ) {
-  final ofPart = ciFilesByPart(root, tests, files);
+  final ofPart = ciFilesByPart(
+    root,
+    files,
+    partOf: (file) => ciPartRunning(tests, file),
+  );
   List<String> runsOf(List<String> files) => [
     for (var time = 0; time < times; time++)
       ...switch (company) {
@@ -160,25 +164,18 @@ _Runs _filesRuns(
   };
 }
 
-/// [files], each from [root], by the part whose [tests] hold it
-/// ([ciPartTestsIn]), each from its part's package's folder.
+/// [files], each from [root], by the part that runs it, as [partOf] names
+/// it, each from its package's folder.
 ///
 /// Throws [FlakesException] for one that's no test file of a part's.
 Map<String, List<String>> ciFilesByPart(
   String root,
-  Map<String, List<String>> tests,
-  Iterable<String> files,
-) {
+  Iterable<String> files, {
+  required String? Function(String file) partOf,
+}) {
   final ofPart = <String, List<String>>{};
   for (final file in {...files}) {
-    final part = tests.entries
-        .where(
-          (part) => part.value.any(
-            (each) => each.endsWith('/') ? file.startsWith(each) : file == each,
-          ),
-        )
-        .firstOrNull
-        ?.key;
+    final part = partOf(file);
     if (part == null ||
         !file.endsWith('_test.dart') ||
         !File('$root/$file').existsSync()) {

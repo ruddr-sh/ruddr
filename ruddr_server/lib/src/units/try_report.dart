@@ -35,9 +35,11 @@ const _machineLines = 15;
 /// What the try whose report is in [folder] came to, as its member is told
 /// (S679): `passed · 214 tests`, or `failed · 2 of 214 tests`, the tests
 /// that failed under it, each its file, its name and its own lines, then
-/// each machine whose run didn't end or failed with no test failing; or why
-/// it ran nothing. [where] says where the report is, on its first line. No
-/// line is longer than [tryLineChars].
+/// each machine whose run didn't end or failed with no test failing; last,
+/// the test files of the folders it asked for that no machine could run,
+/// with why (S686); or why it ran nothing, a line each path it can't run.
+/// [where] says where the report is, on its first line, or last, for more
+/// such paths than the mail carries. No line is longer than [tryLineChars].
 Future<String> tryWords(String folder, {required String where}) async => [
   for (final line in await _wordsIn(folder, where))
     line.length <= tryLineChars
@@ -50,10 +52,13 @@ Future<List<String>> _wordsIn(String folder, String where) async {
   final refused = File('$folder/$tryRefusedFile');
   if (await refused.exists()) {
     final words = (await refused.readAsString()).trim();
-    return const LineSplitter()
-        .convert('ran nothing: $words')
-        .take(tryFailureLines)
-        .toList();
+    final lines = const LineSplitter().convert('ran nothing: $words');
+    return [
+      ..._fitted([
+        for (final line in lines) [line],
+      ]),
+      if (lines.length > tryMailLines) where,
+    ];
   }
   final Object? json;
   try {
@@ -70,7 +75,8 @@ Future<List<String>> _wordsIn(String folder, String where) async {
     'unfinished': final List<Object?> unfinished,
     'outside': final List<Object?> outside,
   }) {
-    if (passed) return ['passed · ${_tests(tests)} · $where'];
+    final left = _leftOut(json['left']);
+    if (passed) return ['passed · ${_tests(tests)} · $where', ...left];
     final blocks = [
       for (final test in failed)
         if (test case {
@@ -97,9 +103,30 @@ Future<List<String>> _wordsIn(String folder, String where) async {
     final ended = failed.isEmpty
         ? 'failed · ${_tests(tests)} ran, none failing'
         : 'failed · ${failed.length} of ${_tests(tests)}';
-    return ['$ended · $where', ..._fitted(blocks)];
+    return ['$ended · $where', ..._fitted(blocks), ...left];
   }
   return ['ended with a result that can\'t be read · $where'];
+}
+
+/// The lines for [left], the test files a try left out, each with why: a
+/// line for each why, its files under it, a line each, so none is cut.
+List<String> _leftOut(Object? left) {
+  final byWhy = <String, List<String>>{};
+  if (left is Map<String, Object?>) {
+    for (final MapEntry(key: file, value: why) in left.entries) {
+      byWhy.putIfAbsent('$why', () => []).add(file);
+    }
+  }
+  return [
+    for (final MapEntry(key: why, value: files) in byWhy.entries)
+      ..._fitted([
+        [
+          'left out, as ${files.length == 1 ? 'it' : 'each'} $why:',
+          '  ${files.first}',
+        ],
+        for (final file in files.skip(1)) ['  $file'],
+      ]),
+  ];
 }
 
 String _tests(int count) => '$count test${count == 1 ? '' : 's'}';
