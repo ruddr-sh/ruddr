@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-37
+<!-- at f053e43d -->
+
+- feat: What you haven't posted on GitHub stands in a tab of its project's PRs and issues. <!-- 20261224150201-A398.md -->
+- fix: A new chat's first message and its row stay in their place as its agent starts. <!-- 20261224193142-L602.md -->
+- fix: A chat's row says what its agent does right after you allow a command. <!-- 20261224193955-L603.md -->
+- fix: The first message of a thread, the one you answered, no longer shows as new <!-- 20261224201847-L606.md -->
+- fix: Find in a project's work and issues reads a title without its backticks <!-- 20261224210845-L591.md -->
+
 ## 1.1.0-36
 <!-- at b6f7bdb4 -->
 
