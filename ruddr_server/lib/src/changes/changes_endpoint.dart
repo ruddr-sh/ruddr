@@ -19,5 +19,11 @@ class ChangesEndpoint extends Endpoint {
   /// the client, the newest landing first. A bundle built without git, or
   /// one whose baked file can't be read, answers with its build empty and
   /// no changes.
-  Future<ServerChanges> list(Session session) => RuddrServices.changes.read();
+  ///
+  /// An app that holds the changes it was last told names them by the mark
+  /// they came with, [held] (A461): while they stand, it's answered so, with
+  /// none of them ([ServerChanges.asHeld]). One that names none gets them
+  /// all.
+  Future<ServerChanges> list(Session session, {String? held}) =>
+      RuddrServices.changes.readFor(held);
 }

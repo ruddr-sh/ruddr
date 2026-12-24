@@ -3622,13 +3622,16 @@ class FakeApi implements ServerApi {
     }
   }
 
-  /// What `changes.list` answers: the server's build and its changes.
+  /// What `changes.list` answers: the server's build and its changes, by
+  /// their mark, which an app that holds them names.
   var serverChanges = wire.ServerChanges(build: '', changes: []);
 
   @override
-  Future<wire.ServerChanges> changes() async {
-    calls.add(['changes']);
-    return serverChanges;
+  Future<wire.ServerChanges> changes({String? held}) async {
+    calls.add(['changes', ?held]);
+    return held != null && held == serverChanges.mark
+        ? serverChanges.copyWith(changes: [], asHeld: true)
+        : serverChanges;
   }
 
   /// What `feedback.answer` says came of the next report: sent unless set.

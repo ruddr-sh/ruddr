@@ -23,13 +23,17 @@ abstract class ServerChanges
     this.buildNumber,
     this.version,
     required this.changes,
-  });
+    this.mark,
+    bool? asHeld,
+  }) : asHeld = asHeld ?? false;
 
   factory ServerChanges({
     required String build,
     int? buildNumber,
     String? version,
     required List<_i43113yz.ServerChange> changes,
+    String? mark,
+    bool? asHeld,
   }) = _ServerChangesImpl;
 
   factory ServerChanges.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -40,6 +44,10 @@ abstract class ServerChanges
       changes: _i9eg9cwp.Protocol().deserialize<List<_i43113yz.ServerChange>>(
         jsonSerialization['changes'],
       ),
+      mark: jsonSerialization['mark'] as String?,
+      asHeld: jsonSerialization['asHeld'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['asHeld']),
     );
   }
 
@@ -59,8 +67,17 @@ abstract class ServerChanges
   String? version;
 
   /// Its changes, the newest landing first, one not committed yet before
-  /// them all.
+  /// them all; none for an app that holds them ([asHeld]).
   List<_i43113yz.ServerChange> changes;
+
+  /// Their mark (A461), which the app keeps with them and gives back as it
+  /// asks again: only the server that made it reads it, since it started.
+  /// Null from a server from before it gave one.
+  String? mark;
+
+  /// Whether they stand as the app that asked holds them, as the mark it
+  /// gave says: they don't come again, and the app keeps its own.
+  bool asHeld;
 
   /// Returns a shallow copy of this [ServerChanges]
   /// with some or all fields replaced by the given arguments.
@@ -70,6 +87,8 @@ abstract class ServerChanges
     int? buildNumber,
     String? version,
     List<_i43113yz.ServerChange>? changes,
+    String? mark,
+    bool? asHeld,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -79,6 +98,8 @@ abstract class ServerChanges
       if (buildNumber != null) 'buildNumber': buildNumber,
       if (version != null) 'version': version,
       'changes': changes.toJson(valueToJson: (v) => v.toJson()),
+      if (mark != null) 'mark': mark,
+      'asHeld': asHeld,
     };
   }
 
@@ -90,6 +111,8 @@ abstract class ServerChanges
       if (buildNumber != null) 'buildNumber': buildNumber,
       if (version != null) 'version': version,
       'changes': changes.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (mark != null) 'mark': mark,
+      'asHeld': asHeld,
     };
   }
 
@@ -107,11 +130,15 @@ class _ServerChangesImpl extends ServerChanges {
     int? buildNumber,
     String? version,
     required List<_i43113yz.ServerChange> changes,
+    String? mark,
+    bool? asHeld,
   }) : super._(
          build: build,
          buildNumber: buildNumber,
          version: version,
          changes: changes,
+         mark: mark,
+         asHeld: asHeld,
        );
 
   /// Returns a shallow copy of this [ServerChanges]
@@ -123,12 +150,16 @@ class _ServerChangesImpl extends ServerChanges {
     Object? buildNumber = _Undefined,
     Object? version = _Undefined,
     List<_i43113yz.ServerChange>? changes,
+    Object? mark = _Undefined,
+    bool? asHeld,
   }) {
     return ServerChanges(
       build: build ?? this.build,
       buildNumber: buildNumber is int? ? buildNumber : this.buildNumber,
       version: version is String? ? version : this.version,
       changes: changes ?? this.changes.map((e0) => e0.copyWith()).toList(),
+      mark: mark is String? ? mark : this.mark,
+      asHeld: asHeld ?? this.asHeld,
     );
   }
 }

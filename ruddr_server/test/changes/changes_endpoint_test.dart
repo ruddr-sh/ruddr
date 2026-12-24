@@ -183,6 +183,184 @@ void main() {
       },
     );
 
+    // The mark (A461; S643): the app gives back the one its list came
+    // with, and the server alone says whether that list still stands.
+
+    /// S88's fix at commit 68e26d5, as an install bakes it.
+    const installed =
+        '{"build": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", '
+        '"buildNumber": 812, "changes": [{"file": "20261112192552-S88.md", '
+        '"unit": "S88", "type": "fix", "text": "Reads a message once.", '
+        '"commit": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", '
+        '"at": "2026-11-12T19:25:52.000Z", "only": null, '
+        '"version": "1.1.0-14"}]}\n';
+
+    group(
+      'Given an app that holds what a server installed at commit 68e26d5, version 1.1.0-14, told it, S88\'s fix, by the mark it came with,',
+      () {
+        late File baked;
+        late ServerChanges held;
+
+        setUp(() async {
+          baked = File('${(await scratchFolder()).path}/changes.json');
+          await baked.writeAsString(installed);
+          RuddrServices.changes = BakedChanges(path: baked.path);
+          addTearDown(() => RuddrServices.changes = null);
+          held = await endpoints.changes.list(asOwner(sessionBuilder));
+        });
+
+        test(
+          'when it asks again with nothing installed between, '
+          'then the server says the list stands, and sends its build, its version and its mark alone.',
+          () async {
+            final again = await endpoints.changes.list(
+              asOwner(sessionBuilder),
+              held: held.mark,
+            );
+
+            expect(
+              [again.asHeld, again.changes, again.mark],
+              [true, isEmpty, held.mark],
+            );
+            expect(
+              (again.build, again.buildNumber, again.version),
+              ('68e26d5374e6f40842629b1f3e6bda8689ad6a65', 812, '1.1.0-14'),
+            );
+          },
+        );
+
+        test(
+          'when it asks again after an install that brought S89\'s feature at commit 8b21813, '
+          'then the list comes whole, S89\'s feature with S88\'s fix, with a mark of its own.',
+          () async {
+            await baked.writeAsString(
+              '{"build": "8b21813892ebd19c4a7b609005e80ffdc992c10b", '
+              '"buildNumber": 813, "changes": ['
+              '{"file": "20261112194003-S89.md", "unit": "S89", '
+              '"type": "feat", "text": "Orders the chat list.", '
+              '"commit": "8b21813892ebd19c4a7b609005e80ffdc992c10b", '
+              '"at": "2026-11-12T19:40:03.000Z", "only": null, '
+              '"version": "1.1.0-15"}, '
+              '{"file": "20261112192552-S88.md", "unit": "S88", '
+              '"type": "fix", "text": "Reads a message once.", '
+              '"commit": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", '
+              '"at": "2026-11-12T19:25:52.000Z", "only": null, '
+              '"version": "1.1.0-14"}]}\n',
+            );
+
+            final again = await endpoints.changes.list(
+              asOwner(sessionBuilder),
+              held: held.mark,
+            );
+
+            expect(
+              [again.asHeld, ...again.changes.map((change) => change.unit)],
+              [false, 'S89', 'S88'],
+            );
+            expect(again.mark, isNot(held.mark));
+          },
+        );
+
+        test(
+          'when it asks again of the server started anew, on the same install, '
+          'then the list comes whole, as no older mark is known.',
+          () async {
+            RuddrServices.changes = BakedChanges(path: baked.path);
+
+            final again = await endpoints.changes.list(
+              asOwner(sessionBuilder),
+              held: held.mark,
+            );
+
+            expect(
+              [again.asHeld, ...again.changes.map((change) => change.unit)],
+              [false, 'S88'],
+            );
+          },
+        );
+
+        test(
+          'when an app from before the mark asks, naming none, '
+          'then the list comes whole.',
+          () async {
+            final again = await endpoints.changes.list(asOwner(sessionBuilder));
+
+            expect(
+              [again.asHeld, ...again.changes.map((change) => change.unit)],
+              [false, 'S88'],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an app that holds what a store\'s build told it, the release 1.1.0 with its one line, by the mark it came with,',
+      () {
+        late File baked;
+        late ServerChanges held;
+
+        setUp(() async {
+          baked = File('${(await scratchFolder()).path}/changes.json');
+          await baked.writeAsString(
+            '{"build": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", '
+            '"buildNumber": 2431, "changes": [{"file": "1.1.0", '
+            '"unit": "", "type": "feat", "text": "Answer on your phone.", '
+            '"commit": null, "at": "2026-12-20T09:00:00.000Z", "only": null, '
+            '"version": "1.1.0", "release": "line"}]}\n',
+          );
+          RuddrServices.changes = BakedChanges(path: baked.path);
+          addTearDown(() => RuddrServices.changes = null);
+          held = await endpoints.changes.list(asOwner(sessionBuilder));
+        });
+
+        test(
+          'when it asks again with no release between, '
+          'then the server says the list stands, and sends its version and none of its lines.',
+          () async {
+            final again = await endpoints.changes.list(
+              asOwner(sessionBuilder),
+              held: held.mark,
+            );
+
+            expect(
+              [again.asHeld, again.version, again.changes],
+              [true, '1.1.0', isEmpty],
+            );
+          },
+        );
+
+        test(
+          'when it asks again after the release 1.2.0 went in, '
+          'then its line comes, with 1.1.0\'s.',
+          () async {
+            await baked.writeAsString(
+              '{"build": "8b21813892ebd19c4a7b609005e80ffdc992c10b", '
+              '"buildNumber": 2502, "changes": ['
+              '{"file": "1.2.0", "unit": "", "type": "feat", '
+              '"text": "Give an agent a goal.", "commit": null, '
+              '"at": "2026-12-22T09:00:00.000Z", "only": null, '
+              '"version": "1.2.0", "release": "line"}, '
+              '{"file": "1.1.0", "unit": "", "type": "feat", '
+              '"text": "Answer on your phone.", "commit": null, '
+              '"at": "2026-12-20T09:00:00.000Z", "only": null, '
+              '"version": "1.1.0", "release": "line"}]}\n',
+            );
+
+            final again = await endpoints.changes.list(
+              asOwner(sessionBuilder),
+              held: held.mark,
+            );
+
+            expect(
+              [again.asHeld, ...again.changes.map((change) => change.version)],
+              [false, '1.2.0', '1.1.0'],
+            );
+          },
+        );
+      },
+    );
+
     group('Given a bundle built without git, which baked no file,', () {
       late List<String> logged;
 

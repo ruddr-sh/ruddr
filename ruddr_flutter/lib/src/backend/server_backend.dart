@@ -4836,8 +4836,22 @@ final class ServerBackend implements Backend {
   static const _noWiFi = "This server can't pair a phone on your Wi-Fi yet";
 
   @override
-  Future<ServerChanges> serverChanges() async =>
-      serverChangesOf(await _api.changes());
+  Future<ServerChanges> serverChanges() async {
+    final held = _runs;
+    final said = await _api.changes(held: held?.mark);
+    if (held != null && said.asHeld) return held.runs;
+    final runs = serverChangesOf(said);
+    _runs = switch (said.mark) {
+      final mark? => (mark: mark, runs: runs),
+      null => null,
+    };
+    return runs;
+  }
+
+  /// What the server last said it runs, by the mark it came with, which the
+  /// app gives back as it asks again (A461): the server alone says whether
+  /// it still stands. None from a server that gives no mark.
+  ({String mark, ServerChanges runs})? _runs;
 
   @override
   Future<AnswerReported> reportAnswer(AnswerReport report) async {
