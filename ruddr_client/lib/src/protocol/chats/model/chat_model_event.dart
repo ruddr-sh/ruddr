@@ -36,14 +36,20 @@ import '../../transcripts/chat_map.dart' as _irtejz9b;
 /// whole again; one that names none has each whole, as it moves too.
 /// Each opening, one after a drop included, begins with `listed`, then
 /// every listed chat's model whole, for the app to replace what it held
-/// with them: no device patches across a gap. A chat whose live agent's
-/// tail doesn't follow its transcript yet, as the server starts, has
-/// its model once it does, or once it settles not to, never one that
-/// misses what the agent wrote meanwhile (S301): until then, the app keeps
-/// the one it held. Then only what changes, in
-/// the order it happens, one event a change. No event of a chat comes
-/// before its model, and each applies to the turn its chat's last `model`
-/// or `turn` gave. A model comes as soon as its turn's items are read
+/// with them. An app that says what it holds, each chat by the mark it
+/// came with (S643; HeldChat), gets only what differs: the server reads
+/// each chat as it would send it, and says what the app holds as it
+/// stands: a chat whose turn, decisions and pages stand by `held` in its
+/// model's place, any other part by [asHeld]. The app never tells by
+/// itself that what it holds stands, so a stream that caught up leaves it
+/// holding what the server holds, whatever it held before. A chat whose
+/// live agent's tail doesn't follow its transcript yet, as the server
+/// starts, has its model once it does, or once it settles not to, never
+/// one that misses what the agent wrote meanwhile (S301): until then, the
+/// app keeps the one it held. Then only what changes, in the order it
+/// happens, one event a change. No event of a chat comes before its model
+/// or its `held`, and each applies to the turn its chat's last `model` or
+/// `turn` gave. A model comes as soon as its turn's items are read
 /// (chat-open/p1 A, 2026-12-17): each part its `follows` names comes
 /// after it as its own change, as soon as it's read, then a `follows`
 /// event names those still to come. So does a turn, its new items and a
@@ -56,6 +62,8 @@ abstract class ChatModelEvent
     this.chatId,
     this.chatIds,
     this.model,
+    this.mark,
+    this.asHeld,
     this.turn,
     this.items,
     this.removedIds,
@@ -84,6 +92,8 @@ abstract class ChatModelEvent
     int? chatId,
     List<int>? chatIds,
     _i46hvgkb.ChatModel? model,
+    String? mark,
+    List<_i7pko1tr.ChatModelPart>? asHeld,
     _izwcsi8h.ChatTurn? turn,
     List<_irgn1u0z.ChatItem>? items,
     List<String>? removedIds,
@@ -122,6 +132,12 @@ abstract class ChatModelEvent
           ? null
           : _iiuo4gst.Protocol().deserialize<_i46hvgkb.ChatModel>(
               jsonSerialization['model'],
+            ),
+      mark: jsonSerialization['mark'] as String?,
+      asHeld: jsonSerialization['asHeld'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_i7pko1tr.ChatModelPart>>(
+              jsonSerialization['asHeld'],
             ),
       turn: jsonSerialization['turn'] == null
           ? null
@@ -231,6 +247,20 @@ abstract class ChatModelEvent
   /// the parts it names on their way (ChatModel.follows).
   _i46hvgkb.ChatModel? model;
 
+  /// The chat's mark, each time it moves, on a stream that takes marks
+  /// (S643): the app keeps the last one it was given, with what it holds
+  /// of the chat, and gives it back as it opens the stream again
+  /// (HeldChat); empty for none. It says what the app holds as the server
+  /// sent it: each part once it's in, till an event changes that part,
+  /// which then comes whole on the next opening.
+  String? mark;
+
+  /// model, held and follows: the parts the app holds as they stand
+  /// (S643), as the mark it gave says: none of them comes, none is on its
+  /// way, and the app keeps the one it holds of each, its model's own
+  /// empty. Null for none.
+  List<_i7pko1tr.ChatModelPart>? asHeld;
+
   /// turn: the chat's foot whole, in place of the one held, as it moved
   /// on: its newest page grew a page past what the server keeps, or its
   /// transcript switched. The decisions and pages it no longer holds go
@@ -292,11 +322,14 @@ abstract class ChatModelEvent
 
   /// draft: the chat's draft as stored, from any device: each write,
   /// clear, stage, bring back and discard. The highest version holds.
+  /// held: as it stands, a model's.
   _i0a2u4bq.ChatDraft? draft;
 
   /// map: what changed in the chat's map (S119), from its first stretch
-  /// that changed on, as ChatEvent.map; whole, from its first, as it
-  /// comes after a model that named it on its way.
+  /// that changed on, as ChatEvent.map; as it comes after a model that
+  /// named it on its way, whole, from its first, or, for an app that
+  /// holds it by its mark (S643), from the first stretch that isn't as it
+  /// holds it.
   _irtejz9b.ChatMap? map;
 
   /// state: a change of the chat's state as it happens, as state.watch
@@ -312,29 +345,33 @@ abstract class ChatModelEvent
 
   /// answered: the threads where the chat's agent answered words of
   /// yours, and you haven't read its answer, whole, as they change (S356;
-  /// ChatModel.answeredThreads).
+  /// ChatModel.answeredThreads). held: as they stand.
   List<_i7v2in22.AnsweredThread>? answeredThreads;
 
   /// screen: what its agent's screen shows as it blocks on what no card
-  /// answers, or on Claude's own dialog; null once neither holds.
+  /// answers, or on Claude's own dialog; null once neither holds. held: as
+  /// a model's, null too while [follows] names `screen`.
   String? screenText;
 
   /// historyExpiry: when Claude starts deleting the chat's transcripts
-  /// now, as ChatEvent.historyExpiresAt.
+  /// now, as ChatEvent.historyExpiresAt. held: as a model's, null too while
+  /// [follows] names `historyExpiry`.
   DateTime? historyExpiresAt;
 
   /// caughtUp: whether the server is caught up with the chat now, as
-  /// ChatModel.caughtUp, as it changes (S301).
+  /// ChatModel.caughtUp, as it changes (S301). held: whether it is.
   bool? caughtUp;
 
   /// goal: the chat's goal and its loop as they stand now, each null for
   /// none, as either changes (S531; ChatModel.goal, ChatModel.loop).
+  /// held: as they stand.
   _i1hs3qj5.ChatGoal? goal;
 
   _ih3syzvh.ChatLoop? loop;
 
   /// follows: the parts of the chat's model still on their way, each
-  /// time they shrink (ChatModel.follows), none once all are in. turn:
+  /// time they shrink (ChatModel.follows), none once all are in. held: the
+  /// parts on their way after it, as a model's, never its records. turn:
   /// those on their way after it, its records among them while the
   /// decisions and pages it holds newly are (S523); items and page, as
   /// turn, only when they hold one newly. With
@@ -358,6 +395,9 @@ abstract class ChatModelEvent
     int? chatId,
     List<int>? chatIds = const _isc.$UndefinedList<int>(),
     _i46hvgkb.ChatModel? model = const _UndefinedChatModelEvent$model(),
+    String? mark,
+    List<_i7pko1tr.ChatModelPart>? asHeld =
+        const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
     _izwcsi8h.ChatTurn? turn = const _UndefinedChatModelEvent$turn(),
     List<_irgn1u0z.ChatItem>? items =
         const _isc.$UndefinedList<_irgn1u0z.ChatItem>(),
@@ -396,6 +436,9 @@ abstract class ChatModelEvent
       if (chatId != null) 'chatId': chatId,
       if (chatIds != null) 'chatIds': chatIds?.toJson(),
       if (model != null) 'model': model?.toJson(),
+      if (mark != null) 'mark': mark,
+      if (asHeld != null)
+        'asHeld': asHeld?.toJson(valueToJson: (v) => v.toJson()),
       if (turn != null) 'turn': turn?.toJson(),
       if (items != null) 'items': items?.toJson(valueToJson: (v) => v.toJson()),
       if (removedIds != null) 'removedIds': removedIds?.toJson(),
@@ -434,6 +477,9 @@ abstract class ChatModelEvent
       if (chatId != null) 'chatId': chatId,
       if (chatIds != null) 'chatIds': chatIds?.toJson(),
       if (model != null) 'model': model?.toJsonForProtocol(),
+      if (mark != null) 'mark': mark,
+      if (asHeld != null)
+        'asHeld': asHeld?.toJson(valueToJson: (v) => v.toJson()),
       if (turn != null) 'turn': turn?.toJsonForProtocol(),
       if (items != null)
         'items': items?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -535,6 +581,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
     int? chatId,
     List<int>? chatIds,
     _i46hvgkb.ChatModel? model,
+    String? mark,
+    List<_i7pko1tr.ChatModelPart>? asHeld,
     _izwcsi8h.ChatTurn? turn,
     List<_irgn1u0z.ChatItem>? items,
     List<String>? removedIds,
@@ -561,6 +609,8 @@ class _ChatModelEventImpl extends ChatModelEvent {
          chatId: chatId,
          chatIds: chatIds,
          model: model,
+         mark: mark,
+         asHeld: asHeld,
          turn: turn,
          items: items,
          removedIds: removedIds,
@@ -593,6 +643,9 @@ class _ChatModelEventImpl extends ChatModelEvent {
     Object? chatId = _Undefined,
     List<int>? chatIds = const _isc.$UndefinedList<int>(),
     _i46hvgkb.ChatModel? model = const _UndefinedChatModelEvent$model(),
+    Object? mark = _Undefined,
+    List<_i7pko1tr.ChatModelPart>? asHeld =
+        const _isc.$UndefinedList<_i7pko1tr.ChatModelPart>(),
     _izwcsi8h.ChatTurn? turn = const _UndefinedChatModelEvent$turn(),
     List<_irgn1u0z.ChatItem>? items =
         const _isc.$UndefinedList<_irgn1u0z.ChatItem>(),
@@ -630,6 +683,10 @@ class _ChatModelEventImpl extends ChatModelEvent {
           ? this.chatIds?.map((e0) => e0).toList()
           : chatIds,
       model: model is _isc.UndefinedSentinel ? this.model?.copyWith() : model,
+      mark: mark is String? ? mark : this.mark,
+      asHeld: asHeld is _isc.UndefinedSentinel
+          ? this.asHeld?.map((e0) => e0).toList()
+          : asHeld,
       turn: turn is _isc.UndefinedSentinel ? this.turn?.copyWith() : turn,
       items: items is _isc.UndefinedSentinel
           ? this.items?.map((e0) => e0.copyWith()).toList()

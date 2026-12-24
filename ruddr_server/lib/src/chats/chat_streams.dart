@@ -808,15 +808,18 @@ ChatMap? mapChange(ChatMap before, ChatMap now) {
   if (first == before.stretches.length && first == now.stretches.length) {
     return null;
   }
-  return ChatMap(
-    first: first,
-    stretches: now.stretches.sublist(first),
-    days: [
-      for (final day in now.days)
-        if (day.stretch >= first) day,
-    ],
-  );
+  return mapFrom(now, first);
 }
+
+/// [map] from its stretch [first] on, as a map event tells what changed.
+ChatMap mapFrom(ChatMap map, int first) => ChatMap(
+  first: first,
+  stretches: map.stretches.sublist(first),
+  days: [
+    for (final day in map.days)
+      if (day.stretch >= first) day,
+  ],
+);
 
 bool _sameStretch(MapStretch a, MapStretch b) =>
     a.cursor == b.cursor &&

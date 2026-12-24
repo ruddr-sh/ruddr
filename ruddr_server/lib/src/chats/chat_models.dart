@@ -23,6 +23,7 @@ import '../transcripts/whole_at.dart';
 import 'auto_resume.dart' show heldFromLive;
 import 'chat_goals.dart';
 import 'chat_list.dart';
+import 'chat_marks.dart';
 import 'start_reads.dart';
 import 'chat_streams.dart' show attentionOf, mapChange;
 import 'chat_views.dart';
@@ -131,6 +132,11 @@ final class ChatModels {
   /// How many devices' streams opened since it started, as each one's
   /// builds name their stream (S342).
   var _opened = 0;
+
+  /// What the marks its streams give are made with (S643; [MarkMaker]): its
+  /// own since it started, as what an app held of an earlier start comes
+  /// whole.
+  final _markKey = MarkMaker.newKey();
 
   /// Counts the reads that complete, so that a device's stream tells
   /// none older than what it told.
@@ -323,11 +329,17 @@ final class ChatModels {
   /// whole, as an app from before does, each decision read so apart
   /// ([_wholeReads]; S545). A page no chat holds is on it only with
   /// [holdsNone] ([shows]).
+  /// With [holds], its app takes marks ([ChatMark]; S643) and names the
+  /// chats it holds already, by the mark each came with: of a chat it
+  /// names, read as any other, only what isn't as the app holds it comes,
+  /// `held` in its model's place when its turn, its decisions and its pages
+  /// are. An app from before names nothing, and takes no mark.
   Stream<ChatModelEvent> watch({
     ChatView? view,
     int? app,
     bool cards = false,
     bool holdsNone = false,
+    List<HeldChat>? holds,
   }) {
     late final StreamController<ChatModelEvent> controller;
     _Client? client;
@@ -358,15 +370,24 @@ final class ChatModels {
           await controller.close();
           return;
         }
-        client = _Client(
-          this,
-          controller,
-          device: ModelBuild.deviceOf(view?.form),
-          stream: ++_opened,
-          app: app,
-          cards: cards,
-          holdsNone: holdsNone,
-        )..begin(ready: opening.elapsed);
+        client =
+            _Client(
+              this,
+              controller,
+              device: ModelBuild.deviceOf(view?.form),
+              stream: ++_opened,
+              app: app,
+              cards: cards,
+              holdsNone: holdsNone,
+              marks: holds == null
+                  ? null
+                  : MarkMaker(key: _markKey, view: view, cards: cards),
+            )..begin(
+              ready: opening.elapsed,
+              holds: {
+                for (final chat in holds ?? <HeldChat>[]) chat.chatId: chat,
+              },
+            );
       },
       onCancel: () async {
         cancelled = true;
@@ -577,31 +598,52 @@ final class ChatModels {
   /// its read's place, and the questions of each page [asks] takes, all of
   /// them when none is given: whole, for what no stream brings them to,
   /// each decision with its commits ([_wholeReads]), or with [cards], each
-  /// as its card reads it ([RecordCards]). [asks] is told each page as it's
-  /// read, before its questions are.
+  /// as its card reads it ([RecordCards]). Each is read whatever the others
+  /// wait for, a page's questions once it is, and told as it's read: a page
+  /// to [asks], a decision to [decided].
   Future<_Records> _recordsRead(
     Iterable<int> pageIds,
     Iterable<int> decisionIds, {
     bool Function(int pageId, ChatPageState page)? asks,
+    void Function(ChatDecision decision)? decided,
     bool cards = false,
   }) async {
-    final pageList = [...pageIds];
-    final read = await Future.wait([
-      for (final pageId in pageList) _pageOf(pageId),
-    ]);
-    final decisionList = {...decisionIds};
-    for (final (at, pageId) in pageList.indexed) {
-      if (read[at].value case final page?
-          when asks == null || asks(pageId, page)) {
-        decisionList.addAll(page.questions);
+    final decisions = <int, Future<_Seen<ChatDecision?>>>{};
+    void read(Iterable<int> ids) {
+      final begun = _decisionsOf({
+        for (final id in ids)
+          if (!decisions.containsKey(id)) id,
+      }, whole: !cards);
+      for (final MapEntry(key: id, value: one) in begun.entries) {
+        // One that fails before it's awaited fails it there.
+        decisions[id] = one.then((seen) {
+          if (seen.value case final decision?) decided?.call(decision);
+          return seen;
+        })..ignore();
       }
     }
-    final standing = _decisionsOf(decisionList, whole: !cards);
+
+    read(decisionIds);
+    final questions = <int, List<int>>{};
+    final pages = await Future.wait([
+      for (final pageId in pageIds)
+        _pageOf(pageId).then((seen) {
+          if (seen.value case final page?
+              when asks == null || asks(pageId, page)) {
+            read(questions[pageId] = page.questions);
+          }
+          return (pageId, seen);
+        }),
+    ]);
+    // In the pages' order, whichever was read first.
+    final asked = {
+      ...decisionIds,
+      for (final (pageId, _) in pages) ...?questions[pageId],
+    };
     return _Records(
-      pages: [for (final (at, pageId) in pageList.indexed) (pageId, read[at])],
+      pages: pages,
       decisions: await Future.wait([
-        for (final decisionId in decisionList)
-          standing[decisionId]!.then((standing) => (decisionId, standing)),
+        for (final id in asked) decisions[id]!.then((seen) => (id, seen)),
       ]),
     );
   }
@@ -1249,6 +1291,7 @@ final class _Client {
     required this.app,
     required this.cards,
     required this.holdsNone,
+    required this.marks,
   });
 
   final ChatModels models;
@@ -1270,6 +1313,10 @@ final class _Client {
 
   /// Whether its app takes a page no chat holds (S567; [ChatModels.shows]).
   final bool holdsNone;
+
+  /// What makes the marks its app takes of what it holds (S643;
+  /// [ChatMark]); null for an app that takes none, as one from before.
+  final MarkMaker? marks;
 
   /// How many models it told.
   var _modeled = 0;
@@ -1320,8 +1367,12 @@ final class _Client {
   /// Tells the chats listed now, then begins each one's model, in its
   /// builds' order ([_builds]), each in its chat's steps, following what
   /// moves from now on; [ready], what the stream waited for the server
-  /// before, is each one's first part (S342).
-  void begin({Duration ready = Duration.zero}) {
+  /// before, is each one's first part (S342); [holds], the chats its app
+  /// holds already, by their ids (S643), one listed no more let be.
+  void begin({
+    Duration ready = Duration.zero,
+    Map<int, HeldChat> holds = const {},
+  }) {
     _builds = models.list.startReads.alike(
       device: app,
       atOnce: models.buildsAtOnce,
@@ -1336,7 +1387,12 @@ final class _Client {
     ];
     models._listed.addAll(listed);
     for (final chatId in listed) {
-      told[chatId] = _Told()..clock = _BuildClock(ready: ready);
+      final chat = told[chatId] = _Told()..clock = _BuildClock(ready: ready);
+      if (holds[chatId]?.mark case final mark?) {
+        chat
+          ..named = ChatMark.read(mark)
+          ..markTold = mark;
+      }
     }
     _awaited.addAll(listed);
     _add(ChatModelEvent(kind: ChatModelEventKind.listed, chatIds: listed));
@@ -1350,7 +1406,9 @@ final class _Client {
   /// startup.md, *What the app shows stays until the server has it whole
   /// again*): one whose tail is opening waits for it, never holding up the
   /// others' models unless it's the chat its device shows (S520), and the
-  /// app keeps the one it held meanwhile.
+  /// app keeps the one it held meanwhile. One whose turn is as its app
+  /// holds it, its records being compared ([_standing]; S643), takes none of
+  /// the builds at once.
   void _buildOnce(int chatId) {
     final chat = told[chatId];
     if (chat == null) return;
@@ -1363,9 +1421,16 @@ final class _Client {
     }
     _step(
       chatId,
-      () => _builds.run(chatId, () async {
-        if (!_ended && identical(told[chatId], chat)) await _build(chatId);
-      }, ready: chat.deferred ? chat.tailOpened.future : null),
+      () async {
+        final compares = Completer<void>();
+        Future<void>? building;
+        await _builds.run(chatId, () {
+          if (_ended || !identical(told[chatId], chat)) return Future.value();
+          final built = building = _build(chatId, compares: compares.complete);
+          return Future.any([built, compares.future]);
+        }, ready: chat.deferred ? chat.tailOpened.future : null);
+        await building;
+      },
     );
   }
 
@@ -1397,9 +1462,35 @@ final class _Client {
     if (!controller.isClosed) unawaited(controller.close());
   }
 
-  void _add(ChatModelEvent event) {
-    if (!_ended && !controller.isClosed) controller.add(event);
+  /// Tells [event], with its chat's mark once it moved (S643): a change of
+  /// what the app holds ends the mark of the part it changes, unless it's
+  /// the first the app hears of that part, which it [brings], marked as it
+  /// was sent.
+  void _add(ChatModelEvent event, {bool brings = false}) {
+    if (_ended || controller.isClosed) return;
+    final chat = told[event.chatId];
+    if (marks != null && chat != null) {
+      if (!brings) chat.changed(event.kind);
+      final mark = chat.mark.text;
+      if (mark != chat.markTold) event.mark = chat.markTold = mark;
+    }
+    controller.add(event);
   }
+
+  /// The mark of [fact], a part of chat [chatId]'s model as read, alone; null
+  /// for one no mark holds, and for an app that takes none.
+  ChatMark? _markOf(int chatId, _Fact fact) => switch (fact) {
+    _Part(kind: _Kind.map, :final value) => marks?.map(
+      chatId,
+      value! as ChatMap,
+    ),
+    _Part(kind: _Kind.threads, :final value) => marks?.threads(
+      chatId,
+      value! as List<ChatThread>,
+    ),
+    _StateRead(:final state) => marks?.state(chatId, state),
+    _ => null,
+  };
 
   /// Runs [step] of chat [chatId]'s after its steps before it.
   void _step(int chatId, Future<void> Function() step) => unawaited(
@@ -1419,45 +1510,88 @@ final class _Client {
   /// records each on its own ([_modelRecords]). Its time is kept with its
   /// parts' once all are in (S342). One that went meanwhile tells it went,
   /// as one whose read fails does ([_fail]).
-  Future<void> _build(int chatId) async {
+  /// One its app named, whose turn and records are as the app holds them
+  /// ([_standing]; S643), is told by `held` in its model's place, and what
+  /// comes after it is as after its model; [compares] is told once its turn
+  /// is, as its records' reads begin.
+  Future<void> _build(
+    int chatId, {
+    required void Function() compares,
+  }) async {
     final chat = told[chatId];
     if (chat == null) return;
     final clock = chat.clock?..begins();
     final reads = _ModelReads(models, chatId, chat, clock: clock);
+    final _Records? standing;
     final ChatModel model;
+    final List<ChatModelPart> asHeld;
     try {
-      model = await reads.sent(mapWaits: () => _awaited.isNotEmpty);
+      standing = await _standing(chatId, chat, reads, compares);
+      (:model, :asHeld) = await reads.sent(
+        held: standing != null,
+        mapWaits: () => _awaited.isNotEmpty,
+        markOf: (fact) => _markOf(chatId, fact),
+      );
     } on Object catch (error) {
       _fail(chatId, chat, error);
       return;
     }
     if (!identical(told[chatId], chat)) return;
-    _add(
-      ChatModelEvent(
-        kind: ChatModelEventKind.model,
-        chatId: chatId,
-        model: model,
-      ),
-    );
+    final records = _Coming.model();
+    if (standing != null) {
+      _holdsRecords(chatId, chat, standing, records);
+      _add(
+        ChatModelEvent(
+          kind: ChatModelEventKind.held,
+          chatId: chatId,
+          draft: model.draft,
+          answeredThreads: model.answeredThreads,
+          goal: model.goal,
+          loop: model.loop,
+          screenText: model.screenText,
+          historyExpiresAt: model.historyExpiresAt,
+          caughtUp: model.caughtUp,
+          follows: model.follows,
+          asHeld: asHeld.isEmpty ? null : asHeld,
+        ),
+      );
+    } else {
+      if (marks case final marks?) {
+        chat.sent = (
+          turn: chat.turnRead ?? marks.turn(chatId, model.turn),
+          records: {},
+        );
+      }
+      _add(
+        ChatModelEvent(
+          kind: ChatModelEventKind.model,
+          chatId: chatId,
+          model: model,
+          asHeld: asHeld.isEmpty ? null : asHeld,
+        ),
+      );
+    }
     final place = ++_modeled;
     chat
       ..modeled = true
       ..caughtUp = model.caughtUp
       ..clock = null;
-    if (_awaited.isNotEmpty) _heldMaps[chatId] = null;
+    if (_awaited.isNotEmpty && chat.follows.contains(ChatModelPart.map)) {
+      _heldMaps[chatId] = null;
+    }
     _awaitsNoMore(chatId);
-    final records = _Coming.model();
     final read = Future.wait([
       for (final part in chat.following)
         if (reads.parts[part]?.read case final read?)
           read.then((fact) {
             if (identical(told[chatId], chat)) _tellPart(chatId, chat, fact);
           }),
-      ChatModels._timed(
-        clock,
-        BuildPart.records,
-        () => _modelRecords(chatId, chat, records, model.turn.items),
-      ),
+      if (standing == null)
+        ChatModels._timed(
+          clock,
+          BuildPart.records,
+          () => _modelRecords(chatId, chat, records, model.turn.items),
+        ),
     ], eagerError: true);
     unawaited(
       read.then((_) {
@@ -1488,6 +1622,98 @@ final class _Client {
     }
     // What came after it is past what it holds.
     chat.modelIds = null;
+  }
+
+  /// The records of chat [chatId]'s model, as read, when its app holds them
+  /// and its turn as they stand, by the mark it gave (S643); null when it
+  /// doesn't, told as soon as one differs, its turn first, which [reads]
+  /// reads, or when anything moves in the chat before they're read, so that
+  /// its model waits for no more than it did. No other chat waits for these
+  /// reads, as none does for a model's records: [compares] is told before
+  /// they begin, and the maps held for every chat's answer wait for this
+  /// one's no more, as its app draws what it holds of it. [chat] holds each
+  /// record from before it's read, so that what moves of it meanwhile is
+  /// told after.
+  Future<_Records?> _standing(
+    int chatId,
+    _Told chat,
+    _ModelReads reads,
+    void Function() compares,
+  ) async {
+    final marks = this.marks;
+    final named = chat.named.turn;
+    if (marks == null || named == null) return null;
+    final turn = (await reads.turn).value.turn;
+    if ((chat.turnRead = marks.turn(chatId, turn)) != named.turn) return null;
+    final moves = chat.moves = Completer<void>();
+    compares();
+    _awaitsNoMore(chatId);
+    final stood = <String>{};
+    // One that isn't as the app holds it is a move like any other.
+    void compare(Object card) {
+      if (chat.moves != moves) return;
+      final mark = marks.record(chatId, card);
+      named.records.contains(mark) ? stood.add(mark) : chat.moved();
+    }
+
+    final refs = ChatModels._refsIn(turn.items);
+    chat
+      ..decisions.addAll(refs.decisions)
+      ..pages.addAll(refs.pages);
+    final records = await Future.any<_Records?>([
+      ChatModels._timed(reads.clock, BuildPart.records, () async {
+        final own = await models.decisions?.pages.heldBy(chatId);
+        if (chat.moves == moves) chat.own.addAll(own ?? const []);
+        return models._recordsRead(
+          {...refs.pages, ...?own},
+          refs.decisions,
+          cards: cards,
+          asks: (pageId, page) {
+            // Its model went without them, and brings its own.
+            if (chat.moves != moves) return false;
+            chat.ownIf(chatId, pageId, page);
+            if (!chat.holdsPage(pageId)) return false;
+            chat.decisions.addAll(page.questions);
+            compare(cards ? RecordCards.page(page) : page);
+            return true;
+          },
+          decided: (decision) =>
+              compare(cards ? RecordCards.decision(decision) : decision),
+        );
+      }),
+      moves.future.then((_) => null),
+    ]);
+    chat.moves = null;
+    // One the app holds and the chat no longer does differs too.
+    return stood.length == named.records.length ? records : null;
+  }
+
+  /// [chat]'s app holds [records], its model's, as they stand (S643): what
+  /// moves of each is told from here on, as had they come, counted in
+  /// [coming] as those of its model.
+  void _holdsRecords(
+    int chatId,
+    _Told chat,
+    _Records records,
+    _Coming coming,
+  ) {
+    chat.mark = ChatMark(turn: chat.named.turn).holding(chat.mark);
+    for (final (id, decision) in records.decisions) {
+      chat.decisionSeqs[id] = decision.seq;
+      if (decision.value case final standing?) {
+        coming.decisionsIn++;
+        if (cards) chat.cards.decision(standing, again: true);
+      }
+    }
+    for (final (id, page) in records.pages) {
+      chat
+        ..pageSeqs[id] = page.seq
+        ..ownIf(chatId, id, page.value, read: true);
+      if (page.value case final standing? when chat.holdsPage(id)) {
+        coming.pagesIn++;
+        if (cards) chat.cards.page(standing, again: true);
+      }
+    }
   }
 
   /// Brings chat [chatId]'s model's records, [coming], to its stream, as
@@ -1743,7 +1969,8 @@ final class _Client {
   /// gone. To a stream that takes cards (S527; chat-open/p2 A), as its
   /// card, for one it holds not yet or that comes [whole], on its way to
   /// it; else what moved of it since it was told, nothing when nothing
-  /// did.
+  /// did. One its model brings is marked with its turn (S643); any other
+  /// changes what its app holds.
   void _tellDecision(
     int chatId,
     _Told chat,
@@ -1756,24 +1983,32 @@ final class _Client {
       chat.cards.forgetDecision(record.decisionId);
       return;
     }
+    final brings = chat.coming.any(
+      (each) => each.isModel && each.decisions.contains(record.decisionId),
+    );
+    final name = _Told.decisionName(record.decisionId);
     if (!cards) {
+      if (brings) _sentRecord(chatId, chat, name, standing);
       _add(
         ChatModelEvent(
           kind: ChatModelEventKind.decision,
           chatId: chatId,
           decision: standing,
         ),
+        brings: brings,
       );
       return;
     }
     final (:card, :move) = chat.cards.decision(standing, again: whole);
     if (card != null) {
+      if (brings) _sentRecord(chatId, chat, name, card);
       _add(
         ChatModelEvent(
           kind: ChatModelEventKind.decision,
           chatId: chatId,
           decision: card,
         ),
+        brings: brings,
       );
     } else if (move != null) {
       _add(
@@ -1786,11 +2021,20 @@ final class _Client {
     }
   }
 
+  /// Chat [chatId]'s model's record [name] goes as [card] has it: marked
+  /// with its turn once all are in ([_Told.sent]; S643).
+  void _sentRecord(int chatId, _Told chat, String name, Object card) {
+    if ((marks, chat.sent) case (final marks?, final sent?)) {
+      sent.records[name] = marks.record(chatId, card);
+    }
+  }
+
   /// Tells chat [chatId] page [record], as it stands; nothing of one gone.
   /// One that moved names in [follows] what's on its way after it, the
   /// questions [chat] holds newly among them (S523). To a stream that
   /// takes cards, as its card or what moved of it, as [_tellDecision]
-  /// tells a decision; with [follows], though nothing of it moved.
+  /// tells a decision; with [follows], though nothing of it moved. One its
+  /// model brings is marked as a decision is.
   void _tellPage(
     int chatId,
     _Told chat,
@@ -1803,7 +2047,12 @@ final class _Client {
     if (standing == null || !ChatModels.shows(standing, holdsNone: holdsNone)) {
       return;
     }
+    final brings = chat.coming.any(
+      (each) => each.isModel && each.pages.contains(record.pageId),
+    );
+    final name = _Told.pageName(record.pageId);
     if (!cards) {
+      if (brings) _sentRecord(chatId, chat, name, standing);
       _add(
         ChatModelEvent(
           kind: ChatModelEventKind.page,
@@ -1811,11 +2060,13 @@ final class _Client {
           page: standing,
           follows: follows,
         ),
+        brings: brings,
       );
       return;
     }
     final (:card, :move) = chat.cards.page(standing, again: whole);
     if (card != null) {
+      if (brings) _sentRecord(chatId, chat, name, card);
       _add(
         ChatModelEvent(
           kind: ChatModelEventKind.page,
@@ -1823,6 +2074,7 @@ final class _Client {
           page: card,
           follows: follows,
         ),
+        brings: brings,
       );
     } else if (move != null || follows != null) {
       _add(
@@ -1870,14 +2122,34 @@ final class _Client {
 
   /// [part] of chat [chatId]'s model came, as [chat] holds it: one its
   /// model named on its way is on its way no longer, and the stream tells
-  /// those still on their way (chat-open/p1 A).
-  void _arrived(int chatId, _Told chat, ChatModelPart part) {
+  /// those still on their way (chat-open/p1 A), and, [asHeld], that its app
+  /// holds it as it stands (S643). Its records in, its turn is marked, as
+  /// both were sent, unless either changed since.
+  void _arrived(
+    int chatId,
+    _Told chat,
+    ChatModelPart part, {
+    bool asHeld = false,
+  }) {
     if (!chat.follows.remove(part)) return;
+    if (chat.sent case final sent? when part == ChatModelPart.records) {
+      chat
+        ..sent = null
+        ..mark = chat.mark.holding(
+          ChatMark(
+            turn: (
+              turn: sent.turn,
+              records: {...sent.records.values},
+            ),
+          ),
+        );
+    }
     _add(
       ChatModelEvent(
         kind: ChatModelEventKind.follows,
         chatId: chatId,
         follows: chat.following,
+        asHeld: asHeld ? [part] : null,
       ),
     );
     _wholeIfIn(chatId, chat);
@@ -1899,8 +2171,10 @@ final class _Client {
           told[chatId] = _Told();
           _buildOnce(chatId);
         } else if (told.remove(chatId) case final gone?) {
-          // Its build, waiting for its tail, waits no more: it builds none.
+          // Its build, waiting for its tail, waits no more: it builds none,
+          // nor does it wait for its records.
           _tailOpened(gone);
+          gone.moved();
           _awaitsNoMore(chatId, gone: true);
           _step(chatId, () async {
             if (told.containsKey(chatId)) return;
@@ -1947,6 +2221,9 @@ final class _Client {
     if (chat == null) return;
     if (!chat.modeled) {
       chat.waiting.add(fact);
+      // Its model goes now, unless the server only caught up with it, which
+      // every answer says.
+      if (fact is! _TailMoved) chat.moved();
       return;
     }
     if (switch (fact) {
@@ -2099,25 +2376,45 @@ final class _Client {
 
   /// Tells chat [chatId] [fact], a part of its model as it's read, or as it
   /// changes, or a change of its state, none older than what [chat] holds.
+  /// A part on its way is marked as it goes (S643), or goes no more, when
+  /// its app holds it as it stands, which the stream says ([_arrived]).
   void _tellPart(int chatId, _Told chat, _Fact fact) {
+    final waits =
+        fact is _Part &&
+        fact.kind == _Kind.map &&
+        _heldMaps.containsKey(chatId);
+    if (fact case _Part(:final kind, :final seq)
+        when seq <= (chat.seqs[kind] ?? -1) ||
+            (waits && seq <= (_heldMaps[chatId]?.seq ?? -1))) {
+      return;
+    }
+    final first = chat.follows.contains(fact.part);
+    // A map that waits is marked as it goes, but for one its app may hold,
+    // which waits for none.
+    final mark = first && !(waits && chat.named.map == null)
+        ? _markOf(chatId, fact)
+        : null;
+    if (mark != null && chat.named.holds(mark)) {
+      if (waits) _heldMaps.remove(chatId);
+      chat.takes(fact, mark: mark);
+      _arrived(chatId, chat, fact.part!, asHeld: true);
+      _tellHeldStates(chatId, chat);
+      return;
+    }
     switch (fact) {
-      case _Part(:final kind, :final seq) when seq <= (chat.seqs[kind] ?? -1):
-        return;
       // Held till every model went, the latest read alone (S617).
-      case _Part(kind: _Kind.map, :final seq)
-          when _heldMaps.containsKey(chatId):
-        if (seq <= (_heldMaps[chatId]?.seq ?? -1)) return;
+      case _Part(kind: _Kind.map) when waits:
         _heldMaps[chatId] = fact;
         _wholeIfIn(chatId, chat);
-      case _Part(kind: _Kind.map, :final seq, :final value):
-        chat.seqs[_Kind.map] = seq;
+      case _Part(kind: _Kind.map, :final value):
         final now = value! as ChatMap;
-        // Whole as the first, for a model that named it on its way.
+        // As the first, for a model that named it on its way: whole, or
+        // what it grew by, for an app that holds it till then (S643).
         final change = switch (chat.map) {
           final before? => mapChange(before, now),
-          null => now,
+          null => marks?.grown(chatId, now, chat.named.map) ?? now,
         };
-        chat.map = now;
+        chat.takes(fact, mark: mark);
         if (change != null) {
           _add(
             ChatModelEvent(
@@ -2125,12 +2422,13 @@ final class _Client {
               chatId: chatId,
               map: change,
             ),
+            brings: first,
           );
         }
         _arrived(chatId, chat, ChatModelPart.map);
-      case _Part(:final kind, :final seq, :final value):
-        chat.seqs[kind] = seq;
-        _add(switch (kind) {
+      case _Part(:final kind, :final value):
+        chat.takes(fact, mark: mark);
+        _add(brings: first, switch (kind) {
           _Kind.draft => ChatModelEvent(
             kind: ChatModelEventKind.draft,
             chatId: chatId,
@@ -2181,9 +2479,10 @@ final class _Client {
         );
       // Its model's state, whole, as state.watch's snapshot tells one
       // (chat-open/p1 A), then the changes told after its read.
-      case _StateRead(:final state, :final told):
-        chat.stateUpTo = told;
+      case _StateRead(:final state):
+        chat.takes(fact, mark: mark);
         _add(
+          brings: true,
           ChatModelEvent(
             kind: ChatModelEventKind.state,
             chatId: chatId,
@@ -2198,13 +2497,20 @@ final class _Client {
           ),
         );
         _arrived(chatId, chat, ChatModelPart.state);
-        final held = [...chat.heldStates];
-        chat.heldStates.clear();
-        for (final change in held) {
-          _tellPart(chatId, chat, change);
-        }
+        _tellHeldStates(chatId, chat);
       default:
         throw StateError('no part: $fact');
+    }
+  }
+
+  /// Tells chat [chatId] the changes of its state told while it was on its
+  /// way, once it's in; none while it isn't.
+  void _tellHeldStates(int chatId, _Told chat) {
+    if (chat.follows.contains(ChatModelPart.state)) return;
+    final held = [...chat.heldStates];
+    chat.heldStates.clear();
+    for (final change in held) {
+      _tellPart(chatId, chat, change);
     }
   }
 
@@ -2376,6 +2682,59 @@ final class _Told {
   ChatItem? endOf(ChatItem call) =>
       threadCalls.remove(call.id)?.copyWith(running: false);
 
+  /// What its app holds of it, by the mark it gave as its stream opened
+  /// (S643): none for a chat it didn't name.
+  ChatMark named = ChatMark.none;
+
+  /// What its app holds of it now as it was sent, and that mark as the app
+  /// last took it.
+  ChatMark mark = ChatMark.none;
+  String markTold = '';
+
+  /// Its turn's digest as read to compare it with [named]'s, and done once
+  /// it moves while its records are ([_Client._standing]); null else.
+  String? turnRead;
+  Completer<void>? moves;
+
+  /// It moves, goes, or isn't as its app holds it: its records are compared
+  /// no more.
+  void moved() {
+    if (moves case final moves? when !moves.isCompleted) moves.complete();
+  }
+
+  /// The digests of the turn its model sent, and of each record told since
+  /// by its name, till they're all in, when they're marked together; null
+  /// then, once either changed, and for an app that takes no mark.
+  ({String turn, Map<String, String> records})? sent;
+
+  /// The name of a decision and of a page among [sent]'s records.
+  static String decisionName(int id) => 'd$id';
+  static String pageName(int id) => 'p$id';
+
+  /// An event of [kind] changes what its app holds of it: what it changes
+  /// is marked no more ([ChatMark.changedBy]), nor will its turn be once
+  /// its records are in.
+  void changed(ChatModelEventKind kind) {
+    final parts = ChatMark.changedBy(kind);
+    if (parts.contains(MarkedPart.turn)) sent = null;
+    mark = mark.without(parts);
+  }
+
+  /// Holds [fact], a part of its model as read, told or as its app holds it
+  /// already: [mark] it, when it's the first.
+  void takes(_Fact fact, {ChatMark? mark}) {
+    if (mark != null) this.mark = this.mark.holding(mark);
+    switch (fact) {
+      case _Part(:final kind, :final seq, :final value):
+        seqs[kind] = seq;
+        if (kind == _Kind.map) map = value! as ChatMap;
+      case _StateRead(:final told):
+        stateUpTo = told;
+      default:
+        throw StateError('not a part of a model: $fact');
+    }
+  }
+
   /// The map it told, which a change is told against.
   ChatMap? map;
 
@@ -2488,6 +2847,10 @@ final class _Told {
 /// What moved, as the streams take it.
 sealed class _Fact {
   const _Fact();
+
+  /// The part of a model it is, which may come after it (chat-open/p1 A);
+  /// null for one a model always holds, and for what's no part.
+  ChatModelPart? get part => null;
 }
 
 /// A chat whose live tail opened, settled not to, or went (S301).
@@ -2558,6 +2921,9 @@ final class _Part extends _Fact {
 
   /// A turn's: how many of its tail's items it holds.
   final int? told;
+
+  @override
+  ChatModelPart? get part => kind.part;
 }
 
 enum _Kind {
@@ -2600,6 +2966,9 @@ final class _StateRead extends _Fact {
 
   final ChatState state;
   final int told;
+
+  @override
+  ChatModelPart get part => ChatModelPart.state;
 }
 
 /// The pages and decisions a chat's model, or a page of its history,
@@ -2773,7 +3142,7 @@ final class _ModelReads {
     this.chatId,
     this.told, {
     bool forStream = true,
-    _BuildClock? clock,
+    this.clock,
   }) {
     turn = ChatModels._timed(
       clock,
@@ -2836,6 +3205,9 @@ final class _ModelReads {
   /// What the stream holds of the chat, or the read's own for `chat.model`.
   final _Told told;
 
+  /// What times them; null for `chat.model`'s.
+  final _BuildClock? clock;
+
   late final Future<_Seen<({ChatTurn turn, int? serial, int told})>> turn;
 
   /// Each of its parts but its records.
@@ -2845,21 +3217,43 @@ final class _ModelReads {
   /// [told] then holds; the others named on their way, in [told] too, its
   /// records among them, and its map, read or not, while [mapWaits] then
   /// (S617). A part that failed by then fails it.
-  Future<ChatModel> sent({required bool Function() mapWaits}) async {
+  ///
+  /// Those of its parts that [markOf] marks as [told] names them, its app
+  /// holds as they stand ([asHeld]; S643): each is left out. When it holds
+  /// the turn and its records so too, [held], the model is what `held`
+  /// tells of it: its records aren't on their way, and each part that isn't
+  /// as its app holds it is, read or not, but those `held` always tells.
+  Future<({ChatModel model, List<ChatModelPart> asHeld})> sent({
+    required bool held,
+    required bool Function() mapWaits,
+    required ChatMark? Function(_Fact fact) markOf,
+  }) async {
     var model = _turned(await turn);
-    told.follows.add(ChatModelPart.records);
+    if (!held) told.follows.add(ChatModelPart.records);
+    final asHeld = <ChatModelPart>[];
     for (final MapEntry(key: part, value: read) in parts.entries) {
       if (read.error case final error?) {
         Error.throwWithStackTrace(error, read.stack ?? StackTrace.current);
       }
-      final waits = part == ChatModelPart.map && mapWaits();
-      if (read.fact case final fact? when !waits) {
+      final waits =
+          part == ChatModelPart.map && mapWaits() ||
+          held &&
+              part != ChatModelPart.screen &&
+              part != ChatModelPart.historyExpiry;
+      final fact = read.fact;
+      final named = told.named != ChatMark.none;
+      final mark = fact == null || waits && !named ? null : markOf(fact);
+      if (mark != null && told.named.holds(mark)) {
+        told.takes(fact!, mark: mark);
+        asHeld.add(part);
+      } else if (fact != null && !waits) {
+        told.takes(fact, mark: mark);
         model = _fold(model, fact);
       } else {
         told.follows.add(part);
       }
     }
-    return model.copyWith(follows: told.following);
+    return (model: model.copyWith(follows: told.following), asHeld: asHeld);
   }
 
   /// The model with every part in, none on its way, its records read once
@@ -2879,7 +3273,9 @@ final class _ModelReads {
       cards: cards,
     )..ignore();
     for (final read in parts.values) {
-      model = _fold(model, await read.read);
+      final fact = await read.read;
+      told.takes(fact);
+      model = _fold(model, fact);
     }
     final records = await reading;
     return model.copyWith(
@@ -2937,30 +3333,21 @@ final class _ModelReads {
     );
   }
 
-  /// [model] with [fact], one of its parts as read, which [told] holds.
-  ChatModel _fold(ChatModel model, _Fact fact) => switch (fact) {
-    _Part(kind: _Kind.map, :final seq, :final value) => () {
-      told
-        ..map = value! as ChatMap
-        ..seqs[_Kind.map] = seq;
-      return model.copyWith(map: value as ChatMap);
-    }(),
-    _Part(kind: _Kind.threads, :final seq, :final value) => () {
-      told.seqs[_Kind.threads] = seq;
-      return model.copyWith(threads: value! as List<ChatThread>);
-    }(),
-    _Part(kind: _Kind.screen, :final seq, :final value) => () {
-      told.seqs[_Kind.screen] = seq;
-      return model.copyWith(screenText: value as String?);
-    }(),
-    _Part(kind: _Kind.history, :final seq, :final value) => () {
-      told.seqs[_Kind.history] = seq;
-      return model.copyWith(historyExpiresAt: value as DateTime?);
-    }(),
-    _StateRead(:final state, told: final upTo) => () {
-      told.stateUpTo = upTo;
-      return model.copyWith(state: state);
-    }(),
+  /// [model] with [fact], one of its parts as read, which [told] took.
+  static ChatModel _fold(ChatModel model, _Fact fact) => switch (fact) {
+    _Part(kind: _Kind.map, :final value) => model.copyWith(
+      map: value! as ChatMap,
+    ),
+    _Part(kind: _Kind.threads, :final value) => model.copyWith(
+      threads: value! as List<ChatThread>,
+    ),
+    _Part(kind: _Kind.screen, :final value) => model.copyWith(
+      screenText: value as String?,
+    ),
+    _Part(kind: _Kind.history, :final value) => model.copyWith(
+      historyExpiresAt: value as DateTime?,
+    ),
+    _StateRead(:final state) => model.copyWith(state: state),
     _ => throw StateError('not a part of a model: $fact'),
   };
 
