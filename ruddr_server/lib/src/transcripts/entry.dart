@@ -79,6 +79,7 @@ final class ItemEntry extends TranscriptEntry {
     this.peer,
     this.images,
     this.after = const [],
+    this.notes = const [],
     this.placed = false,
     this.failure,
     this.startsTurn = false,
@@ -158,10 +159,15 @@ final class ItemEntry extends TranscriptEntry {
   final bool placed;
 
   /// The items drawn right after [item], in order, from the same line:
-  /// another agent's message that Claude's box joined to yours (L103), when
-  /// [item] is your words of it; each file but the first a Codex patch
-  /// changed (L220), when [item] is its first's line.
+  /// the other messages that Claude's box joined into one (L103, S697),
+  /// when [item] is your words of it or its first; each file but the first
+  /// a Codex patch changed (L220), when [item] is its first's line.
   final List<ChatItem> after;
+
+  /// The server's typed notes that Claude's box joined to what its line
+  /// draws (S697), each as it was sent: they draw nothing, and prove the
+  /// turn asks that typed them ([noteLinesOf]).
+  final List<String> notes;
 
   /// The images a message of yours holds, when it holds any (S72): [item]
   /// draws each as `[image]` after its words until the server finds the
@@ -177,6 +183,7 @@ final class ItemEntry extends TranscriptEntry {
     peer: peer,
     images: images,
     after: after,
+    notes: notes,
     placed: placed,
     failure: failure,
     startsTurn: startsTurn,
@@ -198,6 +205,7 @@ final class ItemEntry extends TranscriptEntry {
     peer: peer,
     images: images,
     after: after,
+    notes: notes,
     placed: placed,
     failure: failure,
     startsTurn: startsTurn,
@@ -220,6 +228,7 @@ final class ItemEntry extends TranscriptEntry {
     peer: peer,
     images: images,
     after: after,
+    notes: notes,
     placed: placed,
     failure: failure,
     startsTurn: startsTurn,
@@ -592,21 +601,26 @@ final class Enqueued extends TranscriptEntry {
     this.typedNote = false,
     this.boxLines = 1,
     this.yourWords,
-    this.joined,
+    this.joined = const [],
+    this.notes = const [],
   });
 
   final String text;
   final DateTime at;
 
   /// Your words alone, Claude's placeholders before them, when Claude's
-  /// box joined another agent's message or the server's typed note to them
-  /// (L103): what its queued item shows then, in place of [text].
+  /// box joined other messages to them (L103, S697): what its queued item
+  /// shows then, in place of [text].
   final String? yourWords;
 
-  /// What Claude's box joined to your words then, another agent's message
-  /// or the server's typed note, as it was sent: what Up types back into
-  /// the agent, as it would that message alone (L103, S57).
-  final String? joined;
+  /// What Claude's box joined into it, each message but your words as it
+  /// was sent: what Up types back into the agent, as it would each alone
+  /// (L103, S57, S697). None for a message that is one.
+  final List<String> joined;
+
+  /// The server's typed notes in it, each as its agent recorded it: itself,
+  /// or those Claude's box joined (S697).
+  final List<String> notes;
 
   /// Whether another agent sent it.
   final bool fromAgent;
@@ -625,7 +639,7 @@ final class Enqueued extends TranscriptEntry {
   final int boxLines;
 
   /// Whether it is the server's typed note of your notes and answers on a
-  /// decision (isTypedNote): never your message.
+  /// decision (isTypedNote), or several joined: never your message.
   final bool typedNote;
 
   /// Whether it may be yours: none of the others its words tell. Only

@@ -208,7 +208,8 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// the line of its images' paths names too. The server's typed note
   /// whose notes carried images (S84) is none of yours: behind its
   /// placeholders and a paste's marks, it is the note as typed, its paths'
-  /// lines gone (S84's probe), and draws nothing ([messageEntry]).
+  /// lines gone (S84's probe), and draws nothing ([messageEntry]), several
+  /// joined alike.
   static TranscriptEntry _withImages(
     String id,
     DateTime at,
@@ -217,33 +218,40 @@ final class ClaudeAdapter implements TranscriptAdapter {
     String? prompt,
   }) {
     final sent = sentText(text.replaceFirst(leadingImagePlaceholders, ''));
-    // Joined in Claude's box to another agent's message or the server's
-    // typed note (L103): your words, their placeholders before them when
-    // the note came first, or your images alone, with no words.
-    final joined = joinedNote(sent, withImages: images > 0);
+    // Joined in Claude's box to other messages (L103, S697): your words,
+    // their placeholders before them when a note came first, or your images
+    // alone, with no words, beside another agent's message.
+    final joined = joinedIn(sent, withImages: images > 0);
+    final notesOwn = joined == null
+        ? isTypedNote(sent)
+        : joined.words.isEmpty &&
+              !joined.notes.any((note) => hcMessageIn(note) != null);
     // Its text as its enqueue records it, its placeholders first, proves
     // the turn ask that typed it (S296).
-    if (joined == null && isTypedNote(sent)) {
-      return Skipped(typedAt: at, sentAs: SentAs(sentText(text)));
-    }
+    if (notesOwn) return Skipped(typedAt: at, sentAs: SentAs(sentText(text)));
     final words =
         joined?.words.replaceFirst(leadingImagePlaceholders, '') ?? sent;
-    return ItemEntry(
-      chatItem(
-        id: id,
-        kind: ChatItemKind.userText,
-        at: at,
-        text: withImageMarks(words, images),
-      ),
-      images: MessageImages(
-        words: words,
-        paths: List.filled(images, null),
-        prompt: prompt,
-      ),
-      after: [
-        if (joined != null) ?joinedItem(id: id, at: at, note: joined.note),
-      ],
-      typedIn: true,
+    final your = chatItem(
+      id: id,
+      kind: ChatItemKind.userText,
+      at: at,
+      text: withImageMarks(words, images),
+    );
+    final attached = MessageImages(
+      words: words,
+      paths: List.filled(images, null),
+      prompt: prompt,
+    );
+    if (joined == null) {
+      return ItemEntry(your, images: attached, typedIn: true);
+    }
+    return joinedEntry(
+      id: id,
+      at: at,
+      text: sentText(text),
+      joined: joined,
+      your: your,
+      images: attached,
     );
   }
 
@@ -512,23 +520,32 @@ final class ClaudeAdapter implements TranscriptAdapter {
         final recorded = _promptText(json['content']);
         final text = sentText(recorded);
         final task = _wholeNotification.hasMatch(text);
-        // Your words joined in Claude's box to another agent's message or
-        // the server's typed note (L103) show queued alone, their
-        // placeholders first.
+        // Your words joined in Claude's box to other messages (L103, S697)
+        // show queued alone, their placeholders first.
         final marks = leadingImagePlaceholders.matchAsPrefix(text)?[0] ?? '';
-        final joined = joinedNote(
-          text.substring(marks.length),
-          withImages: marks.isNotEmpty,
-        );
+        final sent = text.substring(marks.length);
+        final joined = joinedIn(sent, withImages: marks.isNotEmpty);
+        final mails = joined?.notes.any((note) => hcMessageIn(note) != null);
+        // Your images alone, beside another agent's message, are yours too.
+        final yours =
+            joined != null &&
+            (joined.words.isNotEmpty || marks.isNotEmpty && mails!);
+        final typed = switch (joined) {
+          (:final notes, words: _) => notes.where(isTypedNote).toList(),
+          null => [if (isTypedNote(sent)) text],
+        };
         return Enqueued(
           text: text,
-          yourWords: joined == null ? null : '$marks${joined.words}',
-          joined: joined?.note,
+          yourWords: yours ? '$marks${joined.words}' : null,
+          joined: joined?.notes ?? const [],
+          notes: typed,
           at: at,
           fromAgent:
-              hcMessageIn(text) != null ||
-              peerMessageIn(text) != null ||
-              _wholeHandBack.hasMatch(text),
+              !yours &&
+              (hcMessageIn(text) != null ||
+                  peerMessageIn(text) != null ||
+                  _wholeHandBack.hasMatch(text) ||
+                  (mails ?? false)),
           // Its enqueue names no origin: only its text tells it. The
           // server's resume is Ruddr's (S146), and so is a routine's run
           // (S682).
@@ -536,13 +553,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
               task ||
               hcNoticeIn(text) != null ||
               isResumeNote(text) ||
-              routineRunIn(text) != null,
+              routineRunIn(text) != null ||
+              joined != null && !yours,
           taskNotice: task,
           // One whose notes carried images holds their placeholders first
           // (S84's probe).
-          typedNote: isTypedNote(
-            text.replaceFirst(leadingImagePlaceholders, ''),
-          ),
+          typedNote: !yours && typed.isNotEmpty,
           boxLines: boxLines(recorded),
         );
       case 'dequeue':
