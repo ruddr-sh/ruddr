@@ -1,5 +1,6 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../decisions/decision_service.dart' show FirstNote;
 import '../generated/protocol.dart';
 import '../services.dart';
 
@@ -122,17 +123,26 @@ class IssuesEndpoint extends Endpoint {
   /// Start, given to one of the project's chats: chat [chatId] gets one
   /// message as yours, [ask] as the box has it, then the issue's number,
   /// its address and its text as it stands, and the issue is linked to
-  /// that chat. Nothing is written on GitHub. An issue already linked to
-  /// another chat is refused (`invalid`, naming that chat). An agent's
-  /// process is refused.
+  /// that chat. Your notes on the issue's page go with it (S591), and the
+  /// page is that chat's. Nothing is written on GitHub. An issue already
+  /// linked to another chat is refused (`invalid`, naming that chat). With
+  /// the app's [sendId] for it, its message goes once: the same Start again
+  /// answers as the first did. An agent's process is refused.
   Future<void> giveTo(
     Session session,
     int projectId,
     int number,
     int chatId,
-    String ask,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.reviews.giveIssueTo(projectId, number, chatId, ask);
+    String ask, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.giveIssueTo(
+      projectId,
+      number,
+      chatId,
+      ask,
+      sendId: sendId,
+    );
   });
 
   /// Start on New coordinator: launches [request] as `agents.launch` takes
@@ -142,25 +152,151 @@ class IssuesEndpoint extends Endpoint {
   /// message [giveTo] sends, made from that ask), and links the issue to
   /// the new chat. The new chat comes on `chats.watch`, and the row's
   /// `chatId` on [watchOpen]. An agent's process is refused.
+  ///
+  /// With an [element], it starts with your first note on the issue (S591),
+  /// as [noteTo] takes one: [text] on [element] and [words], with [images],
+  /// [chips] and [draft]. The chat, its link and the note are kept
+  /// together, or none is. With the app's [sendId] for it, it starts once,
+  /// and the new chat's row carries that id, as `agents.launch`'s does: the
+  /// same Start again starts nothing.
   Future<void> startCoordinator(
     Session session,
     int projectId,
     int number,
-    LaunchRequest request,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
+    LaunchRequest request, {
+    String? element,
+    String? text,
+    QuotedWords? words,
+    List<ChatImage>? images,
+    List<MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.reviews.startIssueCoordinator(
       projectId,
       number,
       request,
+      note: element == null
+          ? null
+          : FirstNote(
+              element: element,
+              text: text ?? '',
+              words: words,
+              images: images ?? const [],
+              chips: chips ?? const [],
+              draft: draft ?? false,
+            ),
+      sendId: sendId,
     );
   });
 
-  /// Undo of [giveTo] or [startCoordinator]: the issue is linked to no
-  /// chat, and the message stays sent. A coordinator [startCoordinator]
-  /// started for it is stopped and its chat deleted. An agent's process is
-  /// refused.
+  /// Undo of [giveTo], [noteTo] or [startCoordinator]: the issue is linked
+  /// to no chat, its page is held by none (S591), and the message stays
+  /// sent. A coordinator [startCoordinator] started for it is stopped and
+  /// its chat deleted, with the first note it started with. An agent's
+  /// process is refused.
   Future<void> takeBack(Session session, int projectId, int number) =>
       RuddrServices.ownerVoice.speak(session, () async {
         await RuddrServices.reviews.takeIssueBack(projectId, number);
       });
+
+  /// Project [projectId]'s issue [number]'s page (S591; github.md, *An
+  /// issue, opened*), its kind [PageKind.issue]: the one it has, or a new
+  /// one, held by no chat, its `chatId` 0, until Start or [noteTo] gives
+  /// the issue to one. Its notes, writes and thread are `pages`' own calls'.
+  /// An agent's process is refused.
+  Future<Page> open(Session session, int projectId, int number) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.openIssue(projectId, number);
+      });
+
+  /// Your first note on project [projectId]'s issue [number], and chat
+  /// [chatId], which answers it (S591): [text] on [element], `post`,
+  /// `comment-<GitHub's id>` or `issue`, on the [words] you selected in it,
+  /// kept on the issue's page, and the issue given to that chat as [giveTo]
+  /// gives it, the note in its message. With [draft], it's Draft reply, as
+  /// [askDraft]'s. With the app's [sendId] for it, it's taken once. Refused
+  /// (`invalid`) once a chat holds the page: `pages.note` takes it then.
+  /// Returns the note's entry. An agent's process is refused.
+  Future<PageEntry> noteTo(
+    Session session,
+    int projectId,
+    int number,
+    int chatId,
+    String element,
+    String text, {
+    QuotedWords? words,
+    List<ChatImage>? images,
+    List<MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.noteIssueTo(
+      projectId,
+      number,
+      chatId,
+      FirstNote(
+        element: element,
+        text: text,
+        words: words,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        draft: draft ?? false,
+      ),
+      sendId: sendId,
+    );
+  });
+
+  /// Draft reply on project [projectId]'s issue [number] (S591): asks its
+  /// agent for your reply on GitHub, with your [text], which may be blank,
+  /// in note [note]'s thread, or, with none, in a new note on the whole
+  /// issue. What it drafts is the glance's `reply`, in place of one that
+  /// waits, which the ask names: there's never a second. With the app's
+  /// [sendId] for it, it's taken once. Returns its entry. An agent's
+  /// process is refused.
+  Future<PageEntry> askDraft(
+    Session session,
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.askIssueDraft(
+      projectId,
+      number,
+      note,
+      text,
+      sendId: sendId,
+    );
+  });
+
+  /// You've read project [projectId]'s issue [number] up to [upTo], its
+  /// post's id or a comment's (S591): its glance's `seenUpTo` moves there,
+  /// never back, for every device. An agent's process is refused.
+  Future<void> seen(Session session, int projectId, int number, int upTo) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        await RuddrServices.reviews.seenIssue(projectId, number, upTo);
+      });
+
+  /// Replaces the words in project [projectId]'s issue [number]'s box with
+  /// [text] (S591), as `chats.setDraft` does a chat's: kept for every
+  /// device and through a restart, the last write winning, empty text
+  /// clearing it. [note] says their side: true for the box's Note, to your
+  /// agent, false for its Comment, on GitHub. Returns the draft stored,
+  /// numbered, which each glance is told. An agent's process is refused.
+  Future<ChatDraft> setDraft(
+    Session session,
+    int projectId,
+    int number,
+    String text, {
+    bool? note,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.setIssueDraft(
+      projectId,
+      number,
+      text,
+      note: note ?? false,
+    );
+  });
 }

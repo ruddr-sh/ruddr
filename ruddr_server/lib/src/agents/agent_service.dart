@@ -11,6 +11,7 @@ import 'package:ruddr_client/agent_name.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
+import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
@@ -820,7 +821,7 @@ final class AgentService {
 
   /// Each chat's draft writes and clears, and its stages, bring backs and
   /// discards (S118), stored one at a time in the order they came (§6).
-  final _draftWrites = <int, Future<void>>{};
+  late final _drafts = BoxDrafts<int>(_now, name: 'chat boxes');
 
   /// Each draft a change of a chat's box stored, with its chat (§6).
   final _draftChanges =
@@ -5123,18 +5124,11 @@ final class AgentService {
     if (chat == null) return null;
     return ChatDraft(
       text: chat.draft ?? '',
-      at: _toMillis(chat.draftAt ?? chat.createdAt),
+      at: BoxDrafts.toMillis(chat.draftAt ?? chat.createdAt),
       version: chat.draftVersion,
       staged: [...?chat.staged],
     );
   }
-
-  /// [at] to the millisecond, in UTC, as the database keeps it: the same
-  /// before a restart and after.
-  static DateTime _toMillis(DateTime at) => DateTime.fromMillisecondsSinceEpoch(
-    at.millisecondsSinceEpoch,
-    isUtc: true,
-  );
 
   /// Each draft a write or clear stores (§6), or a stage, bring back or
   /// discard (S118), with its chat, once it is on disk.
@@ -5278,65 +5272,47 @@ final class AgentService {
     )
     change,
   ) {
-    final previous = _draftWrites[chatId] ?? Future<void>.value();
-    final written = previous.then((_) async {
-      final chat = _chats[chatId];
-      if (chat == null) {
-        throw AgentException(
-          kind: AgentErrorKind.notFound,
-          message: 'no chat $chatId',
-        );
-      }
-      // The answer is what the database stores.
-      final at = _toMillis(_now());
-      final version = chat.draftVersion + 1;
-      final (:text, :staged) = change(chat, at, version);
-      final kept = staged == null || staged.isEmpty ? null : staged;
-      final draft = ChatDraft(
-        text: text,
-        at: at,
-        version: version,
-        staged: [...?kept],
-      );
-      final stored = text.isEmpty ? null : text;
-      await withSession(
-        (db) => Chat.db.updateRow(
-          db,
-          chat.copyWith(
-            draft: stored,
-            draftAt: at,
-            draftVersion: version,
-            staged: kept,
-          ),
-          columns: (t) => [t.draft, t.draftAt, t.draftVersion, t.staged],
-        ),
-      );
-      // Only the box: any other write may have changed the row meanwhile.
-      if (_chats[chatId] case final current?) {
-        _chats[chatId] = current.copyWith(
-          draft: stored,
-          draftAt: at,
-          draftVersion: version,
-          staged: kept,
-        );
-      }
-      if (!_draftChanges.isClosed) {
-        _draftChanges.add((chatId: chatId, draft: draft));
-      }
-      return draft;
-    });
-    final tracked = _draftWrites[chatId] = written.then<void>(
-      (_) {},
-      onError: (Object _) {},
-    );
-    unawaited(
-      tracked.whenComplete(() {
-        if (identical(_draftWrites[chatId], tracked)) {
-          _draftWrites.remove(chatId);
+    late Chat chat;
+    return _drafts.write(
+      chatId,
+      last: () {
+        final held = _chats[chatId];
+        if (held == null) {
+          throw AgentException(
+            kind: AgentErrorKind.notFound,
+            message: 'no chat $chatId',
+          );
         }
-      }),
+        chat = held;
+        return held.draftVersion;
+      },
+      change: (at, version) => change(chat, at, version),
+      store: (draft) async {
+        Chat boxed(Chat chat) => chat.copyWith(
+          draft: draft.text.isEmpty ? null : draft.text,
+          draftAt: draft.at,
+          draftVersion: draft.version,
+          staged: switch (draft.staged) {
+            final staged? when staged.isNotEmpty => staged,
+            _ => null,
+          },
+        );
+        await withSession(
+          (db) => Chat.db.updateRow(
+            db,
+            boxed(chat),
+            columns: (t) => [t.draft, t.draftAt, t.draftVersion, t.staged],
+          ),
+        );
+        // Only the box: any other write may have changed the row meanwhile.
+        if (_chats[chatId] case final current?) {
+          _chats[chatId] = boxed(current);
+        }
+        if (!_draftChanges.isClosed) {
+          _draftChanges.add((chatId: chatId, draft: draft));
+        }
+      },
     );
-    return written;
   }
 
   /// Each chat as a message of yours goes in, typed or held (S51's

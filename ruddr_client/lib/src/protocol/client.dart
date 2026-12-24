@@ -2707,15 +2707,18 @@ class EndpointIssues extends _isc.EndpointRef {
   /// Start, given to one of the project's chats: chat [chatId] gets one
   /// message as yours, [ask] as the box has it, then the issue's number,
   /// its address and its text as it stands, and the issue is linked to
-  /// that chat. Nothing is written on GitHub. An issue already linked to
-  /// another chat is refused (`invalid`, naming that chat). An agent's
-  /// process is refused.
+  /// that chat. Your notes on the issue's page go with it (S591), and the
+  /// page is that chat's. Nothing is written on GitHub. An issue already
+  /// linked to another chat is refused (`invalid`, naming that chat). With
+  /// the app's [sendId] for it, its message goes once: the same Start again
+  /// answers as the first did. An agent's process is refused.
   _ida.Future<void> giveTo(
     int projectId,
     int number,
     int chatId,
-    String ask,
-  ) => caller.callServerEndpoint<void>(
+    String ask, {
+    String? sendId,
+  }) => caller.callServerEndpoint<void>(
     'issues',
     'giveTo',
     {
@@ -2723,6 +2726,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'number': number,
       'chatId': chatId,
       'ask': ask,
+      'sendId': sendId,
     },
   );
 
@@ -2733,24 +2737,46 @@ class EndpointIssues extends _isc.EndpointRef {
   /// message [giveTo] sends, made from that ask), and links the issue to
   /// the new chat. The new chat comes on `chats.watch`, and the row's
   /// `chatId` on [watchOpen]. An agent's process is refused.
+  ///
+  /// With an [element], it starts with your first note on the issue (S591),
+  /// as [noteTo] takes one: [text] on [element] and [words], with [images],
+  /// [chips] and [draft]. The chat, its link and the note are kept
+  /// together, or none is. With the app's [sendId] for it, it starts once,
+  /// and the new chat's row carries that id, as `agents.launch`'s does: the
+  /// same Start again starts nothing.
   _ida.Future<void> startCoordinator(
     int projectId,
     int number,
-    _i0ppx3sh.LaunchRequest request,
-  ) => caller.callServerEndpoint<void>(
+    _i0ppx3sh.LaunchRequest request, {
+    String? element,
+    String? text,
+    _ix4mayzx.QuotedWords? words,
+    List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) => caller.callServerEndpoint<void>(
     'issues',
     'startCoordinator',
     {
       'projectId': projectId,
       'number': number,
       'request': request,
+      'element': element,
+      'text': text,
+      'words': words,
+      'images': images,
+      'chips': chips,
+      'draft': draft,
+      'sendId': sendId,
     },
   );
 
-  /// Undo of [giveTo] or [startCoordinator]: the issue is linked to no
-  /// chat, and the message stays sent. A coordinator [startCoordinator]
-  /// started for it is stopped and its chat deleted. An agent's process is
-  /// refused.
+  /// Undo of [giveTo], [noteTo] or [startCoordinator]: the issue is linked
+  /// to no chat, its page is held by none (S591), and the message stays
+  /// sent. A coordinator [startCoordinator] started for it is stopped and
+  /// its chat deleted, with the first note it started with. An agent's
+  /// process is refused.
   _ida.Future<void> takeBack(
     int projectId,
     int number,
@@ -2760,6 +2786,123 @@ class EndpointIssues extends _isc.EndpointRef {
     {
       'projectId': projectId,
       'number': number,
+    },
+  );
+
+  /// Project [projectId]'s issue [number]'s page (S591; github.md, *An
+  /// issue, opened*), its kind [PageKind.issue]: the one it has, or a new
+  /// one, held by no chat, its `chatId` 0, until Start or [noteTo] gives
+  /// the issue to one. Its notes, writes and thread are `pages`' own calls'.
+  /// An agent's process is refused.
+  _ida.Future<_i2vynv2w.Page> open(
+    int projectId,
+    int number,
+  ) => caller.callServerEndpoint<_i2vynv2w.Page>(
+    'issues',
+    'open',
+    {
+      'projectId': projectId,
+      'number': number,
+    },
+  );
+
+  /// Your first note on project [projectId]'s issue [number], and chat
+  /// [chatId], which answers it (S591): [text] on [element], `post`,
+  /// `comment-<GitHub's id>` or `issue`, on the [words] you selected in it,
+  /// kept on the issue's page, and the issue given to that chat as [giveTo]
+  /// gives it, the note in its message. With [draft], it's Draft reply, as
+  /// [askDraft]'s. With the app's [sendId] for it, it's taken once. Refused
+  /// (`invalid`) once a chat holds the page: `pages.note` takes it then.
+  /// Returns the note's entry. An agent's process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> noteTo(
+    int projectId,
+    int number,
+    int chatId,
+    String element,
+    String text, {
+    _ix4mayzx.QuotedWords? words,
+    List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'issues',
+    'noteTo',
+    {
+      'projectId': projectId,
+      'number': number,
+      'chatId': chatId,
+      'element': element,
+      'text': text,
+      'words': words,
+      'images': images,
+      'chips': chips,
+      'draft': draft,
+      'sendId': sendId,
+    },
+  );
+
+  /// Draft reply on project [projectId]'s issue [number] (S591): asks its
+  /// agent for your reply on GitHub, with your [text], which may be blank,
+  /// in note [note]'s thread, or, with none, in a new note on the whole
+  /// issue. What it drafts is the glance's `reply`, in place of one that
+  /// waits, which the ask names: there's never a second. With the app's
+  /// [sendId] for it, it's taken once. Returns its entry. An agent's
+  /// process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> askDraft(
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'issues',
+    'askDraft',
+    {
+      'projectId': projectId,
+      'number': number,
+      'note': note,
+      'text': text,
+      'sendId': sendId,
+    },
+  );
+
+  /// You've read project [projectId]'s issue [number] up to [upTo], its
+  /// post's id or a comment's (S591): its glance's `seenUpTo` moves there,
+  /// never back, for every device. An agent's process is refused.
+  _ida.Future<void> seen(
+    int projectId,
+    int number,
+    int upTo,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'seen',
+    {
+      'projectId': projectId,
+      'number': number,
+      'upTo': upTo,
+    },
+  );
+
+  /// Replaces the words in project [projectId]'s issue [number]'s box with
+  /// [text] (S591), as `chats.setDraft` does a chat's: kept for every
+  /// device and through a restart, the last write winning, empty text
+  /// clearing it. [note] says their side: true for the box's Note, to your
+  /// agent, false for its Comment, on GitHub. Returns the draft stored,
+  /// numbered, which each glance is told. An agent's process is refused.
+  _ida.Future<_igtg7tjd.ChatDraft> setDraft(
+    int projectId,
+    int number,
+    String text, {
+    bool? note,
+  }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
+    'issues',
+    'setDraft',
+    {
+      'projectId': projectId,
+      'number': number,
+      'text': text,
+      'note': note,
     },
   );
 }
@@ -3366,7 +3509,9 @@ class EndpointPages extends _isc.EndpointRef {
 
   /// `ruddr note draft`: drafts your reply for GitHub in [note]'s thread,
   /// as `pr-rocket-sled-7/n3`, with [markdown], on a PR's review (S258),
-  /// which only your Post review sends. Returns the draft's full id.
+  /// which only your Post review sends. Returns the draft's full id. On an
+  /// issue's note, as `issue-harbor-5/n3`, it's your one reply on the issue
+  /// (S591), which only your Post reply sends. Returns the note's full id.
   _ida.Future<String> draft(
     String token,
     String note,
@@ -3437,15 +3582,22 @@ class EndpointPages extends _isc.EndpointRef {
 
   /// Every page's pointer row, then each change. With [holdsNone], as an
   /// app since S567 sends it, a review no chat holds is among them, its
-  /// `chatId` 0; an app before it is sent none.
-  _ida.Stream<_i74ft74r.PageEvent> watch({bool? holdsNone}) =>
+  /// `chatId` 0; an app before it is sent none. With [issues], as an app
+  /// since S591 sends it, so are the issues' pages ([PageKind.issue]).
+  _ida.Stream<_i74ft74r.PageEvent> watch({
+    bool? holdsNone,
+    bool? issues,
+  }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_i74ft74r.PageEvent>,
         _i74ft74r.PageEvent
       >(
         'pages',
         'watch',
-        {'holdsNone': holdsNone},
+        {
+          'holdsNone': holdsNone,
+          'issues': issues,
+        },
         {},
       );
 
@@ -4412,11 +4564,14 @@ class EndpointReviews extends _isc.EndpointRef {
   /// in PR review [pageId]'s project's folder, named after its PR, and
   /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
   /// ask, its first message, and [keepAsk] as it takes it. Returns the new
-  /// chat's agent. An agent's process is refused.
+  /// chat's agent. With the app's [sendId] for it, it starts once (S591):
+  /// the same start again answers as the first did. An agent's process is
+  /// refused.
   _ida.Future<_igaqg2b9.AgentView> startReviewer(
     int pageId,
     _i0ppx3sh.LaunchRequest request, {
     bool? keepAsk,
+    String? sendId,
   }) => caller.callServerEndpoint<_igaqg2b9.AgentView>(
     'reviews',
     'startReviewer',
@@ -4424,6 +4579,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'pageId': pageId,
       'request': request,
       'keepAsk': keepAsk,
+      'sendId': sendId,
     },
   );
 

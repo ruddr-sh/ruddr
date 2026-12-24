@@ -30,6 +30,7 @@ abstract class IssueReplyDraft
     required this.number,
     required this.words,
     required this.writtenAt,
+    this.byChatId,
   });
 
   factory IssueReplyDraft({
@@ -39,6 +40,7 @@ abstract class IssueReplyDraft
     required int number,
     required String words,
     required DateTime writtenAt,
+    int? byChatId,
   }) = _IssueReplyDraftImpl;
 
   factory IssueReplyDraft.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -51,6 +53,7 @@ abstract class IssueReplyDraft
       writtenAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['writtenAt'],
       ),
+      byChatId: jsonSerialization['byChatId'] as int?,
     );
   }
 
@@ -77,6 +80,10 @@ abstract class IssueReplyDraft
   /// When it was last written.
   DateTime writtenAt;
 
+  /// The chat whose agent wrote its words (S591); null for yours, written
+  /// or changed by you. Last, as a migration adds its column.
+  int? byChatId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -90,6 +97,7 @@ abstract class IssueReplyDraft
     int? number,
     String? words,
     DateTime? writtenAt,
+    int? byChatId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -101,6 +109,7 @@ abstract class IssueReplyDraft
       'number': number,
       'words': words,
       'writtenAt': writtenAt.toJson(),
+      if (byChatId != null) 'byChatId': byChatId,
     };
   }
 
@@ -147,6 +156,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
     required int number,
     required String words,
     required DateTime writtenAt,
+    int? byChatId,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -154,6 +164,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
          number: number,
          words: words,
          writtenAt: writtenAt,
+         byChatId: byChatId,
        );
 
   /// Returns a shallow copy of this [IssueReplyDraft]
@@ -167,6 +178,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
     int? number,
     String? words,
     DateTime? writtenAt,
+    Object? byChatId = _Undefined,
   }) {
     return IssueReplyDraft(
       id: id is int? ? id : this.id,
@@ -175,6 +187,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
       number: number ?? this.number,
       words: words ?? this.words,
       writtenAt: writtenAt ?? this.writtenAt,
+      byChatId: byChatId is int? ? byChatId : this.byChatId,
     );
   }
 }
@@ -207,6 +220,11 @@ class IssueReplyDraftUpdateTable extends _is.UpdateTable<IssueReplyDraftTable> {
         table.writtenAt,
         value,
       );
+
+  _is.ColumnValue<int, int> byChatId(int? value) => _is.ColumnValue(
+    table.byChatId,
+    value,
+  );
 }
 
 class IssueReplyDraftTable extends _is.Table<int?> {
@@ -233,6 +251,10 @@ class IssueReplyDraftTable extends _is.Table<int?> {
       'writtenAt',
       this,
     );
+    byChatId = _is.ColumnInt(
+      'byChatId',
+      this,
+    );
   }
 
   late final IssueReplyDraftUpdateTable updateTable;
@@ -253,6 +275,10 @@ class IssueReplyDraftTable extends _is.Table<int?> {
   /// When it was last written.
   late final _is.ColumnDateTime writtenAt;
 
+  /// The chat whose agent wrote its words (S591); null for yours, written
+  /// or changed by you. Last, as a migration adds its column.
+  late final _is.ColumnInt byChatId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -261,6 +287,7 @@ class IssueReplyDraftTable extends _is.Table<int?> {
     number,
     words,
     writtenAt,
+    byChatId,
   ];
 }
 

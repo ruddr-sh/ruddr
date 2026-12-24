@@ -74,6 +74,14 @@ fields:
   ### and takes no notes, publish or replies from then on; its notes and
   ### versions stay in its folder. Null while its chat holds it.
   droppedAt: DateTime?
+  ### An issue's page's issue (S591): its number in [repository]; null for
+  ### any other page.
+  issue: int?
+  ### An issue's page's repository on GitHub (S591), as `owner/name` in
+  ### lower case: a project that reads another one from then on has a page
+  ### of its own for that one's issue of the same number. Null for any
+  ### other page.
+  repository: String?
   ### Its latest version's `<title>`, read from its folder each time the
   ### row is sent, never kept in its table: null for none.
   title: String?, !persist

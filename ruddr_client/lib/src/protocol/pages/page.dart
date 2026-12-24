@@ -39,6 +39,8 @@ abstract class Page
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     this.droppedAt,
+    this.issue,
+    this.repository,
     this.title,
     this.waits,
     this.waitsSince,
@@ -66,6 +68,8 @@ abstract class Page
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt,
+    int? issue,
+    String? repository,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
@@ -103,6 +107,8 @@ abstract class Page
       droppedAt: jsonSerialization['droppedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
+      issue: jsonSerialization['issue'] as int?,
+      repository: jsonSerialization['repository'] as String?,
       title: jsonSerialization['title'] as String?,
       waits: jsonSerialization['waits'] == null
           ? null
@@ -200,6 +206,16 @@ abstract class Page
   /// versions stay in its folder. Null while its chat holds it.
   DateTime? droppedAt;
 
+  /// An issue's page's issue (S591): its number in [repository]; null for
+  /// any other page.
+  int? issue;
+
+  /// An issue's page's repository on GitHub (S591), as `owner/name` in
+  /// lower case: a project that reads another one from then on has a page
+  /// of its own for that one's issue of the same number. Null for any
+  /// other page.
+  String? repository;
+
   /// Its latest version's `<title>`, read from its folder each time the
   /// row is sent, never kept in its table: null for none.
   String? title;
@@ -235,6 +251,8 @@ abstract class Page
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt = const _isc.$UndefinedDateTime(),
+    int? issue,
+    String? repository,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince = const _isc.$UndefinedDateTime(),
@@ -259,6 +277,8 @@ abstract class Page
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
+      if (issue != null) 'issue': issue,
+      if (repository != null) 'repository': repository,
       if (title != null) 'title': title,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
@@ -285,6 +305,8 @@ abstract class Page
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
+      if (issue != null) 'issue': issue,
+      if (repository != null) 'repository': repository,
       if (title != null) 'title': title,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
@@ -317,6 +339,8 @@ class _PageImpl extends Page {
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt,
+    int? issue,
+    String? repository,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
@@ -337,6 +361,8 @@ class _PageImpl extends Page {
          notes: notes,
          sentUpTo: sentUpTo,
          droppedAt: droppedAt,
+         issue: issue,
+         repository: repository,
          title: title,
          waits: waits,
          waitsSince: waitsSince,
@@ -363,6 +389,8 @@ class _PageImpl extends Page {
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt = const _isc.$UndefinedDateTime(),
+    Object? issue = _Undefined,
+    Object? repository = _Undefined,
     Object? title = _Undefined,
     Object? waits = _Undefined,
     DateTime? waitsSince = const _isc.$UndefinedDateTime(),
@@ -386,6 +414,8 @@ class _PageImpl extends Page {
       droppedAt: droppedAt is _isc.UndefinedSentinel
           ? this.droppedAt
           : droppedAt,
+      issue: issue is int? ? issue : this.issue,
+      repository: repository is String? ? repository : this.repository,
       title: title is String? ? title : this.title,
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
       waitsSince: waitsSince is _isc.UndefinedSentinel

@@ -717,6 +717,45 @@ void main() {
           },
         );
 
+        group(
+          'when you start a reviewer asking "Look at the moorings" twice at once under one id, then again once the server restarted,',
+          () {
+            late List<AgentView> started;
+
+            setUp(() async {
+              Future<AgentView> start() => harbor.world.reviews.startReviewer(
+                page.id!,
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: '',
+                  role: 'reviewer',
+                  task: 'Look at the moorings',
+                ),
+                // Its own in every run: chats outlive each test here.
+                sendId: 'start-${page.id}',
+              );
+              final atOnce = await Future.wait([start(), start()]);
+              await harbor.world.restart();
+              started = [...atOnce, await start()];
+            });
+
+            test('then each answers with one chat.', () {
+              expect({for (final agent in started) agent.chatId}, hasLength(1));
+            });
+
+            test('then its agent was asked once.', () async {
+              final reviewer = (
+                agent: started.first,
+                chatId: started.first.chatId,
+                token: '',
+              );
+              await nextAsk(harbor, reviewer);
+
+              expect(asksIn(harbor, reviewer), hasLength(1));
+            });
+          },
+        );
+
         group('when you start a reviewer and take the review back,', () {
           late AgentView started;
 

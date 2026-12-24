@@ -1,0 +1,33 @@
+### What's yours in an issue of a project's repository, on every device
+### (S591; github.md, *An issue, opened*): how far you read it, and the
+### words you left in its box. By project, repository and issue, as your
+### reply to it is ([IssueReplyDraft]).
+class: IssueYours
+serverOnly: true
+table: issue_yours
+fields:
+  projectId: int
+  ### The issue's repository on GitHub, as `owner/name` in lower case.
+  repository: String
+  ### The issue's number in it.
+  number: int
+  ### The last of its words you've seen, by GitHub's id: its post's, the
+  ### issue's own, else a comment's. It moves on only. Null for none yet.
+  seenUpTo: int?
+  ### When those words were written, which places them once they're gone.
+  seenAt: DateTime?
+  ### The words in its box, as a chat's draft is kept (`Chat.draft`); null
+  ### for none.
+  draft: String?
+  ### When the server stored the last write or clear of [draft], by its own
+  ### clock; null for one never written to.
+  draftAt: DateTime?
+  ### How many times [draft] was written or cleared: a write's number.
+  draftVersion: int, default=0
+  ### Whether [draft]'s words were written on the box's Note side, to your
+  ### agent, else on its Comment side.
+  draftNote: bool, default=false
+indexes:
+  issue_yours_idx:
+    fields: projectId, repository, number
+    unique: true

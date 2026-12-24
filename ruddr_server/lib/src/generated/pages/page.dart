@@ -40,6 +40,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     this.droppedAt,
+    this.issue,
+    this.repository,
     this.title,
     this.waits,
     this.waitsSince,
@@ -68,6 +70,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt,
+    int? issue,
+    String? repository,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
@@ -106,6 +110,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       droppedAt: jsonSerialization['droppedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
+      issue: jsonSerialization['issue'] as int?,
+      repository: jsonSerialization['repository'] as String?,
       title: jsonSerialization['title'] as String?,
       waits: jsonSerialization['waits'] == null
           ? null
@@ -209,6 +215,16 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// versions stay in its folder. Null while its chat holds it.
   DateTime? droppedAt;
 
+  /// An issue's page's issue (S591): its number in [repository]; null for
+  /// any other page.
+  int? issue;
+
+  /// An issue's page's repository on GitHub (S591), as `owner/name` in
+  /// lower case: a project that reads another one from then on has a page
+  /// of its own for that one's issue of the same number. Null for any
+  /// other page.
+  String? repository;
+
   /// Its latest version's `<title>`, read from its folder each time the
   /// row is sent, never kept in its table: null for none.
   String? title;
@@ -248,6 +264,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
+    int? issue,
+    String? repository,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince = const _is.$UndefinedDateTime(),
@@ -273,6 +291,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
+      if (issue != null) 'issue': issue,
+      if (repository != null) 'repository': repository,
       if (title != null) 'title': title,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
@@ -299,6 +319,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'notes': notes.toJson(),
       'sentUpTo': sentUpTo,
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
+      if (issue != null) 'issue': issue,
+      if (repository != null) 'repository': repository,
       if (title != null) 'title': title,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
@@ -354,6 +376,8 @@ class _PageImpl extends Page {
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt,
+    int? issue,
+    String? repository,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
@@ -375,6 +399,8 @@ class _PageImpl extends Page {
          notes: notes,
          sentUpTo: sentUpTo,
          droppedAt: droppedAt,
+         issue: issue,
+         repository: repository,
          title: title,
          waits: waits,
          waitsSince: waitsSince,
@@ -402,6 +428,8 @@ class _PageImpl extends Page {
     _ia2yxasw.PageNotes? notes,
     int? sentUpTo,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
+    Object? issue = _Undefined,
+    Object? repository = _Undefined,
     Object? title = _Undefined,
     Object? waits = _Undefined,
     DateTime? waitsSince = const _is.$UndefinedDateTime(),
@@ -426,6 +454,8 @@ class _PageImpl extends Page {
       droppedAt: droppedAt is _is.UndefinedSentinel
           ? this.droppedAt
           : droppedAt,
+      issue: issue is int? ? issue : this.issue,
+      repository: repository is String? ? repository : this.repository,
       title: title is String? ? title : this.title,
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
       waitsSince: waitsSince is _is.UndefinedSentinel
@@ -524,6 +554,16 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
         table.droppedAt,
         value,
       );
+
+  _is.ColumnValue<int, int> issue(int? value) => _is.ColumnValue(
+    table.issue,
+    value,
+  );
+
+  _is.ColumnValue<String, String> repository(String? value) => _is.ColumnValue(
+    table.repository,
+    value,
+  );
 }
 
 class PageTable extends _is.Table<int?> {
@@ -599,6 +639,14 @@ class PageTable extends _is.Table<int?> {
     );
     droppedAt = _is.ColumnDateTime(
       'droppedAt',
+      this,
+    );
+    issue = _is.ColumnInt(
+      'issue',
+      this,
+    );
+    repository = _is.ColumnString(
+      'repository',
       this,
     );
   }
@@ -689,6 +737,16 @@ class PageTable extends _is.Table<int?> {
   /// versions stay in its folder. Null while its chat holds it.
   late final _is.ColumnDateTime droppedAt;
 
+  /// An issue's page's issue (S591): its number in [repository]; null for
+  /// any other page.
+  late final _is.ColumnInt issue;
+
+  /// An issue's page's repository on GitHub (S591), as `owner/name` in
+  /// lower case: a project that reads another one from then on has a page
+  /// of its own for that one's issue of the same number. Null for any
+  /// other page.
+  late final _is.ColumnString repository;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -708,6 +766,8 @@ class PageTable extends _is.Table<int?> {
     notes,
     sentUpTo,
     droppedAt,
+    issue,
+    repository,
   ];
 }
 

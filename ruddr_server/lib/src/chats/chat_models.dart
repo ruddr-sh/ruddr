@@ -938,9 +938,12 @@ final class ChatModels {
   /// app since S567, which asks for one with [holdsNone]. An app before it
   /// reads [Page.chatId] as a chat's, and is sent none: what it holds of
   /// one stands as it was last told, and a model or a history it reads
-  /// after holds none, as of a page deleted.
+  /// after holds none, as of a page deleted. An issue's page (S591) goes to
+  /// none: no card or line of a chat draws it, and an app before it would
+  /// read its kind as a file's.
   static bool shows(ChatPageState page, {required bool holdsNone}) =>
-      holdsNone || page.page.holder != null;
+      page.page.kind != PageKind.issue &&
+      (holdsNone || page.page.holder != null);
 
   /// Whether [standing] is a page chat [chatId] holds, which its agent
   /// hasn't dropped (S166).

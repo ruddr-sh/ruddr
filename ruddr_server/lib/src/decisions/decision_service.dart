@@ -18,6 +18,7 @@ import '../agents/agent_service.dart'
     show AgentService, ChatChange, WithSession;
 import '../agents/message_chips.dart';
 import '../agents/owner_voice.dart';
+import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
 import '../files_at_once.dart';
@@ -77,6 +78,7 @@ import '../timing/call_timing.dart';
 part 'answers.dart';
 part 'issue_glances.dart';
 part 'issue_lists.dart';
+part 'issue_pages.dart';
 part 'pages.dart';
 part 'pull_checks.dart';
 part 'pull_github.dart';
@@ -192,6 +194,11 @@ final class DecisionService {
   /// links one to it or Undo takes the link back (S579;
   /// [ChatListRow.issues]): its row is sent again.
   void Function(int chatId)? chatIssuesMoved;
+
+  /// A chat's name, as its row in the list shows it: whose draft an
+  /// issue's reply is (S591). Null until the server sets it, and for a chat
+  /// it doesn't have.
+  String? Function(int chatId)? chatName;
 
   /// The agents your notes and answers are typed into, and whose chats
   /// are told their decisions' and pages' events for you (S89, S211;
@@ -547,6 +554,7 @@ final class DecisionService {
         folderRows,
         unitRows,
         issueChats,
+        notePlaces,
       ) = await withSession(
         (session) async => (
           await Decision.db.find(session, orderBy: (t) => t.id),
@@ -555,12 +563,15 @@ final class DecisionService {
           await ReviewFolder.db.find(session, orderBy: (t) => t.id),
           await ReviewUnit.db.find(session, orderBy: (t) => t.id),
           await IssueChat.db.find(session, orderBy: (t) => t.id),
+          await IssueNotePlace.db.find(session, orderBy: (t) => t.id),
         ),
       );
       // A review's page is titled by its review's row (S115).
       reviews._take(reviewRows, folderRows, unitRows);
       // Each chat's row names the issues started in it (S579).
       reviews._issueLists._take(issueChats);
+      // Where each issue's notes' words stand now (S591).
+      reviews._issuePages._take(notePlaces);
       // The pages first: whom a page's question waits on reads whether its
       // page's notes go together (S81).
       await pages._start(pageRows);

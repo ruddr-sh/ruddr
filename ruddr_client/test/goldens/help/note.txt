@@ -24,7 +24,10 @@ Usage:
       thread, a comment on their note's lines, or their review's summary.
       It replaces the thread's draft before it and waits there for the
       owner's Post review: nothing reaches GitHub before it. Prints the
-      draft's id.
+      draft's id. On an issue's note, as issue-harbor-5/n3, when their
+      Draft reply asks for it, it's the owner's one reply on the issue, in
+      place of any that waits, until their Post reply. Prints the note's
+      id.
   ruddr note resolve <note>
       Resolves the note <note>, as design/n3, with no change, as when you
       answered it in its thread, as far as you had its words.

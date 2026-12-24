@@ -7,3 +7,11 @@ fields:
   words: String
   ### When you last wrote it.
   at: DateTime
+  ### The chat whose agent wrote its words, by `ruddr note draft` on one of
+  ### the issue's notes (S591); null for yours, written or changed by you.
+  byChatId: int?
+  ### That chat's name, as its head shows it; null for yours.
+  by: String?
+  ### Whether the issue has closed on GitHub since it was drafted (S591):
+  ### it still waits. Null from a server before S591.
+  closed: bool?

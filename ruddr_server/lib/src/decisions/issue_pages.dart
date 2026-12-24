@@ -1,0 +1,779 @@
+part of 'decision_service.dart';
+
+/// Your first note on an issue, which asks who answers it (S591): it goes
+/// with the issue to the chat that takes it. On [element], as
+/// [PageService.note] takes an issue's, and the [words] you selected there;
+/// with [draft], a Draft reply, whose [text] may be blank.
+final class FirstNote {
+  const FirstNote({
+    required this.element,
+    required this.text,
+    this.words,
+    this.images = const [],
+    this.chips = const [],
+    this.draft = false,
+  });
+
+  final String element;
+  final String text;
+  final QuotedWords? words;
+  final List<ChatImage> images;
+  final List<MessageChip> chips;
+  final bool draft;
+}
+
+/// An issue's page (S591; github.md, *An issue, opened*): your notes on the
+/// words of its post and its comments, and on the whole issue, each a
+/// thread as a page's are (threads.md), one more place they stand on.
+///
+/// It's made as you first open the issue ([open]), or as your first note
+/// asks who answers ([noteTo]), one an issue of a project's repository: one
+/// that reads another repository from then on has another page for that
+/// one's issue of the same number. No chat holds it
+/// ([PageHolder]) until Start gives the issue to one (S579;
+/// [_IssueLists.giveTo]): the page goes with it ([_given]), and the notes
+/// already there go in that chat's one message. From then on each goes to
+/// that chat as a page's note does, and its agent answers with `ruddr note
+/// reply`. Undo gives it back to you as it was ([_takenBack]).
+///
+/// It has no file and no versions. A note keeps the words it's on, whose
+/// they are and where they started, and is found again after an edit on
+/// GitHub, or said to be gone ([_checked]); its thread stays either way.
+///
+/// Its agent's reply for GitHub, `ruddr note draft` on one of its notes, is
+/// the issue's one reply ([_IssueGlances]), never a draft of its thread.
+final class _IssuePages {
+  _IssuePages(this._reviews);
+
+  final ReviewService _reviews;
+
+  DecisionService get _decisions => _reviews._decisions;
+
+  PageService get _pages => _reviews._pages;
+
+  _IssueLists get _lists => _reviews._issueLists;
+
+  _IssueGlances get _glances => _reviews._glances;
+
+  /// The place of a note on the whole issue, from its box's Note.
+  static const whole = 'issue';
+
+  /// The place of a note on the issue's opening post.
+  static const post = 'post';
+
+  /// The place of a note on a comment, by GitHub's id, as `comment-701`.
+  static final _comment = RegExp(r'^comment-(\d+)$');
+
+  /// Where each note's words stand, when not as written, by its page and
+  /// its id, as the database keeps them.
+  final _places = <int, Map<String, IssueNotePlace>>{};
+
+  /// Each page's checks of its notes' words, one after another.
+  final _checks = KeyedSerial<int>('issue notes');
+
+  /// The topic a new page of issue [key]'s takes, as `issue-harbor-5` for
+  /// `mira/harbor`'s; with its owner too, `issue-sam-harbor-5`, where the
+  /// project's page of another repository's issue has that one, as a fork's
+  /// source and the fork share their name.
+  String _topicFor(_IssueKey key) {
+    final [owner, name] = key.repository.split('/');
+    final short = 'issue-${ReviewService._slugOf(name)}-${key.number}';
+    return _pages._pageOf(key.projectId, short)?.kind == PageKind.issue
+        ? 'issue-${ReviewService._slugOf('$owner-$name')}-${key.number}'
+        : short;
+  }
+
+  /// Takes where the notes' words stand, [rows], as the decisions start.
+  void _take(List<IssueNotePlace> rows) {
+    _places.clear();
+    for (final row in rows) {
+      (_places[row.pageId] ??= {})[row.note] = row;
+    }
+  }
+
+  /// Issue [key]'s page, null for none yet.
+  Page? _pageOf(_IssueKey key) => _pages._rows.values
+      .where(
+        (page) =>
+            page.projectId == key.projectId &&
+            page.issue == key.number &&
+            page.repository == key.repository,
+      )
+      .firstOrNull;
+
+  /// The issue [page], an issue's, is of.
+  static _IssueKey _keyOf(Page page) => (
+    projectId: page.projectId,
+    repository: page.repository!,
+    number: page.issue!,
+  );
+
+  /// Opens project [projectId]'s issue [number]'s page: the one it has, else
+  /// a new one, held by the chat Start gave the issue to, or by none.
+  /// Returns it.
+  ///
+  /// Throws [AgentException]: `invalid` for a project with no repository on
+  /// GitHub, or a topic another page holds; `notFound` for no such issue;
+  /// `failed` for one GitHub can't read now.
+  Future<Page> open(int projectId, int number) =>
+      _lists._starts.run(projectId, () => _opened(projectId, number));
+
+  /// [open], in project [projectId]'s Start and Undo turn.
+  Future<Page> _opened(int projectId, int number) async {
+    final key = await _glances.keyOf(projectId, number);
+    if (_pageOf(key) case final held?) return held;
+    await _glances.held(key);
+    await _lists._linksOf(projectId);
+    final chatId = _lists.chatOf(projectId, key.repository, number);
+    return _decisions._write(() async {
+      if (_pageOf(key) case final held?) return held;
+      final topic = _topicFor(key);
+      if (_pages._pageOf(projectId, topic) != null) {
+        throw DecisionService._invalid(
+          '$topic is another page\'s: one topic has one page',
+        );
+      }
+      return _pages._openWithNoFile(
+        projectId,
+        topic,
+        kind: PageKind.issue,
+        chatId: chatId,
+        issue: key,
+      );
+    });
+  }
+
+  /// Your first note on project [projectId]'s issue [number], and the chat
+  /// that answers it: [note], as [PageService.note] takes it, and the issue
+  /// given to chat [chatId] as [_IssueLists.giveTo] gives it, the note in
+  /// that chat's one message. Undo gives the issue and its page back to
+  /// you, the note kept. A message its chat refuses leaves the note on the
+  /// issue, for the next chat; the same [sendId] again gives that note,
+  /// never a second. Returns the note's entry.
+  ///
+  /// Throws [AgentException] as [open], [PageService.note] and
+  /// [_IssueLists.giveTo] do, and `invalid` for a page a chat holds: a note
+  /// on it goes through [PageService.note].
+  Future<PageEntry> noteTo(
+    int projectId,
+    int number,
+    int chatId,
+    FirstNote note, {
+    String? sendId,
+  }) => _lists._starts.run(projectId, () async {
+    final page = await _opened(projectId, number);
+    if (page.holder case final holder?) {
+      final sent = DecisionService._sentIn(
+        await _pages._threadOf(page),
+        sendId,
+      );
+      if (sent != null) return PageService._entryOf(sent);
+      throw DecisionService._invalid(
+        'chat $holder answers on #$number: your note goes to it as any note '
+        'on its page does',
+      );
+    }
+    _reviews._gives._checkChat(projectId, chatId, 'an issue');
+    // One closed since goes to no chat, so nothing is kept for one.
+    await _lists._issueOf(projectId, number);
+    final noted = await _firstNote(page, note, sendId: sendId);
+    await _lists._give(projectId, number, chatId, '');
+    await _boxSent(page, noted);
+    return noted;
+  });
+
+  /// Your [note] on [page], an issue's no chat holds, which goes with the
+  /// issue to the chat that takes it: the box keeps its words until then
+  /// ([_boxSent]).
+  Future<PageEntry> _firstNote(
+    Page page,
+    FirstNote note, {
+    String? sendId,
+  }) async => (await _pages._noted(
+    page.id!,
+    version: 1,
+    path: note.element,
+    element: note.element,
+    words: note.words,
+    text: note.text,
+    images: note.images,
+    chips: note.chips,
+    sendId: sendId,
+    draft: note.draft,
+  )).entry;
+
+  /// Takes [note] back from [page], as the start it was the first note of
+  /// failed.
+  Future<void> _unnoted(Page page, PageEntry note) => _decisions._write(
+    () => _pages._deleteFrom(
+      _pages._rows[page.id] ?? page,
+      note.id!,
+      of: note.id!,
+    ),
+  );
+
+  /// [note] of yours on [page], an issue's, went: one on the whole issue is
+  /// its box's, whose words go with it, on every device.
+  Future<void> _boxSent(Page page, PageEntry note) async {
+    if (note.element != whole) return;
+    await _reviews._issueBoxes.cleared(_keyOf(page));
+  }
+
+  /// Draft reply on project [projectId]'s issue [number]: your [text], which
+  /// may be blank, asks its agent for your reply on GitHub, in note [note]'s
+  /// thread, or, with none, in a new note on the whole issue, as the box's
+  /// Note asks it. It goes to the agent as a note does. With a reply
+  /// waiting already, the ask is to write that one again (n34): there's
+  /// never a second. Its [sendId] is taken once (S491). Returns its entry.
+  ///
+  /// Throws [AgentException] as [open] does, and `notFound` for no such
+  /// note.
+  Future<PageEntry> askDraft(
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  }) async {
+    final page = await open(projectId, number);
+    if (note == null) {
+      return _pages.note(
+        page.id!,
+        version: 1,
+        path: whole,
+        element: whole,
+        text: text,
+        sendId: sendId,
+        draft: true,
+      );
+    }
+    final waiting = await _glances.replyWaiting(_keyOf(page));
+    return _decisions._write(() async {
+      final row = await _pages._pageById(page.id!);
+      final thread = await _pages._threadOf(row);
+      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        return PageService._entryOf(sent);
+      }
+      return _pages._addToThread(row, {
+        'kind': 'write',
+        'id': 'n${PageService._nextNumber(thread)}',
+        'note': PageService._starterOf(row, thread, note),
+        'draft': true,
+        'again': ?waiting,
+        ..._pages._yours(row, text, const []),
+        'sendId': ?sendId,
+      });
+    });
+  }
+
+  /// The reply for GitHub [caller]'s agent drafted, [markdown], on note [id]
+  /// of issue page [row], as `ruddr note draft` puts it: the issue's one reply,
+  /// in place of any before it, which waits for your Post. It's its agent's
+  /// word for you, as a reply is. Returns the note's full id, as
+  /// `issue-harbor-5/n3`.
+  ///
+  /// Throws [AgentException]: `notFound` for no such note; `invalid` for no
+  /// Markdown.
+  Future<String> _drafted(
+    _Caller caller,
+    Page row,
+    String id,
+    String markdown,
+  ) async {
+    final words = DecisionService.trimmedMarkdown(markdown);
+    if (words.isEmpty) {
+      throw DecisionService._invalid('draft needs its Markdown');
+    }
+    final note = PageService._starterOf(row, await _pages._threadOf(row), id);
+    final at = await _glances.drafted(
+      _keyOf(row),
+      words,
+      by: caller.chatId,
+    );
+    unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.reply, at));
+    return '${row.topic}/$note';
+  }
+
+  /// Where a note of yours on issue page [page] goes, as its entry keeps it:
+  /// on [element], the whole issue, its post or a comment, its author with
+  /// it, and on the [words] you selected there; a [draft] ask's, with the
+  /// reply that waits already, which it's to write again.
+  ///
+  /// Throws [AgentException]: `invalid` for no such place; `notFound` for a
+  /// comment the issue doesn't have.
+  Future<Map<String, Object?>> _placeFor(
+    Page page,
+    String element,
+    QuotedWords? words, {
+    bool draft = false,
+  }) async {
+    final key = _keyOf(page);
+    final again = draft ? await _glances.replyWaiting(key) : null;
+    if (element == whole) {
+      return {'path': whole, 'element': whole, 'again': ?again};
+    }
+    if (element != post && !_comment.hasMatch(element)) {
+      throw DecisionService._invalid(
+        'a note on an issue is on $whole, $post or comment-<id>, not $element',
+      );
+    }
+    final said = _saidAt(await _glances.held(key), element);
+    if (said == null) {
+      throw DecisionService._notFound('#${key.number} has no $element');
+    }
+    return {
+      'path': element,
+      'element': element,
+      'author': said.author,
+      'words': ?wordsKept(words),
+      'again': ?again,
+    };
+  }
+
+  /// The Markdown at [element] of an issue as last [read], and its author;
+  /// null for a comment it doesn't have.
+  static ({String body, String author})? _saidAt(
+    _IssueRead read,
+    String element,
+  ) {
+    final item = switch (_comment.firstMatch(element)?.group(1)) {
+      null => read.issue,
+      final id =>
+        read.comments.where((each) => '${each['id']}' == id).firstOrNull,
+    };
+    if (item == null) return null;
+    return (
+      body: item['body'] as String? ?? '',
+      author: _IssueGlances._loginOf(item) ?? 'ghost',
+    );
+  }
+
+  /// What a note of yours in [entry] is on, as its agent is told it: `the
+  /// issue`, `the words “north basin” in its post, by mira`, or `tove's
+  /// comment`.
+  static String _onOf(Map<String, Object?> entry) {
+    if (entry['element'] == whole) return 'the issue';
+    final on = entry['element'] == post
+        ? 'its post, by ${entry['author']}'
+        : '${entry['author']}\'s comment';
+    return switch (wordsIn(entry)) {
+      final words? => '${wordsQuoted(words)} in $on',
+      null => on,
+    };
+  }
+
+  /// The call that answers [entry], your Draft reply on [row] in the thread
+  /// of note [note], on lines of its own, with the reply it's to write
+  /// again, if one waited as you asked.
+  static String _draftAskOf(
+    Page row,
+    Map<String, Object?> entry,
+    Object? note,
+  ) {
+    final waiting = switch (entry['again']) {
+      final String words =>
+        '\n  It takes the place of the one that waits:\n'
+            '${words.split('\n').map((line) => '  > $line').join('\n')}',
+      _ => '',
+    };
+    return '\n  Draft reply: draft it for GitHub with `ruddr note draft '
+        '${row.topic}/$note`; it waits for the owner\'s Post reply.$waiting';
+  }
+
+  // ---- An agent joins, and leaves.
+
+  /// Gives [link]'s issue's page, if it has one, to the chat it links the
+  /// issue to: it becomes that chat's, and your notes no agent was given
+  /// count as given. Returns those notes as the chat's message holds them,
+  /// a line each, and where they stood before, for Undo; null for no page.
+  Future<({List<String> lines, int before})?> _given(IssueChat link) =>
+      _decisions._write(() async {
+        var page = _pageOf(_linkedBy(link));
+        if (page == null) return null;
+        final before = page.watchedUpTo;
+        if (page.holder != link.chatId) {
+          page = await _pages._moveTo(page, link.chatId, line: false);
+        }
+        final notes = await _pages._toGive(page);
+        if (notes.upTo > page.watchedUpTo) {
+          await _pages._update(
+            page.copyWith(watchedUpTo: notes.upTo),
+            (t) => [t.watchedUpTo],
+          );
+        }
+        return (lines: notes.lines, before: before);
+      });
+
+  /// The issue [link] gives to its chat.
+  static _IssueKey _linkedBy(IssueChat link) => (
+    projectId: link.projectId,
+    repository: link.repository,
+    number: link.number,
+  );
+
+  /// [link]'s issue's page is yours again, held by no chat, as [_given] is
+  /// taken back. [undone], by Undo or a message that didn't go, its notes
+  /// that went with the issue are owed again to the next chat, but the
+  /// first note its Start made, which goes. Else, its chat deleted, each
+  /// stays given.
+  Future<void> _takenBack(IssueChat link, {required bool undone}) =>
+      _decisions._write(() async {
+        final page = _pageOf(_linkedBy(link));
+        if (page == null || page.holder != link.chatId) return;
+        final row = await _pages._moveTo(page, null, line: false);
+        if (!undone) return;
+        if (link.givenBefore case final before? when before < row.watchedUpTo) {
+          await _pages._update(
+            row.copyWith(watchedUpTo: before),
+            (t) => [t.watchedUpTo],
+          );
+        }
+        if (link.firstNote case final note?) {
+          await _pages._deleteFrom(row, note, of: note);
+        }
+      });
+
+  // ---- Its words, as GitHub edits them.
+
+  /// The entries of issue page [row]'s [thread], as the app gets them: each
+  /// note with where its words stand now ([_places]).
+  List<PageEntry> _entriesOf(Page row, List<Map<String, Object?>> thread) => [
+    for (final line in thread) _placed(row, PageService._entryOf(line)),
+  ];
+
+  /// [entry] of [row], a note's with where its words stand now.
+  PageEntry _placed(Page row, PageEntry entry) =>
+      switch (_places[row.id]?[entry.id]) {
+        final place? when entry.kind == PageEntryKind.note => entry.copyWith(
+          movedTo: place.movedTo,
+          goneAt: place.goneAt,
+        ),
+        _ => entry,
+      };
+
+  /// Issue [key] was read from GitHub as [read]: the notes on its words, on
+  /// its page if it has one, are found in it again, and the page takes its
+  /// title.
+  void issueRead(_IssueKey key, _IssueRead read) {
+    final page = _pageOf(key);
+    if (page == null) return;
+    unawaited(
+      _checks.run(page.id!, () => _checked(page.id!, read)).catchError((
+        Object error,
+      ) {
+        _decisions._log('${page.topic}: its notes not found again: $error');
+      }),
+    );
+  }
+
+  /// Issue page [row]'s title: its issue's number and title, as last read,
+  /// its number alone before that.
+  String _titleOf(Page row) => switch (_glances._read[_keyOf(row)]) {
+    final read? => '#${row.issue} ${read.issue['title'] ?? ''}'.trim(),
+    null => row.title ?? '#${row.issue}',
+  };
+
+  /// Finds each note on page [pageId]'s issue's words in the issue as
+  /// [read]: where they start now, or that they're gone, and since when;
+  /// each that moved is kept, and told to the page's watches.
+  Future<void> _checked(int pageId, _IssueRead read) => _decisions._write(
+    () async {
+      final row = _pages._rows[pageId];
+      if (row == null) return;
+      if (_titleOf(row) != row.title) await _pages._told(row);
+      final thread = await _pages._threadOf(row);
+      final gone = PageService._deletedIn(thread);
+      for (final entry in thread) {
+        final id = entry['id'];
+        if (entry['kind'] != 'note' ||
+            id is! String ||
+            gone.contains(id) ||
+            entry['element'] == whole) {
+          continue;
+        }
+        final held = _places[pageId]?[id];
+        final now = _foundIn(read, entry);
+        if (now.gone == (held?.goneAt != null) && now.at == held?.movedTo) {
+          continue;
+        }
+        await _keep(
+          pageId,
+          id,
+          held,
+          movedTo: now.at,
+          goneAt: now.gone ? _decisions._now().toUtc() : null,
+        );
+        _pages._tell(
+          row,
+          PageViewEvent(
+            kind: PageViewEventKind.entry,
+            entry: _placed(row, PageService._entryOf(entry)),
+          ),
+        );
+      }
+    },
+  );
+
+  /// Where the words of [entry], a note's, are in the issue as [read]: `at`
+  /// where they start now, null where they stand as written or are `gone`.
+  /// Words that moved are found where they stand nearest to where they
+  /// were, as the same words may stand twice. A note on a whole post or
+  /// comment is gone with it alone.
+  static ({int? at, bool gone}) _foundIn(
+    _IssueRead read,
+    Map<String, Object?> entry,
+  ) {
+    final said = _saidAt(read, '${entry['element']}');
+    if (said == null) return (at: null, gone: true);
+    final words = wordsIn(entry);
+    // An edit may leave the text shorter than where they started.
+    if (words == null ||
+        words.start <= said.body.length &&
+            said.body.startsWith(words.text, words.start)) {
+      return (at: null, gone: false);
+    }
+    int? nearest;
+    for (
+      var at = said.body.indexOf(words.text);
+      at >= 0;
+      at = said.body.indexOf(words.text, at + 1)
+    ) {
+      if (nearest == null ||
+          (at - words.start).abs() < (nearest - words.start).abs()) {
+        nearest = at;
+      }
+    }
+    return (at: nearest, gone: nearest == null);
+  }
+
+  /// Keeps where note [note]'s words on page [pageId] stand, in place of
+  /// [held]: [movedTo], or gone since [goneAt]; as written with neither.
+  Future<void> _keep(
+    int pageId,
+    String note,
+    IssueNotePlace? held, {
+    required int? movedTo,
+    required DateTime? goneAt,
+  }) async {
+    final places = _places[pageId] ??= {};
+    if (movedTo == null && goneAt == null) {
+      if (held == null) return;
+      await _decisions.withSession(
+        (session) => IssueNotePlace.db.deleteRow(session, held),
+      );
+      places.remove(note);
+      return;
+    }
+    places[note] = await _decisions.withSession(
+      (session) => held == null
+          ? IssueNotePlace.db.insertRow(
+              session,
+              IssueNotePlace(
+                pageId: pageId,
+                note: note,
+                movedTo: movedTo,
+                goneAt: goneAt,
+              ),
+            )
+          : IssueNotePlace.db.updateRow(
+              session,
+              held.copyWith(movedTo: movedTo, goneAt: goneAt),
+            ),
+    );
+  }
+
+  /// Done once each check of the notes' words under way ended.
+  Future<void> close() => _checks.idle;
+}
+
+/// What's yours in each issue, on every device (S591; github.md, *An
+/// issue, opened*): how far you've read it ([seen]), and the words you left
+/// in its box ([setDraft]), kept as a chat's draft is, by the same piece
+/// ([BoxDrafts]). Each glance of the issue is told of both.
+final class _IssueBoxes {
+  _IssueBoxes(this._reviews);
+
+  final ReviewService _reviews;
+
+  DecisionService get _decisions => _reviews._decisions;
+
+  _IssueGlances get _glances => _reviews._glances;
+
+  /// Each issue's row, once read: null for none.
+  final _rows = <_IssueKey, IssueYours?>{};
+
+  /// Each issue's writes of how far you've read it, one after another.
+  final _seen = KeyedSerial<_IssueKey>('issue places');
+
+  late final _drafts = BoxDrafts<_IssueKey>(
+    _decisions._now,
+    name: 'issue boxes',
+  );
+
+  /// Issue [key]'s row, read from the database once; null for none.
+  Future<IssueYours?> of(_IssueKey key) async {
+    if (_rows.containsKey(key)) return _rows[key];
+    final row = await _decisions.withSession(
+      (session) => IssueYours.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.projectId.equals(key.projectId) &
+            t.repository.equals(key.repository) &
+            t.number.equals(key.number),
+      ),
+    );
+    // A write meanwhile holds the newer.
+    return _rows.containsKey(key) ? _rows[key] : _rows[key] = row;
+  }
+
+  /// Issue [key]'s row as held, once [of] read it.
+  IssueYours? heldOf(_IssueKey key) => _rows[key];
+
+  /// The words in issue [key]'s box, and their side, as a glance tells
+  /// them: none, numbered 0, before any were written.
+  ChatDraft draftOf(_IssueKey key) {
+    final row = _rows[key];
+    return ChatDraft(
+      text: row?.draft ?? '',
+      at: row?.draftAt ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      version: row?.draftVersion ?? 0,
+      staged: const [],
+    );
+  }
+
+  /// Replaces the words in project [projectId]'s issue [number]'s box with
+  /// [text], written on its Note side with [note], else on its Comment side.
+  /// The last write wins, from any device, as a chat's draft's does. Returns
+  /// the draft stored, which each glance is told.
+  ///
+  /// Throws [AgentException] `invalid` for a project with no repository on
+  /// GitHub.
+  Future<ChatDraft> setDraft(
+    int projectId,
+    int number,
+    String text, {
+    required bool note,
+  }) async =>
+      _setDraft(await _glances.keyOf(projectId, number), text, note: note);
+
+  /// [setDraft] of issue [key]'s box.
+  Future<ChatDraft> _setDraft(
+    _IssueKey key,
+    String text, {
+    required bool note,
+  }) async {
+    await of(key);
+    return _drafts.write(
+      key,
+      last: () => _rows[key]?.draftVersion ?? 0,
+      change: (_, _) => (text: text, staged: null),
+      store: (draft) async {
+        await _write(
+          key,
+          (row) => row.copyWith(
+            draft: draft.text.isEmpty ? null : draft.text,
+            draftAt: draft.at,
+            draftVersion: draft.version,
+            draftNote: note && draft.text.isNotEmpty,
+          ),
+          (t) => [t.draft, t.draftAt, t.draftVersion, t.draftNote],
+        );
+        _glances._tell(key);
+      },
+    );
+  }
+
+  /// What you wrote in issue [key]'s box went: its words go, on every
+  /// device.
+  Future<void> cleared(_IssueKey key) async {
+    final row = await of(key);
+    if (row?.draft == null) return;
+    await _setDraft(key, '', note: false);
+  }
+
+  /// [reply], yours to issue [key], went to GitHub: the same words left in
+  /// its box go with it. Any others stay, as you didn't post them, and so do
+  /// words for your agent.
+  Future<void> posted(_IssueKey key, IssueReplyDraft reply) async {
+    final row = await of(key);
+    if (row == null || row.draftNote || row.draft?.trim() != reply.words) {
+      return;
+    }
+    await cleared(key);
+  }
+
+  /// You've read project [projectId]'s issue [number] up to [upTo], its
+  /// post's id or a comment's: kept for every device, whose glances are
+  /// told. It moves on only, by where the words stand in the issue: one
+  /// before what you've seen, or that the issue doesn't have, changes
+  /// nothing. Where what you'd seen is gone from GitHub, one written no
+  /// later stands before it.
+  ///
+  /// Throws [AgentException] as [_IssueGlances.held] does.
+  Future<void> seen(int projectId, int number, int upTo) async {
+    final key = await _glances.keyOf(projectId, number);
+    final read = await _glances.held(key);
+    final said = [read.issue, ...read.comments];
+    final to = said.indexWhere((each) => each['id'] == upTo);
+    if (to < 0) return;
+    final at = _IssueGlances._commentOf(said[to]).at;
+    await _seen.run(key, () async {
+      final held = await of(key);
+      final from = said.indexWhere((each) => each['id'] == held?.seenUpTo);
+      final before = switch ((from, held?.seenAt)) {
+        (>= 0, _) => to <= from,
+        (_, final seenAt?) => !at.isAfter(seenAt),
+        _ => false,
+      };
+      if (held?.seenUpTo != null && before) return;
+      await _write(
+        key,
+        (row) => row.copyWith(seenUpTo: upTo, seenAt: at),
+        (t) => [t.seenUpTo, t.seenAt],
+      );
+      _glances._tell(key);
+    });
+  }
+
+  /// Writes [change]'s [columns] on issue [key]'s row, made as it's first
+  /// written, and holds it.
+  Future<void> _write(
+    _IssueKey key,
+    IssueYours Function(IssueYours row) change,
+    List<Column> Function(IssueYoursTable t) columns,
+  ) async {
+    final row = await _decisions.withSession((session) async {
+      final held =
+          _rows[key] ??
+          (await IssueYours.db.insert(
+            session,
+            [
+              IssueYours(
+                projectId: key.projectId,
+                repository: key.repository,
+                number: key.number,
+                draftVersion: 0,
+              ),
+            ],
+            ignoreConflicts: true,
+          )).firstOrNull ??
+          (await IssueYours.db.findFirstRow(
+            session,
+            where: (t) =>
+                t.projectId.equals(key.projectId) &
+                t.repository.equals(key.repository) &
+                t.number.equals(key.number),
+          ))!;
+      return IssueYours.db.updateRow(session, change(held), columns: columns);
+    });
+    // Only what was written: the other's write may have changed the row
+    // meanwhile.
+    _rows[key] = change(_rows[key] ?? row);
+  }
+
+  /// Done once each write under way ended.
+  Future<void> close() async {
+    await _seen.idle;
+    await _drafts.idle;
+  }
+}

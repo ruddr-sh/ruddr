@@ -148,6 +148,11 @@ issues:
   - giveTo:
   - startCoordinator:
   - takeBack:
+  - open:
+  - noteTo:
+  - askDraft:
+  - seen:
+  - setDraft:
 pullRequests:
   - watch:
   - pin:

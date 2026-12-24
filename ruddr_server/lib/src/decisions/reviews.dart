@@ -373,12 +373,19 @@ final class ReviewService {
   }) => _gives.giveTo(pageId, chatId, ask, keepAsk: keepAsk);
 
   /// New reviewer: starts [request]'s chat and gives it PR review [pageId]
-  /// (S567; [_ReviewGives.startReviewer]). Returns its agent.
+  /// (S567; [_ReviewGives.startReviewer]), once for the app's [sendId]
+  /// (S591). Returns its agent.
   Future<AgentView> startReviewer(
     int pageId,
     LaunchRequest request, {
     bool keepAsk = true,
-  }) => _gives.startReviewer(pageId, request, keepAsk: keepAsk);
+    String? sendId,
+  }) => _gives.startReviewer(
+    pageId,
+    request,
+    keepAsk: keepAsk,
+    sendId: sendId,
+  );
 
   /// Undo of a give: PR review [pageId] is yours again, a reviewer New
   /// reviewer started deleted (S567; [_ReviewGives.takeBack]). Returns its
@@ -391,6 +398,12 @@ final class ReviewService {
   /// A project's open issues, from the server's copy of its repository's
   /// (S579).
   late final _issueLists = _IssueLists(this);
+
+  /// Each issue's page, your notes on its words (S591).
+  late final _issuePages = _IssuePages(this);
+
+  /// How far you've read each issue, and the words in its box (S591).
+  late final _issueBoxes = _IssueBoxes(this);
 
   /// Project [projectId]'s open PRs, as `pullRequests.watch` streams them
   /// (S556; [_PullLanes]): a snapshot of their rows, then each row as it
@@ -472,21 +485,72 @@ final class ReviewService {
   ) => _issueLists.find(projectId, tab, words);
 
   /// Start: project [projectId]'s issue [number] given to chat [chatId]
-  /// with [ask] (S579).
+  /// with [ask] (S579), once for the app's [sendId] (S591).
   Future<void> giveIssueTo(
     int projectId,
     int number,
     int chatId,
-    String ask,
-  ) => _issueLists.giveTo(projectId, number, chatId, ask);
+    String ask, {
+    String? sendId,
+  }) => _issueLists.giveTo(projectId, number, chatId, ask, sendId: sendId);
 
   /// Start on New coordinator: [request]'s chat started for project
-  /// [projectId]'s issue [number], given it (S579); returns its agent.
+  /// [projectId]'s issue [number], given it (S579), with your first [note]
+  /// on it, once for the app's [sendId] (S591); returns its agent.
   Future<AgentView> startIssueCoordinator(
     int projectId,
     int number,
-    LaunchRequest request,
-  ) => _issueLists.startCoordinator(projectId, number, request);
+    LaunchRequest request, {
+    FirstNote? note,
+    String? sendId,
+  }) => _issueLists.startCoordinator(
+    projectId,
+    number,
+    request,
+    note: note,
+    sendId: sendId,
+  );
+
+  /// Opens project [projectId]'s issue [number]'s page (S591;
+  /// [_IssuePages.open]): the one it has, or a new one. Returns it.
+  Future<Page> openIssue(int projectId, int number) =>
+      _issuePages.open(projectId, number);
+
+  /// Your first [note] on project [projectId]'s issue [number], and chat
+  /// [chatId], which answers it (S591; [_IssuePages.noteTo]). Returns the
+  /// note's entry.
+  Future<PageEntry> noteIssueTo(
+    int projectId,
+    int number,
+    int chatId,
+    FirstNote note, {
+    String? sendId,
+  }) => _issuePages.noteTo(projectId, number, chatId, note, sendId: sendId);
+
+  /// Draft reply on project [projectId]'s issue [number], in note [note]'s
+  /// thread, or for the whole issue with none (S591;
+  /// [_IssuePages.askDraft]). Returns its entry.
+  Future<PageEntry> askIssueDraft(
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  }) => _issuePages.askDraft(projectId, number, note, text, sendId: sendId);
+
+  /// You've read project [projectId]'s issue [number] up to [upTo] (S591;
+  /// [_IssueBoxes.seen]).
+  Future<void> seenIssue(int projectId, int number, int upTo) =>
+      _issueBoxes.seen(projectId, number, upTo);
+
+  /// Replaces the words in project [projectId]'s issue [number]'s box
+  /// (S591; [_IssueBoxes.setDraft]). Returns the draft stored.
+  Future<ChatDraft> setIssueDraft(
+    int projectId,
+    int number,
+    String text, {
+    required bool note,
+  }) => _issueBoxes.setDraft(projectId, number, text, note: note);
 
   /// Undo of Start: project [projectId]'s issue [number] linked to no chat
   /// (S579).
@@ -659,6 +723,8 @@ final class ReviewService {
     await _lanes.close();
     await _glances.close();
     await _issueLists.close();
+    await _issuePages.close();
+    await _issueBoxes.close();
     await _views.close();
     await _cards.close();
   }

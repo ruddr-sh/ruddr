@@ -23,6 +23,11 @@ enum PageKind implements _is.SerializableModel {
   /// read from git and gh, its row's `review` beside it; it has no file
   /// and no versions, and its notes are on lines.
   review,
+
+  /// An issue's (S591; github.md, *An issue, opened*), of its project's
+  /// repository on GitHub: your notes on the words of its post and its
+  /// comments, and on the whole issue; it has no file and no versions.
+  issue,
   unknown;
 
   static PageKind fromJson(String name) {
@@ -31,6 +36,8 @@ enum PageKind implements _is.SerializableModel {
         return PageKind.file;
       case 'review':
         return PageKind.review;
+      case 'issue':
+        return PageKind.issue;
       case 'unknown':
         return PageKind.unknown;
       default:

@@ -16,6 +16,13 @@ fields:
   ### Undo stops and deletes it.
   started: bool, default=false
   at: DateTime
+  ### Where your notes on the issue's page stood as Start gave them, the
+  ### number of the latest an agent was given (`Page.watchedUpTo`; S591):
+  ### Undo owes those after it again. Null for an issue with no page then.
+  givenBefore: int?
+  ### The note New coordinator started with (S591), by its id on the
+  ### issue's page, which its Undo takes back too; null for none.
+  firstNote: String?
 indexes:
   issue_chat_idx:
     fields: projectId, repository, number

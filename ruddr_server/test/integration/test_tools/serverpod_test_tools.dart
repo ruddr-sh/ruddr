@@ -5446,8 +5446,9 @@ class _IssuesEndpoint {
     int projectId,
     int number,
     int chatId,
-    String ask,
-  ) async {
+    String ask, {
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5464,6 +5465,7 @@ class _IssuesEndpoint {
             'number': number,
             'chatId': chatId,
             'ask': ask,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -5484,8 +5486,15 @@ class _IssuesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
     int number,
-    _iu2qilf2.LaunchRequest request,
-  ) async {
+    _iu2qilf2.LaunchRequest request, {
+    String? element,
+    String? text,
+    _i4vdkbz7.QuotedWords? words,
+    List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -5501,6 +5510,13 @@ class _IssuesEndpoint {
             'projectId': projectId,
             'number': number,
             'request': request,
+            'element': element,
+            'text': text,
+            'words': words,
+            'images': images,
+            'chips': chips,
+            'draft': draft,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -5545,6 +5561,209 @@ class _IssuesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i6jhwx2h.Page> open(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'open',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'open',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i6jhwx2h.Page>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> noteTo(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+    int chatId,
+    String element,
+    String text, {
+    _i4vdkbz7.QuotedWords? words,
+    List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+    bool? draft,
+    String? sendId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'noteTo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'noteTo',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'chatId': chatId,
+            'element': element,
+            'text': text,
+            'words': words,
+            'images': images,
+            'chips': chips,
+            'draft': draft,
+            'sendId': sendId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> askDraft(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+    String? note,
+    String text, {
+    String? sendId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'askDraft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'askDraft',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'note': note,
+            'text': text,
+            'sendId': sendId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> seen(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+    int upTo,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'seen',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'seen',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'upTo': upTo,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_izce5nij.ChatDraft> setDraft(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+    String text, {
+    bool? note,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'setDraft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'setDraft',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'text': text,
+            'note': note,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_izce5nij.ChatDraft>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -6852,6 +7071,7 @@ class _PagesEndpoint {
   _ida.Stream<_iln3vrjj.PageEvent> watch(
     _ist.TestSessionBuilder sessionBuilder, {
     bool? holdsNone,
+    bool? issues,
   }) {
     var _localTestStreamManager = _ist.TestStreamManager<_iln3vrjj.PageEvent>();
     _ist.callStreamFunctionAndHandleExceptions(
@@ -6866,7 +7086,10 @@ class _PagesEndpoint {
               createSessionCallback: (_) => _localUniqueSession,
               endpointPath: 'pages',
               methodName: 'watch',
-              arguments: {'holdsNone': holdsNone},
+              arguments: {
+                'holdsNone': holdsNone,
+                'issues': issues,
+              },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );
@@ -8812,6 +9035,7 @@ class _ReviewsEndpoint {
     int pageId,
     _iu2qilf2.LaunchRequest request, {
     bool? keepAsk,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8828,6 +9052,7 @@ class _ReviewsEndpoint {
             'pageId': pageId,
             'request': request,
             'keepAsk': keepAsk,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );

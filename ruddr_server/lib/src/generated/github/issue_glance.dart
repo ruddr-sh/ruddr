@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../chats/chat_draft.dart' as _io2m7w68;
 import '../github/issue_comment.dart' as _ims93ibg;
 import '../github/issue_reply.dart' as _irz8w52g;
 
@@ -32,6 +33,11 @@ abstract class IssueGlance
     required this.comments,
     this.reply,
     required this.login,
+    this.seenUpTo,
+    this.seenAt,
+    this.chatId,
+    this.draft,
+    this.draftNote,
   });
 
   factory IssueGlance({
@@ -44,6 +50,11 @@ abstract class IssueGlance
     required List<_ims93ibg.IssueComment> comments,
     _irz8w52g.IssueReply? reply,
     required String login,
+    int? seenUpTo,
+    DateTime? seenAt,
+    int? chatId,
+    _io2m7w68.ChatDraft? draft,
+    bool? draftNote,
   }) = _IssueGlanceImpl;
 
   factory IssueGlance.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -67,6 +78,19 @@ abstract class IssueGlance
               jsonSerialization['reply'],
             ),
       login: jsonSerialization['login'] as String,
+      seenUpTo: jsonSerialization['seenUpTo'] as int?,
+      seenAt: jsonSerialization['seenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['seenAt']),
+      chatId: jsonSerialization['chatId'] as int?,
+      draft: jsonSerialization['draft'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_io2m7w68.ChatDraft>(
+              jsonSerialization['draft'],
+            ),
+      draftNote: jsonSerialization['draftNote'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['draftNote']),
     );
   }
 
@@ -95,6 +119,30 @@ abstract class IssueGlance
   /// Your login on GitHub, the gh login's, whose face your reply draws.
   String login;
 
+  /// The last of its words you've seen, on any device, by GitHub's id: its
+  /// post's, the issue's own, else a comment's (S591). Null before you saw
+  /// any: it opens at its top.
+  int? seenUpTo;
+
+  /// When [seenUpTo]'s words were written (S591): once they're gone from
+  /// GitHub, what's new starts after it. Null with it.
+  DateTime? seenAt;
+
+  /// The chat it was started in (S579), whose agent answers your notes on
+  /// it (S591); null for none.
+  int? chatId;
+
+  /// The words in its box as the server keeps them, from any device (S591;
+  /// github.md, *An issue, opened*), as a chat's draft is ([ChatDraft]),
+  /// none staged: empty and numbered 0 before any were written. Null from
+  /// a server before S591.
+  _io2m7w68.ChatDraft? draft;
+
+  /// The side [draft]'s words were written on (S591): true for the box's
+  /// Note, to your agent, false for its Comment, on GitHub, and for none
+  /// kept. Null from a server before S591.
+  bool? draftNote;
+
   /// Returns a shallow copy of this [IssueGlance]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -108,6 +156,11 @@ abstract class IssueGlance
     List<_ims93ibg.IssueComment>? comments,
     _irz8w52g.IssueReply? reply = const _UndefinedIssueGlance$reply(),
     String? login,
+    int? seenUpTo,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    int? chatId,
+    _io2m7w68.ChatDraft? draft = const _UndefinedIssueGlance$draft(),
+    bool? draftNote,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -122,6 +175,11 @@ abstract class IssueGlance
       'comments': comments.toJson(valueToJson: (v) => v.toJson()),
       if (reply != null) 'reply': reply?.toJson(),
       'login': login,
+      if (seenUpTo != null) 'seenUpTo': seenUpTo,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (chatId != null) 'chatId': chatId,
+      if (draft != null) 'draft': draft?.toJson(),
+      if (draftNote != null) 'draftNote': draftNote,
     };
   }
 
@@ -138,6 +196,11 @@ abstract class IssueGlance
       'comments': comments.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (reply != null) 'reply': reply?.toJsonForProtocol(),
       'login': login,
+      if (seenUpTo != null) 'seenUpTo': seenUpTo,
+      if (seenAt != null) 'seenAt': seenAt?.toJson(),
+      if (chatId != null) 'chatId': chatId,
+      if (draft != null) 'draft': draft?.toJsonForProtocol(),
+      if (draftNote != null) 'draftNote': draftNote,
     };
   }
 
@@ -147,9 +210,16 @@ abstract class IssueGlance
   }
 }
 
+class _Undefined {}
+
 class _UndefinedIssueGlance$reply extends _is.UndefinedSentinel
     implements _irz8w52g.IssueReply {
   const _UndefinedIssueGlance$reply();
+}
+
+class _UndefinedIssueGlance$draft extends _is.UndefinedSentinel
+    implements _io2m7w68.ChatDraft {
+  const _UndefinedIssueGlance$draft();
 }
 
 class _IssueGlanceImpl extends IssueGlance {
@@ -163,6 +233,11 @@ class _IssueGlanceImpl extends IssueGlance {
     required List<_ims93ibg.IssueComment> comments,
     _irz8w52g.IssueReply? reply,
     required String login,
+    int? seenUpTo,
+    DateTime? seenAt,
+    int? chatId,
+    _io2m7w68.ChatDraft? draft,
+    bool? draftNote,
   }) : super._(
          number: number,
          title: title,
@@ -173,6 +248,11 @@ class _IssueGlanceImpl extends IssueGlance {
          comments: comments,
          reply: reply,
          login: login,
+         seenUpTo: seenUpTo,
+         seenAt: seenAt,
+         chatId: chatId,
+         draft: draft,
+         draftNote: draftNote,
        );
 
   /// Returns a shallow copy of this [IssueGlance]
@@ -189,6 +269,11 @@ class _IssueGlanceImpl extends IssueGlance {
     List<_ims93ibg.IssueComment>? comments,
     _irz8w52g.IssueReply? reply = const _UndefinedIssueGlance$reply(),
     String? login,
+    Object? seenUpTo = _Undefined,
+    DateTime? seenAt = const _is.$UndefinedDateTime(),
+    Object? chatId = _Undefined,
+    _io2m7w68.ChatDraft? draft = const _UndefinedIssueGlance$draft(),
+    Object? draftNote = _Undefined,
   }) {
     return IssueGlance(
       number: number ?? this.number,
@@ -200,6 +285,11 @@ class _IssueGlanceImpl extends IssueGlance {
       comments: comments ?? this.comments.map((e0) => e0.copyWith()).toList(),
       reply: reply is _is.UndefinedSentinel ? this.reply?.copyWith() : reply,
       login: login ?? this.login,
+      seenUpTo: seenUpTo is int? ? seenUpTo : this.seenUpTo,
+      seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
+      chatId: chatId is int? ? chatId : this.chatId,
+      draft: draft is _is.UndefinedSentinel ? this.draft?.copyWith() : draft,
+      draftNote: draftNote is bool? ? draftNote : this.draftNote,
     );
   }
 }

@@ -4343,10 +4343,23 @@ IssueGlance issueGlanceOf(wire.IssueGlance issue) => IssueGlance(
   post: issueCommentOf(issue.post),
   comments: List.unmodifiable(issue.comments.map(issueCommentOf)),
   reply: switch (issue.reply) {
-    final reply? => IssueReply(words: reply.words, at: reply.at),
+    final reply? => IssueReply(
+      words: reply.words,
+      at: reply.at,
+      byChat: switch (reply.byChatId) {
+        final by? => ChatId(by),
+        null => null,
+      },
+    ),
     null => null,
   },
   login: issue.login,
+  chat: switch (issue.chatId) {
+    final chat? => ChatId(chat),
+    null => null,
+  },
+  seenUpTo: issue.seenUpTo,
+  seenAt: issue.seenAt,
 );
 
 /// [comment], an issue's opening post or one of its comments, as the
