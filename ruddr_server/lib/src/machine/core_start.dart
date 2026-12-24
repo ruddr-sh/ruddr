@@ -100,6 +100,21 @@ final class CoreStart {
 
   Future<void>? _running;
 
+  /// Why the last start failed, in words, whoever asked for it: the
+  /// server's start, an add of hc's, or your click; null once one worked,
+  /// or a core [answered], and before any failed. What the machine's
+  /// readings tell while no core answers, as their `coreFailure`.
+  String? get failure => _failure;
+  String? _failure;
+
+  /// Told as each start ends, so the machine's readings send its [failure]
+  /// at once. Set by the server.
+  void Function()? onChange;
+
+  /// hc's core answers, whoever started it: why a start before it failed
+  /// is past.
+  void answered() => _failure = null;
+
   /// The line `--where` prints each variable on, after anything your
   /// profile prints.
   static const _whereMark = 'ruddr-hc:';
@@ -198,7 +213,20 @@ final class CoreStart {
   /// `HC_SOCKET` names, no hc, no user manager, a start that fails or runs
   /// past [limit], or no core answering after it.
   Future<void> start() =>
-      _running ??= _start().whenComplete(() => _running = null);
+      _running ??= _kept().whenComplete(() => _running = null);
+
+  /// A start, its [failure] kept as it ends.
+  Future<void> _kept() async {
+    try {
+      await _start();
+      _failure = null;
+    } on CoreStartException catch (error) {
+      _failure = error.message;
+      rethrow;
+    } finally {
+      onChange?.call();
+    }
+  }
 
   Future<void> _start() async {
     final socket = this.socket;

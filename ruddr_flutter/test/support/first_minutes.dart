@@ -37,8 +37,8 @@ final hcGap = gapOf(MachineGap.hc);
 
 /// The machine as a first start's server reads it: what it [missing],
 /// what it's [adding], the agents [signedOut], the kinds of account they
-/// sign in with, [signInWays], and the one [signingIn], and whether hc's
-/// core answers, as it does unless told.
+/// sign in with, [signInWays], and the one [signingIn], whether hc's core
+/// answers, as it does unless told, and why its start failed, [coreFailure].
 Machine readingWith({
   List<MachineGap> missing = const [],
   MachineAdding? adding,
@@ -47,9 +47,11 @@ Machine readingWith({
   AgentKind? signingIn,
   bool coreAnswers = true,
   String? wslDistro,
+  String? coreFailure,
 }) => Machine(
   coreAnswers: coreAnswers,
   wslDistro: wslDistro,
+  coreFailure: coreFailure,
   missing: missing,
   adding: adding,
   signedOut: signedOut,

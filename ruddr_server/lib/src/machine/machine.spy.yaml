@@ -93,6 +93,12 @@ fields:
   ### never false for a core no one asked yet (S301). Null from a server
   ### before S232.
   coreAnswers: bool?
+  ### Why the server's last start of hc's core failed (L554; startup.md,
+  ### The first minutes), in its words, while [coreAnswers] is false: its
+  ### own at its start, one that follows hc's add, or one you asked
+  ### (`machine.startCore`). Null once the core answers, with no start that
+  ### failed, and from a server before L554.
+  coreFailure: String?
   ### The WSL distro the server runs in, as WSL names it (S250; startup.md,
   ### The app, on Windows): the one the Windows app starts WSL in, kept by
   ### the app for while the server is down. The server's one reading of it

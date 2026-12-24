@@ -6,6 +6,7 @@ import '../../server_start_test.dart' show StartedServer;
 /// What the app read of the machine ([appReadsMachine]).
 typedef MachineRead = ({
   bool? coreAnswers,
+  String? coreFailure,
   String? adding,
   String? failed,
   List<String> missing,
@@ -13,11 +14,12 @@ typedef MachineRead = ({
 
 /// What the app reads of [server]'s machine once a reading holds [until]
 /// (S580): `core` for hc's core answering and nothing being added,
+/// `coreSilent` for hc here, its core not answering and nothing being added,
 /// `failed` for an add that failed, `adding` for one under way, `any` for
 /// the first reading. Read through its `machine.watch`, from a process of
 /// its own with no variable of this test's but the app's token, as the
-/// app, on the client this package resolves: its core's answer, what's
-/// being added, and what's missing, by name. Its token is [token], as a
+/// app, on the client this package resolves: its core's answer, why
+/// it didn't start, what's being added, and what's missing, by name. Its token is [token], as a
 /// server started again keeps it, else [server]'s app's.
 Future<MachineRead> appReadsMachine(
   StartedServer server, {
@@ -28,6 +30,7 @@ Future<MachineRead> appReadsMachine(
       jsonDecode(await _run(server, ['read', until], token: token)) as Map;
   return (
     coreAnswers: read['coreAnswers'] as bool?,
+    coreFailure: read['coreFailure'] as String?,
     adding: read['adding'] as String?,
     failed: read['failed'] as String?,
     missing: (read['missing'] as List).cast<String>(),
@@ -91,6 +94,8 @@ Future<void> main(List<String> args) async {
     final until = args[2];
     bool holds(Machine machine) => switch (until) {
       'core' => machine.coreAnswers == true && machine.adding == null,
+      'coreSilent' => machine.coreAnswers == false && machine.adding == null
+          && !(machine.missing ?? []).any((gap) => gap.what == 'hc'),
       'failed' => machine.adding?.failed != null,
       'adding' => machine.adding != null && machine.adding?.failed == null,
       _ => true,
@@ -104,6 +109,7 @@ Future<void> main(List<String> args) async {
         .timeout(const Duration(seconds: 90));
     print(jsonEncode({
       'coreAnswers': read.coreAnswers,
+      'coreFailure': read.coreFailure,
       'adding': read.adding?.what,
       'failed': read.adding?.failed,
       'missing': [for (final gap in read.missing ?? <MachineGap>[]) gap.what],

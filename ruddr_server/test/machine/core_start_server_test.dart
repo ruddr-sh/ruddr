@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../server_start_test.dart' show StartedServer;
 import 'support/core_starts.dart';
+import 'support/first_minutes_app.dart';
 import 'support/scratch_session.dart';
 
 /// The server starts hc's core when none answers (S232; startup.md, The
@@ -239,14 +240,14 @@ void main() {
       group('when the server starts, and says it started no core,', () {
         late StartedServer server;
         late bool answers;
-        late bool? read;
+        late MachineRead read;
 
         setUpAll(() async {
           server = await serverFor(session, start: shippedStart);
           addTearDown(server.stop);
           await server.untilSaid('hc: no core started: ');
           answers = await coreAnswers(session.socketPath);
-          read = await appReadsCoreAnswers(server);
+          read = await appReadsMachine(server, until: 'coreSilent');
         });
 
         test(
@@ -269,7 +270,16 @@ void main() {
         });
 
         test('then the app reads that hc\'s core doesn\'t answer.', () {
-          expect(read, isFalse);
+          expect(read.coreAnswers, isFalse);
+        });
+
+        test('then the app reads why, as its log says it.', () {
+          expect(
+            read.coreFailure,
+            'start-core.sh: no systemd user manager answers here, so hc '
+            'can\'t give its core a unit of its own, and the core would end '
+            'with whatever started it: nothing started',
+          );
         });
       });
     },

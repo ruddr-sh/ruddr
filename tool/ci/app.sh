@@ -85,6 +85,12 @@
 #   ends then; no batch starts after it, and a batch it ended is said
 #   stopped, never passed, as its flutter test exits 0 on it. The job then
 #   fails, with 130.
+#
+# A batch whose files each run on another system alone (@TestOn), as a
+# Mac's, runs no test here, which flutter test ends with 79, as dart test
+# does: it fails nothing, as such a file fails nothing among others (L563).
+# A job none of whose batches ran a test ends with 79 itself, so its caller
+# reads that none ran.
 set -euo pipefail
 # The part's tests, in its package's folder: their one list, which
 # ruddr_server/tool/ci_parts.dart reads too, for what they read by path
@@ -384,7 +390,7 @@ take_batch() {
 
 run_batches() {
   local process=$1 folder=$2 status=0 stop=0 batch name part started ended
-  local reporter taken
+  local reporter taken ran
   trap 'stop=1' INT TERM
   while [ "$stop" = 0 ] && [ ! -e "$work/page.failed" ]; do
     taken=0
@@ -405,17 +411,19 @@ run_batches() {
     started=$SECONDS
     # Its flutter test's pid, given before it starts, for a failed page
     # check to end it by; none starts once the check failed.
-    if (
+    ran=0
+    (
       cd "$folder" &&
         echo "$BASHPID" > "$work/$name.pid" &&
         [ ! -e "$work/page.failed" ] &&
         exec flutter test --no-pub --experimental-faster-testing -j 1 \
           "${captures[@]}" "${reporter[@]}" "${part[@]}"
-    ) 2>&1 | relay "$name" "$folder"; then
-      ended=passed
-    else
-      ended=failed
-    fi
+    ) 2>&1 | relay "$name" "$folder" || ran=$?
+    case $ran in
+      0) ended=passed ;;
+      79) ended=none ;;
+      *) ended=failed ;;
+    esac
     rm -f "$work/$name.pid"
     if [ "$stop" != 0 ] || [ -e "$work/page.failed" ]; then
       ended=stopped
@@ -428,9 +436,14 @@ run_batches() {
         flock "$took" tee -a "$took" > /dev/null ||
         echo "app.sh: $name's seconds weren't kept" >&2
     fi
+    if [ "$ended" = none ]; then
+      echo "app.sh: $name, ${#part[@]} files, ran none of their tests," \
+        "in $((SECONDS - started)) s"
+      continue
+    fi
     echo "app.sh: $name, ${#part[@]} files, $ended in $((SECONDS - started)) s"
+    echo "$name" >> "$work/$ended"
     if [ "$ended" != passed ]; then
-      echo "$name" >> "$work/$ended"
       status=1
     fi
   done
@@ -485,5 +498,8 @@ if [ -n "$page" ]; then
 fi
 if [ "$status" != 0 ]; then
   echo "app.sh: failed in $(paste -sd ' ' "$work/failed")" >&2
+elif [ ! -e "$work/passed" ]; then
+  echo "app.sh: none of its files has a test this system runs" >&2
+  status=79
 fi
 exit "$status"

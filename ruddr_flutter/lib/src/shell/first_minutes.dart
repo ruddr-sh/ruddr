@@ -118,7 +118,8 @@ final class RuddrFailed extends FirstStep {
   final String? words;
 
   /// Its sentence, the failure's words after what failed, where it has
-  /// some: hc's core that didn't answer in its time has none.
+  /// some: hc's core that didn't answer in its time has none, nor does one
+  /// a server from before L554 couldn't start.
   String get sentence {
     final failed = switch (what) {
       RuddrFailure.wsl => "WSL couldn't start",
@@ -529,13 +530,14 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       return RuddrFailed(RuddrFailure.core, why);
     }
     // hc here, its core not answering once the startup stopped waiting on
-    // it, nor its add: one under way starts its core as it ends (A459).
+    // it, nor its add: one under way starts its core as it ends (A459). Its
+    // reading says why, from a server that tells it (L554).
     if (machine != null &&
         machine.hcGap == null &&
         machine.coreAnswers == false &&
         startup is StartupIdle &&
         !_addsHc(machine)) {
-      return const RuddrFailed(RuddrFailure.core);
+      return RuddrFailed(RuddrFailure.core, machine.coreFailure);
     }
     return null;
   }

@@ -27,6 +27,7 @@ class Machine {
     this.holders,
     this.wslDistro,
     this.coreAnswers,
+    this.coreFailure,
     this.windowsStopped,
     this.proxyPort,
     this.missing = const [],
@@ -118,6 +119,11 @@ class Machine {
   /// core goes and comes; null from a server before S232.
   final bool? coreAnswers;
 
+  /// Why the server's last start of hc's core failed (L554; startup.md,
+  /// *The first minutes*), in its words, while the core doesn't answer; null
+  /// once it does, and from a server before L554.
+  final String? coreFailure;
+
   /// Why the PowerShell loop that reads Windows' figures stopped (S270;
   /// platform.md, *Windows with WSL*), in its last error's words, until it
   /// starts again ([Backend.startLoop]): Windows' figures null meanwhile.
@@ -180,10 +186,10 @@ class Machine {
   /// each vendor it has none of keep [last]'s, and so do a vendor's when it
   /// read, how its usage stands while it hasn't read that, and a
   /// subscription's windows it hasn't read yet. What it says of
-  /// its own state, its VM, whether hc's core answers and why Windows'
-  /// figures stopped, which subscriptions there are and until when each is
-  /// out ([Subscription.readAs]), its proxy's port, what it lacks and what
-  /// it adds, and its agents' logins, stand as given.
+  /// its own state, its VM, whether hc's core answers and why it didn't
+  /// start, why Windows' figures stopped, which subscriptions there are and
+  /// until when each is out ([Subscription.readAs]), its proxy's port, what
+  /// it lacks and what it adds, and its agents' logins, stand as given.
   Machine over(Machine? last) {
     if (last == null) return this;
     final windows = windowsStopped == null;
@@ -252,6 +258,7 @@ class Machine {
       holders: kept(holders, last.holders, windowsOwn: true),
       wslDistro: kept(wslDistro, last.wslDistro),
       coreAnswers: coreAnswers,
+      coreFailure: coreFailure,
       windowsStopped: windowsStopped,
       proxyPort: proxyPort,
       missing: missing,
@@ -265,18 +272,20 @@ class Machine {
   /// It with [remaining], [providers] and [subscriptions] as given, as a
   /// vendor's reading changes them alone, the distro the server runs in,
   /// [wslDistro], whether hc's core [coreAnswers], as its start changes
-  /// it, its [name], as a rename changes it, and what it lacks, [missing],
-  /// what Ruddr [adding] adds and its agents' logins, [signedOut] and
-  /// [signingIn], and the kinds of account they sign in with,
-  /// [signInWays], as Ruddr's adds and the agents' sign-ins change them
-  /// (A401), [adding], [signedOut] and [signingIn] null when given so; the rest as it
-  /// was, why Windows' figures stopped and its proxy's port too.
+  /// it, and why that start failed, [coreFailure], its [name], as a rename
+  /// changes it, and what it lacks, [missing], what Ruddr [adding] adds and
+  /// its agents' logins, [signedOut] and [signingIn], and the kinds of
+  /// account they sign in with, [signInWays], as Ruddr's adds and the
+  /// agents' sign-ins change them (A401), [coreFailure], [adding],
+  /// [signedOut] and [signingIn] null when given so; the rest as it was,
+  /// why Windows' figures stopped and its proxy's port too.
   Machine copyWith({
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
     List<Subscription>? subscriptions,
     String? wslDistro,
     bool? coreAnswers,
+    Object? coreFailure = _same,
     String? name,
     List<MachineGap>? missing,
     Object? adding = _same,
@@ -301,6 +310,9 @@ class Machine {
     holders: holders,
     wslDistro: wslDistro ?? this.wslDistro,
     coreAnswers: coreAnswers ?? this.coreAnswers,
+    coreFailure: coreFailure == _same
+        ? this.coreFailure
+        : coreFailure as String?,
     windowsStopped: windowsStopped,
     proxyPort: proxyPort,
     missing: missing ?? this.missing,
