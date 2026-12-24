@@ -12382,6 +12382,7 @@ final class AgentService {
     final resumedAt = session == null
         ? null
         : await transcriptEnd?.call(chatId);
+    if (_leftToNextStart(chatId)) return;
     _log(
       fresh
           ? 'starting chat $chatId fresh'
@@ -12399,6 +12400,7 @@ final class AgentService {
     if (held != null) {
       final note = held.note;
       await _hold(chatId, note, place: _takePlace(chatId, note, first: true));
+      if (_leftToNextStart(chatId)) return;
     }
     // The title it stands under, read before its new session gives one: its
     // own name from here, where it has none (L553).
@@ -12511,6 +12513,21 @@ final class AgentService {
         !picking(chatId) &&
         _waitingOf(chatId) == null &&
         _modelId(chat.agentKind, model) != latest;
+  }
+
+  /// Whether chat [chatId]'s launch is left to the next start, as the
+  /// server stops (S662): a closing server runs no launch, its connection
+  /// to hc stopping or stopped, which hc would refuse as not connected. Its
+  /// move stays open, as a server that dies there leaves it, and the next
+  /// start's recovery runs it ([_runReplay]). Read with nothing awaited
+  /// before the run.
+  bool _leftToNextStart(int chatId) {
+    if (!_closed) return false;
+    _log(
+      'chat $chatId\'s launch waits for the next start: the server is '
+      'stopping',
+    );
+    return true;
   }
 
   /// Chat [chatId]'s [launch], of [chat], ran nothing, as [error] tells:

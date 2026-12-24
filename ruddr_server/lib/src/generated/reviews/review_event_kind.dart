@@ -36,6 +36,11 @@ enum ReviewEventKind implements _is.SerializableModel {
   /// told before it (S626; [ReviewEvent.move]): to an app that reads
   /// moves alone.
   moved,
+
+  /// A new head, told by what moved since the view and the state told
+  /// before it (S665; [ReviewEvent.viewMove], [ReviewEvent.move]): to an
+  /// app that reads the view's moves alone.
+  headMoved,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -52,6 +57,8 @@ enum ReviewEventKind implements _is.SerializableModel {
         return ReviewEventKind.github;
       case 'moved':
         return ReviewEventKind.moved;
+      case 'headMoved':
+        return ReviewEventKind.headMoved;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:

@@ -80,6 +80,10 @@ final class ReviewService {
     sync: true,
   );
 
+  /// Each new head's view by what moved, as each stream that reads those
+  /// is told it (S665): made once a head, whatever the devices.
+  final _viewMoves = ReviewViewMoves();
+
   /// Each review whose card moved, by its page's id ([_keptRead]), for its
   /// page to be told again ([PageService.moved]; chat-open/p1 A).
   final _cards = StreamController<int>.broadcast(sync: true);
@@ -1605,26 +1609,53 @@ final class ReviewService {
   /// order, however slowly the stream is read: each move holds only what
   /// moved since the one before it.
   ///
+  /// With [readsViewMoves] too, as an app since A475 follows it, its view is
+  /// told whole in its snapshot alone: each new head is told by what moved
+  /// of its view since the one this stream told before ([ReviewViewMoves];
+  /// S665), and of its state over the view's new rows ([headStateMoveOf]),
+  /// whole still where places can't tell its view's move.
+  ///
   /// The stream fails with [AgentException] `notFound` for no such review,
   /// or `invalid` for one git can't read.
   Stream<ReviewEvent> get(
     int pageId, {
     bool tellsOpened = false,
     bool readsMoves = false,
+    bool readsViewMoves = false,
   }) {
     StreamSubscription<({int pageId, ReviewEvent event})>? changes;
     var cancelled = false;
     var viewing = false;
-    // The state this stream told last, which its next move is told from
-    // (S626).
+    final movesState = readsMoves || readsViewMoves;
+    // The state and the view this stream told last, which its next moves
+    // are told from (S626, S665).
     ReviewState? told;
+    ReviewView? toldView;
     // [event] as this stream tells it: a move of its state, by what moved,
-    // to an app that reads moves; null for a move that moved nothing.
+    // to an app that reads moves, and a new head by what moved of its view
+    // to one that reads those; null for a move that moved nothing.
     ReviewEvent? toldOf(ReviewEvent event) {
       final state = event.state;
-      if (!readsMoves || state == null) return event;
+      if (!movesState || state == null) return event;
       final before = told;
       told = state;
+      final view = event.view;
+      final viewBefore = toldView;
+      if (view != null) toldView = view;
+      if (event.kind == ReviewEventKind.head &&
+          readsViewMoves &&
+          view != null &&
+          viewBefore != null &&
+          before != null) {
+        return switch (_viewMoves.of(viewBefore, view)) {
+          final viewMove? => ReviewEvent(
+            kind: ReviewEventKind.headMoved,
+            viewMove: viewMove,
+            move: headStateMoveOf(before, state),
+          ),
+          null => event,
+        };
+      }
       if (event.kind != ReviewEventKind.state || before == null) return event;
       final move = stateMoveOf(before, state);
       if (move == null) return event;
@@ -1648,6 +1679,7 @@ final class ReviewService {
             );
             if (cancelled) return;
             told = snapshot.state;
+            toldView = snapshot.view;
             // A PR's own parts as last read (S258), taken as it follows
             // what's read after them; none of a closed one's, its threads
             // alone (S291, review/p7 A), its PR's a click away on GitHub.

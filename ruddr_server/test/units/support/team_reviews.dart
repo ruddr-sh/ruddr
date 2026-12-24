@@ -78,10 +78,18 @@ Future<void> handIn(
 }
 
 /// Follows review [pageId] as a device does until the test or group
-/// ends, its snapshot waited for: what it was told.
-Future<List<ReviewEvent>> following(UnitWorld world, int pageId) async {
+/// ends, its snapshot waited for: what it was told, its state's moves when
+/// it [readsMoves], and its view's when it [readsViewMoves].
+Future<List<ReviewEvent>> following(
+  UnitWorld world,
+  int pageId, {
+  bool readsMoves = false,
+  bool readsViewMoves = false,
+}) async {
   final events = <ReviewEvent>[];
-  final subscription = world.decisions.reviews.get(pageId).listen(events.add);
+  final subscription = world.decisions.reviews
+      .get(pageId, readsMoves: readsMoves, readsViewMoves: readsViewMoves)
+      .listen(events.add);
   addTearDown(subscription.cancel);
   await until(() => events.isNotEmpty);
   return events;

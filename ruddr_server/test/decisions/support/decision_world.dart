@@ -785,15 +785,17 @@ final class DecisionWorld {
 
   /// What the app gets of review [pageId] as it comes: the stream's
   /// snapshot first, waited for, then each event; its state's moves by
-  /// what moved with [readsMoves], as an app since A462 reads them (S626).
-  /// Followed until the test ends.
+  /// what moved with [readsMoves], as an app since A462 reads them (S626),
+  /// and its new heads by what moved with [readsViewMoves], as an app since
+  /// A475 reads them (S665). Followed until the test ends.
   Future<List<ReviewEvent>> reviewViewing(
     int pageId, {
     bool readsMoves = false,
+    bool readsViewMoves = false,
   }) async {
     final events = <ReviewEvent>[];
     final subscription = reviews
-        .get(pageId, readsMoves: readsMoves)
+        .get(pageId, readsMoves: readsMoves, readsViewMoves: readsViewMoves)
         .listen(events.add);
     addTearDown(subscription.cancel);
     await until(() => events.isNotEmpty);

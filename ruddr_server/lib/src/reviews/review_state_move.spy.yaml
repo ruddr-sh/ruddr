@@ -4,6 +4,9 @@
 ### where its rows' keys moved. That state with this applied, marks and
 ### parts as sets, each row in place of its key's, a list that's null
 ### kept, is the whole state an app before it is told at that moment.
+### At a new head told by what moved (S665; [ReviewEventKind.headMoved]),
+### its rows are its view's new ones, in their order: each row here is
+### that one, and every other the one told before of its key.
 class: ReviewStateMove
 fields:
   pageId: int
@@ -21,7 +24,7 @@ fields:
   parts: List<String>
   partsGone: List<String>
   ### The rows of its files and of its commits that moved, each whole, in
-  ### place of the row of its key.
+  ### place of the row of its key; at a moved head, those that came too.
   files: List<ReviewRow>
   commits: List<ReviewRow>
   ### As [ReviewState]'s, each whole where it moved, null where it didn't.
