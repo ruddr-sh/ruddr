@@ -1,0 +1,24 @@
+name: flutter_local_notifications_linux
+description: Linux implementation of the flutter_local_notifications plugin
+version: 8.0.2
+homepage: https://github.com/MaikuB/flutter_local_notifications/tree/master/flutter_local_notifications
+issue_tracker: https://github.com/MaikuB/flutter_local_notifications/issues
+
+flutter:
+  plugin:
+    implements: flutter_local_notifications
+    platforms:
+      linux:
+        # Ruddr (A405): no dartPluginClass, so nothing registers itself. Flutter
+        # asks for a part that builds something, so this one builds nothing
+        # (linux/CMakeLists.txt).
+        ffiPlugin: true
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_local_notifications_platform_interface: ^12.0.0
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.38.1"

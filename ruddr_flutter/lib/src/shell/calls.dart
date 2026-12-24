@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/call.dart';
 import '../model/chat.dart';
+import '../model/decision.dart' show Decision;
 import '../model/pairing.dart';
 import '../phone/pair_with_pc.dart' show pairScreenProvider;
 import '../phone/push.dart';
@@ -82,42 +83,37 @@ final shownChatProvider = Provider.family<ChatId?, DecisionShows>((ref, shows) {
   return ref.watch(openChatProvider)?.id;
 });
 
-/// The items that wait for you now, as Needs you and Not blocking list
-/// them: each Allow? and each stop that reaches you, a member's once its
-/// coordinator forwarded it, and each decision or check, with a reply on it,
-/// waiting or not blocking. Null until the chats and the decisions are
-/// first read, so that nothing reads as answered before then.
-final waitingItemsProvider = Provider<Set<CallItem>?>((ref) {
-  final chats = ref.watch(chatsProvider).value;
-  final decisions = ref.watch(decisionsProvider).value;
+/// Whether what [call] is about still waits for you in [chats] and
+/// [decisions], by the rule the server takes the phone's down by (SPEC §24,
+/// *Gone*): its decision or check open and on you, and its reply unseen;
+/// its Allow? or its stop reaching you, a member's once its coordinator
+/// forwarded it; its finished turn's chat not seen since, on any device.
+/// Null until both are first read, so that nothing reads as answered before
+/// then, and for a review's and the inbox's, which go only once opened.
+bool? stillWaits(Call call, List<Chat>? chats, List<Decision>? decisions) {
   if (chats == null || decisions == null) return null;
-  return {
-    for (final chat in chats) ...[
-      for (final approval in chat.approvalsReachingYou)
-        CallItem(CallType.approval, chat.id, approval: approval.id),
-      if (chat.stopReachesYou) CallItem(CallType.stopped, chat.id),
-    ],
-    for (final decision in decisions)
-      if (decision.open) ...[
-        CallItem(CallType.decision, decision.chat, decision: decision.id),
-        CallItem(CallType.reply, decision.chat, decision: decision.id),
-      ],
+  final item = call.item;
+  final chat = chats.where((each) => each.id == item.chat).firstOrNull;
+  final decision = decisions
+      .where((each) => each.id == item.decision)
+      .firstOrNull;
+  return switch (item.type) {
+    CallType.decision => decision != null && decision.onYou,
+    CallType.reply =>
+      decision != null && decision.onYou && decision.replyUnseen,
+    CallType.approval =>
+      chat != null &&
+          chat.approvalsReachingYou.any((each) => each.id == item.approval),
+    CallType.stopped => chat != null && chat.stopReachesYou,
+    CallType.finished =>
+      chat != null && (chat.seenAt?.isBefore(call.at) ?? true),
+    CallType.review || CallType.github => null,
   };
-});
-
-/// Whether [item] is of a kind Needs you or Not blocking lists while it
-/// waits; a finished turn, a review and the inbox go only once opened.
-bool _listed(CallItem item) => switch (item.type) {
-  CallType.decision ||
-  CallType.reply ||
-  CallType.approval ||
-  CallType.stopped => true,
-  CallType.finished || CallType.review || CallType.github => false,
-};
+}
 
 /// The calls (SPEC §24; calls.md), over [child]: the app's place, sent to
 /// the server at once, at each change and every [placeAgain]; each call it
-/// routes here, as the quiet toast in front or a Windows notification
+/// routes here, as the quiet toast in front or a system notification
 /// behind, but none for the chat you're reading; each notification taken
 /// down once its item no longer waits or you open it; and on the phone, its
 /// push.
@@ -129,13 +125,12 @@ class Calls extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shows = DecisionShows.of(context, ref);
-    final place = usePlace(ref, shows);
-    final now = _usePlaceNow(ref, place);
     final latestShows = useRef(shows);
     latestShows.value = shows;
-    final notifications = _useNotifications(ref, place, latestShows);
-    _useCalls(ref, place, now, (call) {
-      final place = now();
+    final now = usePlace(ref, shows);
+    final notifications = _useNotifications(ref, now, latestShows);
+    _useCalls(ref, now, (call) {
+      final place = now.value;
       if (place.front && place.chat == call.chat) return;
       switch (call.showAs) {
         case CallShow.toast:
@@ -160,78 +155,44 @@ class Calls extends HookConsumerWidget {
   }
 }
 
-/// Where the app is at this moment, for what comes between two frames:
-/// [place] as last built, but behind once its window lost the focus since.
-/// A window that closes or is minimized draws no frame that would say so.
-AppPlace Function() _usePlaceNow(WidgetRef ref, AppPlace place) {
-  final frame = ref.watch(windowFrameProvider);
-  final built = useRef(place);
-  built.value = place;
-  return useCallback(
-    () =>
-        frame == null || frame.focused.value ? built.value : built.value.behind,
-    [frame],
-  );
-}
-
-/// Watches the calls with the app's places, [place] at once, then at each
-/// change, the window's loss of the focus before its next frame, and every
-/// [placeAgain] as [now] has it, and gives each call to [route].
+/// Watches the calls with the app's places, [now] at once, then as it
+/// changes and every [placeAgain], and gives each call to [route].
 void _useCalls(
   WidgetRef ref,
-  AppPlace place,
-  AppPlace Function() now,
+  ValueListenable<AppPlace> now,
   void Function(Call) route,
 ) {
   final backend = ref.watch(backendProvider);
-  final focused = ref.watch(windowFrameProvider)?.focused;
-  final sending = useRef<StreamController<AppPlace>?>(null);
-  final sent = useRef<AppPlace?>(null);
   final routing = useRef(route);
   routing.value = route;
   useEffect(() {
     final places = StreamController<AppPlace>();
-    sending.value = places;
-    places.add(sent.value = now());
-    final again = Timer.periodic(
-      placeAgain,
-      (_) => places.add(sent.value = now()),
-    );
+    void send() => places.add(now.value);
+    send();
+    now.addListener(send);
+    final again = Timer.periodic(placeAgain, (_) => send());
     final calls = backend
         .watchCalls(places.stream)
         .listen((call) => routing.value(call));
     return () {
+      now.removeListener(send);
       again.cancel();
       unawaited(calls.cancel());
       unawaited(places.close());
-      sending.value = null;
     };
   }, [backend, now]);
-  void tell() {
-    final place = now();
-    if (place != sent.value) sending.value?.add(sent.value = place);
-  }
-
-  useEffect(() {
-    focused?.addListener(tell);
-    return () => focused?.removeListener(tell);
-  }, [focused, now]);
-  useEffect(() {
-    tell();
-    return null;
-  }, [place]);
 }
 
 /// The desktop's notifications (calls.md, *A42's answers* and its
 /// precision 2): what shows a call behind the window; each one opened
 /// bringing the window forward on its item; and each one taken down once
 /// its item no longer waits, after it was seen waiting, or as you open its
-/// chat in front. Each is its call's, so two replies on one decision are
-/// two, and both go as it settles. On the phone, there are none. Decisions
-/// show as [shows] says now.
+/// chat in front, as [now] says. Each is its call's, so two replies on one
+/// decision are two, and both go as it settles. On the phone, there are
+/// none. Decisions show as [shows] says now.
 void Function(Call) _useNotifications(
   WidgetRef ref,
-  AppPlace place,
+  ValueListenable<AppPlace> now,
   ObjectRef<DecisionShows> shows,
 ) {
   final notifications = ref.watch(systemNotificationsProvider);
@@ -248,27 +209,42 @@ void Function(Call) _useNotifications(
     });
     return opened?.cancel;
   }, [notifications, frame]);
-  final waiting = ref.watch(waitingItemsProvider);
+  bool? waitsNow(Call call) => stillWaits(
+    call,
+    ref.read(chatsProvider).value,
+    ref.read(decisionsProvider).value,
+  );
+  // As each comes, not by the next frame: you answer or read elsewhere with
+  // this window closed or minimized, which draws none.
   useEffect(() {
     if (notifications == null) return null;
-    for (final MapEntry(key: id, value: kept) in [...out.value.entries]) {
-      final item = kept.call.item;
-      final waits = waiting?.contains(item);
-      final seen = kept.seen || waits == true;
-      if (seen != kept.seen) out.value[id] = (call: kept.call, seen: seen);
-      final opened = place.front && place.chat == item.chat;
-      final answered = _listed(item) && seen && waits == false;
-      if (opened || answered) {
-        out.value.remove(id);
-        unawaited(notifications.remove(kept.call));
+    void takeDown() {
+      final place = now.value;
+      for (final MapEntry(key: id, value: kept) in [...out.value.entries]) {
+        final waits = waitsNow(kept.call);
+        final seen = kept.seen || waits == true;
+        if (seen != kept.seen) out.value[id] = (call: kept.call, seen: seen);
+        final opened = place.front && place.chat == kept.call.chat;
+        final answered = seen && waits == false;
+        if (opened || answered) {
+          out.value.remove(id);
+          unawaited(notifications.remove(kept.call));
+        }
       }
     }
-    return null;
-  }, [notifications, waiting, place]);
+
+    final chats = ref.listenManual(chatsProvider, (_, _) => takeDown());
+    final decisions = ref.listenManual(decisionsProvider, (_, _) => takeDown());
+    now.addListener(takeDown);
+    return () {
+      now.removeListener(takeDown);
+      chats.close();
+      decisions.close();
+    };
+  }, [notifications, now]);
   return (call) {
     if (notifications == null) return;
-    final waits = ref.read(waitingItemsProvider)?.contains(call.item);
-    out.value[call.id] = (call: call, seen: waits ?? false);
+    out.value[call.id] = (call: call, seen: waitsNow(call) ?? false);
     unawaited(notifications.show(call, chats: ref.read(chatNamesProvider)));
   };
 }
@@ -403,50 +379,97 @@ void _usePush(
   }, [push, backend]);
 }
 
-/// Where the app is now, for the server's routing (calls.md, *A42's
-/// answers*), on the platform it runs on, with the chat its window shows,
-/// where decisions show as [shows] says. On a desktop, in front while its
-/// window has the focus and the PC is in use: input in the last
-/// [awayAfter], and unlocked, read every [presenceRead] while it has the
-/// focus, where the PC's presence is read, as on Windows. On the phone, in
-/// front while the app shows.
-AppPlace usePlace(WidgetRef ref, DecisionShows shows) {
-  final frame = ref.watch(windowFrameProvider);
-  final focused = useValueListenable(frame?.focused ?? _noWindow);
-  final lifecycle = useAppLifecycleState();
-  final present = usePresent(
-    ref.watch(pcPresenceProvider),
-    reading: frame != null && focused,
-  );
+/// Where the app is, as it changes, for the server's routing (calls.md,
+/// *A42's answers*), on the platform it runs on, with the chat its window
+/// shows, where decisions show as [shows] says ([useFront]).
+ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
+  final front = useFront(ref);
   final chat = ref.watch(shownChatProvider(shows));
-  return AppPlace(
-    platform: defaultTargetPlatform,
-    front: frame != null
-        ? focused && present
-        : lifecycle == null || lifecycle == AppLifecycleState.resumed,
-    chat: chat,
-  );
+  final latestChat = useRef(chat);
+  latestChat.value = chat;
+  final place = useMemoized(() {
+    AppPlace read() => AppPlace(
+      platform: defaultTargetPlatform,
+      front: front.value,
+      chat: latestChat.value,
+    );
+    return (now: ValueNotifier(read()), read: read);
+  }, [front]);
+  void tell() => place.now.value = place.read();
+  useEffect(() {
+    front.addListener(tell);
+    return () {
+      front.removeListener(tell);
+      place.now.dispose();
+    };
+  }, [place]);
+  useEffect(() {
+    tell();
+    return null;
+  }, [chat]);
+  return place.now;
 }
 
-/// What a phone, with no window, reads for its window's focus.
-final _noWindow = ValueNotifier(false);
+/// Whether a desktop's app is in front now: its window, [frame], has the
+/// focus, and its PC is in use, with input in the last [awayAfter] and
+/// unlocked, as far as the desktop tells them ([presence]).
+bool inFront(WindowFrame frame, PcPresence? presence) =>
+    frame.focused.value &&
+    (presence == null || (!presence.locked && presence.idle < awayAfter));
 
-/// Whether you're at the PC, by [presence]: true with none to read. While
-/// [reading], each build reads it, and so does every [presenceRead], which
-/// builds again when it changed; otherwise it stands as last read.
-bool usePresent(PcPresence? presence, {required bool reading}) {
-  bool read() =>
-      presence == null || (!presence.locked && presence.idle < awayAfter);
-  final last = useRef<bool?>(null);
-  final changed = useState(0);
-  final present = reading ? read() : last.value ?? read();
-  last.value = present;
+/// Whether the app is in front, as it changes, with or without a frame: a
+/// window that's closed or minimized, or behind a Mac's locked screen, draws
+/// none. On a desktop, as [inFront] says, read as the window takes the focus
+/// and every [presenceRead] while it has it. On the phone, while the app
+/// shows.
+ValueListenable<bool> useFront(WidgetRef ref) {
+  final frame = ref.watch(windowFrameProvider);
+  final presence = ref.watch(pcPresenceProvider);
+  final front = useMemoized(() {
+    bool read() => frame == null
+        ? switch (WidgetsBinding.instance.lifecycleState) {
+            null || AppLifecycleState.resumed => true,
+            _ => false,
+          }
+        : inFront(frame, presence);
+    return (now: ValueNotifier(read()), read: read);
+  }, [frame, presence]);
   useEffect(() {
-    if (!reading || presence == null) return null;
-    final timer = Timer.periodic(presenceRead, (_) {
-      if (read() != last.value) changed.value++;
-    });
-    return timer.cancel;
-  }, [presence, reading]);
-  return present;
+    void tell() => front.now.value = front.read();
+    if (frame == null) {
+      final heard = AppLifecycleListener(onStateChange: (_) => tell());
+      return () {
+        heard.dispose();
+        front.now.dispose();
+      };
+    }
+    Timer? reading;
+    Future<void> readAgain() async {
+      await presence!.refresh();
+      if (reading != null) tell();
+    }
+
+    void follow() {
+      reading?.cancel();
+      reading = null;
+      if (presence == null || !frame.focused.value) return;
+      reading = Timer.periodic(presenceRead, (_) => readAgain());
+      unawaited(readAgain());
+    }
+
+    void focus() {
+      tell();
+      follow();
+    }
+
+    follow();
+    frame.focused.addListener(focus);
+    return () {
+      frame.focused.removeListener(focus);
+      reading?.cancel();
+      reading = null;
+      front.now.dispose();
+    };
+  }, [front]);
+  return front.now;
 }

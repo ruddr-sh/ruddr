@@ -32,8 +32,8 @@ abstract interface class SystemNotifications {
 /// A notification you opened: its [call]'s id and its [item].
 typedef OpenedCall = ({int call, CallItem item});
 
-/// The desktop's notifications, which `main` sets on Windows; with none, a
-/// call behind the window shows nowhere on this device.
+/// The desktop's notifications, which `main` sets on one; with none, a call
+/// behind the window shows nowhere on this device.
 final systemNotificationsProvider = Provider<SystemNotifications?>(
   (ref) => null,
 );
@@ -44,14 +44,12 @@ final systemNotificationsProvider = Provider<SystemNotifications?>(
 /// the app never hears. Its title reads each chat [chats] lists written by
 /// its number as `@name` (L181).
 String toastXml(Call call, {ChatNames chats = ChatNames.none}) {
-  final opened = _escaped(
-    jsonEncode({'call': '${call.id}', ...call.item.data}),
-  );
+  final opened = escapedMarkup(openedPayload(call));
   final title = notifiedTitle(call, chats: chats);
   return '<toast launch="$opened">'
       '<visual><binding template="ToastGeneric">'
-      '<text>${_escaped(call.heading)}</text>'
-      '${title == null ? '' : '<text>${_escaped(title)}</text>'}'
+      '<text>${escapedMarkup(call.heading)}</text>'
+      '${title == null ? '' : '<text>${escapedMarkup(title)}</text>'}'
       '</binding></visual>'
       '<actions>'
       '<action content="Open" arguments="$opened" activationType="foreground"/>'
@@ -68,13 +66,19 @@ String toastXml(Call call, {ChatNames chats = ChatNames.none}) {
 String? notifiedTitle(Call call, {ChatNames chats = ChatNames.none}) =>
     notifiedTitleOf(call.item.type, call.title, chats: chats);
 
-/// [text] as XML's text and attributes take it.
-String _escaped(String text) => text
+/// [text] as XML's text and attributes take it, and as a Linux desktop's
+/// markup does.
+String escapedMarkup(String text) => text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
+
+/// What [call]'s notification keeps, which its click gives back
+/// ([openedOf]): its call's id and its item.
+String openedPayload(Call call) =>
+    jsonEncode({'call': '${call.id}', ...call.item.data});
 
 /// The call a notification's activation gave back, or null for anything
 /// else, as Dismiss's.
@@ -91,6 +95,18 @@ OpenedCall? openedOf(String? payload) {
   }
   return null;
 }
+
+/// Reports [error], met while [doing] with the system's notifications, as
+/// the app goes on.
+void reportNotifying(Object error, StackTrace stack, String doing) =>
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
 
 /// Windows' notifications, as A42's probe found them
 /// (`docs/probes/a42-probe.txt`). flutter_local_notifications writes the
@@ -160,7 +176,7 @@ final class WindowsNotifications implements SystemNotifications {
       );
       return ready == true ? notifications : null;
     } catch (error, stack) {
-      _report(error, stack, 'while registering for notifications');
+      reportNotifying(error, stack, 'while registering for notifications');
       return null;
     }
   }
@@ -182,18 +198,7 @@ final class WindowsNotifications implements SystemNotifications {
     try {
       await _channel.invokeMethod<void>(method, {'app': _app, ...arguments});
     } on PlatformException catch (error, stack) {
-      _report(error, stack, 'as Windows was to $method a notification');
+      reportNotifying(error, stack, 'as Windows was to $method a notification');
     }
-  }
-
-  static void _report(Object error, StackTrace stack, String doing) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
   }
 }

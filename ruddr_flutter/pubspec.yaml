@@ -36,10 +36,12 @@ dependencies:
   # The thread's list (chat.md, *Fixes you asked for*, 2): a steady scroll
   # bar, and jumps to a message. Pinned, as it lays out what you read.
   positioned_sliver_list: 0.2.5
-  # The calls (calls.md, *A42's answers*): Windows' notifications and the
-  # phone's, the phone's push through FCM, and the PC's input and lock read
-  # through Win32. Pinned, as each shows a call. Windows' Firebase reads its
-  # C++ SDK from FIREBASE_CPP_SDK_DIR at the build.
+  # The calls (calls.md, *A42's answers*): each desktop's notifications and
+  # the phone's, the phone's push through FCM, and the PC's input and lock,
+  # read through Win32, a Mac's Core Graphics and Linux's D-Bus. Pinned, as
+  # each shows a call. Windows' Firebase reads its C++ SDK from
+  # FIREBASE_CPP_SDK_DIR at the build.
+  dbus: 0.8.1
   ffi: 2.2.0
   # The phone's installation at Firebase, deleted as its pairing ends, its
   # push token with it (L497), so that Google forgets the phone.
@@ -127,6 +129,10 @@ dependency_overrides:
   # The Android part as the app forks it (L56; its FORK.md): built on AGP 9.
   flutter_inappwebview_android:
     path: third_party/flutter_inappwebview_android
+  # The notifications' Linux part as the app forks it (A405; its FORK.md):
+  # nothing of it, as the app asks the desktop itself.
+  flutter_local_notifications_linux:
+    path: third_party/flutter_local_notifications_linux
 
 dev_dependencies:
   flutter_test:

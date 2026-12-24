@@ -796,7 +796,7 @@ const _parts = {
 };
 
 /// The app's folders that only one of its platforms ships, for a mark: its
-/// own code, its runner and its fork of the web view's plugin. The phone's
+/// own code, its runner and its forks of plugins. The phone's
 /// are Android's and the iPhone's alike (S548).
 const _platforms = {
   'phone': [
@@ -810,7 +810,10 @@ const _platforms = {
     'ruddr_flutter/third_party/flutter_inappwebview_windows/',
   ],
   'macOS': ['ruddr_flutter/macos/'],
-  'linux': ['ruddr_flutter/linux/'],
+  'linux': [
+    'ruddr_flutter/linux/',
+    'ruddr_flutter/third_party/flutter_local_notifications_linux/',
+  ],
 };
 
 /// The tests in the parts' folders, which no platform ships.

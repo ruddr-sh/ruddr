@@ -26,19 +26,8 @@ final toastOpen = onToast(find.text('Open'));
 
 /// Starts the app on [backend] in a desktop window that has the focus, and
 /// opens Search's chat.
-Future<void> readSearchOnDesktop(
-  WidgetTester tester,
-  FakeBackend backend,
-) async {
-  await pumpApp(
-    tester,
-    backend: backend,
-    frame: FakeFrame(),
-    clock: drawingClock(CallsPage.at),
-  );
-  await readDecisions(tester);
-  await showChat(tester, ChatState.search.id);
-}
+Future<void> readSearchOnDesktop(WidgetTester tester, FakeBackend backend) =>
+    startOnSearch(tester, backend, frame: FakeFrame());
 
 /// Starts the app on [backend] at the phone drawing's size, on Home.
 Future<void> showHomeOnPhone(WidgetTester tester, FakeBackend backend) async {
