@@ -43,7 +43,7 @@ final class RecordingClient extends wire.Client {
     Map<String, dynamic> args, {
     bool authenticated = true,
   }) async {
-    taken.add((endpoint: endpoint, method: method, args: args));
+    taken.add((endpoint: endpoint, method: method, args: _given(args)));
     return answer as T;
   }
 
@@ -55,11 +55,18 @@ final class RecordingClient extends wire.Client {
     Map<String, Stream> streams, {
     bool authenticated = true,
   }) {
-    streamed.add((endpoint: endpoint, method: method, args: args));
+    streamed.add((endpoint: endpoint, method: method, args: _given(args)));
     final quiet = StreamController<G>();
     addTearDown(quiet.close);
     return quiet.stream;
   }
+
+  /// What the app gave of a call's [args]. The generated client fills in a
+  /// null for each one left out, so without this a parameter the server adds
+  /// would fail tests of calls that don't give it.
+  Map<String, dynamic> _given(Map<String, dynamic> args) => {
+    for (final MapEntry(:key, :value) in args.entries) key: ?value,
+  };
 }
 
 /// The images a call's [args] carry, each by its name and bytes; null for
