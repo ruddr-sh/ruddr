@@ -44,6 +44,14 @@ import 'skill_lines.dart';
 /// start, is typed its skills (AgentService.skillsInstead). Looked at
 /// too as it starts to wait.
 ///
+/// So does a chat that follows a tab, once that tab's latest moved
+/// (S568; other-agents.md, *Models from the agent*; AgentService.offItsTab):
+/// at its idle moment, as one behind the launch is, onto that latest, one
+/// such chat at a time, the next once the last is back, as Opus's move
+/// takes the many chats on it; looked at as its agent's list changes
+/// (ModelReads.changes), and at each of [roleLooks], for a models.yaml
+/// edit.
+///
 /// At an idle moment with nothing to relaunch, a Claude whose session
 /// holds a skill of Ruddr's that changed since it loaded it is owed a line
 /// saying so ([skills], S289): a relaunch resumes it with the copy it
@@ -104,6 +112,10 @@ final class Relaunches {
   /// moment was logged, once each.
   final _toldWaiting = <int>{};
 
+  /// The chat that relaunches onto its tab's latest now (S568), while it
+  /// does: one at a time, so the many on one tab don't all start at once.
+  int? _ontoLatest;
+
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   /// Follows the fleet from now on, each change given once the server's
@@ -155,6 +167,10 @@ final class Relaunches {
     });
     if (rolesWritten case final written?) follow(written, _lookInRoles);
     follow(roleLooks, (_) => _lookInRoles(null));
+    // An agent's list read anew may move a tab's latest (S568).
+    if (agents.models?.reads?.changes case final changes?) {
+      follow(changes, (_) => _lookInRoles(null));
+    }
     try {
       await agents.ready;
     } on Object catch (error) {
@@ -202,11 +218,13 @@ final class Relaunches {
   /// Looks at each chat in [role], or in any role for none (S121), Claude's
   /// and Codex's (S124); for none, each whose agent is behind too, as one
   /// whose home gained what it reads as it starts while it rests, Codex's
-  /// permission hook (S189; AgentService.behind).
+  /// permission hook (S189; AgentService.behind), and each off its tab's
+  /// latest (S568; AgentService.offItsTab).
   void _lookInRoles(String? role) {
     for (final chat in agents.chats.values.toList()) {
       if ((chat.role != null && (role == null || chat.role == role)) ||
-          (role == null && agents.behind(chat.id!))) {
+          (role == null &&
+              (agents.behind(chat.id!) || agents.offItsTab(chat.id!)))) {
         unawaited(_consider(chat.id!));
       }
     }
@@ -254,6 +272,9 @@ final class Relaunches {
     final fresh = agents.waitsForFresh(chatId);
     if (!fresh) _toldWaiting.remove(chatId);
     final behind = agents.behind(chatId);
+    // Off its tab's latest, it moves at its idle moment, one at a time
+    // (S568), behind its launch too or not.
+    final offTab = agents.offItsTab(chatId);
     if ((fresh || !behind) && !compactor.settled(chatId)) {
       if (fresh && _toldWaiting.add(chatId)) {
         _logLine('chat $chatId starts fresh at its next idle moment');
@@ -267,7 +288,7 @@ final class Relaunches {
     try {
       // A fresh start takes the launch now too.
       if (fresh) return await _startFresh(chatId);
-      if (!behind && !await agents.leftOutChanged(chatId)) {
+      if (!behind && !offTab && !await agents.leftOutChanged(chatId)) {
         return await _lookAtSkills(chatId);
       }
       if (!_ready(chatId)) {
@@ -282,9 +303,24 @@ final class Relaunches {
       // the launch in the relaunch's place. Nothing is awaited from here to
       // the relaunch's mark, so none comes due after.
       if (agents.waitsForFresh(chatId)) return await _startFresh(chatId);
-      final why = behind ? m.RelaunchCause.behind : m.RelaunchCause.leftOut;
+      final why = behind
+          ? m.RelaunchCause.behind
+          : offTab
+          ? m.RelaunchCause.latest
+          : m.RelaunchCause.leftOut;
+      // Onto a tab's latest one at a time, its launch behind too or not:
+      // the next once the last is back, as the look after it finds it
+      // (S568).
+      if (offTab) {
+        if (_ontoLatest case final other? when other != chatId) return;
+        _ontoLatest = chatId;
+      }
       if (await agents.relaunch(chatId, why, now: true)) {
-        _logLine('chat $chatId relaunched under the launch now');
+        _logLine(
+          why == m.RelaunchCause.latest
+              ? 'chat $chatId relaunched onto its tab\'s latest'
+              : 'chat $chatId relaunched under the launch now',
+        );
       } else if (agents.recordOf(chatId)?.openVersionMove
           case final m.VersionRec move?
           when move.phase == m.VersionPhase.asked) {
@@ -304,6 +340,11 @@ final class Relaunches {
     } finally {
       _looking.remove(chatId);
       if (_again.remove(chatId)) unawaited(_consider(chatId));
+      // Back, or not to come: the next off its tab goes now.
+      if (_ontoLatest == chatId) {
+        _ontoLatest = null;
+        _lookInRoles(null);
+      }
     }
   }
 

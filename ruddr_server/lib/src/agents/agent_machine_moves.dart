@@ -99,6 +99,10 @@ enum RelaunchCause {
   /// Another subscription was picked for it (S221): its next launch runs
   /// on that one.
   subscription,
+
+  /// The latest of the tab its model follows moved (S568): its next launch
+  /// runs on it.
+  latest,
 }
 
 /// A move asked of an agent's record (S156): each is applied whole, or
@@ -865,6 +869,7 @@ final class Relaunch extends AgentMove {
         RelaunchCause.behind => 'its launch is behind',
         RelaunchCause.leftOut => 'its role leaves out other than it did',
         RelaunchCause.subscription => 'its subscription picked',
+        RelaunchCause.latest => 'its tab\'s latest moved',
       },
       ?detail,
     ].join(' '),

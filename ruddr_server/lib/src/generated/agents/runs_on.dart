@@ -22,12 +22,14 @@ abstract class RunsOn
     this.id,
     required this.model,
     required this.effort,
+    this.tab,
   });
 
   factory RunsOn({
     String? id,
     required String model,
     required String effort,
+    String? tab,
   }) = _RunsOnImpl;
 
   factory RunsOn.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -35,6 +37,7 @@ abstract class RunsOn
       id: jsonSerialization['id'] as String?,
       model: jsonSerialization['model'] as String,
       effort: jsonSerialization['effort'] as String,
+      tab: jsonSerialization['tab'] as String?,
     );
   }
 
@@ -48,6 +51,14 @@ abstract class RunsOn
   /// server before L428, whose app compares by [model].
   String? id;
 
+  /// For your pick, the tab it stood for as you made it (S568;
+  /// ModelLists.tabOf): the main model named with no version whose latest
+  /// it was then, which its chat follows once its agent takes it, though
+  /// that tab's latest moved meanwhile; null for any other model, which
+  /// its chat holds to. Kept with the pick that waits, by the server
+  /// alone.
+  String? tab;
+
   /// Returns a shallow copy of this [RunsOn]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -55,6 +66,7 @@ abstract class RunsOn
     String? id,
     String? model,
     String? effort,
+    String? tab,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -63,6 +75,7 @@ abstract class RunsOn
       if (id != null) 'id': id,
       'model': model,
       'effort': effort,
+      if (tab != null) 'tab': tab,
     };
   }
 
@@ -89,10 +102,12 @@ class _RunsOnImpl extends RunsOn {
     String? id,
     required String model,
     required String effort,
+    String? tab,
   }) : super._(
          id: id,
          model: model,
          effort: effort,
+         tab: tab,
        );
 
   /// Returns a shallow copy of this [RunsOn]
@@ -103,11 +118,13 @@ class _RunsOnImpl extends RunsOn {
     Object? id = _Undefined,
     String? model,
     String? effort,
+    Object? tab = _Undefined,
   }) {
     return RunsOn(
       id: id is String? ? id : this.id,
       model: model ?? this.model,
       effort: effort ?? this.effort,
+      tab: tab is String? ? tab : this.tab,
     );
   }
 }

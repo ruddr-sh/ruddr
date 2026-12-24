@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/agent_name.dart';
+import 'package:ruddr_client/efforts.dart';
 import 'package:ruddr_client/message_words.dart' show ChatId;
 
 import 'answered_thread.dart';
@@ -350,59 +351,15 @@ class AgentModels {
     final takes = effortsOf(model);
     if (takes.isEmpty) return '';
     if (effort == null) return null;
-    if (takes.contains(effort)) return effort;
-    final levels = _levels();
-    int rank(String effort) => levels.indexOf(effort);
-    final below = [
-      for (final each in takes)
-        if (rank(each) < rank(effort)) each,
-    ];
-    return below.isNotEmpty
-        ? below.reduce((a, b) => rank(a) >= rank(b) ? a : b)
-        : takes.reduce((a, b) => rank(a) <= rank(b) ? a : b);
+    return nearestEffort(takes, effort, _levels());
   }
 
-  /// Every effort its models take, lowest first, in the order each listed
-  /// model's own efforts give them, lowest to highest (L274): one stands
-  /// before another where any model lists it first. [efforts], the tabs'
-  /// together, which the server gathers model by model rather than in
-  /// one order, only settles which of two comes first where no model's
-  /// own list does, as for an agent whose list was never read.
-  List<String> _levels() {
-    final lists = [
-      for (final model in listed ?? const <ListedModel>[]) model.efforts,
-    ];
-    final all = {...efforts, for (final list in lists) ...list}.toList();
-    // Each effort's efforts just above it in some model's list, and how
-    // many stand just below it in one.
-    final above = {for (final effort in all) effort: <String>{}};
-    final below = {for (final effort in all) effort: 0};
-    for (final list in lists) {
-      for (var at = 1; at < list.length; at++) {
-        if (above[list[at - 1]]!.add(list[at])) {
-          below[list[at]] = below[list[at]]! + 1;
-        }
-      }
-    }
-    // The lowest left each time: the first, in [all]'s order, that no
-    // effort left stands below. Lists that disagree leave the rest in
-    // [all]'s order.
-    final levels = <String>[];
-    while (levels.length < all.length) {
-      final next = all
-          .where((effort) => !levels.contains(effort) && below[effort] == 0)
-          .firstOrNull;
-      if (next == null) {
-        levels.addAll(all.where((effort) => !levels.contains(effort)));
-        break;
-      }
-      levels.add(next);
-      for (final effort in above[next]!) {
-        below[effort] = below[effort]! - 1;
-      }
-    }
-    return levels;
-  }
+  /// Every effort its models take, lowest first ([effortLevels], L274):
+  /// in the order each listed model's own efforts give them, [efforts],
+  /// the tabs' together, settling only what no model's own list does.
+  List<String> _levels() => effortLevels([
+    for (final model in listed ?? const <ListedModel>[]) model.efforts,
+  ], efforts);
 
   @override
   bool operator ==(Object other) =>

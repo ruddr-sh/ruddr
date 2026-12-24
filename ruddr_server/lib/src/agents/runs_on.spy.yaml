@@ -11,3 +11,10 @@ fields:
   ### and a pick compares by it, never by [model], its label. Null from a
   ### server before L428, whose app compares by [model].
   id: String?
+  ### For your pick, the tab it stood for as you made it (S568;
+  ### ModelLists.tabOf): the main model named with no version whose latest
+  ### it was then, which its chat follows once its agent takes it, though
+  ### that tab's latest moved meanwhile; null for any other model, which
+  ### its chat holds to. Kept with the pick that waits, by the server
+  ### alone.
+  tab: String?, scope=serverOnly
