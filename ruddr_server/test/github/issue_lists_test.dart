@@ -1925,6 +1925,46 @@ void main() {
       );
     });
 
+    test(
+      'Given harbor on harbor-dev/harbor, and your fork Sam/Harbor of it with its own open issue #5 "Sand the deck", its folder\'s remote fork, '
+      'when a device watches harbor\'s issues, and you pick Sam/Harbor, '
+      'then each snapshot it\'s sent names its repository, letter for letter as harbor names the one it reads then (A493).',
+      () async {
+        const fork = 'Sam/Harbor';
+        final harbor = await harborPulls(
+          sessionBuilder,
+          pullEvery: const Duration(hours: 1),
+        );
+        await harbor.addFork(fork, remote: 'fork', updated: december(1));
+        harbor.github.putRepoIssue(
+          // Asked for by its name in lower case, as the copy keeps it.
+          fork.toLowerCase(),
+          issue(
+            5,
+            title: 'Sand the deck',
+            author: 'mira',
+            association: 'NONE',
+            at: december(1),
+          ),
+        );
+
+        final events = await harbor.watchIssues();
+        await harbor.world.projects.pickGitHub(harbor.projectId, fork);
+        await until(
+          () => issueRowsHeld(events)[5]?.title == 'Sand the deck',
+          what: 'Sam/Harbor\'s #5 on the device',
+        );
+
+        expect(
+          [
+            for (final event in events)
+              if (event.kind == IssuesEventKind.snapshot) event.repository,
+          ],
+          [HarborPulls.repository, fork],
+        );
+      },
+    );
+
     group(
       'Given harbor\'s open issue #5 "Dredge the channel" by mira, whom you put among its Collaborators, '
       'and your fork sam/harbor of it, its folder\'s remote fork, with its own open issue #5 "Sand the deck" by mira, '

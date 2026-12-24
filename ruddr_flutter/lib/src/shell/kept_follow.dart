@@ -26,6 +26,13 @@ abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
   /// says its reading failed rather than waiting on it.
   bool ended(T value) => true;
 
+  /// What [key]'s own is of now, where that moves under the same key, as a
+  /// project's issues are its repository's (A493): as it moves, what was
+  /// told of the other is none of it, and it's told anew ([told]), [kept]
+  /// being its own too. None for what never moves so.
+  Object? get of => null;
+  Object? _of;
+
   /// Whether the server has told it since it opened: false while what it
   /// holds is what it kept from before, or nothing yet; a watch opened
   /// again as what it reads moves, such as a page's new version, keeps it.
@@ -46,6 +53,9 @@ abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
   @override
   AsyncValue<T> build() {
     _again = _built;
+    final of = this.of;
+    if (_built && of != _of) _told = false;
+    _of = of;
     _built = true;
     final kept = this.kept;
     final told = follow().listen(

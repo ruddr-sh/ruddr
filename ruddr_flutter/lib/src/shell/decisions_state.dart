@@ -3543,13 +3543,18 @@ class PassedOn {
 /// ([decisionThread], [noteThread]), with its number. The first view of
 /// that thread to stand, or one standing already, takes its view to its
 /// foot, as To the latest does, and serves it ([FootAsks.served]): one that
-/// opens later opens as it always does.
+/// opens later opens as it always does. A decision's commits are asked into
+/// sight in the same way ([decisionCommits]).
 final footAsksProvider = NotifierProvider<FootAsks, Map<Object, int>>(
   FootAsks.new,
 );
 
 /// What [footAsksProvider] knows decision [id]'s thread by.
 Object decisionThread(DecisionId id) => ('decision', id);
+
+/// What [footAsksProvider] knows decision [id]'s commits by, which Built in in
+/// its head asks into sight (A503).
+Object decisionCommits(DecisionId id) => ('commits', id);
 
 /// What [footAsksProvider] knows the thread of note [note] of page [page]
 /// by, a review's too.

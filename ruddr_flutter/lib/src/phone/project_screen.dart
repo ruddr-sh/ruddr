@@ -42,7 +42,7 @@ class ProjectScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListScreen(
     title: page.label,
-    detail: page == ProjectPage.pullRequests
+    detail: page == ProjectPage.pullRequests || page == ProjectPage.issues
         ? ProjectRepository.wordsOf(project)
         : project.name,
     detailed: switch (page) {
@@ -53,14 +53,11 @@ class ProjectScreen extends StatelessWidget {
       // The repository it reads, a door to your fork and its source once
       // its folder holds both, which opens the two in a sheet (page 116;
       // A471).
-      ProjectPage.pullRequests => (style) => ProjectRepository(
-        project: project,
-        style: style,
-      ),
+      ProjectPage.issues || ProjectPage.pullRequests =>
+        (style) => ProjectRepository(project: project, style: style),
       ProjectPage.decisions ||
       ProjectPage.pages ||
       ProjectPage.notes ||
-      ProjectPage.issues ||
       ProjectPage.code ||
       ProjectPage.terminals => null,
     },
