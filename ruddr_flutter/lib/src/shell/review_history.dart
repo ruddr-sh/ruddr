@@ -833,12 +833,19 @@ class _Radio extends HookWidget {
 /// ring, `Force-pushed`, over the head it replaced, its day and how many
 /// commits it replaced; then where its folder branched from. The commit
 /// [open] in History is selected, and a click on one opens it there
-/// ([onCommit]).
+/// ([onCommit]). Each commit's row stands in what [markMenuOf] makes of it,
+/// given how it stands.
 List<Widget> historyListRows(
   Review review, {
   required DateTime now,
   required String? open,
   required ValueChanged<String> onCommit,
+  required Widget Function(
+    ReviewCommit commit,
+    HistoryMarkKind standing,
+    Widget row,
+  )
+  markMenuOf,
   required Widget Function(ReviewFolder folder) folderHeadOf,
 }) {
   const look = HistoryLook.list;
@@ -861,15 +868,19 @@ List<Widget> historyListRows(
           key: ValueKey(('history', commit.id)),
           page: review.page,
           commits: [commit],
-          child: _ListCommit(
-            commit: commit,
-            standing: standings.of(commit),
-            generated: standings.generatedOf(commit),
-            now: now,
-            first: first,
-            last: last,
-            selected: identical(commit, opened),
-            onTap: () => onCommit(commit.id),
+          child: markMenuOf(
+            commit,
+            standings.of(commit).mark,
+            _ListCommit(
+              commit: commit,
+              standing: standings.of(commit),
+              generated: standings.generatedOf(commit),
+              now: now,
+              first: first,
+              last: last,
+              selected: identical(commit, opened),
+              onTap: () => onCommit(commit.id),
+            ),
           ),
         ),
         HistoryReplaced() => const SizedBox.shrink(),

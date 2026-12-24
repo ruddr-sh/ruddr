@@ -24,6 +24,7 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/kept_heads.dart';
 import '../widgets/middle_cut.dart' show StartCut;
+import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
@@ -153,6 +154,7 @@ class ReviewList extends HookConsumerWidget {
     required this.onSince,
     required this.onMark,
     required this.onMarkFile,
+    required this.onMarkCommit,
     this.onThread,
     this.openNote,
     this.onWaiting,
@@ -231,6 +233,10 @@ class ReviewList extends HookConsumerWidget {
   /// bar's Mark file reviewed does, or, with its second false, takes their
   /// marks back, as a click on a file's mark in the list does (A363).
   final void Function(String path, bool marked) onMarkFile;
+
+  /// Marks each change that commit [commit], by its key, wrote lines in
+  /// reviewed, or takes their marks back, from its row's menu (A504).
+  final void Function(String commit, bool marked) onMarkCommit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -328,28 +334,41 @@ class ReviewList extends HookConsumerWidget {
     // it (A297).
     Widget rowOf(ReviewUnit unit, ReviewGroup group) {
       final key = unit.key;
-      return _Row(
+      final changes = unitChangesOf(whole, unit);
+      final marked = whole.state.marked;
+      return _MarkMenu(
         key: ValueKey(key),
-        label: '${unit.name} ${unit.title}',
-        group: group,
-        selected: shows == ReviewUnitShows(key) || review.scope == key,
-        onTap: () => onUnit(key),
-        sub: Text(unitLineOf(whole, unit)),
-        trailing: _UnitFace(page: review.page, member: unit.member),
-        child: Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: unit.name,
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: palette.ink3,
+        what: 'unit',
+        title: unit.name,
+        under: unit.title,
+        holds: changes.isNotEmpty,
+        reviewed: changes.every(marked.contains),
+        onMark: (marks) => onMark([
+          for (final change in changes)
+            if (marked.contains(change) != marks) change,
+        ], marks),
+        child: _Row(
+          label: '${unit.name} ${unit.title}',
+          group: group,
+          selected: shows == ReviewUnitShows(key) || review.scope == key,
+          onTap: () => onUnit(key),
+          sub: Text(unitLineOf(whole, unit)),
+          trailing: _UnitFace(page: review.page, member: unit.member),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: unit.name,
+                  style: TextStyle(
+                    fontFamily: Fonts.mono,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: palette.ink3,
+                  ),
                 ),
-              ),
-              TextSpan(text: ' ${unit.title}'),
-            ],
+                TextSpan(text: ' ${unit.title}'),
+              ],
+            ),
           ),
         ),
       );
@@ -421,6 +440,15 @@ class ReviewList extends HookConsumerWidget {
             _ => null,
           },
           onCommit: onCommit,
+          markMenuOf: (commit, standing, row) => _MarkMenu(
+            what: 'commit',
+            title: commit.subject,
+            under: commit.uncommitted ? null : commit.short,
+            holds: standing != HistoryMarkKind.gone,
+            reviewed: standing == HistoryMarkKind.done,
+            onMark: (marked) => onMarkCommit(commit.key, marked),
+            child: row,
+          ),
           folderHeadOf: (folder) => ReviewFolderHead(
             key: ValueKey(('history', folder.key)),
             review: review,
@@ -1268,7 +1296,8 @@ class _FileInReview extends _FilesTreeRow {
           )
         : FileName(name: file.name, folder: file.folder, ink: ink, size: size);
     final (:added, :removed) = file.lines;
-    return ReviewFileRow(
+    void mark(bool marked) => _FilesStand.now(context).onMarkFile(path, marked);
+    final row = ReviewFileRow(
       path: path,
       label: notCommittedHere ? '$path, $notCommitted' : path,
       lines: lines,
@@ -1288,9 +1317,7 @@ class _FileInReview extends _FilesTreeRow {
       },
       // Marked from its dot, or its mark taken back from its check, where a
       // pointer rests (A363).
-      onMark: phone
-          ? null
-          : (marked) => _FilesStand.now(context).onMarkFile(path, marked),
+      onMark: phone ? null : mark,
       // No tip of its path: it covered the rows under it, and the tree says
       // where the file is (the owner, 2026-11-30; L281).
       name: notCommittedHere
@@ -1310,6 +1337,18 @@ class _FileInReview extends _FilesTreeRow {
               ],
             )
           : name,
+    );
+    return _MarkMenu(
+      what: 'file',
+      title: file.name,
+      under: switch (file.folder) {
+        '' => null,
+        final folder => folder.substring(0, folder.length - 1),
+      },
+      holds: file.changes.isNotEmpty,
+      reviewed: reviewed,
+      onMark: mark,
+      child: row,
     );
   }
 }
@@ -1369,7 +1408,70 @@ class _FolderInReview extends _FilesTreeRow {
   }
 
   @override
-  Widget build(BuildContext context) => rowIn(context);
+  Widget build(BuildContext context) {
+    final row = rowIn(context);
+    return _MarkMenu(
+      what: 'folder',
+      title: label,
+      holds: files.any((file) => file.changes.isNotEmpty),
+      reviewed: row.reviewed,
+      onMark: (marked) => _mark(context, marked),
+      child: row,
+    );
+  }
+}
+
+/// A row of a review's list, [child], whose right click opens its menu, and
+/// on the phone a long press, in a sheet, [title] over what stands [under]
+/// it (navigation.md, *Doors, menus and keys*, rule 2; A504): it marks
+/// [what] the row names, a file, a folder, a commit or a unit, reviewed,
+/// whole, or, once all of it is [reviewed], takes the marks back. One that
+/// [holds] no change has no menu.
+class _MarkMenu extends StatelessWidget {
+  const _MarkMenu({
+    super.key,
+    required this.what,
+    required this.title,
+    this.under,
+    required this.holds,
+    required this.reviewed,
+    required this.onMark,
+    required this.child,
+  });
+
+  final String what;
+  final String title;
+  final String? under;
+  final bool holds;
+  final bool reviewed;
+  final ValueChanged<bool> onMark;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RightClickMenu(
+    enabled: holds,
+    menu: (context, asked) => Popover(
+      openOn: asked,
+      anchor: (context, toggle) => const SizedBox.shrink(),
+      panel: (context, close) => MenuPanel(
+        sheetTitle: SheetTitle(
+          title: Text(title),
+          under: under == null ? null : TextSpan(text: under),
+        ),
+        children: [
+          MenuItem(
+            glyph: Glyphs.check,
+            label: markTip(what, marked: !reviewed),
+            onTap: () {
+              close();
+              onMark(!reviewed);
+            },
+          ),
+        ],
+      ),
+    ),
+    child: child,
+  );
 }
 
 /// The heading of a review's generated [files], its icon marking every
@@ -2090,9 +2192,10 @@ class ReviewFolderEnd extends StatelessWidget {
   }
 }
 
-/// The tip of what marks [name], a file or a folder, from the review's
-/// tree (A363): its ring's, [marked], as page 93's `.fck` names it, or its
-/// green check's, which takes the marks back.
+/// What marks [name], a file or a folder by its name, from the review's tree
+/// (A363), or what the code shows or a row holds, as "file" (A504), says: its
+/// ring's, [marked], as page 93's `.fck` names it, or its green check's,
+/// which takes the marks back.
 String markTip(String name, {required bool marked}) =>
     marked ? 'Mark $name reviewed' : 'Mark $name not reviewed';
 
