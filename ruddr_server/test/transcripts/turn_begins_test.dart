@@ -2,6 +2,8 @@ import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
@@ -226,6 +228,47 @@ void main() {
           await tail.ready;
 
           expect(begun(events), [DateTime.utc(2026, 11, 11, 15, 59, 4, 187)]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Claude\'s recorded session that left `sleep 300` running as its turn of 08:14:57 ended, its terminal ended with that command, and which wrote down, as it resumed, that the command didn\'t finish (left_running_resumed.jsonl),',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/resumed.jsonl';
+        await writeLines(
+          path,
+          fixtureLines('claude/left_running_resumed.jsonl'),
+        );
+      });
+
+      test(
+        'when a tail follows it from its end, '
+        'then it tells no turn begun: Claude rests, and its next turn reads that notice (S683).',
+        () async {
+          final tail = ChatTail(adapter: claude, key: 'resumed', path: path);
+          final events = tailEventsOf(tail);
+          await tail.ready;
+
+          expect(begun(events), isEmpty);
+        },
+      );
+
+      test(
+        'when its transcript\'s end is read as a server starts, '
+        'then its session is at rest (S683).',
+        () async {
+          final summary = await summarize(
+            [TranscriptFile(key: 'resumed', path: path)],
+            claude,
+            session: 'resumed',
+          );
+
+          expect(summary.sessionAtRest, isTrue);
         },
       );
     },

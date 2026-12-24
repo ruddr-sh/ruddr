@@ -167,6 +167,43 @@ final class LaunchRec extends AgentRec {
 /// reports no longer taken.
 enum TerminalPhase { live, ended, lost, dropped }
 
+/// What the end of an agent's terminal took of its work, which the agent is
+/// told as it comes back (S683; startup.md, The agents after a restart):
+/// [commands], those it left running past its turn, as
+/// [TerminalRec.tasks] keeps each; its [turn], where a restart cut it while
+/// a pause waited for its end; and whether its session held [crons], which
+/// its resume brings back. [at] is when that terminal ended.
+final class EndedWork {
+  const EndedWork({
+    this.commands = const {},
+    this.turn = false,
+    this.crons = false,
+    this.at,
+  });
+
+  final Set<String> commands;
+  final bool turn;
+  final bool crons;
+  final DateTime? at;
+
+  Map<String, Object?> toJson() => {
+    if (commands.isNotEmpty) 'commands': [...commands],
+    if (turn) 'turn': true,
+    if (crons) 'crons': true,
+    'at': ?at?.toUtc().toIso8601String(),
+  };
+
+  static EndedWork? fromJson(Object? json) => switch (json) {
+    final Map<Object?, Object?> it => EndedWork(
+      commands: {...?(it['commands'] as List?)?.cast<String>()},
+      turn: it['turn'] == true,
+      crons: it['crons'] == true,
+      at: _time(it['at']),
+    ),
+    _ => null,
+  };
+}
+
 /// A terminal the agent runs in (A1): what its reports tell of it. hc's word,
 /// [status], [asks] and [shells], isn't stored: hc tells it again after a
 /// restart.
@@ -192,6 +229,7 @@ final class TerminalRec extends AgentRec {
     this.errorAt,
     this.firstStatus = false,
     this.closedSeq,
+    this.closedAt,
     this.status = AgentState.unknown,
     this.asks = false,
     this.shells = false,
@@ -214,6 +252,7 @@ final class TerminalRec extends AgentRec {
     this.owesLoop = false,
     this.owesGoal = false,
     this.windows,
+    this.owesLine,
   });
 
   final String address;
@@ -226,6 +265,15 @@ final class TerminalRec extends AgentRec {
   /// its transcript told it ([WindowRead]). Null while none is known, as
   /// for a terminal whose launch a server before S596 saw.
   final CompactWindows? windows;
+
+  /// What the terminals before it ended of its agent's work, which Ruddr's
+  /// line tells it once it's ready here, ahead of what's held for it (S683;
+  /// startup.md, The agents after a restart; [Typing.resumeNote]): a launch
+  /// that resumes a session owes what the terminal before it had left
+  /// running as it ended ([tasks]), whatever ended it, and what that one
+  /// owed still. Owed until the line's own line proves it typed, so it's
+  /// told once, through a pause or a restart before it too. Null for none.
+  final EndedWork? owesLine;
 
   /// Whether it owes its session's loop at its own pace, set again with its
   /// words once its agent first rests here (S532; goals.md, A resume brings
@@ -383,12 +431,14 @@ final class TerminalRec extends AgentRec {
   /// launch at its rest goes by them meanwhile.
   final bool tasksRead;
 
-  /// Whether the restart that lost it waits on a read of its transcript to
-  /// decide what goes on (S452; startup.md, The agents after a restart):
-  /// from its loss, as the server pauses it, until that read tells whether
-  /// its turn was open and what it left running, or, giving no answer,
-  /// what its record last heard decides. Stored, so a loss a server
-  /// stopped before deciding is read at the next start.
+  /// Whether its end waits on a read of its transcript: the restart that
+  /// lost it, to decide what goes on (S452; startup.md, The agents after a
+  /// restart), from its loss, as the server pauses it, until that read
+  /// tells whether its turn was open and what it left running, or, giving
+  /// no answer, what its record last heard decides; and a pause that ended
+  /// it, for what its resume tells its agent (S683; [owesLine]), as a
+  /// command may report back as it ends. Stored, so one a server stopped
+  /// before deciding is read at the next start.
   final bool lossUnread;
 
   /// How many status reports it gave, in order: [lastWorking] and
@@ -410,8 +460,10 @@ final class TerminalRec extends AgentRec {
   /// Whether it has reported a status: its launch joined.
   final bool firstStatus;
 
-  /// When it closed, dated by the counter.
+  /// When it closed, dated by the counter, and by the clock, which its
+  /// agent is told (S683; [EndedWork.at]).
   final int? closedSeq;
+  final DateTime? closedAt;
   final AgentState status;
   final bool asks;
 
@@ -440,11 +492,15 @@ final class TerminalRec extends AgentRec {
   /// record kept it once hc lost it (S452; startup.md, The agents after a
   /// restart): background tasks its transcript's latest read showed
   /// running ([tasks]), or wakes it set for itself that hadn't come
-  /// ([wakes], [crons]), with no wait on you ([waitedOnYou]). A restart
-  /// that ends them resumes it, as it resumes a turn it cut short
-  /// ([inTurn]).
+  /// ([wakes], [crons]), or work the terminal before it ended, which its
+  /// line hadn't told it yet ([owesLine]; S683), with no wait on you
+  /// ([waitedOnYou]). A restart that ends them resumes it, as it resumes a
+  /// turn it cut short ([inTurn]).
   bool get leftRunning =>
-      (tasks.isNotEmpty || wakes.isNotEmpty || crons.isNotEmpty) &&
+      (tasks.isNotEmpty ||
+          wakes.isNotEmpty ||
+          crons.isNotEmpty ||
+          owesLine != null) &&
       !waitedOnYou;
 
   /// Whether a launch now would end its agent's own work for good (S239,
@@ -491,6 +547,7 @@ final class TerminalRec extends AgentRec {
     Object? errorAt = _keep,
     bool? firstStatus,
     int? closedSeq,
+    DateTime? closedAt,
     AgentState? status,
     bool? asks,
     bool? shells,
@@ -513,12 +570,16 @@ final class TerminalRec extends AgentRec {
     bool? owesLoop,
     bool? owesGoal,
     CompactWindows? windows,
+    Object? owesLine = _keep,
   }) => TerminalRec(
     id,
     resumedAt: resumedAt ?? this.resumedAt,
     owesLoop: owesLoop ?? this.owesLoop,
     owesGoal: owesGoal ?? this.owesGoal,
     windows: windows ?? this.windows,
+    owesLine: identical(owesLine, _keep)
+        ? this.owesLine
+        : owesLine as EndedWork?,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
     readTo: identical(readTo, _keep) ? this.readTo : readTo as DateTime?,
@@ -555,6 +616,7 @@ final class TerminalRec extends AgentRec {
     errorAt: identical(errorAt, _keep) ? this.errorAt : errorAt as DateTime?,
     firstStatus: firstStatus ?? this.firstStatus,
     closedSeq: closedSeq ?? this.closedSeq,
+    closedAt: closedAt ?? this.closedAt,
     status: status ?? this.status,
     asks: asks ?? this.asks,
     shells: shells ?? this.shells,
@@ -586,6 +648,7 @@ final class TerminalRec extends AgentRec {
     if (blockLooked) 'blockLooked': true,
     if (firstStatus) 'firstStatus': true,
     'closedSeq': ?closedSeq,
+    'closedAt': ?closedAt?.toUtc().toIso8601String(),
     'begunAt': ?begunAt?.toUtc().toIso8601String(),
     'backAt': ?backAt?.toUtc().toIso8601String(),
     'endedAt': ?endedAt?.toUtc().toIso8601String(),
@@ -606,6 +669,7 @@ final class TerminalRec extends AgentRec {
     if (owesLoop) 'owesLoop': true,
     if (owesGoal) 'owesGoal': true,
     'windows': ?windows?.toJson(),
+    'owesLine': ?owesLine?.toJson(),
   };
 
   /// With hc's word too.
@@ -643,6 +707,7 @@ final class TerminalRec extends AgentRec {
     waitedOnYou: json['waitedOnYou'] == true,
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
+    closedAt: _time(json['closedAt']),
     begunAt: _time(json['begunAt']),
     backAt: _time(json['backAt']),
     endedAt: _time(json['endedAt']),
@@ -666,6 +731,7 @@ final class TerminalRec extends AgentRec {
     owesLoop: json['owesLoop'] == true,
     owesGoal: json['owesGoal'] == true,
     windows: CompactWindows.fromJson(json['windows']),
+    owesLine: EndedWork.fromJson(json['owesLine']),
   );
 }
 
@@ -1582,10 +1648,12 @@ enum InterruptionPhase { trying, waiting, closed }
 /// after a restart): its [turn], open as hc lost its terminal, and what it
 /// left running past its turn ([TerminalRec.leftRunning]): the [commands]
 /// running in the background, the [wakes] it set that hadn't come, and its
-/// [crons], which its resume brings back. Its try's line says which, but
-/// its wakes: those are its loop's at its own pace, which Ruddr sets again
-/// itself once it rests (S532; TerminalRec.owesLoop), so a restart that
-/// ended them alone types no line ([InterruptionRec.wakesAlone]).
+/// [crons], which its resume brings back. Its try's line says which, the
+/// commands by the names its new terminal owes ([TerminalRec.owesLine];
+/// S683), but its wakes: those are its loop's at its own pace, which Ruddr
+/// sets again itself once it rests (S532; TerminalRec.owesLoop), so a
+/// restart that ended them alone types no line
+/// ([InterruptionRec.wakesAlone]).
 enum RestartEnded { turn, commands, wakes, crons }
 
 /// An interruption (A1): opened by a turn's failure, or a lost terminal's

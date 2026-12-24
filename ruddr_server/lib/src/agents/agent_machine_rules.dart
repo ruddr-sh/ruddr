@@ -27,6 +27,7 @@ abstract final class _Rules {
       _turnEnded(s);
       _held(s);
       _pending(s);
+      _told(s);
       _loop(s);
       _goal(s);
       _window(s);
@@ -34,6 +35,22 @@ abstract final class _Rules {
       if (identical(record, s.record) && effects == s.effects.length) return;
     }
     throw StateError('the rules never settle after ${s.move.name}');
+  }
+
+  /// The line its live terminal owes its agent, of what the terminal before
+  /// it ended (S683; [TerminalRec.owesLine]), owed no more once that line's
+  /// own line proves it typed: told once, whatever ends this terminal after.
+  static void _told(_Step s) {
+    final live = s.record.liveTerminal;
+    if (live?.owesLine == null) return;
+    if (s.record.asks.any(
+      (it) =>
+          it.what == Typing.resumeNote &&
+          it.terminal == live!.address &&
+          it.line != null,
+    )) {
+      s.terminal(live!.copyWith(owesLine: null));
+    }
   }
 
   /// Its session's loop at its own pace, which Claude drops on a resume,
@@ -384,6 +401,10 @@ abstract final class _Rules {
       // Stopped on its error, or Interrupted by a turn that failed while it
       // joined: its records say which.
       s.moveRec(done);
+    } else if (t.owesLine != null) {
+      // What the terminal before it ended, it's told first (S683), whatever
+      // brought it back.
+      _tells(s, move, t, role);
     } else if (move.kind == MoveKind.tryAgain &&
         // A restart's that ended its agent's wakes alone asks nothing of it:
         // its loop is set again once it rests (S532; [_loop]).
@@ -400,13 +421,7 @@ abstract final class _Rules {
             move.from is Paused ||
             (record.turn == null &&
                 record.interruption?.cause == InterruptionCause.login))) {
-      s.moveRec(move.copyWith(step: MoveStep.typing));
-      _Commands.typeIn(
-        s,
-        t.address,
-        Typing.resumeNote,
-        attempt: move.attempt,
-      );
+      _tells(s, move, t, role);
     } else if (role != null &&
         (record.turn != null || s.world.hadTurn || !s.world.turnsRead)) {
       // A session that has had a turn, as its transcripts tell too,
@@ -438,6 +453,19 @@ abstract final class _Rules {
         );
       }
     }
+  }
+
+  /// Types [move]'s note into [t], its agent's new terminal; the compaction
+  /// [role] of a role given meanwhile goes in after the turn it begins.
+  static void _tells(
+    _Step s,
+    MoveRec move,
+    TerminalRec t,
+    CompactionRec? role,
+  ) {
+    s.moveRec(move.copyWith(step: MoveStep.typing));
+    _Commands.typeIn(s, t.address, Typing.resumeNote, attempt: move.attempt);
+    if (role != null) s.compaction(role.copyWith(terminal: t.address));
   }
 
   /// A move's process ended before it was ready, or hc refused its launch
@@ -556,8 +584,24 @@ abstract final class _Rules {
           } else if (ask == null || !ask.open) {
             s.moveRec(move.copyWith(phase: MovePhase.failed));
           }
-        } else if (ask == null || !ask.open) {
-          s.moveRec(move.copyWith(phase: MovePhase.done));
+        } else if (move.kind == MoveKind.pick) {
+          if (ask == null || !ask.open) {
+            s.moveRec(move.copyWith(phase: MovePhase.done));
+          }
+        } else {
+          // A resume's own line (S683): in once hc says so. One hc refused
+          // is tried again as an interrupted agent's is.
+          switch (ask?.phase) {
+            case AskPhase.asked:
+              break;
+            case AskPhase.refused || AskPhase.lost || null:
+              s.moveRec(move.copyWith(phase: MovePhase.failed));
+              if (s.record.openInterruption == null) {
+                restartOpens(s, restartEnded(live, turn: false));
+              }
+            default:
+              s.moveRec(move.copyWith(phase: MovePhase.done));
+          }
         }
     }
   }
@@ -900,14 +944,44 @@ abstract final class _Rules {
   static int _heldThrough(AgentRecord record) =>
       record.holdingCompaction?.phase == CompactionPhase.owed ? 0 : record.held;
 
-  /// Its pause's stop: it goes to its goal.
+  /// Its pause's stop: it goes to its goal. What its terminal ended of its
+  /// agent's work is read from its transcript once more (S683;
+  /// [TerminalRec.lossUnread]), for its resume to tell: a command may have
+  /// reported back as that terminal ended, and a restart that lost it may
+  /// have cut the turn the pause waited for. An archive's is told nothing.
   static void _pauseEnds(_Step s, PauseRec pause) {
     s.closeInterruption();
     s.pause(pause.copyWith(phase: PausePhase.done, deadline: null));
+    if (pause.goal == PauseGoal.archived) {
+      dropLeft(s);
+      return;
+    }
     if (pause.goal == PauseGoal.resume &&
         !(s.world.projectHeld && pause.cause != PauseCause.rename)) {
       _Commands.resumeFrom(s, Paused(pause.cause));
+      return;
     }
+    final t = s.record.latestTerminal;
+    if (t == null || t.waitedOnYou) return;
+    if (t.tasks.isNotEmpty || t.phase == TerminalPhase.lost) {
+      s.terminal(t.copyWith(lossUnread: true));
+    }
+  }
+
+  /// What its closed terminal ended of its agent's work goes with its
+  /// archive (S683, as S233 has a restart's): Reopen brings it back at rest,
+  /// told nothing.
+  static void dropLeft(_Step s) {
+    final t = s.record.latestTerminal;
+    if (t == null || t.live) return;
+    s.terminal(
+      t.copyWith(
+        tasks: const {},
+        inTurn: false,
+        lossUnread: false,
+        owesLine: null,
+      ),
+    );
   }
 
   /// Its process ended under a pause, or with no session: Ended.
@@ -999,15 +1073,16 @@ abstract final class _Rules {
 
   /// What the restart that lost [t] ended of its agent's work (S452): its
   /// turn, when [turn] tells it was open, and what it left running past its
-  /// turn ([TerminalRec.leftRunning]): its commands, its wakes and its
-  /// crons.
+  /// turn ([TerminalRec.leftRunning]): its commands, those the terminal
+  /// before it ended and its line hadn't told yet too (S683), its wakes and
+  /// its crons.
   static Set<RestartEnded> restartEnded(
     TerminalRec t, {
     required bool turn,
   }) => {
     if (turn) RestartEnded.turn,
     if (t.leftRunning) ...{
-      if (t.tasks.isNotEmpty) RestartEnded.commands,
+      if (t.tasks.isNotEmpty || t.owesLine != null) RestartEnded.commands,
       if (t.wakes.isNotEmpty) RestartEnded.wakes,
       if (t.crons.isNotEmpty) RestartEnded.crons,
     },

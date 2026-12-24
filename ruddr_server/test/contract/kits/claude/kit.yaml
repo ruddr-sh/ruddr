@@ -70,6 +70,7 @@ recordings:
   transcripts/image_paths_mid_turn.jsonl: {cli: 2.1.322, sha256: 1bd7cdbf14b6cdfa9a72744d32a83a5350f60b7b1a77c09b24ecbbc70148aa30}
   transcripts/image_typings.jsonl: {cli: 2.1.322, sha256: d95027720d374680f66ab0616e5bd54c533e62758eb90bb323e6a8e070ab267b}
   transcripts/kinds.jsonl: {cli: 2.1.341, sha256: be0edc71812318b05125647d797a1ab7de0edfd9bdb093479025eb59b81bbb60}
+  transcripts/left_running_resumed.jsonl: {cli: 2.1.358, sha256: b354963baeb3ba678a27f48586af07c3c953c85cfa7f31dcee1a2142ed2381fd}
   transcripts/login.jsonl: {cli: 2.1.332, sha256: bbebbaee133a84f1213b6a4afa28fe7085e07b5eba1a21118954f699aa83f843}
   transcripts/login_refused.jsonl: {cli: 2.1.330, sha256: 65d0ef1875a42eb1416d2aa5abee9bc35235524825bba9372f574c29dc7a9d81}
   transcripts/loop.jsonl: {cli: 2.1.353, sha256: 25bc8d7ca8d7945ac7f29c3be9a82ac0be340292dacc247bb6e8ba3054807867}

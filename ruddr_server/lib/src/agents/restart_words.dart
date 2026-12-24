@@ -22,58 +22,95 @@ String? restartWords(String? reason, {required bool onWsl}) => switch (reason) {
   _ => null,
 };
 
-/// The line a restart's try types into its agent, in place of "Continue
-/// where you stopped." (S452; startup.md, The agents after a restart):
-/// what the restart, in [words] ([restartWords]) at [at], the time of its
-/// pause as its pause line reads it, ended of its agent's work, its [turn]
-/// and the [commands] it left running past it, and what that asks of it;
-/// and its [crons], which its resume brought back on their own (S452's
-/// probe), so it sets none of them again. The wakes it had set it names
-/// none of: those are its loop's at its own pace, which Ruddr sets again
-/// itself once it rests (S532; goals/p1 A, the coordinator's answer 2), and
-/// a restart that ended them alone types no line at all
-/// (InterruptionRec.wakesAlone). A restart [words] can't name is "A
-/// restart":
+/// The line that tells an agent, as it comes back, what its terminal's end
+/// took of its work, in place of "Continue where you stopped." (S452, S683;
+/// startup.md, The agents after a restart): when that terminal ended, [at],
+/// its day too when that isn't [now]'s, and of what, a restart in its
+/// [words] ([restartWords]), or with none, as after a pause of yours, that
+/// it ended; its [turn] and the [commands] it had left running past it, by
+/// their names, the first three and how many more; and what that asks of
+/// it. A command nothing names is empty. Its [crons], which its resume
+/// brought back on their own (S452's probe), it names so that it sets none
+/// of them again. The wakes it had set it names none of: those are its
+/// loop's at its own pace, which Ruddr sets again itself once it rests
+/// (S532; goals/p1 A, the coordinator's answer 2), and a restart that ended
+/// them alone types no line at all (InterruptionRec.wakesAlone):
 ///
-/// - "WSL restarted at 22:17, ending the commands you had running: run
-///   again what was in flight."
-/// - "WSL restarted at 22:17, ending your turn and the commands you had
-///   running: run again what was in flight, then continue where you
-///   stopped."
-/// - "A restart at 22:17 ended your turn: continue where you stopped."
+/// - "WSL restarted at 22:17, ending the command you had running, `sleep
+///   300`: run again what was in flight, and go on from there."
+/// - "WSL restarted at 22:17, ending your turn and the 5 commands you had
+///   running, `a`, `b`, `c` and 2 more: run again what was in flight, then
+///   continue where you stopped."
+/// - "Your terminal ended at 01:10 on 23 December, and with it the command
+///   you had running, `sleep 300`: run again what was in flight, and go on
+///   from there."
 /// - "WSL restarted at 22:17. Your cron jobs came back with your session."
 String restartLine({
   required String? words,
   required DateTime at,
+  required DateTime now,
   required bool turn,
-  required bool commands,
+  required List<String> commands,
   bool crons = false,
 }) {
   String two(int n) => n.toString().padLeft(2, '0');
-  String joined(List<String> items, String last) => items.length < 2
-      ? items.join()
-      : '${items.sublist(0, items.length - 1).join(', ')}$last${items.last}';
-  final clock = '${two(at.hour)}:${two(at.minute)}';
-  final ended = joined([
+  final today =
+      at.year == now.year && at.month == now.month && at.day == now.day;
+  final clock =
+      '${two(at.hour)}:${two(at.minute)}'
+      '${today ? '' : ' on ${at.day} ${_months[at.month - 1]}'}';
+  final ended = [
     if (turn) 'your turn',
-    if (commands) 'the commands you had running',
-  ], ' and ');
-  final asks = joined([
-    if (commands) 'run again what was in flight',
-    if (turn) 'continue where you stopped',
-  ], ', then ');
-  final named = switch (words) {
-    null => null,
-    _ when words.startsWith('hc') => words,
-    _ => '${words[0].toUpperCase()}${words.substring(1)}',
+    if (commands.isNotEmpty) _commandsWords(commands),
+  ].join(' and ');
+  final asks = switch ((commands.isNotEmpty, turn)) {
+    (true, true) =>
+      'run again what was in flight, then continue where you stopped',
+    (true, false) => 'run again what was in flight, and go on from there',
+    (false, _) => 'continue where you stopped',
   };
-  final restart = switch ((named, ended)) {
-    (null, '') => 'A restart came at $clock.',
-    (null, _) => 'A restart at $clock ended $ended: $asks.',
-    (_, '') => '$named at $clock.',
-    _ => '$named at $clock, ending $ended: $asks.',
+  final line = switch ((words, ended)) {
+    (null, '') => 'Your terminal ended at $clock.',
+    (null, _) => 'Your terminal ended at $clock, and with it $ended: $asks.',
+    (final words?, '') => '${_first(words)} at $clock.',
+    (final words?, _) => '${_first(words)} at $clock, ending $ended: $asks.',
   };
-  return crons
-      ? '$restart Your cron jobs came back with your session.'
-      : restart;
+  return crons ? '$line Your cron jobs came back with your session.' : line;
 }
+
+/// The [commands] an agent had left running, by their names, the first
+/// three and how many more: "the 2 commands you had running, `a` and `b`".
+String _commandsWords(List<String> commands) {
+  final names = [
+    for (final it in commands)
+      if (it.isNotEmpty) '`$it`',
+  ].take(3).toList();
+  final more = commands.length - names.length;
+  final had = commands.length == 1
+      ? 'the command you had running'
+      : 'the ${commands.length} commands you had running';
+  if (names.isEmpty) return had;
+  if (more > 0) return '$had, ${names.join(', ')} and $more more';
+  if (names.length == 1) return '$had, ${names.single}';
+  return '$had, ${names.take(names.length - 1).join(', ')} and ${names.last}';
+}
+
+/// [words] as they begin a line, hc's own name as hc writes it.
+String _first(String words) => words.startsWith('hc')
+    ? words
+    : '${words[0].toUpperCase()}${words.substring(1)}';
+
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];

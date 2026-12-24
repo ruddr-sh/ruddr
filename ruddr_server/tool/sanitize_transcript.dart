@@ -79,6 +79,9 @@ const claudeDrawn = {
   'origin.from',
   'origin.verifiedPeerPid',
   'origin.body',
+  // A background task's notice Claude only wrote down as it resumed, which
+  // starts no turn (S683).
+  'queueTranscriptOnly',
 };
 
 /// The fields that tell why Claude's turn ended short (S146;

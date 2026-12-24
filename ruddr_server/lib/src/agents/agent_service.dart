@@ -2410,24 +2410,47 @@ final class AgentService {
     }
   }
 
-  /// What chat [chatId]'s try of its open interruption asks of its agent:
-  /// "Continue where you stopped."; or, for a restart that ended commands
-  /// its agent left running past its turn (S452; RestartEnded), the line
-  /// naming that restart, at the time of its pause, as its pause line
-  /// reads it, and what it ended ([restartLine]).
+  /// What chat [chatId]'s resume asks of its agent, its interruption's try
+  /// or yours: "Continue where you stopped."; or, where the end of its
+  /// terminal took more than a turn its try goes on with, a restart's
+  /// (S452; RestartEnded) or any other, as a pause's (S683;
+  /// [m.TerminalRec.owesLine]), the line naming when that terminal ended,
+  /// at the time of its pause, as its pause line reads it, what restarted
+  /// where one did, and what it ended ([restartLine]).
   String _resumeLineOf(int chatId) {
-    final ended = _moves.recordOf(chatId)?.openInterruption?.ended ?? const {};
-    if (ended.difference({m.RestartEnded.turn}).isEmpty) return resumeLine;
-    final pause = _pauses[chatId]?.lastOrNull;
-    final at = pause?.pausedAt ?? _now();
+    final record = _moves.recordOf(chatId);
+    final ended = record?.openInterruption?.ended ?? const {};
+    final owes = record?.liveTerminal?.owesLine;
+    final turn = ended.contains(m.RestartEnded.turn) || (owes?.turn ?? false);
+    final crons =
+        ended.contains(m.RestartEnded.crons) || (owes?.crons ?? false);
+    final wakes = ended.contains(m.RestartEnded.wakes);
+    if (owes == null && !crons && !(turn && wakes)) return resumeLine;
+    final pauses = _pauses[chatId] ?? const <ChatPause>[];
+    final now = _now();
+    final at = owes?.at ?? pauses.lastOrNull?.pausedAt ?? now;
+    // The restart that ended it, by its pause's line: none for a pause of
+    // yours, or an end with no pause.
+    final reason = pauses
+        .where((it) => it.pausedAt.isAtSameMomentAs(at))
+        .lastOrNull
+        ?.reason;
     return restartLine(
-      words: restartWords(pause?.reason, onWsl: onWsl),
-      at: _now().isUtc ? at.toUtc() : at.toLocal(),
-      turn: ended.contains(m.RestartEnded.turn),
-      commands: ended.contains(m.RestartEnded.commands),
-      crons: ended.contains(m.RestartEnded.crons),
+      words: restartWords(reason, onWsl: onWsl),
+      at: now.isUtc ? at.toUtc() : at.toLocal(),
+      now: now,
+      turn: turn,
+      commands: _oldestFirst(owes?.commands),
+      crons: crons,
     );
   }
+
+  /// The commands of [tasks], as a record keeps each ([taskOf]), oldest
+  /// first.
+  static List<String> _oldestFirst(Set<String>? tasks) => [
+    for (final task in [...?tasks]..sort())
+      task.substring(task.indexOf(' ') + 1),
+  ];
 
   /// Types [text], the server's own, into [terminal] for chat [chatId]'s
   /// record's [ask], in its lane (§22): hc's answer is the ask's. With
@@ -3300,10 +3323,8 @@ final class AgentService {
   /// What chat [chatId]'s record holds running in the background on its
   /// live terminal, oldest first: each task's command, as its row shows it
   /// ([taskOf]).
-  List<String> backgroundRunning(int chatId) {
-    final tasks = [...?_moves.recordOf(chatId)?.liveTerminal?.tasks]..sort();
-    return [for (final task in tasks) task.substring(task.indexOf(' ') + 1)];
-  }
+  List<String> backgroundRunning(int chatId) =>
+      _oldestFirst(_moves.recordOf(chatId)?.liveTerminal?.tasks);
 
   /// Tells chat [chatId]'s record its transcripts were read since the
   /// server started (S133, S233): its live terminal's turns as they told

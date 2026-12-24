@@ -632,8 +632,9 @@ void main() {
                 restartLine(
                   words: null,
                   at: at(2),
+                  now: at(3),
                   turn: true,
-                  commands: false,
+                  commands: const [],
                 ),
               ),
               at(3),
@@ -649,7 +650,7 @@ void main() {
             '**You, ${dated(at(1))}**\n'
             'Count the files.\n'
             '\n'
-            '- Ruddr: A restart at 15:02 ended your turn: continue where you stopped.\n'
+            '- Ruddr: Your terminal ended at 15:02, and with it your turn: continue where you stopped.\n'
             '\n'
             '**Claude, ${clock(at(4))}**\n'
             'Two files.\n',
