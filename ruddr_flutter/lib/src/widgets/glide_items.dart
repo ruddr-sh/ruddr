@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,6 +18,9 @@ class GlideItem {
   Widget child;
 
   Key get key => child.key!;
+
+  /// Whether [child] is this child of the list, as given again.
+  bool _holds(Widget child) => child == this.child || child.key == key;
 
   /// Whether it left the list, and folds away where it stood.
   bool get leaving => _leaving;
@@ -87,6 +92,10 @@ class _Fold {
 /// comes back and opens again as it stood, or the list keeps it no more
 /// (A181).
 ///
+/// Each change arranges the children from the first that changed place, came
+/// or left to the last, and those still on their way from the change before;
+/// the others keep where they stand (A464).
+///
 /// A list that builds only what shows tells it what it [update]s with what
 /// it builds and the room it has (GlideList):
 /// - One that leaves where the list doesn't build goes at once, as under
@@ -121,7 +130,7 @@ class GlideItems {
   final VoidCallback onChanged;
 
   /// The children, those folding away or gliding off among them where they
-  /// stood.
+  /// stood: a list of its own at each change, for the list to build from.
   List<GlideItem> get items => _items;
   List<GlideItem> _items;
 
@@ -137,7 +146,7 @@ class GlideItems {
   /// and what the list builds and the room it has, as last told.
   List<Widget> _children;
   late List<GlideItem> _kept;
-  bool Function(Key key) _built = _always;
+  Set<Key>? Function() _built = _all;
   bool Function(Key key) _keeps = _never;
   bool Function(Key key) _whole = _never;
   int? Function(Key? after) _room = _anyRoom;
@@ -159,17 +168,18 @@ class GlideItems {
   }
 
   /// Takes [children], the list's now, each keyed: a new one opens in, one
-  /// gone folds away where it was, and one back opens again; [built] says
-  /// which the list builds now, [room] how many children as short as its
-  /// shortest fit where a new one arrives after the child it names, or at
-  /// the top for none, and [more] how many more fit past those [opening]
-  /// together, by their heights: null for no end, or not known yet.
+  /// gone folds away where it was, and one back opens again; [built] gives
+  /// those the list builds now, null for all, [room] how many children as
+  /// short as its shortest fit where a new one arrives after the child it
+  /// names, or at the top for none, and [more] how many more fit past those
+  /// [opening] together, by their heights: null for no end, or not known
+  /// yet.
   /// [keeps] says which of those that leave stay once folded away, shut
   /// ([GlideItem.shut]); [whole], which come and go moved from or to a list
   /// beside it, where they stand: they come whole, and go at once.
   void update(
     List<Widget> children, {
-    bool Function(Key key) built = _always,
+    Set<Key>? Function() built = _all,
     bool Function(Key key) keeps = _never,
     bool Function(Key key) whole = _never,
     int? Function(Key? after) room = _anyRoom,
@@ -218,88 +228,116 @@ class GlideItems {
     required Set<GlideItem> joined,
     required _Fold? into,
   }) {
+    final before = _kept;
+    final children = _children;
+    late final building = _built();
+    bool builds(GlideItem item) => building?.contains(item.key) ?? true;
     // One kept shut that the list builds no more is gone: it comes back as
     // a new one does.
     final old = [
       for (final item in _items)
-        if (!item._shut || _built(item.key)) item,
+        if (!item._shut || builds(item)) item,
     ];
-    final before = _kept;
-    final byKey = {
-      for (final item in old) item.key: item,
-      for (final item in _waiting.keys) item.key: item,
-      for (final item in joined) item.key: item,
-    };
-    final kept = <GlideItem>[];
-    final arriving = <GlideItem>{};
-    final back = <GlideItem>[];
-    for (final child in _children) {
-      switch (byKey[child.key]) {
-        case final item?:
-          item.child = child;
-          if (item._leaving) {
-            item
-              .._leaving = false
-              .._shut = false;
-            back.add(item);
-          }
-          kept.add(item);
-        case null:
-          final item = GlideItem._(child);
-          // One moved in from a list beside it stands whole where it came.
-          if (!_whole(child.key!)) arriving.add(item);
-          kept.add(item);
-      }
+
+    // The children before the first that changed and after the last have the
+    // items they had; those between are looked up among those that changed
+    // and those that left and still stand.
+    final most = math.min(before.length, children.length);
+    var head = 0;
+    while (head < most && before[head]._holds(children[head])) {
+      head++;
     }
-    final keptSet = kept.toSet();
-    _waiting.removeWhere((item, _) => !keptSet.contains(item));
+    var tail = 0;
+    while (tail < most - head &&
+        before[before.length - 1 - tail]._holds(
+          children[children.length - 1 - tail],
+        )) {
+      tail++;
+    }
+    final byKey = {
+      for (final item in before.getRange(head, before.length - tail))
+        item.key: item,
+      for (final item in old)
+        if (item._leaving || item._goingOff != null) item.key: item,
+    };
+    final arriving = <GlideItem>{};
+    final back = <GlideItem>{};
+    GlideItem itemOf(Widget child) {
+      if (byKey[child.key] case final item?) {
+        if (item._leaving) {
+          item
+            .._leaving = false
+            .._shut = false;
+          back.add(item);
+        }
+        return item;
+      }
+      final item = GlideItem._(child);
+      // One moved in from a list beside it stands whole where it came.
+      if (!_whole(child.key!)) arriving.add(item);
+      return item;
+    }
+
+    final kept = [
+      ...before.getRange(0, head),
+      for (final child in children.getRange(head, children.length - tail))
+        itemOf(child),
+      ...before.getRange(before.length - tail, before.length),
+    ];
+    for (var index = 0; index < kept.length; index++) {
+      kept[index]
+        ..child = children[index]
+        .._cameFrom = null;
+    }
     _kept = kept;
+
+    final (:first, :last, :lastBefore, :top, :foot) = _changed(
+      before,
+      kept,
+      old,
+    );
+    final stood = old.sublist(top, foot);
+    final arranged = kept.sublist(first, last);
+    final among = arranged.toSet();
+    final was = before.sublist(first, lastBefore);
+    for (final item in was) {
+      if (!among.contains(item)) _waiting.remove(item);
+    }
 
     // Moves past what the list builds: one that moved where the list
     // doesn't build glides off past the edge it goes by, and one that
     // moved from there glides in from the edge it comes by. One moved when
     // both its neighbours changed.
-    final wasGoingOff = {for (final item in old) item: item._goingOff};
-    for (final item in kept) {
-      item
-        .._goingOff = null
-        .._cameFrom = null;
+    final wasGoingOff = {for (final item in stood) item: item._goingOff};
+    for (final item in arranged) {
+      item._goingOff = null;
     }
     if (_duration > Duration.zero) {
-      final built = {
-        for (final item in kept)
-          item: !arriving.contains(item) && _built(item.key),
-      };
+      bool built(GlideItem item) => !arriving.contains(item) && builds(item);
       // Whether the first on the [step] side of [index] that was there
       // before is built: new ones beside it stand where it does.
       bool builtBeside(int index, int step) {
         for (var at = index + step; at >= 0 && at < kept.length; at += step) {
-          if (arriving.contains(kept[at])) continue;
-          return built[kept[at]]!;
+          if (!arriving.contains(kept[at])) return built(kept[at]);
         }
         return false;
       }
 
-      final moved = _moved(before, kept);
-      final builtBefore = [
-        for (final (index, item) in before.indexed)
-          if (_built(item.key)) index,
-      ];
-      for (final (index, item) in kept.indexed) {
+      // The first and the last the list builds, and the first it built.
+      late final firstBuilt = kept.indexWhere(built);
+      late final lastBuilt = kept.lastIndexWhere(built);
+      late final builtFrom = before.indexWhere(builds);
+      final moved = _moved(was, arranged);
+      for (var index = first; index < last; index++) {
+        final item = kept[index];
         if (!moved.contains(item) || back.contains(item)) continue;
         if (_waiting.containsKey(item) || joined.contains(item)) continue;
         final near = builtBeside(index, -1) || builtBeside(index, 1);
-        if (built[item]! && !near && hold) {
-          final others = [
-            for (final (other, each) in kept.indexed)
-              if (other != index && built[each]!) other,
-          ];
-          if (others.isEmpty) continue;
-          item._goingOff = index < others.first
-              ? GlideEdge.top
-              : GlideEdge.foot;
-        } else if (!built[item]! && near && builtBefore.isNotEmpty) {
-          item._cameFrom = before.indexOf(item) < builtBefore.first
+        if (built(item) && !near && hold) {
+          if (firstBuilt == lastBuilt) continue;
+          item._goingOff = index == firstBuilt ? GlideEdge.top : GlideEdge.foot;
+        } else if (!built(item) && near && builtFrom >= 0) {
+          item._cameFrom = before.indexOf(item) < builtFrom
               ? GlideEdge.top
               : GlideEdge.foot;
         }
@@ -309,14 +347,14 @@ class GlideItems {
     // New ones open into the room where they arrive; those past it wait,
     // and those where the list builds nothing come whole.
     final opening = <GlideItem>[];
-    final waiting = <GlideItem>[];
-    for (var index = 0; index < kept.length;) {
+    final waiting = <GlideItem>{};
+    for (var index = first; index < last;) {
       if (!arriving.contains(kept[index])) {
         index++;
         continue;
       }
       final start = index;
-      while (index < kept.length && arriving.contains(kept[index])) {
+      while (index < last && arriving.contains(kept[index])) {
         index++;
       }
       final run = kept.sublist(start, index);
@@ -332,7 +370,7 @@ class GlideItems {
     // the list doesn't build goes at once. One gliding off stands where it
     // stood, after the same.
     final stays = {
-      for (final item in kept)
+      for (final item in arranged)
         if (item._goingOff == null &&
             !_waiting.containsKey(item) &&
             !waiting.contains(item))
@@ -341,12 +379,12 @@ class GlideItems {
     final following = <GlideItem?, List<GlideItem>>{};
     final leaving = <GlideItem>[];
     GlideItem? after;
-    for (final item in old) {
+    for (final item in stood) {
       if (stays.contains(item)) {
         after = item;
         continue;
       }
-      if (item._goingOff == null && keptSet.contains(item)) continue;
+      if (item._goingOff == null && among.contains(item)) continue;
       // One shut stays where it stood while it's kept.
       if (item._shut) {
         if (_keeps(item.key)) (following[after] ??= []).add(item);
@@ -354,25 +392,29 @@ class GlideItems {
       }
       if (item._goingOff == null &&
           !item._leaving &&
-          (!_built(item.key) || _whole(item.key))) {
+          (!builds(item) || _whole(item.key))) {
         _detach(item);
         continue;
       }
       (following[after] ??= []).add(item);
       if (item._goingOff == null && !item._leaving) leaving.add(item);
     }
-    final next = [
+    final stand = [
       ...?following[null],
-      for (final item in kept)
+      for (final item in arranged)
         if (stays.contains(item)) ...[item, ...?following[item]],
     ];
-    if (!listEquals(old, next) ||
+    if (!listEquals(stood, stand) ||
         leaving.isNotEmpty ||
         back.isNotEmpty ||
-        kept.any((item) => item._goingOff != wasGoingOff[item])) {
+        arranged.any((item) => item._goingOff != wasGoingOff[item])) {
       _changes++;
     }
-    _items = next;
+    _items = [
+      ...old.getRange(0, top),
+      ...stand,
+      ...old.getRange(foot, old.length),
+    ];
     _move([...opening, ...back], open: true);
     if (into != null && _folds.contains(into)) {
       for (final item in joined) {
@@ -392,6 +434,64 @@ class GlideItems {
     }
     _move(leaving, open: false);
   }
+
+  /// What a change from the children [before] to those [kept] arranges, from
+  /// the first that changed place, came, left or wasn't in its place yet to
+  /// the last: from [first] to [last] of [kept], from [first] to
+  /// [lastBefore] of [before], and from [top] to [foot] of [items], those
+  /// that stood. The rest stand there as they stood, those that left among
+  /// them.
+  ({int first, int last, int lastBefore, int top, int foot}) _changed(
+    List<GlideItem> before,
+    List<GlideItem> kept,
+    List<GlideItem> items,
+  ) {
+    var first = 0;
+    var top = 0;
+    while (first < math.min(before.length, kept.length)) {
+      final item = kept[first];
+      if (item != before[first] || item._goingOff != null) break;
+      // One that waits to open stands nowhere yet.
+      if (!_waiting.containsKey(item)) {
+        var at = top;
+        while (at < items.length && _staysGone(items[at])) {
+          at++;
+        }
+        if (at == items.length || items[at] != item) break;
+        top = at + 1;
+      }
+      first++;
+    }
+    var last = kept.length;
+    var lastBefore = before.length;
+    var foot = items.length;
+    while (last > first && lastBefore > first) {
+      final item = kept[last - 1];
+      if (item != before[lastBefore - 1] || item._goingOff != null) break;
+      if (!_waiting.containsKey(item)) {
+        var at = foot - 1;
+        while (at >= top && _staysGone(items[at])) {
+          at--;
+        }
+        if (at < top || items[at] != item) break;
+        foot = at;
+      }
+      last--;
+      lastBefore--;
+    }
+    return (
+      first: first,
+      last: last,
+      lastBefore: lastBefore,
+      top: top,
+      foot: foot,
+    );
+  }
+
+  /// Whether [item] left the list and stays where it stood, after the child
+  /// it followed: folding away, or shut and kept.
+  bool _staysGone(GlideItem item) =>
+      item._leaving && (!item._shut || _keeps(item.key));
 
   /// Lets more of those waiting on [fold] open with it, as many as the list
   /// finds room for past those opening with it, once they have heights.
@@ -488,14 +588,21 @@ class GlideItems {
   /// and those waiting on it come, whole.
   void _ended(_Fold fold) {
     if (!_folds.remove(fold)) return;
+    final gone = <GlideItem>{};
     for (final item in fold.users) {
       if (item._fold != fold) continue;
       item._fold = null;
       if (item._leaving && _keeps(item.key)) {
         item._shut = true;
       } else if (item._leaving) {
-        _items.remove(item);
+        gone.add(item);
       }
+    }
+    if (gone.isNotEmpty) {
+      _items = [
+        for (final item in _items)
+          if (!gone.contains(item)) item,
+      ];
     }
     fold.users.clear();
     // Its animations go after the frame, as what draws it may still hear
@@ -541,7 +648,7 @@ class GlideItems {
     _folds.clear();
   }
 
-  static bool _always(Key key) => true;
+  static Set<Key>? _all() => null;
   static bool _never(Key key) => false;
   static int? _anyRoom(Key? after) => null;
   static int? _noMore(List<Key> opening) => null;
