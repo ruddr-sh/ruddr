@@ -11416,11 +11416,26 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// What every watch of a worktree's files' notes waits for, while it's
+  /// set, before the server sends them, as from a slow server; one that
+  /// fails ends the watch with its error, as a server that can't read them
+  /// does.
+  Future<void>? filesNotesHeld;
+
   @override
   Stream<List<ChatThread>> watchFilesNotes(
     ProjectId project,
     String worktree,
-  ) => Stream.multi((listener) {
+  ) => switch (filesNotesHeld) {
+    null => _filesNotes(worktree),
+    final held => Stream.fromFuture(
+      held,
+    ).asyncExpand((_) => _filesNotes(worktree)),
+  };
+
+  Stream<List<ChatThread>> _filesNotes(String worktree) => Stream.multi((
+    listener,
+  ) {
     List<ChatThread> notes() => [
       for (final threads in _chatThreads.values)
         for (final thread in threads)

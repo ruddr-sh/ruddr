@@ -14,12 +14,12 @@ import '../support/keys.dart' show findTip;
 import '../support/pages.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/thread_on_file.dart' show onFileOf;
-import '../support/threads.dart' show headOfCard, tapThenSettle;
+import '../support/threads.dart' show tapThenSettle;
 import '../support/work_fixtures.dart';
 import 'files_test.dart' show inFileScreen, showFilesOnPhone;
 
 // A thread's go on the phone to a Markdown file Files reads drawn (A340):
-// from the chat's Threads, or a pick of its card in the file's sheet, its
+// from the chat's Threads, or a pick of its row in the file's sheet, its
 // page goes to the block that holds the thread's lines, ringed, as the
 // desktop's Files takes it there (A301). A file read as code takes a go
 // from the chat's Threads to its lines, as before, and a pick in the sheet
@@ -169,14 +169,14 @@ void main() {
       );
 
       testWidgets(
-        "when README.md is tapped in the tree, Threads in its bar, and the note's card in the sheet's list, "
+        "when README.md is tapped in the tree, Threads in its bar, and the note's row in the sheet's list, "
         'then its page is taken to the block of lines 12 to 14 in the room above the sheet, with room as tall as the sheet under its end, and that block ringed (A340).',
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['README.md']);
           await tapThenSettle(tester, inFileScreen(findTip('Threads')));
 
-          await tapThenSettle(tester, headOfCard(readmeNote));
+          await tapThenSettle(tester, fileThreadRow(readmeNote.topic));
           await letPageSettle(tester);
 
           // What the page's script does with them, the block above the
@@ -237,7 +237,7 @@ void main() {
   testWidgets(
     "Given kestrel's Files on the phone holding README.md, a Markdown file, your note on its lines 12 to 14, a thread of Design pages', "
     "and README.md's lines shown at its line 81, as a found line's go shows them, Threads in its bar tapped, "
-    "when the note's card is picked in the sheet's list, "
+    "when the note's row is picked in the sheet's list, "
     'then its line 81 stands where it stood, and no page loads (A340).',
     (tester) async {
       final web = FakePageWeb();
@@ -255,7 +255,7 @@ void main() {
         inFileScreen(lineTextReading(sessionsEnd)),
       );
 
-      await tapThenSettle(tester, headOfCard(readmeNote));
+      await tapThenSettle(tester, fileThreadRow(readmeNote.topic));
 
       expect(
         (

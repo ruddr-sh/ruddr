@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/file_threads.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
@@ -377,7 +378,7 @@ void main() {
           expect(
             [
               for (final text in [
-                'Your note · socket_path.dart 7–13',
+                'On “socket_path.dart 7–13”',
                 'On a Mac this throws: there’s no XDG_RUNTIME_DIR. Can hc '
                     'tell us where its socket is?',
                 'Design pages',
@@ -554,7 +555,7 @@ void main() {
           expect(
             [
               for (final text in [
-                'Your note · socket_path.dart 4',
+                'On “socket_path.dart 4”',
                 'Design pages',
                 'answers, as it works here',
               ])

@@ -1,0 +1,529 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/acts.dart';
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/chat_thread.dart';
+import '../model/files.dart';
+import '../model/project.dart';
+import '../model/thread.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/glyph.dart';
+import '../widgets/popover.dart';
+import '../widgets/primary_key.dart';
+import 'chat_avatar.dart';
+import 'chat_threads.dart';
+import 'decision_thread.dart' show CardOn;
+import 'decisions_state.dart' show agentNameProvider;
+import 'files_state.dart';
+import 'mentions.dart';
+import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
+import 'page_pane.dart'
+    show NewNoteCard, SheetNav, SheetRow, SheetThreadList, onLineOf, sheetGap;
+import 'review_code.dart' show CodeLines;
+import 'thread_state.dart';
+
+// The threads on a file's lines, your notes of Files' (S132; A118), as a
+// page's stand (AGENTS.md, Code, one core): what they're on, their card in
+// Files' margin and on the phone's sheet, their list there, and a new note.
+
+/// The threads on the lines of [FilesNotesAt]'s files, as
+/// [filesNotesProvider] tells them, each as its chat has it where the window
+/// holds the chat ([chatThreadProvider]), and else as your acts on their way
+/// make it (A425): one you resolve is resolved in the frame you ask, here as
+/// in its chat's Threads.
+final filesThreadsProvider = NotifierProvider.autoDispose
+    .family<FilesThreads, AsyncValue<List<ChatThread>>, FilesNotesAt>(
+      FilesThreads.new,
+    );
+
+class FilesThreads extends Notifier<AsyncValue<List<ChatThread>>> {
+  FilesThreads(this.at);
+
+  final FilesNotesAt at;
+
+  @override
+  AsyncValue<List<ChatThread>> build() {
+    final held = ref.watch(filesNotesProvider(at));
+    ref.watch(actsProvider);
+    final notes = held.value;
+    if (notes == null) return held;
+    final threads = [
+      for (final thread
+          in ref
+              .read(actsProvider.notifier)
+              .over(
+                chatThreadActs,
+                notes,
+                (thread) => thread.id,
+                // One you start in a chat is on no file's lines.
+                holds: (_) => false,
+              ))
+        ref.watch(chatThreadProvider((thread.chat, thread.id))) ?? thread,
+    ];
+    // As they stood while none of them changed, so that an act of yours on
+    // something else builds none of those who read them.
+    final stood = stateOrNull;
+    return listEquals(stood?.value, threads) ? stood! : AsyncData(threads);
+  }
+}
+
+/// What the files' threads wait for before a file's can say how many there
+/// are, or that there are none (loading.md, *No empty state before the view
+/// knows*): their reading, on its way or failed, as a page's
+/// ([threadsWaitOf]).
+ViewWait? filesThreadsWaitOf(WidgetRef ref, FilesNotesAt at) => waitOf(
+  ref.watch(filesThreadsProvider(at).select(readingOf)),
+  reading: 'Reading the threads',
+  failed: "Couldn't read the threads",
+  again: () => ref.invalidate(filesNotesProvider(at)),
+);
+
+/// How a file's lines take a note with none there yet, as its margin says
+/// it on the desktop: the + beside a line first, which a hand finds before
+/// the key does; [drawn], a Markdown file as its page reads, as a page's
+/// margin does.
+String noFileThreads({required bool drawn}) => drawn
+    ? '${primaryClickName()} anything on the page to pin a note to it.'
+    : 'Click the + beside a line to pin a note to it, or '
+          '${primaryClickName()} it.';
+
+/// The same on the phone's sheet.
+String noFileThreadsOnPhone({required bool drawn}) => drawn
+    ? 'Long-press anything on the page to pin a note to it.'
+    : 'Long-press a line to pin a note to it.';
+
+/// What [thread] is on, on the file at [path], as its card says it:
+/// `socket_path.dart 7–13`; none for one on no lines.
+String? fileElementOf(String path, ChatThread thread) => switch (thread.lines) {
+  final lines? => filesLinesLabel(path, lines.first, lines.last),
+  null => null,
+};
+
+/// Where [thread] stands, as its row in a list says it after its title, by
+/// its last word among [items], as a page's note's does ([standsOf]):
+/// `Not sent` while it's words of yours that didn't go, `Queued` until its
+/// agent takes them, else its replies, none for none.
+String threadStandsOf(ChatThread thread, Thread items) =>
+    switch (items.items.lastOrNull) {
+      YourMessage(sending: Sending(notSent: true)) => 'Not sent',
+      YourMessage(queued: true) => 'Queued',
+      _ when thread.replies == 0 => '',
+      _ => repliesLabel(thread),
+    };
+
+/// [thread]'s card on the file at [path] of [worktree], in Files' margin,
+/// or, not [boxed], whole on the phone's sheet: a chat's thread's
+/// ([ThreadCard]), what it's on under its head and who answers it at its
+/// foot.
+class FileThreadCard extends StatelessWidget {
+  const FileThreadCard({
+    super.key,
+    required this.worktree,
+    required this.path,
+    required this.thread,
+    required this.look,
+    required this.focused,
+    this.raised = false,
+    this.boxed = true,
+    required this.onFocus,
+    required this.onUnfocus,
+    this.onResolve,
+  });
+
+  final FilesWorktree worktree;
+  final String path;
+  final ChatThread thread;
+  final ThreadCardLook look;
+  final bool focused;
+  final bool raised;
+  final bool boxed;
+  final VoidCallback onFocus;
+  final VoidCallback onUnfocus;
+  final VoidCallback? onResolve;
+
+  @override
+  Widget build(BuildContext context) => MentionsFor(
+    chat: thread.chat,
+    note: true,
+    child: ThreadCard(
+      chat: thread.chat,
+      thread: thread,
+      look: look,
+      focused: focused,
+      raised: raised,
+      restsBoxed: thread.open,
+      boxed: boxed,
+      onFocus: onFocus,
+      onUnfocus: onUnfocus,
+      onResolve: onResolve,
+      under: switch (fileElementOf(path, thread)) {
+        final element? => CardOn(element: element),
+        null => null,
+      },
+      foot: AnswersLine(
+        chat: thread.chat,
+        own: thread.chat == worktree.answers,
+      ),
+    ),
+  );
+}
+
+/// The [threads] on the file at [path], in its lines' order, as the phone's
+/// sheet lists them, a page's list ([SheetThreadList]; A498): each its
+/// title, where it stands and what it's on, a pick showing it whole, or
+/// with none open, how to start one, [none]; until they're read, [wait].
+class FileThreadList extends StatelessWidget {
+  const FileThreadList({
+    super.key,
+    required this.path,
+    required this.threads,
+    this.wait,
+    required this.none,
+    required this.onPick,
+  });
+
+  final String path;
+  final List<ChatThread> threads;
+  final ViewWait? wait;
+  final String none;
+  final ValueChanged<ChatThread> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget rowOf(ChatThread thread) => _FileThreadRow(
+      key: ValueKey(thread.id),
+      path: path,
+      thread: thread,
+      onTap: () => onPick(thread),
+    );
+    final open = [
+      for (final thread in threads)
+        if (thread.open) thread,
+    ];
+    return SheetThreadList(
+      wait: wait,
+      count: open.length,
+      order: 'in line order',
+      none: none,
+      open: [for (final thread in open) rowOf(thread)],
+      resolved: threads.length - open.length,
+      resolvedRows: () => [
+        for (final thread in threads)
+          if (!thread.open) rowOf(thread),
+      ],
+    );
+  }
+}
+
+/// A row of [FileThreadList]. It reads its thread's messages, for where its
+/// last word stands, once the list builds it.
+class _FileThreadRow extends ConsumerWidget {
+  const _FileThreadRow({
+    super.key,
+    required this.path,
+    required this.thread,
+    required this.onTap,
+  });
+
+  final String path;
+  final ChatThread thread;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SheetRow(
+    glyph: Glyphs.thread,
+    text: titleOf(ref, thread.chat, thread),
+    stands: ref.watch(
+      chatThreadItemsProvider((
+        thread.chat,
+        thread.id,
+      )).select((items) => threadStandsOf(thread, items)),
+    ),
+    unread: thread.unread,
+    late: ref.watch(threadLateProvider(thread.id)),
+    on: onLineOf(fileElementOf(path, thread), ''),
+    faded: !thread.open,
+    onTap: onTap,
+  );
+}
+
+/// [thread] whole on the phone's sheet, one of the file's [threads], as a
+/// page's note stands there: ‹ Threads, which it is of the open ones in the
+/// file's lines' order, with ‹ and › to those around it, or Resolved; then
+/// its card with no box of its own. [onShow] shows another, or the list for
+/// none.
+class FileThreadInSheet extends StatelessWidget {
+  const FileThreadInSheet({
+    super.key,
+    required this.worktree,
+    required this.path,
+    required this.threads,
+    required this.thread,
+    required this.onShow,
+  });
+
+  final FilesWorktree worktree;
+  final String path;
+  final List<ChatThread> threads;
+  final ChatThread thread;
+  final ValueChanged<ChatThread?> onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = [
+      for (final each in threads)
+        if (each.open) each,
+    ];
+    final at = open.indexWhere((each) => each.id == thread.id);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SheetNav(
+          onBack: () => onShow(null),
+          at: at < 0 ? null : (at, open.length),
+          resolved: thread.open ? null : 'Resolved',
+          onStep: (by) => onShow(open[(at + by) % open.length]),
+        ),
+        const SizedBox(height: sheetGap),
+        Flexible(
+          child: FileThreadCard(
+            worktree: worktree,
+            path: path,
+            thread: thread,
+            look: ThreadCardLook.whole,
+            focused: true,
+            boxed: false,
+            onFocus: () {},
+            onUnfocus: () {},
+            onResolve: () => onShow(null),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A new note on [lines] of the file at [path], a page's new note
+/// ([NewNoteCard]; A498), in Files' margin or, not [boxed], on the phone's
+/// sheet itself, with what a file's takes besides (A118's answers 1 and 2):
+/// a title you can leave empty, and who answers it, the worktree's own chat
+/// until you pick another; with none, Send waits for your pick. It goes to
+/// the chat it names, a thread of that chat's, which then shows in its
+/// card. Its box's @ offers that chat's team first.
+class NewFileNote extends HookConsumerWidget {
+  const NewFileNote({
+    super.key,
+    required this.project,
+    required this.worktree,
+    required this.path,
+    required this.lines,
+    required this.focus,
+    required this.onClose,
+    required this.onSent,
+    this.boxed = true,
+  });
+
+  final ProjectId project;
+  final FilesWorktree worktree;
+  final String path;
+  final CodeLines lines;
+  final FocusNode focus;
+  final VoidCallback onClose;
+  final ValueChanged<ChatThread> onSent;
+  final bool boxed;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final title = useTextEditingController();
+    final titleFocus = useFocusNode();
+    final picked = useState<ChatId?>(null);
+    final refusal = useState<String?>(null);
+    final answers = picked.value ?? worktree.answers;
+    final chats = answeringChats(
+      ref.watch(drawnChats).chats,
+      project,
+      worktree,
+    );
+    // Its mentions name the chat that answers it, then its team, first,
+    // as a page's note does (mentions.md, *A note names the page's own
+    // chat too*; L372).
+    return MentionsFor(
+      chat: answers,
+      note: true,
+      child: NewNoteCard(
+        page: null,
+        draft: ('files note', worktree.path, path),
+        chat: answers,
+        // For the agent of the chat that answers, the worktree's files; `$`
+        // waits for that chat (shortcuts.md, *Whose lists*).
+        files: (project: project, chat: null, folder: worktree.path),
+        going: null,
+        agent: answers == null ? null : ref.watch(agentNameProvider(answers)),
+        element: filesLinesLabel(path, lines.first, lines.last),
+        name: null,
+        focus: focus,
+        boxed: boxed,
+        title: NewThreadTitle(
+          controller: title,
+          focus: titleFocus,
+          onSubmitted: focus.requestFocus,
+        ),
+        answers: AnswersLine(
+          chat: answers,
+          own: picked.value == null,
+          chats: chats,
+          onPick: (chat) => picked.value = chat,
+        ),
+        refusal: refusal.value,
+        ready: () => answers != null,
+        onSend: (text, images, chips) async {
+          refusal.value = null;
+          final topic = title.text.trim();
+          final thread = await ref
+              .read(backendProvider)
+              .filesNote(
+                project,
+                worktree.path,
+                path,
+                lines.first,
+                lines.last,
+                text,
+                topic: topic.isEmpty ? null : topic,
+                // The chat its card names, though another wrote there since
+                // it opened.
+                chat: answers,
+                images: images,
+                chips: chips,
+              );
+          // Once its card is gone, as Files is left, the note went all the
+          // same.
+          if (context.mounted) onSent(thread);
+        },
+        onNotSent: (reason) {
+          if (context.mounted) refusal.value = reason;
+        },
+        onClose: onClose,
+      ),
+    );
+  }
+}
+
+/// Who answers a note (`.mc .ans`; A118's answers 1 and 2): the chat's
+/// face and name, then "answers, as it works here" for the worktree's own
+/// chat ([own]), or "answers" for one you named. With [onPick], before the
+/// note is sent, a chevron opens a menu of [chats] to pick another; with
+/// no chat yet, it asks you to pick one.
+class AnswersLine extends ConsumerWidget {
+  const AnswersLine({
+    super.key,
+    required this.chat,
+    required this.own,
+    this.chats = const [],
+    this.onPick,
+  });
+
+  final ChatId? chat;
+  final bool own;
+  final List<Chat> chats;
+  final ValueChanged<ChatId>? onPick;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final id = chat;
+    final row = id == null
+        ? null
+        : ref.watch(drawnChatOf(id)).chats.firstOrNull;
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final onPick = this.onPick;
+    final words = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        if (row != null) ...[
+          ChatAvatar(chat: row, size: 16, dot: false),
+          Flexible(
+            child: Text(
+              row.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                fontWeight: FontWeight.w600,
+                color: palette.ink2,
+              ),
+            ),
+          ),
+          Text(own ? 'answers, as it works here' : 'answers', style: small),
+        ] else
+          Text('Pick the chat that answers', style: small),
+        if (onPick != null)
+          Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3),
+      ],
+    );
+    if (onPick == null) {
+      return Semantics(
+        label: row == null ? null : '${row.name} answers',
+        child: words,
+      );
+    }
+    return Semantics(
+      button: true,
+      label: row == null
+          ? 'Pick the chat that answers'
+          : '${row.name} answers: pick another',
+      excludeSemantics: true,
+      child: Popover(
+        anchor: (context, toggle) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: toggle,
+          child: MouseRegion(cursor: SystemMouseCursors.click, child: words),
+        ),
+        panel: (context, close) => MenuPanel(
+          sheetTitle: const SheetTitle(title: Text('Who answers')),
+          children: [
+            for (final each in chats)
+              MenuItem(
+                key: ValueKey(each.id),
+                label: each.name,
+                chosen: each.id == id,
+                lead: (size) => ChatAvatar(chat: each, size: size, dot: false),
+                onTap: () {
+                  close();
+                  onPick(each.id);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The chats a note on [worktree] can go to, those working there first,
+/// the latest first, then the project's others, by name.
+List<Chat> answeringChats(
+  List<Chat> chats,
+  ProjectId project,
+  FilesWorktree worktree,
+) {
+  final working = {for (final (at, id) in worktree.chats.indexed) id: at};
+  final ofProject = [
+    for (final chat in chats)
+      if (chat.projectId == project) chat,
+  ];
+  return [
+    for (final id in worktree.chats)
+      ?ofProject.where((each) => each.id == id).firstOrNull,
+    ...[
+      for (final chat in ofProject)
+        if (!working.containsKey(chat.id)) chat,
+    ]..sort((a, b) => a.name.compareTo(b.name)),
+  ];
+}

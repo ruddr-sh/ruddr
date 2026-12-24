@@ -53,9 +53,9 @@ const _sheetInsets = EdgeInsets.fromLTRB(
   _sheetEdge,
 );
 const _sheetInside = SheetSizes.side - _sheetEdge;
-const _heldSide = _sheetInside - _onSheetSide;
-const _grabRoom = 2 + 4 + SheetSizes.underGrab - _sheetGap;
-const _sheetGap = 4.0;
+const _heldSide = _sheetInside - onSheetSide;
+const _grabRoom = 2 + 4 + SheetSizes.underGrab - sheetGap;
+const sheetGap = 4.0;
 
 /// What the page's sheet holds, at the phone's sizes (L128): a question
 /// whole as it is, its ground inset at the sheet's edge; anything else
@@ -80,23 +80,16 @@ Widget? heldInSheet(Widget? held) => held == null || held is _SheetQuestion
 const _navHeight = 28.0;
 const _navUnder = 4.0;
 
-/// How far in a thread or a note stands on the sheet itself, with no box
-/// of its own (`.psheet .card`): its top's alone, and its sides', as far
-/// as the list's rows stand their words in, so that both stand at the
-/// phone's [SheetSizes.side] ([_heldSide]; L128).
-const _onSheetTop = 2.0;
-const _onSheetSide = 8.0;
-
 /// How far down the sheet its thread's first line stands, at its middle
 /// (a card's `.on`), which the light line rises from.
 const _sheetFirstLine =
     _sheetTop +
     _grabRoom +
-    _sheetGap +
+    sheetGap +
     _navHeight +
     _navUnder +
-    _sheetGap +
-    _onSheetTop +
+    sheetGap +
+    onSheetTop +
     FontSizes.xs * 1.35 / 2;
 
 /// The sheet a page's threads come up in on the phone, over the page's lower
@@ -509,7 +502,7 @@ class _PageSheetState extends State<PageSheet>
                                                         children: [
                                                           _grab,
                                                           SizedBox(
-                                                            height: _sheetGap,
+                                                            height: sheetGap,
                                                           ),
                                                         ],
                                                       ),
@@ -694,7 +687,7 @@ class SheetThread extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SheetNav(
+        SheetNav(
           onBack: () => panel.showOnPage(const PageList()),
           at: at < 0 ? null : (at, open.length),
           resolved: switch (found?.resolvedIn) {
@@ -706,7 +699,7 @@ class SheetThread extends HookConsumerWidget {
             PageNoteShows(sheetKeyOf(open[(at + by) % open.length])),
           ),
         ),
-        const SizedBox(height: _sheetGap),
+        const SizedBox(height: sheetGap),
         if (found != null) ...[
           Flexible(
             // At its foot, it follows what comes in (L69), and a chip of a
@@ -716,12 +709,7 @@ class SheetThread extends HookConsumerWidget {
               calls: _callsIn(found),
               toFoot: ask.toFoot,
               onToFoot: ask.onToFoot,
-              padding: const EdgeInsets.fromLTRB(
-                _onSheetSide,
-                _onSheetTop,
-                _onSheetSide,
-                0,
-              ),
+              padding: ThreadCardBody.sheetPadding,
               child: Semantics(
                 container: true,
                 label: threadLabelOf(
@@ -743,7 +731,7 @@ class SheetThread extends HookConsumerWidget {
           if (!found.finding) ...[
             const SizedBox(height: 8),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
+              padding: const EdgeInsets.symmetric(horizontal: onSheetSide),
               child: _NoteField(
                 page: page,
                 box: noteBoxOf(page, found),
@@ -800,13 +788,8 @@ class _SheetQuestion extends ConsumerWidget {
         // head (phone/p2 B; L128).
         inset: true,
         above: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            _heldSide,
-            0,
-            _heldSide,
-            _sheetGap,
-          ),
-          child: _SheetNav(
+          padding: const EdgeInsets.fromLTRB(_heldSide, 0, _heldSide, sheetGap),
+          child: SheetNav(
             kind: 'question',
             onBack: () => panel.showOnPage(const PageList()),
             at: at < 0 ? null : (at, open.length),
@@ -826,8 +809,9 @@ class _SheetQuestion extends ConsumerWidget {
 /// the open ones of its [kind] in page order, as `1 of 3`, with ‹ and › to
 /// the one before and the one after, round from the last to the first; for
 /// a resolved thread, in their place, what resolved it.
-class _SheetNav extends StatelessWidget {
-  const _SheetNav({
+class SheetNav extends StatelessWidget {
+  const SheetNav({
+    super.key,
     required this.onBack,
     required this.at,
     required this.resolved,

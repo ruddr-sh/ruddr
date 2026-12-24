@@ -54,6 +54,7 @@ final secondDrawn = Uri.parse(
 /// and the paragraph as you write it.
 const title = "# A chat's threads";
 const paragraph = 'A thread starts from a message, or from nothing.';
+const firstItem = '- The chat shows its line alone.';
 const yourParagraph =
     'A thread starts from a message, or from nothing, its title optional.';
 
@@ -142,9 +143,10 @@ final docAnswer = AgentMessage(
   text: 'I said the title is optional.',
 );
 
-/// Where threads.md's paragraph and its list's second item stand in its
+/// Where threads.md's paragraph and its list's two items stand in its
 /// page's window, as the page tells it.
 const paragraphBlock = Rect.fromLTWH(28, 96, 704, 23);
+const firstItemBlock = Rect.fromLTWH(48, 185, 684, 23);
 const itemBlock = Rect.fromLTWH(48, 214, 684, 23);
 
 /// Where Files' page stands in the window, under its file's head: its top,
@@ -1138,15 +1140,28 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given threads.md in kestrel's Files, as it reads, its list's first item on line 5 and its second on line 6,",
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = filesBackend([threadsDoc]);
+        web = FakePageWeb()..linePlaces[(first: 5, last: 5)] = firstItemBlock;
+      });
 
       testWidgets(
-        'when its paragraph is Ctrl-clicked, a note written and sent, and then Markdown chosen, '
-        "then the note is on threads.md's line 3, its card level with that line in the code (A301).",
+        "when its list's first item is Ctrl-clicked, a note written and sent, and then Markdown chosen, "
+        "then the note is on threads.md's line 5, its card level with that line in the code (A301).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          web.shown.noteOnLines(3, 3, at: paragraphBlock);
+          web.shown.noteOnLines(5, 5, at: firstItemBlock);
           await letPageSettle(tester);
           await sendNote(tester, 'Say the title is optional.');
           await chooseMode(tester, 'Markdown');
@@ -1158,23 +1173,23 @@ void main() {
                   .join(),
               level:
                   (tester.getTopLeft(noteCard).dy -
-                          tester.getTopLeft(filesLineText(paragraph)).dy)
+                          tester.getTopLeft(filesLineText(firstItem)).dy)
                       .abs()
                       .round(),
             ),
-            (sent: '${CodeFiles.threadsDoc} 3–3', level: 0),
+            (sent: '${CodeFiles.threadsDoc} 5–5', level: 0),
           );
         },
       );
 
       testWidgets(
-        "when the Note chip is pressed on words from its paragraph into its list's first item, a note written and sent, and then Markdown chosen, "
-        "then the note is on threads.md's lines 3 to 5, its card level with line 3 in the code (A301's answer 1).",
+        "when the Note chip is pressed on words from its list's first item into its second, a note written and sent, and then Markdown chosen, "
+        "then the note is on threads.md's lines 5 and 6, its card level with line 5 in the code (A301's answer 1).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          web.shown.noteOnLines(3, 5, at: paragraphBlock);
+          web.shown.noteOnLines(5, 6, at: firstItemBlock);
           await letPageSettle(tester);
           await sendNote(tester, 'Both say where a thread starts.');
           await chooseMode(tester, 'Markdown');
@@ -1186,11 +1201,11 @@ void main() {
                   .join(),
               level:
                   (tester.getTopLeft(noteCard).dy -
-                          tester.getTopLeft(filesLineText(paragraph)).dy)
+                          tester.getTopLeft(filesLineText(firstItem)).dy)
                       .abs()
                       .round(),
             ),
-            (sent: '${CodeFiles.threadsDoc} 3–5', level: 0),
+            (sent: '${CodeFiles.threadsDoc} 5–6', level: 0),
           );
         },
       );

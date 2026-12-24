@@ -5,8 +5,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
+import 'package:ruddr_flutter/src/shell/file_threads.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
-import 'package:ruddr_flutter/src/shell/files_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 

@@ -246,39 +246,33 @@ class _MarginHead extends ConsumerWidget {
   final PageShows shows;
   final VoidCallback onClose;
 
+  /// What its × says.
+  static const _closes = 'Back to the page';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final questions = questionsInPageOrder(
       ref.watch(pageQuestionsProvider(page)),
       ref.watch(pageReadingProvider(page)),
     );
-    final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
-    // It says where it goes, up to the page (navigation.md, *‹ goes up one
-    // level*; A79).
-    const closing = 'Back to the page';
-    final close = IconButtonGhost(
-      glyph: Glyphs.x,
-      label: closing,
-      color: palette.ink3,
-      onPressed: onClose,
-    );
-    final Widget parts;
     if (shows case PageQuestionShows(:final question)) {
       final open = [for (final each in questions) each.id];
       final at = open.indexOf(question);
       void step(int by) =>
           panel.showOnPage(PageQuestionShows(open[(at + by) % open.length]));
-      parts = Row(
-        key: const ValueKey('question'),
-        spacing: 6,
-        children: [
+      return MarginHead(
+        count: null,
+        closes: _closes,
+        onClose: onClose,
+        instead: [
           BackToThreads(onTap: () => panel.focusOnPage(const PageList())),
           const Spacer(),
           if (at >= 0) ...[
-            Text('${at + 1} of ${open.length}', style: small),
+            Text(
+              '${at + 1} of ${open.length}',
+              style: MarginHead.styleOf(context),
+            ),
             _StepButton(
               label: 'The question before',
               back: true,
@@ -291,51 +285,17 @@ class _MarginHead extends ConsumerWidget {
               onTap: () => step(1),
             ),
           ],
-          close,
-        ],
-      );
-    } else {
-      // How many, once the page's view says.
-      final notes = ref.watch(pageViewProvider(page)).value?.notes;
-      final count = notes == null
-          ? null
-          : questions.length + notes.where((note) => note.open).length;
-      parts = Row(
-        key: const ValueKey('cards'),
-        spacing: 6,
-        children: [
-          Text(
-            'Threads',
-            style: small.copyWith(
-              fontWeight: FontWeight.w600,
-              color: palette.ink,
-            ),
-          ),
-          if (count != null) Text('$count', style: small),
-          const Spacer(),
-          close,
         ],
       );
     }
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
-        ),
-      ),
-      child: AnimatedSwitcher(
-        duration: motion.medium,
-        switchInCurve: Motion.curve,
-        switchOutCurve: Motion.reverseCurve,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.centerLeft,
-          children: [...previous, ?current],
-        ),
-        child: parts,
-      ),
+    // How many, once the page's view says.
+    final notes = ref.watch(pageViewProvider(page)).value?.notes;
+    return MarginHead(
+      count: notes == null
+          ? null
+          : questions.length + notes.where((note) => note.open).length,
+      closes: _closes,
+      onClose: onClose,
     );
   }
 }
@@ -685,27 +645,15 @@ class _MarginCards extends ConsumerStatefulWidget {
 }
 
 class _MarginCardsState extends ConsumerState<_MarginCards> {
-  /// The notes carded as it last built.
-  var _carded = const <PageNote>[];
-
   /// Each note deleted since its card showed (S81), or that left its
-  /// filter, resolved under Open or opened again under Resolved, by its
-  /// id: its card as it was, whole or not, folding away at the top it stood
-  /// at.
-  final _leaving = <String, ({PageNote note, bool whole, double top})>{};
-  String? _whole;
+  /// filter, resolved under Open or opened again under Resolved: its card as
+  /// it was, whole or not, folding away at the top it stood at.
+  final _leaving = LeavingCards<({PageNote note, bool whole})>();
 
-  /// The questions carded as it last built, none before its first build.
-  List<Decision>? _cardedQuestions;
-
-  /// Each question that left its filter since its card showed, as one
-  /// that settles under Open (L135), by its id: its card as it was,
-  /// folding away at the top it stood at.
-  final _questionsLeaving = <DecisionId, ({Decision question, double top})>{};
-
-  /// The filter it last built under: a card that comes or goes as another
-  /// is chosen stands or goes at once, as the others glide (rule 1).
-  ThreadsFilter? _builtUnder;
+  /// Each question that left its filter since its card showed, as one that
+  /// settles under Open (L135): its card as it was, folding away at the top
+  /// it stood at.
+  final _questionsLeaving = LeavingCards<Decision>();
 
   @override
   Widget build(BuildContext context) {
@@ -720,7 +668,6 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       :onShowVersion,
       :filter,
     ) = widget;
-    final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final view = ref.watch(pageViewProvider(page)).value;
     final reading = ref.watch(pageReadingProvider(page));
@@ -753,30 +700,14 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
     // folds away where it stood, and one that comes, settled under
     // Resolved, opens in where it stands; as another filter is chosen,
     // they stand or go at once.
-    final refiltered = _builtUnder != null && _builtUnder != filter;
-    _builtUnder = filter;
-    final open = {for (final question in questions) question.id};
-    final carded = _cardedQuestions;
-    final freshQuestions = carded == null || refiltered
-        ? const <DecisionId>{}
-        : open.difference({for (final question in carded) question.id});
-    if (refiltered) _questionsLeaving.clear();
-    for (final question
-        in refiltered ? const <Decision>[] : carded ?? const <Decision>[]) {
-      if (open.contains(question.id) ||
-          _questionsLeaving.containsKey(question.id)) {
-        continue;
-      }
-      _questionsLeaving[question.id] = (
-        question: question,
-        top: cards.value['$_questionKey${question.id.value}']?.top ?? 0,
-      );
-    }
-    _cardedQuestions = questions;
-    final questionsLeaving = {
-      for (final MapEntry(:key, :value) in _questionsLeaving.entries)
-        if (!open.contains(key)) key: value,
-    };
+    final questionsLeaving = _questionsLeaving.now(
+      {
+        for (final question in questions)
+          '$_questionKey${question.id.value}': question,
+      },
+      filter: filter,
+      at: cards.value,
+    );
     final cardedNotes = {for (final note in notes) note.id};
     final composer = widget.composer;
     final whole = composer == null && cardedNotes.contains(focused)
@@ -784,25 +715,16 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
         : null;
     // A card whose note is gone from the thread, deleted, or from its
     // filter, folds away where it stood.
-    if (refiltered) _leaving.clear();
-    if (view != null) {
-      for (final note in refiltered ? const <PageNote>[] : _carded) {
-        if (cardedNotes.contains(note.id) || _leaving.containsKey(note.id)) {
-          continue;
-        }
-        _leaving[note.id] = (
-          note: note,
-          whole: note.id == _whole,
-          top: cards.value['$_noteKey${note.id}']?.top ?? 0,
-        );
-      }
-      _carded = notes;
-      _whole = whole;
-    }
-    final leaving = {
-      for (final MapEntry(:key, :value) in _leaving.entries)
-        if (!cardedNotes.contains(key)) key: value,
-    };
+    final leaving = view == null
+        ? _leaving.left
+        : _leaving.now(
+            {
+              for (final note in notes)
+                '$_noteKey${note.id}': (note: note, whole: note.id == whole),
+            },
+            filter: filter,
+            at: cards.value,
+          );
     // Those whose element doesn't show at the page's state, at the top.
     final pinned = {
       for (final question in questions)
@@ -877,10 +799,9 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       resting: widget.rested,
       whole: whole == null ? null : '$_noteKey$whole',
       held: {
-        for (final MapEntry(:key, :value) in leaving.entries)
-          '$_noteKey$key': value.top,
+        for (final MapEntry(:key, :value) in leaving.entries) key: value.top,
         for (final MapEntry(:key, :value) in questionsLeaving.entries)
-          '$_questionKey${key.value}': value.top,
+          key: value.top,
       },
       onTapAround: focused == null
           ? null
@@ -893,7 +814,9 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
             // there.
             (resting) => Grow(
               open: true,
-              grows: freshQuestions.contains(question.id),
+              grows: _questionsLeaving.came.contains(
+                '$_questionKey${question.id.value}',
+              ),
               onGone: () {},
               child: openQuestionCard(question, unfolded: resting),
             ),
@@ -944,36 +867,38 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                 ),
               ),
             ),
-        for (final MapEntry(key: id, value: left) in questionsLeaving.entries)
+        for (final MapEntry(:key, value: left) in questionsLeaving.entries)
           MarginCard(
-            '$_questionKey${id.value}',
+            key,
             (_) => Grow(
               open: false,
               grows: false,
               onGone: () {
-                if (mounted) setState(() => _questionsLeaving.remove(id));
+                if (mounted) setState(() => _questionsLeaving.gone(key));
               },
-              child: openQuestionCard(left.question, unfolded: false),
+              child: openQuestionCard(left.card, unfolded: false),
             ),
             rests: false,
           ),
-        for (final MapEntry(key: id, value: left) in leaving.entries)
+        for (final MapEntry(:key, value: left) in leaving.entries)
           MarginCard(
-            '$_noteKey$id',
+            key,
             // Wrapped as it was carded, so that it folds away from there.
             (_) => Grow(
               open: false,
               grows: false,
               onGone: () {
-                if (mounted) setState(() => _leaving.remove(id));
+                if (mounted) setState(() => _leaving.gone(key));
               },
               // On its way out, none of its replies is read.
               child: OnShow(
                 active: false,
                 child: NoteCard(
                   page: page,
-                  note: left.note,
-                  look: left.whole ? ThreadCardLook.whole : ThreadCardLook.line,
+                  note: left.card.note,
+                  look: left.card.whole
+                      ? ThreadCardLook.whole
+                      : ThreadCardLook.line,
                   focused: false,
                   onFocus: () {},
                   onShowVersion: onShowVersion,
@@ -983,24 +908,12 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
             rests: false,
           ),
       ],
-      empty: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          marginHead + ThreadsFilterTabs.heightOn(context) + 16,
-          20,
-          0,
-        ),
-        child: Text(
-          filter == ThreadsFilter.resolved
-              ? 'No resolved threads'
-              : 'Turn Note on and click anything on the page to pin a note '
-                    'to it, or ${primaryClickName()} it.',
-          style: TextStyle(
-            fontSize: FontSizes.xs,
-            height: 1.4,
-            color: palette.ink3,
-          ),
-        ),
+      empty: MarginEmpty(
+        filter == ThreadsFilter.resolved
+            ? noResolvedThreads
+            : 'Turn Note on and click anything on the page to pin a note '
+                  'to it, or ${primaryClickName()} it.',
+        under: marginHead + ThreadsFilterTabs.heightOn(context),
       ),
     );
   }
@@ -2100,7 +2013,9 @@ const _postedLabel = 'Posted on GitHub';
 /// (decisions.md, A note on any element starts its own thread). Enter sends
 /// on the desktop, as the decision's field does, and Escape closes it. With
 /// no [page], it's the box of what [draft] keys, as an issue's is (A432):
-/// its lists [chat]'s, none of its words on their way drawn in its place.
+/// its lists [chat]'s, none of its words on their way drawn in its place. A
+/// note on a file's lines has a [title] at its head, and who answers it,
+/// [answers], at its foot (A118).
 class NewNoteCard extends StatelessWidget {
   const NewNoteCard({
     super.key,
@@ -2128,7 +2043,19 @@ class NewNoteCard extends StatelessWidget {
     this.says,
     this.takesImages = true,
     this.typeIn,
+    this.title,
+    this.answers,
+    this.files,
   });
+
+  /// The field of its thread's title, over what it notes on; none for none.
+  final Widget? title;
+
+  /// Who answers it, at its foot; none for a page's, whose chat does.
+  final Widget? answers;
+
+  /// Whose files its box lists ([listsForChat]); the [chat]'s for none.
+  final FilesFor? files;
 
   /// Whether its place takes images ([MessageBox.takesImages]): an issue's
   /// box, whose words go to GitHub alone (S516), takes none.
@@ -2234,6 +2161,7 @@ class NewNoteCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
+        ?title,
         if (choice case final choice?)
           ChoiceHead(
             spacing: 6,
@@ -2278,7 +2206,7 @@ class NewNoteCard extends StatelessWidget {
             };
             if (going != null) return Focus(focusNode: focus, child: going);
             return MessageBox(
-              lists: listsForChat(ref, chat),
+              lists: listsForChat(ref, chat, files: files),
               draft: draft ?? newNoteDraft(page!),
               look: foot == null ? BoxLook.card : BoxLook.noteCard,
               send: foot == null ? BoxSend.whileWritten : BoxSend.none,
@@ -2314,6 +2242,7 @@ class NewNoteCard extends StatelessWidget {
               color: palette.ink3,
             ),
           ),
+        ?answers,
       ],
     );
     return CallbackShortcuts(
@@ -2333,12 +2262,7 @@ class NewNoteCard extends StatelessWidget {
             : KindEdge(
                 edge: edge,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    _onSheetSide,
-                    _onSheetTop,
-                    _onSheetSide,
-                    0,
-                  ),
+                  padding: ThreadCardBody.sheetPadding,
                   child: note,
                 ),
               ),

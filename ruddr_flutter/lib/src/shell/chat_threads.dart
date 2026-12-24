@@ -980,7 +980,7 @@ class _NoResolved extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.fromLTRB(inset, 16, inset, 0),
     child: Text(
-      'No resolved threads',
+      noResolvedThreads,
       style: TextStyle(
         fontSize: FontSizes.xs,
         height: 1.4,
@@ -1333,7 +1333,10 @@ class _Ground extends StatelessWidget {
 /// it. In the chat's Threads, one on a file's lines names them under its
 /// head ([ThreadOnFile]). Whole as it peeks, it shows no box until a click opens it
 /// (patches/c6, rule 2), but one that stands open with its box,
-/// [restsBoxed], as Waiting on you does, keeps it to answer in place.
+/// [restsBoxed], as Waiting on you does, keeps it to answer in place. Not
+/// [boxed], it's the thread whole on the phone's sheet itself, as a page's
+/// note is there. [onResolve] hears its Resolve as you press it, as a file's
+/// margin and sheet go back to its threads then, as a page's do.
 class ThreadCard extends HookConsumerWidget {
   const ThreadCard({
     super.key,
@@ -1347,6 +1350,8 @@ class ThreadCard extends HookConsumerWidget {
     this.onUnfocus,
     this.under,
     this.foot,
+    this.boxed = true,
+    this.onResolve,
   });
 
   final ChatId chat;
@@ -1355,6 +1360,8 @@ class ThreadCard extends HookConsumerWidget {
   final bool focused;
   final bool raised;
   final bool restsBoxed;
+  final bool boxed;
+  final VoidCallback? onResolve;
   final VoidCallback? onFocus;
   final VoidCallback? onUnfocus;
   final Widget? under;
@@ -1397,6 +1404,7 @@ class ThreadCard extends HookConsumerWidget {
       look: look,
       actions: whole,
       inPanel: inPanel,
+      onResolve: onResolve,
     );
     final headed = under == null
         ? head
@@ -1412,6 +1420,7 @@ class ThreadCard extends HookConsumerWidget {
       focused: focused,
       open: inPanel ? whole : null,
       raised: raised,
+      boxed: boxed,
       onOpen: focus,
       onFold: fold,
       darkens: inPanel && FormFactor.of(context) != FormFactor.phone,
@@ -1442,6 +1451,9 @@ class ThreadCard extends HookConsumerWidget {
         head: headed,
         foot: foot,
         onMore: focus,
+        padding: boxed
+            ? ThreadCardBody.threadPadding
+            : ThreadCardBody.sheetPadding,
       ),
     );
   }
@@ -1668,6 +1680,7 @@ class _CardHead extends ConsumerWidget {
     required this.look,
     required this.actions,
     this.inPanel = true,
+    this.onResolve,
   });
 
   final ChatId chat;
@@ -1675,6 +1688,7 @@ class _CardHead extends ConsumerWidget {
   final ThreadCardLook look;
   final bool actions;
   final bool inPanel;
+  final VoidCallback? onResolve;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1727,12 +1741,15 @@ class _CardHead extends ConsumerWidget {
       actions: [
         if (actions && thread.open)
           ResolveButton(
-            onResolve: () => unawaited(
-              resolveThread(
-                ProviderScope.containerOf(context, listen: false),
-                thread.id,
-              ),
-            ),
+            onResolve: () {
+              unawaited(
+                resolveThread(
+                  ProviderScope.containerOf(context, listen: false),
+                  thread.id,
+                ),
+              );
+              onResolve?.call();
+            },
           ),
         if (actions && inPanel)
           IconButtonGhost(
@@ -1937,11 +1954,13 @@ class _CardBody extends HookConsumerWidget {
     required this.boxed,
     required this.head,
     required this.onMore,
+    required this.padding,
     this.foot,
   });
 
   final ChatId chat;
   final ChatThread thread;
+  final EdgeInsets padding;
   final bool whole;
   final bool reads;
   final bool boxed;
@@ -1990,6 +2009,7 @@ class _CardBody extends HookConsumerWidget {
       return null;
     }, [read]);
     return ThreadCardBody(
+      padding: padding,
       head: head,
       above: face.top,
       over: face.leaving,
