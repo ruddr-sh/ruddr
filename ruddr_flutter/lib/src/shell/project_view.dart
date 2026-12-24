@@ -1004,10 +1004,12 @@ int columnsIn(double room, List<double> columns) {
 
 /// What the Overview's rows show at their width (shell.md, *A project's
 /// Overview*): each name whole, what it runs on, its state's word, what it's
-/// on, and for how long. Narrower, what it runs on goes first, then the
-/// time, then the word, and the name gives way last, once what it's on has
-/// only its first words left, so that every row keeps the same columns at
-/// the same places. On the phone, a row is its name and what it's on.
+/// on, and for how long. Narrower, what it runs on goes first, while why one
+/// stopped and when it goes on still stand whole (L592), then the time, then
+/// the word, and the name gives way last, once what it's on has only its
+/// first words left, so that every row keeps the same columns at the same
+/// places, whatever its agents do. On the phone, a row is its name and what
+/// it's on.
 @immutable
 class TreeColumns {
   const TreeColumns._({
@@ -1015,6 +1017,7 @@ class TreeColumns {
     required this.word,
     required this.time,
     required this.runsOn,
+    required this.wide,
   });
 
   /// The columns of rows [width] wide whose widest name takes [name]
@@ -1027,18 +1030,14 @@ class TreeColumns {
   }) {
     final names = phone ? name : math.max(name, _name);
     final left = width - _frame - names - _gap;
-    final held = phone
-        ? 0
-        : columnsIn(left - _onBeside, [
-            _gap + wordWidth,
-            _gap + timeWidth,
-            _gap + runsOnWidth,
-          ]);
+    const columns = [_gap + wordWidth, _gap + timeWidth, _gap + runsOnWidth];
+    final held = phone ? 0 : columnsIn(left - _onBeside, columns);
     return TreeColumns._(
       name: left < _onLeast ? math.max(0, names + left - _onLeast) : names,
       word: held > 0,
       time: held > 1,
-      runsOn: held > 2,
+      runsOn: !phone && columnsIn(left - _onWhole, columns) > 2,
+      wide: held > 2,
     );
   }
 
@@ -1091,8 +1090,12 @@ class TreeColumns {
   static const wordWidth = 56.0;
   static const timeWidth = 46.0;
 
-  /// The room what it's on keeps beside a column, which goes to leave it:
-  /// a few words.
+  /// The room what it's on keeps beside what it runs on, which goes to
+  /// leave it: "Codex's usage limit ran out · resumes Sat 20:55" whole.
+  static const _onWhole = 273.0;
+
+  /// The room what it's on keeps beside another column, which goes to leave
+  /// it: a few words.
   static const _onBeside = 120.0;
 
   /// The room what it's on keeps beside its name, which gives way to leave
@@ -1105,6 +1108,10 @@ class TreeColumns {
   final bool word;
   final bool time;
   final bool runsOn;
+
+  /// Whether a row has room for every column beside a few words, as a
+  /// routine's, which says no agent's stop, asks of it.
+  final bool wide;
 }
 
 /// An agent's row in the Overview's tree (design page 118's `.ptree.ov.n2
@@ -1274,8 +1281,11 @@ class _OnWords extends HookConsumerWidget {
       Chat(state: AgentState.stopped, :final stop?) => Text(
         stopReason(stop, agent, interruption: chat.interruption),
       ),
-      _ when wait != null => MessageLine(
-        [limitWaitWords(wait), ?limitWaitWhen(wait, now)].join(' · '),
+      _ when wait != null => Text(
+        [
+          limitWaitWords(wait, code: false),
+          ?limitWaitWhen(wait, now),
+        ].join(' · '),
       ),
       _ when interruption != null && !interruption.waitsForYou => Text(
         interruptionWords(interruption, agent, now),

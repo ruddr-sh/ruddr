@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
@@ -23,16 +22,6 @@ Future<void> openOverview(WidgetTester tester, FakeBackend backend) async {
   await tapAndSettle(tester, viewLink('Projects'));
   await tapAndSettle(tester, projectView('Overview'));
 }
-
-/// Whether [text] in the Overview's row of [name] is cut short.
-bool isCut(WidgetTester tester, String name, String text) => tester
-    .renderObject<RenderParagraph>(
-      find.descendant(
-        of: treeRow(name),
-        matching: find.text(text, findRichText: true),
-      ),
-    )
-    .didExceedMaxLines;
 
 /// A project's Overview on the phone (shell.md, *A project's Overview*):
 /// each row its name and what it's on, or why it stopped.
@@ -83,6 +72,18 @@ void main() {
             ['navigator', "Waits for Main's week · goes on Sat 20:55"],
             ['app-reviewer', "Codex's usage limit ran out · resumes Sat 20:55"],
           ],
+        );
+      });
+
+      testWidgets("when you open its project's Overview, "
+          "then navigator's words are all in one type, Main's name too.", (
+        tester,
+      ) async {
+        await openOverview(tester, backend);
+
+        expect(
+          rowPieces(tester, 'navigator').last,
+          "Waits for Main's week · goes on Sat 20:55",
         );
       });
 
