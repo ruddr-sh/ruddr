@@ -11,7 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/agent_kind.dart' as _i36msw6e;
+import '../transcripts/transcript_part.dart' as _i3wa47jm;
 
 /// One transcript a chat's agent wrote (SPEC §9.1): a session it started,
 /// resumed, cleared into or compacted, from its `ruddr.s.<session>` label.
@@ -24,6 +27,8 @@ abstract class ChatTranscript
     required this.path,
     required this.source,
     required this.at,
+    this.agent,
+    this.parts,
   });
 
   factory ChatTranscript({
@@ -33,6 +38,8 @@ abstract class ChatTranscript
     required String path,
     required String source,
     required DateTime at,
+    _i36msw6e.AgentKind? agent,
+    List<_i3wa47jm.TranscriptPart>? parts,
   }) = _ChatTranscriptImpl;
 
   factory ChatTranscript.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -43,6 +50,16 @@ abstract class ChatTranscript
       path: jsonSerialization['path'] as String,
       source: jsonSerialization['source'] as String,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      agent: jsonSerialization['agent'] == null
+          ? null
+          : _i36msw6e.AgentKind.fromJson(
+              (jsonSerialization['agent'] as String),
+            ),
+      parts: jsonSerialization['parts'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i3wa47jm.TranscriptPart>>(
+              jsonSerialization['parts'],
+            ),
     );
   }
 
@@ -66,6 +83,17 @@ abstract class ChatTranscript
   /// order, the newest last.
   DateTime at;
 
+  /// The agent that wrote it, its terminal's as its row was made (S648):
+  /// each reader of its lines reads them as that agent's. None on a row
+  /// made before rows named theirs, which reads as its chat's agent.
+  _i36msw6e.AgentKind? agent;
+
+  /// Its parts, oldest first, where its session went on after another of
+  /// its chat's transcripts (S648): the chat shows each in its place among
+  /// them by its time, as what was said came. None for a transcript shown
+  /// whole in its own place, by [at].
+  List<_i3wa47jm.TranscriptPart>? parts;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -79,6 +107,9 @@ abstract class ChatTranscript
     String? path,
     String? source,
     DateTime? at,
+    _i36msw6e.AgentKind? agent,
+    List<_i3wa47jm.TranscriptPart>? parts =
+        const _is.$UndefinedList<_i3wa47jm.TranscriptPart>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -90,6 +121,8 @@ abstract class ChatTranscript
       'path': path,
       'source': source,
       'at': at.toJson(),
+      if (agent != null) 'agent': agent?.toJson(),
+      if (parts != null) 'parts': parts?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -144,6 +177,8 @@ class _ChatTranscriptImpl extends ChatTranscript {
     required String path,
     required String source,
     required DateTime at,
+    _i36msw6e.AgentKind? agent,
+    List<_i3wa47jm.TranscriptPart>? parts,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -151,6 +186,8 @@ class _ChatTranscriptImpl extends ChatTranscript {
          path: path,
          source: source,
          at: at,
+         agent: agent,
+         parts: parts,
        );
 
   /// Returns a shallow copy of this [ChatTranscript]
@@ -164,6 +201,9 @@ class _ChatTranscriptImpl extends ChatTranscript {
     String? path,
     String? source,
     DateTime? at,
+    Object? agent = _Undefined,
+    List<_i3wa47jm.TranscriptPart>? parts =
+        const _is.$UndefinedList<_i3wa47jm.TranscriptPart>(),
   }) {
     return ChatTranscript(
       id: id is int? ? id : this.id,
@@ -172,6 +212,10 @@ class _ChatTranscriptImpl extends ChatTranscript {
       path: path ?? this.path,
       source: source ?? this.source,
       at: at ?? this.at,
+      agent: agent is _i36msw6e.AgentKind? ? agent : this.agent,
+      parts: parts is _is.UndefinedSentinel
+          ? this.parts?.map((e0) => e0.copyWith()).toList()
+          : parts,
     );
   }
 }
@@ -203,6 +247,22 @@ class ChatTranscriptUpdateTable extends _is.UpdateTable<ChatTranscriptTable> {
     table.at,
     value,
   );
+
+  _is.ColumnValue<_i36msw6e.AgentKind, _i36msw6e.AgentKind> agent(
+    _i36msw6e.AgentKind? value,
+  ) => _is.ColumnValue(
+    table.agent,
+    value,
+  );
+
+  _is.ColumnValue<
+    List<_i3wa47jm.TranscriptPart>,
+    List<_i3wa47jm.TranscriptPart>
+  >
+  parts(List<_i3wa47jm.TranscriptPart>? value) => _is.ColumnValue(
+    table.parts,
+    value,
+  );
 }
 
 class ChatTranscriptTable extends _is.Table<int?> {
@@ -229,6 +289,15 @@ class ChatTranscriptTable extends _is.Table<int?> {
       'at',
       this,
     );
+    agent = _is.ColumnEnum(
+      'agent',
+      this,
+      _is.EnumSerialization.byName,
+    );
+    parts = _is.ColumnSerializable<List<_i3wa47jm.TranscriptPart>>(
+      'parts',
+      this,
+    );
   }
 
   late final ChatTranscriptUpdateTable updateTable;
@@ -246,6 +315,17 @@ class ChatTranscriptTable extends _is.Table<int?> {
   /// order, the newest last.
   late final _is.ColumnDateTime at;
 
+  /// The agent that wrote it, its terminal's as its row was made (S648):
+  /// each reader of its lines reads them as that agent's. None on a row
+  /// made before rows named theirs, which reads as its chat's agent.
+  late final _is.ColumnEnum<_i36msw6e.AgentKind> agent;
+
+  /// Its parts, oldest first, where its session went on after another of
+  /// its chat's transcripts (S648): the chat shows each in its place among
+  /// them by its time, as what was said came. None for a transcript shown
+  /// whole in its own place, by [at].
+  late final _is.ColumnSerializable<List<_i3wa47jm.TranscriptPart>> parts;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -254,6 +334,8 @@ class ChatTranscriptTable extends _is.Table<int?> {
     path,
     source,
     at,
+    agent,
+    parts,
   ];
 }
 

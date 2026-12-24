@@ -1432,6 +1432,8 @@ final class ChatList {
     final summary = await summarize(
       files,
       adapterFor(chat.agentKind),
+      // Each read by the agent that wrote it (S648).
+      adapterOf: eachOnce(adapterFor),
       titled: false,
     );
     final failure = summary.lastTurnFailure;
@@ -2196,13 +2198,22 @@ final class ChatList {
       await index?.read;
       final titles = _titles[chat.id] ?? 0;
       final windows = _windows[chat.id] ?? 0;
-      final adapter = adapterFor(chat.agentKind);
+      // Each transcript read by the agent that wrote it (S648).
+      final adapterOf = eachOnce(adapterFor);
+      final adapter = adapterOf(chat.agentKind);
       final summary = await summarize(
         files,
         adapter,
+        adapterOf: adapterOf,
         answersReadTo: agents.chat(chat.id!)?.answersReadTo,
         titled: index == null,
-        windowApart: programOf(chat.agentKind)?.windowApart ?? false,
+        // Whether its newest transcript tells its window apart, as that
+        // one's agent writes it.
+        windowApart:
+            programOf(
+              files.lastOrNull?.agent ?? chat.agentKind,
+            )?.windowApart ??
+            false,
         session: sessionId,
         floors: floors,
       );
@@ -2212,7 +2223,9 @@ final class ChatList {
         (final title?, _) => title,
         (null, final stopped?) when index == null => await titleAtStart(
           File(stopped),
-          adapter,
+          files
+              .firstWhere((file) => file.path == stopped)
+              .readBy(adapter, adapterOf),
         ),
         _ => null,
       };

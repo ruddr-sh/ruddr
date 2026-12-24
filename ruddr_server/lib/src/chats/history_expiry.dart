@@ -119,12 +119,16 @@ final class HistoryExpiry {
 
   /// When [chatId]'s agent starts deleting its history now: none for a
   /// chat of an agent that keeps its history (AgentCan.historyExpiry).
+  /// Each transcript by the agent that wrote it (S648): of a chat that
+  /// moved from Claude to Codex, Claude's go by its period, and Codex's
+  /// none.
   Future<DateTime?> of(int chatId) async {
     final chat = chatOf(chatId);
-    final period = chat == null ? null : periodOf(chat.agentKind);
-    if (period == null) return null;
+    if (chat == null) return null;
     DateTime? soonest;
     for (final transcript in await transcripts.transcriptsOf(chatId)) {
+      final period = periodOf(transcript.writtenBy(chat.agentKind));
+      if (period == null) continue;
       final stat = await FileStat.stat(transcript.path);
       // Only a file is history: a folder or anything else at its path isn't.
       if (stat.type != FileSystemEntityType.file) continue;

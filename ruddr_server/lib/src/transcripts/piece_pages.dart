@@ -37,7 +37,7 @@ extension _PiecePages on TranscriptService {
   /// can't tell it: none kept with pieces, or the cursor past where the
   /// map is cut, which a page of the transcripts' items reads as before.
   Future<ChatPage?> _piecesPage(Chat chat, int chatId, String before) async {
-    final rows = await transcriptsOf(chatId);
+    final rows = await _shownOf(chatId);
     final map = await _keptMapFor(
       chat,
       chatId,
@@ -120,7 +120,7 @@ extension _PiecePages on TranscriptService {
     if (pieces == null) return null;
     final at = TranscriptService._decode(cursor, rows);
     final path = at.path;
-    final files = chatFiles(
+    final files = _partFiles(
       chatId,
       path.reversed.toList(),
       current: rows.lastOrNull,
@@ -128,23 +128,34 @@ extension _PiecePages on TranscriptService {
     final last = files.length - 1;
     final cut = map.cutTo[files[last].key];
     final end =
-        at.offset ?? await TranscriptService._lineEndOf(files[last].path);
+        at.offset ??
+        files[last].to ??
+        await TranscriptService._lineEndOf(files[last].path);
     if (cut == null || cut.offset < end) return null;
     final cursorAt = (file: last, offset: end);
-    final fileOf = {for (final (index, file) in files.indexed) file.key: index};
+    // Where a piece's line is: in the part of its transcript that holds it
+    // (S648).
     _Spot? spotOf(LinePlace? place) => switch (place) {
       null => null,
-      final place => switch (fileOf[place.session]) {
-        final file? => (file: file, offset: place.offset),
-        null => null,
+      final place => switch (TranscriptService._fileHolding(
+        files,
+        place.session,
+        place.offset,
+      )) {
+        < 0 => null,
+        final file => (file: file, offset: place.offset),
       },
     };
-    // Whether a newer transcript is cut too: the map's pieces then go on
-    // past the cursor's transcript.
-    final newerCut = rows
-        .skipWhile((row) => row.sessionId != files[last].key)
-        .skip(1)
-        .any((row) => map.cutTo.containsKey(row.sessionId));
+    // Whether a newer transcript is cut too, or a newer part of one: the
+    // map's pieces then go on past the cursor's.
+    final newerCut = _partFiles(chatId, rows)
+        .skip(path.length)
+        .any(
+          (file) => switch (map.cutTo[file.key]) {
+            final cut? => file.from == 0 || cut.offset > file.from,
+            null => false,
+          },
+        );
     final atCutEnd = end == cut.offset && !newerCut;
     final until = at.until;
     bool aboveCursor(KeptPiece piece) {
@@ -193,8 +204,8 @@ extension _PiecePages on TranscriptService {
     final byId = {for (final line in lines) line.id: line};
     final ledgerOf = _ledgerOf(chat);
     // A piece's lines are read whole, from where it starts to where the
-    // next does, as far as a page scans.
-    final paged = _pager(_adapterOf(chat));
+    // next does, as far as a page scans, each by its agent's (S648).
+    final (pager: paged, :adapterOf) = _pagerOf(chat, _adaptersOf(chat));
     final pager = TranscriptPager(
       adapter: paged.adapter,
       window: paged.window,
@@ -236,9 +247,10 @@ extension _PiecePages on TranscriptService {
           before: before,
           ledgerOf: ledgerOf,
           until: untilAt,
+          adapterOf: adapterOf,
           drawnAt: (key, offset, items) {
-            final file = fileOf[key];
-            if (file == null) return;
+            final file = TranscriptService._fileHolding(files, key, offset);
+            if (file < 0) return;
             for (final (index, item) in items.indexed) {
               drawnAt[item] = (file: file, offset: offset, index: index);
             }
@@ -285,11 +297,8 @@ extension _PiecePages on TranscriptService {
       final place = piece.place;
       return TranscriptService._encode(
         place?.offset ?? end,
-        place == null
-            ? path
-            : path.sublist(
-                path.indexWhere((row) => row.sessionId == place.session),
-              ),
+        // From the part it starts in on (S648): [path] is newest first.
+        place == null ? path : path.sublist(last - spotOf(place)!.file),
         until: piece.at,
         turn: (yours: piece.lead.yours, start: piece.lead.start),
         run: piece.lead.run,
@@ -719,6 +728,16 @@ extension _PiecePages on TranscriptService {
     }
     restTo(before, lead);
     final path = rows.reversed.toList();
+    // The part of its transcript it starts in (S648), where a cursor above
+    // it reads on from.
+    final file = index == 0
+        ? null
+        : TranscriptService._fileHolding(
+            _partFiles(chatId, rows),
+            place.session,
+            place.offset,
+          );
+    if (file != null && file < 0) return filled;
     return (
       held: [
         for (final item in rests) (item: item, from: filled.before),
@@ -731,13 +750,11 @@ extension _PiecePages on TranscriptService {
         runId: piece.lead.run.id,
         runAt: piece.lead.run.at,
       ),
-      before: index == 0
+      before: file == null
           ? null
           : TranscriptService._encode(
               place.offset,
-              path.sublist(
-                path.indexWhere((row) => row.sessionId == place.session),
-              ),
+              path.sublist(path.length - 1 - file),
               until: piece.at,
               turn: (yours: piece.lead.yours, start: piece.lead.start),
               run: piece.lead.run,

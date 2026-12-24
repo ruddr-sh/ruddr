@@ -84,6 +84,11 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// Each transcript's reading, by its path.
   final _readings = <String, T>{};
 
+  /// What each transcript's kept reading holds as its file kept it, by its
+  /// path, until a read of it names its agent (S648): its reading is then
+  /// [fromJson]'s, as that agent's.
+  final _kept = <String, Object?>{};
+
   /// In which writing of its transcript each reading read to, by the
   /// transcript's path ([FileTail.linesOf]): one read in this server's.
   final _writings = <String, int>{};
@@ -98,20 +103,23 @@ final class TranscriptReadings<T extends TranscriptReading> {
   final _turns = KeyedSerial<int>();
 
   /// What [sum] makes of chat [chatId]'s readings of its transcripts at
-  /// [paths], each once, in their order, once each was read on: its agent
-  /// is of [kind]. What a read added is kept.
+  /// [paths], each once, in their order, once each was read on: each by the
+  /// agent [agents] names for its path (S648), else by its chat's, of
+  /// [kind], as a transcript from before rows named theirs. What a read
+  /// added is kept.
   Future<R> read<R>(
     int chatId,
     AgentKind kind,
     List<String> paths,
-    R Function(List<T> readings) sum,
-  ) => _turns.run(chatId, () async {
-    if (_loaded.add(chatId)) await _load(chatId, kind);
+    R Function(List<T> readings) sum, {
+    Map<String, AgentKind> agents = const {},
+  }) => _turns.run(chatId, () async {
+    if (_loaded.add(chatId)) await _load(chatId);
     final each = paths.toSet();
     (_pathsOf[chatId] ??= {}).addAll(each);
     var read = false;
     for (final path in each) {
-      if (await _readNew(path, kind)) read = true;
+      if (await _readNew(path, agents[path] ?? kind)) read = true;
     }
     final keeps = this.keeps;
     // Each reading is asked, none skipped once one is kept: what it says
@@ -135,6 +143,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
     _loaded.remove(chatId);
     for (final path in _pathsOf.remove(chatId) ?? const <String>{}) {
       _readings.remove(path);
+      _kept.remove(path);
       _writings.remove(path);
     }
     final file = _fileOf(chatId);
@@ -145,19 +154,19 @@ final class TranscriptReadings<T extends TranscriptReading> {
   File? _fileOf(int chatId) =>
       directory == null ? null : File('$directory/$chatId.json');
 
-  /// Takes what chat [chatId]'s kept readings tell, its agent of [kind],
-  /// each transcript's alone that [fromJson] takes; none from a file that
-  /// can't be read, its transcripts then read anew.
-  Future<void> _load(int chatId, AgentKind kind) async {
+  /// Takes what chat [chatId]'s kept readings tell, each transcript's
+  /// as it was kept, read as its agent's once a read names that agent
+  /// ([_keptAs]); none from a file that can't be read, its transcripts
+  /// then read anew.
+  Future<void> _load(int chatId) async {
     final file = _fileOf(chatId);
     if (file == null || !await file.exists()) return;
     try {
       final kept = jsonDecode(await file.readAsString());
       if (kept case {'transcripts': final Map<String, Object?> transcripts}) {
         for (final MapEntry(key: path, :value) in transcripts.entries) {
-          if (fromJson(value, kind) case final reading?) {
-            _readings[path] = reading;
-          }
+          (_pathsOf[chatId] ??= {}).add(path);
+          _kept[path] = value;
         }
       } else {
         _log('chat $chatId\'s kept $what hold no readings: reading anew');
@@ -202,6 +211,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// S113), so the server's loop answers meanwhile. Whether it read any
   /// line.
   Future<bool> _readNew(String path, AgentKind kind) async {
+    _keptAs(path, kind);
     final lines = await FileTail.linesOf(path);
     if (lines == null) return false;
     var reading = _readings[path] ??= fresh(kind);
@@ -217,6 +227,16 @@ final class TranscriptReadings<T extends TranscriptReading> {
     }
     _writings[path] = lines.writing;
     return read;
+  }
+
+  /// Takes the kept reading of the transcript at [path], when one waits, as
+  /// a [kind] agent's, unless [fromJson] doesn't take it, as one read by
+  /// another rule, read anew.
+  void _keptAs(String path, AgentKind kind) {
+    if (!_kept.containsKey(path)) return;
+    final value = _kept.remove(path);
+    if (_readings.containsKey(path)) return;
+    if (fromJson(value, kind) case final reading?) _readings[path] = reading;
   }
 
   /// Whether [reading] of the transcript at [path] reads on from where it

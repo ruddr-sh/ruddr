@@ -646,6 +646,47 @@ final class ChatWorld {
       shows: (terminal) => terminal.labels['ruddr.transcript'] == path,
     );
   }
+
+  /// Labels [agentId]'s terminal as [labelSession] does, but as one
+  /// launched for [writer] labelled it (S648): the session of the agent
+  /// its chat moved from, whose row names [writer]. Once the chat's rows
+  /// hold it, its terminal is its own agent's again, as the one the chat
+  /// moved to runs (mechanics only).
+  Future<void> labelSessionOf(
+    AgentKind writer,
+    String agentId, {
+    required String sessionId,
+    required String path,
+    String source = 'startup',
+  }) async {
+    final record = terminals.records[agentId]!;
+    final own = (record['labels'] as Map).cast<String, String>();
+    record['labels'] = {...own, 'ruddr.agent': writer.name};
+    await labelSession(
+      agentId,
+      sessionId: sessionId,
+      path: path,
+      source: source,
+    );
+    final chatId = agents.agents[agentId]!.chatId;
+    await until(
+      () async => (await transcripts.transcriptsOf(
+        chatId,
+      )).any((row) => row.sessionId == sessionId && row.agent == writer),
+      what: 'chat $chatId\'s row of $sessionId, $writer\'s',
+    );
+    final labels = {
+      ...(record['labels'] as Map).cast<String, String>(),
+      'ruddr.agent': own['ruddr.agent']!,
+    };
+    record['labels'] = labels;
+    terminals.push(agentId, 'labels', {'labels': labels});
+    await hcHolds(
+      agents.gateway,
+      address: agentId,
+      shows: (terminal) => terminal.labels['ruddr.agent'] == own['ruddr.agent'],
+    );
+  }
 }
 
 /// A git that reads no configuration of yours or the machine's, for tests.
