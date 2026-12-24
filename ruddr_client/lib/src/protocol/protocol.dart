@@ -347,6 +347,8 @@ import 'roles/starts_fresh.dart' as _iwi6nf2z;
 import 'roles/team_template.dart' as _ipqpvh1p;
 import 'roles/team_template_agent.dart' as _ie4w1wxq;
 import 'roles/template_place.dart' as _ilkcx22a;
+import 'star/star_ask.dart' as _ikipbbku;
+import 'star/star_outcome.dart' as _iblpr2fo;
 import 'state/state_block.dart' as _inzkjam3;
 import 'state/state_block_view.dart' as _ifyec8zy;
 import 'state/state_entry.dart' as _idev2tsj;
@@ -691,6 +693,8 @@ export 'roles/starts_fresh.dart';
 export 'roles/team_template.dart';
 export 'roles/team_template_agent.dart';
 export 'roles/template_place.dart';
+export 'star/star_ask.dart';
+export 'star/star_outcome.dart';
 export 'state/state_block.dart';
 export 'state/state_block_view.dart';
 export 'state/state_entry.dart';
@@ -1050,6 +1054,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ipqpvh1p.TeamTemplate>,
           _isc.getType<_ie4w1wxq.TeamTemplateAgent>,
           _isc.getType<_ilkcx22a.TemplatePlace>,
+          _isc.getType<_ikipbbku.StarAsk>,
+          _isc.getType<_iblpr2fo.StarOutcome>,
           _isc.getType<_inzkjam3.StateBlock>,
           _isc.getType<_ifyec8zy.StateBlockView>,
           _isc.getType<_idev2tsj.StateEntry>,
@@ -1394,6 +1400,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ipqpvh1p.TeamTemplate?>,
           _isc.getType<_ie4w1wxq.TeamTemplateAgent?>,
           _isc.getType<_ilkcx22a.TemplatePlace?>,
+          _isc.getType<_ikipbbku.StarAsk?>,
+          _isc.getType<_iblpr2fo.StarOutcome?>,
           _isc.getType<_inzkjam3.StateBlock?>,
           _isc.getType<_ifyec8zy.StateBlockView?>,
           _isc.getType<_idev2tsj.StateEntry?>,
@@ -1937,6 +1945,8 @@ class Protocol extends _isc.SerializationManager
           'TeamTemplate',
           'TeamTemplateAgent',
           'TemplatePlace',
+          'StarAsk',
+          'StarOutcome',
           'StateBlock',
           'StateBlockView',
           'StateEntry',
@@ -2891,6 +2901,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ilkcx22a.TemplatePlace) {
       return _ilkcx22a.TemplatePlace.fromJson(data) as T;
+    }
+    if (t == _ikipbbku.StarAsk) {
+      return _ikipbbku.StarAsk.fromJson(data) as T;
+    }
+    if (t == _iblpr2fo.StarOutcome) {
+      return _iblpr2fo.StarOutcome.fromJson(data) as T;
     }
     if (t == _inzkjam3.StateBlock) {
       return _inzkjam3.StateBlock.fromJson(data) as T;
@@ -4090,6 +4106,12 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ilkcx22a.TemplatePlace?>()) {
       return (data != null ? _ilkcx22a.TemplatePlace.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_ikipbbku.StarAsk?>()) {
+      return (data != null ? _ikipbbku.StarAsk.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iblpr2fo.StarOutcome?>()) {
+      return (data != null ? _iblpr2fo.StarOutcome.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_inzkjam3.StateBlock?>()) {
       return (data != null ? _inzkjam3.StateBlock.fromJson(data) : null) as T;
@@ -5806,6 +5828,8 @@ class Protocol extends _isc.SerializationManager
       _ipqpvh1p.TeamTemplate => 'TeamTemplate',
       _ie4w1wxq.TeamTemplateAgent => 'TeamTemplateAgent',
       _ilkcx22a.TemplatePlace => 'TemplatePlace',
+      _ikipbbku.StarAsk => 'StarAsk',
+      _iblpr2fo.StarOutcome => 'StarOutcome',
       _inzkjam3.StateBlock => 'StateBlock',
       _ifyec8zy.StateBlockView => 'StateBlockView',
       _idev2tsj.StateEntry => 'StateEntry',
@@ -6464,6 +6488,10 @@ class Protocol extends _isc.SerializationManager
         return 'TeamTemplateAgent';
       case _ilkcx22a.TemplatePlace():
         return 'TemplatePlace';
+      case _ikipbbku.StarAsk():
+        return 'StarAsk';
+      case _iblpr2fo.StarOutcome():
+        return 'StarOutcome';
       case _inzkjam3.StateBlock():
         return 'StateBlock';
       case _ifyec8zy.StateBlockView():
@@ -7465,6 +7493,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'TemplatePlace') {
       return deserialize<_ilkcx22a.TemplatePlace>(data['data']);
+    }
+    if (dataClassName == 'StarAsk') {
+      return deserialize<_ikipbbku.StarAsk>(data['data']);
+    }
+    if (dataClassName == 'StarOutcome') {
+      return deserialize<_iblpr2fo.StarOutcome>(data['data']);
     }
     if (dataClassName == 'StateBlock') {
       return deserialize<_inzkjam3.StateBlock>(data['data']);

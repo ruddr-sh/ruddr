@@ -2065,6 +2065,11 @@ final class DecisionService {
       .where((told) => told.event.kind == DecisionViewEventKind.entry)
       .map((told) => (decisionId: told.decisionId, entry: told.event.entry!));
 
+  /// Each decision or check as an answer of yours to it is taken (S642).
+  Stream<int> get yourAnswers => entries
+      .where((told) => told.entry.kind == DecisionEntryKind.answer)
+      .map((told) => told.decisionId);
+
   /// Decision [decisionId]'s thread, its entries in order; none for no
   /// such decision (S51's calls).
   Future<List<DecisionEntry>> entriesOf(int decisionId) async {

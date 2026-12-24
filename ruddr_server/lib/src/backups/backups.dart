@@ -91,6 +91,8 @@ final class Backups {
   /// - `team.yaml` and `after-land/`: the team's workflow, and the scripts
   ///   it runs after a land.
   /// - `settings.yaml`: the server's overrides (ThisMachine).
+  /// - `star.json`: your answer to Ruddr's ask for a star (StarAsks), which
+  ///   isn't asked twice.
   /// - `config/`: the server's config, as the build it ran installed it.
   ///
   /// The rest of the data folder stays out: what git or a build brings
@@ -117,6 +119,7 @@ final class Backups {
     'team.yaml',
     'after-land',
     'settings.yaml',
+    'star.json',
     'config',
   ];
 

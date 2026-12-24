@@ -286,6 +286,10 @@ rows:
   - add:
   - mark:
   - list:
+star:
+  - watch:
+  - give:
+  - close:
 state:
   - setBlock:
   - item:

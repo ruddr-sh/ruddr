@@ -108,8 +108,9 @@ final class GitHubPages {
 /// minute doubling while it repeats; the log says so once, and again when
 /// GitHub answers.
 ///
-/// A write, Post's (S150, S258; github.md, What Post sends), goes once:
-/// only a 401, for which GitHub wrote nothing, sends it again. A GraphQL
+/// A write, Post's (S150, S258; github.md, What Post sends) or your star
+/// (S642; stars.md), goes once: only a 401, for which GitHub wrote nothing,
+/// sends it again. A GraphQL
 /// read (S258) goes the same way, a POST that's never conditional.
 ///
 /// Calls only go to the API's own origin, so the token reaches nothing
@@ -257,6 +258,38 @@ final class GitHubClient {
     }
   }
 
+  /// Your login as gh names it itself, with no call of GitHub (S642): null
+  /// with none, or with no gh. Once it's another than it was, as after
+  /// `gh auth switch`, gh is asked its token again, so what goes next goes
+  /// as the login this names.
+  Future<String?> loginHere() async {
+    final login = await _namedByGh();
+    if (_named case final before? when before != login) _token = null;
+    _named = login;
+    return login;
+  }
+
+  /// The login [loginHere] gave last.
+  String? _named;
+
+  Future<String?> _namedByGh() async {
+    final gh = this.gh;
+    if (gh == null) return null;
+    try {
+      final result = await Process.run(gh, [
+        'config',
+        'get',
+        'user',
+        '--host',
+        'github.com',
+      ]);
+      final login = (result.stdout as String).trim();
+      return result.exitCode != 0 || login.isEmpty ? null : login;
+    } on ProcessException {
+      return null;
+    }
+  }
+
   /// Reads [url], a path of the API or one of its own URLs.
   Future<GitHubRead> read(String url) async {
     final resolved = _resolve(url);
@@ -320,6 +353,13 @@ final class GitHubClient {
   Future<Object?> post(String path, Map<String, Object?> body) =>
       _postJson(path, body);
 
+  /// Puts [path], a path of the API, with no body, as your gh login (S642):
+  /// a star. It goes, and throws, as a [post] does.
+  Future<void> put(String path) => _write(
+    path,
+    (url, token) => _http.put(url, headers: _headers(token)),
+  );
+
   /// Reads [query], a GraphQL query of GitHub's with its [variables], as
   /// your gh login, and returns its `data` (S258: a review thread's
   /// resolved state, which REST doesn't carry). It's a POST, so it's never
@@ -370,21 +410,39 @@ final class GitHubClient {
 
   /// POSTs [body], as JSON, to [path], as [post] says.
   Future<Object?> _postJson(String path, Map<String, Object?> body) async {
+    final json = jsonEncode(body);
+    final response = await _write(
+      path,
+      (url, token) => _http.post(
+        url,
+        headers: {..._headers(token), 'content-type': 'application/json'},
+        body: json,
+      ),
+    );
+    final answer = utf8.decode(response.bodyBytes);
+    return answer.trim().isEmpty ? null : jsonDecode(answer);
+  }
+
+  /// GitHub's answer, a 2xx, to the write [send] makes of [path] with gh's
+  /// token: sent once, and once more after a 401 when that token changed,
+  /// as [post] says.
+  Future<http.Response> _write(
+    String path,
+    Future<http.Response> Function(Uri url, String token) send,
+  ) async {
     final url = _resolve(path);
     _holdForLimit();
     final token = await _tokenNow();
-    final json = jsonEncode(body);
-    var response = await _sendWrite(url, token, json);
+    var response = await _reaching(() => send(url, token));
     if (response.statusCode == HttpStatus.unauthorized) {
       final fresh = await _tokenAfterRefusal(token);
-      if (fresh != token) response = await _sendWrite(url, fresh, json);
+      if (fresh != token) response = await _reaching(() => send(url, fresh));
     }
     _refuseFor(response);
     final status = response.statusCode;
     if (status < 200 || status >= 300) _refused(response);
     _wentThrough(response.headers);
-    final answer = utf8.decode(response.bodyBytes);
-    return answer.trim().isEmpty ? null : jsonDecode(answer);
+    return response;
   }
 
   /// Throws while the rate limit holds every call.
@@ -433,16 +491,6 @@ final class GitHubClient {
       },
     ),
   );
-
-  /// POSTs [json] to [url] with [token].
-  Future<http.Response> _sendWrite(Uri url, String token, String json) =>
-      _reaching(
-        () => _http.post(
-          url,
-          headers: {..._headers(token), 'content-type': 'application/json'},
-          body: json,
-        ),
-      );
 
   /// [call]'s answer, in time; a failure to reach GitHub as one.
   Future<http.Response> _reaching(Future<http.Response> Function() call) async {

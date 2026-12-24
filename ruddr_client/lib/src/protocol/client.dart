@@ -179,6 +179,8 @@ import 'package:ruddr_client/src/protocol/roles/team_template.dart'
     as _iw9hxjwp;
 import 'package:ruddr_client/src/protocol/roles/template_place.dart'
     as _i6uio0ia;
+import 'package:ruddr_client/src/protocol/star/star_ask.dart' as _ikzj2txl;
+import 'package:ruddr_client/src/protocol/star/star_outcome.dart' as _irnju2ps;
 import 'package:ruddr_client/src/protocol/state/state_block_view.dart'
     as _igmdkhzp;
 import 'package:ruddr_client/src/protocol/state/state_entry.dart' as _iyz7kafe;
@@ -5076,6 +5078,50 @@ class EndpointRows extends _isc.EndpointRef {
   );
 }
 
+/// Your star for Ruddr on GitHub (S642; stars.md): whether the app may ask
+/// you for it, the star itself, and the ask's end. A star is the one write
+/// to GitHub as you outside Post (stars.md, What it writes).
+/// {@category Endpoint}
+class EndpointStar extends _isc.EndpointRef {
+  EndpointStar(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'star';
+
+  /// Whether Ruddr asks you for a star now, then again at each change.
+  _ida.Stream<_ikzj2txl.StarAsk> watch() =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ikzj2txl.StarAsk>,
+        _ikzj2txl.StarAsk
+      >(
+        'star',
+        'watch',
+        {},
+        {},
+      );
+
+  /// Stars Ruddr as the login this machine's `gh` has, by your click: what
+  /// came of it. Starred once, it's never asked again.
+  ///
+  /// Throws [AgentException] `unavailable` while GitHub can't be reached or
+  /// its rate limit holds every call: nothing went, and the ask stands.
+  _ida.Future<_irnju2ps.StarOutcome> give() =>
+      caller.callServerEndpoint<_irnju2ps.StarOutcome>(
+        'star',
+        'give',
+        {},
+      );
+
+  /// Ends the ask for good, by its card's ✕ or once its button opened
+  /// Ruddr's page on GitHub: kept by the server, so a reinstalled app
+  /// doesn't ask again.
+  _ida.Future<void> close() => caller.callServerEndpoint<void>(
+    'star',
+    'close',
+    {},
+  );
+}
+
 /// The chats' state (quiet.md, The state; design page 8; SPEC §20): the
 /// agents' CLI writes its items, sets and drops its blocks, answers your
 /// questions on them and reads it back, each call carrying the calling
@@ -6414,6 +6460,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointRows rows = EndpointRows(this);
 
+  late final EndpointStar star = EndpointStar(this);
+
   late final EndpointState state = EndpointState(this);
 
   late final EndpointTeam team = EndpointTeam(this);
@@ -6451,6 +6499,7 @@ class Client extends _isc.ServerpodClientShared {
     'reviews': reviews,
     'roles': roles,
     'rows': rows,
+    'star': star,
     'state': state,
     'team': team,
     'terminals': terminals,
