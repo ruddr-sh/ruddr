@@ -347,10 +347,11 @@ String? hcNoticeIn(String text) => _hcNotice.firstMatch(text)?[1];
 /// own between `<pasted_content id="…">` and its closing tag, which name
 /// the same id, one for every paste of the session. A blank line comes
 /// before the marks, and after them another when words follow, else a line
-/// break; a message the agent queued while it worked has neither at its
-/// ends.
+/// break; two pastes in a row share the one between them (S697); a message
+/// the agent queued while it worked has neither at its ends.
 final _paste = RegExp(
-  r'(?:^|\n\n)<pasted_content id="([^"]+)">\n([\s\S]*?)\n'
+  r'(?:^|\n\n|(?<=</pasted_content id="[^"\n]+">\n\n))'
+  r'<pasted_content id="([^"]+)">\n([\s\S]*?)\n'
   r'</pasted_content id="\1">(?:\n\n|\n?$)',
 );
 
@@ -375,7 +376,7 @@ int boxLines(String text) {
   final shown = text.replaceAllMapped(
     _paste,
     (paste) =>
-        '${paste.start == 0 ? '' : '\n'}P'
+        '${paste[0]!.startsWith('\n') ? '\n' : ''}P'
         '${paste.end == text.length ? '' : '\n'}',
   );
   return '\n'.allMatches(shown).length + 1;
@@ -390,7 +391,7 @@ int boxLines(String text) {
 /// line, such as a member's question that mentions `<ruddr-watch>` or
 /// `</hc>`, goes in harmless, its angle brackets as `‹` and `›`
 /// (`‹ruddr-watch›`, `‹/hc›`): it reads the same, and the block always
-/// holds, whole, for [isTypedNote] and [joinedNote], whose tags it counts
+/// holds, whole, for [isTypedNote] and [joinedIn], whose tags it counts
 /// (L201).
 String typedNote(Iterable<String> lines) =>
     '<ruddr-watch>\n'
@@ -571,10 +572,9 @@ bool isQuietEnd(String text) => text.trim() == '\u00b7';
 /// [Skipped.sentAs]); else its item ([messageItem]).
 ///
 /// With [joins], for Claude, whose box joins what's typed into it while it
-/// holds a message whose Enter it lost, your words joined to another
-/// agent's message or the server's typed note ([joinedNote]) are yours,
-/// followed by that agent's message; the note draws nothing. Codex took
-/// every Enter (L103's probe), and its such text stays yours, as written.
+/// holds a message whose Enter it lost or hasn't taken, a message made of
+/// several ([joinedIn]) reads as each of them. Codex took every Enter
+/// (L103's probe), and its such text stays yours, as written.
 TranscriptEntry messageEntry({
   required String id,
   required DateTime at,
@@ -585,77 +585,191 @@ TranscriptEntry messageEntry({
   // moved it is the server's, never yours (S650): the message reads as it
   // would have alone.
   text = handoverNoteIn(text).words;
-  if (!joins) {
-    return isTypedNote(text)
-        ? Skipped(typedAt: at, sentAs: SentAs(text))
-        : ItemEntry(messageItem(id: id, at: at, text: text), typedIn: true);
-  }
-  if (joinedNote(text) case (:final words, :final note)) {
-    return ItemEntry(
-      chatItem(id: id, kind: ChatItemKind.userText, at: at, text: words),
-      after: [?joinedItem(id: id, at: at, note: note)],
-      typedIn: true,
-    );
+  if (joins) {
+    if (joinedIn(text) case final joined?) {
+      return joinedEntry(id: id, at: at, text: text, joined: joined);
+    }
   }
   return isTypedNote(text)
       ? Skipped(typedAt: at, sentAs: SentAs(text))
       : ItemEntry(messageItem(id: id, at: at, text: text), typedIn: true);
 }
 
-/// Your words and what hc or the server typed into Claude's box while it
-/// held them, as one message (L103; docs/probes/l103-probe.txt): Claude
-/// Code loses the Enter of a message whose image is big while it pastes
-/// it, and what's typed next joins it, with nothing between, so its next
-/// Enter takes both. [text] as it was sent: another agent's whole message
-/// in hc's wrapper ([hcMessageIn]) or the server's whole typed note
-/// ([isTypedNote]), before or after your words, its two tags the only
-/// ones of hc or the server in the message. Null for any other text, such
-/// a wrapper or note alone, but for another agent's message joined to a
-/// message [withImages], your images with no words, whose words are then
-/// empty.
-({String words, String note})? joinedNote(
-  String text, {
-  bool withImages = false,
-}) {
-  if (_noteTags.allMatches(text).length != 2) return null;
-  for (final (open, close) in const [
-    ('<hc from="', '</hc>'),
-    ('<ruddr-watch>\n', '\n</ruddr-watch>'),
-  ]) {
-    final start = text.indexOf(open);
-    final end = text.indexOf(close);
-    if (start < 0 || end < start) continue;
-    final note = text.substring(start, end + close.length);
-    final words =
-        (text.substring(0, start) + text.substring(note.length + start)).trim();
-    // Before your words or after them, never inside.
-    final whole = start == 0 || start + note.length == text.length;
-    if (!whole) continue;
-    // Images alone, with no words, joined to another agent's message:
-    // the server's typed note carries its own images first (S84).
-    if (words.isEmpty && !(withImages && hcMessageIn(note) != null)) {
-      continue;
+/// What Claude's box joined into one message: your [words] in it, empty for
+/// none, and each of the [notes] beside them, whole as it was typed, in
+/// their order: another agent's message, or one of the server's or hc's.
+typedef Joined = ({String words, List<String> notes});
+
+/// The messages that Claude's box joined into [text], one message as it was
+/// sent; null for a message that is one, as it was typed (L103, S697;
+/// docs/probes/l103-probe.txt). Claude Code loses the Enter of a message
+/// whose image is big while it pastes it, and takes one late while it's
+/// slow: what's typed next joins what its box holds, with nothing between,
+/// and its next Enter takes it all.
+///
+/// Each note is whole: another agent's message in hc's wrapper
+/// ([hcMessageIn]), the server's typed note ([isTypedNote]), its resume, a
+/// routine's run, its skills or its role, or hc's own notice. What's left
+/// are your words, and hold no tag of hc's or of the typed note's: a note
+/// cut short, or quoted in part, leaves the message as written. So do your
+/// words around a single note, which quote it, and beside a notice of hc's.
+///
+/// One note is joined to your words, or to a message [withImages], your
+/// images with no words, for another agent's: the server's typed note
+/// carries its own images first (S84).
+Joined? joinedIn(String text, {bool withImages = false}) {
+  final notes = <String>[];
+  final words = <String>[];
+  var before = 0;
+  void wordsTo(int end) {
+    final said = text.substring(before, end).trim();
+    if (said.isNotEmpty) words.add(said);
+  }
+
+  // Where the next note may start: past a tag that opens none.
+  var from = 0;
+  while (true) {
+    final open = _typedTag
+        .allMatches(text, from)
+        .where((tag) => tag[1]!.isEmpty)
+        .firstOrNull;
+    if (open == null) break;
+    final end = _closeOf(text, open);
+    if (end != null && _isTypedWhole(text.substring(open.start, end))) {
+      wordsTo(open.start);
+      notes.add(text.substring(open.start, end));
+      before = from = end;
+    } else {
+      from = open.end;
     }
-    if (hcMessageIn(note) != null || isTypedNote(note)) {
-      return (words: words, note: note);
-    }
+  }
+  if (notes.isEmpty) return null;
+  wordsTo(text.length);
+  if (words.any(_noteTags.hasMatch)) return null;
+  if (words.isEmpty) {
+    final alone =
+        notes.length > 1 || withImages && hcMessageIn(notes.single) != null;
+    // The role an agent takes as text is one note, its skills' block after
+    // it ([roleNote]).
+    return alone && !isRoleNote(text) ? (words: '', notes: notes) : null;
+  }
+  if (notes.any((note) => hcNoticeIn(note) != null)) return null;
+  if (notes.length == 1 && words.length == 2) return null;
+  return (words: words.join('\n\n'), notes: notes);
+}
+
+/// A tag that opens or closes a note typed into an agent: hc's wrapper or
+/// notice, or one of the server's own.
+final _typedTag = RegExp(
+  r'<(/?)(hc|ruddr-[a-z]+)(?: [a-z_-]+="[^"\n]*")*>',
+);
+
+/// Where the note that [open] opens in [text] ends, past the tag of its own
+/// that closes it, those of the same name inside it paired; null for one
+/// that none closes.
+int? _closeOf(String text, Match open) {
+  var depth = 0;
+  for (final tag in _typedTag.allMatches(text, open.start)) {
+    if (tag[2] != open[2]) continue;
+    depth += tag[1]!.isEmpty ? 1 : -1;
+    if (depth == 0) return tag.end;
   }
   return null;
 }
 
+/// Whether [text] is one whole note that hc or the server types into an
+/// agent, another agent's message among them.
+bool _isTypedWhole(String text) =>
+    hcMessageIn(text) != null ||
+    hcNoticeIn(text) != null ||
+    isTypedNote(text) ||
+    isResumeNote(text) ||
+    routineRunIn(text) != null ||
+    isSkillsNote(text) ||
+    isRoleNote(text);
+
 /// The tags of hc's wrapper and notices and of the server's typed note.
 final _noteTags = RegExp(r'</?(?:hc|ruddr-watch)[\s>]');
 
-/// The item of [note], joined to your words in message [id] ([joinedNote]):
-/// another agent's message, drawn after yours; none for the server's typed
-/// note, which the decision's lines in the chat stand for.
-ChatItem? joinedItem({
+/// The entry of message [id], [text] as it was sent, that Claude's box
+/// [joined] of several: your words first, as the line's own item, then each
+/// note as it reads by itself, in their order. The server's typed notes
+/// draw nothing, as the decision's lines in the chat stand for them, but
+/// each proves the turn ask that typed it ([noteLinesOf]).
+///
+/// Your message with [images], its words and marks as [your] item, stands
+/// for its words.
+TranscriptEntry joinedEntry({
   required String id,
   required DateTime at,
-  required String note,
-}) => isTypedNote(note)
-    ? null
-    : messageItem(id: '$id:joined', at: at, text: note);
+  required String text,
+  required Joined joined,
+  ChatItem? your,
+  MessageImages? images,
+}) {
+  final typed = joined.notes.where(isTypedNote).toList();
+  final others = [
+    for (final note in joined.notes)
+      if (!isTypedNote(note)) note,
+  ];
+  final yours =
+      your ??
+      (joined.words.isEmpty
+          ? null
+          : chatItem(
+              id: id,
+              kind: ChatItemKind.userText,
+              at: at,
+              text: joined.words,
+            ));
+  if (yours == null && others.isEmpty) {
+    return Skipped(typedAt: at, sentAs: SentAs(text));
+  }
+  final items = [
+    ?yours,
+    for (final (index, note) in others.indexed)
+      messageItem(
+        id: switch (index + (yours == null ? 0 : 1)) {
+          0 => id,
+          1 => '$id:joined',
+          final place => '$id:joined$place',
+        },
+        at: at,
+        text: note,
+      ),
+  ];
+  return ItemEntry(
+    items.first,
+    after: items.skip(1).toList(),
+    images: images,
+    notes: typed,
+    typedIn: true,
+  );
+}
+
+/// The server's typed notes [entry]'s line holds, which draw nothing
+/// (S296, S697): each as its agent recorded it, and when it went in. One
+/// alone is the line's whole message ([noteLineOf]), and each of several
+/// that Claude's box joined, beside other messages or not, is its own.
+List<({String text, DateTime at})> noteLinesOf(TranscriptEntry entry) =>
+    switch (entry) {
+      ItemEntry(:final item, :final notes) => [
+        for (final note in notes) (text: note, at: item.at),
+      ],
+      _ => [
+        if (noteLineOf(entry) case (:final text, :final at))
+          for (final note in typedNotesIn(text)) (text: note, at: at),
+      ],
+    };
+
+/// The server's typed notes in [text], one message of its typed notes
+/// alone as its agent recorded it, its images' placeholders before it or
+/// not: itself, or each of those Claude's box joined ([joinedIn]).
+List<String> typedNotesIn(String text) =>
+    switch (joinedIn(text.replaceFirst(leadingImagePlaceholders, ''))) {
+      (:final notes, words: _) => notes.where(isTypedNote).toList(),
+      null => [text],
+    };
 
 /// The item of a message that went into the agent, [text] as it was sent:
 /// one from another agent ([ChatItemKind.fromAgent], SPEC §9.4), its text

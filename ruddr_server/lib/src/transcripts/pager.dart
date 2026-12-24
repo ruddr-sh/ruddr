@@ -120,7 +120,7 @@ typedef TranscriptPage = ({
 typedef LineDrawn = void Function(String key, int offset, List<ChatItem> items);
 
 /// Told, as a page reads a line of a transcript that holds the server's
-/// typed note, which draws nothing ([noteLineOf]): its text as its agent
+/// typed note, which draws nothing ([noteLinesOf]): its text as its agent
 /// recorded it, and when it went in (S649: what was said, a chat's
 /// watches by their lines). A line in a span its pages leave out is told
 /// too.
@@ -570,7 +570,7 @@ final class TranscriptPager {
         for (final (:entry, :at, drawn: draws) in read.reversed) {
           calls.takeNewer(entry);
           if (notedAt != null) {
-            if (noteLineOf(entry) case final note?) notedAt(note);
+            noteLinesOf(entry).forEach(notedAt);
           }
           if (draws && entry is ItemEntry) {
             final items = [

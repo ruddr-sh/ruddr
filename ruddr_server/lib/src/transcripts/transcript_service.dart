@@ -5629,31 +5629,24 @@ final class _WithSenderChats implements TranscriptAdapter {
     final ItemEntry entry when entry.peer != null => entry.drawing(
       _withPeer(entry.item, entry.peer!),
     ),
+    // Another agent's message, or several that Claude's box joined, your
+    // words among them or not (L103, S697).
     final ItemEntry entry
-        when entry.item.kind == ChatItemKind.fromAgent &&
-            entry.item.fromTerminal != null =>
-      entry.drawing(
-        entry.item.copyWith(
-          fromChatId: senderChat(entry.item.fromTerminal!, entry.item.at),
-        ),
-      ),
-    // Another agent's message joined to your words (L103).
-    final ItemEntry entry
-        when entry.after.any(
-          (each) =>
-              each.kind == ChatItemKind.fromAgent && each.fromTerminal != null,
-        ) =>
-      entry.followedBy([
-        for (final each in entry.after)
-          if (each.kind == ChatItemKind.fromAgent && each.fromTerminal != null)
-            each.copyWith(
-              fromChatId: senderChat(each.fromTerminal!, each.at),
-            )
-          else
-            each,
+        when [entry.item, ...entry.after].any(_fromTerminal) =>
+      entry.drawing(_withSender(entry.item)).followedBy([
+        for (final each in entry.after) _withSender(each),
       ]),
     final entry => entry,
   };
+
+  static bool _fromTerminal(ChatItem item) =>
+      item.kind == ChatItemKind.fromAgent && item.fromTerminal != null;
+
+  /// [item], another agent's message from a terminal, with the chat that
+  /// ran in it as it came; any other as it is.
+  ChatItem _withSender(ChatItem item) => _fromTerminal(item)
+      ? item.copyWith(fromChatId: senderChat(item.fromTerminal!, item.at))
+      : item;
 
   /// [item], a message from or to another Claude session (S49), with the
   /// app's chat that session ran in when it was one, its terminal for a
