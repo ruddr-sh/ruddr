@@ -1,0 +1,9 @@
+### A group of a project's open issues, as the PRs' lanes split their
+### authors (S556).
+enum: IssueGroup
+serialized: byName
+default: unknown
+values:
+  - collaborators
+  - community
+  - unknown

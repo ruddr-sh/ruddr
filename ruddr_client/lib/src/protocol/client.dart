@@ -95,10 +95,14 @@ import 'package:ruddr_client/src/protocol/files/files_worktree.dart'
     as _im5gchgw;
 import 'package:ruddr_client/src/protocol/github/collaborators_event.dart'
     as _iimy00r3;
+import 'package:ruddr_client/src/protocol/github/issue_found.dart' as _i5nt18m8;
 import 'package:ruddr_client/src/protocol/github/issue_glance.dart'
     as _i23mpq5z;
 import 'package:ruddr_client/src/protocol/github/issue_post_sheet.dart'
     as _i4rzoxbm;
+import 'package:ruddr_client/src/protocol/github/issue_tab.dart' as _ilailpt1;
+import 'package:ruddr_client/src/protocol/github/issues_event.dart'
+    as _ige1axim;
 import 'package:ruddr_client/src/protocol/github/pull_request_event.dart'
     as _ihf7niqy;
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
@@ -2536,8 +2540,10 @@ class EndpointFiles extends _isc.EndpointRef {
 /// The issues of a project's repository on GitHub (S569; github.md, *Pull
 /// requests, Collaborators*): an issue a PR closes at a glance, read as
 /// your gh login, and your reply to it, kept as a draft until Post sends
-/// it, as Post alone writes to GitHub (AGENTS.md, *GitHub*). Errors are
-/// [AgentException]s.
+/// it, as Post alone writes to GitHub (AGENTS.md, *GitHub*); and its open
+/// issues, as its Issues view lists them, from the server's copy of them
+/// (S579; github.md, *Issues*), Find over it, and Start, which gives one
+/// to a chat. Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointIssues extends _isc.EndpointRef {
   EndpointIssues(_isc.EndpointCaller caller) : super(caller);
@@ -2633,6 +2639,120 @@ class EndpointIssues extends _isc.EndpointRef {
       'projectId': projectId,
       'number': number,
       'words': words,
+    },
+  );
+
+  /// Project [projectId]'s open issues: a snapshot of the server's copy,
+  /// with each tab's look, then each row as it changes, comes or goes, a
+  /// look as a device moves one, and a reach as each read of GitHub ends.
+  /// It reads GitHub as it opens and while it's open, as the PRs are read
+  /// (github.md, *Reads and refresh*). With GitHub out of reach, the copy
+  /// streams as it is, after a restart too. A project with no repository
+  /// on GitHub, or none you can read, is an error on the stream, as the
+  /// PRs'.
+  _ida.Stream<_ige1axim.IssuesEvent> watchOpen(int projectId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ige1axim.IssuesEvent>,
+        _ige1axim.IssuesEvent
+      >(
+        'issues',
+        'watchOpen',
+        {'projectId': projectId},
+        {},
+      );
+
+  /// You left [tab] of project [projectId]'s Issues view, having been shown
+  /// what came up to [upTo], the latest `othersAt` among the rows it showed:
+  /// its look moves there, never back, for every device
+  /// ([IssuesEventKind.looked]). An agent's process is refused.
+  _ida.Future<void> lookedAt(
+    int projectId,
+    _ilailpt1.IssueTab tab,
+    DateTime upTo,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'lookedAt',
+    {
+      'projectId': projectId,
+      'tab': tab,
+      'upTo': upTo,
+    },
+  );
+
+  /// Find, in [tab] of project [projectId]'s Issues view: the issues of the
+  /// copy whose number, title, author, label, or the text of their post or
+  /// a comment holds [words], whatever their case, each with where it
+  /// matched, the latest first.
+  _ida.Future<List<_i5nt18m8.IssueFound>> find(
+    int projectId,
+    _ilailpt1.IssueTab tab,
+    String words,
+  ) => caller.callServerEndpoint<List<_i5nt18m8.IssueFound>>(
+    'issues',
+    'find',
+    {
+      'projectId': projectId,
+      'tab': tab,
+      'words': words,
+    },
+  );
+
+  /// Start, given to one of the project's chats: chat [chatId] gets one
+  /// message as yours, [ask] as the box has it, then the issue's number,
+  /// its address and its text as it stands, and the issue is linked to
+  /// that chat. Nothing is written on GitHub. An issue already linked to
+  /// another chat is refused (`invalid`, naming that chat). An agent's
+  /// process is refused.
+  _ida.Future<void> giveTo(
+    int projectId,
+    int number,
+    int chatId,
+    String ask,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'giveTo',
+    {
+      'projectId': projectId,
+      'number': number,
+      'chatId': chatId,
+      'ask': ask,
+    },
+  );
+
+  /// Start on New coordinator: launches [request] as `agents.launch` takes
+  /// it, its role, agent, model and effort as the card picked them, with
+  /// [LaunchRequest.task] holding the box's ask. The server sets the folder
+  /// (the project's), the name (the issue's title) and the task (the
+  /// message [giveTo] sends, made from that ask), and links the issue to
+  /// the new chat. The new chat comes on `chats.watch`, and the row's
+  /// `chatId` on [watchOpen]. An agent's process is refused.
+  _ida.Future<void> startCoordinator(
+    int projectId,
+    int number,
+    _i0ppx3sh.LaunchRequest request,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'startCoordinator',
+    {
+      'projectId': projectId,
+      'number': number,
+      'request': request,
+    },
+  );
+
+  /// Undo of [giveTo] or [startCoordinator]: the issue is linked to no
+  /// chat, and the message stays sent. A coordinator [startCoordinator]
+  /// started for it is stopped and its chat deleted. An agent's process is
+  /// refused.
+  _ida.Future<void> takeBack(
+    int projectId,
+    int number,
+  ) => caller.callServerEndpoint<void>(
+    'issues',
+    'takeBack',
+    {
+      'projectId': projectId,
+      'number': number,
     },
   );
 }

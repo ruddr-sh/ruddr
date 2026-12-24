@@ -310,17 +310,31 @@ final class _IssueGlances {
     final github = _decisions.github!;
     final path = '/repos/$repository/issues/$number';
     final held = _read[key];
+    // The project's copy of its issues holds it as fresh as the lanes'
+    // read, or fresher (S579): taken from there, as its reads keep it.
+    final copied = forPost
+        ? null
+        : _reviews._issueLists.copiedOf(repository, number);
+    final fromCopy =
+        copied != null &&
+        (issue == null ||
+            !_updatedOf(copied.issue).isBefore(_updatedOf(issue)));
     final Map<String, Object?> now;
     final List<Object?> comments;
     try {
-      now = issue ?? (await github.read(path)).json! as Map<String, Object?>;
-      comments =
-          forPost ||
-              held == null ||
-              held.issue['comments'] != now['comments'] ||
-              held.issue['updated_at'] != now['updated_at']
-          ? (await github.readPages('$path/comments?per_page=100')).items
-          : held.comments;
+      if (fromCopy) {
+        now = copied.issue;
+        comments = copied.comments;
+      } else {
+        now = issue ?? (await github.read(path)).json! as Map<String, Object?>;
+        comments =
+            forPost ||
+                held == null ||
+                held.issue['comments'] != now['comments'] ||
+                held.issue['updated_at'] != now['updated_at']
+            ? (await github.readPages('$path/comments?per_page=100')).items
+            : held.comments;
+      }
     } on GitHubException catch (error) {
       if (forPost || held == null) rethrow;
       _decisions._log(
@@ -343,6 +357,34 @@ final class _IssueGlances {
     );
     _tell(key);
   }
+
+  /// The copy of [repository]'s issues moved issue [number] (S579): each
+  /// glance of it watched now takes it from there again, and its watches
+  /// are told.
+  void copyMoved(String repository, int number) {
+    for (final MapEntry(key: key, value: read) in [..._read.entries]) {
+      if (key.$2 != number ||
+          read.repository.toLowerCase() != repository.toLowerCase() ||
+          (_watchers[key] ?? 0) == 0) {
+        continue;
+      }
+      unawaited(
+        _turns
+            .run(key, () => _readNow(key.$1, read.repository, number))
+            .catchError((Object error) {
+              _decisions._log(
+                '$repository#$number: its glance not read now, as last '
+                'read: $error',
+              );
+            }),
+      );
+    }
+  }
+
+  /// When [issue], as REST gives one, was last updated.
+  static DateTime _updatedOf(Map<String, Object?> issue) =>
+      DateTime.tryParse(issue['updated_at'] as String? ?? '')?.toUtc() ??
+      DateTime.utc(1970);
 
   /// Looks among issue [key]'s comments, as last read, for each Post whose
   /// answer was lost ([_unanswered]): one of yours with its words that

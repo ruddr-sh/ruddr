@@ -1,0 +1,8 @@
+### Who spoke last in an issue, as its row's Last word draws it.
+class: IssueWord
+fields:
+  login: String
+  avatarUrl: String
+  at: DateTime
+  ### Whether it's yours, which the row says as "you".
+  byYou: bool

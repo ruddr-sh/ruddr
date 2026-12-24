@@ -109,10 +109,15 @@ import 'package:ruddr_server/src/generated/future_calls_generated_models/routine
     as _i1l742z0;
 import 'package:ruddr_server/src/generated/github/collaborators_event.dart'
     as _ib3n35im;
+import 'package:ruddr_server/src/generated/github/issue_found.dart'
+    as _it08che0;
 import 'package:ruddr_server/src/generated/github/issue_glance.dart'
     as _iiyi3bfd;
 import 'package:ruddr_server/src/generated/github/issue_post_sheet.dart'
     as _iw1j5u4w;
+import 'package:ruddr_server/src/generated/github/issue_tab.dart' as _isciew2a;
+import 'package:ruddr_server/src/generated/github/issues_event.dart'
+    as _i5d0hnlu;
 import 'package:ruddr_server/src/generated/github/pull_request_event.dart'
     as _i5nn0gfy;
 import 'package:ruddr_server/src/generated/machine/disk_event.dart'
@@ -5309,6 +5314,224 @@ class _IssuesEndpoint {
             'projectId': projectId,
             'number': number,
             'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_i5d0hnlu.IssuesEvent> watchOpen(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i5d0hnlu.IssuesEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'issues',
+              method: 'watchOpen',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'issues',
+              methodName: 'watchOpen',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Future<void> lookedAt(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    _isciew2a.IssueTab tab,
+    DateTime upTo,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'lookedAt',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'lookedAt',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'tab': tab,
+            'upTo': upTo,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_it08che0.IssueFound>> find(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    _isciew2a.IssueTab tab,
+    String words,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'find',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'find',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'tab': tab,
+            'words': words,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_it08che0.IssueFound>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> giveTo(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+    int chatId,
+    String ask,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'giveTo',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'giveTo',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'chatId': chatId,
+            'ask': ask,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> startCoordinator(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+    _iu2qilf2.LaunchRequest request,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'startCoordinator',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'startCoordinator',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'request': request,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> takeBack(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'issues',
+            method: 'takeBack',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'issues',
+          methodName: 'takeBack',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
           }),
           serializationManager: _serializationManager,
         );

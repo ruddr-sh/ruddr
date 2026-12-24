@@ -268,7 +268,7 @@ final class DecisionWorld {
   final DateTime Function()? _now;
   final bool _typesNotes;
   final Duration? _mainEvery;
-  final GitHubClient? _github;
+  GitHubClient? _github;
   final Duration? _pullEvery;
   final Languages _languages;
 
@@ -357,6 +357,10 @@ final class DecisionWorld {
     // Each row names the threads where its agent answered you, as `run`
     // wires it (S356).
     chats.list.followAnswers(decisions);
+    // Each chat's row names the issues started in it (S579), as `run`
+    // wires it.
+    chats.list.issuesOf = decisions.reviews.issuesOfChat;
+    decisions.chatIssuesMoved = chats.list.issuesMoved;
     await decisions.start();
     addTearDown(decisions.close);
     // What follows git, which `run` sets off once its list is ready (S545).
@@ -366,10 +370,15 @@ final class DecisionWorld {
 
   /// Stops the decisions and starts them again on the same rows and data
   /// directory, as a restart of the server does; with [pictures], the
-  /// pages pictured by what it makes from then on.
-  Future<void> restart({PagePictures Function()? pictures}) async {
+  /// pages pictured by what it makes from then on, and with [github], on
+  /// that client of GitHub's from then on.
+  Future<void> restart({
+    PagePictures Function()? pictures,
+    GitHubClient? github,
+  }) async {
     await decisions.close();
     if (pictures != null) _pictures = pictures;
+    if (github != null) _github = github;
     decisions = await _decisionsOn(
       <T>(action) => action(_sessionBuilder.build()),
     );
