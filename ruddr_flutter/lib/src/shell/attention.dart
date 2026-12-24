@@ -18,6 +18,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
+import 'card_comes.dart' show CardSwap;
 import 'decision_card.dart' show CardRefusal;
 import 'info_run.dart';
 import 'interrupted.dart';
@@ -106,7 +107,9 @@ String tailOf(String screen, {int count = 12}) {
 /// its [ApprovalLine] opens in its place (motion.md, *Cards*). Its agent's
 /// own dialog keeps its line above its card while it waits, as the page's
 /// failed state draws it, and both go as the dialog's own line comes; each
-/// names its agent as its descriptor does (A147).
+/// names its agent as its descriptor does (A147). One whose hook asks after
+/// all is the same Allow?, still waiting (S657): its card turns into the
+/// hook's where it stands ([CardSwap]).
 class AttentionPiece extends ConsumerWidget {
   const AttentionPiece({
     super.key,
@@ -125,39 +128,46 @@ class AttentionPiece extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final agent = ref.watch(agentProvider(chat.kind));
     return switch (item) {
-      Asked(:final approval) when approval.kind == ApprovalKind.dialog =>
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // The hook's Allow? before it says on its own line that it had
-            // no answer.
-            InfoLineRow(
-              glyph: Glyphs.alert,
-              warn: true,
-              what: '${agent.name} showed its own dialog',
-              when: stampLabel(approval.requestedAt, now),
+      Asked(:final approval) => CardSwap(
+        glidesOn: approval.kind,
+        child: KeyedSubtree(
+          key: ValueKey(approval.kind),
+          child: switch (approval.kind) {
+            ApprovalKind.dialog => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The hook's Allow? before it says on its own line that it
+                // had no answer.
+                InfoLineRow(
+                  glyph: Glyphs.alert,
+                  warn: true,
+                  what: '${agent.name} showed its own dialog',
+                  when: stampLabel(approval.requestedAt, now),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: _ScreenCard(
+                    title: stopReason(AgentStop.ownDialog, agent),
+                    screen: switch (approval.screen) {
+                      final screen? => dialogOf(screen),
+                      null => null,
+                    },
+                    chat: chat,
+                    approval: approval,
+                    forward: approval.forward,
+                    at: approval.requestedAt,
+                    now: now,
+                  ),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: _ScreenCard(
-                title: stopReason(AgentStop.ownDialog, agent),
-                screen: switch (approval.screen) {
-                  final screen? => dialogOf(screen),
-                  null => null,
-                },
-                chat: chat,
-                approval: approval,
-                forward: approval.forward,
-                at: approval.requestedAt,
-                now: now,
-              ),
+            ApprovalKind.hook => _AskCard(
+              chat: chat,
+              approval: approval,
+              now: now,
             ),
-          ],
+          },
         ),
-      Asked(:final approval) => _AskCard(
-        chat: chat,
-        approval: approval,
-        now: now,
       ),
       // What became of it: an Allowed reads plain, with a check, for calm;
       // Denied and No answer warn, as lines about what needed you.

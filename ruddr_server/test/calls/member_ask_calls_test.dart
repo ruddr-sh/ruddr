@@ -243,6 +243,73 @@ void main() {
       },
     );
 
+    group(
+      'Given a member\'s own dialog for "git push", its hook silent, whose line was typed into its coordinator, idle,',
+      () {
+        late CallWorld world;
+        late Teammate coordinator;
+        late Teammate member;
+        late String id;
+        late ApprovalService approvals;
+
+        setUp(() async {
+          world = await worldOf(typesNotes: true);
+          coordinator = await coordinatorIn(world.chats);
+          member = await implementerOf(world, coordinator);
+          await world.statusOf(coordinator.agent, 'idle');
+          approvals = approvalsIn(world);
+          id = await world.showDialog(member.agent, 'git push');
+          await until(
+            () => world.decisions.typedInto(coordinator.agent.id).isNotEmpty,
+            what: 'its line, typed into the coordinator',
+          );
+        });
+
+        test(
+          'when its hook asks for "git push origin main" after all, '
+          'then the coordinator is typed no second line.',
+          () async {
+            await world.ask(member.agent, 'git push origin main');
+            await world.made();
+
+            expect(world.decisions.typedInto(coordinator.agent.id), [
+              contains('(approval $id)'),
+            ]);
+          },
+        );
+
+        test(
+          'when its hook asks after all, and the coordinator denies it by the id its line gave, '
+          'then the hook has the Deny with its reason.',
+          () async {
+            await world.ask(member.agent, 'git push origin main');
+
+            await answersIn(
+              world,
+              approvals,
+            ).deny(coordinator.token, 'implementer', id, 'Not to main.');
+
+            final labels =
+                (world.chats.terminals.records[member.agent.id]!['labels']!
+                        as Map)
+                    .cast<String, String>();
+            expect(
+              {
+                for (final MapEntry(:key, :value) in labels.entries)
+                  if (key.startsWith('ruddr.reply.') ||
+                      key.startsWith('ruddr.why.'))
+                    key.split('.')[1]: value,
+              },
+              {
+                'reply': 'deny',
+                'why': 'Denied by your coordinator: Not to main.',
+              },
+            );
+          },
+        );
+      },
+    );
+
     group('Given a member\'s Allow? its coordinator forwarded,', () {
       late CallWorld world;
       late Teammate coordinator;

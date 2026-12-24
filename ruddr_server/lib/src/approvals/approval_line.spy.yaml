@@ -8,9 +8,12 @@ class: ApprovalLine
 table: approval_line
 fields:
   chatId: int, relation(parent=chat, onDelete=Cascade)
-  ### The hook's request id, or `dialog:<agent>:<turn>` for Claude's own
-  ### dialog.
+  ### The hook's request id, or `dialog:<agent>:<turn>` for one that came as
+  ### Claude's own dialog.
   approvalId: String
+  ### The hook's request that took that dialog's place (S657;
+  ### ApprovalRequest.askId), whose ack tells its end; null for none.
+  askId: String?
   agentId: String
   kind: ApprovalKind
   tool: String

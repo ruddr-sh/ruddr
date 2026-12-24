@@ -1,7 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/call_world.dart';
 
@@ -45,22 +44,7 @@ void main() {
           late List<Call> made;
 
           setUp(() async {
-            await world.statusOf(agent, 'blocked', kind: 'permission');
-            await until(
-              () =>
-                  world.chats.list
-                      .rowOf(agent.chatId)
-                      ?.pendingApprovals
-                      .any(
-                        (approval) => approval.kind == ApprovalKind.dialog,
-                      ) ??
-                  false,
-            );
-            dialogId = world.chats.list
-                .rowOf(agent.chatId)!
-                .pendingApprovals
-                .single
-                .id;
+            dialogId = await world.showDialog(agent, 'git push');
             made = await world.made();
           });
 
@@ -76,6 +60,95 @@ void main() {
         },
       );
     });
+
+    group(
+      'Given a chat whose agent\'s own dialog for "git push" called, its hook silent,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late String dialogId;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          agent = await world.launch();
+          dialogId = await world.showDialog(agent, 'git push');
+          await world.made();
+        });
+
+        group('when its hook asks for "git push origin main" after all,', () {
+          late List<Call> made;
+          late CallView? read;
+
+          setUp(() async {
+            await world.ask(agent, 'git push origin main');
+            made = await world.made();
+            read = await world.calls.read(
+              agent.chatId,
+              CallType.approval,
+              approvalId: dialogId,
+            );
+          });
+
+          test('then no second call is made.', () {
+            expect(
+              [for (final call in made) (call.type, call.approvalId)],
+              [(CallType.approval, dialogId)],
+            );
+          });
+
+          test(
+            'then the phone\'s notification of its call reads what the hook asks.',
+            () {
+              expect(read?.title, 'git push origin main');
+            },
+          );
+        });
+
+        test(
+          'when its hook asks after all, and the server restarts, '
+          'then no second call is made.',
+          () async {
+            await world.ask(agent, 'git push origin main');
+
+            await world.restart();
+
+            expect(await world.made(), hasLength(1));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a chat whose agent\'s own dialog for "git push" called, and which you allowed, its agent blocked still in the same turn,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late String dialogId;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          agent = await world.launch();
+          dialogId = await world.showDialog(agent, 'git push');
+          await world.made();
+          world.answerDialog(agent, 'allow');
+        });
+
+        test(
+          'when its hook asks for "rm -rf build", the next permission, '
+          'then that Allow? calls too.',
+          () async {
+            final next = await world.ask(agent, 'rm -rf build');
+
+            final made = await world.made();
+
+            expect(
+              [for (final call in made) (call.type, call.approvalId)],
+              [(CallType.approval, dialogId), (CallType.approval, next)],
+            );
+          },
+        );
+      },
+    );
 
     group('Given a chat whose Allow? called,', () {
       late CallWorld world;

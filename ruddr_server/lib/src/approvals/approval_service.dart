@@ -66,6 +66,10 @@ final class ApprovalService {
   final DateTime Function() _now;
   final void Function(String message) _log;
 
+  /// The hook's ask each approval that came as a dialog was last answered by
+  /// ([_asksAs]), by its id: what tells of it once it went.
+  final _askedBy = <String, String>{};
+
   /// The answers in flight, by approval id: the first one's.
   final _answering = <String, bool>{};
 
@@ -142,6 +146,10 @@ final class ApprovalService {
   /// reads, under the same gate: only the answer that counts carries one.
   /// An agent's own dialog takes it where its keys take words, as
   /// Antigravity's does (AgentProgram.dialogAnswer); Claude's takes none.
+  ///
+  /// The answer goes to what asks the permission now: a dialog's, to the
+  /// hook's late ask in its place ([goingOnFrom]), and so does one on its
+  /// way to the dialog as that ask lands, before any key (S657).
   Future<ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
@@ -153,6 +161,44 @@ final class ApprovalService {
         message: 'hc hasn\'t told this server its terminals yet',
       );
     }
+    var asks = _asksAs(approvalId);
+    while (true) {
+      final answer = await _answerAs(asks, allow: allow, reason: reason);
+      final now = _asksAs(approvalId);
+      if (answer.outcome != ApprovalOutcome.expired || now == asks) {
+        return answer;
+      }
+      asks = now;
+    }
+  }
+
+  /// The id the approval [id] is answered by now: its own, or that of the
+  /// hook's ask that took its dialog's place ([ApprovalRequest.askId]); of
+  /// one that went, the last that asked it.
+  String _asksAs(String id) {
+    final dialog = dialogOf(id);
+    if (dialog == null) return id;
+    final approval = agents.agents[dialog.address]?.pendingApprovals
+        .where((approval) => approval.id == id)
+        .firstOrNull;
+    if (approval == null) return _askedBy[id] ?? id;
+    _askedBy.remove(id);
+    final askId = approval.askId;
+    if (askId == null) return id;
+    _askedBy[id] = askId;
+    while (_askedBy.length > _settledKept) {
+      _askedBy.remove(_askedBy.keys.first);
+    }
+    return askId;
+  }
+
+  /// Answers [approvalId], the hook's ask or the dialog that asks now, as
+  /// [answer] says.
+  Future<ApprovalAnswer> _answerAs(
+    String approvalId, {
+    required bool allow,
+    required String? reason,
+  }) async {
     if (_settled.containsKey(approvalId)) return _later(_settled[approvalId]);
     final dialog = dialogOf(approvalId);
     final (:told, :open) = dialog == null
@@ -295,7 +341,7 @@ final class ApprovalService {
     if (terminal.labels['$dialogPrefix$turn'] case final answer?) {
       return _later(_settle(id, answer == 'allow'));
     }
-    if (!_showing(terminal, id)) return _expired;
+    if (!_showing(terminal, id)) return await _dialogWent(address, id);
     // Its dialog's own keys for the answer, as its program reads them off
     // its screen as it is now (S226), read before anything is written: a
     // dialog that shows no option for it takes no label and no key, and
@@ -319,6 +365,7 @@ final class ApprovalService {
     if (answer == null) throw _noKeys(program, allow, null);
     // Its line counts the answer only once its key went (S31).
     lines?.keying(id);
+    agents.dialogAnswered(address, id);
     try {
       // The answer goes in a label before its key: a second answer to this
       // turn finds it, after a restart or a lost reply too.
@@ -340,13 +387,14 @@ final class ApprovalService {
           'left this server, before its key',
         );
         _settle(id, null);
-        return _expired;
+        return await _dialogWent(address, id);
       }
       // Its dialog's own keys, as its program read them, then the words it
       // takes after them: a deny's reason, or an empty line for none
       // (AgentProgram.dialogAnswer).
       final (keys: pressing, :words) = answer;
       _settle(id, allow);
+      agents.dialogAnswered(address, id, keyed: true);
       final keys = await gateway.keys(address, pressing);
       // Its line counts the answer as its key went, whatever its words do.
       lines?.keyed(id, allow: allow);
@@ -411,6 +459,19 @@ final class ApprovalService {
       lines?.keyEnded(id);
     }
     return ApprovalAnswer(outcome: ApprovalOutcome.done, allow: allow);
+  }
+
+  /// What an answer gets from the dialog [id] that hc's own word on
+  /// [address] no longer shows, once hc's mirror tells it too, so that what
+  /// asks in its place is known ([_asksAs]).
+  Future<ApprovalAnswer> _dialogWent(String address, String id) async {
+    await gateway.mirroredWhen(
+      address,
+      (terminal) =>
+          terminal == null || !_ours(terminal) || !_showing(terminal, id),
+      within: ackWait,
+    );
+    return _expired;
   }
 
   /// Whether [address]'s agent, [program]'s, is past the dialog its keys

@@ -130,6 +130,103 @@ List<ApprovalRequest> approvalsOf(
   ];
 }
 
+/// [asked], [terminal]'s approvals as its labels tell them now
+/// ([approvalsOf]), going on from [before], those it last listed: a
+/// permission keeps the id its card came with until it went, whatever asks
+/// it meanwhile (S657).
+///
+/// An agent's own dialog has its card once its hook stayed silent for a
+/// while ([dialogFrom]), and the hook may still ask, as on a machine that
+/// stalled or just woke. Its ask then takes the dialog's place, and is the
+/// same permission, as the block they share tells, never the words of
+/// either: it goes on as the dialog did, under its id and since the same
+/// time, with the ask as its [ApprovalRequest.askId]. As that hook gives up,
+/// its dialog asks again, under the id it had. Once it went, or you
+/// answered it, the ask that follows it in the same block is another
+/// permission, under its own id ([_isItsHooks], by [answered], the newest
+/// dialog of [terminal]'s an answer went to).
+List<ApprovalRequest> goingOnFrom(
+  Iterable<ApprovalRequest> before,
+  HcTerminal terminal,
+  List<ApprovalRequest> asked, {
+  DialogAnswered? answered,
+}) {
+  for (final was in before) {
+    final dialog = dialogOf(was.id);
+    if (dialog == null) continue;
+    final sameBlock =
+        terminal.turn == dialog.turn &&
+        terminal.status?.state == 'blocked' &&
+        terminal.status?.kind == 'permission';
+    // The dialog, or the ask that took its place already; else, while it's
+    // the dialog, the ask that comes in its place: the oldest, as an agent
+    // asks for one permission at a time.
+    final askId = was.askId;
+    final index = asked.indexWhere(
+      (now) =>
+          now.id == was.id ||
+          (askId == null
+              ? sameBlock && _isItsHooks(terminal, was.id, now.id, answered)
+              : now.id == askId),
+    );
+    if (index < 0) continue;
+    final now = asked[index];
+    return [
+      ...asked.take(index),
+      // The dialog you answered keeps what it asked then: what hc names in
+      // its block from there on is the next permission.
+      now.id == was.id &&
+              askId == null &&
+              _isAnswered(terminal, was.id, answered)
+          ? was
+          : now.copyWith(
+              id: was.id,
+              askId: now.id == was.id ? null : now.id,
+              requestedAt: was.requestedAt,
+            ),
+      ...asked.skip(index + 1),
+    ];
+  }
+  return asked;
+}
+
+/// An own dialog this server answers, by its approval's [id]: when its key
+/// was pressed, or null while the answer is on its way, its label in hc and
+/// no key pressed.
+typedef DialogAnswered = ({String id, DateTime? keyedAt});
+
+/// Whether the ask [askId], in the block of [terminal]'s own dialog [id],
+/// is that dialog's hook's, late.
+///
+/// It is until your answer's key went to the dialog, which ends its
+/// permission: hc may tell the agent blocked still, as it asks for the next
+/// one at once. From then on only a hook that asked before the key, its
+/// label landing late, is the dialog's, as the second its id names tells;
+/// one of the key's own second is the next permission's, whose hook asks at
+/// once, where the dialog's has been silent since before its card. A dialog
+/// answered before this server started has no hook to come.
+bool _isItsHooks(
+  HcTerminal terminal,
+  String id,
+  String askId,
+  DialogAnswered? answered,
+) {
+  if (!_isAnswered(terminal, id, answered)) return true;
+  final keyedAt = answered?.id == id ? answered?.keyedAt : null;
+  final asked = askedAtMs(askId);
+  return keyedAt != null &&
+      asked != null &&
+      asked ~/ 1000 < keyedAt.millisecondsSinceEpoch ~/ 1000;
+}
+
+/// Whether your answer's key went to [terminal]'s own dialog [id], the one
+/// of its turn: as this server pressed it, or, for one answered before it
+/// started, as the label set before its key tells.
+bool _isAnswered(HcTerminal terminal, String id, DialogAnswered? answered) =>
+    answered?.id == id
+    ? answered?.keyedAt != null
+    : terminal.labels.containsKey('$dialogPrefix${terminal.turn}');
+
 /// Whether the dialog [id] still asks on [terminal], its card held back
 /// until the server reads what it asks off its screen ([askedPrefix];
 /// S430): listed nowhere meanwhile, and not gone, as after a start, or an

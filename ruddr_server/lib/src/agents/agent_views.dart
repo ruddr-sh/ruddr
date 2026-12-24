@@ -12,7 +12,8 @@ int? chatIdOf(HcTerminal terminal) =>
 /// with no status [attentionAfter] after launch has stopped (SPEC §8.3);
 /// Claude's own dialog shows [dialogAfter] after it blocked, and an ask
 /// goes once the agent has been out of `blocked` for [movedPastAfter]
-/// (§10).
+/// (§10). Its approvals go on from [approvalsBefore], those it last showed,
+/// and its own dialog [answered] ([goingOnFrom]).
 AgentView agentViewOf(
   HcTerminal terminal, {
   required int chatId,
@@ -20,6 +21,8 @@ AgentView agentViewOf(
   required Duration attentionAfter,
   Duration dialogAfter = defaultDialogAfter,
   Duration movedPastAfter = defaultMovedPastAfter,
+  Iterable<ApprovalRequest> approvalsBefore = const [],
+  DialogAnswered? answered,
 }) => AgentView(
   id: terminal.address,
   chatId: chatId,
@@ -37,11 +40,16 @@ AgentView agentViewOf(
       since: statusSince(terminal),
     ),
   },
-  pendingApprovals: approvalsOf(
+  pendingApprovals: goingOnFrom(
+    approvalsBefore,
     terminal,
-    now: now,
-    dialogAfter: dialogAfter,
-    movedPastAfter: movedPastAfter,
+    approvalsOf(
+      terminal,
+      now: now,
+      dialogAfter: dialogAfter,
+      movedPastAfter: movedPastAfter,
+    ),
+    answered: answered,
   ),
   stopped: stopOf(terminal, now: now, attentionAfter: attentionAfter),
 );

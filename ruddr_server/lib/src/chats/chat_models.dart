@@ -1218,7 +1218,8 @@ final class ChatModels {
     );
     final newDialog = now.values.any(
       (approval) =>
-          approval.kind == ApprovalKind.dialog && !was.containsKey(approval.id),
+          approval.kind == ApprovalKind.dialog &&
+          was[approval.id]?.kind != ApprovalKind.dialog,
     );
     final attention = attentionOf(agent);
     final before = _attention[chatId];

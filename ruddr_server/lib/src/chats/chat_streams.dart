@@ -182,7 +182,9 @@ final class ChatStreams {
   /// transcript records them (§9.4); items come as the
   /// agent writes them, and every id matches the pages'. Each approval
   /// comes as `approval` and goes as `approvalResolved`, with its line
-  /// (S31), as the resync brings the newest of those that went; Claude's own
+  /// (S31), as the resync brings the newest of those that went; one whose
+  /// card shows something else now, as a dialog whose hook's ask came late
+  /// (S657), comes as `approval` again, under its id. Claude's own
   /// dialog brings its screen's text, and so does `needsAttention`, sent
   /// when the agent blocks on anything but a permission, or when an agent
   /// other than Claude blocks on one (§10). The `resync` says when Claude
@@ -502,7 +504,10 @@ final class ChatStreams {
                 }
               }
               for (final approval in now.values) {
-                if (shown.containsKey(approval.id)) continue;
+                if (shown[approval.id] case final was?
+                    when _sameCard(was, approval)) {
+                  continue;
+                }
                 send(
                   () async => ChatEvent(
                     kind: ChatEventKind.approval,
@@ -764,6 +769,10 @@ final class ChatStreams {
 
   static bool _same(AgentStatusView? a, AgentStatusView? b) =>
       jsonEncode(a?.toJson()) == jsonEncode(b?.toJson());
+
+  /// Whether the cards of [a] and [b], one approval's, show the same.
+  static bool _sameCard(ApprovalRequest a, ApprovalRequest b) =>
+      a.kind == b.kind && a.tool == b.tool && a.summary == b.summary;
 }
 
 /// The block of [agent] that needs you outside an approval card, told
