@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:ruddr_client/message_words.dart' show LineRun, titleRunsOf;
+import 'package:ruddr_client/message_words.dart'
+    show LineRun, titleRunsOf, titleTextsOf;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -243,12 +244,13 @@ String workFolderLabel(WorkFolder folder) => folder.uncommitted
     : '${folder.name} · ${folder.branch}';
 
 /// Whether [row], of the chat named [name], holds what Find looks for: in
-/// its chat's name, a folder's name or branch, a unit, or its PR's title.
+/// its chat's name, a folder's name or branch, a unit, or its PR's title,
+/// as it's drawn or as it was typed ([titleTextsOf]).
 bool workFinds(String find, WorkRow row, String name) => findsIn(find, [
   name,
   for (final folder in row.folders) ...[folder.name, folder.branch],
   ...row.units,
-  ?row.title,
+  if (row.title case final title?) ...titleTextsOf(title),
 ]);
 
 /// The rows of a project's work by their group, each the latest first and

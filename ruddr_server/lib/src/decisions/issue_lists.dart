@@ -1219,7 +1219,9 @@ final class _IssueLists {
         IssueFound(number: row.number, where: where, comment: comment);
     if (number != null && number == row.number) return at(IssueFoundIn.number);
     final text = issue.text;
-    if (text.title.contains(wanted)) return at(IssueFoundIn.title);
+    if (text.title.any((words) => words.contains(wanted))) {
+      return at(IssueFoundIn.title);
+    }
     if (text.author.contains(wanted)) return at(IssueFoundIn.author);
     if (text.labels.any((label) => label.contains(wanted))) {
       return at(IssueFoundIn.label);
@@ -1747,7 +1749,7 @@ final class _CopiedIssue {
 
   List<IssueCopyComment>? _inOrder;
   ({
-    String title,
+    List<String> title,
     String author,
     List<String> labels,
     String body,
@@ -1763,16 +1765,17 @@ final class _CopiedIssue {
           return byTime != 0 ? byTime : a.commentId.compareTo(b.commentId);
         });
 
-  /// What Find reads, in lower case.
+  /// What Find reads, in lower case: its title as it's drawn and as it was
+  /// typed ([titleTextsOf]).
   ({
-    String title,
+    List<String> title,
     String author,
     List<String> labels,
     String body,
     List<(int, String)> comments,
   })
   get text => _text ??= (
-    title: row.title.toLowerCase(),
+    title: [for (final words in titleTextsOf(row.title)) words.toLowerCase()],
     author: row.author.toLowerCase(),
     labels: [for (final label in row.labels) label.toLowerCase()],
     body: row.body.toLowerCase(),

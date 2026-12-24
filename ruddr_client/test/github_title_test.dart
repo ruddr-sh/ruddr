@@ -96,4 +96,17 @@ void main() {
 
     expect(name, 'The CLI forgets --berth in __init__');
   });
+
+  test('Given a title with a code span in it, '
+      'when what a Find looks in is read, '
+      "then it's the title without the span's backticks, and as typed.", () {
+    const title = 'The CLI forgets `--berth` on restart';
+
+    final texts = titleTextsOf(title);
+
+    expect(texts, [
+      'The CLI forgets --berth on restart',
+      'The CLI forgets `--berth` on restart',
+    ]);
+  });
 }
