@@ -65,12 +65,17 @@ final class _IssueGlances {
   /// reply with it, then again each time it or your reply moves.
   ///
   /// It ends as the project reads another repository on GitHub
-  /// ([repositoryMoved]); opened again, it's that one's issue [number].
+  /// ([repositoryMoved]); opened again, it's that one's issue [number]. One
+  /// given its [repository] stays on it, whichever the project reads (S709).
   ///
   /// Refused on the stream, which ends: a project with no repository on
   /// GitHub, a server that reads no GitHub, and a first read GitHub
   /// refused, in its words.
-  Stream<IssueGlance> watch(int projectId, int number) {
+  Stream<IssueGlance> watch(
+    int projectId,
+    int number, {
+    String? repository,
+  }) {
     late _IssueKey key;
     var watching = false;
     // Left before its snapshot, while [before] still ran: it never watches.
@@ -79,9 +84,9 @@ final class _IssueGlances {
         .watch(
           projectId,
           before: () async {
-            var repository = await _repositoryOf(projectId);
+            var reads = await _repositoryOf(projectId, named: repository);
             while (true) {
-              key = _keyOf(projectId, repository, number);
+              key = _keyOf(projectId, reads, number);
               await _turns.run(key, () async {
                 await _replyOf(key);
                 // Read as its first watch opens, its comments only when
@@ -91,14 +96,15 @@ final class _IssueGlances {
                 if ((_watchers[key] ?? 0) == 0 || _read[key] == null) {
                   await _gitHub(
                     'read #$number',
-                    () => _readNow(key, repository),
+                    () => _readNow(key, reads),
                   );
                 }
               });
+              if (repository != null) break;
               // The project moved as it read: the one it reads now.
               final now = await _repositoryOf(projectId);
               if (_keyOf(projectId, now, number) == key) break;
-              repository = now;
+              reads = now;
             }
             if (gone) return;
             watching = true;
@@ -114,7 +120,10 @@ final class _IssueGlances {
           },
         )
         .takeWhile(
-          (told) => told.glance != null || told.repository == key.repository,
+          (told) =>
+              told.glance != null ||
+              told.repository == key.repository ||
+              repository != null,
         )
         .where(
           (told) =>
@@ -139,14 +148,48 @@ final class _IssueGlances {
   /// answer was lost is still the one GitHub took ([_settle]). An edit of
   /// one an agent drafted makes it yours (S591).
   ///
+  /// With its [repository], it's that one's issue, whichever the project
+  /// reads now (S709), as every call of an issue here.
+  ///
   /// Throws [AgentException] `invalid` for blank words, or a project with
   /// no repository on GitHub.
-  Future<void> reply(int projectId, int number, String words) async {
+  Future<void> reply(
+    int projectId,
+    int number,
+    String words, {
+    String? repository,
+  }) async {
     final kept = words.trim();
     if (kept.isEmpty) {
       throw DecisionService._invalid('a reply needs its words');
     }
-    await _keepReply(await keyOf(projectId, number), kept, by: null);
+    await _keepReply(
+      await keyOf(projectId, number, repository: repository),
+      kept,
+      by: null,
+    );
+  }
+
+  /// The words on the Reply side of project [projectId]'s issue [number]'s
+  /// box become your reply to it, written when they were, in place of one
+  /// that stands, and leave the box, as its own Post reply does (S709).
+  /// With none there and a reply that waits, that one stays, as after the
+  /// same call before.
+  ///
+  /// Throws [AgentException] `invalid` with neither, or as [reply] does.
+  Future<void> replyFromBox(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
+    final key = await keyOf(projectId, number, repository: repository);
+    final typed = await _reviews._issueBoxes.replyTyped(key);
+    if (typed == null) {
+      if (await replyWaiting(key) == null) throw _noReply();
+      return;
+    }
+    await _keepReply(key, typed.words, by: null, at: typed.at);
+    await _reviews._issueBoxes.posted(key, typed.words);
   }
 
   /// Keeps [words], which chat [by]'s agent drafted (S591), as your reply
@@ -186,12 +229,13 @@ final class _IssueGlances {
   }
 
   /// Keeps [kept] as the one reply to issue [key], drafted by chat [by]'s
-  /// agent, or yours with none, as [reply] says. Returns when it was
-  /// written.
+  /// agent, or yours with none, as [reply] says, written now, or [at].
+  /// Returns when it was written.
   Future<DateTime> _keepReply(
     _IssueKey key,
     String kept, {
     required int? by,
+    DateTime? at,
   }) => _turns.run(key, () async {
     final held = await _replyOf(key);
     if (held != null &&
@@ -199,7 +243,7 @@ final class _IssueGlances {
         (by == null || held.byChatId == by)) {
       return held.writtenAt;
     }
-    final at = _decisions._now().toUtc();
+    final written = at ?? _decisions._now().toUtc();
     _replies[key] = await _decisions.withSession(
       (session) => held == null
           ? IssueReplyDraft.db.insertRow(
@@ -209,17 +253,18 @@ final class _IssueGlances {
                 repository: key.repository,
                 number: key.number,
                 words: kept,
-                writtenAt: at,
+                writtenAt: written,
                 byChatId: by,
               ),
             )
           : IssueReplyDraft.db.updateRow(
               session,
-              held.copyWith(words: kept, writtenAt: at, byChatId: by),
+              held.copyWith(words: kept, writtenAt: written, byChatId: by),
             ),
     );
     _tell(key);
-    return at;
+    await _reviews._issueBoxes.waits(key);
+    return written;
   });
 
   /// Discards your reply to project [projectId]'s issue [number], and
@@ -228,9 +273,12 @@ final class _IssueGlances {
   ///
   /// Throws [AgentException] `invalid` for a project with no repository on
   /// GitHub.
-  Future<void> discard(int projectId, int number) async {
-    final repository = await _repositoryOf(projectId);
-    final key = _keyOf(projectId, repository, number);
+  Future<void> discard(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
+    final key = await keyOf(projectId, number, repository: repository);
     await _turns.run(key, () async {
       if (await _replyOf(key) == null) return;
       await _dropReply(key);
@@ -246,15 +294,19 @@ final class _IssueGlances {
   /// Throws [AgentException] `invalid` with no reply waiting, as when
   /// GitHub had taken the last one, whose answer was lost, and `failed`
   /// when GitHub can't be read or tell your login now.
-  Future<IssuePostSheet> sheet(int projectId, int number) async {
-    final repository = await _repositoryOf(projectId);
-    final key = _keyOf(projectId, repository, number);
+  Future<IssuePostSheet> sheet(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
+    final to = await _repositoryOf(projectId, named: repository);
+    final key = _keyOf(projectId, to, number);
     return _turns.run(key, () async {
       if (await _replyOf(key) == null) throw _noReply();
       final github = _decisions.github!;
       await _gitHub(
         'read #$number',
-        () => _readNow(key, repository, forPost: true),
+        () => _readNow(key, to, forPost: true),
       );
       await _settle(key);
       final draft = _replies[key] ?? (throw _noReply());
@@ -262,7 +314,7 @@ final class _IssueGlances {
       final read = _read[key]!;
       return IssuePostSheet(
         login: login,
-        repository: repository,
+        repository: to,
         notifies: notifiedOf(login, [
           _loginOf(read.issue),
           for (final comment in read.comments) _loginOf(comment),
@@ -285,15 +337,16 @@ final class _IssueGlances {
     int projectId,
     int number, {
     required String words,
+    String? repository,
   }) async {
-    final repository = await _repositoryOf(projectId);
-    final key = _keyOf(projectId, repository, number);
+    final to = await _repositoryOf(projectId, named: repository);
+    final key = _keyOf(projectId, to, number);
     await _turns.run(key, () async {
       if (await _replyOf(key) == null) throw _noReply();
       final github = _decisions.github!;
       await _gitHub(
         'read #$number',
-        () => _readNow(key, repository, forPost: true),
+        () => _readNow(key, to, forPost: true),
       );
       // One GitHub took already, its answer lost: it went, once.
       if (await _settle(key)) return;
@@ -312,7 +365,7 @@ final class _IssueGlances {
       final Object? answer;
       try {
         answer = await github.post(
-          '/repos/$repository/issues/$number/comments',
+          '/repos/$to/issues/$number/comments',
           {'body': draft.words},
         );
       } on GitHubException catch (error) {
@@ -323,7 +376,7 @@ final class _IssueGlances {
             writtenAt: draft.writtenAt,
           ));
           _decisions._log(
-            '$repository#$number: GitHub didn\'t answer whether it took your '
+            '$to#$number: GitHub didn\'t answer whether it took your '
             'reply: ${error.message}',
           );
           throw AgentException(
@@ -341,7 +394,7 @@ final class _IssueGlances {
         );
       }
       await _dropReply(key);
-      await _reviews._issueBoxes.posted(key, draft);
+      await _reviews._issueBoxes.posted(key, draft.words);
       if (answer case final Map<String, Object?> comment) {
         _read[key] = _read[key]!.withComment(comment);
       }
@@ -354,6 +407,7 @@ final class _IssueGlances {
   /// last update moved since it read them is read again, and its watches
   /// told.
   void issueRead(String repository, int number, Map<String, Object?> issue) {
+    _reviews._issueBoxes.issuesRead(repository, read: {number: issue});
     for (final MapEntry(key: key, value: read) in [..._read.entries]) {
       if (key.number != number ||
           key.repository != repository.toLowerCase() ||
@@ -407,13 +461,16 @@ final class _IssueGlances {
         (issue == null ||
             !_updatedOf(copied.issue).isBefore(_updatedOf(issue)));
     final Map<String, Object?> now;
+    final DateTime at;
     final List<Object?> comments;
     try {
       if (fromCopy) {
         now = copied.issue;
+        at = _decisions._now().toUtc();
         comments = copied.comments;
       } else {
         now = issue ?? (await github.read(path)).json! as Map<String, Object?>;
+        at = _decisions._now().toUtc();
         comments =
             forPost ||
                 held == null ||
@@ -439,7 +496,9 @@ final class _IssueGlances {
     // What's yours in it, which its glance tells with it (S591).
     await _replyOf(key);
     await _reviews._issueBoxes.of(key);
+    await _reviews._issueBoxes.known(key, now, waits: _replies[key] != null);
     final read = _read[key] = _IssueRead(
+      at: at,
       repository: repository,
       issue: now,
       comments: [...comments.whereType<Map<String, Object?>>()],
@@ -505,7 +564,7 @@ final class _IssueGlances {
         final draft = _replies[key];
         if (draft == null || draft.writtenAt != lost.writtenAt) return;
         await _dropReply(key);
-        await _reviews._issueBoxes.posted(key, draft);
+        await _reviews._issueBoxes.posted(key, draft.words);
         _tell(key);
         sent = true;
       },
@@ -539,6 +598,9 @@ final class _IssueGlances {
         draft = await _decisions.withSession(
           (session) => IssueReplyDraft.db.updateRow(session, named),
         );
+        _reviews._unposted.issueMoved(
+          _keyOf(key.projectId, draft.repository!, key.number),
+        );
       }
       if (draft.repository == key.repository) reply = draft;
     }
@@ -557,7 +619,73 @@ final class _IssueGlances {
       ),
     );
     _replies[key] = null;
+    _reviews._unposted.issueMoved(key);
   }
+
+  /// The issues with a reply that waits for Post, as the database keeps
+  /// them (S709).
+  Future<List<_IssueKey>> repliesKept() async => [
+    for (final draft in await _decisions.withSession(IssueReplyDraft.db.find))
+      ?await _answered(draft),
+  ];
+
+  /// Your reply to issue [key] as the database keeps it (S709): never
+  /// behind a read of GitHub, which holds the issue's turn. Null for none.
+  Future<IssueReplyDraft?> replyKept(_IssueKey key) async {
+    final kept = await _decisions.withSession(
+      (session) => IssueReplyDraft.db.find(
+        session,
+        where: (t) =>
+            t.projectId.equals(key.projectId) & t.number.equals(key.number),
+      ),
+    );
+    for (final draft in kept) {
+      if (await _answered(draft) == key) return draft;
+    }
+    return null;
+  }
+
+  /// The issue [draft] answers: one kept before S673 is of the repository
+  /// [_replyOf] names it. Null while the project has none.
+  Future<_IssueKey?> _answered(IssueReplyDraft draft) async {
+    final repository =
+        draft.repository ??
+        await _decisions.projects?.ghDefaultOf(draft.projectId);
+    return repository == null
+        ? null
+        : _keyOf(draft.projectId, repository, draft.number);
+  }
+
+  /// Takes your reply to issue [key] away, and the words on its box's Reply
+  /// side (S709), and tells each watch. Returns its Undo: each back as it
+  /// stood, but where something newer was written since.
+  ///
+  /// Throws [AgentException] `notFound` with neither there.
+  Future<Future<void> Function()> dropped(_IssueKey key) => _turns.run(
+    key,
+    () async {
+      final boxes = _reviews._issueBoxes;
+      final reply = await _replyOf(key);
+      final typed = await boxes.replyTyped(key);
+      if (reply == null && typed == null) throw _Unposted._gone();
+      if (reply != null) await _dropReply(key);
+      if (typed != null) await boxes.cleared(key);
+      _tell(key);
+      return () => _turns.run(key, () async {
+        if (reply != null && await _replyOf(key) == null) {
+          _replies[key] = await _decisions.withSession(
+            (session) => IssueReplyDraft.db.insertRow(
+              session,
+              reply.copyWith(id: null),
+            ),
+          );
+        }
+        if (typed != null) await boxes.putBack(key, typed);
+        _tell(key);
+        _reviews._unposted.issueMoved(key);
+      });
+    },
+  );
 
   /// Tells each watch of issue [key] its glance, once it was read.
   void _tell(_IssueKey key) {
@@ -653,25 +781,44 @@ final class _IssueGlances {
     number: number,
   );
 
-  /// Issue [number] of the repository project [projectId] reads now.
+  /// Issue [number] of the repository project [projectId] reads now, or of
+  /// [repository] when given.
   ///
   /// Throws [AgentException] `invalid` as [_repositoryOf] does.
-  Future<_IssueKey> keyOf(int projectId, int number) async =>
-      _keyOf(projectId, await _repositoryOf(projectId), number);
+  Future<_IssueKey> keyOf(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async => _keyOf(
+    projectId,
+    await _repositoryOf(projectId, named: repository),
+    number,
+  );
+
+  /// An `owner/name` on GitHub.
+  static final _repositoryName = RegExp(r'^[\w.-]+/[\w.-]+$');
 
   /// Project [projectId]'s repository on GitHub, once the decisions are
-  /// read.
+  /// read; [named], when a call names the one its issue is in: one the
+  /// project left keeps what you wrote there (S709).
   ///
   /// Throws [AgentException] `invalid` for a server that reads no GitHub,
-  /// or a project with no repository there.
-  Future<String> _repositoryOf(int projectId) async {
+  /// a project with no repository there, or a [named] that's none.
+  Future<String> _repositoryOf(int projectId, {String? named}) async {
     await _decisions._read.future;
     if (_decisions.github == null) {
       throw DecisionService._invalid(
         'the server reads no GitHub: an issue needs gh',
       );
     }
-    return _reviews._lanes._repositoryOf(projectId);
+    if (named == null) return _reviews._lanes._repositoryOf(projectId);
+    await _decisions.projects?.project(projectId);
+    if (!_repositoryName.hasMatch(named)) {
+      throw DecisionService._invalid(
+        '"$named" is no repository on GitHub: one is <owner>/<name>',
+      );
+    }
+    return named;
   }
 
   /// What [call] gives; GitHub's failure as `failed`, in its words, as the
@@ -702,16 +849,18 @@ final class _IssueGlances {
 /// `owner/name` in lower case, as GitHub compares them (S673).
 typedef _IssueKey = ({int projectId, String repository, int number});
 
-/// An issue as a glance last read it from GitHub (S569): its repository,
-/// the issue, its comments, oldest first, and your login then.
+/// An issue as a glance last read it from GitHub (S569), and when: its
+/// repository, the issue, its comments, oldest first, and your login then.
 final class _IssueRead {
   const _IssueRead({
+    required this.at,
     required this.repository,
     required this.issue,
     required this.comments,
     required this.login,
   });
 
+  final DateTime at;
   final String repository;
   final Map<String, Object?> issue;
   final List<Map<String, Object?>> comments;
@@ -720,6 +869,7 @@ final class _IssueRead {
   /// It with [comment], yours just posted, after its comments, as GitHub
   /// answered it, until the next read gives them.
   _IssueRead withComment(Map<String, Object?> comment) => _IssueRead(
+    at: at,
     repository: repository,
     issue: issue,
     comments: [

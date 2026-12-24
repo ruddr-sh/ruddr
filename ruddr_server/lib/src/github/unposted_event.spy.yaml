@@ -1,0 +1,11 @@
+### What `unposted.watch` streams of what you haven't posted, as
+### `pullRequests.watch` streams a project's PRs (SPEC §12.1; S709).
+class: UnpostedEvent
+fields:
+  kind: UnpostedEventKind
+  ### A snapshot's: every row, in no order the app keeps.
+  rows: List<UnpostedRow>?
+  ### A change's: the row as it is now, a new one included.
+  row: UnpostedRow?
+  ### A removal's: the [UnpostedRow.key] of the row whose last words went.
+  key: String?

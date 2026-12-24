@@ -41,6 +41,7 @@ import '../pages/page_pictures.dart';
 import '../pages/page_shot.dart';
 import '../pages/save_lines.dart';
 import '../kept_by_size.dart';
+import '../kept_then_told.dart';
 import '../reviews/blob_texts.dart';
 import '../reviews/review_blame.dart';
 import '../reviews/review_checks_moves.dart';
@@ -85,6 +86,7 @@ part 'pull_github.dart';
 part 'pull_lanes.dart';
 part 'review_gives.dart';
 part 'reviews.dart';
+part 'unposted.dart';
 part 'work.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agent opens one through the

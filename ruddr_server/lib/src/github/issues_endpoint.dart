@@ -11,6 +11,13 @@ import '../services.dart';
 /// issues, as its Issues view lists them, from the server's copy of them
 /// (S579; github.md, *Issues*), Find over it, and Start, which gives one
 /// to a chat. Errors are [AgentException]s.
+///
+/// **An issue's repository** (S709): [watch], [reply], [discardReply],
+/// [replyFromBox], [postSheet], [post], [open], [seen], [setDraft] and
+/// [askDraft] take its `owner/name`, as the row of what you haven't posted
+/// names it (`unposted.watch`), so one of a repository the project left, by
+/// your pick of the other, still opens, posts and goes. With none, it's the
+/// repository the project reads now.
 class IssuesEndpoint extends Endpoint {
   /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
   /// checks it: yours, a paired app's, which each call checks
@@ -25,11 +32,21 @@ class IssuesEndpoint extends Endpoint {
   /// project reads another repository on GitHub (S673), whose issue
   /// [number] it is when opened again. A project with no repository on
   /// GitHub, or a first read GitHub refused, is an error on the stream.
-  Stream<IssueGlance> watch(Session session, int projectId, int number) =>
-      RuddrServices.ownerVoice.checkedStream(
-        session,
-        () => RuddrServices.reviews.issue(projectId, number),
-      );
+  /// Given its [repository], it stays on that one's, and doesn't end as the
+  /// project moves.
+  Stream<IssueGlance> watch(
+    Session session,
+    int projectId,
+    int number, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.checkedStream(
+    session,
+    () => RuddrServices.reviews.issue(
+      projectId,
+      number,
+      repository: repository,
+    ),
+  );
 
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
   /// its one draft, in place of one that stands, for every device: nothing
@@ -39,17 +56,50 @@ class IssuesEndpoint extends Endpoint {
     Session session,
     int projectId,
     int number,
-    String words,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.reviews.replyToIssue(projectId, number, words);
+    String words, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.replyToIssue(
+      projectId,
+      number,
+      words,
+      repository: repository,
+    );
+  });
+
+  /// The words left on the Reply side of project [projectId]'s issue
+  /// [number]'s box become your reply to it, its one draft, and leave the
+  /// box (S709): what Post's sheet then reads, for an unposted row whose
+  /// words are still in the box ([UnpostedRow.inBox]). With none there and a
+  /// reply waiting, that one stays; with neither, it's refused. An agent's
+  /// process is refused.
+  Future<void> replyFromBox(
+    Session session,
+    int projectId,
+    int number, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.replyToIssueFromBox(
+      projectId,
+      number,
+      repository: repository,
+    );
   });
 
   /// Discards your reply to project [projectId]'s issue [number]: it never
   /// reaches GitHub. An agent's process is refused.
-  Future<void> discardReply(Session session, int projectId, int number) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        await RuddrServices.reviews.discardIssueReply(projectId, number);
-      });
+  Future<void> discardReply(
+    Session session,
+    int projectId,
+    int number, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.discardIssueReply(
+      projectId,
+      number,
+      repository: repository,
+    );
+  });
 
   /// Post's sheet for your reply to project [projectId]'s issue [number],
   /// read again as it opens: as whom it's sent, to which repository, whom
@@ -58,10 +108,15 @@ class IssuesEndpoint extends Endpoint {
   Future<IssuePostSheet> postSheet(
     Session session,
     int projectId,
-    int number,
-  ) => RuddrServices.ownerVoice.checked(
+    int number, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.checked(
     session,
-    () => RuddrServices.reviews.issuePostSheet(projectId, number),
+    () => RuddrServices.reviews.issuePostSheet(
+      projectId,
+      number,
+      repository: repository,
+    ),
   );
 
   /// Post, on your click on its sheet: your reply to project [projectId]'s
@@ -74,9 +129,15 @@ class IssuesEndpoint extends Endpoint {
     Session session,
     int projectId,
     int number,
-    String words,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.reviews.postIssueReply(projectId, number, words: words);
+    String words, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.postIssueReply(
+      projectId,
+      number,
+      words: words,
+      repository: repository,
+    );
   });
 
   /// Project [projectId]'s open issues: a snapshot of the server's copy,
@@ -205,10 +266,18 @@ class IssuesEndpoint extends Endpoint {
   /// one, held by no chat, its `chatId` 0, until Start or [noteTo] gives
   /// the issue to one. Its notes, writes and thread are `pages`' own calls'.
   /// An agent's process is refused.
-  Future<Page> open(Session session, int projectId, int number) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        return RuddrServices.reviews.openIssue(projectId, number);
-      });
+  Future<Page> open(
+    Session session,
+    int projectId,
+    int number, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.openIssue(
+      projectId,
+      number,
+      repository: repository,
+    );
+  });
 
   /// Your first note on project [projectId]'s issue [number], and chat
   /// [chatId], which answers it (S591): [text] on [element], `post`,
@@ -260,6 +329,7 @@ class IssuesEndpoint extends Endpoint {
     int number,
     String? note,
     String text, {
+    String? repository,
     String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.askIssueDraft(
@@ -267,6 +337,7 @@ class IssuesEndpoint extends Endpoint {
       number,
       note,
       text,
+      repository: repository,
       sendId: sendId,
     );
   });
@@ -274,10 +345,20 @@ class IssuesEndpoint extends Endpoint {
   /// You've read project [projectId]'s issue [number] up to [upTo], its
   /// post's id or a comment's (S591): its glance's `seenUpTo` moves there,
   /// never back, for every device. An agent's process is refused.
-  Future<void> seen(Session session, int projectId, int number, int upTo) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        await RuddrServices.reviews.seenIssue(projectId, number, upTo);
-      });
+  Future<void> seen(
+    Session session,
+    int projectId,
+    int number,
+    int upTo, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.seenIssue(
+      projectId,
+      number,
+      upTo,
+      repository: repository,
+    );
+  });
 
   /// Replaces the words in project [projectId]'s issue [number]'s box with
   /// [text] (S591), as `chats.setDraft` does a chat's: kept for every
@@ -291,12 +372,14 @@ class IssuesEndpoint extends Endpoint {
     int number,
     String text, {
     bool? note,
+    String? repository,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.setIssueDraft(
       projectId,
       number,
       text,
       note: note ?? false,
+      repository: repository,
     );
   });
 }

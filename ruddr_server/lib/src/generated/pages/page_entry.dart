@@ -263,8 +263,9 @@ abstract class PageEntry
 
   int? round;
 
-  /// Its agent's own note's (S333): the chat whose agent opened it, whose
-  /// face it keeps wherever the page goes after.
+  /// Its agent's own note's (S333), or a draft's an agent wrote (S709):
+  /// the chat whose agent it was, whose face it keeps wherever the page
+  /// goes after; null for a draft of yours.
   int? byChatId;
 
   /// Your note's or write's in a review that asks its agent for your

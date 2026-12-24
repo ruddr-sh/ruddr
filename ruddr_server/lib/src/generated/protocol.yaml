@@ -139,6 +139,7 @@ files:
 issues:
   - watch:
   - reply:
+  - replyFromBox:
   - discardReply:
   - postSheet:
   - post:
@@ -159,6 +160,10 @@ pullRequests:
   - collaborators:
   - addCollaborator:
   - removeCollaborator:
+unposted:
+  - watch:
+  - drop:
+  - restore:
 machine:
   - watch:
   - startCore:
