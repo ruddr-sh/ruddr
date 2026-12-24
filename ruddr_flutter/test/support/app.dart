@@ -12,6 +12,8 @@ import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show AvatarButton;
 import 'package:ruddr_flutter/src/shell/new_chat_face.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
+import 'package:ruddr_flutter/src/shell/chat_terminals.dart'
+    show startTerminalsProvider;
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart'
@@ -31,6 +33,8 @@ import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/view_keeper.dart'
+    show startArgsProvider;
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
@@ -497,12 +501,14 @@ List<Override> runningBuild(String own, {required FakeInstall install}) => [
   installProvider.overrideWithValue(install),
 ];
 
-/// Starts the app as `main` starts it with [args], as Reopen gives them:
-/// opening to the view they hand over.
+/// Starts the app as `main` starts it with [args], as Reopen gives them, or
+/// as the last window kept them: opening to the view they hand over.
 List<Override> startedWith(List<String> args) {
   final start = startViewOf(args);
   return [
+    startArgsProvider.overrideWithValue(args),
     startChatProvider.overrideWithValue(start.chat),
+    startChatArchivedProvider.overrideWithValue(start.archived),
     startRailProvider.overrideWithValue(start.rail),
     startPhoneDecisionProvider.overrideWithValue(start.decision),
     startPhoneHistoryProvider.overrideWithValue(start.history),
@@ -510,5 +516,6 @@ List<Override> startedWith(List<String> args) {
     startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),
     startReviewPlacesProvider.overrideWithValue(start.places),
+    startTerminalsProvider.overrideWithValue(start.terminals),
   ];
 }

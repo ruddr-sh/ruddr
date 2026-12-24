@@ -11,6 +11,7 @@ import 'shell/on_show.dart';
 import 'shell/page_web.dart';
 import 'shell/sign_in_start.dart';
 import 'shell/theme_choice.dart';
+import 'shell/view_keeper.dart';
 import 'shell/window_frame.dart';
 import 'shell/window_keys.dart';
 import 'shell/wsl.dart';
@@ -75,6 +76,8 @@ class _Frame extends ConsumerWidget {
     // that opening one draws it as it stands, reading nothing (A131).
     final reads = ref.watch(rootReadsProvider);
     if (reads) ref.listen(chatModelsProvider, (_, _) {});
+    // Where you are in the window, kept for the next start (A490).
+    if (reads) ref.listen(viewKeeperProvider, (_, _) {});
     final frame = switch (FormFactor.of(context)) {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),

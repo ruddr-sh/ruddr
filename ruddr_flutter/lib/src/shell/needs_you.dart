@@ -522,6 +522,15 @@ final chatWaitsProvider = Provider<Map<ChatId, ChatWaits>>(
   ),
 );
 
+/// Whether the window heard what waits on you beside the chats' own, the
+/// decisions and the pages, or that it can't be read: until then the list
+/// doesn't stand in its order (A490).
+final waitsHeardProvider = Provider<bool>((ref) {
+  bool heard(AsyncValue<Object?> list) => list.hasValue || list.hasError;
+  return ref.watch(decisionsProvider.select(heard)) &&
+      ref.watch(agentPagesProvider.select(heard));
+});
+
 /// What a chat's row, [row], says of [need], a stop or an Allow? of its
 /// team that needs you (needs-you/p2 E): `Stopped · ` and why, or
 /// `Allow? · ` and what it asks to run, a member's with its name first, as

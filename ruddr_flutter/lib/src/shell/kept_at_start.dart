@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'bar_windows.dart';
 import 'changes_state.dart';
 import 'code_wrap.dart';
+import 'handed_view.dart';
 import 'live_pages.dart';
 import 'plan.dart'
     show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
@@ -17,7 +18,9 @@ import 'window_place.dart' show KeptWhole;
 /// n3), the list's filter and grouping (L202), what your plan's toasts told
 /// (payments.md, *Your plan, in the app*), the windows taken off the status
 /// bar (other-agents.md, *Usage, read alike*), and what the build brought
-/// that the device hadn't shown ([changes]; design page 13). Each file is
+/// that the device hadn't shown ([changes]; design page 13); and, on a
+/// computer, where the window keeps its view ([handedView]; A490), which
+/// `main` reads itself, with what a Reopen passed. Each file is
 /// null where the device has no folder for it. The desktop reads them once,
 /// as it starts; the phone again as each of its roots starts, so that one
 /// made after the launch, a pairing's or a reset's, starts from each as it
@@ -39,6 +42,7 @@ final class KeptAtStart {
     this.planTold,
     this.barWindows,
     this.builds,
+    this.handedView,
     this.changes,
   });
 
@@ -49,6 +53,7 @@ final class KeptAtStart {
   final PlanToldFile? planTold;
   final BarWindowsFile? barWindows;
   final BuildsFile? builds;
+  final HandedView? handedView;
 
   /// What a root that keeps nothing takes, the demo's (A382's map, §4;
   /// A391): no file to write to, each said so, so that one the device's
@@ -56,7 +61,8 @@ final class KeptAtStart {
   /// values start at their defaults.
   static final keepsNothing = _files();
 
-  /// The providers of [livePages] to [builds], each the file given, or none.
+  /// The providers of [livePages] to [handedView], each the file given, or
+  /// none.
   static List<Override> _files({
     LivePagesFile? livePages,
     SearchEngineFile? searchEngine,
@@ -65,6 +71,7 @@ final class KeptAtStart {
     PlanToldFile? planTold,
     BarWindowsFile? barWindows,
     BuildsFile? builds,
+    HandedView? handedView,
   }) => [
     livePagesFileProvider.overrideWithValue(livePages),
     searchEngineFileProvider.overrideWithValue(searchEngine),
@@ -73,6 +80,7 @@ final class KeptAtStart {
     planToldFileProvider.overrideWithValue(planTold),
     barWindowsFileProvider.overrideWithValue(barWindows),
     buildsFileProvider.overrideWithValue(builds),
+    handedViewProvider.overrideWithValue(handedView),
   ];
 
   /// What the build brought that the device hadn't shown, as What's new
@@ -110,6 +118,7 @@ final class KeptAtStart {
         planTold: planTold,
         barWindows: barWindows,
         builds: builds,
+        handedView: handedView,
       ),
       changesAtStartProvider.overrideWithValue(known),
       changesHeldProvider.overrideWithValue(held),

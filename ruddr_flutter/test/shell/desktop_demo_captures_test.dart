@@ -3,9 +3,11 @@ import 'dart:ui' show Brightness;
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/app.dart' show readDecisions;
 import '../support/captures.dart';
 import '../support/desktop_roots.dart';
 import '../support/first_minutes.dart';
+import '../support/pictured_fixtures.dart' show decodePictures;
 import '../support/system.dart';
 
 // The desktop's demo captured (A402; page 104 v4, section first; phone.md,
@@ -57,6 +59,8 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await startFirstRoots(tester, notAnsweringYet());
       await tryTheDemo(tester);
+      await readDecisions(tester);
+      await decodePictures(tester);
 
       final size = await captureWindow(tester, 'desktop-demo.windows');
 
@@ -73,6 +77,8 @@ void main() {
       setSystemBrightness(tester, Brightness.dark);
       await startFirstRoots(tester, notAnsweringYet());
       await tryTheDemo(tester);
+      await readDecisions(tester);
+      await decodePictures(tester);
 
       final size = await captureWindow(tester, 'desktop-demo.windows.dark');
 

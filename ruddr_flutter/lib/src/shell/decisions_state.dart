@@ -890,16 +890,17 @@ final panelOwnerProvider = Provider<Object?>((ref) {
 });
 
 /// The side panels a window opens with, by what each belongs to, which
-/// `main` sets from what started the app: each chat's, as Reopen handed
-/// them over from the window it replaced (A54, A60), or none.
+/// `main` sets from what started the app: each chat's, as the last window
+/// kept them or a Reopen handed them over (A54, A60, A490), or none.
 final startPanelsProvider = Provider<Map<Object?, SidePanel>>(
   (ref) => const {},
 );
 
 /// Every side panel, by what it belongs to ([panelOwnerProvider]): those
-/// Reopen handed over, then each as it was left. One that holds nothing
-/// isn't kept. Leaving one that holds a page keeps where the page stands,
-/// for it to open there again as you come back (A54's spots).
+/// the window opens with ([startPanelsProvider]), then each as it was left.
+/// One that holds nothing isn't kept. Leaving one that holds a page keeps
+/// where the page stands, for it to open there again as you come back
+/// (A54's spots).
 final sidePanelsProvider =
     NotifierProvider<SidePanels, Map<Object?, SidePanel>>(SidePanels.new);
 
@@ -930,13 +931,20 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     // What the window it replaced showed that has gone since goes, as near
     // as it stands, once the window reads the server's first lists (A54).
     _onFirst(agentPagesProvider, (pages) {
+      bool gone(PageId? id) =>
+          id != null && !pages.any((each) => each.id == id);
       for (final MapEntry(key: owner, value: started) in start.entries) {
-        final page = started.agentPage;
-        final panel = state[owner];
-        if (page == null || panel == null || panel.agentPage != page) continue;
-        if (!pages.any((each) => each.id == page)) {
-          _put(owner, panel._withoutPage(owner));
+        var panel = state[owner];
+        if (panel == null) continue;
+        if (started.agentPage == panel.agentPage && gone(panel.agentPage)) {
+          panel = panel._withoutPage(owner);
         }
+        // A review goes back to the chat's work, as its ‹ does (A490).
+        if (started.code.review == panel.code.review &&
+            gone(panel.code.review)) {
+          panel = panel._withoutReview();
+        }
+        _put(owner, panel);
       }
     });
     _onFirst(decisionsProvider, (decisions) {
@@ -2505,6 +2513,15 @@ extension _Changes on SidePanel {
       routines: routines,
     );
   }
+
+  /// It without its review, which has gone: the work of the chat it was
+  /// opened from in its place, or nothing under Code.
+  SidePanel _withoutReview() => _showing(
+    code: switch (code.of) {
+      final chat? => code._working(chat),
+      null => const CodeHeld(),
+    },
+  );
 
   /// It without its decision, which has gone: the chat's decisions it was
   /// picked from, in its place, else its page, a web page or the chat's

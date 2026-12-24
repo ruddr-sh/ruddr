@@ -593,11 +593,17 @@ class PageReadingNotifier extends Notifier<PageReading> {
 }
 
 /// Where each page in the side panel stands, as its pane tells while it
-/// shows, for Reopen to hand over (A54), and for the panel the chat area
-/// leaves to keep (A60).
-final pageSpotsProvider = Provider<PageSpots>((ref) => PageSpots());
+/// shows, for Reopen to hand over (A54), for the panel the chat area leaves
+/// to keep (A60), and for the window to keep for the next start as it moves
+/// (A490).
+final pageSpotsProvider = Provider<PageSpots>((ref) {
+  final spots = PageSpots();
+  ref.onDispose(spots.dispose);
+  return spots;
+});
 
-class PageSpots {
+/// It tells who listens as a page it knows moves ([moved]).
+class PageSpots extends ChangeNotifier {
   final _panes =
       <
         PageId,
@@ -620,6 +626,10 @@ class PageSpots {
   /// Where page [page] stands now; null while no pane shows it, or it
   /// can't tell yet.
   Future<PageSpot?> of(PageId page) async => await _panes[page]?.spot();
+
+  /// Says that a page moved, as its pane hears it: to another state,
+  /// further down, or its list over it or not.
+  void moved() => notifyListeners();
 
   /// Where page [page] stands as its pane last heard it, at once: its
   /// state, as far down as the page last told as it scrolled, and its list

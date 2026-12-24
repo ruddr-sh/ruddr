@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
+import 'package:ruddr_flutter/src/shell/handed_view.dart';
 import 'package:ruddr_flutter/src/shell/mac_next_version.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
@@ -12,10 +13,10 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import '../support/app.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/fixtures.dart';
+import '../support/handed_view.dart' show FakeHandedView, letItRest;
 import '../support/motion.dart';
 import '../support/sparkle.dart';
 import '../support/threads.dart' show restOn;
-import '../support/windows_store.dart' show FakeHandedView;
 
 // Ruddr's next versions on a Mac (A409; platform.md, *How people get it*):
 // "Each downloads by itself, then Reopen turns gold, as on Windows today. On
@@ -54,7 +55,7 @@ Future<void> startInApplications(
   FakeFrame? frame,
   FakeHandedView? handed,
 }) async {
-  final install = SparkleInstall(handed: handed ?? FakeHandedView());
+  final install = SparkleInstall();
   await install.lookFromNow();
   setDesktopDrawingSize(tester);
   await pumpApp(
@@ -63,6 +64,7 @@ Future<void> startInApplications(
     frame: frame ?? FakeFrame(),
     overrides: [
       ownBuildProvider.overrideWithValue('b2431'),
+      handedViewProvider.overrideWithValue(handed),
       installProvider.overrideWithValue(install),
     ],
   );
@@ -161,26 +163,37 @@ void main() {
       variant: mac,
     );
 
-    testWidgets(
-      "when Reopen is clicked and 1.1.0 can't go in, "
-      'then the window stays with no Reopen, and no view waits for the next start.',
-      (tester) async {
-        sparkle.goesIn = false;
-        final frame = FakeFrame();
-        final handed = FakeHandedView();
-        await startInApplications(tester, frame: frame, handed: handed);
-        await sparkle.has(ruddr110());
-        await settle(tester);
+    testWidgets("when Reopen is clicked and 1.1.0 can't go in, "
+        'then the window stays with no Reopen.', (tester) async {
+      sparkle.goesIn = false;
+      final frame = FakeFrame();
+      await startInApplications(tester, frame: frame);
+      await sparkle.has(ruddr110());
+      await settle(tester);
 
-        await tester.tap(reopen);
-        await settle(tester);
+      await tester.tap(reopen);
+      await settle(tester);
 
-        expect(frame.calls, isNot(contains(FrameCall.close)));
-        expect(reopen, findsNothing);
-        expect(handed.kept, isNull);
-      },
-      variant: mac,
-    );
+      expect(frame.calls, isNot(contains(FrameCall.close)));
+      expect(reopen, findsNothing);
+    }, variant: mac);
+
+    testWidgets("and clicked for once, when it couldn't go in, "
+        'when Search is opened and rests, '
+        'then Search is kept for the next start.', (tester) async {
+      sparkle.goesIn = false;
+      final handed = FakeHandedView();
+      await startInApplications(tester, handed: handed);
+      await sparkle.has(ruddr110());
+      await settle(tester);
+      await tester.tap(reopen);
+      await settle(tester);
+
+      await showChat(tester, ChatState.search.id);
+      await letItRest(tester);
+
+      expect(handed.kept, ['--chat=${ChatState.search.id.value}']);
+    }, variant: mac);
 
     testWidgets("and clicked for once, when it couldn't go in, "
         'when the next look has it down again and Reopen is clicked, '
@@ -219,7 +232,7 @@ void main() {
     final sparkle = FakeSparkle(
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger,
     );
-    final install = SparkleInstall(handed: FakeHandedView());
+    final install = SparkleInstall();
     await install.lookFromNow();
 
     await sparkle.has((number: '2480', version: '1.1.0', brings: '<html>'));

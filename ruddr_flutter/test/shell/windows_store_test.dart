@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/change.dart';
+import 'package:ruddr_flutter/src/shell/handed_view.dart';
 import 'package:ruddr_flutter/src/shell/next_versions.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
@@ -11,6 +13,8 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
+import '../support/fixtures.dart';
+import '../support/handed_view.dart' show FakeHandedView, letItRest;
 import '../support/local_servers.dart' show reachLoopback;
 import '../support/motion.dart';
 import '../support/release_fixtures.dart';
@@ -30,19 +34,19 @@ final reopen = find.byType(ReopenButton);
 Future<void> startFromStore(
   WidgetTester tester, {
   required String running,
+  FakeBackend? backend,
   FakeFrame? frame,
   FakeHandedView? handed,
 }) async {
-  final install = StoreInstall(
-    running: running,
-    handed: handed ?? FakeHandedView(),
-  )..lookFromNow();
+  final install = StoreInstall(running: running)..lookFromNow();
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
+    backend: backend,
     frame: frame ?? FakeFrame(),
     overrides: [
       ownBuildProvider.overrideWithValue('b100'),
+      handedViewProvider.overrideWithValue(handed),
       installProvider.overrideWith((ref) {
         ref.onDispose(install.close);
         return install;
@@ -66,11 +70,8 @@ Future<StoreInstall> downloaded(
   required String running,
   required String releases,
 }) async {
-  final install = StoreInstall(
-    running: running,
-    handed: FakeHandedView(),
-    releases: releases,
-  )..lookFromNow();
+  final install = StoreInstall(running: running, releases: releases)
+    ..lookFromNow();
   await tester.pump(StoreInstall.opensAgainAfter);
   install.close();
   return install;
@@ -266,31 +267,42 @@ void main() {
         expect((store.asked, store.replacedBy), (1, '1.1.0.0'));
       });
 
-      testWidgets(
-        'and Reopen gold, '
-        'when it is clicked and you tell Windows no, '
-        'then the window stays, Reopen gold, and no view waits for the next start.',
-        (tester) async {
-          store.youAllow = false;
-          final frame = FakeFrame();
-          final handed = FakeHandedView();
-          await startFromStore(
-            tester,
-            running: '1.0.0',
-            frame: frame,
-            handed: handed,
-          );
-          await runLongEnough(tester);
+      testWidgets('and Reopen gold, '
+          'when it is clicked and you tell Windows no, '
+          'then the window stays, Reopen gold.', (tester) async {
+        store.youAllow = false;
+        final frame = FakeFrame();
+        await startFromStore(tester, running: '1.0.0', frame: frame);
+        await runLongEnough(tester);
 
-          await tester.tap(reopen);
-          await settle(tester);
+        await tester.tap(reopen);
+        await settle(tester);
 
-          expect(store.asked, 1);
-          expect(frame.calls, isNot(contains(FrameCall.close)));
-          expect(reopen, findsOneWidget);
-          expect(handed.kept, isNull);
-        },
-      );
+        expect(store.asked, 1);
+        expect(frame.calls, isNot(contains(FrameCall.close)));
+        expect(reopen, findsOneWidget);
+      });
+
+      testWidgets('and Reopen clicked once, with Windows told no, '
+          'when Search is opened and rests, '
+          'then Search is kept for the next start.', (tester) async {
+        store.youAllow = false;
+        final handed = FakeHandedView();
+        await startFromStore(
+          tester,
+          running: '1.0.0',
+          backend: FakeBackend(chats: ChatState.atRest),
+          handed: handed,
+        );
+        await runLongEnough(tester);
+        await tester.tap(reopen);
+        await settle(tester);
+
+        await showChat(tester, ChatState.search.id);
+        await letItRest(tester);
+
+        expect(handed.kept, ['--chat=${ChatState.search.id.value}']);
+      });
 
       testWidgets('and Reopen clicked once, with Windows told no, '
           'when it is clicked again and you allow it, '
