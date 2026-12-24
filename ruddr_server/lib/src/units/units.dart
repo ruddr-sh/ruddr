@@ -10095,13 +10095,24 @@ final class Units implements OwedLines, TeamUnits {
       for (final line in _lines.values)
         if (line.chatId == chatId) line,
     ];
-    final firstWake = lines.where((line) => line.wakes).firstOrNull;
+    final firstWake = _firstWakeFor(chatId);
     final wakesDue =
         firstWake != null && !_now().isBefore(firstWake.at.add(gather));
     return [
       for (final line in lines)
         if (!line.wakes || wakesDue) line,
     ];
+  }
+
+  /// The first of chat [chatId]'s wakes not told, by its time: one written
+  /// in another's place has that one's ([wakeWith]). Null for none.
+  UnitLine? _firstWakeFor(int chatId) {
+    UnitLine? first;
+    for (final line in _lines.values) {
+      if (line.chatId != chatId || !line.wakes) continue;
+      if (first == null || line.at.isBefore(first.at)) first = line;
+    }
+    return first;
   }
 
   /// Times chat [chatId]'s gathered wakes, from the first not told.
@@ -10112,9 +10123,7 @@ final class Units implements OwedLines, TeamUnits {
   /// they're due times them again.
   void _gatherFor(int chatId) {
     if (_gathers.containsKey(chatId) || _closed) return;
-    final firstWake = _lines.values
-        .where((line) => line.chatId == chatId && line.wakes)
-        .firstOrNull;
+    final firstWake = _firstWakeFor(chatId);
     if (firstWake == null) return;
     final wait = firstWake.at.add(gather).difference(_now()).inMicroseconds;
     final milliseconds = wait <= 0 ? 0 : (wait + 999) ~/ 1000;
@@ -11217,20 +11226,32 @@ final class Units implements OwedLines, TeamUnits {
   /// Writes [line], a wake owed to coordinator chat [chatId] on no unit's
   /// step, with what [write] writes, in one transaction, and keeps it to be
   /// told as the units' wakes go, gathered (S372: its rows; [RuleRows]).
-  Future<void> wakeWith(
+  /// While [over]'s wake, one written so before, is owed still, it goes in
+  /// its place, due when that one was, as [over]'s line says it (L535).
+  /// Returns its id, and whether it went in that place.
+  Future<({int id, bool inPlace})> wakeWith(
     int chatId,
     String line,
-    Future<void> Function(Session session, Transaction transaction) write,
-  ) => _locked(() => _owedWake(chatId, line, write: write));
+    Future<void> Function(Session session, Transaction transaction) write, {
+    ({int id, String line})? over,
+  }) => _locked(
+    () async => (await _owedWake(chatId, line, write: write, over: over))!,
+  );
 
   /// Writes [line], a wake owed to coordinator chat [chatId] on no unit's
   /// step, with what [write] writes, in one transaction, and keeps it to be
-  /// told ([wakeWith]); with [once], none when that chat was owed that line
-  /// on no unit's step before (S438). Within the units' lock.
-  Future<void> _owedWake(
+  /// told, in [over]'s place while that one is owed ([wakeWith]); with
+  /// [once], none when that chat was owed that line on no unit's step
+  /// before (S438). Returns what [wakeWith] does, null for none. Within
+  /// the units' lock.
+  ///
+  /// One it takes the place of as that is typed in is told again with it:
+  /// what it says is told twice at worst, never lost.
+  Future<({int id, bool inPlace})?> _owedWake(
     int chatId,
     String line, {
     Future<void> Function(Session session, Transaction transaction)? write,
+    ({int id, String line})? over,
     bool once = false,
   }) async {
     final at = _now().toUtc();
@@ -11247,21 +11268,34 @@ final class Units implements OwedLines, TeamUnits {
               ),
             ) !=
             null) {
-      return;
+      return null;
     }
+    final before = over == null ? null : _lines[over.id];
     final owed = await withSession(
       (session) => session.db.transaction((transaction) async {
         await write?.call(session, transaction);
-        return [
-          await UnitLine.db.insertRow(
+        if (before != null) {
+          await UnitLine.db.deleteRow(
             session,
-            UnitLine(chatId: chatId, at: at, line: line, wakes: true),
+            before,
             transaction: transaction,
+          );
+        }
+        return UnitLine.db.insertRow(
+          session,
+          UnitLine(
+            chatId: chatId,
+            at: before?.at ?? at,
+            line: before == null ? line : over!.line,
+            wakes: true,
           ),
-        ];
+          transaction: transaction,
+        );
       }),
     );
-    _keep(owed);
+    if (before != null) _lines.remove(before.id);
+    _keep([owed]);
+    return (id: owed.id!, inPlace: before != null);
   }
 
   /// Keeps [owed], lines just written, until they're told: a member's due

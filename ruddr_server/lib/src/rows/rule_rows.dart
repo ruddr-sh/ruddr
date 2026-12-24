@@ -12,13 +12,16 @@ import 'rule_table.dart';
 
 /// Writes [line], a wake owed to coordinator chat [chatId], with what
 /// [write] writes, in one transaction, and keeps it to be told as the
-/// units' wakes go (Units.wakeWith).
+/// units' wakes go: in the place of [over]'s, a wake written so before, as
+/// [over]'s line says it, while that one is owed still. Returns its id, and
+/// whether it went in that place (Units.wakeWith).
 typedef WakeWith =
-    Future<void> Function(
+    Future<({int id, bool inPlace})> Function(
       int chatId,
       String line,
-      Future<void> Function(Session session, Transaction transaction) write,
-    );
+      Future<void> Function(Session session, Transaction transaction) write, {
+      ({int id, String line})? over,
+    });
 
 /// A row's place and number in its doc, as its id names it,
 /// `state.md#12`.
@@ -36,7 +39,7 @@ typedef RowId = ({String doc, int number});
 /// The coordinator who keeps a row hears of it once as it stands, a wake
 /// of its own, never the owner: open with no unit a day after its
 /// decision settled, or after it was written for one with none, and a
-/// gap ([_look]).
+/// gap, which goes with those found since it was last told ([_look]).
 final class RuleRows {
   RuleRows({
     required this.withSession,
@@ -80,6 +83,11 @@ final class RuleRows {
   StreamSubscription<Decision>? _settles;
   Timer? _next;
   var _closed = false;
+
+  /// Each coordinator chat's last wake of gaps found, by its id, and the
+  /// rows it names: those found while it's owed still go with them (L535).
+  /// It ends with the server: a wake owed across a restart goes as it is.
+  final _gapsTold = <int, ({int wake, Set<int> rows})>{};
 
   /// A row's id, `<doc>#<number>`.
   static final _rowId = RegExp(r'^([^\s#,]+)#([1-9][0-9]*)$');
@@ -439,7 +447,9 @@ final class RuleRows {
   /// the next look, for the soonest open row still to come due. A row's
   /// clock starts at its decision's settle, one not settled yet starting
   /// none, or, for a row with no decision or one deleted since, at its
-  /// writing.
+  /// writing. Gaps are marked one by one, as an audit finds them: those of
+  /// a wake not told yet go again in the next, in its place, so a
+  /// coordinator is told of all it wasn't yet in one ([gapsLine]; L535).
   Future<void> _look() => _writes.run(() async {
     _next?.cancel();
     _next = null;
@@ -473,31 +483,47 @@ final class RuleRows {
         late.putIfAbsent(chatId, () => []).add(row);
       }
     }
-    for (final chatId in {...late.keys, ...gaps.keys}) {
-      final told = [...?late[chatId], ...?gaps[chatId]];
-      final line = [
-        if (late[chatId] case final open?)
-          'rows with no unit a day after they settled: ${_idsOf(open)} · '
-              'a brief names the rows its unit builds in its Builds: line',
-        if (gaps[chatId] case final found?) ...[
-          'rows found gaps: ${_idsOf(found)}',
-          for (final row in found) lineOf(row),
-        ],
-      ].join('\n');
-      try {
-        await wake(chatId, line, (session, transaction) async {
-          for (final row in told) {
-            await RuleRow.db.updateRow(
-              session,
-              row.copyWith(toldAt: now),
-              columns: (t) => [t.toldAt],
-              transaction: transaction,
+    for (final MapEntry(key: chatId, value: open) in late.entries) {
+      await _tell(
+        chatId,
+        'rows with no unit a day after they settled: ${_idsOf(open)} · '
+        'a brief names the rows its unit builds in its Builds: line',
+        open,
+        at: now,
+      );
+    }
+    for (final MapEntry(key: chatId, value: found) in gaps.entries) {
+      final last = _gapsTold[chatId];
+      final before = last == null
+          ? const <RuleRow>[]
+          : await withSession(
+              (session) => RuleRow.db.find(
+                session,
+                where: (t) =>
+                    t.id.inSet(last.rows) &
+                    t.status.equals(RuleRowStatus.gap) &
+                    t.coordinatorChatId.equals(chatId),
+              ),
             );
-          }
-        });
-        _log('chat $chatId hears of its rows ${_idsOf(told)}');
-      } on Object catch (error) {
-        _log('could not tell chat $chatId of its rows: $error');
+      final all = {
+        for (final row in [...before, ...found]) row.id!: row,
+      };
+      final told = await _tell(
+        chatId,
+        gapsLine(found),
+        found,
+        at: now,
+        over: last == null
+            ? null
+            : (id: last.wake, line: gapsLine([...all.values])),
+      );
+      if (told != null) {
+        _gapsTold[chatId] = (
+          wake: told.id,
+          rows: {
+            if (told.inPlace) ...all.keys else for (final row in found) row.id!,
+          },
+        );
       }
     }
     // Rows closed while it read them time no look: close cancelled the
@@ -506,6 +532,78 @@ final class RuleRows {
       _next = _timer(soonest.difference(now), changed);
     }
   });
+
+  /// Wakes coordinator chat [chatId] with [line], in the place of
+  /// [over]'s while that one is owed still ([WakeWith]), its [rows] told
+  /// [at] in its transaction. Returns what [wake] does; null, logged, when
+  /// it couldn't be written, its rows left to the next look.
+  Future<({int id, bool inPlace})?> _tell(
+    int chatId,
+    String line,
+    List<RuleRow> rows, {
+    required DateTime at,
+    ({int id, String line})? over,
+  }) async {
+    try {
+      final told = await wake(chatId, line, (session, transaction) async {
+        for (final row in rows) {
+          await RuleRow.db.updateRow(
+            session,
+            row.copyWith(toldAt: at),
+            columns: (t) => [t.toldAt],
+            transaction: transaction,
+          );
+        }
+      }, over: over);
+      _log('chat $chatId hears of its rows ${_idsOf(rows)}');
+      return told;
+    } on Object catch (error) {
+      _log('could not tell chat $chatId of its rows: $error');
+      return null;
+    }
+  }
+
+  /// What tells a coordinator of [gaps], rows found gaps (L535): one alone
+  /// by its line ([lineOf]), its rule and its evidence in it; several by a
+  /// line a doc, their numbers in ranges, and the call that lists them, as
+  /// `startup.md: 24 gaps, #1 to #3, #12 to #32 · ruddr rows ls startup.md`:
+  /// an audit's evidence is often the same for each, and its own mail says
+  /// it.
+  static String gapsLine(List<RuleRow> gaps) {
+    if (gaps case [final gap]) {
+      return 'rows found gaps: ${_idsOf(gaps)}\n${lineOf(gap)}';
+    }
+    final byDoc = <String, List<int>>{};
+    for (final gap in gaps) {
+      byDoc.putIfAbsent(gap.doc, () => []).add(gap.number);
+    }
+    return [
+      'rows found gaps: ${gaps.length}',
+      for (final doc in byDoc.keys.toList()..sort())
+        '$doc: ${byDoc[doc]!.length} gap${byDoc[doc]!.length == 1 ? '' : 's'}, '
+            '${_rangesOf(byDoc[doc]!)} · ruddr rows ls $doc',
+    ].join('\n');
+  }
+
+  /// [numbers], a doc's rows', in their order, those that follow one
+  /// another as one range: `#1 to #3, #7`.
+  static String _rangesOf(List<int> numbers) {
+    final ranges = <(int, int)>[];
+    for (final number in [...numbers]..sort()) {
+      if (ranges.lastOrNull case (
+        final first,
+        final last,
+      ) when number == last + 1) {
+        ranges.last = (first, number);
+      } else {
+        ranges.add((number, number));
+      }
+    }
+    return [
+      for (final (first, last) in ranges)
+        first == last ? '#$first' : '#$first to #$last',
+    ].join(', ');
+  }
 
   /// When [row]'s clock started: its decision's settle, else, for a row
   /// with no decision or one gone, its writing; null for a decision not

@@ -18,7 +18,8 @@ import '../units/support/unit_world.dart';
 /// that doesn't exist is refused; a land marks its unit's rows landed and
 /// tells the navigator which to check at which commit; a drop opens them
 /// again; and the coordinator hears, once, of a row still open a day after
-/// its decision settled, and of a gap.
+/// its decision settled, and of a gap, with those found since it was last
+/// told (L535).
 void main() {
   withServerpod(
     'The settled rules as rows',
@@ -706,6 +707,155 @@ void main() {
               'state.md#1 · building · Strip: Headline under the head · phone '
                   '· state-r3/p1 A · S80 · Beside the head.',
             ),
+          );
+        },
+      );
+
+      group(
+        "Given startup.md's five rules and chat.md's one, written by the navigator, and their coordinator at work, its wakes gathering for 300 ms, the clock and the timers held by the test,",
+        () {
+          const gather = Duration(milliseconds: 300);
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate navigator;
+          late DateTime clock;
+          late HeldTimers timers;
+
+          /// The navigator marks [row] a gap on [evidence].
+          Future<void> finds(String row, String evidence) =>
+              world.rows.mark(navigator.token, row, 'gap', evidence);
+
+          /// The gather's time passes, and what it held is typed into the
+          /// coordinator, the [nth] such message; all of them, a list of
+          /// lines each.
+          Future<List<List<String>>> toldAfterGather({int nth = 1}) async {
+            clock = clock.add(gather);
+            timers.fireFor(gather);
+            await until(
+              () =>
+                  world.watchesOf(coordinator).length == nth &&
+                  !world.decisions.typingInto(coordinator.chatId),
+              what: 'message $nth to its coordinator',
+            );
+            return world.watchesOf(coordinator);
+          }
+
+          // Each when's own, as each marks the rows.
+          setUp(() async {
+            // Whole milliseconds, as a unit's line keeps its time.
+            clock = DateTime.fromMillisecondsSinceEpoch(
+              DateTime.now().millisecondsSinceEpoch,
+              isUtc: true,
+            );
+            timers = HeldTimers();
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              gather: gather,
+              now: () => clock,
+              timers: timers,
+            );
+            coordinator = await world.coordinator();
+            navigator = await world.navigator(coordinator);
+            await world.rows.add(
+              navigator.token,
+              'startup.md',
+              '| Section | Rule |\n'
+                  '|---|---|\n'
+                  '| Pairing | One code pairs a phone |\n'
+                  '| Pairing | A code ends in ten minutes |\n'
+                  '| Pairing | A second phone pairs too |\n'
+                  '| Start | The foot says what it waits for |\n'
+                  '| Start | The window opens where it closed |\n',
+            );
+            await world.rows.add(
+              navigator.token,
+              'chat.md',
+              '| Section | Rule |\n'
+                  '|---|---|\n'
+                  '| Thread | It opens at its foot |\n',
+            );
+            await world.status(coordinator, 'working');
+          });
+
+          test(
+            'when the navigator marks startup.md\'s first three and its fifth gaps, all on the same evidence, and the gather\'s time passes, '
+            'then the coordinator is told once, of the four by their numbers, and how to read them.',
+            () async {
+              await finds('startup.md#1', 'No test pairs a phone.');
+              await finds('startup.md#2', 'No test pairs a phone.');
+              await finds('startup.md#3', 'No test pairs a phone.');
+              await finds('startup.md#5', 'No test pairs a phone.');
+
+              expect(await toldAfterGather(), [
+                [
+                  'rows found gaps: 4',
+                  'startup.md: 4 gaps, #1 to #3, #5 · ruddr rows ls startup.md',
+                ],
+              ]);
+            },
+          );
+
+          test(
+            'when the navigator marks two of startup.md\'s and chat.md\'s one gaps, and the gather\'s time passes, '
+            'then the coordinator is told once, a line for each doc.',
+            () async {
+              await finds('startup.md#2', 'A code never ends.');
+              await finds('chat.md#1', 'It opens at its head.');
+              await finds('startup.md#4', 'The foot is empty.');
+
+              expect(await toldAfterGather(), [
+                [
+                  'rows found gaps: 3',
+                  'chat.md: 1 gap, #1 · ruddr rows ls chat.md',
+                  'startup.md: 2 gaps, #2, #4 · ruddr rows ls startup.md',
+                ],
+              ]);
+            },
+          );
+
+          test(
+            'when the navigator marks startup.md\'s first a gap, the coordinator is told, and the next two are marked gaps before its turn ends, '
+            'then it was told of the first with its rule and its evidence, and is told of the next two in one line.',
+            () async {
+              await finds('startup.md#1', 'Its code pairs none.');
+              await toldAfterGather();
+              await finds('startup.md#2', 'A code never ends.');
+              await finds('startup.md#3', 'The second is refused.');
+
+              expect(await toldAfterGather(nth: 2), [
+                [
+                  'rows found gaps: startup.md#1',
+                  'startup.md#1 · gap · Pairing: One code pairs a phone · Its code pairs none.',
+                ],
+                [
+                  'rows found gaps: 2',
+                  'startup.md: 2 gaps, #2 to #3 · ruddr rows ls startup.md',
+                ],
+              ]);
+            },
+          );
+
+          test(
+            'when the navigator marks startup.md\'s first a gap, then built, and its second a gap, and the gather\'s time passes, '
+            'then the coordinator is told of the second alone, with its rule and its evidence.',
+            () async {
+              await finds('startup.md#1', 'Its code pairs none.');
+              await world.rows.mark(
+                navigator.token,
+                'startup.md#1',
+                'built',
+                'pairing.dart:40',
+              );
+              await finds('startup.md#2', 'A code never ends.');
+
+              expect(await toldAfterGather(), [
+                [
+                  'rows found gaps: startup.md#2',
+                  'startup.md#2 · gap · Pairing: A code ends in ten minutes · A code never ends.',
+                ],
+              ]);
+            },
           );
         },
       );
