@@ -333,9 +333,11 @@ final class WslExe implements Wsl {
   static const _welcomed = 'OOBEComplete';
 
   /// By [distro]'s entry in the registry, where WSL's service writes
-  /// `State`, 3 while it goes in, and `RunOOBE`, 1 until its first start with
-  /// no command went through (`DistributionRegistration.cpp`,
-  /// `WslCoreInstance.cpp`; A486). One that can't be read is taken as it is.
+  /// `State`, 3 while it goes in, and `RunOOBE`, 1 until its first questions
+  /// are answered, in whichever window, as it writes `DefaultUid`, whom it
+  /// starts as (`DistributionRegistration.cpp`, `WslCoreInstance.cpp`; A486).
+  /// One that starts as anyone but root has its person, though its questions
+  /// were never asked (A506). One that can't be read is taken as it is.
   @override
   Future<DistroStand> standOf(String distro) async {
     final ran = await _reg(['query', _entries, '/s']);
@@ -539,6 +541,7 @@ DistroStand distroStandIn(String text, String distro) {
       .firstOrNull;
   return switch (entry) {
     {'State': '0x3'} => DistroStand.goingIn,
+    {'DefaultUid': final uid} when uid != '0x0' => DistroStand.opened,
     {'RunOOBE': '0x1'} => DistroStand.unopened,
     _ => DistroStand.opened,
   };

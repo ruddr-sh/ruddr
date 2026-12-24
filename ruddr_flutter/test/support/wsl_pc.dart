@@ -199,22 +199,55 @@ class WslPc extends FakeWsl implements WslInstaller {
     asking.remove(distro);
     stands.remove(distro);
     theirs.add(distro);
+    _letIn(distro);
   }
 
   /// They close [distro]'s window without a name, and it stops a while later.
   void theyClose(String distro) {
     asking.remove(distro);
+    _letIn(distro);
     runningNow.remove(distro);
   }
+
+  /// Whether WSL holds a distro's commands back while its window asks, as
+  /// one of now does (2.5.10 to 3.1.0, `WslCoreInstance.cpp`); what an older
+  /// one did isn't published.
+  var holdsBack = true;
+
+  /// The commands held back so.
+  final _heldBack = <Completer<CommandRun?>>[];
+
+  /// The questions of [distro] are over, so its commands run.
+  void _letIn(String distro) {
+    final held = [..._heldBack];
+    _heldBack.clear();
+    for (final each in held) {
+      each.complete(_whoseIs(distro));
+    }
+  }
+
+  /// The questions stay open for longer than Ruddr waits on a command.
+  void theyTakeTheirTime() {
+    final held = [..._heldBack];
+    _heldBack.clear();
+    for (final each in held) {
+      each.complete(null);
+    }
+  }
+
+  /// What [distro] says of its person as it's asked inside.
+  CommandRun _whoseIs(String distro) =>
+      (code: 0, out: theirs.contains(distro) ? '' : 'unasked\n', err: '');
 
   /// What happens while the app tries WSL's machine; nothing unless told.
   void Function()? whileTried;
 
-  /// The time between two of the app's looks passes.
+  /// The time between two of the app's looks passes; nothing where it waits
+  /// on a command instead.
   void aMomentPasses() {
     final passed = _pause;
     _pause = null;
-    passed!.complete();
+    passed?.complete();
   }
 
   /// Windows starts again: what waited for that is done, and nothing the
@@ -294,15 +327,11 @@ class WslPc extends FakeWsl implements WslInstaller {
     } else if (command.any((each) => each.contains('[oobe'))) {
       _calls('ask whether $distro has a person');
       runningNow.add(distro!);
-      return (
-        code: 0,
-        out: asking.contains(distro)
-            ? 'asking\n'
-            : theirs.contains(distro)
-            ? ''
-            : 'unasked\n',
-        err: '',
-      );
+      if (!asking.contains(distro)) return _whoseIs(distro);
+      if (!holdsBack) return (code: 0, out: 'asking\n', err: '');
+      final held = Completer<CommandRun?>();
+      _heldBack.add(held);
+      return held.future;
     } else if (command.any((each) => each.contains('id -u'))) {
       _calls('ask whose $distro is');
       runningNow.add(distro!);
