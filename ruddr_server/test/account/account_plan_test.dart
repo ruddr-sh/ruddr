@@ -166,18 +166,18 @@ void main() {
               expect(world.cloud.calls, [
                 'machineSignIn.start',
                 'machineSignIn.collect',
-                'machine.holding',
+                'machine.account',
                 'machine.plan',
               ]);
             },
           );
 
           test(
-            'then its file keeps the credential, the account, what it holds and the renewal, and not that plan.',
+            'then its file keeps the credential, the account, its email, what it holds and the renewal, and not that plan.',
             () {
               expect(
                 (jsonDecode(File(world.file).readAsStringSync()) as Map).keys,
-                ['credential', 'account', 'holds', 'renewAt'],
+                ['credential', 'account', 'email', 'holds', 'renewAt'],
               );
             },
           );
@@ -473,7 +473,7 @@ void main() {
 
             setUp(() async {
               await world.account.close();
-              world.cloud.failing.add('machine.holding');
+              world.cloud.failing.add('machine.account');
               world.cloud.machinePlan = trialing.copyWith(
                 status: MachinePlanStatus.pastDue,
               );

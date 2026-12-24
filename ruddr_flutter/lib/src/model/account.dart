@@ -39,12 +39,12 @@ final class SigningIn extends Account {
 }
 
 /// Signed in, to the account whose [id] Ruddr's cloud gives it, which
-/// stays the same through its plans; with the [plan] it holds, as the
+/// stays the same through its plans; with its [email], whether it holds a
+/// plan or not (S678), none while it has none; the [plan] it holds, as the
 /// server words it, such as `anywhere`: the raw word, so that a plan the
-/// cloud adds still reads (SPEC §12.1); its account's [email], none while
-/// it has none; and when that ends unless the cloud says more, [until].
-/// Each but the id is none while the account holds nothing, and until the
-/// cloud first says. [held] is that plan as Ruddr's cloud last read it for
+/// cloud adds still reads (SPEC §12.1); and when that ends unless the cloud
+/// says more, [until]. The plan and its end are none while the account holds
+/// nothing, and each but the id until the cloud first says. [held] is that plan as Ruddr's cloud last read it for
 /// the R (S419; payments.md, *Your plan, in the app*): none until it's
 /// read, and for one the app doesn't know.
 final class SignedIn extends Account {
