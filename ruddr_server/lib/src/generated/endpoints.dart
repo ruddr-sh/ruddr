@@ -30,6 +30,8 @@ import 'package:ruddr_server/src/generated/calls/device_platform.dart'
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
 import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
     as _i1qw39bd;
+import 'package:ruddr_server/src/generated/chats/model/held_chat.dart'
+    as _iodsdy6r;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
@@ -1986,6 +1988,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'holds': _is.ParameterDescription(
+              name: 'holds',
+              type: _is.getType<List<_iodsdy6r.HeldChat>?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -1999,6 +2006,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['view'],
                 cards: params['cards'],
                 holdsNone: params['holdsNone'],
+                holds: params['holds'],
               ),
         ),
       },

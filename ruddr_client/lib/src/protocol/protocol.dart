@@ -20,6 +20,8 @@ import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
 import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
     as _ib9qcymk;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
+import 'package:ruddr_client/src/protocol/chats/model/held_chat.dart'
+    as _i3znyyex;
 import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
     as _i3skqhub;
 import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
@@ -155,6 +157,7 @@ import 'chats/model/chat_state.dart' as _its2m41i;
 import 'chats/model/chat_turn.dart' as _i8xqkqti;
 import 'chats/model/chat_view.dart' as _iaxv24bf;
 import 'chats/model/goal_action.dart' as _itjlei9x;
+import 'chats/model/held_chat.dart' as _indnx6qs;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
@@ -498,6 +501,7 @@ export 'chats/model/chat_state.dart';
 export 'chats/model/chat_turn.dart';
 export 'chats/model/chat_view.dart';
 export 'chats/model/goal_action.dart';
+export 'chats/model/held_chat.dart';
 export 'chats/pick_phase.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
@@ -856,6 +860,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i8xqkqti.ChatTurn>,
           _isc.getType<_iaxv24bf.ChatView>,
           _isc.getType<_itjlei9x.GoalAction>,
+          _isc.getType<_indnx6qs.HeldChat>,
           _isc.getType<_i1pnxl6t.PickPhase>,
           _isc.getType<_iqgrgmcy.StagedMessage>,
           _isc.getType<_igyhimbz.TakenRole>,
@@ -1199,6 +1204,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i8xqkqti.ChatTurn?>,
           _isc.getType<_iaxv24bf.ChatView?>,
           _isc.getType<_itjlei9x.GoalAction?>,
+          _isc.getType<_indnx6qs.HeldChat?>,
           _isc.getType<_i1pnxl6t.PickPhase?>,
           _isc.getType<_iqgrgmcy.StagedMessage?>,
           _isc.getType<_igyhimbz.TakenRole?>,
@@ -1603,6 +1609,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_idc6wgbi.AgentModels>>,
           _isc.getType<List<_invvmr0o.ChatImage>>,
           _isc.getType<List<_invvmr0o.ChatImage>?>,
+          _isc.getType<List<_i3znyyex.HeldChat>>,
+          _isc.getType<List<_i3znyyex.HeldChat>?>,
           _isc.getType<List<String>>,
           _isc.getType<List<_i3skqhub.DecisionMatch>>,
           _isc.getType<List<_im5gchgw.FilesWorktree>>,
@@ -1739,6 +1747,7 @@ class Protocol extends _isc.SerializationManager
           'ChatTurn',
           'ChatView',
           'GoalAction',
+          'HeldChat',
           'PickPhase',
           'StagedMessage',
           'TakenRole',
@@ -2312,6 +2321,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _itjlei9x.GoalAction) {
       return _itjlei9x.GoalAction.fromJson(data) as T;
+    }
+    if (t == _indnx6qs.HeldChat) {
+      return _indnx6qs.HeldChat.fromJson(data) as T;
     }
     if (t == _i1pnxl6t.PickPhase) {
       return _i1pnxl6t.PickPhase.fromJson(data) as T;
@@ -3379,6 +3391,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_itjlei9x.GoalAction?>()) {
       return (data != null ? _itjlei9x.GoalAction.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_indnx6qs.HeldChat?>()) {
+      return (data != null ? _indnx6qs.HeldChat.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i1pnxl6t.PickPhase?>()) {
       return (data != null ? _i1pnxl6t.PickPhase.fromJson(data) : null) as T;
@@ -5339,6 +5354,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i3znyyex.HeldChat>) {
+      return (data as List)
+              .map((e) => deserialize<_i3znyyex.HeldChat>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i3znyyex.HeldChat>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i3znyyex.HeldChat>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
@@ -5587,6 +5616,7 @@ class Protocol extends _isc.SerializationManager
       _i8xqkqti.ChatTurn => 'ChatTurn',
       _iaxv24bf.ChatView => 'ChatView',
       _itjlei9x.GoalAction => 'GoalAction',
+      _indnx6qs.HeldChat => 'HeldChat',
       _i1pnxl6t.PickPhase => 'PickPhase',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
@@ -6054,6 +6084,8 @@ class Protocol extends _isc.SerializationManager
         return 'ChatView';
       case _itjlei9x.GoalAction():
         return 'GoalAction';
+      case _indnx6qs.HeldChat():
+        return 'HeldChat';
       case _i1pnxl6t.PickPhase():
         return 'PickPhase';
       case _iqgrgmcy.StagedMessage():
@@ -6863,6 +6895,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'GoalAction') {
       return deserialize<_itjlei9x.GoalAction>(data['data']);
+    }
+    if (dataClassName == 'HeldChat') {
+      return deserialize<_indnx6qs.HeldChat>(data['data']);
     }
     if (dataClassName == 'PickPhase') {
       return deserialize<_i1pnxl6t.PickPhase>(data['data']);
