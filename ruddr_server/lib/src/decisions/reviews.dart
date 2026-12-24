@@ -367,6 +367,9 @@ final class ReviewService {
   /// page.
   Future<Page> takeBack(int pageId) => _gives.takeBack(pageId);
 
+  /// The issues their PRs close, at a glance, and your replies (S569).
+  late final _glances = _IssueGlances(this);
+
   /// Project [projectId]'s open PRs, as `pullRequests.watch` streams them
   /// (S556; [_PullLanes]): a snapshot of their rows, then each row as it
   /// changes, comes or goes, and `read` once they're read from GitHub.
@@ -397,6 +400,35 @@ final class ReviewService {
   /// (S556).
   Future<void> removeCollaborator(int projectId, String login) =>
       _lanes.removeLogin(projectId, login);
+
+  /// Project [projectId]'s issue [number] at a glance, as `issues.watch`
+  /// streams it (S569; [_IssueGlances]): as GitHub has it, with your
+  /// reply, then again as either moves.
+  Stream<IssueGlance> issue(int projectId, int number) =>
+      _glances.watch(projectId, number);
+
+  /// Keeps [words] as your reply to project [projectId]'s issue [number],
+  /// its one draft, for every device (S569): nothing reaches GitHub.
+  Future<void> replyToIssue(int projectId, int number, String words) =>
+      _glances.reply(projectId, number, words);
+
+  /// Discards your reply to project [projectId]'s issue [number] (S569):
+  /// it never reaches GitHub.
+  Future<void> discardIssueReply(int projectId, int number) =>
+      _glances.discard(projectId, number);
+
+  /// Post's sheet for your reply to project [projectId]'s issue [number],
+  /// read again as it opens (S569).
+  Future<IssuePostSheet> issuePostSheet(int projectId, int number) =>
+      _glances.sheet(projectId, number);
+
+  /// Post: your reply to project [projectId]'s issue [number] goes to
+  /// GitHub as your comment, once, while it reads [words] (S569).
+  Future<void> postIssueReply(
+    int projectId,
+    int number, {
+    required String words,
+  }) => _glances.post(projectId, number, words: words);
 
   /// Project [projectId]'s work, as `reviews.work` streams it (S130;
   /// [_WorkRows]): a snapshot of its rows, then each row as it changes or
@@ -557,6 +589,7 @@ final class ReviewService {
     await Future.wait([..._waitsTold.values]);
     await _github.close();
     await _lanes.close();
+    await _glances.close();
     await _views.close();
     await _cards.close();
   }

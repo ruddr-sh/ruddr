@@ -70,6 +70,11 @@ final class ApprovalService {
   /// ([_asksAs]), by its id: what tells of it once it went.
   final _askedBy = <String, String>{};
 
+  /// Each Allow? as an answer of yours to it is taken (S642): one that went
+  /// in, or that waits for its hook. A coordinator's isn't yours.
+  Stream<String> get yourAnswers => _yourAnswers.stream;
+  final _yourAnswers = StreamController<String>.broadcast(sync: true);
+
   /// The answers in flight, by approval id: the first one's.
   final _answering = <String, bool>{};
 
@@ -124,6 +129,7 @@ final class ApprovalService {
     for (final waiter in _waiters.values.toList()) {
       waiter.finish(ApprovalOutcome.answering, waiter.allow);
     }
+    await _yourAnswers.close();
   }
 
   /// Answers the approval [approvalId] with [allow]: Allow or Deny.
@@ -150,10 +156,28 @@ final class ApprovalService {
   /// The answer goes to what asks the permission now: a dialog's, to the
   /// hook's late ask in its place ([goingOnFrom]), and so does one on its
   /// way to the dialog as that ask lands, before any key (S657).
+  ///
+  /// [yours], once taken, is told by [yourAnswers].
   Future<ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,
     String? reason,
+    bool yours = false,
+  }) async {
+    final answer = await _answer(approvalId, allow: allow, reason: reason);
+    if (yours && !_yourAnswers.isClosed) {
+      if (answer.outcome
+          case ApprovalOutcome.done || ApprovalOutcome.answering) {
+        _yourAnswers.add(approvalId);
+      }
+    }
+    return answer;
+  }
+
+  Future<ApprovalAnswer> _answer(
+    String approvalId, {
+    required bool allow,
+    required String? reason,
   }) async {
     if (!agents.gateway.synced) {
       throw AgentException(

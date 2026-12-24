@@ -1,0 +1,260 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/pull_request.dart';
+
+import '../support/fake_api.dart';
+import '../support/heard.dart';
+import 'server_backend_test.dart' show backendOver;
+
+// An issue's glance on the wire (S569; A397's glance over the server's
+// `issues` endpoint): the glance as the server reads it, every field as
+// the glance draws it; your reply kept and discarded; Post's sheet, and
+// Post, taken or refused in the server's words.
+
+/// harbor's id on the server.
+const harbor = 3;
+
+/// [refused]'s reason, when it's the app's [Refused], else [refused].
+Object? reasonOf(Object? refused) => switch (refused) {
+  Refused(:final reason) => reason,
+  _ => refused,
+};
+
+void main() {
+  group("Given the server watching #7's glance in harbor,", () {
+    late FakeApi api;
+    late Heard<IssueGlance> glance;
+
+    setUp(() async {
+      api = FakeApi();
+      glance = Heard(backendOver(api).watchIssue(const ProjectId(harbor), 7));
+      await pumpEventQueue();
+    });
+
+    test(
+      "when it comes with mira's post, tove's comment and your reply, "
+      "then the app has it as the glance draws it, every field the server's.",
+      () async {
+        api.issueStreams[(harbor, 7)]!.last.add(
+          wire.IssueGlance(
+            number: 7,
+            title: 'Moorings drift',
+            open: false,
+            labels: ['bug', 'pier'],
+            url: 'https://github.com/harbor-dev/harbor/issues/7',
+            post: wire.IssueComment(
+              id: 7001,
+              login: 'mira',
+              avatarUrl: 'https://avatars.example/mira',
+              association: 'MEMBER',
+              at: DateTime.utc(2026, 12, 1, 12),
+              body: 'The ferries drift at low tide.',
+            ),
+            comments: [
+              wire.IssueComment(
+                id: 7002,
+                login: 'tove',
+                avatarUrl: 'https://avatars.example/tove',
+                association: 'NONE',
+                at: DateTime.utc(2026, 12, 2, 8),
+                body: 'Seen at pier 3 too.',
+              ),
+            ],
+            reply: wire.IssueReply(
+              words: 'Fixed by #11.',
+              at: DateTime.utc(2026, 12, 3, 9),
+            ),
+            login: 'kai',
+          ),
+        );
+        final read = await glance.next;
+
+        expect(
+          read,
+          IssueGlance(
+            number: 7,
+            title: 'Moorings drift',
+            open: false,
+            labels: const ['bug', 'pier'],
+            url: 'https://github.com/harbor-dev/harbor/issues/7',
+            post: IssueComment(
+              id: 7001,
+              login: 'mira',
+              avatarUrl: 'https://avatars.example/mira',
+              association: 'MEMBER',
+              at: DateTime.utc(2026, 12, 1, 12),
+              body: 'The ferries drift at low tide.',
+            ),
+            comments: [
+              IssueComment(
+                id: 7002,
+                login: 'tove',
+                avatarUrl: 'https://avatars.example/tove',
+                at: DateTime.utc(2026, 12, 2, 8),
+                body: 'Seen at pier 3 too.',
+              ),
+            ],
+            reply: IssueReply(
+              words: 'Fixed by #11.',
+              at: DateTime.utc(2026, 12, 3, 9),
+            ),
+            login: 'kai',
+          ),
+        );
+      },
+    );
+  });
+
+  test("Given the server watching #7's glance in harbor, "
+      'when it refuses the watch, as GitHub answered its first read 404, '
+      'then the glance fails with its words.', () async {
+    final api = FakeApi();
+    final failed = backendOver(api)
+        .watchIssue(const ProjectId(harbor), 7)
+        .first
+        .then<Object?>((_) => null, onError: (Object error) => error);
+    await pumpEventQueue();
+
+    api.issueStreams[(harbor, 7)]!.last.addError(
+      wire.AgentException(
+        kind: wire.AgentErrorKind.failed,
+        message: "GitHub can't read #7 now: Not Found",
+      ),
+    );
+    final refused = await failed.timeout(const Duration(seconds: 5));
+
+    expect(reasonOf(refused), "GitHub can't read #7 now: Not Found");
+  });
+
+  test('Given harbor on the server, '
+      'when you write your reply to #7, '
+      'then the server is asked to keep its words for #7 in harbor.', () async {
+    final api = FakeApi();
+
+    await backendOver(
+      api,
+    ).replyToIssue(const ProjectId(harbor), 7, 'Fixed by #11.');
+
+    expect(api.calls.last, ['replyToIssue', harbor, 7, 'Fixed by #11.']);
+  });
+
+  test('Given harbor on the server, '
+      'when you discard your reply to #7, '
+      'then the server is asked to discard it.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).discardIssueReply(const ProjectId(harbor), 7);
+
+    expect(api.calls.last, ['discardIssueReply', harbor, 7]);
+  });
+
+  test(
+    'Given your reply to #7 in harbor waiting for Post, '
+    'when you open its sheet, '
+    "then the app has the sheet the server read, every field the server's.",
+    () async {
+      final api = FakeApi()
+        ..issuePostSheets[(harbor, 7)] = wire.IssuePostSheet(
+          login: 'kai',
+          repository: 'harbor-dev/harbor',
+          notifies: ['mira', 'tove'],
+          words: 'Fixed by #11.',
+        );
+
+      final sheet = await backendOver(
+        api,
+      ).issuePostSheet(const ProjectId(harbor), 7);
+
+      expect(
+        sheet,
+        const IssuePostSheet(
+          login: 'kai',
+          repository: 'harbor-dev/harbor',
+          notifies: ['mira', 'tove'],
+          words: 'Fixed by #11.',
+        ),
+      );
+    },
+  );
+
+  test(
+    "Given the server watching #7's glance in harbor, your reply \"Fixed by #11.\" waiting in it, "
+    "when you open Post's sheet from the glance and Post it, "
+    "then the server is asked for the sheet, then to post the sheet's words to #7.",
+    () async {
+      final api = FakeApi()
+        ..issuePostSheets[(harbor, 7)] = wire.IssuePostSheet(
+          login: 'kai',
+          repository: 'harbor-dev/harbor',
+          notifies: ['mira'],
+          words: 'Fixed by #11.',
+        );
+      final backend = backendOver(api);
+      final glance = Heard(backend.watchIssue(const ProjectId(harbor), 7));
+      await pumpEventQueue();
+      api.issueStreams[(harbor, 7)]!.last.add(
+        wire.IssueGlance(
+          number: 7,
+          title: 'Moorings drift',
+          open: true,
+          labels: [],
+          url: 'https://github.com/harbor-dev/harbor/issues/7',
+          post: wire.IssueComment(
+            id: 7001,
+            login: 'mira',
+            avatarUrl: 'https://avatars.example/mira',
+            association: 'MEMBER',
+            at: DateTime.utc(2026, 12, 1, 12),
+            body: 'The ferries drift at low tide.',
+          ),
+          comments: [],
+          reply: wire.IssueReply(
+            words: 'Fixed by #11.',
+            at: DateTime.utc(2026, 12, 3, 9),
+          ),
+          login: 'kai',
+        ),
+      );
+      final shown = await glance.next.timeout(const Duration(seconds: 5));
+      final calls = api.calls.length;
+
+      final sheet = await backend.issuePostSheet(
+        const ProjectId(harbor),
+        shown.number,
+      );
+      await backend.postIssueReply(
+        const ProjectId(harbor),
+        shown.number,
+        words: sheet.words,
+      );
+
+      expect(api.calls.sublist(calls), [
+        ['issuePostSheet', harbor, 7],
+        ['postIssueReply', harbor, 7, 'Fixed by #11.'],
+      ]);
+    },
+  );
+
+  test("Given the server refusing #7's Post, as GitHub didn't take it, "
+      'when you post your reply, '
+      "then Post fails with the server's words.", () async {
+    final api = FakeApi()
+      ..issueRefusal = wire.AgentException(
+        kind: wire.AgentErrorKind.failed,
+        message:
+            "GitHub didn't take your reply: Validation Failed. "
+            'It stays your draft',
+      );
+
+    final refused = await backendOver(api)
+        .postIssueReply(const ProjectId(harbor), 7, words: 'Fixed by #11.')
+        .then<Object?>((_) => null, onError: (Object error) => error);
+
+    expect(
+      reasonOf(refused),
+      "GitHub didn't take your reply: Validation Failed. It stays your draft",
+    );
+  });
+}

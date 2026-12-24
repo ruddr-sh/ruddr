@@ -7,8 +7,8 @@ import 'support/fake_github.dart';
 
 /// GitHub's client writes as your gh login (S150; github.md, What Post
 /// sends): a POST goes once, its body as JSON, and only a 401, for which
-/// GitHub wrote nothing, sends it again, once, with gh's new token. Against
-/// a fake GitHub and a fake gh.
+/// GitHub wrote nothing, sends it again, once, with gh's new token; and so
+/// a star's PUT, with no body (S642). Against a fake GitHub and a fake gh.
 void main() {
   const issues = '/repos/acme/rocket-sled/issues';
   final clock = DateTime.utc(2026, 11, 20, 9);
@@ -68,6 +68,49 @@ void main() {
           'body': 'Seen on Monday',
           'state': 'open',
         });
+      });
+    });
+  });
+
+  group('Given GitHub holding no star of octo-owner\'s,', () {
+    late FakeGitHub fake;
+    late GitHubClient client;
+
+    setUpAll(() async {
+      fake = await FakeGitHub.start(token: 'gho_fake-1', login: 'octo-owner');
+      final gh = await FakeGh.make(token: 'gho_fake-1');
+      client = clientOf(fake, gh, now: () => clock, log: []);
+    });
+
+    group('when a star of acme/rocket-sled is put,', () {
+      setUpAll(() async {
+        await client.put('/user/starred/acme/rocket-sled');
+      });
+
+      test('then GitHub gets one PUT with the token, with no body.', () {
+        expect(
+          [
+            for (final request in fake.requests)
+              (
+                request.method,
+                request.path,
+                request.headers['authorization'],
+                request.body,
+              ),
+          ],
+          [
+            (
+              'PUT',
+              '/user/starred/acme/rocket-sled',
+              'Bearer gho_fake-1',
+              '',
+            ),
+          ],
+        );
+      });
+
+      test('then GitHub holds the star.', () {
+        expect(fake.stars, {'acme/rocket-sled'});
       });
     });
   });

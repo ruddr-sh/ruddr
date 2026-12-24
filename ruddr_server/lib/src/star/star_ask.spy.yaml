@@ -1,0 +1,14 @@
+### Whether Ruddr asks you for a star on GitHub (S642; stars.md, The app
+### asks once), for the app's watch: now, then again at each change.
+class: StarAsk
+fields:
+  ### The GitHub login this machine's `gh` has, which a star goes as; none
+  ### while it has none.
+  login: String?
+  ### Whether the ask's card may show: from your second day with this
+  ### server, once ten messages or answers of yours went, while you never
+  ### closed it, and once GitHub said [login] hasn't starred Ruddr. With no
+  ### login, that can't be known, and it may show.
+  asks: bool
+  ### Whether you've starred Ruddr, from here or as GitHub said.
+  starred: bool

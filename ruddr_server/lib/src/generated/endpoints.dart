@@ -74,6 +74,7 @@ import '../decisions/decisions_endpoint.dart' as _inug42qn;
 import '../feedback/feedback_endpoint.dart' as _i3n4p88h;
 import '../feedback/reported_answers_endpoint.dart' as _i8unk7c2;
 import '../files/files_endpoint.dart' as _idx8vriz;
+import '../github/issues_endpoint.dart' as _imtvp2gm;
 import '../github/pull_requests_endpoint.dart' as _i9r9dxb6;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../machine/ruddr_endpoint.dart' as _io2crpkn;
@@ -84,6 +85,7 @@ import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../reviews/reviews_endpoint.dart' as _iiv23w4j;
 import '../roles/roles_endpoint.dart' as _inhwd6cx;
 import '../rows/rows_endpoint.dart' as _ir9tvt00;
+import '../star/star_endpoint.dart' as _ixi9ht1r;
 import '../state/state_endpoint.dart' as _i13fkwog;
 import '../team/team_endpoint.dart' as _i0haph79;
 import '../terminals/terminals_endpoint.dart' as _i3zsjxqv;
@@ -178,6 +180,12 @@ class Endpoints extends _is.EndpointDispatch {
           'files',
           null,
         ),
+      'issues': _imtvp2gm.IssuesEndpoint()
+        ..initialize(
+          server,
+          'issues',
+          null,
+        ),
       'pullRequests': _i9r9dxb6.PullRequestsEndpoint()
         ..initialize(
           server,
@@ -236,6 +244,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'rows',
+          null,
+        ),
+      'star': _ixi9ht1r.StarEndpoint()
+        ..initialize(
+          server,
+          'star',
           null,
         ),
       'state': _i13fkwog.StateEndpoint()
@@ -3635,6 +3649,150 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['projectId'],
                 params['worktree'],
+              ),
+        ),
+      },
+    );
+    connectors['issues'] = _is.EndpointConnector(
+      name: 'issues',
+      endpoint: endpoints['issues']!,
+      methodConnectors: {
+        'reply': _is.MethodConnector(
+          name: 'reply',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).reply(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                    params['words'],
+                  ),
+        ),
+        'discardReply': _is.MethodConnector(
+          name: 'discardReply',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint)
+                  .discardReply(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                  ),
+        ),
+        'postSheet': _is.MethodConnector(
+          name: 'postSheet',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).postSheet(
+                    session,
+                    params['projectId'],
+                    params['number'],
+                  ),
+        ),
+        'post': _is.MethodConnector(
+          name: 'post',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).post(
+                session,
+                params['projectId'],
+                params['number'],
+                params['words'],
+              ),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['issues'] as _imtvp2gm.IssuesEndpoint).watch(
+                session,
+                params['projectId'],
+                params['number'],
               ),
         ),
       },
@@ -7560,6 +7718,44 @@ class Endpoints extends _is.EndpointDispatch {
                 params['token'],
                 params['doc'],
               ),
+        ),
+      },
+    );
+    connectors['star'] = _is.EndpointConnector(
+      name: 'star',
+      endpoint: endpoints['star']!,
+      methodConnectors: {
+        'give': _is.MethodConnector(
+          name: 'give',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['star'] as _ixi9ht1r.StarEndpoint).give(session),
+        ),
+        'close': _is.MethodConnector(
+          name: 'close',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['star'] as _ixi9ht1r.StarEndpoint).close(session),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {},
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['star'] as _ixi9ht1r.StarEndpoint).watch(session),
         ),
       },
     );

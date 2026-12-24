@@ -548,6 +548,23 @@ abstract interface class ServerApi {
   /// `pullRequests.removeCollaborator(projectId, login)` (S556).
   Future<void> removeCollaborator(int projectId, String login);
 
+  /// `issues.watch(projectId, number)` (S569): the issue at a glance, as
+  /// the server read it from GitHub, with your reply, then again each time
+  /// either moves.
+  Stream<wire.IssueGlance> watchIssue(int projectId, int number);
+
+  /// `issues.reply(projectId, number, words)` (S569).
+  Future<void> replyToIssue(int projectId, int number, String words);
+
+  /// `issues.discardReply(projectId, number)` (S569).
+  Future<void> discardIssueReply(int projectId, int number);
+
+  /// `issues.postSheet(projectId, number)` (S569).
+  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number);
+
+  /// `issues.post(projectId, number, words)` (S569).
+  Future<void> postIssueReply(int projectId, int number, String words);
+
   /// `reviews.mark(pageId, changes, marked)`.
   Future<void> markReview(int pageId, List<String> changes, bool marked);
 
@@ -1021,6 +1038,17 @@ abstract interface class ServerApi {
   /// `account.price()` (A438): Anywhere's price by the month, as ruddr.sh
   /// sells it; none while the server couldn't read it.
   Future<wire.RuddrPrice?> price();
+
+  /// `star.watch()` (S642): whether the server asks you for a star now,
+  /// then at each change; null, then its end, from a server before S642,
+  /// which has no such call.
+  Stream<wire.StarAsk?> watchStarAsk();
+
+  /// `star.give()` (S642): stars Ruddr, and what came of it.
+  Future<wire.StarOutcome> star();
+
+  /// `star.close()` (S642): the ask goes for good.
+  Future<void> closeStar();
 
   /// `machine.watch()`: the whole machine now, then at each change.
   Stream<wire.MachineEvent> watchMachine();
@@ -2385,6 +2413,26 @@ class ClientApi implements ServerApi {
       client.pullRequests.removeCollaborator(projectId, login);
 
   @override
+  Stream<wire.IssueGlance> watchIssue(int projectId, int number) =>
+      _watched(() => streams.issues.watch(projectId, number));
+
+  @override
+  Future<void> replyToIssue(int projectId, int number, String words) =>
+      client.issues.reply(projectId, number, words);
+
+  @override
+  Future<void> discardIssueReply(int projectId, int number) =>
+      client.issues.discardReply(projectId, number);
+
+  @override
+  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number) =>
+      client.issues.postSheet(projectId, number);
+
+  @override
+  Future<void> postIssueReply(int projectId, int number, String words) =>
+      client.issues.post(projectId, number, words);
+
+  @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) =>
       client.reviews.mark(pageId, changes, marked);
 
@@ -2935,6 +2983,16 @@ class ClientApi implements ServerApi {
 
   @override
   Future<wire.RuddrPrice?> price() => client.account.price();
+
+  @override
+  Stream<wire.StarAsk?> watchStarAsk() =>
+      _watched<wire.StarAsk>(() => streams.star.watch()).transform(_orNone());
+
+  @override
+  Future<wire.StarOutcome> star() => client.star.give();
+
+  @override
+  Future<void> closeStar() => client.star.close();
 
   @override
   Stream<wire.MachineEvent> watchMachine() =>

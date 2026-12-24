@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../github/support/fake_github.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../machine/support/fake_accounts.dart';
@@ -22,8 +23,9 @@ import '../support/kernel_programs.dart';
 /// (S269), a restart from the Mac app's build (S309), this machine's
 /// account's watch, sign-in, its cancel and sign-out (S418), its plan's
 /// read and a link to the site (S419), an agent's answer you report to
-/// Ruddr's makers (S581), and an add to this machine, an agent's own
-/// sign-in and its cancel (S580). Then a launch with no task and a
+/// Ruddr's makers (S581), an add to this machine, an agent's own sign-in
+/// and its cancel (S580), and your star for Ruddr, whether it's asked and
+/// the ask's end (S642). Then a launch with no task and a
 /// read of the server's changes (S90), which speak for no one. One line
 /// each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -173,6 +175,9 @@ Future<void> main(List<String> args) async {
         AnsweredWrong(quote: 'An answer.', words: '', agent: AgentKind.claude),
       ),
     );
+    await call('star.watch', () => client.star.watch().first);
+    await call('star.give', () => client.star.give());
+    await call('star.close', () => client.star.close());
     await call(
       'agents.launch with no task',
       () => client.agents.launch(
@@ -231,6 +236,9 @@ const spoken = [
   'account.readPlan',
   'account.siteLink',
   'feedback.answer',
+  'star.watch',
+  'star.give',
+  'star.close',
 ];
 
 /// The calls [ownerCalls] makes whose classes take a token at Serverpod's
@@ -273,6 +281,9 @@ const gated = {
   'machine.add',
   'machine.signInAgent',
   'machine.cancelAgentSignIn',
+  'star.watch',
+  'star.give',
+  'star.close',
 };
 
 /// What the script prints of Serverpod's bare 401.
@@ -303,9 +314,12 @@ void main() {
       request.response.statusCode = HttpStatus.serviceUnavailable;
       await request.response.close();
     });
+    // gh is a stand-in with no login: your app's star never reaches GitHub.
+    final gh = await FakeGh.make(token: null);
     server = await StartedServer.start(
       environment: {
         'HC_SOCKET': core.socketPath,
+        'RUDDR_GH': gh.path,
         'RUDDR_CODEX': await accounts.codexProgram(),
         'RUDDR_CLOUD': 'http://127.0.0.1:${cloud.port}/',
       },

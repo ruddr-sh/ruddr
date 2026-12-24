@@ -32,6 +32,7 @@ import '../model/review.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
 import '../model/shortcuts.dart';
+import '../model/star.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
@@ -1912,6 +1913,19 @@ Account accountOf(wire.RuddrAccount account) => switch (account) {
     },
   ),
   _ => const AccountUnknown(),
+};
+
+/// [ask], whether the server asks you for a star (S642), as the card and
+/// the R read it.
+StarAsk starAskOf(wire.StarAsk ask) =>
+    StarAsk(login: ask.login, asks: ask.asks, starred: ask.starred);
+
+/// [outcome], what came of a star you gave (S642). A word the app doesn't
+/// know reads as refused, which opens Ruddr's page on GitHub.
+StarOutcome starOutcomeOf(wire.StarOutcome outcome) => switch (outcome) {
+  wire.StarOutcome.starred => StarOutcome.starred,
+  wire.StarOutcome.noLogin => StarOutcome.noLogin,
+  wire.StarOutcome.refused || wire.StarOutcome.unknown => StarOutcome.refused,
 };
 
 /// [plan], the plan an account holds as Ruddr's cloud gives it (S419), as
@@ -3947,3 +3961,40 @@ Collaborator? collaboratorOf(wire.Collaborator collaborator) {
     place: place,
   );
 }
+
+/// [issue], an issue a PR closes as the server reads it from GitHub, with
+/// your reply waiting for Post (S569), as A397's glance draws it.
+IssueGlance issueGlanceOf(wire.IssueGlance issue) => IssueGlance(
+  number: issue.number,
+  title: issue.title,
+  open: issue.open,
+  labels: List.unmodifiable(issue.labels),
+  url: issue.url,
+  post: issueCommentOf(issue.post),
+  comments: List.unmodifiable(issue.comments.map(issueCommentOf)),
+  reply: switch (issue.reply) {
+    final reply? => IssueReply(words: reply.words, at: reply.at),
+    null => null,
+  },
+  login: issue.login,
+);
+
+/// [comment], an issue's opening post or one of its comments, as the
+/// server read it (S569), as the glance's thread draws it.
+IssueComment issueCommentOf(wire.IssueComment comment) => IssueComment(
+  id: comment.id,
+  login: comment.login,
+  avatarUrl: comment.avatarUrl,
+  association: comment.association,
+  at: comment.at,
+  body: comment.body,
+);
+
+/// [sheet], Post's sheet for your reply to an issue as the server read it
+/// (S569).
+IssuePostSheet issuePostSheetOf(wire.IssuePostSheet sheet) => IssuePostSheet(
+  login: sheet.login,
+  repository: sheet.repository,
+  notifies: List.unmodifiable(sheet.notifies),
+  words: sheet.words,
+);

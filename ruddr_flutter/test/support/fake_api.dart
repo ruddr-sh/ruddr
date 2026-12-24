@@ -2035,6 +2035,53 @@ class FakeApi implements ServerApi {
     calls.add(['removeCollaborator', projectId, login]);
   }
 
+  /// Each opening of each issue's glance's stream, by its project's id and
+  /// its number, in order (S569).
+  final issueStreams = <(int, int), List<StreamController<wire.IssueGlance>>>{};
+
+  @override
+  Stream<wire.IssueGlance> watchIssue(int projectId, int number) {
+    final stream = StreamController<wire.IssueGlance>();
+    (issueStreams[(projectId, number)] ??= []).add(stream);
+    return stream.stream;
+  }
+
+  /// What the server throws at a reply's keep, discard or Post, when it
+  /// refuses it (S569).
+  Object? issueRefusal;
+
+  @override
+  Future<void> replyToIssue(int projectId, int number, String words) async {
+    calls.add(['replyToIssue', projectId, number, words]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> discardIssueReply(int projectId, int number) async {
+    calls.add(['discardIssueReply', projectId, number]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
+  /// The sheet the server reads for each issue's Post, by its project's id
+  /// and its number (S569); none is refused, as with no reply waiting.
+  final issuePostSheets = <(int, int), wire.IssuePostSheet>{};
+
+  @override
+  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number) async {
+    calls.add(['issuePostSheet', projectId, number]);
+    return issuePostSheets[(projectId, number)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: 'no reply waits for Post',
+        ));
+  }
+
+  @override
+  Future<void> postIssueReply(int projectId, int number, String words) async {
+    calls.add(['postIssueReply', projectId, number, words]);
+    if (issueRefusal case final refusal?) throw refusal;
+  }
+
   /// What the server throws at a mark, when it refuses it.
   Object? reviewRefusal;
 
@@ -3133,6 +3180,38 @@ class FakeApi implements ServerApi {
     calls.add(['price']);
     return priceGiven;
   }
+
+  /// Each opening of the star's stream, in order.
+  final starAsks = <StreamController<wire.StarAsk?>>[];
+
+  @override
+  Stream<wire.StarAsk?> watchStarAsk() {
+    final stream = StreamController<wire.StarAsk?>();
+    starAsks.add(stream);
+    return stream.stream;
+  }
+
+  /// Sends [ask] on the star's stream opened last, and lets it arrive: null
+  /// as the client gives a server from before S642.
+  Future<void> tellStarAsk(wire.StarAsk? ask) async {
+    starAsks.last.add(ask);
+    await pumpEventQueue();
+  }
+
+  /// What `star.give()` answers, and what it throws, while it's set.
+  var starOutcome = wire.StarOutcome.starred;
+
+  Object? starFailure;
+
+  @override
+  Future<wire.StarOutcome> star() async {
+    calls.add(['star']);
+    if (starFailure case final failure?) throw failure;
+    return starOutcome;
+  }
+
+  @override
+  Future<void> closeStar() async => calls.add(['closeStar']);
 
   /// Each opening of the machine's stream, in order.
   final machines = <StreamController<wire.MachineEvent>>[];

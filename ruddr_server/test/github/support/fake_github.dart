@@ -55,12 +55,18 @@ typedef PostedToGitHub = ({
 ///   `html_url`, `…/comments/{id}/replies` 201 with the reply's `id` and
 ///   `html_url`, and Add single comment's `…/pulls/{n}/comments` (S516)
 ///   201 with the comment, its review its own. [writes] lists them, and
-///   the PR's lists hold what they wrote, as GitHub's do.
-///   [loseNextAnswer] loses one's answer.
+///   the PR's lists hold what they wrote, as GitHub's do. A comment on an
+///   issue, `POST …/issues/{n}/comments` (S569), answers 201 with it, taken
+///   into the issue's comments, the issue's `comments` and `updated_at`
+///   moving with it. [loseNextAnswer] loses one's answer.
 /// - A compare put with [putCompare] pages its `commits` as GitHub's
 ///   compare does (S374's probe of a public PR's force pushes): the
 ///   compare's object on every page, `per_page` of its commits on each,
 ///   with GitHub's Link.
+/// - `/user/starred/{o}/{r}` answers a GET 204 when [stars] holds the
+///   repository and 404 when it doesn't, with no body, and a PUT 204, which
+///   stars it; 411 for a PUT that names no length, as GitHub asks one of
+///   zero (S642).
 /// - `POST /graphql` answers a PR's `reviewThreads`, their first comments
 ///   and whether each is resolved, from [resolvedThreads]; and force
 ///   pushes' events by their node ids, `nodes(ids:)`, with their old heads
@@ -108,6 +114,9 @@ final class FakeGitHub {
 
   /// The notifications, in any order.
   final threads = <Map<String, Object?>>[];
+
+  /// What [login] starred, each as `owner/name` (S642).
+  final stars = <String>{};
 
   /// The issues posted, in order.
   final issues = <PostedToGitHub>[];
@@ -344,6 +353,21 @@ final class FakeGitHub {
         }),
       );
       return close();
+    }
+    final starOf = RegExp(
+      r'^/user/starred/([^/]+/[^/]+)$',
+    ).firstMatch(path)?[1];
+    if (starOf != null) {
+      final put = request.method == 'PUT';
+      if (put && request.contentLength == 0) stars.add(starOf);
+      if (stars.contains(starOf) || put) {
+        remaining--;
+        _rateLimit(response);
+        response.statusCode = put && request.contentLength != 0
+            ? HttpStatus.lengthRequired
+            : HttpStatus.noContent;
+        return close();
+      }
     }
     final issuesOf = request.method == 'POST'
         ? RegExp(r'^/repos/([^/]+/[^/]+)/issues$').firstMatch(path)
@@ -614,8 +638,46 @@ final class FakeGitHub {
       _listed(path, (items) => [...items, written]);
       return (status: HttpStatus.created, body: written);
     }
+    if (RegExp(
+          r'^/repos/([^/]+/[^/]+)/issues/(\d+)/comments$',
+        ).firstMatch(path)
+        case final comment?) {
+      // As GitHub takes it (S569): into the issue's comments, the issue's
+      // count and update moving with it.
+      final at = DateTime.now().toUtc();
+      final written = {
+        'id': id,
+        'user': user,
+        'author_association': 'MEMBER',
+        'body': fields['body'],
+        'created_at': _timeOf(at),
+        'updated_at': _timeOf(at),
+        'html_url':
+            'https://github.com/${comment[1]}/issues/${comment[2]}'
+            '#issuecomment-$id',
+      };
+      final list = _lists[path];
+      _lists[path] = (items: [...?list?.items, written], modified: at);
+      final issue = '/repos/${comment[1]}/issues/${comment[2]}';
+      if (_resources[issue] case final kept?) {
+        final held = jsonDecode(kept.body) as Map<String, Object?>;
+        _resources[issue] = (
+          body: jsonEncode({
+            ...held,
+            'comments': (held['comments'] as int? ?? 0) + 1,
+            'updated_at': _timeOf(at),
+          }),
+          modified: at,
+        );
+      }
+      return (status: HttpStatus.created, body: written);
+    }
     return null;
   }
+
+  /// [at] as GitHub writes a time, to the second.
+  static String _timeOf(DateTime at) =>
+      '${at.toUtc().toIso8601String().split('.').first}Z';
 
   /// Changes the list put at [path] by [change], as a write changes it;
   /// one never put starts empty.
@@ -771,22 +833,32 @@ String gitHubTime(DateTime time) =>
 
 /// A stand-in for gh, in a scratch folder of its own: `gh auth token
 /// --hostname github.com` prints [token] and a newline, as gh does, or with
-/// none fails as gh does with no login. Gone after the test or group that
-/// made it.
+/// none fails as gh does with no login; and `gh config get user --host
+/// github.com` prints its login's name, or with none fails as gh does
+/// (S642). Gone after the test or group that made it.
 final class FakeGh {
   FakeGh._(this._folder);
 
-  static Future<FakeGh> make({required String? token}) async {
+  static Future<FakeGh> make({required String? token, String? login}) async {
     final folder = await Directory.systemTemp.createTemp('fake-gh.');
     addTearDown(() => takeAway(folder));
     final gh = FakeGh._(folder.path);
     writeExecutable(gh.path, _script);
     await gh.setToken(token);
+    if (login != null) await gh.setLogin(login);
     return gh;
   }
 
   static const _script = r'''#!/bin/sh
 here=$(dirname "$0")
+if [ "$*" = "config get user --host github.com" ]; then
+  if [ ! -f "$here/login" ]; then
+    echo 'could not find key "user"' >&2
+    exit 1
+  fi
+  cat "$here/login"
+  exit 0
+fi
 echo "$*" >> "$here/asked"
 if [ "$*" != "auth token --hostname github.com" ]; then
   echo "fake gh: unexpected arguments: $*" >&2
@@ -813,6 +885,10 @@ cat "$here/token"
       await file.writeAsString('$token\n');
     }
   }
+
+  /// Names gh's login [login].
+  Future<void> setLogin(String login) =>
+      File('$_folder/login').writeAsString('$login\n');
 
   /// How many times gh was asked for the token.
   int get asked {
