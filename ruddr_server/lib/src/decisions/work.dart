@@ -346,8 +346,8 @@ final class _WorkRows {
   /// The members of chat [chatId]'s team, not deleted, by their chats'
   /// ids.
   List<int> _membersOf(int chatId) => [
-    for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
-      if (chat.coordinatorChatId == chatId && chat.deletedAt == null) chat.id!,
+    for (final chat in _decisions.agents?.membersOf(chatId) ?? const <Chat>[])
+      if (chat.deletedAt == null) chat.id!,
   ];
 
   /// Reads row [key] of project [projectId] again, once for all that came
