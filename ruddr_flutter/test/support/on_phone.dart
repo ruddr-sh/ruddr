@@ -282,6 +282,9 @@ final class _Left implements AnywhereWay {
   }
 
   @override
+  void tryNow() => _way.tryNow();
+
+  @override
   Future<bool> reach(PairedPc pc) => _way.reach(pc);
 
   @override

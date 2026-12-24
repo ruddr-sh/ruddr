@@ -124,10 +124,10 @@ final class PairedRuntime {
   /// its push; Anywhere lent to the push handler; the first look at the
   /// PC's ways in, done once none answered and Anywhere's try goes on, as
   /// the window opens (A332's review), and again as the phone moves nearer
-  /// (A435); then its backend's pairing, with its
-  /// watch, as the app's token it holds, or none, says (S269). A paired
-  /// launch starts it before the window opens; a pairing, at its first
-  /// outside work. One ended starts nothing.
+  /// (A435), Anywhere's too as you ask it to try again (A441); then its
+  /// backend's pairing, with its watch, as the app's token it holds, or
+  /// none, says (S269). A paired launch starts it before the window opens;
+  /// a pairing, at its first outside work. One ended starts nothing.
   Future<void> start() => _starting ??= _start();
 
   Future<void> _start() async {
@@ -146,6 +146,7 @@ final class PairedRuntime {
     _pushed.value = push;
     if (_anywhere case final IrohAnywhere iroh) iroh.lendBehind();
     ways.hear(_moves());
+    backend.reach.asked.addListener(ways.tryNow);
     await ways.begin(beforeAnywhere: true);
     if (ended) return;
     unawaited(

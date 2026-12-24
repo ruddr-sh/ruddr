@@ -88,13 +88,8 @@ final class AnywhereEndpoint {
   static const deployedRelays = anywhereRelays;
 
   /// How long after a relay's denial it dials its relays again by itself:
-  /// after the first, the second and the third in a row, and the third's
-  /// after each one more.
-  static const tries = [
-    Duration(minutes: 1),
-    Duration(minutes: 5),
-    Duration(minutes: 15),
-  ];
+  /// the phone's steps too ([relayTryAfter]).
+  static const tries = relayTries;
 
   /// How long its relay goes lost before it says so.
   static const lostFor = Duration(seconds: 30);
@@ -169,8 +164,8 @@ final class AnywhereEndpoint {
   /// Where its relays stand since their last denial.
   var _relays = _Relays.dialed;
 
-  /// How many denials came in a row, each after a try: none since it was
-  /// let in, or Anywhere ended.
+  /// How many denials came in a row, each after a try ([relayTryAfter]):
+  /// none since it was let in, or Anywhere ended.
   var _denials = 0;
 
   /// The end of the Anywhere the last denial came under: a renewal that
@@ -275,8 +270,8 @@ final class AnywhereEndpoint {
   }
 
   /// A relay's denial of [endpoint], for [reason]: it runs direct, and
-  /// tries its relays again after the next of [tries]; once its last
-  /// connection closes, where a phone is connected.
+  /// tries its relays again after its next wait ([relayTryAfter]); once its
+  /// last connection closes, where a phone is connected.
   Future<void> _denied(Endpoint endpoint, String reason) async {
     if (!identical(_endpoint, endpoint) || _relays != _Relays.dialed) return;
     _denials++;
@@ -284,7 +279,7 @@ final class AnywhereEndpoint {
     // The relay it told refused it: the one that lets it in is told again.
     _homeRelay = null;
     _found();
-    final after = saidDuration(_tryAfter);
+    final after = saidDuration(relayTryAfter(_denials));
     if (_connections > 0) {
       _relays = _Relays.refused;
       _log(
@@ -300,10 +295,6 @@ final class AnywhereEndpoint {
     await _direct();
   }
 
-  /// The wait before the next try, after [_denials] in a row.
-  Duration get _tryAfter =>
-      tries[(_denials < tries.length ? _denials : tries.length) - 1];
-
   /// Binds again with no relays, its next try timed.
   Future<void> _direct() async {
     _relays = _Relays.direct;
@@ -312,7 +303,7 @@ final class AnywhereEndpoint {
     _nextTry?.cancel();
     // Closed meanwhile, it tries nothing more.
     if (_closed) return;
-    final after = _tryAfter;
+    final after = relayTryAfter(_denials);
     _nextTry = _timer(after, () {
       unawaited(
         _turns.run(() async {

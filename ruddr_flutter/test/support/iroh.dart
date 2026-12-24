@@ -63,9 +63,12 @@ String irohRelay() {
 
 /// Waits for [met] to hold, looking again every few milliseconds, for a
 /// minute at most; then fails, saying it waited for [what].
-Future<void> until(bool Function() met, {required String what}) async {
+Future<void> until(
+  FutureOr<bool> Function() met, {
+  required String what,
+}) async {
   final deadline = DateTime.now().add(const Duration(minutes: 1));
-  while (!met()) {
+  while (!await met()) {
     if (DateTime.now().isAfter(deadline)) {
       throw StateError('Waited a minute for $what');
     }
@@ -165,6 +168,51 @@ url = "${gate.url}"
       what: 'the relay to serve',
     );
     return LocalRelay._(url);
+  }
+}
+
+/// A network's way to 127.0.0.1's UDP port [to], on a port of its own,
+/// that passes nothing either way until it's [open]ed, then every packet:
+/// a phone's direct path that takes its time. It ends as the test ends.
+final class SlowPath {
+  SlowPath._(this._phones, this._server, this.to);
+
+  final RawDatagramSocket _phones;
+  final RawDatagramSocket _server;
+
+  /// The port its packets go on to.
+  final int to;
+
+  int? _phone;
+  var _open = false;
+
+  /// Its own port, on 127.0.0.1.
+  int get port => _phones.port;
+
+  /// Passes every packet from now on.
+  void open() => _open = true;
+
+  static Future<SlowPath> bind({required int to}) async {
+    final loopback = InternetAddress.loopbackIPv4;
+    final path = SlowPath._(
+      await RawDatagramSocket.bind(loopback, 0),
+      await RawDatagramSocket.bind(loopback, 0),
+      to,
+    );
+    path._phones.listen((_) {
+      final packet = path._phones.receive();
+      if (packet == null) return;
+      path._phone = packet.port;
+      if (path._open) path._server.send(packet.data, loopback, to);
+    });
+    path._server.listen((_) {
+      final packet = path._server.receive();
+      if (packet == null) return;
+      path._phones.send(packet.data, loopback, path._phone!);
+    });
+    addTearDown(path._phones.close);
+    addTearDown(path._server.close);
+    return path;
   }
 }
 
@@ -371,18 +419,21 @@ final class EndpointBehind {
 /// Anywhere's way through iroh as the phone's app makes it ([IrohAnywhere]),
 /// on [irohLibrary], keeping what it reached in [keep], asking ruddr.sh at
 /// [ruddrSh] ([StandInRuddrSh.address]), dialing [relays], each dial
-/// waiting [dialWithin] at most.
+/// waiting [dialWithin] at most, the time [now]'s, the machine's unless
+/// given.
 IrohAnywhere irohAnywhere({
   required TokenKeep keep,
   required String ruddrSh,
   List<String> relays = const [],
   Duration dialWithin = IrohAnywhere.dialsWithin,
+  DateTime Function()? now,
 }) => IrohAnywhere(
   keep: keep,
   cloud: RuddrSh(ruddrSh),
   relays: relays,
   init: loadIroh,
   dialWithin: dialWithin,
+  now: now,
 );
 
 /// [irohAnywhere], as a phone in an isolate of its own makes it with the
