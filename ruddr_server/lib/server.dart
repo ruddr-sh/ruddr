@@ -1225,6 +1225,11 @@ Future<Serverpod> run(
     threadsRead: () => threads.ready,
     log: (message) => stderr.writeln('said: $message'),
   );
+  // A move to another agent tells its next agent where to read what was
+  // said, and one going back where what it missed starts (S656).
+  agents.said = said.write;
+  agents.transcriptGoesOn = transcripts.goesOn;
+  agents.nameWriter = transcripts.nameWriter;
   // Files reads the projects' repositories as they stand, with the git
   // this machine found (S137), in the decisions' languages, who works where
   // from the chats' work, and its notes on lines are threads (S132). Its

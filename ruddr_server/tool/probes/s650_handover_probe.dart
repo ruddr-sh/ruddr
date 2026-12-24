@@ -1,18 +1,22 @@
-// S650's live probe (AGENTS.md, Sensitive content and hc): a chat moved
-// from Claude to another agent, Codex, Antigravity or Grok, and back, each
-// agent
-// run as the server's recipe runs it (tool/live/session.dart), on its
+// S650's and S656's live probe (AGENTS.md, Sensitive content and hc): a
+// chat moved from Claude to another agent, Codex, Antigravity or Grok, and
+// back, each agent run as the server's recipe runs it
+// (tool/live/session.dart), on its
 // cheapest model and neutral prompts, in one scratch folder, each on a
 // scratch hc core of its own (ProbeCore): Codex in a scratch CODEX_HOME
 // with the login linked (codexHome), Antigravity on a copy of its CLI in a
 // scratch HOME whose update it checked just now (antigravityCli,
 // antigravityHome), Grok on a copy of its CLI, its updater off, in a
 // scratch HOME and GROK_HOME with the login linked (grokCli, grokHome),
-// its transcript written as the server writes it (TranscriptMirrors). Each is typed the note the server types as the chat moves
-// to it (handoverNote), with the message that moved it at its end, and the
-// probe checks what the server relies on: the next agent finds in the
-// other's own transcript what it needs, and the line it recorded of the
-// message reads as the message alone (handoverNoteIn).
+// its transcript written as the server writes it (TranscriptMirrors). Each
+// is typed the note the server types as the chat moves to it
+// (handoverNote), with the message that moved it at its end, naming what
+// was said, a file in the said file's words (S656; SaidFiles), and the
+// other agent's own transcript; going back, the line of that file where
+// what it missed begins. The probe checks what the server relies on: the
+// next agent finds there what it needs, Claude from that line, and the
+// line it recorded of the message reads as the message alone
+// (handoverNoteIn).
 //
 //   dart run tool/probes/s650_handover_probe.dart codex|antigravity|grok <out>
 //
@@ -92,6 +96,35 @@ Future<({List<String> yours, List<String> answers})> itemsOf(
   return (yours: yours, answers: answers);
 }
 
+/// What was said in [kind]'s transcript at [path], as the said file words
+/// it (S656; SaidFiles): each of your messages under You, each answer under
+/// [who], the agent by its name, each with its time, a blank line apart.
+/// The probe's own writing of it: the server's reads the chat's pages,
+/// which need its database.
+Future<String> saidOf(AgentKind kind, String path, String who) async {
+  final adapter = programOf(kind)!.adapter();
+  final said = StringBuffer();
+  for (final line in await File(path).readAsLines()) {
+    if (line.trim().isEmpty) continue;
+    if (adapter.parse(line) case ItemEntry(:final item)) {
+      final at = item.at.toLocal();
+      final time =
+          '${at.hour.toString().padLeft(2, '0')}:'
+          '${at.minute.toString().padLeft(2, '0')}';
+      final text = (item.text ?? '').trim();
+      if (text.isEmpty) continue;
+      switch (item.kind) {
+        case ChatItemKind.userText:
+          said.write('${said.isEmpty ? '' : '\n'}**You, $time**\n$text\n');
+        case ChatItemKind.assistantText:
+          said.write('${said.isEmpty ? '' : '\n'}**$who, $time**\n$text\n');
+        default:
+      }
+    }
+  }
+  return '$said';
+}
+
 /// One check's line, true when it failed.
 bool check(String what, bool ok, String saw) {
   note('${ok ? 'ok' : 'FAILED'}: $what${ok ? '' : ' (saw: $saw)'}');
@@ -150,6 +183,14 @@ Future<bool> probe(LiveAgent next, String out) async {
     note('claude: told $first on session $claudeSession');
     await claudeCore.kill(claude);
     claude = null;
+    // What was said, written as the next agent is picked: what Claude
+    // missed starts on the line after its last.
+    final said = File('$out/said/1.md');
+    await said.parent.create(recursive: true);
+    await said.writeAsString(
+      await saidOf(AgentKind.claude, claudeFile, 'Claude'),
+    );
+    final claudeLeftAt = '\n'.allMatches(await said.readAsString()).length;
 
     // 2. The chat moves to the next agent, typed the note naming Claude's
     // file: on a copy of its CLI where its updater may replace it, never
@@ -225,7 +266,7 @@ Future<bool> probe(LiveAgent next, String out) async {
       from: 'Claude',
       runsOn: 'Haiku, low',
       since: claudeSince,
-      said: null,
+      said: (path: said.path, size: said.lengthSync(), line: null),
       transcripts: [
         (
           agent: 'Claude',
@@ -282,12 +323,20 @@ Future<bool> probe(LiveAgent next, String out) async {
     );
     claudeBack = await claudeCore.run(resumeRecipe, cwd: work.path);
     await claudeCore.settle(claudeBack);
+    // Topped up as the message back goes: the move's line, then what was
+    // said with the next agent.
+    await said.writeAsString(
+      '\n- Ruddr: Switched from Claude to ${nextProgram.name}\n\n'
+      '${await saidOf(next.kind, nextFile, nextProgram.name)}',
+      mode: FileMode.append,
+    );
+    await File(said.path).copy('$out/said-whole.md');
     final back = handoverNote(
       back: true,
       from: nextProgram.name,
       runsOn: '${next.model}, low',
       since: nextSince,
-      said: null,
+      said: (path: said.path, size: said.lengthSync(), line: claudeLeftAt + 1),
       transcripts: [
         (
           agent: nextProgram.name,
@@ -306,8 +355,16 @@ Future<bool> probe(LiveAgent next, String out) async {
       within: const Duration(minutes: 5),
     );
     final resumed = (await claudeCore.transcriptOf(claudeBack))!;
+    // Its answer is written a moment after it rests: read once it's there.
+    final claudeRead = await until(
+      () async {
+        final read = await itemsOf(AgentKind.claude, resumed);
+        return read.answers.length > 1 ? read : null;
+      },
+      'Claude\'s answer back',
+      within: const Duration(seconds: 30),
+    );
     await File(resumed).copy('$out/claude.jsonl');
-    final claudeRead = await itemsOf(AgentKind.claude, resumed);
     failed |= check(
       'Claude went on in its own session',
       await claudeCore.sessionOf(claudeBack) == claudeSession,
@@ -318,8 +375,19 @@ Future<bool> probe(LiveAgent next, String out) async {
       claudeRead.yours.contains(backToClaude),
       '${claudeRead.yours}',
     );
+    final whole = (await said.readAsString()).split('\n');
+    final before = whole.take(claudeLeftAt).join('\n');
+    final missed = whole.skip(claudeLeftAt).join('\n');
     failed |= check(
-      'Claude found $second in ${nextProgram.name}\'s transcript',
+      'what Claude missed, from line ${claudeLeftAt + 1}, starts at the move '
+      'and holds $second, which nothing before it does',
+      missed.trimLeft().startsWith('- Ruddr: Switched from Claude') &&
+          missed.contains(second) &&
+          !before.contains(second),
+      missed,
+    );
+    failed |= check(
+      'Claude found $second where it was told to read',
       claudeRead.answers.isNotEmpty && claudeRead.answers.last.contains(second),
       '${claudeRead.answers}',
     );
