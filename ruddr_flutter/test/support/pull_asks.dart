@@ -79,16 +79,21 @@ abstract final class HarborAsk {
   /// harbor's open PRs, and PR #5602's review, [review] when given, else
   /// [HarborAsk.review], which its row opens held by [heldBy], no chat
   /// unless given, its thread [thread], none of your notes in it unless
-  /// given.
+  /// given. PR [alsoFrom]'s row opens it too, when given, as another row's
+  /// review.
   static FakeBackend backend({
     List<PageEntry> thread = const [],
     ChatId? heldBy,
     Review? review,
+    int? alsoFrom,
   }) => FakeBackend(
     chats: [...MadeUp.chats, releaseNotes],
     projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
     pullRequests: {MadeUp.harbor.id: HarborPulls.all},
-    pullOpens: {(MadeUp.harbor.id, pull.number): row.heldBy(heldBy)},
+    pullOpens: {
+      for (final number in [pull.number, ?alsoFrom])
+        (MadeUp.harbor.id, number): row.heldBy(heldBy),
+    },
     reviews: {page: review ?? HarborAsk.review},
     pageViews: {
       page: AgentPageView(page: page, version: 0, file: '', thread: thread),

@@ -61,11 +61,20 @@ class ProjectCollaboratorsFollow
 /// page 98's head, `.btn.sm.ghost`), which opens its sheet over the window
 /// ([CollaboratorsSheet]). In a head short of room it is its glyph alone,
 /// with its words as its tip, all at once, before the lanes' switch leaves
-/// the head (A385).
+/// the head (A385). In the phone's app bar ([appBar]) it is its glyph, at
+/// the bar's buttons' size, and its sheet the phone's (github.md, *Pull
+/// requests on the phone*).
 class CollaboratorsButton extends StatelessWidget {
-  const CollaboratorsButton({super.key, required this.project});
+  const CollaboratorsButton({
+    super.key,
+    required this.project,
+    this.appBar = false,
+  });
 
   final ProjectId project;
+
+  /// Whether it is in the phone's app bar.
+  final bool appBar;
 
   /// Its words, and its tip.
   static const label = 'Collaborators list';
@@ -73,21 +82,26 @@ class CollaboratorsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Popover(
     sheetWidth: CollaboratorsSheet.width,
-    anchor: (context, toggle) => WholeOrElse(
-      between: false,
-      whole: Button(
-        label: label,
-        glyph: Glyphs.people,
-        look: ButtonLook.ghost,
-        small: true,
-        onPressed: toggle,
-      ),
-      instead: IconButtonGhost(
+    anchor: (context, toggle) {
+      final glyph = IconButtonGhost(
         glyph: Glyphs.people,
         label: label,
+        small: !appBar,
         onPressed: toggle,
-      ),
-    ),
+      );
+      if (appBar) return glyph;
+      return WholeOrElse(
+        between: false,
+        whole: Button(
+          label: label,
+          glyph: Glyphs.people,
+          look: ButtonLook.ghost,
+          small: true,
+          onPressed: toggle,
+        ),
+        instead: glyph,
+      );
+    },
     panel: (context, close) =>
         CollaboratorsSheet(project: project, close: close),
   );

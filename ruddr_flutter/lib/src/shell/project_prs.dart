@@ -12,7 +12,9 @@ import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../model/review.dart' show linesLabel;
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/buttons.dart';
@@ -31,7 +33,7 @@ import 'issue_glance.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'message_text.dart' show launchLinkProvider;
-import 'ask_agent.dart' show AskAgentButton;
+import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'project_work.dart' show WorkChip;
@@ -192,11 +194,19 @@ int ageOf(PullRequest row, DateTime now) => now.difference(row.openedAt).inDays;
 /// Project [project]'s PRs view's switch, beside its heading, or in a band
 /// of its own over its lane where its head can't hold it (A385): its lanes,
 /// Collaborators then Community, each with how many it holds, its folds'
-/// included (design page 98), the rail's tabs (look.md, *Tabs*).
+/// included (design page 98), the rail's tabs (look.md, *Tabs*); on the
+/// phone across the whole width ([fill]; design page 116).
 class PullRequestLaneSwitch extends ConsumerWidget {
-  const PullRequestLaneSwitch({super.key, required this.project});
+  const PullRequestLaneSwitch({
+    super.key,
+    required this.project,
+    this.fill = false,
+  });
 
   final ProjectId project;
+
+  /// Whether its tabs fill the width they're given, each as wide.
+  final bool fill;
 
   /// How wide project [project]'s switch stands in [context]'s type, each
   /// tab saying how many its lane holds as [ref] reads them: with its tabs'
@@ -249,7 +259,9 @@ class PullRequestLaneSwitch extends ConsumerWidget {
     ({int collaborators, int community}) sizes,
     PullRequestLane chosen, {
     required ValueChanged<PullRequestLane> onChosen,
+    bool fill = false,
   }) => Tabs<PullRequestLane>(
+    fill: fill,
     values: PullRequestLane.values,
     chosen: chosen,
     labelOf: (lane) => lane.label,
@@ -267,6 +279,7 @@ class PullRequestLaneSwitch extends ConsumerWidget {
     _sizesIn(ref, project),
     ref.watch(pullRequestLaneProvider(project)),
     onChosen: ref.read(pullRequestLaneProvider(project).notifier).show,
+    fill: fill,
   );
 }
 
@@ -285,33 +298,40 @@ class ProjectPullRequests extends ConsumerWidget {
 
   /// Whether its lanes' switch stands over them, in a band of its own
   /// ([SwitchBand]) on their rows' edge, as where its view's header can't
-  /// hold it beside its heading (A385).
+  /// hold it beside its heading (A385), and on the phone, whose app bar
+  /// holds none (A472).
   final bool switchOver;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lane = ref.watch(pullRequestLaneProvider(project.id));
-    // An issue a row closes opens at a glance over the lane (A397).
-    final lanes = IssueGlanceScope(
-      project: project.id,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ViewSwap(
-            rise: lane == PullRequestLane.community ? viewRise : -viewRise,
-            child: _Lane(key: ValueKey(lane), project: project, lane: lane),
-          ),
-          IssueGlanceOver(project: project.id),
-        ],
-      ),
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final rows = ViewSwap(
+      rise: lane == PullRequestLane.community ? viewRise : -viewRise,
+      child: _Lane(key: ValueKey(lane), project: project, lane: lane),
     );
+    // An issue a row closes opens at a glance over the lane (A397). On the
+    // phone a tap on its badge does what one on its row does, until Issues
+    // comes there (github.md, *Pull requests on the phone*).
+    final lanes = phone
+        ? rows
+        : IssueGlanceScope(
+            project: project.id,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                rows,
+                IssueGlanceOver(project: project.id),
+              ],
+            ),
+          );
     if (!switchOver) return lanes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SwitchBand(
-          side: _Lane.rowsSide,
-          child: PullRequestLaneSwitch(project: project.id),
+          side: _Lane.rowsSideOf(context),
+          child: PullRequestLaneSwitch(project: project.id, fill: phone),
         ),
         Expanded(child: lanes),
       ],
@@ -459,12 +479,17 @@ class _Lane extends HookConsumerWidget {
   final Project project;
   final PullRequestLane lane;
 
-  /// The room at the lane's sides.
-  static const _sides = 12.0;
+  /// The room at the lane's sides, which on the phone stands its rows'
+  /// faces where every list there stands its own (design page 116).
+  static double _sidesOf(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone
+      ? Sizes.phone.rowPadding.left - LaneColumns.side
+      : 12;
 
   /// How far in from the lane's sides its rows stand their faces, and its
   /// head its columns' names.
-  static const rowsSide = _sides + LaneColumns.side;
+  static double rowsSideOf(BuildContext context) =>
+      _sidesOf(context) + LaneColumns.side;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -474,16 +499,19 @@ class _Lane extends HookConsumerWidget {
     final (:rows, :upgrades, :drafts) = laneRows(all, lane);
     final upgradesOpen = useState(false);
     final draftsOpen = useState(false);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     // Its widest review load, folded rows' too, so that opening a fold
     // leaves the columns be.
     final scaler = MediaQuery.textScalerOf(context);
     final loads = useMemoized(
-      () => PullRequestTile.loadsWidthOf(context, [
-        ...rows,
-        ...upgrades,
-        ...drafts,
-      ]),
-      [all, lane, scaler],
+      () => phone
+          ? 0.0
+          : PullRequestTile.loadsWidthOf(context, [
+              ...rows,
+              ...upgrades,
+              ...drafts,
+            ]),
+      [all, lane, scaler, phone],
     );
     final now = useTime(ref.watch(clockProvider), (now) {
       DateTime? soonest;
@@ -518,7 +546,7 @@ class _Lane extends HookConsumerWidget {
         .pinPullRequest(project.id, row.number, pinned: row.pin == null);
     // Its pinned rows stand first ([laneRows]).
     final pinned = rows.where((row) => row.pin != null).length;
-    Widget tile(PullRequest row, LaneColumns columns) => PullRequestTile(
+    Widget tile(PullRequest row, LaneColumns? columns) => PullRequestTile(
       key: ValueKey(('pr', row.number)),
       row: row,
       columns: columns,
@@ -538,10 +566,13 @@ class _Lane extends HookConsumerWidget {
       // (github-prs/p3 A).
       onOpen: () =>
           ref.read(chatActionsProvider).reviewPull(project.id, row.number),
-      ask: (onOpen) => AskAgentButton(
+      ask: ({onOpen, openOn}) => AskAgentButton(
         project: project.id,
         number: row.number,
         onOpen: onOpen,
+        openOn: openOn,
+        // Its sheet alone, asked for by the row's menu on the phone.
+        button: openOn == null ? null : (_) => const SizedBox.shrink(),
       ),
     );
     Widget fold(
@@ -551,8 +582,9 @@ class _Lane extends HookConsumerWidget {
       required ValueNotifier<bool> open,
     }) => Padding(
       key: ValueKey(key),
-      padding: const EdgeInsets.fromLTRB(
-        LaneColumns.faceWidth + LaneColumns.gap,
+      padding: EdgeInsets.fromLTRB(
+        (phone ? PullRequestTile.phoneFace : LaneColumns.faceWidth) +
+            LaneColumns.gap,
         5,
         0,
         5,
@@ -572,14 +604,19 @@ class _Lane extends HookConsumerWidget {
         label: "The project's PRs",
         child: WidthBuilder(
           builder: (context, width) {
-            final columns = LaneColumns.of(
-              width - 2 * _sides - 2 * LaneColumns.side,
-              loads: loads,
-            );
+            final sides = _sidesOf(context);
+            final columns = phone
+                ? null
+                : LaneColumns.of(
+                    width - 2 * sides - 2 * LaneColumns.side,
+                    loads: loads,
+                  );
             return GlideScrollView.slivers(
-              padding: const EdgeInsets.fromLTRB(_sides, 6, _sides, 24),
+              // Under the phone's switch, which keeps its own room.
+              padding: EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24),
               slivers: [
-                SliverToBoxAdapter(child: _ColumnsHead(columns: columns)),
+                if (columns != null)
+                  SliverToBoxAdapter(child: _ColumnsHead(columns: columns)),
                 GlideList(
                   children: [
                     for (final (index, row) in rows.indexed) ...[
@@ -675,11 +712,18 @@ class _ColumnsHead extends StatelessWidget {
 /// A; github.md, *The row's hover holds Ask an agent*), standing while Ask
 /// an agent's sheet is open. A
 /// click on it opens its review, [onOpen] (github-prs/p3 A).
+///
+/// On the phone, with no [columns], it says the same in three lines (design
+/// page 116; github.md, *Pull requests on the phone*): its title and its
+/// age; its byline and its checks on one line ([ChecksLine]); its tag, and
+/// its review load on one line; and your review, pending, on a line under
+/// them. A long press opens what its hover holds, in
+/// a sheet ([_PullRequestMenu]).
 class PullRequestTile extends HookWidget {
   const PullRequestTile({
     super.key,
     required this.row,
-    required this.columns,
+    this.columns,
     required this.now,
     required this.onPin,
     this.onGitHub,
@@ -688,7 +732,9 @@ class PullRequestTile extends HookWidget {
   });
 
   final PullRequest row;
-  final LaneColumns columns;
+
+  /// Its lane's columns; null on the phone, where it stands in lines.
+  final LaneColumns? columns;
   final DateTime now;
   final VoidCallback onPin;
   final VoidCallback? onOpen;
@@ -696,8 +742,12 @@ class PullRequestTile extends HookWidget {
   /// Opens it on GitHub; null where its project names no repository.
   final VoidCallback? onGitHub;
 
-  /// Its Ask an agent, given what to tell as its sheet opens and closes.
-  final Widget Function(ValueChanged<bool> onOpen)? ask;
+  /// Its Ask an agent, given what to tell as its sheet opens and closes;
+  /// or, given what it opens on, its sheet alone, for the phone's menu.
+  final Widget Function({ValueChanged<bool>? onOpen, Object? openOn})? ask;
+
+  /// How big its author's face is on the phone (page 116's `.ppr .gav`).
+  static const phoneFace = 28.0;
 
   /// Its review load's lines' type, and its files'.
   static TextStyle _linesStyle(Palette palette) => TextStyle(
@@ -740,6 +790,106 @@ class PullRequestTile extends HookWidget {
     return widest.ceilToDouble();
   }
 
+  /// It in three lines, on the phone.
+  Widget _inLines(BuildContext context) {
+    final palette = Palette.of(context);
+    return RightClickMenu(
+      enabled: FormFactor.of(context) == FormFactor.phone,
+      menu: (context, asked) => _PullRequestMenu(
+        row: row,
+        openOn: asked,
+        onPin: onPin,
+        onGitHub: onGitHub,
+        ask: switch (ask) {
+          final ask? => (openOn) => ask(openOn: openOn),
+          null => null,
+        },
+      ),
+      child: ListRowGround(
+        padding: const EdgeInsets.symmetric(
+          horizontal: LaneColumns.side,
+          vertical: 10,
+        ),
+        onTap: onOpen ?? () {},
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: LaneColumns.gap,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: GitHubFace(
+                login: row.author,
+                url: row.avatarUrl,
+                size: phoneFace,
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 5,
+                children: [
+                  Row(
+                    spacing: 10,
+                    children: [
+                      Expanded(child: _Title(row)),
+                      _Age(row: row, now: now),
+                    ],
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 10,
+                    children: [
+                      Expanded(
+                        child: PullRequestByline(row: row, now: now),
+                      ),
+                      ChecksLine(row: row),
+                    ],
+                  ),
+                  // Its load goes under its tag where they don't both fit,
+                  // as in a larger type.
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 2,
+                    children: [
+                      MoveTag(
+                        words: row.move,
+                        yours: row.yourMove,
+                        flush: true,
+                      ),
+                      Text(
+                        loadLineOf(row),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          fontSize: _phoneText,
+                          color: palette.ink3,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (row.reviewPending)
+                    const ReviewPendingMark(
+                      style: TextStyle(fontSize: _phoneText),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// [row]'s review load on one line, on the phone: its lines, then its
+  /// files, as "10,096 lines, 593 files".
+  static String loadLineOf(PullRequest row) =>
+      '${_linesOf(row)} ${row.lines == 1 ? 'line' : 'lines'}, '
+      '${loadFilesLabel(row)}';
+
   /// How far its hover's actions stand from its end, and the room their
   /// ground keeps before them (the GitHub page's `.acts`).
   static const _actionsEnd = 6.0;
@@ -751,11 +901,8 @@ class PullRequestTile extends HookWidget {
     final hovered = useState(false);
     final asking = useState(false);
     final pinned = row.pin != null;
-    final mono = TextStyle(
-      fontFamily: Fonts.mono,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      color: palette.ink,
-    );
+    final columns = this.columns;
+    if (columns == null) return _inLines(context);
     return ListRowGround(
       padding: const EdgeInsets.symmetric(
         horizontal: LaneColumns.side,
@@ -795,11 +942,7 @@ class PullRequestTile extends HookWidget {
               ],
             ),
             ci: _Checks(row: row),
-            age: Text(
-              '${ageOf(row, now)} d',
-              maxLines: 1,
-              style: mono.copyWith(fontSize: 12, color: palette.ink3),
-            ),
+            age: _Age(row: row, now: now),
           ),
           // Over its end, on its hover's ground, so that what it covers
           // doesn't show through.
@@ -836,7 +979,7 @@ class PullRequestTile extends HookWidget {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 4,
                     children: [
-                      ?ask?.call((open) => asking.value = open),
+                      ?ask?.call(onOpen: (open) => asking.value = open),
                       IconButtonGhost(
                         glyph: Glyphs.pin,
                         label: pinned ? 'Unpin' : 'Pin',
@@ -860,8 +1003,125 @@ class PullRequestTile extends HookWidget {
   }
 }
 
-/// A row's title, a draft's in the lighter weight and ink, over its byline
-/// ([PullRequestByline]) (the GitHub page's `.pr-t`).
+/// How many days a row's been open, as its Age says it.
+class _Age extends StatelessWidget {
+  const _Age({required this.row, required this.now});
+
+  final PullRequest row;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    '${ageOf(row, now)} d',
+    maxLines: 1,
+    style: TextStyle(
+      fontFamily: Fonts.mono,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      fontSize: FormFactor.of(context) == FormFactor.phone ? 12.5 : 12,
+      color: Palette.of(context).ink3,
+    ),
+  );
+}
+
+/// A row's menu on the phone, which a long press on it opens in a sheet as
+/// [openOn] changes, its number and its author over its title: what the
+/// desktop's row shows on a hover, Ask an agent, then Pin, or Unpin once
+/// pinned, then GitHub's door (github.md, *Pull requests on the phone*;
+/// design page 116). Ask an agent opens its own sheet as this one goes.
+class _PullRequestMenu extends HookWidget {
+  const _PullRequestMenu({
+    required this.row,
+    required this.openOn,
+    required this.onPin,
+    this.onGitHub,
+    this.ask,
+  });
+
+  final PullRequest row;
+  final Object openOn;
+  final VoidCallback onPin;
+  final VoidCallback? onGitHub;
+
+  /// Ask an agent's sheet, given what it opens on.
+  final Widget Function(Object openOn)? ask;
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = useState(0);
+    final ask = this.ask;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Popover(
+          openOn: openOn,
+          anchor: (context, toggle) => const SizedBox.shrink(),
+          panel: (context, close) {
+            VoidCallback then(VoidCallback does) => () {
+              close();
+              does();
+            };
+            return MenuPanel(
+              sheetTitle: SheetTitle(
+                title: Text(
+                  '#${row.number} · ${row.byYou ? 'you' : row.author}',
+                ),
+                under: row.title,
+              ),
+              children: [
+                if (ask != null)
+                  MenuItem(
+                    glyph: Glyphs.agent,
+                    label: AskAgentSheet.title,
+                    onTap: then(() => asked.value++),
+                  ),
+                MenuItem(
+                  glyph: Glyphs.pin,
+                  label: row.pin == null ? 'Pin' : 'Unpin',
+                  onTap: then(onPin),
+                ),
+                if (onGitHub case final open?)
+                  MenuItem(
+                    glyph: Glyphs.external,
+                    label: 'Open on GitHub',
+                    onTap: then(open),
+                  ),
+              ],
+            );
+          },
+        ),
+        // Its sheet, built once it's chosen (A318).
+        if (ask != null)
+          AskedFor(asked: asked.value, builder: (context, asked) => ask(asked)),
+      ],
+    );
+  }
+}
+
+/// A row's title, a draft's in the lighter weight and ink
+/// (the GitHub page's `.pr-t`).
+class _Title extends StatelessWidget {
+  const _Title(this.row);
+
+  final PullRequest row;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Text(
+      row.title,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: Sizes.of(context).rowName,
+        fontWeight: row.draft ? FontWeight.w400 : FontWeight.w500,
+        color: row.draft ? palette.ink2 : palette.ink,
+      ),
+    );
+  }
+}
+
+/// A row's title over its byline ([PullRequestByline]).
 class _TitleLines extends StatelessWidget {
   const _TitleLines({required this.row, required this.now});
 
@@ -869,28 +1129,19 @@ class _TitleLines extends StatelessWidget {
   final DateTime now;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 2,
-      children: [
-        Text(
-          row.title,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: FontSizes.m,
-            fontWeight: row.draft ? FontWeight.w400 : FontWeight.w500,
-            color: row.draft ? palette.ink2 : palette.ink,
-          ),
-        ),
-        PullRequestByline(row: row, now: now),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 2,
+    children: [
+      _Title(row),
+      PullRequestByline(row: row, now: now),
+    ],
+  );
 }
+
+/// The type of a row's second and third lines on the phone, but for its tag
+/// (page 116's `.ppr .p2`, `.pl`).
+const _phoneText = 13.0;
 
 /// The line under a row's title: its number, its author, you for yours,
 /// its pin once pinned ([PinnedMark]), a badge for each issue it closes
@@ -898,7 +1149,8 @@ class _TitleLines extends StatelessWidget {
 /// author end in … first, down to its number; then each piece that doesn't
 /// fit beside them, its pin, a badge or your review, goes whole to a line
 /// under them, so that the row grows only then, and each badge still takes
-/// the pointer (github-prs/p1 A and p2 B; A381's round 3 answer).
+/// the pointer (github-prs/p1 A and p2 B; A381's round 3 answer). On the
+/// phone your review, pending, has a line of its own under the row's three.
 class PullRequestByline extends StatelessWidget {
   const PullRequestByline({super.key, required this.row, required this.now});
 
@@ -912,12 +1164,16 @@ class PullRequestByline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final style = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final style = TextStyle(
+      fontSize: phone ? _phoneText : FontSizes.s,
+      color: palette.ink3,
+    );
     final number = TextSpan(
       text: '#${row.number}',
       style: TextStyle(
         fontFamily: Fonts.mono,
-        fontSize: 12,
+        fontSize: phone ? 12.5 : 12,
         fontWeight: FontWeight.w500,
         color: palette.ink2,
       ),
@@ -950,29 +1206,9 @@ class PullRequestByline extends StatelessWidget {
         ),
         (IssueBadge(issue: issue, pull: row, now: now), separator: false),
       ],
-      if (row.reviewPending) ...[
+      if (row.reviewPending && !phone) ...[
         (dot(), separator: true),
-        (
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: Glyph(Glyphs.edit, size: 12, color: palette.ink3),
-              ),
-              Flexible(
-                child: Text(
-                  'your review, pending',
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: style.copyWith(color: palette.ink2),
-                ),
-              ),
-            ],
-          ),
-          separator: false,
-        ),
+        (ReviewPendingMark(style: style), separator: false),
       ],
     ];
     return _BylineFlow(
@@ -992,6 +1228,38 @@ class PullRequestByline extends StatelessWidget {
           style: style,
         ),
         for (final (piece, separator: _) in pieces) piece,
+      ],
+    );
+  }
+}
+
+/// Your review of a row's pull request, begun and not posted (github.md,
+/// *Left unposted, the row reads "your review, pending"*), after its pencil,
+/// in [style], its words in the second ink.
+class ReviewPendingMark extends StatelessWidget {
+  const ReviewPendingMark({super.key, required this.style});
+
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Glyph(Glyphs.edit, size: 12, color: palette.ink3),
+        ),
+        Flexible(
+          child: Text(
+            'your review, pending',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(color: palette.ink2),
+          ),
+        ),
       ],
     );
   }
@@ -1463,10 +1731,19 @@ class IssueCard extends StatelessWidget {
 /// `.wm`): in its words, on the accent's soft ground after its dot while
 /// it's [yours].
 class MoveTag extends StatelessWidget {
-  const MoveTag({super.key, required this.words, required this.yours});
+  const MoveTag({
+    super.key,
+    required this.words,
+    required this.yours,
+    this.flush = false,
+  });
 
   final String words;
   final bool yours;
+
+  /// Whether its words start at its own start while it has no ground, as in
+  /// the phone's row, where they stand under its byline's.
+  final bool flush;
 
   /// The room at its sides, its dot's size, and the room after its dot.
   static const _side = 8.0;
@@ -1480,9 +1757,10 @@ class MoveTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     return Container(
-      height: 20,
-      padding: const EdgeInsets.symmetric(horizontal: _side),
+      height: phone ? 22 : 20,
+      padding: EdgeInsets.symmetric(horizontal: flush && !yours ? 0 : _side),
       decoration: ControlDecoration(color: yours ? palette.accentSoft : null),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1505,7 +1783,7 @@ class MoveTag extends StatelessWidget {
               softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: phone ? 12.5 : 11.5,
                 fontWeight: FontWeight.w500,
                 height: 1,
                 color: yours ? palette.ink : palette.ink3,
@@ -1518,10 +1796,84 @@ class MoveTag extends StatelessWidget {
   }
 }
 
-/// A row's CI (the GitHub page's `.pr-ci`): ✓ Passed over how many checks
-/// ran, ✕ and the first that failed over how many of how many failed,
-/// even while others still run, Running over how many of how many are done
-/// while they run and none has failed (A385), or No checks over none ran.
+/// What a row's checks say (the GitHub page's `.pr-ci`): ✓ Passed over how
+/// many checks ran, ✕ and the first that failed over how many of how many
+/// failed, even while others still run, Running over how many of how many
+/// are done while they run and none has failed (A385), or No checks over
+/// none ran. On one [line], the phone's, it says how many failed, or are
+/// done while they run, else that they passed or that there are none
+/// (github.md, *Pull requests on the phone*).
+({String? mark, String words, String under, String line}) checksOf(
+  PullRequest row,
+) {
+  final PullRequest(:checks, :failedChecks, :runningChecks) = row;
+  if (checks == 0) {
+    return (
+      mark: null,
+      words: 'No checks',
+      under: 'none ran',
+      line: 'No checks',
+    );
+  }
+  if (failedChecks > 0) {
+    final failed = '$failedChecks of $checks failed';
+    return (
+      mark: '✕',
+      words: row.failingCheck ?? '',
+      under: failed,
+      line: failed,
+    );
+  }
+  if (runningChecks > 0) {
+    final done = '${checks - runningChecks} of $checks done';
+    return (mark: null, words: 'Running', under: done, line: done);
+  }
+  return (
+    mark: '✓',
+    words: 'Passed',
+    under: '$checks ${checks == 1 ? 'check' : 'checks'}',
+    line: 'Passed',
+  );
+}
+
+/// [row]'s [checksOf], their [words] after their mark, ✕ in the negative's
+/// ink, in [style].
+class _ChecksWords extends StatelessWidget {
+  const _ChecksWords({
+    required this.row,
+    required this.words,
+    required this.style,
+  });
+
+  final PullRequest row;
+  final String words;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (checksOf(row).mark case final mark?)
+            TextSpan(
+              text: '$mark ',
+              style: TextStyle(
+                color: row.failedChecks > 0 ? palette.negative : palette.ink3,
+              ),
+            ),
+          TextSpan(text: words),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+  }
+}
+
+/// A row's CI in its lane's column, its two lines ([checksOf]).
 class _Checks extends StatelessWidget {
   const _Checks({required this.row});
 
@@ -1530,61 +1882,18 @@ class _Checks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (mark, markInk, words, ink, under) = switch (row) {
-      PullRequest(checks: 0) => (
-        null,
-        null,
-        'No checks',
-        palette.ink3,
-        'none ran',
-      ),
-      PullRequest(:final failedChecks, :final checks) when failedChecks > 0 => (
-        '✕',
-        palette.negative,
-        row.failingCheck ?? '',
-        palette.ink,
-        '$failedChecks of $checks failed',
-      ),
-      // While its checks still run and none has failed, how many are done
-      // (A385).
-      PullRequest(:final runningChecks, :final checks) when runningChecks > 0 =>
-        (
-          null,
-          null,
-          'Running',
-          palette.ink,
-          '${checks - runningChecks} of $checks done',
-        ),
-      PullRequest(:final checks) => (
-        '✓',
-        palette.ink3,
-        'Passed',
-        palette.ink,
-        '$checks ${checks == 1 ? 'check' : 'checks'}',
-      ),
-    };
+    final (:words, :under, mark: _, line: _) = checksOf(row);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 2,
       children: [
-        Text.rich(
-          TextSpan(
-            children: [
-              if (mark != null)
-                TextSpan(
-                  text: '$mark ',
-                  style: TextStyle(color: markInk),
-                ),
-              TextSpan(text: words),
-            ],
-          ),
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
+        _ChecksWords(
+          row: row,
+          words: words,
           style: TextStyle(
             fontSize: FontSizes.s,
             fontWeight: FontWeight.w500,
-            color: ink,
+            color: row.checks == 0 ? palette.ink3 : palette.ink,
           ),
         ),
         Text(
@@ -1595,6 +1904,26 @@ class _Checks extends StatelessWidget {
           style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
         ),
       ],
+    );
+  }
+}
+
+/// A row's CI on the phone's one line ([checksOf]).
+class ChecksLine extends StatelessWidget {
+  const ChecksLine({super.key, required this.row});
+
+  final PullRequest row;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return _ChecksWords(
+      row: row,
+      words: checksOf(row).line,
+      style: TextStyle(
+        fontSize: _phoneText,
+        color: row.checks == 0 ? palette.ink3 : palette.ink2,
+      ),
     );
   }
 }

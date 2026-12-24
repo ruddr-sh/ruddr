@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/project.dart';
 import '../shell/chat_pages.dart';
+import '../shell/collaborators_list.dart' show CollaboratorsButton;
 import '../shell/project_colour.dart';
 import '../shell/project_decisions.dart';
 import '../shell/project_menu.dart';
@@ -21,7 +22,9 @@ import 'page_screen.dart';
 /// Find, Notes' +, or Pages' Find and style button; then the desktop's
 /// view, Code's with its switch and Find over its work, or over its Files
 /// (A118), a file opening on its own screen over it, or Terminals' tree
-/// (A258). ← brings Projects
+/// (A258); or its PRs' lanes under their switch, its repository after the
+/// project's name and the Collaborators list in the app bar (github.md,
+/// *Pull requests on the phone*; A472). ← brings Projects
 /// back. The Overview's is the project's own: its name under Overview
 /// renames it ([ProjectName]), Renaming… after it while it does, and ⋮
 /// holds the project's menu ([ProjectMenuButton]; navigation.md, *Doors,
@@ -36,7 +39,9 @@ class ProjectScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListScreen(
     title: page.label,
-    detail: project.name,
+    detail: page == ProjectPage.pullRequests
+        ? [project.name, ?project.gitHub].join(' · ')
+        : project.name,
     detailed: page == ProjectPage.overview
         ? (style) => _OverviewName(project: project, style: style)
         : null,
@@ -59,8 +64,10 @@ class ProjectScreen extends StatelessWidget {
       ],
       ProjectPage.pages => const [PagesStyleButton()],
       ProjectPage.notes => [NewNoteButton(project: project)],
+      ProjectPage.pullRequests => [
+        CollaboratorsButton(project: project.id, appBar: true),
+      ],
       ProjectPage.decisions ||
-      ProjectPage.pullRequests ||
       ProjectPage.code ||
       ProjectPage.terminals => const [],
     },
@@ -69,7 +76,10 @@ class ProjectScreen extends StatelessWidget {
       ProjectPage.decisions => ProjectDecisions(project: project),
       ProjectPage.pages => ChatPagesList.ofProject(project: project.id),
       ProjectPage.notes => ProjectNotes(project: project),
-      ProjectPage.pullRequests => ProjectPullRequests(project: project),
+      ProjectPage.pullRequests => ProjectPullRequests(
+        project: project,
+        switchOver: true,
+      ),
       ProjectPage.code => ProjectCode(project: project),
       ProjectPage.terminals => ProjectTerminals(project: project),
     },

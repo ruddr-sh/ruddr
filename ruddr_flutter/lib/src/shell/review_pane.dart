@@ -5512,8 +5512,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       child: shows == null
           ? KeyedSubtree(
               key: const ValueKey('list'),
-              // A PR's Post review over its foot (round 2's `pfoot`), a
-              // closed review's Reopen in its place (S334).
+              // A PR's Post review over its foot (round 2's `pfoot`), Ask an
+              // agent beside it while none holds it (A472), or a closed
+              // review's Reopen in its place (S334).
               child: review != null && (review.ofPull || review.closed != null)
                   ? Stack(
                       fit: StackFit.expand,
@@ -5523,7 +5524,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           left: 12,
                           right: 12,
                           bottom: 12,
-                          child: ReviewPostPlace(page: widget.page, wide: true),
+                          child: PhoneReviewFoot(page: widget.page),
                         ),
                       ],
                     )

@@ -19,13 +19,14 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/github_face.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 import 'package:ruddr_flutter/src/widgets/whole_pixels.dart' show PixelLine;
 
 import 'app.dart';
 import 'captures.dart' show setDesktopDrawingSize;
 import 'fixtures.dart';
 import 'motion.dart';
-import 'phone.dart' show setWindowSize;
+import 'phone.dart' show phoneDrawing, setWindowSize;
 import 'project_terminals.dart' show waitOutMotion;
 import 'wait_faces.dart' show ruddrFaceIn;
 
@@ -631,6 +632,45 @@ Future<void> startOnHarbor(
   await waitOutMotion(tester);
 }
 
+/// Starts the app on [backend] on the phone, its screen [size], at
+/// [HarborPulls.drawnAt], in Projects on harbor, its [page]'s screen over
+/// Home, none for null, with what [overrides] give, as links' stand-in.
+Future<void> startOnHarborPhone(
+  WidgetTester tester,
+  FakeBackend backend, {
+  ProjectPage? page = ProjectPage.pullRequests,
+  Size size = phoneDrawing,
+  List<Override> overrides = const [],
+}) async {
+  setWindowSize(tester, size);
+  await pumpApp(
+    tester,
+    backend: backend,
+    onPhone: true,
+    clock: drawingClock(HarborPulls.drawnAt),
+    overrides: overrides,
+  );
+  await showProject(tester, MadeUp.harbor.id, page: page);
+  await waitOutMotion(tester);
+}
+
+/// Presses PR [number]'s row on the phone until its menu's sheet stands.
+Future<void> pressRowLong(WidgetTester tester, int number) async {
+  await tester.longPress(prRow(number));
+  await waitOutMotion(tester);
+}
+
+/// The row's menu in its sheet on the phone.
+Finder get rowMenu => find.byType(MenuPanel);
+
+/// Taps [words] in the row's menu, and lets it go and the sheet it opens,
+/// as Ask an agent's, come in its place.
+Future<void> tapInRowMenu(WidgetTester tester, String words) async {
+  await tester.tap(find.descendant(of: rowMenu, matching: find.text(words)));
+  await waitOutMotion(tester);
+  await waitOutMotion(tester);
+}
+
 /// The PRs view's lane on show.
 Finder get prsLane => find.byType(ProjectPullRequests);
 
@@ -687,7 +727,9 @@ List<String> laneRead(WidgetTester tester) => [
 
 /// The words of pull request [number]'s row, each run of them, in reading
 /// order: its title, its second line, its tag, its load's two lines, its
-/// CI's two and its age, its face's initials left out. In its second
+/// CI's two and its age, or, on the phone, its title, its second line, its
+/// age, its checks, its tag, its load and your review, pending; its face's
+/// initials left out. In its second
 /// line, a badge reads as its issue's number in brackets, as "[#3410]",
 /// and a pinned row's pin as " [pin]".
 List<String> rowRead(WidgetTester tester, int number) {
@@ -988,9 +1030,10 @@ Finder collaboratorRow(String login) => find.byWidgetPredicate(
   (widget) => widget is CollaboratorRow && widget.login.login == login,
 );
 
-/// Clicks the PRs view's Collaborators list, and lets its sheet come down.
+/// Clicks the PRs view's Collaborators list, or taps its glyph in the
+/// phone's app bar, and lets its sheet come.
 Future<void> openCollaborators(WidgetTester tester) async {
-  await tester.tap(find.text(CollaboratorsButton.label));
+  await tester.tap(find.byType(CollaboratorsButton));
   await waitOutMotion(tester);
 }
 

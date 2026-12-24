@@ -1,0 +1,300 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/captures.dart';
+import '../support/pull_asks.dart';
+import '../support/pull_requests.dart';
+import '../support/system.dart';
+
+// A project's PRs on the phone, captured (A472; design page 116), light
+// and dark: harbor's views in Projects, its Collaborators lane, a row's
+// long press, a PR's review from its row, Ask an agent's sheet with its New
+// reviewer closed and open, the lane once Docs pass has the review, and the
+// Collaborators list.
+
+/// The phone's screen between its bars, as page 116's captures are.
+const _screen = Size(412, 861);
+
+void main() {
+  testWidgets("Given harbor on GitHub on the phone, in the light theme, "
+      "when its views show in Projects and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarborPhone(
+      tester,
+      HarborAsk.backend(),
+      page: null,
+      size: _screen,
+    );
+
+    final size = await captureWindow(tester, 'phone-prs-projects.light');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor on GitHub on the phone, in the dark theme, "
+      "when its views show in Projects and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarborPhone(
+      tester,
+      HarborAsk.backend(),
+      page: null,
+      size: _screen,
+    );
+
+    final size = await captureWindow(tester, 'phone-prs-projects.dark');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the light theme, "
+      "when its Collaborators shows and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+
+    final size = await captureWindow(tester, 'phone-prs-lane.light');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the dark theme, "
+      "when its Collaborators shows and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+
+    final size = await captureWindow(tester, 'phone-prs-lane.dark');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the light theme, "
+      "when you press #5602's row long and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await pressRowLong(tester, 5602);
+
+    final size = await captureWindow(tester, 'phone-prs-press.light');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the dark theme, "
+      "when you press #5602's row long and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await pressRowLong(tester, 5602);
+
+    final size = await captureWindow(tester, 'phone-prs-press.dark');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the light theme, "
+      "when you tap #5602's row and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await openPullFromRow(tester, 5602);
+
+    final size = await captureWindow(tester, 'phone-prs-review.light');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the dark theme, "
+      "when you tap #5602's row and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await openPullFromRow(tester, 5602);
+
+    final size = await captureWindow(tester, 'phone-prs-review.dark');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the light theme, "
+      "when you ask an agent from #5602's row and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await pressRowLong(tester, 5602);
+    await tapInRowMenu(tester, 'Ask an agent');
+
+    final size = await captureWindow(tester, 'phone-prs-ask.light');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the dark theme, "
+      "when you ask an agent from #5602's row and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await pressRowLong(tester, 5602);
+    await tapInRowMenu(tester, 'Ask an agent');
+
+    final size = await captureWindow(tester, 'phone-prs-ask.dark');
+
+    expect(size, _screen);
+  });
+
+  testWidgets(
+    "Given harbor's PRs on the phone, in the light theme, "
+    "when you ask from #5602's row and tap New reviewer and the screen is captured, "
+    "then the capture is the size of the phone's screen (A472).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+      await pressRowLong(tester, 5602);
+      await tapInRowMenu(tester, 'Ask an agent');
+      await clickInSheet(tester, 'New reviewer');
+
+      final size = await captureWindow(tester, 'phone-prs-reviewer.light');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone, in the dark theme, "
+    "when you ask from #5602's row and tap New reviewer and the screen is captured, "
+    "then the capture is the size of the phone's screen (A472).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+      await pressRowLong(tester, 5602);
+      await tapInRowMenu(tester, 'Ask an agent');
+      await clickInSheet(tester, 'New reviewer');
+
+      final size = await captureWindow(tester, 'phone-prs-reviewer.dark');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets("Given harbor's PRs on the phone, in the light theme, "
+      "when you ask Docs pass from #5602's row and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await pressRowLong(tester, 5602);
+    await tapInRowMenu(tester, 'Ask an agent');
+    await clickInSheet(tester, 'Docs pass');
+
+    final size = await captureWindow(tester, 'phone-prs-asked.light');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the dark theme, "
+      "when you ask Docs pass from #5602's row and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+    await pressRowLong(tester, 5602);
+    await tapInRowMenu(tester, 'Ask an agent');
+    await clickInSheet(tester, 'Docs pass');
+
+    final size = await captureWindow(tester, 'phone-prs-asked.dark');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the light theme, "
+      "when you open its Collaborators list and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarborPhone(
+      tester,
+      HarborPulls.backend(HarborPulls.all, collaborators: HarborPulls.listed),
+      size: _screen,
+    );
+    await openCollaborators(tester);
+
+    final size = await captureWindow(tester, 'phone-prs-collaborators.light');
+
+    expect(size, _screen);
+  });
+
+  testWidgets("Given harbor's PRs on the phone, in the dark theme, "
+      "when you open its Collaborators list and the screen is captured, "
+      "then the capture is the size of the phone's screen (A472).", (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarborPhone(
+      tester,
+      HarborPulls.backend(HarborPulls.all, collaborators: HarborPulls.listed),
+      size: _screen,
+    );
+    await openCollaborators(tester);
+
+    final size = await captureWindow(tester, 'phone-prs-collaborators.dark');
+
+    expect(size, _screen);
+  });
+
+  testWidgets(
+    "Given harbor's PRs on the phone, in the light theme, "
+    "when you tap #5602's row and Ask an agent at its review's foot and the screen is captured, "
+    "then the capture is the size of the phone's screen (A472).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+
+      final size = await captureWindow(tester, 'phone-prs-review-ask.light');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone, in the dark theme, "
+    "when you tap #5602's row and Ask an agent at its review's foot and the screen is captured, "
+    "then the capture is the size of the phone's screen (A472).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarborPhone(tester, HarborAsk.backend(), size: _screen);
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+
+      final size = await captureWindow(tester, 'phone-prs-review-ask.dark');
+
+      expect(size, _screen);
+    },
+  );
+}

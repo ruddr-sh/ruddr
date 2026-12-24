@@ -5,7 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/page.dart' show PageEntry, PageId;
+import '../model/page.dart' show AgentPage, PageEntry, PageId;
 import '../model/review.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -14,11 +14,14 @@ import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/width_builder.dart';
+import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'composer.dart';
 import 'decision_text.dart';
 import 'info_run.dart' show FileName;
 import 'on_its_way.dart';
-import 'pages_state.dart' show pageViewProvider;
+import 'pages_state.dart'
+    show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
 import 'review_state.dart';
 
 // Post review (S258; review.md, *Its head* and *Round 2*: "Post review is
@@ -194,6 +197,63 @@ class ReviewPostPlace extends ConsumerWidget {
       ref.watch(reviewClosedProvider(page)) != null
       ? ReopenReviewButton(page: page, wide: wide)
       : PostReviewButton(page: page, wide: wide);
+}
+
+/// A PR's review's foot on the phone, over its list (round 2's `pfoot`):
+/// Post review across it, or a closed one's Reopen ([ReviewPostPlace]); and
+/// while no agent holds an open one, Ask an agent beside it, each as wide
+/// (github.md, *Pull requests on the phone*; design page 116's `.rv-foot`),
+/// with how many of your notes would go. Once an agent holds it, Ask an
+/// agent folds away and Post review takes its room (motion.md, *The rule*).
+class PhoneReviewFoot extends ConsumerWidget {
+  const PhoneReviewFoot({super.key, required this.page});
+
+  final PageId page;
+
+  /// The room between the two.
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final row = ref.watch(agentPageProvider(page));
+    final number = pullNumberOf(ref.watch(reviewProvider(page)).value?.url);
+    final notes = ref.watch(pageNotesToSendProvider(page));
+    final closed = ref.watch(reviewClosedProvider(page)) != null;
+    return WidthBuilder(
+      builder: (context, width) => Row(
+        children: [
+          Fold(
+            axis: Axis.horizontal,
+            fades: true,
+            child: switch (row) {
+              AgentPage(chat: null, :final project)
+                  when !closed && number != null =>
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: _gap),
+                  child: SizedBox(
+                    width: (width - _gap) / 2,
+                    child: AskAgentButton(
+                      page: page,
+                      project: project,
+                      number: number,
+                      button: (toggle) => Button(
+                        label: AskAgentSheet.title,
+                        glyph: Glyphs.agent,
+                        wide: true,
+                        count: notes == 0 ? null : notes,
+                        onPressed: toggle,
+                      ),
+                    ),
+                  ),
+                ),
+              _ => null,
+            },
+          ),
+          Expanded(child: ReviewPostPlace(page: page, wide: true)),
+        ],
+      ),
+    );
+  }
 }
 
 /// Post's sheet for PR review [page] (github.md, *Post shows what leaves*:
