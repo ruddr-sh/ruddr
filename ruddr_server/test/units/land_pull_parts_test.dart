@@ -136,6 +136,109 @@ void main() {
       );
 
       group(
+        'Given a team whose project app lands on main, pushed to its remote, with parts wire, of client/protocol/ and CHANGELOG.md, whose check reads the newest version there, and app, of app/, each with a check, '
+        'and main holding CHANGELOG.md, '
+        'and S80, writing client/protocol/s80.txt, and S81, writing app/s81.txt, passed, each landed by pull request, their CI running,',
+        () {
+          late PullLands lands;
+          late String head80;
+          late String head81;
+
+          setUpAll(() async {
+            lands = await PullLands.start(
+              sessionBuilder,
+              projects: (_) => _withWire,
+              committed: {'CHANGELOG.md': '# Changelog\n'},
+              passed: {
+                'S80': {'client/protocol/s80.txt': 'S80\n'},
+                'S81': {'app/s81.txt': 'S81\n'},
+              },
+            );
+            await lands.land('S80');
+            await lands.land('S81');
+            head80 = await lands.headOf('unit/S80');
+            head81 = await lands.headOf('unit/S81');
+            await lands.gh.checksOn(head80, {'project': 'running'});
+            await lands.gh.checksOn(head81, {'project': 'running'});
+          });
+
+          group(
+            'when you commit version 0.1.1 to CHANGELOG.md, which lands first, and then S80\'s and S81\'s CI pass, and after them S80\'s new run,',
+            () {
+              late String version;
+              late String again;
+              late String onto;
+              late LandPhase rerun;
+              late List<String> first;
+              late List<String> merges;
+
+              setUpAll(() async {
+                final world = lands.pool.world;
+                final repository = lands.pool.repository;
+                await File(
+                  '$repository/CHANGELOG.md',
+                ).writeAsString('# Changelog\n\n## 0.1.1\n');
+                await world.git(repository, ['add', 'CHANGELOG.md']);
+                await world.units.commit(
+                  lands.pool.coordinator.token,
+                  message: 'chore: Ruddr 0.1.1',
+                );
+                await world.units.lands;
+                version = await world.git(repository, ['rev-parse', 'main']);
+
+                await lands.gh.checksOn(head80, {
+                  'project': 'pass',
+                  'client': 'pass',
+                });
+                await lands.gh.checksOn(head81, {
+                  'project': 'pass',
+                  'app': 'pass',
+                });
+                await lands.aMinutePasses();
+                again = await lands.headOf('unit/S80');
+                onto = await world.git(lands.remote, ['rev-parse', '$again^']);
+                rerun = (await lands.pool.landOf('S80')).phase;
+                first = await lands.pool.landed();
+
+                await lands.gh.checksOn(again, {
+                  'project': 'pass',
+                  'client': 'pass',
+                });
+                await lands.aMinutePasses();
+                merges = [
+                  for (final merge in lands.gh.callsOf('pr merge')) merge.last,
+                ];
+              });
+
+              test(
+                'then S80 was pushed again on the version, and ran its CI again unmerged, as its wire was checked against the version before (L549).',
+                () {
+                  expect(again, isNot(head80));
+                  expect(onto, version);
+                  expect(rerun, LandPhase.checking);
+                },
+              );
+
+              test(
+                'then S81, which touches no wire, merged meanwhile at the head its first run passed on.',
+                () {
+                  expect(first, ['chore: Ruddr 0.1.1', 'feat: Add S81']);
+                  expect(merges.first, head81);
+                },
+              );
+
+              test(
+                'then S80 merged at the head its new run passed on.',
+                () {
+                  expect(merges, [head81, again]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, pushed to its remote, with parts client, of client/, server, of server/ and client/, and app, of app/, reading client, each with a check, '
         'and S80, writing app/s80.txt, and S81, writing server/s81.txt, passed, each landed by pull request in that order, S80\'s CI running,',
         () {
@@ -666,6 +769,18 @@ projects:
       client: { paths: [client/], check: 'true' }
       server: { paths: [server/, client/], check: 'true' }
       app: { paths: [app/], reads: [client], check: 'true' }
+''';
+
+/// A project app whose part wire takes the changelog too, as Ruddr's own
+/// does, and whose part app doesn't.
+const _withWire = '''
+projects:
+  app:
+    branch: main
+    push: [main]
+    parts:
+      wire: { paths: [client/protocol/, CHANGELOG.md], check: 'true' }
+      app: { paths: [app/], check: 'true' }
 ''';
 
 /// The files main holds in [lands]' repository, by their paths.

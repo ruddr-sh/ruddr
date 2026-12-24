@@ -427,6 +427,50 @@ projects:
     },
   );
 
+  test(
+    'Given a repository of this one\'s CI filters, '
+    'when a version, which writes CHANGELOG.md and takes an entry out of changelog.d, is asked its parts, '
+    'then it touches the wire alone, whose check reads the newest install there (L549).',
+    () async {
+      final repository = await gitRepository();
+      await commitChanges(
+        repository,
+        'Its parts',
+        branch: 'main',
+        at: '2026-12-24T09:00:00Z',
+        files: {
+          ciPartsFile: inRepository('tool/ci/parts.txt').readAsStringSync(),
+          'CHANGELOG.md': '# Changelog\n',
+          'changelog.d/20261224090000-S80.md': '- feat: Adds S80.\n',
+        },
+      );
+      await commitChanges(
+        repository,
+        'Ruddr 0.1.1',
+        branch: 'main',
+        at: '2026-12-24T09:10:00Z',
+        files: {
+          'CHANGELOG.md': '# Changelog\n\n## 0.1.1\n\n- feat: Adds S80.\n',
+          'changelog.d/20261224090000-S80.md': null,
+        },
+      );
+
+      final touched = await ciPartsTouched(
+        repository,
+        from: 'HEAD^1',
+        to: 'HEAD',
+      );
+
+      expect(
+        [
+          for (final (part, touches) in touched)
+            if (touches) part,
+        ],
+        ['wire'],
+      );
+    },
+  );
+
   group(
     'Given a repository whose CI filters give the parts generated, at ruddr_server/lib/src/generated/, wire, at ruddr_client/lib/src/protocol/, client, at ruddr_client/, server, at ruddr_server/ and ruddr_client/, units, at ruddr_server/lib/src/units/, and app, at ruddr_flutter/,',
     () {
