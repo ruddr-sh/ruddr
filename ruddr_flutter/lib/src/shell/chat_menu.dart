@@ -20,6 +20,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
@@ -1035,8 +1036,11 @@ class ChatMenuButton extends StatelessWidget {
 }
 
 /// Delete's sheet, opening as [asked] changes from where it stands, which
-/// takes no room.
-class DeleteSheetPopover extends StatelessWidget {
+/// takes no room. On the phone it asks at the screen's centre, over the
+/// whole screen dimmed, as everything that can't be undone does there
+/// ([AskOnce]; phone.md, *Unpair*; L538), with its words and its Delete,
+/// and goes once the chat is gone.
+class DeleteSheetPopover extends ConsumerWidget {
   const DeleteSheetPopover({
     super.key,
     required this.chat,
@@ -1049,13 +1053,32 @@ class DeleteSheetPopover extends StatelessWidget {
   final ValueChanged<bool>? onOpen;
 
   @override
-  Widget build(BuildContext context) => Popover(
-    sheetWidth: DeleteSheet.width,
-    openOn: asked,
-    onOpen: onOpen,
-    anchor: (context, toggle) => const SizedBox.shrink(),
-    panel: (context, close) => DeleteSheet(chat: chat, close: close),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (FormFactor.of(context) != FormFactor.phone) {
+      return Popover(
+        sheetWidth: DeleteSheet.width,
+        openOn: asked,
+        onOpen: onOpen,
+        anchor: (context, toggle) => const SizedBox.shrink(),
+        panel: (context, close) => DeleteSheet(chat: chat, close: close),
+      );
+    }
+    final asks = DeleteSheet.asksOf(ref, chat);
+    if (asks == null) return const SizedBox.shrink();
+    return AskOnce(
+      title: asks.title,
+      words: asks.forgets,
+      more: asks.stays,
+      yes: 'Delete',
+      openOn: asked,
+      onOpen: onOpen,
+      onYes: () {
+        ref.read(chatActionsProvider).delete(chat);
+        return null;
+      },
+      anchor: (context, ask) => const SizedBox.shrink(),
+    );
+  }
 }
 
 /// Delete's sheet (design page 17, delete; agents.md, *Delete*): what
@@ -1072,14 +1095,17 @@ class DeleteSheet extends ConsumerWidget {
   /// How wide it is over the window, as drawn.
   static const width = 520.0;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
+  /// What it asks of [id], here and at the phone's centre: its title by
+  /// the chat's name, what Ruddr forgets and what stays with its project,
+  /// and that its sessions stay their agents'; none once the chat is gone.
+  static ({String title, String forgets, String stays})? asksOf(
+    WidgetRef ref,
+    ChatId id,
+  ) {
     final chats = ref.watch(chatsProvider).value;
-    final chat = _chatIn(chats, this.chat);
-    if (chat == null) return const SizedBox.shrink();
+    final chat = _chatIn(chats, id);
+    if (chat == null) return null;
     final members = membersOf(chat, chats ?? const []);
-    final phone = Popover.inSheet(context);
     // Its agents' by their descriptors' names, in the registry's order
     // (A147): "Claude's", "Claude's and Codex's".
     final whose = (ref.watch(agentsProvider).value ?? Agents.none).namesOf([
@@ -1106,6 +1132,16 @@ class DeleteSheet extends ConsumerWidget {
             'Their sessions stay $whose, where they ran, and Bring in can '
                 'find them again.',
           );
+    return (title: 'Delete ${chat.name}?', forgets: forgets, stays: stays);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final asks = asksOf(ref, chat);
+    if (asks == null) return const SizedBox.shrink();
+    final (:title, :forgets, :stays) = asks;
+    final phone = Popover.inSheet(context);
     final lead = TextStyle(
       fontSize: FontSizes.s,
       height: 1.5,
@@ -1119,7 +1155,7 @@ class DeleteSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          SheetHead(glyph: Glyphs.trash, title: 'Delete ${chat.name}?'),
+          SheetHead(glyph: Glyphs.trash, title: title),
           Text(forgets, style: lead),
           Text(stays, style: lead),
           Padding(
@@ -1140,7 +1176,7 @@ class DeleteSheet extends ConsumerWidget {
                   tall: phone,
                   onPressed: () {
                     close();
-                    ref.read(chatActionsProvider).delete(chat.id);
+                    ref.read(chatActionsProvider).delete(chat);
                   },
                 ),
               ],

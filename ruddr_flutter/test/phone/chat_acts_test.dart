@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
+import '../support/ask_once.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -224,7 +225,7 @@ void main() {
       });
 
       testWidgets(
-        'when Delete… is chosen in its ⋮, Delete in its sheet, and its motion ends, '
+        'when Delete… is chosen in its ⋮, Delete in its question, and its motion ends, '
         "then Home's list has no Triage while the server holds it.",
         (tester) async {
           holdChatActs(backend);
@@ -232,7 +233,7 @@ void main() {
 
           await chooseInMenu(tester, 'Delete…');
           await settle(tester);
-          await tester.tap(inDeleteSheet(find.text('Delete')));
+          await tester.tap(inQuestion(find.text('Delete')));
           await settle(tester);
 
           expect(rowOfChat(AgentsPage.triage.id), findsNothing);
