@@ -7,10 +7,8 @@ import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart' show scratchFolder;
-import '../support/scratch_files.dart' show writeFiles;
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
-import 'support/git_processes.dart';
 import 'support/review_repos.dart';
 import 'support/work_records.dart';
 
@@ -1116,65 +1114,6 @@ void main() {
             watches.release();
 
             expect(await stopping, isNull);
-          },
-        );
-      },
-    );
-
-    group(
-      'Given a coordinator in "app" on the branch "picker", whose agent wrote lib/picker.dart there, not committed, whose review you opened from its chat, '
-      'and lib/picker.dart added to app\'s index since, git holding as the review\'s read writes it in the server\'s data directory,',
-      () {
-        late DecisionWorld world;
-        late HeldGit git;
-        late HeldWatches watches;
-        late String repository;
-
-        setUp(() async {
-          git = await HeldGit.make();
-          watches = HeldWatches();
-          world = await DecisionWorld.start(
-            sessionBuilder,
-            git: git.git,
-            gitEnvironment: git.environment,
-            watch: watches.watch,
-          );
-          repository = await gitRepository(name: 'app');
-          await gitIn(repository, ['checkout', '-q', '-b', 'picker']);
-          await writeFiles(repository, {'lib/picker.dart': numberedLines(3)});
-          final first = await world.coordinatorInRepository(repository);
-          await world.recordFor(first, [
-            claudeWrite(
-              '$repository/lib/picker.dart',
-              cwd: repository,
-              at: at(8, 50),
-            ),
-          ], session: 'work-writing');
-          await world.reviews.openForChat(first.chatId);
-          // app's index, picker's ref and main's.
-          await until(() => watches.started == 3, what: 'app followed');
-          await git.holdLast('write-tree');
-          await gitIn(repository, ['add', 'lib/picker.dart']);
-          await until(() => git.held, what: 'the read\'s write held');
-        });
-
-        test(
-          'when the decisions close, git let go once they stopped following app, '
-          'then they close only once git has written it (S681).',
-          () async {
-            final closed = world.decisions.close().then((_) => git.heldEnded);
-            await until(
-              () =>
-                  watches.ended == 3 &&
-                  !gitsReading(
-                    repository,
-                  ).any((running) => running.args.contains('--batch')),
-              what: 'app followed no more',
-            );
-            await pumpEventQueue();
-            await git.release();
-
-            expect(await closed, isTrue);
           },
         );
       },

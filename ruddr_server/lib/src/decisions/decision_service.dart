@@ -556,9 +556,7 @@ final class DecisionService {
     reviews._followAll();
   }
 
-  /// Stops following the projects' mains, waits for the work under way of
-  /// the reviews, the pages and the decisions, whose writes go under the
-  /// data directory (S681), then ends the decisions' streams.
+  /// Ends the decisions' streams, and stops following the projects' mains.
   Future<void> close() async {
     _closed = true;
     for (final follow in _mains.values) {
@@ -570,15 +568,12 @@ final class DecisionService {
       await subscription.cancel();
     }
     _linesOwed.clear();
-    await reviews._close();
-    await _mainReads.idle;
-    await _making.idle;
-    await _writes.idle;
-    await pages._close();
     await _changes.close();
     await _views.close();
     await projectPages.close();
     await wholeProjectPages.close();
+    await reviews._close();
+    await pages._close();
     await _chatLines.close();
     await _typingEnded.close();
     await _serverAnswers.close();

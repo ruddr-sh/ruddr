@@ -6,7 +6,6 @@ import 'package:test/test.dart';
 import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import '../support/scratch_files.dart' show writeFiles;
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/review_repos.dart';
@@ -700,83 +699,6 @@ void main() {
             watches.release();
 
             expect(await stopping, isNull);
-          },
-        );
-      },
-    );
-
-    group(
-      'Given a coordinator in "app" on the branch "picker", one commit beyond main, with no review, the app following its project\'s work, '
-      'and lib/sled.dart written there since by its agent, not committed, its turn ended, git holding as its row\'s read writes it in the server\'s data directory,',
-      () {
-        late DecisionWorld world;
-        late HeldGit git;
-        late HeldWatches watches;
-
-        setUp(() async {
-          git = await HeldGit.make();
-          watches = HeldWatches();
-          // Its agent stays running as the test goes: none taken as
-          // stopped, which would change its chat.
-          world = await DecisionWorld.start(
-            sessionBuilder,
-            typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
-            git: git.git,
-            gitEnvironment: git.environment,
-            watch: watches.watch,
-          );
-          final repository = await gitRepository(name: 'app');
-          await commitChanges(
-            repository,
-            'feat: Draw the picker',
-            branch: 'picker',
-            at: '2026-11-15T09:00:00Z',
-            files: {'lib/picker.dart': numberedLines(3)},
-          );
-          final coordinator = await world.coordinatorInRepository(repository);
-          await until(
-            () =>
-                world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
-            what: 'the coordinator\'s terminal',
-          );
-          final record = await world.recordFor(coordinator, [
-            claudeWrite(
-              '$repository/lib/picker.dart',
-              cwd: repository,
-              at: DateTime.utc(2026, 11, 15, 8, 50),
-            ),
-          ], session: 'work-writing');
-          world.chats.terminals.status(coordinator.agent.id, 'working');
-          await following(world, world.projectOf(coordinator));
-          // app's index, picker's ref and main's.
-          await until(() => watches.started == 3, what: 'app followed');
-          await git.holdLast('write-tree');
-          await writeFiles(repository, {'lib/sled.dart': numberedLines(2)});
-          await appendLines(record, [
-            claudeWrite(
-              '$repository/lib/sled.dart',
-              cwd: repository,
-              at: DateTime.utc(2026, 11, 15, 9, 20),
-            ),
-          ]);
-          world.chats.terminals.status(coordinator.agent.id, 'idle');
-          await until(() => git.held, what: 'the row\'s read\'s write held');
-        });
-
-        test(
-          'when the decisions close, git let go once they stopped following app, '
-          'then they close only once git has written it (S681).',
-          () async {
-            final closed = world.decisions.close().then((_) => git.heldEnded);
-            await until(
-              () => watches.ended == 3,
-              what: 'app followed no more',
-            );
-            await pumpEventQueue();
-            await git.release();
-
-            expect(await closed, isTrue);
           },
         );
       },

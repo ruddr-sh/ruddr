@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-19
+<!-- at 1fbd6439 -->
+
+- feat: Opens a page's localhost links on an iPhone at your PC's localhost, through Ruddr's server, as on Android, and says why below iOS 17, which can't. <!-- 20261221130231-S552.md -->
+- perf: A commit's changes in a large review show at once. <!-- 20261223182841-S625.md -->
+
 ## 1.1.0-18
 <!-- at 4c42c93a -->
 
