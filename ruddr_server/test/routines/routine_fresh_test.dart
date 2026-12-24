@@ -127,7 +127,7 @@ void main() {
           );
 
           test(
-            'when Sunday comes to 10:00, and you write "Skip the taxes." as it starts fresh, '
+            'when Sunday comes to 10:00, you write "Skip the taxes." as it starts fresh, and its new session is up once your message waits for it, '
             'then your message goes in first, and the run after it, the chat started fresh once.',
             () async {
               await world.clockAt(sunday);
@@ -135,12 +135,12 @@ void main() {
                 () => world.chats.runsOf(chat.chatId).length == 2,
                 what: 'its fresh launch',
               );
-              final sent = world.chats.agents.sendToChat(
+              // Answered once the server holds it for the new session.
+              await world.chats.agents.sendToChat(
                 chat.chatId,
                 'Skip the taxes.',
               );
               final fresh = await world.fresh(chat, 's705-rest-6');
-              await sent;
               await until(
                 () => world.chats.typedInto(fresh.agentId).isNotEmpty,
                 what: 'your message typed',
