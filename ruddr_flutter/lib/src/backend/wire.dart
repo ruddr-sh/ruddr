@@ -3429,6 +3429,8 @@ Routine? routineOf(wire.Routine routine) => switch (routine.id) {
     runs: routine.runs ?? '',
     nextAt: routine.nextAt,
     active: routine.active,
+    // A server from before it says nothing of it.
+    startsFresh: routine.startsFresh ?? false,
   ),
   null => null,
 };
