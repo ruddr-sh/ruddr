@@ -1075,11 +1075,16 @@ class EndpointChanges extends _isc.EndpointRef {
   /// the client, the newest landing first. A bundle built without git, or
   /// one whose baked file can't be read, answers with its build empty and
   /// no changes.
-  _ida.Future<_i6jxd3st.ServerChanges> list() =>
+  ///
+  /// An app that holds the changes it was last told names them by the mark
+  /// they came with, [held] (A461): while they stand, it's answered so, with
+  /// none of them ([ServerChanges.asHeld]). One that names none gets them
+  /// all.
+  _ida.Future<_i6jxd3st.ServerChanges> list({String? held}) =>
       caller.callServerEndpoint<_i6jxd3st.ServerChanges>(
         'changes',
         'list',
-        {},
+        {'held': held},
       );
 }
 

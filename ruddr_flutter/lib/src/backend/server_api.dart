@@ -1216,8 +1216,11 @@ abstract interface class ServerApi {
   /// nothing.
   set paired(bool paired);
 
-  /// `changes.list()`: the server's build and its changes (S90).
-  Future<wire.ServerChanges> changes();
+  /// `changes.list(held: held)`: the server's build and its changes (S90),
+  /// none of them while they stand as the app holds them, which it says by
+  /// the mark they came with, [held] (A461). A server from before the mark
+  /// ignores it.
+  Future<wire.ServerChanges> changes({String? held});
 
   /// `feedback.answer(answer)` (S581): an agent's answer you report, sent
   /// on to ruddr.sh with no account.
@@ -3205,7 +3208,8 @@ class ClientApi implements ServerApi {
       );
 
   @override
-  Future<wire.ServerChanges> changes() => client.changes.list();
+  Future<wire.ServerChanges> changes({String? held}) =>
+      client.changes.list(held: held);
 
   @override
   Future<wire.AnswerReportOutcome> reportAnswer(wire.AnsweredWrong answer) =>

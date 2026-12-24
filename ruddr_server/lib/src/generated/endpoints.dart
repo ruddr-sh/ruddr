@@ -1368,13 +1368,22 @@ class Endpoints extends _is.EndpointDispatch {
       methodConnectors: {
         'list': _is.MethodConnector(
           name: 'list',
-          params: {},
+          params: {
+            'held': _is.ParameterDescription(
+              name: 'held',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
           call:
               (
                 _is.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['changes'] as _izd73mre.ChangesEndpoint)
-                  .list(session),
+              ) async =>
+                  (endpoints['changes'] as _izd73mre.ChangesEndpoint).list(
+                    session,
+                    held: params['held'],
+                  ),
         ),
       },
     );

@@ -234,13 +234,19 @@ final class MarkMaker {
   );
 
   /// The digest of chat [chatId]'s [part], [content] as the server sends
-  /// it: 48 bits, as each is compared with the one it stands for alone.
-  String _digest(int chatId, String part, Object content) => base64Url.encode(
+  /// it.
+  String _digest(int chatId, String part, Object content) =>
+      digest('$_of $chatId $part', content);
+
+  /// The digest of [content] as the server sends it, which [of] says what
+  /// it is, a server's key first ([newKey]): 48 bits, as each is compared
+  /// with the one it stands for alone. What an app holds beside its chats
+  /// is marked by it too (A461).
+  static String digest(String of, Object content) => base64Url.encode(
     sha256
         .convert(
           utf8.encode(
-            '$_of $chatId $part '
-            '${SerializationManager.encodeForProtocol(content)}',
+            '$of ${SerializationManager.encodeForProtocol(content)}',
           ),
         )
         .bytes

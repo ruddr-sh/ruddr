@@ -15,5 +15,12 @@ fields:
   ### a server from before it said.
   version: String?
   ### Its changes, the newest landing first, one not committed yet before
-  ### them all.
+  ### them all; none for an app that holds them ([asHeld]).
   changes: List<ServerChange>
+  ### Their mark (A461), which the app keeps with them and gives back as it
+  ### asks again: only the server that made it reads it, since it started.
+  ### Null from a server from before it gave one.
+  mark: String?
+  ### Whether they stand as the app that asked holds them, as the mark it
+  ### gave says: they don't come again, and the app keeps its own.
+  asHeld: bool, default=false

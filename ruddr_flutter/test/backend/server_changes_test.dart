@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/change.dart';
 
 import '../support/fake_api.dart';
+import 'note_images_client_test.dart' show RecordingClient, backendOver;
 
 void main() {
   test('Given the server running 88be31a, with S86, a feat, and S88, a fix '
@@ -134,4 +135,27 @@ void main() {
 
     expect((runs.build, runs.version), ('88be31a', null));
   });
+
+  test(
+    "Given the server's generated client, its calls recorded, answering with what the server runs, marked m1, "
+    'when the app asks what it runs twice, '
+    'then changes.list is called naming no mark, then m1.',
+    () async {
+      final client = RecordingClient(
+        wire.ServerChanges(build: '88be31a', changes: [], mark: 'm1'),
+      );
+      final backend = backendOver(client);
+
+      await backend.serverChanges();
+      await backend.serverChanges();
+
+      expect(
+        [
+          for (final call in client.taken)
+            (call.endpoint, call.method, call.args['held']),
+        ],
+        [('changes', 'list', null), ('changes', 'list', 'm1')],
+      );
+    },
+  );
 }

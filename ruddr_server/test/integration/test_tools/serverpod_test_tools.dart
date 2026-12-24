@@ -2233,8 +2233,9 @@ class _ChangesEndpoint {
   final _is.SerializationManager _serializationManager;
 
   _ida.Future<_i1w410uf.ServerChanges> list(
-    _ist.TestSessionBuilder sessionBuilder,
-  ) async {
+    _ist.TestSessionBuilder sessionBuilder, {
+    String? held,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -2246,7 +2247,7 @@ class _ChangesEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'changes',
           methodName: 'list',
-          parameters: _ist.testObjectToJson({}),
+          parameters: _ist.testObjectToJson({'held': held}),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
