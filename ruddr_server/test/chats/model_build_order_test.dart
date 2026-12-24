@@ -2,7 +2,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/chats/row_reads.dart';
@@ -14,7 +13,6 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
-import '../transcripts/support/large_transcripts.dart';
 import 'support/compaction_world.dart' show claudeReply;
 import 'support/model_world.dart';
 
@@ -34,32 +32,6 @@ void main() {
         RuddrServices.chatList = null;
         RuddrServices.chatModels = null;
       });
-    }
-
-    /// [world]'s chats, one for each of [count] made-up transcripts, the
-    /// first made the least recently active: each labelled with its
-    /// transcript, its row read through it, in order.
-    Future<List<int>> chatsOf(ModelWorld world, int count) async {
-      final folder = await Directory.systemTemp.createTemp('build-order.');
-      addTearDown(() => folder.delete(recursive: true));
-      final ids = <int>[];
-      for (var n = 0; n < count; n++) {
-        final path = '${folder.path}/chat-$n.jsonl';
-        await writeTurns(
-          path,
-          turns: 1,
-          endedAgo: Duration(minutes: count - n),
-        );
-        final agent = await world.chats.launch();
-        await world.chats.labelSession(
-          agent.id,
-          sessionId: 'order-$n',
-          path: path,
-        );
-        await world.chats.readThrough(agent.chatId, path);
-        ids.add(agent.chatId);
-      }
-      return ids;
     }
 
     /// Brief and Triage, made-up chats, Triage the most recently active, on
