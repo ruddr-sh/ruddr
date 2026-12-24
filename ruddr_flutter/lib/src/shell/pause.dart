@@ -178,7 +178,7 @@ class PauseButton extends ConsumerWidget {
           glyph: glyph,
           label: label,
           tip: tip,
-          on: asking,
+          pressed: asking,
           onPressed: pause,
         ),
       ),
