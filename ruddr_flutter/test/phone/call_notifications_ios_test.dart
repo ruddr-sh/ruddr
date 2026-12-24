@@ -140,36 +140,100 @@ void main() {
     },
   );
 
+  group(
+    "Given Search's decision, call 42, and Observações's check, call 41, pushed to an iPhone, neither read in time,",
+    () {
+      late FakeIOSNotifications iOS;
+      late CallNotifications notifications;
+
+      setUp(() async {
+        iOS = FakeIOSNotifications(messenger);
+        notifications = CallNotifications(FlutterLocalNotificationsPlugin());
+        await notifications.start();
+      });
+
+      test(
+        'when the app posts both at once, in the same second, '
+        "then iOS shows both, each under its call's id (S548, S564).",
+        () async {
+          await Future.wait([
+            notifications.post(
+              pushedAs(42, CallsPage.searchDecision.item),
+              null,
+              posted: CallsPage.at,
+            ),
+            notifications.post(
+              pushedAs(41, CallsPage.screenCheck.item),
+              null,
+              posted: CallsPage.at,
+            ),
+          ]);
+          final showing = await notifications.showing();
+
+          expect(
+            {for (final shown in showing) shown.id: shown.item},
+            {
+              42: pushedAs(42, CallsPage.searchDecision.item),
+              41: pushedAs(41, CallsPage.screenCheck.item),
+            },
+          );
+        },
+      );
+
+      test(
+        "when the app posts both at once, in the same second, and FCM then brings call 42's gone while it's behind, "
+        "then iOS shows Observações's check alone, call 41's (S564).",
+        () async {
+          await Future.wait([
+            notifications.post(
+              pushedAs(42, CallsPage.searchDecision.item),
+              null,
+              posted: CallsPage.at,
+            ),
+            notifications.post(
+              pushedAs(41, CallsPage.screenCheck.item),
+              null,
+              posted: CallsPage.at,
+            ),
+          ]);
+          await onPushBehind(
+            RemoteMessage(
+              data: {
+                ...pushedAs(42, CallsPage.searchDecision.item).data,
+                'gone': '1',
+              },
+            ),
+          );
+
+          expect(iOS.shown.keys, ['41']);
+        },
+      );
+    },
+  );
+
   test(
-    "Given Search's decision and Observações's check pushed to an iPhone, neither call read in time, "
-    'when the app posts both notifications within one second, '
-    'then iOS shows both, as each goes under its own id (S548).',
+    "Given two replies to your notes on Search's decision, calls 46 and 47, pushed to an iPhone, the server reading the newest, 47, for either, "
+    'when the app posts both, '
+    'then iOS shows both, under 46 and 47 (S564).',
     () async {
-      FakeIOSNotifications(messenger);
+      final iOS = FakeIOSNotifications(messenger);
       final notifications = CallNotifications(
         FlutterLocalNotificationsPlugin(),
       );
       await notifications.start();
 
       await notifications.post(
-        CallsPage.searchDecision.item,
-        null,
-        posted: CallsPage.at,
+        pushedAs(46, CallsPage.searchReply.item),
+        CallsPage.searchSecondReply,
+        posted: CallsPage.searchReply.at,
       );
       await notifications.post(
-        CallsPage.screenCheck.item,
-        null,
-        posted: CallsPage.at.add(const Duration(milliseconds: 200)),
+        pushedAs(47, CallsPage.searchSecondReply.item),
+        CallsPage.searchSecondReply,
+        posted: CallsPage.searchSecondReply.at,
       );
-      final showing = await notifications.showing();
 
-      expect(
-        [for (final shown in showing) shown.item],
-        unorderedEquals([
-          CallsPage.searchDecision.item,
-          CallsPage.screenCheck.item,
-        ]),
-      );
+      expect(iOS.shown.keys, ['46', '47']);
     },
   );
 

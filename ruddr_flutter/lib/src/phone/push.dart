@@ -205,12 +205,14 @@ final class CallNotifications {
   }
 
   /// Posts [item]'s notification, [posted] now: its [call]'s words when
-  /// they were read, else its kind alone. It goes under its call's id, its
-  /// own row's on the server; or, when its call wasn't read, under one no
-  /// notification showing has ([_freeIdFrom]). iOS shows one notification
-  /// per id, and replaces the one showing under an id posted again, so
-  /// that two calls their pushes name alike, as two replies to your notes
-  /// on one decision, show both (S548).
+  /// they were read, else its kind alone. It goes under its call's own row
+  /// on the server, which its push names and no other call has (S564), as
+  /// Ruddr's extension shows it on an iPhone (PushNote.swift). iOS shows
+  /// one notification per id, and replaces the one showing under an id
+  /// posted again, so that two calls alike, as two replies to your notes on
+  /// one decision, show both (S548), whenever each is posted. A server from
+  /// before S564 names no row: then the row of the [call] read, else the
+  /// second it was [posted], which Android tells apart by its tag.
   Future<void> post(
     CallItem item,
     Call? call, {
@@ -218,7 +220,10 @@ final class CallNotifications {
   }) async {
     final words = pushedWords(item, call);
     final kept = payloadOf(item, posted);
-    final id = call?.id ?? await _freeIdFrom(posted);
+    final id =
+        item.call ??
+        call?.id ??
+        posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff;
     await _plugin.show(
       id: id,
       title: words.title,
@@ -236,19 +241,6 @@ final class CallNotifications {
       ),
       payload: kept,
     );
-  }
-
-  /// The first id from the second [posted] falls in that no notification
-  /// showing goes under, each one after a taken one tried in turn.
-  Future<int> _freeIdFrom(DateTime posted) async {
-    final taken = {
-      for (final shown in await _plugin.getActiveNotifications()) shown.id,
-    };
-    var id = posted.millisecondsSinceEpoch ~/ 1000 % 0x7fffffff;
-    while (taken.contains(id)) {
-      id = (id + 1) % 0x7fffffff;
-    }
-    return id;
   }
 
   /// The calls' notifications showing now, by what their tags keep, or
@@ -275,11 +267,12 @@ final class CallNotifications {
   /// (ios/Runner/ShownNotifications.swift).
   static const _shownOnIPhone = MethodChannel('ruddr/notifications');
 
-  /// Takes down each notification of [item] showing, by the id and the
-  /// tag it was posted with; with none, does nothing.
+  /// Takes down the notification of [item]'s call showing, and no other
+  /// call's ([CallItem.isCallOf]), by the id and the tag it was posted
+  /// with; with none, does nothing.
   Future<void> takeDown(CallItem item) async {
     for (final shown in await showing()) {
-      if (shown.item == item) await remove(shown);
+      if (shown.item.isCallOf(item)) await remove(shown);
     }
   }
 

@@ -81,13 +81,16 @@ final class CallWorld {
   /// The words each push in [pushes] carried, in its order (S557).
   final pushedWords = <PushWords?>[];
 
+  /// The row each of [pushes] named its call by (S564), in order.
+  final pushedCalls = <int>[];
+
   /// The ids of the devices each push reaches, as FCM took it for them:
   /// none until a test names them.
   var reaches = const <int>[];
 
-  /// The gones the calls told (S112), in order: each its push's data, and
-  /// the ids of the devices it went to.
-  final gones = <({PushData data, List<int> to})>[];
+  /// The gones the calls told (S112), in order: each the row it named its
+  /// call by, its push's data, and the ids of the devices it went to.
+  final gones = <({int call, PushData data, List<int> to})>[];
 
   /// What the calls logged, across restarts.
   final logLines = <String>[];
@@ -116,12 +119,14 @@ final class CallWorld {
       transcripts: chats.transcripts,
       projects: decisions.projects,
       asks: chats.asks,
-      push: (data, words) async {
+      push: (call, data, words) async {
+        pushedCalls.add(call);
         pushes.add(data);
         pushedWords.add(words);
         return reaches;
       },
-      gone: (data, to) async => gones.add((data: data, to: to)),
+      gone: (call, data, to) async =>
+          gones.add((call: call, data: data, to: to)),
       now: () => DateTime.now().add(_ahead),
       log: logLines.add,
     );
