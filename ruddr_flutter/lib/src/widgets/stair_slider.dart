@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
+import 'middle_cut.dart' show lineWidthOf;
 import 'touch_target.dart';
 import 'unselected.dart';
 
@@ -112,6 +114,13 @@ class _StairSliderState extends State<StairSlider> {
             ? 0.0
             : (width - 2 * sizes.inset) / (values.length - 1);
         double xOf(num stop) => sizes.inset + stop * step;
+        // Every word shows, but where the phone's text is larger, those
+        // that stand clear of the others.
+        final clear = TextSize.larger(context)
+            ? _clear(context, values, at: at, words: words, xOf: xOf)
+            : const <int>{};
+        final wordsGrow =
+            (TextSize.times(context, sizes.words) - 1) * sizes.words * 1.2;
         // Its track, its stair up to [thumb] and its thumb there; none for
         // null.
         Widget track(double? thumb) => Stack(
@@ -181,7 +190,7 @@ class _StairSliderState extends State<StairSlider> {
                   },
                   onHorizontalDragCancel: () => setState(() => _dragged = null),
                   child: SizedBox(
-                    height: sizes.height,
+                    height: sizes.height + wordsGrow,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -199,24 +208,25 @@ class _StairSliderState extends State<StairSlider> {
                           },
                         ),
                         for (final (stop, value) in values.indexed)
-                          _word(
-                            stop: stop,
-                            last: values.length - 1,
-                            top: sizes.wordsTop,
-                            inset: sizes.inset,
-                            x: xOf(stop),
-                            child: Text(
-                              value,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: stop == at
-                                  ? words.copyWith(
-                                      color: palette.ink,
-                                      fontWeight: FontWeight.w600,
-                                    )
-                                  : words,
+                          if (clear.isEmpty || clear.contains(stop))
+                            _word(
+                              stop: stop,
+                              last: values.length - 1,
+                              top: sizes.wordsTop,
+                              inset: sizes.inset,
+                              x: xOf(stop),
+                              child: Text(
+                                value,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: stop == at
+                                    ? words.copyWith(
+                                        color: palette.ink,
+                                        fontWeight: FontWeight.w600,
+                                      )
+                                    : words,
+                              ),
                             ),
-                          ),
                       ],
                     ),
                   ),
@@ -229,6 +239,45 @@ class _StairSliderState extends State<StairSlider> {
     );
   }
 }
+
+/// The stops of a slider's [values] whose words, in [words], stand clear of
+/// each other under stops at [xOf]: the one it is [at] first, then its first
+/// and its last, then the rest in their order, each where it meets none
+/// before it. A stop with no word keeps its dot, its word showing as the
+/// thumb comes to it.
+Set<int> _clear(
+  BuildContext context,
+  List<String> values, {
+  required int? at,
+  required TextStyle words,
+  required double Function(num stop) xOf,
+}) {
+  final last = values.length - 1;
+  final taken = <int, (double, double)>{};
+  for (final stop in {?at, 0, last, ...Iterable<int>.generate(last + 1)}) {
+    final wide = lineWidthOf(
+      context,
+      values[stop],
+      style: words.copyWith(fontWeight: FontWeight.w600),
+    );
+    final left = switch (stop) {
+      0 => xOf(0),
+      _ when stop == last => xOf(last) - wide,
+      _ => xOf(stop) - wide / 2,
+    };
+    final right = left + wide;
+    if (taken.values.every(
+      (other) => right + _apart <= other.$1 || left >= other.$2 + _apart,
+    )) {
+      taken[stop] = (left, right);
+    }
+  }
+  return {...taken.keys};
+}
+
+/// The least room between two words under a slider, once they don't all
+/// have it.
+const _apart = 6.0;
 
 /// The word [child] of stop [stop] of a slider whose last is [last], [top]
 /// down from its top: the first's from the track's start, [inset] in, the

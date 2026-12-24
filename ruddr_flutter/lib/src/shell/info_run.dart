@@ -28,6 +28,7 @@ import '../widgets/line_box.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/whole_line.dart';
 import 'chat_models.dart';
 import 'context_donut.dart' show tokensLabel;
 import 'decision_card.dart';
@@ -1890,8 +1891,6 @@ class InfoLineRow extends StatelessWidget {
       (final drawn?, final tip?) => Tip(tip: tip, child: drawn),
       (final drawn, _) => drawn,
     };
-    // Each 14 px lead and the 8 px after it.
-    final lead = [icon, face].nonNulls.length * InfoLineRow.lead;
     return DefaultTextStyle.merge(
       style: TextStyle(
         fontSize: FontSizes.s,
@@ -1904,74 +1903,83 @@ class InfoLineRow extends StatelessWidget {
       child: LineBox(
         fontSize: FontSizes.s,
         height: height,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            mainAxisAlignment:
-                DefaultTextStyle.of(context).textAlign == TextAlign.end
-                ? MainAxisAlignment.end
-                : MainAxisAlignment.start,
-            children: [
-              if (icon != null) ...[icon, const SizedBox(width: 8)],
-              if (face != null) ...[face, const SizedBox(width: 8)],
-              // What happened keeps its room; the detail is cut short first.
-              // A line that says it with its detail alone, as the agent's
-              // words do, leads with that.
-              if (what.isNotEmpty)
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: math.max(0, constraints.maxWidth - lead),
-                  ),
-                  child: _What(
-                    what,
-                    link: link,
-                    onLink: onLink,
-                    code: code,
-                    inInk: inInk,
-                    style: TextStyle(
-                      fontWeight: inInk == null
-                          ? FontWeight.w500
-                          : FontWeight.w400,
-                      color: warn || strong ? palette.ink2 : null,
-                    ),
-                  ),
-                ),
-              if (detail != null)
-                Flexible(
-                  child: Padding(
-                    padding: EdgeInsets.only(left: what.isEmpty ? 0 : 8),
-                    child: switch (detail._kind) {
-                      _Detail.file => _File(detail),
-                      _Detail.code => Text(detail.text, style: _code),
-                      _Detail.quote => MessageLine(
-                        detail.text,
-                        style: quoted(context),
-                        chips: true,
+        child: Row(
+          mainAxisAlignment:
+              DefaultTextStyle.of(context).textAlign == TextAlign.end
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: [
+            if (icon != null) ...[icon, const SizedBox(width: 8)],
+            if (face != null) ...[face, const SizedBox(width: 8)],
+            // Its words take what its time and what follows it leave.
+            Flexible(
+              child: LayoutBuilder(
+                builder: (context, words) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // What happened keeps its room; the detail is cut short first.
+                    // A line that says it with its detail alone, as the agent's
+                    // words do, leads with that.
+                    if (what.isNotEmpty)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: words.maxWidth),
+                        child: WholeLine(
+                          child: _What(
+                            what,
+                            link: link,
+                            onLink: onLink,
+                            code: code,
+                            inInk: inInk,
+                            style: TextStyle(
+                              fontWeight: inInk == null
+                                  ? FontWeight.w500
+                                  : FontWeight.w400,
+                              color: warn || strong ? palette.ink2 : null,
+                            ),
+                          ),
+                        ),
                       ),
-                      _Detail.plain => MessageLine(
-                        detail.text,
-                        written: true,
-                        chips: true,
+                    if (detail != null)
+                      Flexible(
+                        child: Padding(
+                          padding: EdgeInsets.only(left: what.isEmpty ? 0 : 8),
+                          child: switch (detail._kind) {
+                            _Detail.file => _File(detail),
+                            _Detail.code => Text(detail.text, style: _code),
+                            _Detail.quote => MessageLine(
+                              detail.text,
+                              style: quoted(context),
+                              chips: true,
+                            ),
+                            _Detail.plain => WholeLine(
+                              child: MessageLine(
+                                detail.text,
+                                written: true,
+                                chips: true,
+                              ),
+                            ),
+                            _Detail.words => WholeLine(
+                              child: MessageLine(
+                                detail.text,
+                                lead: detail.lead,
+                                chips: true,
+                              ),
+                            ),
+                          },
+                        ),
                       ),
-                      _Detail.words => MessageLine(
-                        detail.text,
-                        lead: detail.lead,
-                        chips: true,
-                      ),
-                    },
-                  ),
+                  ],
                 ),
-              if (when case final time?)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text(time),
-                ),
-              if (trailing case final trailing?)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: trailing,
-                ),
-            ],
-          ),
+              ),
+            ),
+            if (when case final time?)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(time),
+              ),
+            if (trailing case final trailing?)
+              Padding(padding: const EdgeInsets.only(left: 8), child: trailing),
+          ],
         ),
       ),
     );

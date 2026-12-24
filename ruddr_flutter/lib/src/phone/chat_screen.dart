@@ -204,7 +204,9 @@ class ChatScreen extends ConsumerWidget {
     // agent's screen does, and its body gives way under them. The keyboard's
     // steps lay it out again, and build none of it (A178).
     return OverKeyboard(
-      least: (full ? 0 : PhoneAppBar.height + StateStrip.height) + doorsHeight,
+      least:
+          (full ? 0 : PhoneAppBar.heightOf(context) + StateStrip.height) +
+          doorsHeight,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

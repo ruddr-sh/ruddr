@@ -16,6 +16,7 @@ import '../shell/screen_view.dart';
 import '../shell/terminal_links.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/least_height.dart';
 import '../widgets/state_fade.dart';
@@ -101,9 +102,9 @@ class EmergencyScreen extends HookConsumerWidget {
     // the room between them and what's staged on the box's edge, the
     // screen's text then having none.
     final least =
-        PhoneAppBar.height +
+        PhoneAppBar.heightOf(context) +
         _keysTop +
-        TerminalKeysRow.height +
+        TerminalKeysRow.heightOf(context) +
         _boxTop +
         stagedRoom +
         Composer.least(context);
@@ -337,6 +338,7 @@ class PhoneTerminal extends HookConsumerWidget {
         ),
         Positioned(
           top: 8,
+          left: 8,
           right: 8,
           child: TerminalNotes(narrow: narrow, keys: yours, giveBack: giveBack),
         ),
@@ -480,8 +482,8 @@ class TerminalKeysRow extends StatelessWidget {
   /// Whether a tap presses a key, which it doesn't while Ctrl+C asks.
   final bool enabled;
 
-  /// How tall the row is.
-  static const height = _Key.height;
+  /// How tall the row is under [context].
+  static double heightOf(BuildContext context) => _Key.heightOf(context);
 
   /// The room between keys.
   static const _gap = 6.0;
@@ -532,8 +534,13 @@ class _Key extends StatefulWidget {
   /// What a tap does, or null while the key waits.
   final VoidCallback? onTap;
 
-  /// How tall a key is.
-  static const height = 32.0;
+  /// How big its label is.
+  static const _size = 12.5;
+
+  /// How tall a key is under [context]: 32, or as tall as its label needs
+  /// where the phone's text is larger ([TextSize]).
+  static double heightOf(BuildContext context) =>
+      TextSize.box(context, 32, fontSize: _size, height: 1);
 
   @override
   State<_Key> createState() => _KeyState();
@@ -546,6 +553,7 @@ class _KeyState extends State<_Key> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final enabled = widget.onTap != null;
+    final height = _Key.heightOf(context);
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -560,25 +568,30 @@ class _KeyState extends State<_Key> {
           child: StateFade(
             on: _down,
             builder: (context, t, label) => Container(
-              height: _Key.height,
+              height: height,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Color.lerp(palette.surface, palette.hoverRaised, t),
-                borderRadius: BorderRadius.circular(Radii.control(_Key.height)),
+                borderRadius: BorderRadius.circular(Radii.control(height)),
               ),
               child: label,
             ),
-            child: Text(
-              widget.label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.clip,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                height: 1,
-                color: palette.ink2,
+            // An eighth of the row holds its label a little smaller where
+            // the phone's text is large.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: _Key._size,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                  color: palette.ink2,
+                ),
               ),
             ),
           ),

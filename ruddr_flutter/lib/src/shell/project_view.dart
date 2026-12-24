@@ -17,6 +17,7 @@ import '../model/routine.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../theme/form_factor.dart';
@@ -1010,6 +1011,7 @@ class _ArchivedRow extends HookConsumerWidget {
           member: false,
           faces: TreeFaces.overviewOf(context),
           height: 44,
+          lines: room.maxWidth >= TreeColumns._least + _columns ? 1 : 2,
           hangFrom: 0,
           ring: palette.page,
           onTap: () => ref.read(openChatIdProvider.notifier).open(chat.id),
@@ -1619,6 +1621,7 @@ class TreeRowFrame extends HookWidget {
     required this.member,
     this.faces = TreeFaces.drawn,
     required this.height,
+    this.lines = 1,
     required this.hangFrom,
     required this.ring,
     required this.children,
@@ -1638,7 +1641,10 @@ class TreeRowFrame extends HookWidget {
   /// How large its face is, and where it and its words stand.
   final TreeFaces faces;
 
+  /// How tall it is at 100 %, around its [lines], one or two: as tall as
+  /// they need where the phone's text is larger ([TextSize]).
   final double height;
+  final int lines;
 
   /// How far above it the line it hangs from starts: as far as the room
   /// between it and the row over it.
@@ -1658,6 +1664,13 @@ class TreeRowFrame extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final tap = onTap;
+    final height = TextSize.box(
+      context,
+      this.height,
+      fontSize: FontSizes.s,
+      height: Fonts.height,
+      under: lines > 1 ? FontSizes.s : null,
+    );
     Widget row = StateFade(
       on: hovered.value,
       builder: (context, t, row) => Container(

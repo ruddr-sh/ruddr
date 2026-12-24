@@ -5,7 +5,9 @@ import '../model/chat.dart';
 import '../model/routine.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_line.dart';
 import 'chat_avatar.dart' show ChatAvatar;
 import 'find_field.dart' show findsIn;
 import 'list_groups.dart' show FoldChevron;
@@ -84,40 +86,50 @@ class RoutineTreeRow extends HookConsumerWidget {
           name: name,
           phone: phone,
         );
+        final under = TextSize.larger(context);
+        final named = Text(
+          routine.name,
+          style: TreeColumns.nameType(
+            false,
+          ).copyWith(color: routine.active ? palette.ink : palette.ink3),
+        );
+        final when = WholeLine(
+          child: Text(
+            phone
+                ? switch (routine) {
+                    Routine(active: false) => 'off',
+                    Routine(:final nextAt?) => nextRunShortLabel(nextAt, now),
+                    _ => '',
+                  }
+                : routineWhen(routine, now),
+            style: muted,
+          ),
+        );
         return TreeRowFrame(
           lead: Glyph(Glyphs.clock, size: 14, color: palette.ink3),
           member: false,
           faces: TreeFaces.overviewOf(context),
-          height: 28,
+          height: under ? 44 : 28,
+          lines: under ? 2 : 1,
           hangFrom: 0,
           ring: palette.page,
           onTap: () => showChatRoutine(ref, chat.id, routine.name),
           children: [
-            SizedBox(
-              width: columns.name,
-              child: Text(
-                routine.name,
-                style: TreeColumns.nameType(
-                  false,
-                ).copyWith(color: routine.active ? palette.ink : palette.ink3),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                phone
-                    ? switch (routine) {
-                        Routine(active: false) => 'off',
-                        Routine(:final nextAt?) => nextRunShortLabel(
-                          nextAt,
-                          now,
-                        ),
-                        _ => '',
-                      }
-                    : routineWhen(routine, now),
-                style: muted,
-              ),
-            ),
+            // When it runs under its name where the phone's text is larger,
+            // which leaves them no room side by side.
+            if (under)
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [named, when],
+                ),
+              )
+            else ...[
+              SizedBox(width: columns.name, child: named),
+              const SizedBox(width: 10),
+              Expanded(child: when),
+            ],
             if (!phone) ...[
               const SizedBox(width: 10),
               ChatAvatar(chat: chat, size: 16, ring: palette.page),

@@ -24,6 +24,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -42,6 +43,8 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/unselected.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/whole_line.dart';
+import '../widgets/whole_or_none.dart';
 import 'box_lists.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
@@ -398,10 +401,13 @@ class ChatThreadLine extends ConsumerWidget {
             },
       ),
     );
+    // Wider as its words grow with the phone's text, up to the whole line.
+    final share = math.min(1, .78 * TextSize.times(context, FontSizes.s));
     final pill = LayoutBuilder(
       builder: (context, room) => ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: room.maxWidth * .78),
+        constraints: BoxConstraints(maxWidth: room.maxWidth * share),
         child: _LinePill(
+          endsWithin: room.maxWidth * share * _LinePill.endsShare,
           thread: thread,
           selected: selected,
           now: now,
@@ -438,11 +444,13 @@ class ChatThreadLine extends ConsumerWidget {
                   size: 16,
                   ring: palette.page,
                 ),
-              Text(
-                yours
-                    ? 'You started a thread'
-                    : '${chat.agentName} started a thread',
-                style: small,
+              Flexible(
+                child: Text(
+                  yours
+                      ? 'You started a thread'
+                      : '${chat.agentName} started a thread',
+                  style: small,
+                ),
               ),
             ],
           ),
@@ -459,11 +467,17 @@ class ChatThreadLine extends ConsumerWidget {
 /// A thread's line itself (`.tl`, `.tl.sel`, `.tl.done`).
 class _LinePill extends ConsumerWidget {
   const _LinePill({
+    required this.endsWithin,
     required this.thread,
     required this.selected,
     required this.now,
     required this.onTap,
   });
+
+  /// How wide its replies and its time stand at the most, a share of it,
+  /// its topic taking the rest: short of that, its time goes.
+  final double endsWithin;
+  static const endsShare = .64;
 
   final ChatThread thread;
   final bool selected;
@@ -501,24 +515,35 @@ class _LinePill extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (thread.unread && !done) ...[
-              const UnreadDot(),
-              const SizedBox(width: UnreadDot.gap),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: endsWithin),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (thread.unread && !done) ...[
+                const UnreadDot(),
+                const SizedBox(width: UnreadDot.gap),
+              ],
+              Text(repliesLabel(thread)),
+              if (!done && thread.lastAt != null)
+                Flexible(
+                  child: WholeOrNone(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        ref.watch(threadLateProvider(thread.id))
+                            ? 'On its way'
+                            : stampLabel(thread.lastAt!, now),
+                      ),
+                    ),
+                  ),
+                ),
             ],
-            Text(repliesLabel(thread)),
-          ],
-        ),
-        if (!done && thread.lastAt != null)
-          Text(
-            ref.watch(threadLateProvider(thread.id))
-                ? 'On its way'
-                : stampLabel(thread.lastAt!, now),
           ),
+        ),
       ],
     );
+    final height = TextSize.box(context, 28, height: 1);
     return Control(
       onTap: onTap,
       on: selected,
@@ -529,13 +554,13 @@ class _LinePill extends ConsumerWidget {
           : 'Thread ${thread.topic}, ${repliesLabel(thread)}',
       words: ControlWords.apart,
       builder: (context, look, child) => Container(
-        height: 28,
+        height: height,
         padding: EdgeInsets.fromLTRB(done ? 4 : 8, 0, 10, 0),
         decoration: BoxDecoration(
           color: palette.hoverRaised.withValues(
             alpha: palette.hoverRaised.a * look.lit,
           ),
-          borderRadius: BorderRadius.circular(Radii.control(28)),
+          borderRadius: BorderRadius.circular(Radii.control(height)),
           // Its ring gives way to its ground, as `.tl.sel` has it.
           border: done
               ? null
@@ -1568,8 +1593,14 @@ class _LastWords extends ConsumerWidget {
         starts &&
         thread.words == null &&
         foldedName(words) == foldedName(titleOf(ref, chat, thread));
-    Text plain(String line) =>
-        Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    Widget plain(String line) => WholeLine(
+      child: Text(
+        line,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
     final (by, line) = switch (words) {
       _ when !thread.open => (
         thread.resolvedByAgent ?? false,
@@ -1594,7 +1625,7 @@ class _LastWords extends ConsumerWidget {
     return Padding(
       padding: _around,
       child: SizedBox(
-        height: _face,
+        height: TextSize.box(context, _face, height: 1.2),
         child: Unselected(
           child: Row(
             spacing: 8,
@@ -2788,17 +2819,18 @@ class NewThreadTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 26);
     return Row(
       spacing: 8,
       children: [
         Glyph(Glyphs.thread, size: 13, color: palette.ink3),
         Expanded(
           child: Container(
-            height: 26,
+            height: tall,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.control(26)),
+              borderRadius: BorderRadius.circular(Radii.control(tall)),
               border: Border.all(color: palette.line2),
             ),
             child: _TitleField(

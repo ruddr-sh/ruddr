@@ -1,13 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart'
+    show listEquals, precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import 'glide_size.dart';
 import 'glyph.dart';
@@ -99,11 +101,30 @@ class _HeaderChipState extends State<HeaderChip> {
     final bare = widget.bare;
     final small = widget.small;
     final detail = widget.detail;
-    final outlinedHeight = small
-        ? 24.0
+    final fontSize = outlined
+        ? small
+              ? FontSizes.xs
+              : widget.large
+              ? FontSizes.l
+              : FontSizes.s
         : widget.large
-        ? 36.0
-        : 28.0;
+        ? FontSizes.m
+        : FontSizes.s;
+    // As tall as its words need, where the phone's text is larger (A496).
+    final height = TextSize.box(
+      context,
+      outlined
+          ? small
+                ? 24
+                : widget.large
+                ? 36
+                : 28
+          : widget.large
+          ? 30
+          : 24,
+      fontSize: fontSize,
+      height: 1,
+    );
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -118,7 +139,7 @@ class _HeaderChipState extends State<HeaderChip> {
                 on: _hovered,
                 builder: (context, t, row) => outlined
                     ? Container(
-                        height: outlinedHeight,
+                        height: height,
                         padding: bare
                             ? const EdgeInsets.fromLTRB(
                                 HeaderChip.bareInset,
@@ -148,14 +169,14 @@ class _HeaderChipState extends State<HeaderChip> {
                                   ),
                                 },
                           borderRadius: BorderRadius.circular(
-                            Radii.control(outlinedHeight),
+                            Radii.control(height),
                           ),
                         ),
                         foregroundDecoration: bare
                             ? null
                             : BoxDecoration(
                                 borderRadius: BorderRadius.circular(
-                                  Radii.control(outlinedHeight),
+                                  Radii.control(height),
                                 ),
                                 border: PixelBorder.allOf(
                                   context,
@@ -165,7 +186,7 @@ class _HeaderChipState extends State<HeaderChip> {
                         child: row,
                       )
                     : Container(
-                        height: widget.large ? 30 : 24,
+                        height: height,
                         padding: widget.large
                             ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
                             : const EdgeInsets.fromLTRB(10, 0, 6, 0),
@@ -199,18 +220,12 @@ class _HeaderChipState extends State<HeaderChip> {
                             overflow: TextOverflow.ellipsis,
                             style: outlined
                                 ? TextStyle(
-                                    fontSize: small
-                                        ? FontSizes.xs
-                                        : widget.large
-                                        ? FontSizes.l
-                                        : FontSizes.s,
+                                    fontSize: fontSize,
                                     height: 1,
                                     color: small ? palette.ink2 : palette.ink,
                                   )
                                 : TextStyle(
-                                    fontSize: widget.large
-                                        ? FontSizes.m
-                                        : FontSizes.s,
+                                    fontSize: fontSize,
                                     fontWeight: FontWeight.w500,
                                     height: 1,
                                     color: palette.ink2,
@@ -370,14 +385,25 @@ class Tabs<T> extends StatelessWidget {
   /// raised, as an agent's card's roles do (L215).
   final bool wraps;
 
-  /// How tall each is: 24, or 36 for the thumb, as in the phone's sheet
-  /// ([heightOn]).
+  /// How tall each is drawn at 100 %: 24, or 36 for the thumb, as in the
+  /// phone's sheet ([heightOn]).
   final double height;
+
+  /// How tall each stands under [context], as tall as its words need where
+  /// the phone's text is larger ([TextSize]).
+  double _heightIn(BuildContext context) => TextSize.box(
+    context,
+    height,
+    fontSize: _labelStyle().fontSize!,
+    height: 1,
+  );
 
   /// How tall the rail's tabs stand on [context]'s device, and a panel's
   /// with them (look.md, *Tabs*): 24, or 36 on the phone, for the thumb.
   static double heightOn(BuildContext context) =>
-      FormFactor.of(context) == FormFactor.phone ? 36 : 24;
+      FormFactor.of(context) == FormFactor.phone
+      ? TextSize.box(context, 36, fontSize: FontSizes.m, height: 1)
+      : 24;
 
   /// How many of what each holds wait on you, which its tab says after its
   /// label in the accent, as a review's Threads (A151); none at none, or
@@ -508,6 +534,7 @@ class Tabs<T> extends StatelessWidget {
         ),
       );
     }
+    final height = _heightIn(context);
     return Container(
       padding: const EdgeInsets.all(_gap),
       decoration: BoxDecoration(
@@ -590,6 +617,7 @@ class Tabs<T> extends StatelessWidget {
               even: even,
               fills: fillsByWords,
               comes: [for (final value in values) comesOf?.call(value) ?? 1],
+              wraps: TextSize.larger(context),
               children: [
                 for (final value in values)
                   switch (comesOf) {
@@ -751,6 +779,7 @@ class Tabs<T> extends StatelessWidget {
   }) {
     final palette = Palette.of(context);
     final brightness = Theme.of(context).brightness;
+    final height = _heightIn(context);
     final takes = this.takes?.call(value) ?? true;
     final glyph = glyphOf?.call(value);
     final dot = dotOf?.call(value);
@@ -856,6 +885,9 @@ class Tabs<T> extends StatelessWidget {
 /// One that [comes] or goes takes that share of its width and of the room
 /// before it, cut at its end, those beside it gliding; in a row they
 /// [fills], from standing each as wide ([Tabs.comesOf]).
+///
+/// [wraps], as in the phone's larger text, every label stands whole, those
+/// a row can't hold even at [narrowest] on the next (A496).
 class _SidesRow extends MultiChildRenderObjectWidget {
   const _SidesRow({
     required this.gap,
@@ -864,6 +896,7 @@ class _SidesRow extends MultiChildRenderObjectWidget {
     required this.even,
     required this.fills,
     required this.comes,
+    required this.wraps,
     required super.children,
   });
 
@@ -875,6 +908,7 @@ class _SidesRow extends MultiChildRenderObjectWidget {
 
   /// How far each of its children stands open, from 0 to 1.
   final List<double> comes;
+  final bool wraps;
 
   @override
   _RenderSidesRow createRenderObject(BuildContext context) => _RenderSidesRow(
@@ -884,6 +918,7 @@ class _SidesRow extends MultiChildRenderObjectWidget {
     even: even,
     fills: fills,
     comes: comes,
+    wraps: wraps,
   );
 
   @override
@@ -894,7 +929,8 @@ class _SidesRow extends MultiChildRenderObjectWidget {
         ..narrowest = narrowest
         ..even = even
         ..fills = fills
-        ..comes = comes;
+        ..comes = comes
+        ..wraps = wraps;
 }
 
 class _SidesRowData extends ContainerBoxParentData<RenderBox> {}
@@ -910,6 +946,7 @@ class _RenderSidesRow extends RenderBox
     required this._even,
     required this._fills,
     required this._comes,
+    required this._wraps,
   });
 
   double _gap;
@@ -951,6 +988,13 @@ class _RenderSidesRow extends RenderBox
   set comes(List<double> value) {
     if (listEquals(value, _comes)) return;
     _comes = value;
+    markNeedsLayout();
+  }
+
+  bool _wraps;
+  set wraps(bool value) {
+    if (value == _wraps) return;
+    _wraps = value;
     markNeedsLayout();
   }
 
@@ -1004,11 +1048,24 @@ class _RenderSidesRow extends RenderBox
     return each;
   }
 
+  /// Whether some of its tabs stand on a row of their own under the first,
+  /// in a row [width] wide too short for every one whole at [_narrowest],
+  /// as they [_wraps].
+  bool _stacksIn(double width) {
+    if (!_wraps || childCount == 0) return false;
+    var whole = _gap * (childCount - 1);
+    for (final (child, _) in _tabs) {
+      whole += _wordsOf(child) + 2 * _narrowest;
+    }
+    return whole > width + precisionErrorTolerance;
+  }
+
   /// How wide the widest label stands in a row [width] wide too short for
   /// every label whole at [_narrowest], as it [_fills] it: the room shared
   /// by the widest, those narrower than their share whole; none where every
-  /// one holds.
+  /// one holds. Where they stack, the row's own width.
   double? _widestIn(double width) {
+    if (_stacksIn(width)) return math.max(0, width - 2 * _narrowest);
     if (!_fills || !width.isFinite || childCount == 0) return null;
     final words = [for (final (child, comes) in _tabs) _wordsOf(child) * comes]
       ..sort();
@@ -1071,7 +1128,9 @@ class _RenderSidesRow extends RenderBox
         math.min(_wordsOf(child), widest) + 2 * sides,
     ];
     final least = _comes.fold(1.0, math.min);
-    if (!_fills || !width.isFinite || least == 1) return widths;
+    if (!_fills || !width.isFinite || least == 1 || _stacksIn(width)) {
+      return widths;
+    }
     var left = width - _gaps;
     var whole = 0;
     for (final (at, comes) in _comes.indexed) {
@@ -1095,37 +1154,46 @@ class _RenderSidesRow extends RenderBox
       );
 
   @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final widths = _widthsIn(constraints);
-    var width = _gaps;
-    var height = 0.0;
-    for (final (at, (child, comes)) in _tabs.indexed) {
-      final size = child.getDryLayout(_tabIn(constraints, widths[at]));
-      width += size.width * comes;
-      height = math.max(height, size.height);
-    }
-    return constraints.constrain(Size(width, height));
-  }
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layOut(constraints, ChildLayoutHelper.dryLayoutChild);
 
   @override
-  void performLayout() {
+  void performLayout() =>
+      size = _layOut(constraints, ChildLayoutHelper.layoutChild, places: true);
+
+  /// Lays each tab out by [layOut] in [constraints], side by side, and,
+  /// where they stack, on a row under those before it once theirs is full,
+  /// one that comes opening its share of that row too. How large they
+  /// stand, each placed there when it [places] them.
+  Size _layOut(
+    BoxConstraints constraints,
+    ChildLayouter layOut, {
+    bool places = false,
+  }) {
+    final stacks = _stacksIn(constraints.maxWidth);
     final widths = _widthsIn(constraints);
-    var height = 0.0;
-    for (final (at, (child, _)) in _tabs.indexed) {
-      child.layout(_tabIn(constraints, widths[at]), parentUsesSize: true);
-      height = math.max(height, child.size.height);
+    final sizes = [
+      for (final (at, (child, _)) in _tabs.indexed)
+        layOut(child, _tabIn(constraints, widths[at])),
+    ];
+    final height = sizes.fold(0.0, (most, size) => math.max(most, size.height));
+    var at = Offset.zero;
+    var widest = 0.0;
+    for (final (index, (child, comes)) in _tabs.indexed) {
+      final size = sizes[index];
+      if (stacks &&
+          at.dx > 0 &&
+          at.dx + size.width > constraints.maxWidth + precisionErrorTolerance) {
+        at = Offset(0, at.dy + (height + _gap) * comes);
+      }
+      if (places) {
+        (child.parentData! as _SidesRowData).offset =
+            at + Offset(0, (height - size.height) / 2);
+      }
+      at += Offset((size.width + _gap) * comes, 0);
+      widest = math.max(widest, at.dx - _gap);
     }
-    var x = 0.0;
-    for (final (child, comes) in _tabs) {
-      (child.parentData! as _SidesRowData).offset = Offset(
-        x,
-        (height - child.size.height) / 2,
-      );
-      x += (child.size.width + _gap) * comes;
-    }
-    size = constraints.constrain(
-      Size(math.max(0, x - (childCount == 0 ? 0 : _gap)), height),
-    );
+    return constraints.constrain(Size(widest, at.dy + height));
   }
 
   @override

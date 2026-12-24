@@ -19,6 +19,7 @@ import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
@@ -2015,8 +2016,10 @@ class MessageBox extends HookConsumerWidget {
                   floatingLabelBehavior: FloatingLabelBehavior.never,
                   hintText: hint,
                   // A hint longer than a thread's field is cut short on one
-                  // line.
-                  hintMaxLines: look.rows ? null : 1,
+                  // line, but where the phone's text is larger.
+                  hintMaxLines: look.rows || TextSize.larger(context)
+                      ? null
+                      : 1,
                   hintStyle: TextStyle(
                     color: look.muted ? palette.ink4 : palette.ink3,
                   ),

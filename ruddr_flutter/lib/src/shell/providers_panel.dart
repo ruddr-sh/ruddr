@@ -15,6 +15,7 @@ import '../model/machine.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
@@ -30,6 +31,7 @@ import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import 'bar_windows.dart';
 import 'bar_panel.dart';
@@ -371,14 +373,16 @@ class _Vendor extends HookConsumerWidget {
       );
     }
 
-    final readWords = Text(
-      combined || eachApart ? '$count subscriptions · $read' : read,
-      textAlign: TextAlign.right,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: sheet ? FontSizes.s : FontSizes.xs,
-        color: palette.ink3,
+    final readWords = WholeLine(
+      child: Text(
+        combined || eachApart ? '$count subscriptions · $read' : read,
+        textAlign: TextAlign.right,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: sheet ? FontSizes.s : FontSizes.xs,
+          color: palette.ink3,
+        ),
       ),
     );
     final head = Row(
@@ -425,7 +429,7 @@ class _Vendor extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: _head,
+          height: TextSize.box(context, _head, fontSize: FontSizes.l),
           // A click anywhere on the combined row's head opens it per
           // subscription, and closes it again.
           child: combined
@@ -705,32 +709,53 @@ class _Window extends HookWidget {
       combined?.resetAfter(now) ?? window?.resetsAt,
       now,
     );
+    final resetsAt = Text(
+      reset ?? '',
+      textAlign: TextAlign.right,
+      maxLines: 1,
+      softWrap: false,
+      style: muted.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+    );
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: _sheetRoom),
-      child: SizedBox(
-        height: _sheetLine,
-        child: Row(
-          spacing: _gap,
-          children: [
-            SizedBox(width: _sheetName, child: named),
-            Expanded(child: bar),
-            SizedBox(width: _sheetFigure, child: left),
-            // As wide as a later year's day needs, as "Jan 15, 2027".
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: _sheetReset),
-              child: Text(
-                reset ?? '',
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                softWrap: false,
-                style: muted.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
+      // With the phone's text larger, its bar and when it resets stand under
+      // its name and its figure, which leave them no room beside (A496).
+      child: TextSize.larger(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  spacing: _gap,
+                  children: [
+                    Expanded(child: named),
+                    left,
+                  ],
                 ),
+                Row(
+                  spacing: _gap,
+                  children: [
+                    Expanded(child: bar),
+                    resetsAt,
+                  ],
+                ),
+              ],
+            )
+          : SizedBox(
+              height: _sheetLine,
+              child: Row(
+                spacing: _gap,
+                children: [
+                  SizedBox(width: _sheetName, child: named),
+                  Expanded(child: bar),
+                  SizedBox(width: _sheetFigure, child: left),
+                  // As wide as a later year's day needs, as "Jan 15, 2027".
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: _sheetReset),
+                    child: resetsAt,
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
     );
     // Its pace, then a combined one's resets, as resting on its mark and
     // on its words says them on the desktop.
@@ -983,72 +1008,84 @@ class _SubscriptionBlock extends HookWidget {
       ),
     );
     final quiet = TextStyle(fontSize: small, color: palette.ink3);
+    // A token's plan, which it can't say, is yours to set; Main's is its
+    // login's.
+    final chip = plans && !subscription.login && id != null
+        ? _PlanChip(
+            id: id,
+            vendor: vendor.kind,
+            plan: plan,
+            name: subscription.name,
+          )
+        : null;
+    final beside = [
+      if (chip == null) ...[
+        if (plans && plan != null) Text(plan.label, style: quiet),
+        // A login file's tier, as read, never asked (grok-subs/p2 A); one no
+        // plan's name names stands apart, and says so.
+        if (tiers && tier != null) ...[
+          Text(tier, style: quiet),
+          if (subscription.weighedBy == null)
+            Tip(
+              tip: "${vendor.name}'s pricing gives no room for $tier",
+              onPhone: true,
+              child: Text('not combined', style: quiet),
+            ),
+        ],
+      ],
+    ];
+    final said = says.isEmpty
+        ? null
+        : _LookedTip(
+            looked: looked,
+            vendor: vendor.name,
+            now: now,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  for (final (index, span) in says.indexed) ...[
+                    if (index > 0) const TextSpan(text: ' · '),
+                    span,
+                  ],
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: quiet,
+            ),
+          );
+    // What stands after its name takes a line under it where the phone's
+    // text is larger, which leaves the two too little on one (A496).
+    final under =
+        TextSize.larger(context) &&
+        (chip != null || beside.isNotEmpty || said != null);
     final head = Row(
       spacing: 8,
       children: [
         Expanded(
-          child: Row(
-            spacing: 8,
-            children: [
-              // A token's plan, which it can't say, is yours to set;
-              // Main's is its login's. The chip's ground reaches into the
-              // room before it, so that its words stand where Main's do
-              // (page 66's `.pc.gh`).
-              if (plans && !subscription.login && id != null)
-                Flexible(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 8 - HeaderChip.bareInset,
-                    children: [
+          child: under
+              ? Row(children: [name])
+              : Row(
+                  spacing: 8,
+                  children: [
+                    // The chip's ground reaches into the room before it, so
+                    // that its words stand where Main's do (page 66's
+                    // `.pc.gh`).
+                    if (chip != null)
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8 - HeaderChip.bareInset,
+                          children: [name, chip],
+                        ),
+                      )
+                    else ...[
                       name,
-                      _PlanChip(
-                        id: id,
-                        vendor: vendor.kind,
-                        plan: plan,
-                        name: subscription.name,
-                      ),
+                      ...beside,
                     ],
-                  ),
-                )
-              else ...[
-                name,
-                if (plans && plan != null) Text(plan.label, style: quiet),
-                // A login file's tier, as read, never asked
-                // (grok-subs/p2 A); one no plan's name names stands apart,
-                // and says so.
-                if (tiers && tier != null) ...[
-                  Text(tier, style: quiet),
-                  if (subscription.weighedBy == null)
-                    Tip(
-                      tip: "${vendor.name}'s pricing gives no room for $tier",
-                      onPhone: true,
-                      child: Text('not combined', style: quiet),
-                    ),
-                ],
-              ],
-              if (says.isNotEmpty)
-                Flexible(
-                  child: _LookedTip(
-                    looked: looked,
-                    vendor: vendor.name,
-                    now: now,
-                    child: Text.rich(
-                      TextSpan(
-                        children: [
-                          for (final (index, span) in says.indexed) ...[
-                            if (index > 0) const TextSpan(text: ' · '),
-                            span,
-                          ],
-                        ],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: quiet,
-                    ),
-                  ),
+                    if (said != null) Flexible(child: said),
+                  ],
                 ),
-            ],
-          ),
         ),
         Text(
           switch ((out, subscription.chats)) {
@@ -1089,7 +1126,7 @@ class _SubscriptionBlock extends HookWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                height: _head,
+                height: TextSize.box(context, _head),
                 child: id == null
                     ? head
                     : GestureDetector(
@@ -1098,6 +1135,12 @@ class _SubscriptionBlock extends HookWidget {
                         child: head,
                       ),
               ),
+              if (under)
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [?chip, ...beside, ?said],
+                ),
               for (final (name, window) in windowsOfSubscription(subscription))
                 _Window(
                   name: name,
@@ -1446,8 +1489,7 @@ class _SignIn extends HookConsumerWidget {
           'sessions stay one for all.',
           style: TextStyle(fontSize: small, height: 1.5, color: palette.ink3),
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+        FootButtons(
           children: [
             Button(
               label: 'Cancel',
@@ -1473,6 +1515,7 @@ class _Steps extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 20);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -1483,8 +1526,8 @@ class _Steps extends StatelessWidget {
             spacing: 8,
             children: [
               Container(
-                width: 20,
-                height: 20,
+                width: tall,
+                height: tall,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -1715,9 +1758,7 @@ class _AddToken extends HookConsumerWidget {
             ),
           ],
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          spacing: 8,
+        FootButtons(
           children: [
             Button(
               label: 'Cancel',
@@ -1944,46 +1985,69 @@ class _Resets extends ConsumerWidget {
           : button;
     }
 
-    final row = SizedBox(
-      height: sheet ? _sheetHeight : _height,
-      child: Row(
-        spacing: _Window._gap,
-        children: [
-          SizedBox(
-            width: sheet ? _Window._sheetName : _Window._name,
-            child: _Words('Resets', style: TextStyle(color: palette.ink2)),
-          ),
-          Expanded(child: words),
-          if (left > 0)
-            // On the phone, it asks at the screen's centre, as everything
-            // that can't be undone does there (phone.md, *Unpair*; L538).
-            if (FormFactor.of(context) == FormFactor.phone)
-              AskOnce(
-                title: ResetSheet.titleOf(vendor),
-                words: ResetSheet.wordsOf(vendor, left),
-                yes: 'Reset now',
-                look: ButtonLook.ink,
-                off: nothingUsed ? _nothingToReset : null,
-                onYes: () {
-                  reset();
-                  return null;
-                },
-                anchor: (context, ask) => resetNow(ask),
-              )
-            else
-              Popover(
-                sheetWidth: ResetSheet.width,
-                anchor: (context, toggle) => resetNow(toggle),
-                panel: (context, close) => ResetSheet(
-                  vendor: vendor,
-                  left: left,
-                  close: close,
-                  onReset: reset,
+    // On the phone, it asks at the screen's centre, as everything
+    // that can't be undone does there (phone.md, *Unpair*; L538).
+    final Widget? asks = left <= 0
+        ? null
+        : FormFactor.of(context) == FormFactor.phone
+        ? AskOnce(
+            title: ResetSheet.titleOf(vendor),
+            words: ResetSheet.wordsOf(vendor, left),
+            yes: 'Reset now',
+            look: ButtonLook.ink,
+            off: nothingUsed ? _nothingToReset : null,
+            onYes: () {
+              reset();
+              return null;
+            },
+            anchor: (context, ask) => resetNow(ask),
+          )
+        : Popover(
+            sheetWidth: ResetSheet.width,
+            anchor: (context, toggle) => resetNow(toggle),
+            panel: (context, close) => ResetSheet(
+              vendor: vendor,
+              left: left,
+              close: close,
+              onReset: reset,
+            ),
+          );
+    final named = _Words('Resets', style: TextStyle(color: palette.ink2));
+    // With the phone's text larger, what asks stands under the count, which
+    // it leaves no room beside (A496).
+    final row = sheet && TextSize.larger(context)
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: _Window._sheetRoom),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: _Window._sheetRoom,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  spacing: _Window._gap,
+                  children: [
+                    named,
+                    Flexible(child: words),
+                  ],
                 ),
-              ),
-        ],
-      ),
-    );
+                ?asks,
+              ],
+            ),
+          )
+        : SizedBox(
+            height: sheet ? _sheetHeight : _height,
+            child: Row(
+              spacing: _Window._gap,
+              children: [
+                SizedBox(
+                  width: sheet ? _Window._sheetName : _Window._name,
+                  child: named,
+                ),
+                Expanded(child: words),
+                ?asks,
+              ],
+            ),
+          );
     if (says == null) return row;
     return TapTip(
       tip: says,
@@ -2106,9 +2170,7 @@ class ResetSheet extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: 8,
+            child: FootButtons(
               children: [
                 Button(
                   label: 'Cancel',

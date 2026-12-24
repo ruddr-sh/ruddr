@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
@@ -80,6 +81,11 @@ class BarPanel extends StatelessWidget {
     final palette = Palette.of(context);
     final system = this.system;
     if (Popover.inSheet(context)) {
+      final muted = TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w400,
+        color: palette.ink3,
+      );
       return SheetPanel(
         width: width,
         padding: EdgeInsets.zero,
@@ -103,22 +109,30 @@ class BarPanel extends StatelessWidget {
                           if (onBack case final back?)
                             PanelBack(onPressed: back),
                           Flexible(
-                            child: Text.rich(
-                              TextSpan(
-                                text: title,
-                                children: [
-                                  if (system != null)
+                            // Its system stands under it where the phone's
+                            // larger text leaves both no room on one line.
+                            child: TextSize.larger(context) && system != null
+                                ? Wrap(
+                                    spacing: 8,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(title),
+                                      Text(system, style: muted),
+                                    ],
+                                  )
+                                : Text.rich(
                                     TextSpan(
-                                      text: '  $system',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w400,
-                                        color: palette.ink3,
-                                      ),
+                                      text: title,
+                                      children: [
+                                        if (system != null)
+                                          TextSpan(
+                                            text: '  $system',
+                                            style: muted,
+                                          ),
+                                      ],
                                     ),
-                                ],
-                              ),
-                            ),
+                                  ),
                           ),
                         ],
                       ),

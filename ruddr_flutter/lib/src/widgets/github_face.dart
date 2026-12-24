@@ -30,6 +30,8 @@ class GitHubFace extends StatelessWidget {
       child: Text(
         githubInitialsOf(login),
         maxLines: 1,
+        // As large as the face, whatever the text around it is.
+        textScaler: TextScaler.noScaling,
         style: TextStyle(
           fontSize: size * .4,
           fontWeight: FontWeight.w600,

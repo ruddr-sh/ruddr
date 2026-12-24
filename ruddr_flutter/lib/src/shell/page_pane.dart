@@ -153,6 +153,7 @@ import 'composer.dart'
         composerDraftsProvider,
         whyNotSent;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, FirstNoteOn;
+import '../widgets/whole_line.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';

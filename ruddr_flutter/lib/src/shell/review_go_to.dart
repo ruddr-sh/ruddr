@@ -9,6 +9,7 @@ import '../model/page.dart';
 import '../model/review.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
 import '../widgets/popover.dart' show SheetPanel;
@@ -942,7 +943,7 @@ class MatchedText extends StatelessWidget {
         }
         if (insetHere && at < words.length) {
           spans.add(
-            WidgetSpan(
+            AmongWords(
               alignment: PlaceholderAlignment.middle,
               child: inset.child,
             ),

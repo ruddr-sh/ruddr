@@ -14,6 +14,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'card_comes.dart';
@@ -213,19 +214,21 @@ class PageCardView extends ConsumerWidget {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            // A review's head and commits (A101), as its bar
-                            // says them given the window.
-                            switch (review) {
-                              final review? => reviewHeadOf(review),
-                              null when page.review => '',
-                              null =>
-                                'topic: ${page.topicLabel} · '
-                                    'v${page.latestVersion}',
-                            },
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: meta,
+                          child: WholeLine(
+                            child: Text(
+                              // A review's head and commits (A101), as its bar
+                              // says them given the window.
+                              switch (review) {
+                                final review? => reviewHeadOf(review),
+                                null when page.review => '',
+                                null =>
+                                  'topic: ${page.topicLabel} · '
+                                      'v${page.latestVersion}',
+                              },
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: meta,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),

@@ -11,6 +11,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import 'control.dart';
 import 'escape_order.dart';
@@ -22,6 +23,7 @@ import 'state_fade.dart';
 import 'tip.dart';
 import 'touch_target.dart';
 import 'wheel_glide.dart';
+import 'whole_line.dart';
 import 'whole_pixels.dart';
 
 /// What floats under the control that opened it, such as a chip's menu,
@@ -2128,6 +2130,11 @@ abstract final class SheetSizes {
   static const title = 17.0;
   static const tabs = 40.0;
 
+  /// How tall a [row] stands under [context], as tall as its words need
+  /// where the phone's text is larger ([TextSize]).
+  static double rowIn(BuildContext context) =>
+      TextSize.box(context, row, fontSize: words);
+
   /// The room above the grab, at the sheet's top.
   static const overGrab = 8.0;
 
@@ -2169,8 +2176,9 @@ class SheetTitle extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DefaultTextStyle.merge(
-                    maxLines: 1,
-                    softWrap: false,
+                    // Whole on a second line where the phone's text is larger.
+                    maxLines: TextSize.larger(context) ? 2 : 1,
+                    softWrap: TextSize.larger(context),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: SheetSizes.title,
@@ -2505,9 +2513,10 @@ class MenuItem extends StatefulWidget {
   final String label;
 
   /// How tall an item with no [detail] is: a sheet's row in the phone's
-  /// sheet (L128).
+  /// sheet (L128), as tall as its words need where its text is larger
+  /// ([TextSize]).
   static double heightOf(BuildContext context) =>
-      Popover.inSheet(context) ? SheetSizes.row : 28;
+      Popover.inSheet(context) ? SheetSizes.rowIn(context) : 28;
 
   /// How big its glyph is, and the room between it and its words.
   static double _glyphOf({required bool sheet}) =>
@@ -2575,22 +2584,24 @@ class _MenuItemState extends State<MenuItem> {
     final tappable = widget.onTap != null;
     final off = !tappable && widget.glyph != null;
     final detail = widget.detail;
-    final label = Text(
-      widget.label,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontWeight: widget.chosen ? FontWeight.w500 : null,
-        color: off
-            ? palette.ink4
-            : widget.gold
-            ? palette.onAccent
-            : widget.negative
-            ? palette.negative
-            : widget._line
-            ? palette.ink3
-            : null,
+    final label = WholeLine(
+      child: Text(
+        widget.label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontWeight: widget.chosen ? FontWeight.w500 : null,
+          color: off
+              ? palette.ink4
+              : widget.gold
+              ? palette.onAccent
+              : widget.negative
+              ? palette.negative
+              : widget._line
+              ? palette.ink3
+              : null,
+        ),
       ),
     );
     // In the phone's sheet, at the phone's sizes (L128).
@@ -2688,17 +2699,23 @@ class _MenuItemState extends State<MenuItem> {
                             spacing: 1,
                             children: [
                               label,
-                              Text(
-                                detail,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                // At the phone's size in its sheet
-                                // (design page 68's `.it small`).
-                                style: TextStyle(
-                                  fontFamily: widget.place ? Fonts.mono : null,
-                                  fontSize: sheet ? FontSizes.s : FontSizes.xs,
-                                  color: palette.ink3,
+                              WholeLine(
+                                child: Text(
+                                  detail,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  // At the phone's size in its sheet
+                                  // (design page 68's `.it small`).
+                                  style: TextStyle(
+                                    fontFamily: widget.place
+                                        ? Fonts.mono
+                                        : null,
+                                    fontSize: sheet
+                                        ? FontSizes.s
+                                        : FontSizes.xs,
+                                    color: palette.ink3,
+                                  ),
                                 ),
                               ),
                             ],

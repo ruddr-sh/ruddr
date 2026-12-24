@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 
 /// A line of text as tall as CSS makes it, [fontSize] times its [height],
 /// with its text centred in it. Flutter rounds a paragraph's height to whole
-/// pixels, so a list of lines left to it drifts from the page's.
+/// pixels, so a list of lines left to it drifts from the page's. On the phone
+/// it grows with the text's size ([TextSize]).
 class LineBox extends StatelessWidget {
   const LineBox({
     super.key,
@@ -27,7 +29,7 @@ class LineBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: fontSize * height,
+      height: TextSize.line(context, fontSize, height: height),
       child: OverflowBox(
         alignment: alignment,
         minHeight: 0,

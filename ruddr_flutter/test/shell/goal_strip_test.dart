@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -412,6 +413,50 @@ void main() {
       await showChat(tester, ChatState.search.id);
 
       expect(stripSays(tester), '$_words · Checked twice, not met Clear');
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Claude checked it twice, not met, on a phone 360 points wide, its text at 200 %, "
+    'when Search opens, '
+    'then its strip reads "Checked twice, not met" whole, under its words and over what you write.',
+    (tester) async {
+      setWindowSize(tester, narrowPhone);
+      setTextScale(tester, largestText);
+      await pumpApp(
+        tester,
+        backend: searchWith(const [])
+          ..setGoal(
+            ChatState.search.id,
+            goal: const ChatGoal(
+              objective: _words,
+              state: GoalState.checking,
+              checks: 2,
+              actions: [GoalAction.clear],
+            ),
+          ),
+        clock: drawingClock(goalAt(14, 36)),
+      );
+      await deliver(tester);
+      await showChat(tester, ChatState.search.id);
+
+      Finder reads(String words) => find.descendant(
+        of: goalStrip,
+        matching: find.text(words, findRichText: true),
+      );
+      final stands = reads('Checked twice, not met').last;
+      expect(
+        (
+          cut: tester.renderObject<RenderParagraph>(stands).didExceedMaxLines,
+          under:
+              tester.getRect(stands).top >=
+              tester.getRect(reads(_words).last).bottom,
+          over:
+              tester.getRect(stands).bottom <=
+              tester.getRect(find.byType(EditableText)).top,
+        ),
+        (cut: false, under: true, over: true),
+      );
     },
   );
 }

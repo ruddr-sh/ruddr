@@ -1216,7 +1216,7 @@ class _Legend extends StatelessWidget {
                         spacing: 6,
                         children: [
                           HistoryMark(kind: kind, size: 8),
-                          Text(kind.words, style: style),
+                          Flexible(child: Text(kind.words, style: style)),
                         ],
                       ),
                     ),

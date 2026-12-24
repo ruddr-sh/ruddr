@@ -23,6 +23,7 @@ import '../model/thread.dart';
 import '../theme/highlight.dart' show codeLinesSpan, codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/quiet_scrollbar.dart' show AppScrollBehavior;
 import '../widgets/scrolled_selection.dart';
@@ -136,7 +137,7 @@ class MessageLine extends StatelessWidget {
             switch (run.chip) {
               // As tall as the line, so that nothing around the line
               // cuts it (L248).
-              final mention? => WidgetSpan(
+              final mention? => AmongWords(
                 alignment: PlaceholderAlignment.middle,
                 child: Consumer(
                   builder: (context, ref, _) => MentionChip(
@@ -1152,7 +1153,7 @@ class _ImageMark extends MarkdownElementBuilder {
   ) => Text.rich(
     TextSpan(
       children: [
-        WidgetSpan(
+        AmongWords(
           alignment: PlaceholderAlignment.middle,
           child: ImageMarker(number: imageIn(element)),
         ),
@@ -1183,7 +1184,7 @@ class _MentionMark extends MarkdownElementBuilder {
     return Text.rich(
       TextSpan(
         children: [
-          WidgetSpan(
+          AmongWords(
             alignment: PlaceholderAlignment.middle,
             child: MentionChip(
               mention: mention,
@@ -1219,7 +1220,7 @@ class _PickMark extends MarkdownElementBuilder {
   ) => Text.rich(
     TextSpan(
       children: [
-        WidgetSpan(
+        AmongWords(
           alignment: PlaceholderAlignment.middle,
           child: ShortcutChipView(
             chip: pickIn(element),

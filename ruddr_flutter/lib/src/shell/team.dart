@@ -13,6 +13,7 @@ import '../model/state.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -967,95 +968,117 @@ class StripRow extends HookConsumerWidget {
             on: hovered.value,
             builder: (context, t, _) {
               final ring = Color.lerp(ground, palette.hoverRaised, t)!;
-              final columns = _StripColumns(
-                trailing: queue == null ? 0 : UnitDots.width,
-                word: word,
-                wordWhole: sheet,
+              final named = Row(
                 children: [
-                  Row(
-                    children: [
-                      // One whose chat ended fades, as the team's
-                      // avatars fade those that aren't working.
-                      MemberAvatar(
-                        member: member,
-                        ring: ring,
-                        dim: ended,
-                        size: _face,
-                      ),
-                      const SizedBox(width: _afterFace),
-                      Flexible(
-                        child: AnimatedOpacity(
-                          opacity: ended ? Avatar.faded : 1,
-                          duration: Motion.of(context).short,
-                          curve: Motion.curve,
-                          child: Text(
-                            name,
-                            style: TextStyle(
-                              fontSize: sheet ? SheetSizes.words : FontSizes.m,
-                              fontWeight: FontWeight.w500,
-                              color: palette.ink,
-                            ),
-                          ),
+                  // One whose chat ended fades, as the team's
+                  // avatars fade those that aren't working.
+                  MemberAvatar(
+                    member: member,
+                    ring: ring,
+                    dim: ended,
+                    size: _face,
+                  ),
+                  const SizedBox(width: _afterFace),
+                  Flexible(
+                    child: AnimatedOpacity(
+                      opacity: ended ? Avatar.faded : 1,
+                      duration: Motion.of(context).short,
+                      curve: Motion.curve,
+                      child: Text(
+                        name,
+                        style: TextStyle(
+                          fontSize: sheet ? SheetSizes.words : FontSizes.m,
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink,
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                  // While a pick waits, an arrow opens in before what
-                  // comes, in ink, and what it runs on until then is
-                  // its tip; both fold back as it runs on it
-                  // (polish.md, *9*; L253).
-                  Row(
-                    children: [
-                      Fold(
-                        axis: Axis.horizontal,
-                        child: comes == null
-                            ? null
-                            : const Padding(
-                                padding: EdgeInsets.only(right: 6),
-                                child: Text('\u2192'),
-                              ),
-                      ),
-                      Flexible(
-                        child: comes == null
-                            ? Text(member.runsOn?.label ?? agent)
-                            : Tip(
-                                tip: waitsTip(member, agent, next: next),
-                                child: Text(
-                                  comes,
-                                  style: TextStyle(
-                                    color: palette.ink,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ],
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    // One just started has no word until it has its
-                    // terminal.
-                    child: isStarting(member)
-                        ? null
-                        : StatusWord(
-                            member: member,
-                            ended: ended,
-                            waits: waits != null,
-                            now: now,
-                          ),
-                  ),
-                  // In the sheet, it stands under the name.
-                  if (sheet)
-                    const SizedBox.shrink()
-                  else
-                    step ?? const MessageLine(''),
-                  ?queue,
-                  ContextFigure(member.context),
                 ],
               );
+              // While a pick waits, an arrow opens in before what
+              // comes, in ink, and what it runs on until then is
+              // its tip; both fold back as it runs on it
+              // (polish.md, *9*; L253).
+              final on = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Fold(
+                    axis: Axis.horizontal,
+                    child: comes == null
+                        ? null
+                        : const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: Text('\u2192'),
+                          ),
+                  ),
+                  Flexible(
+                    child: comes == null
+                        ? Text(member.runsOn?.label ?? agent)
+                        : Tip(
+                            tip: waitsTip(member, agent, next: next),
+                            child: Text(
+                              comes,
+                              style: TextStyle(
+                                color: palette.ink,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                  ),
+                ],
+              );
+              // One just started has no word until it has its terminal.
+              final says = isStarting(member)
+                  ? null
+                  : StatusWord(
+                      member: member,
+                      ended: ended,
+                      waits: waits != null,
+                      now: now,
+                    );
+              // Where the phone's text is larger, what it runs on and its
+              // word stand under its name, the word whole (A496).
+              final columns = sheet && TextSize.larger(context)
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        named,
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            left: _face + _afterFace,
+                            top: 1,
+                          ),
+                          child: Wrap(
+                            spacing: _RenderColumns._gap,
+                            runSpacing: 2,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [on, ?says],
+                          ),
+                        ),
+                      ],
+                    )
+                  : _StripColumns(
+                      trailing: queue == null ? 0 : UnitDots.width,
+                      word: word,
+                      wordWhole: sheet,
+                      children: [
+                        named,
+                        on,
+                        Align(alignment: Alignment.centerLeft, child: says),
+                        // In the sheet, it stands under the name.
+                        if (sheet)
+                          const SizedBox.shrink()
+                        else
+                          step ?? const MessageLine(''),
+                        ?queue,
+                        ContextFigure(member.context),
+                      ],
+                    );
               // In the phone's team sheet, a sheet's row (L128), taller as
               // its second line needs, as an item's with a detail is.
-              final height = sheet ? SheetSizes.row : 30.0;
+              final height = sheet ? SheetSizes.rowIn(context) : 30.0;
               return Container(
                 height: sheet ? null : height,
                 constraints: sheet ? BoxConstraints(minHeight: height) : null,
@@ -1647,12 +1670,13 @@ class StatusWord extends StatelessWidget {
       WordLook.waiting => (null, palette.ink2, palette.ink3),
       WordLook.stopped => (palette.negativeSoft, palette.negative, null),
     };
+    final tall = TextSize.box(context, 18);
     final box = Container(
-      height: 18,
+      height: tall,
       padding: const EdgeInsets.symmetric(horizontal: _inset),
       decoration: BoxDecoration(
         color: ground,
-        borderRadius: BorderRadius.circular(Radii.control(18)),
+        borderRadius: BorderRadius.circular(Radii.control(tall)),
         border: _outlined(look) ? _outline(context, palette.line2) : null,
       ),
       child: Row(

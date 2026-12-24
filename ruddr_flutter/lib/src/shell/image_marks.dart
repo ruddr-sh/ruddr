@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../model/thread.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
@@ -183,21 +184,27 @@ class ImageMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(
+      context,
+      height,
+      fontSize: FontSizes.xs,
+      height: 1,
+    );
     return Semantics(
       label: 'Image $number',
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: room),
         child: Container(
-          height: height,
+          height: tall,
           padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
             color: palette.page,
-            borderRadius: BorderRadius.circular(Radii.control(height)),
+            borderRadius: BorderRadius.circular(Radii.control(tall)),
           ),
           // Its ring inside its edge, as a chip's, so it takes no room.
           foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.control(height)),
+            borderRadius: BorderRadius.circular(Radii.control(tall)),
             border: PixelBorder.allOf(context, color: palette.line),
           ),
           child: Row(

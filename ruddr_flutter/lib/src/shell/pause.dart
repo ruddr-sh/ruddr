@@ -9,7 +9,9 @@ import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
@@ -410,7 +412,7 @@ class WaitLine extends StatelessWidget {
         text: before,
         children: [
           if (cancel != null)
-            WidgetSpan(
+            AmongWords(
               alignment: PlaceholderAlignment.baseline,
               baseline: TextBaseline.alphabetic,
               child: QueueLink(label: 'Cancel', style: who, onTap: cancel),
@@ -431,7 +433,8 @@ class WaitLine extends StatelessWidget {
               context,
               cancel == null ? label : '${before}Cancel',
               who,
-              constraints.maxWidth - QueueLink.room,
+              constraints.maxWidth -
+                  QueueLink.room * TextSize.times(context, FontSizes.xs),
             )
             ? LineBox(
                 fontSize: FontSizes.xs,

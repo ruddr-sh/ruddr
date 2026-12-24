@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import 'whole_pixels.dart';
 
@@ -21,7 +22,7 @@ class CountPill extends StatelessWidget {
 
   final int count;
 
-  /// How tall it is, and how wide at the least.
+  /// How tall it is at 100 %, and how wide at the least.
   final double across;
 
   /// The room on each side of the number.
@@ -31,18 +32,26 @@ class CountPill extends StatelessWidget {
   final Decoration decoration;
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(minWidth: across),
-    height: across,
-    padding: EdgeInsets.symmetric(horizontal: side),
-    decoration: decoration,
-    // A Container's own alignment would take all the width it's offered.
-    child: Center(
-      widthFactor: 1,
-      heightFactor: 1,
-      child: Text('$count', style: style),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final across = TextSize.box(
+      context,
+      this.across,
+      fontSize: style.fontSize!,
+      height: style.height ?? 1,
+    );
+    return Container(
+      constraints: BoxConstraints(minWidth: across),
+      height: across,
+      padding: EdgeInsets.symmetric(horizontal: side),
+      decoration: decoration,
+      // A Container's own alignment would take all the width it's offered.
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text('$count', style: style),
+      ),
+    );
+  }
 }
 
 /// How many things wait on you (app.css's `.badge.sm`): on gold, with

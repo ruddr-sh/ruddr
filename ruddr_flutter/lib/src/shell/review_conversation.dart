@@ -9,12 +9,14 @@ import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/wheel_glide.dart';
+import '../widgets/whole_line.dart';
 import 'chat_avatar.dart' show ChatAvatar;
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
@@ -220,20 +222,22 @@ class ReviewTalkItem extends HookConsumerWidget {
               ),
             ),
             Expanded(
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: [?who, did].join(' ')),
-                    for (final sha in commits) ...[
-                      const TextSpan(text: ' '),
-                      TextSpan(text: shortSha(sha), style: mono),
+              child: WholeLine(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: [?who, did].join(' ')),
+                      for (final sha in commits) ...[
+                        const TextSpan(text: ' '),
+                        TextSpan(text: shortSha(sha), style: mono),
+                      ],
                     ],
-                  ],
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: palette.ink3),
                 ),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: palette.ink3),
               ),
             ),
             Text(day, style: TextStyle(fontSize: 12.5, color: palette.ink3)),
@@ -654,7 +658,17 @@ class WaitsCard extends StatelessWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final small = TextStyle(fontSize: 12.5, color: palette.ink3);
-    final whose = this.whose;
+    final whose = switch (this.whose) {
+      final whose? => DefaultTextStyle.merge(
+        style: small,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        child: whose,
+      ),
+      null => null,
+    };
+    final under = TextSize.larger(context);
     final onEdit = this.onEdit;
     final onDelete = this.onDelete;
     final body = this.body;
@@ -688,18 +702,12 @@ class WaitsCard extends StatelessWidget {
                     color: palette.ink,
                   ),
                 ),
-                // Whose it is takes the room up to the pencil, at the end.
-                if (whose != null)
-                  Expanded(
-                    child: DefaultTextStyle.merge(
-                      style: small,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      child: whose,
-                    ),
-                  ),
-                if (whose == null && (onEdit != null || onDelete != null))
+                // Whose it is takes the room up to the pencil, at the end;
+                // under the title where the phone's text is larger, which
+                // leaves it none beside.
+                if (whose != null && !under)
+                  Expanded(child: whose)
+                else if (onEdit != null || onDelete != null)
                   const Spacer(),
                 if (onEdit != null)
                   IconButtonGhost(
@@ -717,6 +725,7 @@ class WaitsCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (whose != null && under) whose,
             if (body != null)
               DefaultTextStyle.merge(
                 style: TextStyle(

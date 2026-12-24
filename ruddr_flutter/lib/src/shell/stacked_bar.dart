@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../model/machine.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import 'machine_state.dart';
 
@@ -124,6 +125,8 @@ class MachineBigBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 24);
+    final larger = TextSize.larger(context);
     final span =
         vmShare ??
         parts
@@ -135,7 +138,7 @@ class MachineBigBar extends StatelessWidget {
         StackedBar(parts: parts, height: 14),
         if (vmSays case final says? when span > 0)
           SizedBox(
-            height: 24,
+            height: tall,
             child: LayoutBuilder(
               builder: (context, room) {
                 final width = math.min(span, 1.0) * room.maxWidth;
@@ -166,13 +169,15 @@ class MachineBigBar extends StatelessWidget {
                     Positioned(
                       left: 0,
                       top: 4 + 9,
-                      width: math.max(width, 1),
+                      // Longer than its bracket, as in the phone's larger
+                      // text, its words start with it.
+                      width: larger ? room.maxWidth : math.max(width, 1),
                       child: Text(
                         says,
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.visible,
-                        textAlign: TextAlign.center,
+                        textAlign: larger ? TextAlign.start : TextAlign.center,
                         style: TextStyle(
                           fontSize: saysSize,
                           height: 1.2,

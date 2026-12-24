@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart' show Rect;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -6,7 +7,7 @@ import 'package:ruddr_flutter/src/shell/project_view.dart';
 
 import '../support/fixtures.dart';
 import '../support/list_find.dart';
-import '../support/phone.dart' show phoneStack;
+import '../support/phone.dart' show phoneStack, setTextScale;
 import '../support/routines.dart';
 import '../support/routines_fixtures.dart';
 
@@ -43,6 +44,37 @@ void main() {
           'after it': tester.getRect(runs).left >= tester.getRect(name).right,
         },
         {'cut': false, 'after it': true},
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Larch on the phone with one routine, What the stores say, the text at 130 %, '
+    'when its Overview shows, '
+    'then its next run stands under its name, both inside its row.',
+    (tester) async {
+      setTextScale(tester, 1.3);
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [ProjectRoutinesPage.stores],
+      );
+
+      await startPhoneOnOverview(tester, backend, project: Projects.larch.id);
+
+      final routine = overviewRoutine('What the stores say');
+      Rect wordsOf(String text) => tester.getRect(
+        find.descendant(of: routine, matching: find.text(text)),
+      );
+      final row = tester.getRect(routine);
+      final name = wordsOf('What the stores say');
+      final runs = wordsOf('1 December, 09:00');
+      expect(
+        {
+          'name inside': name.top >= row.top,
+          'under it': runs.top >= name.bottom,
+          'next run inside': runs.bottom <= row.bottom,
+        },
+        {'name inside': true, 'under it': true, 'next run inside': true},
       );
     },
   );

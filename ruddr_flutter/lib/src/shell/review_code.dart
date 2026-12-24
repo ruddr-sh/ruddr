@@ -21,7 +21,9 @@ import '../model/word_changes.dart';
 import '../theme/highlight.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/flash.dart';
 import '../widgets/floating.dart';
@@ -5190,7 +5192,7 @@ class ReviewFoldRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final fold = this.fold;
-    if (fold is CodeFold) return _foldOf(fold, palette);
+    if (fold is CodeFold) return _foldOf(context, fold, palette);
     final count = switch (fold) {
       CodeFoldedFile(:final lines) => lines,
       _ => 0,
@@ -5276,7 +5278,7 @@ class ReviewFoldRow extends StatelessWidget {
   /// [fold]'s buttons, or, while its lines are read or once their reading
   /// failed, what it says of them; nothing while its file's lines are on
   /// their way, as their rows stand empty until their bars show.
-  Widget _foldOf(CodeFold fold, Palette palette) {
+  Widget _foldOf(BuildContext context, CodeFold fold, Palette palette) {
     if (fold.coming) return const SizedBox.expand();
     final count = fold.lines;
     final lines = '${withThousands(count)} ${_linesWord(count)}';
@@ -5316,6 +5318,28 @@ class ReviewFoldRow extends StatelessWidget {
       );
     }
     final symbol = this.symbol;
+    // With the phone's text larger, its buttons alone, all of them within
+    // the code's width, a little smaller than their text where they must.
+    final larger = TextSize.larger(context);
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (at, (how, words)) in buttons.indexed) ...[
+          if (at > 0)
+            Container(
+              width: 1,
+              height: 14,
+              margin: const EdgeInsets.symmetric(horizontal: _gap + 4),
+              color: palette.line2,
+            ),
+          _FoldButton(how: how, words: words, onTap: () => onOpen(how)),
+        ],
+        if (symbol != null && !larger) ...[
+          const SizedBox(width: 8),
+          ExcludeSemantics(child: SymbolName(symbol)),
+        ],
+      ],
+    );
     // Cut where a narrow pane ends, as a docked review's is; read as how
     // many lines it folds and the symbol after it, then its buttons.
     final buttonsRow = Semantics(
@@ -5326,29 +5350,17 @@ class ReviewFoldRow extends StatelessWidget {
         color: ground,
         padding: const EdgeInsets.fromLTRB(_buttonsIndent, 0, 16, 0),
         child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.centerLeft,
-            maxWidth: double.infinity,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (at, (how, words)) in buttons.indexed) ...[
-                  if (at > 0)
-                    Container(
-                      width: 1,
-                      height: 14,
-                      margin: const EdgeInsets.symmetric(horizontal: _gap + 4),
-                      color: palette.line2,
-                    ),
-                  _FoldButton(how: how, words: words, onTap: () => onOpen(how)),
-                ],
-                if (symbol != null) ...[
-                  const SizedBox(width: 8),
-                  ExcludeSemantics(child: SymbolName(symbol)),
-                ],
-              ],
-            ),
-          ),
+          child: larger
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: row,
+                )
+              : OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  maxWidth: double.infinity,
+                  child: row,
+                ),
         ),
       ),
     );
@@ -5384,6 +5396,7 @@ class _FoldButton extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 22);
     final hovered = useState(false);
     return Semantics(
       container: true,
@@ -5408,7 +5421,7 @@ class _FoldButton extends HookWidget {
           child: StateFade(
             on: hovered.value,
             builder: (context, t, _) => Container(
-              height: 22,
+              height: tall,
               padding: pill
                   ? const EdgeInsets.fromLTRB(7, 0, 9, 0)
                   : const EdgeInsets.symmetric(horizontal: 8),
@@ -5419,7 +5432,7 @@ class _FoldButton extends HookWidget {
                         alpha: palette.hoverRaised.a * t,
                       ),
                 borderRadius: BorderRadius.circular(
-                  pill ? Radii.round : Radii.control(22),
+                  pill ? Radii.round : Radii.control(tall),
                 ),
               ),
               child: Row(
@@ -5761,18 +5774,28 @@ class ReviewRemovedRow extends StatelessWidget {
           SizedBox(width: gutter.number + gutter.sign),
           Flexible(
             child: LayoutBuilder(
-              builder: (context, room) => Text.rich(
-                withEnds(TextSpan(text: said), [
-                  if (_sameIn(context, said, style, room.maxWidth)
-                      case final count?)
-                    CodeSameChange(count: count),
-                  CodeDiffSwitch(shows: true, onTap: onDiff),
-                ]),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.clip,
-                style: style,
-              ),
+              builder: (context, room) {
+                final words = Text.rich(
+                  withEnds(TextSpan(text: said), [
+                    if (_sameIn(context, said, style, room.maxWidth)
+                        case final count?)
+                      CodeSameChange(count: count),
+                    CodeDiffSwitch(shows: true, onTap: onDiff),
+                  ]),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
+                  style: style,
+                );
+                // Whole, show diff with it, where the phone's text is larger.
+                return TextSize.larger(context)
+                    ? FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: words,
+                      )
+                    : words;
+              },
             ),
           ),
         ],
@@ -6273,7 +6296,7 @@ InlineSpan withEnds(InlineSpan span, List<Widget> ends) => ends.isEmpty
         children: [
           span,
           for (final end in ends)
-            WidgetSpan(alignment: PlaceholderAlignment.middle, child: end),
+            AmongWords(alignment: PlaceholderAlignment.middle, child: end),
         ],
       );
 
@@ -6299,17 +6322,17 @@ class CodeSameChange extends StatelessWidget {
   /// How much room it takes past a line's text before its count, in
   /// [around], its line's type, at [scaler].
   static double roomIn(TextStyle around, TextScaler scaler) =>
-      CodeDiffSwitch.gap + _widthOf(_words, around, scaler);
+      (CodeDiffSwitch.gap + _widthOf(_words, around)) *
+      AmongWords.times(around, scaler);
 
   /// How much room each digit of its count takes.
   static double digitIn(TextStyle around, TextScaler scaler) =>
-      _widthOf('0', around, scaler);
+      _widthOf('0', around) * AmongWords.times(around, scaler);
 
-  static double _widthOf(String text, TextStyle around, TextScaler scaler) {
+  static double _widthOf(String text, TextStyle around) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: around.merge(_style)),
       textDirection: TextDirection.ltr,
-      textScaler: scaler,
       maxLines: 1,
     )..layout();
     final width = painter.width;
@@ -6358,13 +6381,12 @@ class CodeDiffSwitch extends StatelessWidget {
       final painter = TextPainter(
         text: TextSpan(text: words, style: around.merge(_style)),
         textDirection: TextDirection.ltr,
-        textScaler: scaler,
         maxLines: 1,
       )..layout();
       widest = math.max(widest, painter.width);
       painter.dispose();
     }
-    return gap + widest;
+    return (gap + widest) * AmongWords.times(around, scaler);
   }
 
   @override
@@ -7920,6 +7942,7 @@ class ReviewPeekLine extends StatelessWidget {
       palette,
     );
     final sideways = this.sideways;
+    final grown = _grownIn(context);
     Widget named(Widget text, int from) => switch (onName) {
       final onName? => _NameTaps(
         from: from,
@@ -7932,7 +7955,7 @@ class ReviewPeekLine extends StatelessWidget {
     return Semantics(
       selected: defined,
       child: Container(
-        height: rows.count * codeLineHeight,
+        height: rows.count * codeLineHeight * grown,
         color: defined ? palette.accentSoft : null,
         child: CodeRealSize(
           child: Row(
@@ -7940,8 +7963,8 @@ class ReviewPeekLine extends StatelessWidget {
             children: [
               const SizedBox(width: _peekNumberStart),
               SizedBox(
-                width: _peekNumberColumn,
-                height: codeLinePixels,
+                width: _peekNumberColumn * grown,
+                height: codeLinePixels * grown,
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: Text(
@@ -7960,6 +7983,7 @@ class ReviewPeekLine extends StatelessWidget {
               Expanded(
                 child: switch (sideways) {
                   final sideways? => _peekRow(
+                    context,
                     CodeAcross(
                       controller: sideways,
                       factor: 1 / codeScale,
@@ -7970,6 +7994,7 @@ class ReviewPeekLine extends StatelessWidget {
                     ),
                   ),
                   null when rows.count == 1 => _peekRow(
+                    context,
                     named(
                       Text.rich(
                         span,
@@ -7985,6 +8010,7 @@ class ReviewPeekLine extends StatelessWidget {
                     children: [
                       for (var at = 0; at < rows.count; at++)
                         _peekRow(
+                          context,
                           named(
                             Text.rich(
                               codeSliceOf(span, rows.rangeOf(at, text)),
@@ -8008,10 +8034,19 @@ class ReviewPeekLine extends StatelessWidget {
     );
   }
 
+  /// How many times as large as at 100 % its type and its lines stand, as
+  /// the phone's text grows.
+  static double _grownIn(BuildContext context) =>
+      TextSize.times(context, codeTypeSize);
+
   /// A row of its [text], a line's height, its text in the middle of it,
   /// [hang] in, as the code's rows stand ([RenderCodeLine]).
-  static Widget _peekRow(Widget text, {double hang = 0}) => SizedBox(
-    height: codeLinePixels,
+  static Widget _peekRow(
+    BuildContext context,
+    Widget text, {
+    double hang = 0,
+  }) => SizedBox(
+    height: codeLinePixels * _grownIn(context),
     child: Padding(
       padding: EdgeInsets.only(left: hang),
       child: Align(alignment: Alignment.centerLeft, child: text),

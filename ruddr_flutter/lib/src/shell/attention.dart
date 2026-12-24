@@ -10,6 +10,7 @@ import '../model/chat.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -461,8 +462,12 @@ class _ScreenCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        // Whole on as many lines as it takes, where the
+                        // phone's text is larger.
+                        maxLines: TextSize.larger(context) ? null : 1,
+                        overflow: TextSize.larger(context)
+                            ? TextOverflow.clip
+                            : TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: FontSizes.s,
                           fontWeight: FontWeight.w600,
@@ -598,103 +603,118 @@ class _CardFoot extends ConsumerWidget {
     final waits = chat.reachesYou(forward)
         ? 'in Needs you'
         : 'with its coordinator';
+    final larger = TextSize.larger(context);
+    final stamp = Text(
+      '${stampLabel(at, now)} · $waits',
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.right,
+      style: TextStyle(fontSize: 11, height: 1, color: palette.ink3),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Row(
-        children: [
-          if (approval != null) ...[
-            Button(
-              label: 'Allow',
-              look: ButtonLook.primary,
-              small: true,
-              onPressed: answerable
-                  ? () => actions.answer(chat.id, approval, allow: true)
-                  : null,
-            ),
-            const SizedBox(width: 8),
-            Button(
-              label: 'Deny',
-              small: true,
-              onPressed: answerable
-                  ? () => actions.answer(chat.id, approval, allow: false)
-                  : null,
-            ),
-            const SizedBox(width: 8),
-          ],
-          // Resume brings an error's, an exit's or no status's agent back
-          // on its session (unbuilt/p1 (4)), once: the card takes no other
-          // press until it goes as the agent runs, or the server refuses.
-          if (resumesStop case final stop?) ...[
-            Button(
-              label: 'Resume',
-              look: ButtonLook.primary,
-              small: true,
-              onPressed: resuming
-                  ? null
-                  : () => actions.resumeStop(chat.id, stop),
-            ),
-            const SizedBox(width: 8),
-          ],
-          // Resume tries its agent again now, its 6 hours counted again
-          // (S146; agents.md, *Auto resume*).
-          if (resumes) ...[
-            Button(
-              label: 'Resume',
-              look: ButtonLook.primary,
-              small: true,
-              onPressed: () => unawaited(
-                ref
-                    .read(backendProvider)
-                    .resumeInterrupted(chat.id)
-                    .catchError(
-                      (Object error, StackTrace stack) => _report(
-                        error,
-                        stack,
-                        'while resuming an interrupted agent',
+      // Its buttons on as many lines as they need, as with the phone's
+      // largest text (A496).
+      child: LayoutBuilder(
+        builder: (context, room) => Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: room.maxWidth),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (approval != null) ...[
+                    Button(
+                      label: 'Allow',
+                      look: ButtonLook.primary,
+                      small: true,
+                      onPressed: answerable
+                          ? () => actions.answer(chat.id, approval, allow: true)
+                          : null,
+                    ),
+                    Button(
+                      label: 'Deny',
+                      small: true,
+                      onPressed: answerable
+                          ? () =>
+                                actions.answer(chat.id, approval, allow: false)
+                          : null,
+                    ),
+                  ],
+                  // Resume brings an error's, an exit's or no status's agent
+                  // back on its session (unbuilt/p1 (4)), once: the card takes
+                  // no other press until it goes as the agent runs, or the
+                  // server refuses.
+                  if (resumesStop case final stop?)
+                    Button(
+                      label: 'Resume',
+                      look: ButtonLook.primary,
+                      small: true,
+                      onPressed: resuming
+                          ? null
+                          : () => actions.resumeStop(chat.id, stop),
+                    ),
+                  // Resume tries its agent again now, its 6 hours counted
+                  // again (S146; agents.md, *Auto resume*).
+                  if (resumes)
+                    Button(
+                      label: 'Resume',
+                      look: ButtonLook.primary,
+                      small: true,
+                      onPressed: () => unawaited(
+                        ref
+                            .read(backendProvider)
+                            .resumeInterrupted(chat.id)
+                            .catchError(
+                              (Object error, StackTrace stack) => _report(
+                                error,
+                                stack,
+                                'while resuming an interrupted agent',
+                              ),
+                            ),
                       ),
                     ),
+                  // Pick another model opens its agent's card, as /model in
+                  // its box does, whose Model row picks it, and Ruddr resumes
+                  // it on the one you pick (S506, A348): its sheet on the
+                  // phone.
+                  if (picksModel)
+                    Button(
+                      label: 'Pick another model',
+                      look: ButtonLook.primary,
+                      small: true,
+                      onPressed: () =>
+                          ref.read(agentCardAsksProvider.notifier).ask(chat.id),
+                    ),
+                  if (screen)
+                    Button(
+                      label: 'Open screen',
+                      glyph: Glyphs.terminal,
+                      look: ButtonLook.ghost,
+                      small: true,
+                      onPressed: () =>
+                          ref.read(openScreenProvider.notifier).open(chat.id),
+                    ),
+                  // After them where the phone's text is larger.
+                  if (larger) stamp,
+                ],
               ),
             ),
-            const SizedBox(width: 8),
+            // When it came and where it waits, at the end, its own end cut
+            // short where the buttons leave it too little room, as beside
+            // Pick another model on the phone (A348).
+            if (!larger)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: stamp,
+                ),
+              ),
           ],
-          // Pick another model opens its agent's card, as /model in its box
-          // does, whose Model row picks it, and Ruddr resumes it on the one
-          // you pick (S506, A348): its sheet on the phone.
-          if (picksModel) ...[
-            Button(
-              label: 'Pick another model',
-              look: ButtonLook.primary,
-              small: true,
-              onPressed: () =>
-                  ref.read(agentCardAsksProvider.notifier).ask(chat.id),
-            ),
-            const SizedBox(width: 8),
-          ],
-          if (screen) ...[
-            Button(
-              label: 'Open screen',
-              glyph: Glyphs.terminal,
-              look: ButtonLook.ghost,
-              small: true,
-              onPressed: () =>
-                  ref.read(openScreenProvider.notifier).open(chat.id),
-            ),
-            const SizedBox(width: 8),
-          ],
-          // When it came and where it waits, at the end, its own end cut
-          // short where the buttons leave it too little room, as beside
-          // Pick another model on the phone (A348).
-          Expanded(
-            child: Text(
-              '${stampLabel(at, now)} · $waits',
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 11, height: 1, color: palette.ink3),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

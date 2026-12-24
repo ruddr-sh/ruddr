@@ -15,6 +15,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
@@ -1327,7 +1328,7 @@ class _ListItem extends HookWidget {
             builder: (context, t, child) => StateFade(
               on: hovered.value,
               builder: (context, h, _) => Container(
-                height: phone ? SheetSizes.row : 30,
+                height: phone ? SheetSizes.rowIn(context) : 30,
                 padding: phone
                     ? const EdgeInsets.only(left: SheetSizes.side, right: 12)
                     : const EdgeInsets.symmetric(horizontal: 10),
@@ -1358,12 +1359,16 @@ class _ListItem extends HookWidget {
                     ),
                   ),
                 ),
-                Text(
-                  detail,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: phone ? sizes.rowText : FontSizes.xs,
-                    color: palette.ink3,
+                Flexible(
+                  flex: TextSize.larger(context) ? 1 : 0,
+                  child: Text(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: phone ? sizes.rowText : FontSizes.xs,
+                      color: palette.ink3,
+                    ),
                   ),
                 ),
                 if (phone)
@@ -1399,7 +1404,7 @@ class _NameRow extends HookWidget {
     // On the phone, a row's height from the screen's side, in its words.
     final phone = FormFactor.of(context) == FormFactor.phone;
     return SizedBox(
-      height: phone ? SheetSizes.row : 30,
+      height: phone ? SheetSizes.rowIn(context) : 30,
       child: Padding(
         padding: phone
             ? const EdgeInsets.symmetric(horizontal: SheetSizes.side - 6)
@@ -1665,6 +1670,7 @@ class RoleRunsOn extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final tall = TextSize.box(context, 36, fontSize: 14);
     final lists = listsFor(ref, role.agent);
     final agent = ref.watch(agentProvider(role.agent));
     final line = runsOnLine(agent, role.model, role.effort);
@@ -1688,7 +1694,7 @@ class RoleRunsOn extends HookConsumerWidget {
               onTap: toggle,
               child: phone
                   ? Container(
-                      height: 36,
+                      height: tall,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       decoration: ControlDecoration(color: palette.ink),
                       child: Row(
@@ -1913,6 +1919,7 @@ class RoleInUse extends ConsumerWidget {
           chat,
     ];
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final tall = TextSize.box(context, phone ? 32 : 26, fontSize: 14);
     final said = TextStyle(
       fontSize: phone ? 13 : FontSizes.s,
       color: palette.ink3,
@@ -1931,7 +1938,7 @@ class RoleInUse extends ConsumerWidget {
           ),
         for (final chat in using)
           Container(
-            height: phone ? 32 : 26,
+            height: tall,
             padding: EdgeInsets.fromLTRB(4, 0, phone ? 12 : 9, 0),
             decoration: BoxDecoration(
               color: ground,
@@ -1947,11 +1954,15 @@ class RoleInUse extends ConsumerWidget {
                   dot: false,
                   ring: ground,
                 ),
-                Text(
-                  chat.name,
-                  style: TextStyle(
-                    fontSize: phone ? 14 : FontSizes.s,
-                    color: phone ? palette.ink : palette.ink2,
+                Flexible(
+                  child: Text(
+                    chat.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: phone ? 14 : FontSizes.s,
+                      color: phone ? palette.ink : palette.ink2,
+                    ),
                   ),
                 ),
               ],

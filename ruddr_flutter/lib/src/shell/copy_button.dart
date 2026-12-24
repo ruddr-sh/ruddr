@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/control.dart';
 import '../widgets/glyph.dart';
@@ -190,7 +191,9 @@ class _CopyButtonState extends State<CopyButton> {
       builder: (context, look, _) => widget.chip
           // `.btn.sm`, which takes the accent's tint when hovered.
           ? ConstrainedBox(
-              constraints: const BoxConstraints.tightFor(height: 24),
+              constraints: BoxConstraints.tightFor(
+                height: TextSize.box(context, 24, height: 1),
+              ),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: Color.lerp(

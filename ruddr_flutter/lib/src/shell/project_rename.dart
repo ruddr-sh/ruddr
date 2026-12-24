@@ -298,9 +298,7 @@ class RenameSheet extends ConsumerWidget {
           if (pause != null) Text(pause, style: lead),
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: 8,
+            child: FootButtons(
               children: [
                 Button(
                   label: 'Cancel',

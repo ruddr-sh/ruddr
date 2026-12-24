@@ -22,6 +22,7 @@ import '../model/work.dart' show WorkWaits;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
@@ -31,6 +32,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show Popover, PopoverAsks;
 import '../widgets/state_fade.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import 'decision_view.dart' show BackButtonGhost;
@@ -6824,29 +6826,31 @@ class _CodeHead extends StatelessWidget {
                   // icons*).
                   : _ledByMark(
                       shows,
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: what.name, style: what.style),
-                            TextSpan(text: '  ${what.rest}'),
-                            if (symbol != null)
-                              TextSpan(
-                                text: '  $symbol',
-                                style: TextStyle(
-                                  fontFamily: Fonts.mono,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: palette.ink2,
+                      WholeLine(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: what.name, style: what.style),
+                              TextSpan(text: '  ${what.rest}'),
+                              if (symbol != null)
+                                TextSpan(
+                                  text: '  $symbol',
+                                  style: TextStyle(
+                                    fontFamily: Fonts.mono,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: palette.ink2,
+                                  ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
+                            ],
+                          ),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: FontSizes.s,
+                            color: palette.ink3,
+                          ),
                         ),
                       ),
                     ),
@@ -6871,7 +6875,10 @@ class _CodeHead extends StatelessWidget {
               tests: _,
               :final reading,
             ) when shows is ReviewTestsShows)
-              TestsReadingHead(reading: reading),
+              Flexible(
+                flex: TextSize.larger(context) ? 1 : 0,
+                child: TestsReadingHead(reading: reading),
+              ),
             if (news case (:final count, :final onPressed))
               // Its count's lenses read as it shows (S224).
               AsksLenses(
@@ -6907,7 +6914,7 @@ class _CodeHead extends StatelessWidget {
   /// [child] as the head stands, as tall as the margin's, its line under
   /// it.
   Widget _framed(BuildContext context, Widget child) => Container(
-    height: phone ? _phoneHeight : marginHead,
+    height: phone ? TextSize.box(context, _phoneHeight) : marginHead,
     padding: phone
         ? const EdgeInsets.symmetric(horizontal: 14)
         : EdgeInsets.fromLTRB(onBack == null ? 16 : 6, 0, 12, 0),

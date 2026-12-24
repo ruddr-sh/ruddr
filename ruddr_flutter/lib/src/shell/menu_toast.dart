@@ -5,6 +5,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
+import '../theme/text_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/toast.dart';
 import 'chat_menu.dart';
@@ -127,7 +128,7 @@ class MenuToastLayer extends ConsumerWidget {
                   Flexible(
                     child: Text(
                       said.head,
-                      maxLines: 1,
+                      maxLines: TextSize.larger(context) ? 3 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: sizes.rowName,

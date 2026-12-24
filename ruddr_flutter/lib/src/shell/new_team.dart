@@ -12,6 +12,7 @@ import '../model/project.dart';
 import '../model/role.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -634,8 +635,10 @@ class NewTeamSheet extends ConsumerWidget {
         (null, _) => '$count agents, each in its role',
         _ => '$count agents, each in its role · or empty, adding each',
       },
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      maxLines: TextSize.larger(context) ? null : 1,
+      overflow: TextSize.larger(context)
+          ? TextOverflow.clip
+          : TextOverflow.ellipsis,
     );
     final rows = TeamRows(
       // Until its roles come, the face where its rows will come, or why
@@ -756,11 +759,7 @@ class NewTeamSheet extends ConsumerWidget {
             Padding(padding: side.copyWith(top: 6), child: idle),
             Padding(
               padding: side.copyWith(top: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: 8,
-                children: [cancel, start],
-              ),
+              child: FootButtons(children: [cancel, start]),
             ),
           ],
         ),
@@ -980,7 +979,7 @@ class TeamRows extends StatelessWidget {
         // its roles a sheet.
         if (phone)
           SizedBox(
-            height: SheetSizes.row,
+            height: SheetSizes.rowIn(context),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: SheetSizes.side),
               child: Align(alignment: Alignment.centerLeft, child: add),
@@ -1421,7 +1420,13 @@ class _PhoneRow extends StatelessWidget {
             child: row,
           ),
           child: SizedBox(
-            height: _height,
+            height: TextSize.box(
+              context,
+              _height,
+              fontSize: SheetSizes.words,
+              height: Fonts.height,
+              under: FontSizes.m,
+            ),
             child: Padding(
               padding: const EdgeInsets.only(left: SheetSizes.side, right: 8),
               child: Row(
