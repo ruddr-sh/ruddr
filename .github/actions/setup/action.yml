@@ -31,14 +31,35 @@ outputs:
 runs:
   using: composite
   steps:
+    # Its curl tries again after an answer of the server's alone, and never
+    # when it finds no server, or loses it midway, so one lost connection
+    # failed the whole job (S694): it's fetched once more, over nothing of
+    # the first's, as an archive cut short can leave a flutter that starts.
     - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
       id: flutter
+      continue-on-error: true
       with:
         flutter-version: 3.44.4
         channel: stable
         cache: true
-        # It would keep each run's packages apart: the next step takes
-        # main's.
+        # It would keep each run's packages apart: the next step but two
+        # takes main's.
+        pub-cache: 'false'
+    - name: Flutter's download, to go again
+      if: steps.flutter.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "Flutter's download failed: it's fetched once more, in 15 s."
+        rm -rf "$RUNNER_TOOL_CACHE/flutter"
+        sleep 15
+    - name: Flutter fetched once more
+      id: again
+      if: steps.flutter.outcome == 'failure'
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        flutter-version: 3.44.4
+        channel: stable
+        cache: true
         pub-cache: 'false'
     # With the locks changed since, the newest main keeps, of which
     # tool/ci/fetch.sh lacks only what changed.
@@ -46,7 +67,7 @@ runs:
       id: kept
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
+        path: ${{ steps.again.outputs.PUB-CACHE-PATH || steps.flutter.outputs.PUB-CACHE-PATH }}
         key: packages-${{ runner.os }}-${{ hashFiles('ruddr_flutter/pubspec.lock', 'ruddr_server/pubspec.lock', 'tool/pubspec.lock') }}
         restore-keys: packages-${{ runner.os }}-
     # What the server's build hooks download, sqlite3's library, as
@@ -78,5 +99,5 @@ runs:
       if: inputs.packages != '' && steps.kept.outputs.cache-matched-key == ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ steps.flutter.outputs.PUB-CACHE-PATH }}
+        path: ${{ steps.again.outputs.PUB-CACHE-PATH || steps.flutter.outputs.PUB-CACHE-PATH }}
         key: ${{ steps.kept.outputs.cache-primary-key }}-some
