@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The table a part's jobs deal their test files by (A469; tool/ci/seconds.py
 # table): each file's median seconds in the last checks that kept them, the
-# newest three of the last twenty that passed, each job's as its artifact
+# newest three of the last sixty that passed, each job's as its artifact
 # took-<part>-<shard> holds it (.github/workflows/ci.yml), written at
 # <table>. It runs after a land (.github/workflows/after.yml), with gh
 # reading the checks' runs as GH_TOKEN lets it.
@@ -18,7 +18,7 @@ cd "$(dirname "$0")/../.."
 root=$PWD
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-if ! runs=$(gh run list --workflow ci.yml --status success --limit 20 \
+if ! runs=$(gh run list --workflow ci.yml --status success --limit 60 \
   --json databaseId --jq '.[].databaseId'); then
   echo "seconds.sh: no checks' runs listed, so no table of $part's"
   exit 0

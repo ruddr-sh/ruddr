@@ -280,7 +280,8 @@ void main() {
   /// A checkout holding tool/ci/seconds.sh and seconds.py, with a gh on its
   /// PATH whose `run list` prints [listed] and exits [listExit], and whose
   /// `run download <run> … --dir <folder>` writes the files [kept] gives
-  /// that run into <folder>/took-app-1. Returns the checkout.
+  /// that run, each into <folder>/took-<its name>, those `--pattern` takes
+  /// alone, as GitHub keeps them. Returns the checkout.
   Future<String> checkoutWithRuns({
     required String listed,
     int listExit = 0,
@@ -308,10 +309,23 @@ case "\$1 \$2" in
   "run list") printf '%s' '$listed'; exit $listExit ;;
   "run download")
     run=\$3
-    while [ \$# -gt 0 ]; do [ "\$1" = --dir ] && dir=\$2; shift; done
-    [ -d "${runs.path}/\$run" ] || { echo "no artifact matches" >&2; exit 1; }
-    mkdir -p "\$dir/took-app-1"
-    cp "${runs.path}/\$run"/* "\$dir/took-app-1/"
+    while [ \$# -gt 0 ]; do
+      case \$1 in --dir) dir=\$2 ;; --pattern) pattern=\$2 ;; esac
+      shift
+    done
+    found=0
+    for file in "${runs.path}/\$run"/*; do
+      artifact=took-\$(basename "\$file" .txt)
+      # shellcheck disable=SC2254 # the pattern as GitHub reads it
+      case \$artifact in
+        \$pattern)
+          mkdir -p "\$dir/\$artifact"
+          cp "\$file" "\$dir/\$artifact/"
+          found=1
+          ;;
+      esac
+    done
+    [ "\$found" = 1 ] || { echo "no artifact matches" >&2; exit 1; }
     ;;
 esac
 ''');
@@ -393,6 +407,7 @@ esac
     late List<YamlMap> after;
     late List<YamlMap> project;
     late List<YamlMap> app;
+    late List<YamlMap> units;
 
     setUpAll(() {
       final checks = File(
@@ -404,18 +419,40 @@ esac
       );
       project = stepsOf(checks, 'project');
       app = stepsOf(checks, 'app');
+      units = stepsOf(checks, 'units');
     });
 
     group('when GitHub reads their steps,', () {
       late YamlMap kept;
+      late YamlMap last;
       late YamlMap found;
-      late YamlMap restored;
+      late List<YamlMap> restored;
 
       setUpAll(() {
         kept = using(after, 'actions/cache/save').single;
+        last = using(after, 'actions/cache/restore').single;
         found = using(project, 'actions/cache/restore').single;
-        restored = using(app, 'actions/cache/restore').single;
+        restored = [
+          using(app, 'actions/cache/restore').single,
+          using(units, 'actions/cache/restore').single,
+        ];
       });
+
+      test(
+        'then the run after a land starts from the newest tables one kept, by their key\'s start and their folder (L548).',
+        () {
+          expect(
+            [
+              '${kept['with']['key']}'.startsWith(
+                '${last['with']['restore-keys']}',
+              ),
+              last['with']['path'],
+              last['with']['lookup-only'],
+            ],
+            [true, kept['with']['path'], null],
+          );
+        },
+      );
 
       test(
         'then the project job looks up the newest table a land kept, by its key\'s start and its folder (A469).',
@@ -434,33 +471,75 @@ esac
       );
 
       test(
-        'then each app job restores the one the project job found and no other, and fails where it can\'t, so no two jobs deal by different tables (A469).',
+        'then each job of the app\'s and of the units\' restores the one the project job found and no other, and fails where it can\'t, so no two jobs deal by different tables (A469, L548).',
         () {
           expect(
             [
-              restored['with']['key'],
-              restored['with']['restore-keys'],
-              restored['with']['path'],
-              restored['with']['fail-on-cache-miss'],
-              restored['if'],
+              for (final step in restored)
+                [
+                  step['with']['key'],
+                  step['with']['restore-keys'],
+                  step['with']['path'],
+                  step['with']['fail-on-cache-miss'],
+                  step['if'],
+                ],
             ],
-            [
+            everyElement([
               r'${{ needs.project.outputs.seconds }}',
               null,
               kept['with']['path'],
               true,
               "needs.project.outputs.seconds != ''",
-            ],
+            ]),
           );
         },
       );
     });
   });
 
+  test(
+    'Given the checks\' workflow, '
+    'when GitHub reads the units job, '
+    'then its tests are dealt by the units\' own table, and its files\' seconds are kept under the name the next table is made of (L548).',
+    () {
+      final units = stepsOf(
+        File(inRepository('.github/workflows/ci.yml')).readAsStringSync(),
+        'units',
+      );
+
+      expect(
+        [
+          units.singleWhere((step) => step['name'] == 'Its tests')['env'],
+          [
+            for (final step in using(units, 'actions/upload-artifact'))
+              if ('${step['with']['name']}'.startsWith('took-'))
+                (step['with']['name'], step['with']['path']),
+          ],
+        ],
+        [
+          {
+            'FLAKES_DIR': r'${{ runner.temp }}/flakes',
+            'RUDDR_TESTS_SECONDS': r'${{ runner.temp }}/seconds/units.txt',
+            'RUDDR_TESTS_TOOK':
+                r'${{ runner.temp }}/took/units-${{ matrix.shard }}.txt',
+          },
+          [
+            (
+              r'took-units-${{ matrix.shard }}',
+              r'${{ runner.temp }}/took',
+            ),
+          ],
+        ],
+      );
+    },
+  );
+
   /// Runs after.yml's step that makes the table, as GitHub runs a bash
-  /// step, in [checkout] ([checkoutWithRuns]): its exit, and what it gives
-  /// the steps after it.
-  Future<(int, String)> madeAfterALand(String checkout) async {
+  /// step, in [checkout] ([checkoutWithRuns]): its exit, what it gives the
+  /// steps after it, and the tables it leaves them, by their names.
+  Future<(int, String, Map<String, String>)> madeAfterALand(
+    String checkout,
+  ) async {
     final step = stepsOf(
       File(inRepository('.github/workflows/after.yml')).readAsStringSync(),
       'seconds',
@@ -478,37 +557,111 @@ esac
         'GITHUB_OUTPUT': output.path,
       },
     );
-    return (ran.exitCode, output.readAsStringSync());
+    final tables = Directory('$checkout/temp/seconds');
+    return (
+      ran.exitCode,
+      output.readAsStringSync(),
+      {
+        if (tables.existsSync())
+          for (final file in tables.listSync().cast<File>())
+            file.path.split('/').last: file.readAsStringSync(),
+      },
+    );
   }
 
+  group(
+    'Given a last check that kept 2 s for the app\'s test/a_test.dart and 9 for the units\' test/units/b_test.dart,',
+    () {
+      late String checkout;
+
+      setUp(() async {
+        checkout = await checkoutWithRuns(
+          listed: '10\n',
+          kept: {
+            '10': {
+              'app-1.txt': '2 test/a_test.dart\n',
+              'units-1.txt': '9 test/units/b_test.dart\n',
+            },
+          },
+        );
+      });
+
+      test(
+        'when the run after a land makes the tables, '
+        'then it passes, and says there are some to keep, the app\'s and the units\' apart (A469, L548).',
+        () async {
+          final (exit, said, tables) = await madeAfterALand(checkout);
+
+          expect((exit, said), (0, 'made=true\n'));
+          expect(tables, {
+            'app.txt': '2.000 test/a_test.dart\n',
+            'units.txt': '9.000 test/units/b_test.dart\n',
+          });
+        },
+      );
+    },
+  );
+
   test(
-    'Given a last check that kept test/a_test.dart\'s seconds, '
-    'when the run after a land makes the table, '
-    'then it passes, and says there\'s one to keep (A469).',
+    'Given a last check that kept the units\' seconds alone, as one that touched no file of the app\'s, '
+    'when the run after a land makes the tables, '
+    'then it passes, and says there\'s one to keep, the units\' (L548).',
     () async {
       final checkout = await checkoutWithRuns(
         listed: '10\n',
         kept: {
-          '10': {'app-1.txt': '2 test/a_test.dart\n'},
+          '10': {'units-1.txt': '9 test/units/b_test.dart\n'},
         },
       );
 
-      final made = await madeAfterALand(checkout);
+      final (exit, said, tables) = await madeAfterALand(checkout);
 
-      expect(made, (0, 'made=true\n'));
+      expect((exit, said), (0, 'made=true\n'));
+      expect(tables, {'units.txt': '9.000 test/units/b_test.dart\n'});
+    },
+  );
+
+  test(
+    'Given the last land\'s tables, 3 s for the app\'s test/a_test.dart and 7 for the units\' test/units/b_test.dart, and a last check that kept 9 s for b_test.dart alone, '
+    'when the run after a land makes the tables, '
+    'then it keeps the app\'s as it was beside the units\' new one, so neither\'s jobs deal by path (L548).',
+    () async {
+      final checkout = await checkoutWithRuns(
+        listed: '10\n',
+        kept: {
+          '10': {'units-1.txt': '9 test/units/b_test.dart\n'},
+        },
+      );
+      final last = Directory('$checkout/temp/seconds')
+        ..createSync(recursive: true);
+      File(
+        '${last.path}/app.txt',
+      ).writeAsStringSync('3.000 test/a_test.dart\n');
+      File(
+        '${last.path}/units.txt',
+      ).writeAsStringSync('7.000 test/units/b_test.dart\n');
+
+      final (exit, said, tables) = await madeAfterALand(checkout);
+
+      expect((exit, said), (0, 'made=true\n'));
+      expect(tables, {
+        'app.txt': '3.000 test/a_test.dart\n',
+        'units.txt': '9.000 test/units/b_test.dart\n',
+      });
     },
   );
 
   test(
     'Given a last check that kept no seconds, '
-    'when the run after a land makes the table, '
-    'then it passes with none to keep, so the checks go on by the last one kept (A469).',
+    'when the run after a land makes the tables, '
+    'then it passes with none to keep, so the checks go on by the last ones kept (A469).',
     () async {
       final checkout = await checkoutWithRuns(listed: '10\n', kept: {});
 
-      final made = await madeAfterALand(checkout);
+      final (exit, said, tables) = await madeAfterALand(checkout);
 
-      expect(made, (0, ''));
+      expect((exit, said), (0, ''));
+      expect(tables, isEmpty);
     },
   );
 

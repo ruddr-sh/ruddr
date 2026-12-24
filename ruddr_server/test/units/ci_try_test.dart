@@ -14,6 +14,8 @@ import 'support/job_checkout.dart';
 /// what each machine runs, for what the branch's commit asks, and what they
 /// came to, as Ruddr tells the member.
 void main() {
+  setUpAll(compileJobTools);
+
   /// The files each of [jobs]' machines runs, by its folder's name.
   Map<String, List<String>> filesOf(List<FlakeJob> jobs) => {
     for (final job in jobs)

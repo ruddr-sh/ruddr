@@ -93,9 +93,10 @@ jobs:
       - name: The changelog's entries
         run: tool/ci/changelog.sh
       # The table of seconds the last land kept (after.yml), looked up once
-      # for the run, so that every app job deals its files by the same one:
-      # were each to find its own, one could be newer than its siblings',
-      # and a file would run twice or never (A469).
+      # for the run, so that every job of the app's and of the units' deals
+      # its files by the same one: were each to find its own, one could be
+      # newer than its siblings', and a file would run twice or never (A469,
+      # L548).
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: seconds
         with:
@@ -287,16 +288,33 @@ jobs:
       - name: What its tests read by path (S466)
         if: matrix.shard == 1
         run: tool/ci/analysis.sh units
+      # The table the project job found, as the app's jobs take it (L548).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: needs.project.outputs.seconds != ''
+        with:
+          path: ${{ runner.temp }}/seconds
+          key: ${{ needs.project.outputs.seconds }}
+          fail-on-cache-miss: true
       - name: Its tests
         run: tool/ci/tests.sh units ${{ matrix.shard }} ${{ needs.project.outputs.units_jobs }}
         env:
           FLAKES_DIR: ${{ runner.temp }}/flakes
+          RUDDR_TESTS_SECONDS: ${{ runner.temp }}/seconds/units.txt
+          RUDDR_TESTS_TOOK: ${{ runner.temp }}/took/units-${{ matrix.shard }}.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flakes-units-${{ matrix.shard }}
           path: ${{ runner.temp }}/flakes
           if-no-files-found: ignore
           overwrite: true
+      # Each of its files' seconds, as the app's jobs keep theirs.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: took-units-${{ matrix.shard }}
+          path: ${{ runner.temp }}/took
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   # One check for the branch's protection to require: it fails when a job
   # failed or was cancelled, and passes when each passed or wasn't needed.
