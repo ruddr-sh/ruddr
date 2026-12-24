@@ -78,13 +78,14 @@ void main() {
         });
 
         group(
-          'when a decision call on chat 12, decision 7, is pushed with its words, "Search · Decision" over "Which empty state ships first?",',
+          'when call 41, a decision on chat 12, decision 7, is pushed with its words, "Search · Decision" over "Which empty state ships first?",',
           () {
             late List<int> reached;
             late Map<String, int> ids;
 
             setUp(() async {
               reached = await sender.push(
+                41,
                 (
                   type: CallType.decision,
                   chatId: 12,
@@ -120,7 +121,7 @@ void main() {
             );
 
             test(
-              "then each note opens with its phone's key to the call's type, ids and words (S557).",
+              "then each note opens with its phone's key to the call's type, its own row, the ids it names and its words (S557).",
               () {
                 final keys = {'phone-1': key1, 'phone-2': key2};
                 expect(
@@ -132,6 +133,7 @@ void main() {
                     for (var i = 0; i < 2; i++)
                       {
                         'type': 'decision',
+                        'callId': '41',
                         'chatId': '12',
                         'decisionId': '7',
                         'heading': 'Search · Decision',
@@ -182,7 +184,7 @@ void main() {
         );
 
         group(
-          'when an approval call on chat 3, Allow? "a1", is pushed with its words, "Search · Allow?" over "git push", '
+          'when call 41, an approval on chat 3, Allow? "a1", is pushed with its words, "Search · Allow?" over "git push", '
           'and its gone goes to "phone-1"\'s device alone,',
           () {
             late List<RelayedPush> gone;
@@ -194,7 +196,7 @@ void main() {
                 decisionId: null,
                 approvalId: 'a1',
               );
-              await sender.push(data, (
+              await sender.push(41, data, (
                 heading: 'Search · Allow?',
                 title: 'git push',
               ));
@@ -202,13 +204,13 @@ void main() {
               final phone1 = (await devices.all()).firstWhere(
                 (device) => device.fcmToken == 'phone-1',
               );
-              await sender.gone(data, [phone1.id!]);
+              await sender.gone(41, data, [phone1.id!]);
               gone = world.cloud.pushes.sublist(pushed);
             });
 
             test(
               'then the cloud relays the gone to "phone-1" alone, '
-              'and its note opens to the call\'s type and ids with gone "1", none of its words (S557).',
+              'and its note opens to the call\'s type, row and ids with gone "1", none of its words (S557).',
               () {
                 expect(
                   [
@@ -220,6 +222,7 @@ void main() {
                       'phone-1',
                       {
                         'type': 'approval',
+                        'callId': '41',
                         'chatId': '3',
                         'approvalId': 'a1',
                         'gone': '1',
@@ -269,8 +272,8 @@ void main() {
               decisionId: null,
               approvalId: 'a1',
             );
-            final reached = await sender.push(data);
-            await sender.gone(data, reached);
+            final reached = await sender.push(41, data);
+            await sender.gone(41, data, reached);
 
             final kinds = <String, List<cloud.PushKind?>>{};
             for (final push in world.cloud.pushes) {
@@ -308,7 +311,7 @@ void main() {
         });
 
         group(
-          'when a decision call on chat 12, decision 7, is pushed with its words, "Search · Decision" over a title of 4,200 characters, "Observações 🚢 " over and over,',
+          'when call 41, a decision on chat 12, decision 7, is pushed with its words, "Search · Decision" over a title of 4,200 characters, "Observações 🚢 " over and over,',
           () {
             final title = 'Observações 🚢 ' * 300;
             late String note;
@@ -316,6 +319,7 @@ void main() {
 
             setUp(() async {
               await sender.push(
+                41,
                 (
                   type: CallType.decision,
                   chatId: 12,
@@ -342,6 +346,7 @@ void main() {
                   {...?opened}..remove('title'),
                   {
                     'type': 'decision',
+                    'callId': '41',
                     'chatId': '12',
                     'decisionId': '7',
                     'heading': 'Search · Decision',
@@ -372,7 +377,7 @@ void main() {
         );
 
         group(
-          'when a decision call on chat 12, decision 7, is pushed with its words, a heading of 4,200 characters, "Observações 🚢 " over and over, over "Which empty state ships first?",',
+          'when call 41, a decision on chat 12, decision 7, is pushed with its words, a heading of 4,200 characters, "Observações 🚢 " over and over, over "Which empty state ships first?",',
           () {
             final heading = 'Observações 🚢 ' * 300;
             late String note;
@@ -380,6 +385,7 @@ void main() {
 
             setUp(() async {
               await sender.push(
+                41,
                 (
                   type: CallType.decision,
                   chatId: 12,
@@ -404,6 +410,7 @@ void main() {
               () {
                 expect({...?opened}..remove('heading'), {
                   'type': 'decision',
+                  'callId': '41',
                   'chatId': '12',
                   'decisionId': '7',
                 });
@@ -475,7 +482,7 @@ void main() {
 
             setUp(() async {
               push = await watched(
-                () => sender.push((
+                () => sender.push(41, (
                   type: CallType.decision,
                   chatId: 12,
                   decisionId: 7,
@@ -548,13 +555,13 @@ void main() {
 
           setUp(() async {
             reached = [
-              await sender.push((
+              await sender.push(41, (
                 type: CallType.decision,
                 chatId: 12,
                 decisionId: 7,
                 approvalId: null,
               )),
-              await sender.push((
+              await sender.push(42, (
                 type: CallType.stopped,
                 chatId: 4,
                 decisionId: null,
@@ -618,7 +625,7 @@ void main() {
           late List<Device> kept;
 
           setUp(() async {
-            reached = await sender.push((
+            reached = await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
@@ -692,7 +699,7 @@ void main() {
           setUp(() async {
             final clock = TimerGate(backoff);
             final sent = clock.run(
-              () => sender.push((
+              () => sender.push(41, (
                 type: CallType.decision,
                 chatId: 12,
                 decisionId: 7,
@@ -763,7 +770,7 @@ void main() {
           late List<int> reached;
 
           setUp(() async {
-            reached = await sender.push((
+            reached = await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
@@ -828,7 +835,7 @@ void main() {
           late List<String> kept;
 
           setUp(() async {
-            await sender.push((
+            await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
@@ -889,7 +896,7 @@ void main() {
           'when a call is pushed, '
           'then it is taken as failed: asked once, and logged.',
           () async {
-            await sender.push((
+            await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
@@ -946,14 +953,14 @@ void main() {
           late int firstPushCount;
 
           setUp(() async {
-            final first = await sender.push((
+            final first = await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
               approvalId: null,
             ));
             firstPushCount = world.cloud.pushes.length;
-            final second = await sender.push((
+            final second = await sender.push(42, (
               type: CallType.stopped,
               chatId: 4,
               decisionId: null,
@@ -1018,7 +1025,7 @@ void main() {
 
         group('when a call is pushed,', () {
           setUp(() async {
-            await sender.push((
+            await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
@@ -1071,7 +1078,7 @@ void main() {
           late RuddrAccount read;
 
           setUp(() async {
-            await sender.push((
+            await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
@@ -1124,7 +1131,7 @@ void main() {
           'when a call is pushed, '
           'then the account\'s log says the push couldn\'t go, by its kind alone.',
           () async {
-            await sender.push((
+            await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
@@ -1177,7 +1184,7 @@ void main() {
             setUp(() async {
               final clock = TimerGate(wait);
               final sent = clock.run(
-                () => sender.push((
+                () => sender.push(41, (
                   type: CallType.decision,
                   chatId: 12,
                   decisionId: 7,
@@ -1251,7 +1258,7 @@ void main() {
             late List<int> reached;
 
             setUp(() async {
-              reached = await sender.push((
+              reached = await sender.push(41, (
                 type: CallType.decision,
                 chatId: 12,
                 decisionId: 7,

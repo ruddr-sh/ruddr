@@ -102,6 +102,101 @@ void main() {
     },
   );
 
+  group(
+    "Given Cadernos's two finished turns, calls 44 and 48, pushed to Android, neither read in time,",
+    () {
+      late FakeAndroidNotifications android;
+      late CallNotifications notifications;
+
+      setUp(() async {
+        android = FakeAndroidNotifications(messenger);
+        notifications = CallNotifications(FlutterLocalNotificationsPlugin());
+        await notifications.start();
+      });
+
+      test(
+        'when the app posts both at once, in the same second, '
+        "then Android shows both, each under its call's id (S564).",
+        () async {
+          await Future.wait([
+            notifications.post(
+              pushedAs(44, CallsPage.cadernosFinished.item),
+              null,
+              posted: CallsPage.at,
+            ),
+            notifications.post(
+              pushedAs(48, CallsPage.cadernosFinished.item),
+              null,
+              posted: CallsPage.at,
+            ),
+          ]);
+
+          expect([
+            for (final (_, id) in android.shown.keys) id,
+          ], unorderedEquals([44, 48]));
+        },
+      );
+
+      test(
+        "when the app posts both at once, in the same second, and FCM then brings call 44's gone while it's behind, "
+        "then call 48's alone shows (S564).",
+        () async {
+          await Future.wait([
+            notifications.post(
+              pushedAs(44, CallsPage.cadernosFinished.item),
+              null,
+              posted: CallsPage.at,
+            ),
+            notifications.post(
+              pushedAs(48, CallsPage.cadernosFinished.item),
+              null,
+              posted: CallsPage.at,
+            ),
+          ]);
+          await onPushBehind(
+            RemoteMessage(
+              data: {
+                ...pushedAs(44, CallsPage.cadernosFinished.item).data,
+                'gone': '1',
+              },
+            ),
+          );
+
+          expect([for (final (_, id) in android.shown.keys) id], [48]);
+        },
+      );
+    },
+  );
+
+  test(
+    "Given Search's decision's notification showing on Android from a push that named no row, as a server's from before S564, "
+    "when FCM brings its gone, naming its call's row, 42, while the app is behind, "
+    'then Android shows none.',
+    () async {
+      final android = FakeAndroidNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      await notifications.post(
+        CallsPage.searchDecision.item,
+        null,
+        posted: CallsPage.at,
+      );
+
+      await onPushBehind(
+        RemoteMessage(
+          data: {
+            ...pushedAs(42, CallsPage.searchDecision.item).data,
+            'gone': '1',
+          },
+        ),
+      );
+
+      expect(android.shown, isEmpty);
+    },
+  );
+
   test("Given Retry fix's Allow?'s notification showing on Android, "
       "when FCM brings Search's decision's gone while the app is behind, "
       "then Retry fix's still shows, and nothing is posted.", () async {

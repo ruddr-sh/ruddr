@@ -12,13 +12,46 @@
   "publicKey": "3U6Qq5y2DYc5_iY7uUaetVfk55ITFIJPQFBDiu-wPmc",
   "notes": {
     "words": {
-      "note": "6S1_FBj13_j4KnHPb6Aqas7-ciClWJlJ070_es236z4EBgdqGB49vAdKAQCAH8cUZnXtEQi8l2ZFfHN8dZ990lYBuUoLkbPdWZnDViAMwaDQagY5jGkINcnBnXQFBii-6f3JkOW_d53rqBvgFdxpSL4LuQBOL4aKqm7W6m-gfWsHAZrbdJOUwypUFkVPlf_fS4NecyISciFcXr95UZ2IkvH-G11t2ywTz9o",
+      "note": "U_m5o59Dlmnq3rodUyKOJyrO1rhDh2UUhLU9HPY5OzD3EQm9S5GT89d0kTYcLdSQXrB808ydzfnF-33Ti98tW_Sz6ClqqoR8z1PCMhGIe_MzPYfj6VWT1VDLmz3f0wnQO2TQF757B84gQpUxIwZwAxZ7xFWjdNdGTOUiYzmDVnO37FS5D3igjkk4tqyu3DIZ8x63boKpxJhW8LAG3WxNFCyoO4BzFAnezF8DH9swLd7rbTyHiSWrJw",
       "fields": {
         "type": "decision",
+        "callId": "41",
         "chatId": "12",
         "decisionId": "7",
         "heading": "Search · Decision",
         "title": "Which empty state ships first?"
+      },
+      "kept": {
+        "NotificationId": 41,
+        "payload": "{\"callId\":\"41\",\"chatId\":\"12\",\"decisionId\":\"7\",\"posted\":\"1766286000000\",\"type\":\"decision\"}"
+      }
+    },
+    "finished": {
+      "note": "VJ8EFjBSOVWSQ_Kyfh2QlcSHZqBUh3QeCZh4r59870FfgVjtPYWzge-TfHMewPAk0g7attnFqZv8x4cSM-CMrR5DuHPBwjK_YLVtMNvFS5FrXp78iKqu85tZTwk2yhfbdRfGtmIFw8Mzi9UN1o8o2JMDo5sMc5iaKvZoXfghhW2eOpysLfnlkKQtp3d-W1JtDXeYOJGdFfmklDHbDCGY",
+      "fields": {
+        "type": "finished",
+        "callId": "42",
+        "chatId": "12",
+        "heading": "Search · Finished",
+        "title": "The empty state is in."
+      },
+      "kept": {
+        "NotificationId": 42,
+        "payload": "{\"callId\":\"42\",\"chatId\":\"12\",\"posted\":\"1766286000000\",\"type\":\"finished\"}"
+      }
+    },
+    "finishedAgain": {
+      "note": "Ct6ckgkxdeE7Qtd8UY5vtqz0EB1gL6A4PMhkrGP0imxjqVohZIHTeIGUraEwVJwNpMneb9WUthsRONRMLerTiwb9pKfbh-xMeQlOuBUtWHvQcihAIF3IiaKOuNIGCvYIcVtgFnxkrWPH9g2jg7kq0HqCzmVIuuoB_VTb1FpELJYQR37Y5M2XAN__GMmmtbNMF0sZVpJKPbb_uuc7",
+      "fields": {
+        "type": "finished",
+        "callId": "43",
+        "chatId": "12",
+        "heading": "Search · Finished",
+        "title": "Its tests pass too."
+      },
+      "kept": {
+        "NotificationId": 43,
+        "payload": "{\"callId\":\"43\",\"chatId\":\"12\",\"posted\":\"1766286000000\",\"type\":\"finished\"}"
       }
     },
     "kindAlone": {
@@ -30,9 +63,10 @@
       }
     },
     "gone": {
-      "note": "jjIDCYvXlQiMBOeMRKo4taEpKBu4Sf-4PYXyamQlmh0b9uWr1WrHw35TWZoDrHT89VrrUeBU7sS8xQFPeLL0pPN8EJdERC7A2t5fZZeNn96JjQNl_bHUHOo",
+      "note": "OkzR7vG_l0t8OXwlKJoUcRJj3SfD6z9tHFFjF6zwzE8wcvb354DUzEjdi-FFdqpEz8FxtFcBBWvJiy3E4rhAEGVfY4QRqZn0UljFCNrQ69JPM5FqPjxYTf0YZ1ss2GdImcd_1jC1bd_UcQ",
       "fields": {
-        "type": "reply",
+        "type": "finished",
+        "callId": "42",
         "chatId": "12",
         "gone": "1"
       }

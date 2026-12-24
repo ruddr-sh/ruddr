@@ -40,7 +40,10 @@ typedef PushWords = ({String heading, String? title});
 /// machine signed out) is logged once, until a push goes through, and
 /// nothing more is sent for that push. Pushes go one at a time, their
 /// devices one after another, and a call's gone (S112), the same data with
-/// `gone: "1"`, goes as they do, to the devices its push reached.
+/// `gone: "1"`, goes as they do, to the devices its push reached. Both name
+/// the call's own row, `callId`, which no other call has, so that the phone
+/// tells it from another alike, and a gone takes down its call's
+/// notification alone (S564).
 final class FcmSender {
   FcmSender({
     required this.devices,
@@ -84,18 +87,18 @@ final class FcmSender {
   var _closed = false;
   final _closing = Completer<void>();
 
-  /// Pushes [data] to every device, with its call's [words], after the
-  /// pushes before it. Returns the ids of the devices the relay sent it to,
-  /// the call's gone's ([gone]).
-  Future<List<int>> push(PushData data, [PushWords? words]) =>
-      _inTurn(() => _sendAll(data, words: words, gone: false));
+  /// Pushes [data], the call's of the row [call], to every device, with the
+  /// call's [words], after the pushes before it. Returns the ids of the
+  /// devices the relay sent it to, the call's gone's ([gone]).
+  Future<List<int>> push(int call, PushData data, [PushWords? words]) =>
+      _inTurn(() => _sendAll(call, data, words: words, gone: false));
 
   /// Tells the devices of the ids in [reached], those still registered,
-  /// that [data]'s call is gone (S112), after the pushes before it: its
-  /// push's data with `gone: "1"`, and none of its words, which takes its
-  /// notification down.
-  Future<void> gone(PushData data, List<int> reached) =>
-      _inTurn(() => _sendAll(data, gone: true, to: reached.toSet()));
+  /// that [data]'s call, of the row [call], is gone (S112), after the
+  /// pushes before it: its push's data with `gone: "1"`, and none of its
+  /// words, which takes its notification down.
+  Future<void> gone(int call, PushData data, List<int> reached) =>
+      _inTurn(() => _sendAll(call, data, gone: true, to: reached.toSet()));
 
   /// Runs [send] after the sends before it.
   Future<T> _inTurn<T>(Future<T> Function() send) {
@@ -104,10 +107,11 @@ final class FcmSender {
     return sent;
   }
 
-  /// Sends [data], with its [words], or its [gone], to every device, or to
-  /// those whose ids are [to], one after another; returns the ids of those
-  /// the relay sent it to.
+  /// Sends [call]'s [data], with its [words], or its [gone], to every
+  /// device, or to those whose ids are [to], one after another; returns the
+  /// ids of those the relay sent it to.
   Future<List<int>> _sendAll(
+    int call,
     PushData data, {
     required bool gone,
     PushWords? words,
@@ -126,6 +130,7 @@ final class FcmSender {
     }
     final fields = _withinLimit({
       'type': data.type.name,
+      'callId': '$call',
       'chatId': ?data.chatId?.toString(),
       'decisionId': ?data.decisionId?.toString(),
       'approvalId': ?data.approvalId,

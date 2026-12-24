@@ -774,6 +774,88 @@ void main() {
     );
 
     group(
+      'Given a chat whose turns of your prompts "Fix the parser" and "Fix the lexer" each ended and called, their pushes reaching the device 3,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late List<int> rows;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          world.reaches = [3];
+          agent = await world.launch();
+          final File transcript = await world.transcriptOf(agent);
+          final at = DateTime.now().toUtc();
+          final parsed = at.add(const Duration(seconds: 3));
+          await world.write(agent, transcript, [
+            claudePrompt(
+              'u1',
+              'Fix the parser',
+              at.add(const Duration(seconds: 1)),
+            ),
+            claudeReply(
+              'r1',
+              'Fixed.',
+              at.add(const Duration(seconds: 2)),
+              tokens: 3000,
+            ),
+            claudeTurnEnd('e1', parsed),
+          ], end: parsed);
+          await world.made();
+          final lexed = at.add(const Duration(seconds: 6));
+          await world.write(agent, transcript, [
+            claudePrompt(
+              'u2',
+              'Fix the lexer',
+              at.add(const Duration(seconds: 4)),
+            ),
+            claudeReply(
+              'r2',
+              'Fixed too.',
+              at.add(const Duration(seconds: 5)),
+              tokens: 3000,
+            ),
+            claudeTurnEnd('e2', lexed),
+          ], end: lexed);
+          await world.made();
+          rows = [
+            for (final row in await Call.db.find(
+              sessionBuilder.build(),
+              where: (t) => t.chatId.equals(agent.chatId),
+              orderBy: (t) => t.id,
+            ))
+              row.id!,
+          ];
+        });
+
+        test(
+          'when you see the chat, '
+          'then each turn\'s gone names the row its push named, its own call\'s (S564).',
+          () async {
+            await world.chats.agents.seen(agent.chatId);
+            await until(
+              () => world.chats.list.rowOf(agent.chatId)?.seenAt != null,
+              what: 'the chat\'s row to say you saw it',
+            );
+            await world.made();
+
+            final [parser, lexer] = rows;
+            expect(
+              {
+                'pushed': world.pushedCalls,
+                'gone': [for (final gone in world.gones) gone.call],
+              },
+              {
+                'pushed': [parser, lexer],
+                'gone': [parser, lexer],
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a coordinator\'s page on "design", its notes set together, with its waiting question design/p1 "Where does Try it open?" on its #d-card that called, its push reaching the devices 3 and 5,',
       () {
         late CallWorld world;

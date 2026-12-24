@@ -34,14 +34,13 @@ public enum PushNote {
   }
 
   /// What a push whose message carried [userInfo] shows, its note opened
-  /// with [key], posted at [posted] while notifications show under the ids
-  /// [taken]: its call's heading over its title, as
+  /// with [key], posted at [posted]: its call's heading over its title, as
   /// Android's notification of it, when the note carries them, else its
   /// kind alone, as Android's shows when it can't read them; or, for a
   /// note that doesn't open, a gone's, one of a kind the app doesn't know,
   /// or no key, [Shown.placeholder].
   public static func shown(
-    userInfo: [AnyHashable: Any], key: String?, posted: Date, taken: Set<Int> = []
+    userInfo: [AnyHashable: Any], key: String?, posted: Date
   ) -> Shown {
     guard let note = userInfo["note"] as? String, let key,
       let fields = open(note, key: key),
@@ -57,23 +56,18 @@ public enum PushNote {
     var kept = ["type": type, "chatId": chat, "posted": "\(millis)"]
     if let decision = fields["decisionId"] { kept["decisionId"] = decision }
     if let approval = fields["approvalId"], !approval.isEmpty { kept["approvalId"] = approval }
+    // Its call's own row on the server, which no other call has, however
+    // many pushes come at once: as the app's own post takes it (push.dart,
+    // CallNotifications.post; S564). A server from before it names none:
+    // then the second the push came.
+    let call = fields["callId"].flatMap { Int($0) }
+    if let call { kept["callId"] = "\(call)" }
     return Shown(
       title: heading ?? kind,
       body: heading == nil ? "" : fields["title"] ?? "",
-      id: freeId(from: posted, taken: taken),
+      id: call ?? Int(millis / 1000 % 0x7fff_ffff),
       payload: kept
     )
-  }
-
-  /// The id a call's notification goes under, as the app's own post picks
-  /// one for a call it didn't read (push.dart, `_freeIdFrom`): the first
-  /// from the second [posted] falls in that none of the ids [taken], those
-  /// of the notifications showing, is, so that each shows apart and the
-  /// app takes it down alone.
-  static func freeId(from posted: Date, taken: Set<Int>) -> Int {
-    var id = Int(Int64(posted.timeIntervalSince1970.rounded(.down)) % 0x7fff_ffff)
-    while taken.contains(id) { id = (id + 1) % 0x7fff_ffff }
-    return id
   }
 
   /// Each kind of call by its push's `type`, in the words the app's

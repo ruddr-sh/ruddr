@@ -10,6 +10,13 @@ private struct Fixture: Decodable {
   struct Sealed: Decodable {
     let note: String
     let fields: [String: String]
+    let kept: Kept?
+  }
+
+  /// What the notification of a call's note keeps, posted at [posted].
+  struct Kept: Decodable, Equatable {
+    let NotificationId: Int
+    let payload: String
   }
 
   let kinds: [String: String]
@@ -47,26 +54,43 @@ final class PushNoteTests: XCTestCase {
     XCTAssertEqual(shown.body, "Which empty state ships first?")
   }
 
-  func testGivenANoteCarryingItsCallsWordsWhenShownWithNoneShowingThenItKeepsItsItemWhenItWasPostedAndTheIdOfItsSecond() {
+  func testGivenANoteNamingItsCallsRow41WhenShownThenItGoesUnder41AndKeepsItsItemItsRowAndWhenItWasPosted() {
     let fixture = Fixture.here
 
     let shown = PushNote.shown(userInfo: fixture.message("words"), key: fixture.key, posted: posted)
 
+    XCTAssertEqual(shown.id, 41)
     XCTAssertEqual(
       shown.payload,
-      ["type": "decision", "chatId": "12", "decisionId": "7", "posted": "1766286000000"]
+      [
+        "type": "decision", "chatId": "12", "decisionId": "7", "callId": "41",
+        "posted": "1766286000000",
+      ]
     )
-    XCTAssertEqual(shown.id, 1_766_286_000)
   }
 
-  func testGivenANotificationShowingUnderTheIdOfThePushsSecondWhenThePushIsShownThenItGoesUnderTheNextIdApart() {
+  func testGivenAChatsTwoFinishedTurnsPushedAtOnceWhenTwoExtensionsShowThemInTheSameSecondThenEachGoesUnderItsOwnCallsId() async {
     let fixture = Fixture.here
 
-    let shown = PushNote.shown(
-      userInfo: fixture.message("words"), key: fixture.key, posted: posted,
-      taken: [1_766_286_000])
+    async let first = PushNote.shown(
+      userInfo: fixture.message("finished"), key: fixture.key, posted: posted)
+    async let second = PushNote.shown(
+      userInfo: fixture.message("finishedAgain"), key: fixture.key, posted: posted)
+    let ids = await [first.id, second.id]
 
-    XCTAssertEqual(shown.id, 1_766_286_001)
+    XCTAssertEqual(ids, [42, 43])
+  }
+
+  func testGivenANoteNamingNoRowAsAnEarlierServersWhenShownThenItGoesUnderTheSecondItWasPosted() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("kindAlone"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(shown.id, 1_766_286_000)
+    XCTAssertEqual(
+      shown.payload,
+      ["type": "approval", "chatId": "31", "approvalId": "a-9", "posted": "1766286000000"]
+    )
   }
 
   func testGivenANoteWithNoWordsWhenShownThenItShowsItsKindAlone() {
@@ -119,16 +143,22 @@ final class PushNoteTests: XCTestCase {
     XCTAssertEqual(PushNote.kinds, fixture.kinds)
   }
 
-  func testGivenAShownCallWhenItsKeptFieldsAreWrittenThenTheyAreTheAppsNotificationIdAndItsPayloadAsJSON() {
+  func testGivenTheCallsShownWhenWhatTheyKeepIsWrittenThenItIsTheAppsNotificationIdAndItsPayloadAsJSONAsTheAppsTestsReadThem() throws {
     let fixture = Fixture.here
-    let shown = PushNote.shown(userInfo: fixture.message("words"), key: fixture.key, posted: posted)
+    let names = ["words", "finished", "finishedAgain"]
+    let shown = names.map {
+      PushNote.shown(userInfo: fixture.message($0), key: fixture.key, posted: posted)
+    }
 
-    let kept = shown.kept
+    let written = shown.map(\.kept)
 
-    XCTAssertEqual(kept["NotificationId"] as? Int, 1_766_286_000)
     XCTAssertEqual(
-      kept["payload"] as? String,
-      #"{"chatId":"12","decisionId":"7","posted":"1766286000000","type":"decision"}"#
+      written.map { $0["NotificationId"] as? Int },
+      names.map { fixture.notes[$0]?.kept?.NotificationId }
+    )
+    XCTAssertEqual(
+      written.map { $0["payload"] as? String },
+      names.map { fixture.notes[$0]?.kept?.payload }
     )
   }
 }

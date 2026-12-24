@@ -265,6 +265,35 @@ void main() {
   );
 
   testWidgets(
+    "Given the phone app in front, with the notifications of Cadernos's two finished turns showing, calls 44 and 48, "
+    'when FCM tells it call 44 stopped waiting on you, '
+    "then call 44's notification is taken down and call 48's stays (S564).",
+    (tester) async {
+      final push = FakePush(first: 'fcm-1');
+      push.notifications.addAll([
+        (
+          id: 44,
+          tag: null,
+          item: pushedAs(44, CallsPage.cadernosFinished.item),
+          posted: CallsPage.at.subtract(const Duration(minutes: 2)),
+        ),
+        (
+          id: 48,
+          tag: null,
+          item: pushedAs(48, CallsPage.cadernosFinished.item),
+          posted: CallsPage.at.subtract(const Duration(minutes: 2)),
+        ),
+      ]);
+      await startWithPush(tester, callsBackend(), push);
+
+      push.tellGone(pushedAs(44, CallsPage.cadernosFinished.item));
+      await deliver(tester);
+
+      expect([for (final shown in push.notifications) shown.id], [48]);
+    },
+  );
+
+  testWidgets(
     "Given the phone app in front, with Retry fix's Allow?'s notification showing alone, "
     "when FCM tells it Search's decision stopped waiting on you, "
     'then no notification is taken down.',
