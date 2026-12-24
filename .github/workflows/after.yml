@@ -1,0 +1,52 @@
+# After a land (A469): what each push to main leaves for the checks that
+# come after it, each a job, kept in GitHub's cache by its commit. A cache a
+# pull request's run writes is its own, and main's is every run's, so what
+# they share is made here.
+#
+# The seconds: each app test file's, the median of the last checks' that
+# kept them (tool/ci/seconds.sh), which the app's jobs deal their files by.
+# A run that can't make the table keeps none, and the checks go on by the
+# last one there is.
+name: After a land
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # The last checks' artifacts, which the table of seconds is made of.
+  actions: read
+
+# Bash with -e and pipefail, as GitHub runs a step whose shell is named.
+defaults:
+  run:
+    shell: bash
+
+# What the newest push leaves is what the checks take.
+concurrency:
+  group: after
+  cancel-in-progress: true
+
+jobs:
+  seconds:
+    name: seconds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The app's files' seconds
+        id: table
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tool/ci/seconds.sh app "$RUNNER_TEMP/seconds/app.txt"
+          if [ -s "$RUNNER_TEMP/seconds/app.txt" ]; then
+            echo "made=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.table.outputs.made == 'true'
+        with:
+          path: ${{ runner.temp }}/seconds
+          key: seconds-${{ github.sha }}
