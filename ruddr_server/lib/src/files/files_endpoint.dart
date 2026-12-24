@@ -285,6 +285,20 @@ class FilesEndpoint extends Endpoint {
     String path,
   ) => RuddrServices.files.pageFile(projectId, worktree, path);
 
+  /// The part from byte [first] to byte [last] of the file [pageFile]
+  /// gives, as `pages.filePart` gives a page's version's (L557).
+  Future<PageFilePart> pageFilePart(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) => RuddrServices.files.pageFilePart(projectId, worktree, path, (
+    first: first,
+    last: last,
+  ));
+
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.
   Stream<ThreadEvent> notes(

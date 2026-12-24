@@ -150,6 +150,50 @@ void main() {
         );
 
         test(
+          'when the app asks for the last 4 bytes of sled.png, '
+          'then it gets those, of all it has.',
+          () async {
+            final part = await endpoints.files.pageFilePart(
+              asOwner(sessionBuilder),
+              projectId,
+              app,
+              'sled.png',
+              null,
+              4,
+            );
+
+            expect(
+              (part.bytes.lengthInBytes, part.size),
+              (4, picture.length),
+            );
+          },
+        );
+
+        test(
+          'when the app asks for a part of ../secret.png, a path that climbs out of app, '
+          'then it is refused.',
+          () async {
+            await expectLater(
+              endpoints.files.pageFilePart(
+                asOwner(sessionBuilder),
+                projectId,
+                app,
+                '../secret.png',
+                0,
+                null,
+              ),
+              throwsA(
+                agentError(
+                  AgentErrorKind.invalid,
+                  '"../secret.png" isn\'t a path in a worktree: a file is named '
+                  'from its top, as lib/main.dart, never absolute or through ..',
+                ),
+              ),
+            );
+          },
+        );
+
+        test(
           'when the app asks for ../secret.png, a path that climbs out of app, '
           'then it is refused.',
           () async {

@@ -7,6 +7,7 @@
 #
 #   start-core.sh [--without-unit] <hc> [<login shell>] [<session>]
 #   start-core.sh --where [<login shell>] [<session>]
+#   start-core.sh --update <version> <hc> [<login shell>] [<session>]
 #
 # <hc> is the hc to run, by its full path; <login shell> yours, sh when it's
 # empty; <session> the HC_SESSION its core is named by, none for hc's
@@ -32,23 +33,41 @@
 # one `ruddr-hc:<name>=<value>` line each, empty for one unset. Your profile
 # may name those folders itself, so the server and the install's check ask
 # here for the socket they reach the core on (S277).
+#
+# --update <version> runs hc's own update to that release,
+# `hc update --version <version>`, in the same clean login shell (S602).
+# hc swaps itself for the release and asks the core that runs to restart:
+# that core hands its terminals over and stops, and the update itself
+# starts the new one, as a start does, which adopts them. The update to
+# 0.1.19 or later takes the updater's environment once (hc's CHANGELOG,
+# 0.1.19), so the core it starts takes none of the caller's, as a start
+# takes none. No user manager is asked here, so with none answering that
+# core lands in the caller's own unit, as a start would (S603 asks).
 set -eu
 
+usage() {
+  printf '%s\n' "usage: start-core.sh [--without-unit] <hc> [<login shell>] [<session>]" \
+    "       start-core.sh --where [<login shell>] [<session>]" \
+    "       start-core.sh --update <version> <hc> [<login shell>] [<session>]" >&2
+  exit 2
+}
 anyway=""
 where=""
+update=""
 while :; do
   case ${1:-} in
     --without-unit) anyway=1 ;;
     --where) where=1 ;;
+    --update)
+      [ $# -ge 2 ] && [ -n "$2" ] || usage
+      update=$2
+      shift
+      ;;
     *) break ;;
   esac
   shift
 done
-usage() {
-  printf '%s\n' "usage: start-core.sh [--without-unit] <hc> [<login shell>] [<session>]" \
-    "       start-core.sh --where [<login shell>] [<session>]" >&2
-  exit 2
-}
+[ -z "$update" ] || [ -z "$where$anyway" ] || usage
 if [ -n "$where" ]; then
   [ $# -le 2 ] || usage
   hc=""
@@ -101,6 +120,10 @@ if [ -n "$where" ]; then
     printf "ruddr-hc:HC_SESSION=%s\n" "${HC_SESSION:-}"
     printf "ruddr-hc:XDG_RUNTIME_DIR=%s\n" "${XDG_RUNTIME_DIR:-}"
     printf "ruddr-hc:XDG_STATE_HOME=%s\n" "${XDG_STATE_HOME:-}"'
+fi
+
+if [ -n "$update" ]; then
+  in_your_shell --exec "$hc" update --version "$update"
 fi
 
 if [ -z "$anyway" ] && [ "$(uname -s)" != Darwin ] && ! manager_answers; then

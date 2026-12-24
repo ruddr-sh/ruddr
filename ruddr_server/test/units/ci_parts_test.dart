@@ -156,7 +156,7 @@ projects:
     });
 
     test(
-      'then the project job gives each part\'s output, then each job\'s machines and shards, and no other, as the parts step gave them (S399, L516).',
+      'then the project job gives each part\'s output, then each job\'s machines and shards, as the parts step gave them, then the table of seconds its lookup found, and no other (S399, L516, A469).',
       () {
         final outputs = jobs['project']['outputs'] as YamlMap;
 
@@ -175,6 +175,7 @@ projects:
                 '\${{ steps.parts.outputs.${job.name}_shards }}',
               ),
             ],
+            ('seconds', '\${{ steps.seconds.outputs.cache-matched-key }}'),
           ],
         );
       },

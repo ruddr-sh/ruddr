@@ -1684,6 +1684,34 @@ class FakeApi implements ServerApi {
         ));
   }
 
+  /// Each file's part [pageFilePart] and [filesPageFilePart] give, by its
+  /// path and the range asked of it, or what they throw.
+  final fileParts = <(String, int?, int?), Object>{};
+
+  Future<wire.PageFilePart> _filePart(String path, int? first, int? last) =>
+      switch (fileParts[(path, first, last)]) {
+        final wire.PageFilePart part => Future.value(part),
+        final thrown => Future.error(thrown ?? StateError('no part of $path')),
+      };
+
+  @override
+  Future<wire.PageFilePart?> pageFilePart(
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  ) => _filePart(path, first, last);
+
+  @override
+  Future<wire.PageFilePart> filesPageFilePart(
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) => _filePart(path, first, last);
+
   /// What [pageBlock] answers, by the lines asked, as `3-4`: none for
   /// none there.
   final pageBlocks = <String, String>{};

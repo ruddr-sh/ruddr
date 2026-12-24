@@ -2,16 +2,17 @@
 # What a chat left running ends with it on a Mac (S628), on GitHub's Mac
 # runner, through the Look workflow (.github/workflows/look.yml), where no
 # one looks at its screen: on macOS, hc's core is an app of its own, Herdr
-# Core, which macOS may ask about once. It runs left_running_test.dart on a
-# scratch core of each hc it's tested on: the one config/hc.txt names, and
-# 0.1.18, the last whose end of a terminal ended what it left running
-# itself; each fetched by tool/hc_fetch.sh and checked against its sum.
-# It writes into <folder>:
+# Core, which macOS may ask about once. It runs left_running_test.dart, and
+# beside it left_running_end_test.dart, what a chat's program left ends as
+# that program ends by itself (S637), on a scratch core of each hc it's
+# tested on: the one config/hc.txt names, and 0.1.18, the last whose end of
+# a terminal ended what it left running itself; each fetched by
+# tool/hc_fetch.sh and checked against its sum. It writes into <folder>:
 #
 #   ruddr_server/tool/left_running_look.sh <folder>
 #
 #   summary.txt                  the system, and each hc's run and its end
-#   left-running-<version>.txt   what dart test printed of it
+#   left-running-<version>.txt   what dart test printed of both files
 #
 # It runs on a GitHub runner alone (GITHUB_ACTIONS), as it starts hc's
 # core: never on a machine of yours.
@@ -49,6 +50,7 @@ for hc in "$tested" "$older"; do
   version=$("$hc" --version | cut -d' ' -f2)
   code=0
   HC_BIN=$hc dart test -r expanded test/agents/left_running_test.dart \
+    test/agents/left_running_end_test.dart \
     > "$looks/left-running-$version.txt" 2>&1 || code=$?
   echo "hc $version: dart test ended with $code" >> "$looks/summary.txt"
   [ "$code" -eq 0 ] || ended=1

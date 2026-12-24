@@ -29,11 +29,12 @@ void main() {
   group(
     "Given the server's Files for project 3 drawing docs/notes.md, which names its sled.png beside it,",
     () {
+      late FakeApi api;
       late ServerBackend backend;
       const drawn = '<!doctype html>\n<title>Notes</title>\n';
 
       setUp(() {
-        final api = FakeApi()
+        api = FakeApi()
           ..filesPages[(3, kestrel, doc)] = drawn
           ..filesPageFiles[(3, kestrel, 'docs/sled.png')] =
               ByteData.sublistView(utf8.encode('a picture of a sled'));
@@ -56,6 +57,27 @@ void main() {
         );
 
         expect(utf8.decode(bytes), 'a picture of a sled');
+      });
+
+      test('when a part of sled.png is read for its page, '
+          'then it is the server\'s (L557).', () async {
+        api.fileParts[('docs/sled.png', 2, 8)] = wire.PageFilePart(
+          bytes: ByteData.sublistView(utf8.encode('picture')),
+          size: 19,
+          mark: '"13-a"',
+        );
+
+        final part = await backend.filesPageFilePart(
+          const ProjectId(3),
+          kestrel,
+          'docs/sled.png',
+          (first: 2, last: 8),
+        );
+
+        expect(
+          (utf8.decode(part!.bytes), part.size, part.mark),
+          ('picture', 19, '"13-a"'),
+        );
       });
 
       test('when a file it hasn\'t is read for its page, '
