@@ -23,19 +23,10 @@ late final String _tools;
 
 /// Compiles this package's tools that a night's scripts run, once, for a
 /// test file's setUpAll, as the tests that run the CLI compile it (S486).
-Future<void> compileNightTools() async {
-  final folder = await Directory.systemTemp.createTemp('atlas-tools.');
-  addTearDown(() => folder.delete(recursive: true));
-  _tools = folder.path;
-  await Future.wait([
-    for (final tool in ['tool/test_batches.dart', 'tool/github_night.dart'])
-      kernelProgram(
-        tool,
-        packages: '.dart_tool/package_config.json',
-        folder: _tools,
-      ),
-  ]);
-}
+Future<void> compileNightTools() async => _tools = await kernelTools([
+  'tool/test_batches.dart',
+  'tool/github_night.dart',
+]);
 
 /// A checkout holding this repository's nightly.sh, github_night.sh,
 /// units.sh and fetch.sh, with an empty ruddr_client and a ruddr_server
@@ -58,6 +49,7 @@ Future<NightCheckout> nightCheckout({
     '$checkout/tool/ci/github_night.sh',
   );
   copyExecutable('../tool/ci/units.sh', '$checkout/tool/ci/units.sh');
+  copyExecutable('../tool/ci/seconds.py', '$checkout/tool/ci/seconds.py');
   copyExecutable('../tool/ci/fetch.sh', '$checkout/tool/ci/fetch.sh');
   if (units != null) writeExecutable('$checkout/tool/ci/units.sh', units);
   if (fetch != null) writeExecutable('$checkout/tool/ci/fetch.sh', fetch);

@@ -34,12 +34,18 @@
 # of its CPU; from a runner of one file, about 40
 # (docs/probes/s458-units-starts.md).
 #
-# The files, the longest first by the seconds below, are dealt to the jobs
-# in turn, and a job's runners take its files in that order, each the next
-# as it ends one: the long ones start first and apart, and a slow one
-# holds up its runner alone. A file with no seconds below yet counts as the
-# longest, so a new long one never starts last; a name below that's no
-# file is passed over.
+# The deal is the one the app's files have (tool/ci/seconds.py deal; A469,
+# L548), by the seconds each file took in the last checks, in the table
+# RUDDR_TESTS_SECONDS names, as a job on GitHub restores the one the last
+# land kept (.github/workflows/after.yml): the longest first, each file goes
+# to the job that has the least so far, and a job's runners take its files
+# in that order, each the next as it ends one, so a slow one holds up its
+# runner alone. A file the table hasn't counts as its folder's median, and a
+# name in it that's no file is passed over. With no table, or none it can
+# read, as on a machine of ours, the files go by path in turn: a stale table
+# only deals less well. With RUDDR_TESTS_TOOK set, the seconds of each file
+# that passed are added there as it ends, a line each, as the table has them,
+# which the job keeps (.github/workflows/ci.yml) for the next one.
 #
 # Its runners are RUDDR_TEST_JOBS, a checker's jobs, else the job's cores:
 # 2 on a private repository's runner, 4 on a public one's. It fetches the
@@ -71,89 +77,19 @@ shift 2
 # report is the job's to write, and a test that runs a job of its own, as
 # ci_jobs_test runs tool/ci/app.sh, would write that job's over it.
 report_to=${RUDDR_TESTS_REPORT:-}
-unset RUDDR_TESTS_REPORT
+# The table its files are dealt by and where their seconds go, by their
+# paths whole, as it goes to the package's folder: this job's too, never
+# those of a job its tests run (L548).
+seconds=${RUDDR_TESTS_SECONDS:+$(realpath -m -- "$RUDDR_TESTS_SECONDS")}
+took_to=${RUDDR_TESTS_TOOK:+$(realpath -m -- "$RUDDR_TESTS_TOOK")}
+unset RUDDR_TESTS_REPORT RUDDR_TESTS_SECONDS RUDDR_TESTS_TOOK
+if [ -n "$took_to" ]; then
+  mkdir -p "$(dirname "$took_to")"
+fi
 cd "$(dirname "$0")/../.."
 root=$PWD
 tool/ci/fetch.sh ruddr_client ruddr_server
 cd "$package"
-
-# Each file's seconds in the units part's run of S458, four files at once
-# in one runner, and ci_units_test.dart's in S460's: their order is what
-# counts.
-seconds() {
-  cat << 'SECONDS'
-1181 land_pool_test.dart
-1096 land_alone_test.dart
-755 land_pull_test.dart
-747 unit_land_restart_test.dart
-536 unit_team_review_test.dart
-363 land_queue_test.dart
-338 unit_finding_kinds_test.dart
-328 land_remote_test.dart
-318 land_stops_applying_test.dart
-290 land_three_way_test.dart
-274 unit_wake_test.dart
-268 unit_land_test.dart
-236 land_mac_test.dart
-234 unit_hold_until_land_test.dart
-220 unit_review_move_test.dart
-203 land_over_test.dart
-198 unit_land_blame_test.dart
-192 land_state_test.dart
-178 land_merge_driver_test.dart
-167 unit_ruling_test.dart
-165 unit_changes_test.dart
-154 unit_land_remove_test.dart
-153 land_over_split_test.dart
-135 unit_team_branch_test.dart
-124 unit_leaves_test.dart
-122 unit_fresh_test.dart
-120 unit_idle_wake_test.dart
-112 unit_work_counts_test.dart
-109 unit_stall_test.dart
-108 unit_wakes_test.dart
-101 unit_handing_test.dart
-95 unit_wake_migration_test.dart
-91 unit_land_rename_test.dart
-88 unit_give_back_test.dart
-87 unit_paused_member_test.dart
-86 unit_state_waits_test.dart
-83 page_audit_test.dart
-82 unit_machine_test.dart
-82 unit_restart_test.dart
-68 unit_hold_test.dart
-67 codex_member_rest_test.dart
-66 unit_compaction_test.dart
-65 unit_report_test.dart
-64 unit_items_test.dart
-50 unit_item_history_test.dart
-50 unit_state_watch_test.dart
-48 unit_queue_test.dart
-42 unit_done_words_test.dart
-38 pinned_tests_test.dart
-33 role_lanes_test.dart
-32 unit_model_test.dart
-31 retired_blocks_test.dart
-26 unit_rest_test.dart
-25 review_worktrees_git_test.dart
-23 agent_peek_test.dart
-23 unit_show_test.dart
-21 guard_cpu_wait_test.dart
-20 team_settings_test.dart
-16 unit_question_tags_test.dart
-10 failed_log_test.dart
-9 ci_parts_test.dart
-8 guard_stopped_test.dart
-7 land_weight_test.dart
-6 ci_units_test.dart
-4 ci_jobs_test.dart
-4 land_environment_test.dart
-4 review_worktrees_work_test.dart
-3 finding_kinds_test.dart
-3 land_gates_test.dart
-3 unit_report_holds_test.dart
-SECONDS
-}
 
 work=$(mktemp -d)
 # The pid, runner, file and start of each run going; each runner's folder.
@@ -187,27 +123,19 @@ for signal in INT TERM; do
   trap "stop; trap - $signal; kill -$signal \$BASHPID" "$signal"
 done
 # Through files, whose pipes fail the job as they fail (pipefail), where
-# mapfile reading them would take no status from them. Each line of the
-# deal: whether the file has no seconds yet, its seconds, its path.
+# mapfile reading them would take no status from them. Each of the job's
+# files is a batch of its own to the deal, after its number, the longest
+# first.
 if [ "$#" != 0 ]; then
   printf '%s\n' "$@" > "$work/found"
 else
   # shellcheck disable=SC2086 # each folder a word
   find $tests -name '*_test.dart' > "$work/found"
 fi
-seconds > "$work/seconds"
-awk '
-  NR == FNR { seconds["test/units/" $2] = $1; next }
-  $0 in seconds { print 0, seconds[$0], $0; next }
-  { print 1, 0, $0 }
-' "$work/seconds" "$work/found" |
-  LC_ALL=C sort -k1,1nr -k2,2nr -k3,3 |
-  awk -v shard="$shard" -v total="$total" '(NR - shard) % total == 0' \
-    > "$work/job"
-awk '{ print $3 }' "$work/job" > "$work/files"
-awk '$1 == 1 { print $3 }' "$work/job" > "$work/unseen"
+python3 "$root/tool/ci/seconds.py" deal "$shard" "$total" 1 1 \
+  ${seconds:+"$seconds"} < "$work/found" > "$work/deal"
+awk '{ print $2 }' "$work/deal" > "$work/files"
 mapfile -t files < "$work/files"
-mapfile -t unseen < "$work/unseen"
 if [ "${#files[@]}" = 0 ]; then
   echo "units.sh: job $shard of $total has no files" >&2
   exit 1
@@ -220,9 +148,6 @@ if [ "$runners" -lt 1 ]; then
   runners=1
 fi
 echo "units.sh: job $shard of $total, ${#files[@]} files, in $runners runners"
-if [ "${#unseen[@]}" != 0 ]; then
-  echo "units.sh: no seconds yet for ${unseen[*]}, so they start first"
-fi
 leave=(-x here)
 if [ "$here" = 1 ]; then
   leave=()
@@ -254,12 +179,34 @@ fi
 # the runners end, as one run's would. The copies share the servers the
 # tests build (.dart_tool/test_server), each built once under its lock.
 mkdir -p .dart_tool/test_server
+# The programs its tests start, dart test's own and, for those that make
+# migrations, serverpod_cli's, each built here by its first run, side by
+# side, before the copies are made, which start from them: on a runner, four
+# dart tests that each built its own as they started spent some 13 s more
+# (L548). One that doesn't build is each run's to build, and to say why.
+programs=()
+if [ "$runners" -gt 1 ]; then
+  dart run test --help > /dev/null 2>&1 &
+  programs+=("$!")
+fi
+if grep -qs "support/harbor.dart'" "${files[@]}"; then
+  dart run serverpod_cli --no-analytics version > /dev/null 2>&1 &
+  programs+=("$!")
+fi
+for program in "${programs[@]}"; do
+  wait "$program" || true
+done
 declare -A folder_of
 for ((runner = 1; runner <= runners; runner++)); do
   # A folder of its own, never one that was there.
   folder=$(mktemp -d "$root/ruddr_server_XXXXXX")
   copies+=("$folder")
-  tar -cf - --exclude=./.dart_tool/test_server . | tar -xf - -C "$folder"
+  # Each file at its very time, which tar's own format cuts to the second:
+  # dart tells by them what's built. A pubspec.lock cut so is older than the
+  # client's pubspec.yaml, which the same second's checkout wrote, and dart
+  # then takes each program it holds as built before its packages (L548).
+  tar --format=posix -cf - --exclude=./.dart_tool/test_server . |
+    tar -xf - -C "$folder"
   ln -s "$PWD/.dart_tool/test_server" "$folder/.dart_tool/test_server"
   folder_of[$runner]=$folder
 done
@@ -327,7 +274,12 @@ while [ "${#runner_of[@]}" != 0 ]; do
     cat "$work/$index.json" >> "$report_to"
   fi
   case $status in
-    0) echo "units.sh: $file passed in $took s" ;;
+    0)
+      echo "units.sh: $file passed in $took s"
+      if [ -n "$took_to" ]; then
+        echo "$took $file" >> "$took_to"
+      fi
+      ;;
     # dart test's code for a run that left out each of its tests, as the
     # folder's run passed over such a file.
     79) echo "units.sh: $file ran none of its tests, in $took s" ;;

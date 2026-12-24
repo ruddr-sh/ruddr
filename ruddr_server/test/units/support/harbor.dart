@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/units/migration_remake.dart';
 import 'package:test/test.dart';
 
+import '../../support/built_programs.dart';
+
 /// harbor, a Serverpod project of SQLite (S496; mechanics only): its
 /// server package `harbor_server`, with its models in `lib/src/` and its
 /// migrations in `migrations/`, and its client `harbor_client`, as a
@@ -76,6 +78,15 @@ final class Harbor {
     }
     final harbor = Harbor._(folder.path, files);
     await harbor._dart(['pub', 'get', '--offline']);
+    // This server's own, the same version, when it's built already.
+    if (lockedVersion('serverpod_cli') == serverpod) {
+      if (builtProgram('serverpod_cli') case final built?) {
+        final programs = '${harbor._server}/.dart_tool/pub/bin';
+        await Directory(programs).create(recursive: true);
+        final copied = await Process.run('cp', ['-R', built, programs]);
+        if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
+      }
+    }
     final (:migration, files: made) = await harbor._created();
     if (migration == null) throw StateError('harbor made no migration');
     files.addAll(made);
@@ -147,6 +158,15 @@ final class Harbor {
         '$tree/harbor_server/',
       ]);
       if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
+      // Newer than its packages whatever the remake writes there: `dart`
+      // dates them again as it finds the pubspec.yaml that git puts in after
+      // them, and would then build each program again (L548).
+      final ahead = DateTime.now().add(const Duration(days: 1));
+      for (final built in Directory(
+        '$tree/harbor_server/.dart_tool/pub/bin',
+      ).listSync(recursive: true)) {
+        if (built is File) await built.setLastModified(ahead);
+      }
     }
     return remakes;
   }

@@ -481,6 +481,7 @@ No tests ran, in 1 of 1 run.
       inRepository('tool/ci/flakes.sh'),
       inRepository('tool/ci/server.sh'),
       inRepository('tool/ci/fetch.sh'),
+      inRepository('tool/ci/seconds.py'),
     ]) {
       copyExecutable(script, '$checkout/tool/ci/${script.split('/').last}');
     }

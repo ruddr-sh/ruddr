@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
+import '../support/built_programs.dart';
+import '../support/kernel_programs.dart';
 import '../team/support/team_support.dart';
 import 'support/land_gates.dart';
 import 'support/unit_world.dart';
@@ -25,6 +27,12 @@ void main() {
   withServerpod(
     'A land\'s tests run once more',
     (sessionBuilder, _) {
+      late String batches;
+
+      setUpAll(() async {
+        batches = await _compiledBatches();
+      });
+
       group(
         'Given a team whose project app lands on main, with a part notes, of notes/, a package whose test/flaky_test.dart fails while the scratch folder holds no mark, which it leaves there, and whose test/steady_test.dart passes, whose check fetches its packages, whose tests are dart test\'s, and whose rerun notes the files it\'s given and runs dart test of them, '
         'and S80 passed, writing notes/notes.txt,',
@@ -40,7 +48,7 @@ void main() {
                   '''
       notes:
         paths: [notes/]
-        check: 'export PUB_CACHE=$_pubCache; cd notes && dart pub get --offline > /dev/null'
+        check: 'export PUB_CACHE=$_pubCache; cd notes && $_fetch'
         tests: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1'
         rerun: 'printf "%s\\n" "\$@" > $scripts/given; export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 "\$@"'
 ''',
@@ -166,7 +174,7 @@ void main() {
                   '''
       notes:
         paths: [notes/]
-        check: 'export PUB_CACHE=$_pubCache; cd notes && dart pub get --offline > /dev/null'
+        check: 'export PUB_CACHE=$_pubCache; cd notes && $_fetch'
         tests: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" test/a_test.dart test/b_test.dart test/c_test.dart'
         rerun: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" "\$@"'
         files: 'printf "%s\\n" test/a_test.dart test/b_test.dart test/c_test.dart'
@@ -227,7 +235,7 @@ void main() {
                   '''
       notes:
         paths: [notes/]
-        check: 'export PUB_CACHE=$_pubCache; cd notes && dart pub get --offline > /dev/null'
+        check: 'export PUB_CACHE=$_pubCache; cd notes && $_fetch'
         tests: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" test/a_test.dart test/b_test.dart test/c_test.dart'
         rerun: 'export PUB_CACHE=$_pubCache; cd notes && dart test -j 1 --fail-fast --file-reporter "json:\$RUDDR_TESTS_REPORT" "\$@"'
         files: 'printf "%s\\n" test/a_test.dart test/b_test.dart test/c_test.dart'
@@ -703,16 +711,15 @@ exit 1
           late _Team team;
 
           setUpAll(() async {
-            final batches = '${Directory.current.path}/tool/test_batches.dart';
             team = await _teamOf(
               sessionBuilder,
               parts:
                   '''
       server:
         paths: [fixture/]
-        check: 'export PUB_CACHE=$_pubCache; cd fixture && dart pub get --offline > /dev/null'
-        tests: 'export PUB_CACHE=$_pubCache; cd fixture && paths=\$(dart run $batches --batches 1 test) && dart test -j 1 \$paths'
-        rerun: 'export PUB_CACHE=$_pubCache; cd fixture && paths=\$(dart run $batches --batches 1 test -- "\$@") && dart test -j 1 \$paths'
+        check: 'export PUB_CACHE=$_pubCache; cd fixture && $_fetch'
+        tests: 'export PUB_CACHE=$_pubCache; cd fixture && paths=\$($batches --batches 1 test) && dart test -j 1 \$paths'
+        rerun: 'export PUB_CACHE=$_pubCache; cd fixture && paths=\$($batches --batches 1 test -- "\$@") && dart test -j 1 \$paths'
 ''',
               base: {
                 'fixture/pubspec.yaml': _fixturePubspec,
@@ -779,14 +786,14 @@ exit 1
             final root = Directory.current.parent.path;
             final serverTests =
                 'cd ruddr_server && '
-                'paths=\$(dart run $root/ruddr_server/tool/test_batches.dart --batches 1 test/server';
+                'paths=\$($batches --batches 1 test/server';
             team = await _teamOf(
               sessionBuilder,
               parts:
                   '''
       server:
         paths: [ruddr_server/notes.txt]
-        check: 'export PUB_CACHE=$_pubCache; cd ruddr_server && dart pub get --offline > /dev/null'
+        check: 'export PUB_CACHE=$_pubCache; cd ruddr_server && $_fetch'
         tests: 'export PUB_CACHE=$_pubCache; $serverTests) && dart test -r expanded -j 1 \$paths'
         rerun: 'export PUB_CACHE=$_pubCache; $serverTests -- "\$@") && dart test -r expanded -j 1 \$paths'
       units:
@@ -796,7 +803,7 @@ exit 1
         rerun: 'export PUB_CACHE=$_pubCache RUDDR_TEST_JOBS=1; bash tool/ci/units.sh --here 1 1 "\$@"'
 ''',
               base: {
-                for (final script in ['units.sh', 'fetch.sh'])
+                for (final script in ['units.sh', 'seconds.py', 'fetch.sh'])
                   'tool/ci/$script': File(
                     '$root/tool/ci/$script',
                   ).readAsStringSync(),
@@ -1305,6 +1312,28 @@ final _pubCache =
     Platform.environment['PUB_CACHE'] ??
     '${Platform.environment['HOME']}/.pub-cache';
 
+/// The command that fetches a scratch package's packages in its folder, and
+/// gives it `dart test`'s program as this server has it built
+/// ([builtProgram]), which its first run would build again (mechanics only).
+final String _fetch = [
+  'dart pub get --offline > /dev/null',
+  if (builtProgram('test') case final built?)
+    'mkdir -p .dart_tool/pub/bin && cp -R $built .dart_tool/pub/bin/',
+].join(' && ');
+
+/// The command that runs this server's tool/test_batches.dart, compiled
+/// once for this file's lands, which run it four times (mechanics only).
+Future<String> _compiledBatches() async {
+  final here = Directory.current.path;
+  final packages = '$here/.dart_tool/package_config.json';
+  final program = await kernelProgram(
+    '$here/tool/test_batches.dart',
+    packages: packages,
+    folder: await scratchFolder('batches'),
+  );
+  return 'dart --packages=$packages $program';
+}
+
 /// Writes the script [body] into [folder]'s file [name], and gives its
 /// path (mechanics only).
 String _script(String folder, String name, String body) {
@@ -1409,13 +1438,15 @@ void main() {
 }
 ''';
 
-/// A package that tests with package:test.
-const _fixturePubspec = '''
+/// A scratch package's pubspec, on this server's own version of `test`, so
+/// [_fetch] can give it that program as this server has it built.
+final _fixturePubspec =
+    '''
 name: fixture
 environment:
   sdk: ^3.8.0
 dev_dependencies:
-  test: any
+  test: ${lockedVersion('test')}
 ''';
 
 /// A test file whose test adds to test/shared.dart's static.
