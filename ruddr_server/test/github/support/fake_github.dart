@@ -32,9 +32,12 @@ typedef PostedToGitHub = ({
 /// GitHub's shapes (S60), answering as GitHub did in S60's probe
 /// (`docs/probes/s60-probe.txt`):
 ///
-/// - Every answer to a token it accepts carries the rate limit's headers.
-///   A 200 or a 404 uses one call and a 304 none; with none left, it answers
-///   403 with GitHub's message.
+/// - Every answer to a token it accepts carries the rate limit's headers,
+///   of the hour it counts in: REST's calls ([remaining]), or GraphQL's
+///   points ([points]), one a question here (S724). A 200 or a 404 of REST's
+///   uses one call and a 304 none; with none left, it answers 403 with
+///   GitHub's message. With no point left, GraphQL answers 200 with no data
+///   and an error of type `RATE_LIMITED`, or as [spentType] spells it.
 /// - Another token, or none, gets 401 Bad credentials, with no rate limit's
 ///   headers.
 /// - Each answer has an ETag over its body; If-None-Match with it answers
@@ -359,10 +362,19 @@ final class FakeGitHub {
   /// of a read does; each one unless given.
   bool Function(String path)? holdsOnly;
 
-  /// The rate limit: calls an hour, how many are left, and when it resets.
+  /// REST's hour: calls an hour, how many are left, and when it resets.
   int limit = 5000;
   int remaining = 5000;
   DateTime reset = DateTime.utc(2026, 11, 10, 22);
+
+  /// GraphQL's hour: how many points of its 5000 are left, and when it
+  /// resets.
+  int points = 5000;
+  DateTime pointsReset = DateTime.utc(2026, 11, 10, 22);
+
+  /// How GraphQL's error names its hour spent: GitHub has two spellings,
+  /// `RATE_LIMITED`, as its docs' readers know it, and `RATE_LIMIT`.
+  String spentType = 'RATE_LIMITED';
 
   final _resources = <String, ({String body, DateTime modified})>{};
   final _lists = <String, ({List<Object?> items, DateTime modified})>{};
@@ -588,7 +600,7 @@ final class FakeGitHub {
       response.write(badCredentials);
       return close();
     }
-    if (remaining == 0) {
+    if (remaining == 0 && request.uri.path != '/graphql') {
       _rateLimit(response);
       response.statusCode = HttpStatus.forbidden;
       response.headers.contentType = ContentType.json;
@@ -629,7 +641,32 @@ final class FakeGitHub {
     }
     if (request.method == 'POST') {
       if (request.uri.path == '/graphql') {
-        _graphql(response, body);
+        final spent = points == 0;
+        if (!spent) points--;
+        response.headers
+          ..set('x-ratelimit-limit', '5000')
+          ..set('x-ratelimit-remaining', '$points')
+          ..set('x-ratelimit-used', '${5000 - points}')
+          ..set(
+            'x-ratelimit-reset',
+            '${pointsReset.millisecondsSinceEpoch ~/ 1000}',
+          )
+          ..set('x-ratelimit-resource', 'graphql');
+        if (spent) {
+          response.headers.contentType = ContentType.json;
+          response.write(
+            jsonEncode({
+              'errors': [
+                {
+                  'type': spentType,
+                  'message': 'API rate limit exceeded for user ID 1.',
+                },
+              ],
+            }),
+          );
+        } else {
+          _graphql(response, body);
+        }
         return close();
       }
       if (_postReview(request.uri.path, body) case final answer?) {

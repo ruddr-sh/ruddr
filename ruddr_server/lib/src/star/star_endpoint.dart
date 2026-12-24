@@ -21,7 +21,7 @@ class StarEndpoint extends Endpoint {
   /// came of it. Starred once, it's never asked again.
   ///
   /// Throws [AgentException] `unavailable` while GitHub can't be reached or
-  /// its rate limit holds every call: nothing went, and the ask stands.
+  /// its rate limit holds the call: nothing went, and the ask stands.
   Future<StarOutcome> give(Session session) => RuddrServices.star.give();
 
   /// Ends the ask for good, by its card's ✕ or once its button opened

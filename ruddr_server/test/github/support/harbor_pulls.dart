@@ -76,6 +76,7 @@ final class HarborPulls {
     required this.bare,
     required this.main,
     required this.projectId,
+    required this._gitHubNow,
   });
 
   final DecisionWorld world;
@@ -95,6 +96,9 @@ final class HarborPulls {
   /// Main's commit.
   final String main;
   final int projectId;
+
+  /// The clock GitHub's client goes by, a restart's too.
+  final DateTime Function() _gitHubNow;
 
   static const repository = 'harbor-dev/harbor';
 
@@ -496,9 +500,10 @@ final class HarborPulls {
   }
 
   /// Restarts the world's server as a new start does, on a new GitHub
-  /// client, which has read no login yet (S579).
+  /// client, which has read no login yet (S579), on the clock the one
+  /// before went by.
   Future<void> restart() => world.restart(
-    github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
+    github: clientOf(github, gh, now: _gitHubNow, log: <String>[]),
   );
 
   /// GitHub read again for the project's issues, as a device that opens
@@ -630,7 +635,8 @@ IssuesEvent reachHeld(Iterable<IssuesEvent> events) =>
 /// a chat typed into its agent, as [DecisionWorld.start] types it; with
 /// [models], the chats' models over them too ([HarborPulls.models]); its
 /// reviews reading code in [languages], none unless given, with no models;
-/// its chats' pages read by what [pager] makes, when given.
+/// its chats' pages read by what [pager] makes, when given; and GitHub's
+/// client on the clock [gitHubNow], the machine's unless given (S724).
 Future<HarborPulls> harborPulls(
   TestSessionBuilder sessionBuilder, {
   Duration pullEvery = const Duration(hours: 1),
@@ -639,6 +645,7 @@ Future<HarborPulls> harborPulls(
   bool models = false,
   Languages languages = Languages.none,
   TranscriptPager Function(TranscriptAdapter adapter)? pager,
+  DateTime Function() gitHubNow = DateTime.now,
 }) async {
   final checkout = await gitRepository(name: 'harbor');
   final main = await commitChanges(
@@ -680,7 +687,7 @@ Future<HarborPulls> harborPulls(
   final gh = await FakeGh.make(token: 'gho_harbor');
   final github = await FakeGitHub.start(token: 'gho_harbor', login: 'sam');
   addTearDown(github.close);
-  final client = clientOf(github, gh, now: DateTime.now, log: <String>[]);
+  final client = clientOf(github, gh, now: gitHubNow, log: <String>[]);
   const gitEnvironment = {
     'GIT_CONFIG_COUNT': '1',
     'GIT_CONFIG_KEY_0': 'user.name',
@@ -719,5 +726,6 @@ Future<HarborPulls> harborPulls(
     bare: bare,
     main: main,
     projectId: project.id,
+    gitHubNow: gitHubNow,
   );
 }

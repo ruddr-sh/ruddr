@@ -146,7 +146,7 @@ final class StarAsks {
   /// Starred once, it's never asked again.
   ///
   /// Throws [AgentException] `unavailable` while GitHub can't be reached or
-  /// its rate limit holds every call: the ask stands as it was.
+  /// its rate limit holds the call: the ask stands as it was.
   Future<StarOutcome> give() async {
     _giving = true;
     try {
