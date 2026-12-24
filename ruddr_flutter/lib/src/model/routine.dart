@@ -19,6 +19,7 @@ class Routine {
     this.runs = '',
     this.nextAt,
     this.active = true,
+    this.startsFresh = false,
   });
 
   final RoutineId id;
@@ -38,6 +39,10 @@ class Routine {
   /// Whether its switch is on.
   final bool active;
 
+  /// Whether each of its runs starts its chat fresh first, as its agent set
+  /// it (L580; schedules/p2 A), rather than going on from the last one.
+  final bool startsFresh;
+
   /// It turned on or off by your switch, before the server says so: its
   /// next run is the server's to work out, so one turned on has none yet.
   Routine turned({required bool active}) => active == this.active
@@ -49,6 +54,7 @@ class Routine {
           instructions: instructions,
           runs: runs,
           active: active,
+          startsFresh: startsFresh,
         );
 
   @override
@@ -60,11 +66,20 @@ class Routine {
       other.instructions == instructions &&
       other.runs == runs &&
       other.nextAt == nextAt &&
-      other.active == active;
+      other.active == active &&
+      other.startsFresh == startsFresh;
 
   @override
-  int get hashCode =>
-      Object.hash(id, chat, name, instructions, runs, nextAt, active);
+  int get hashCode => Object.hash(
+    id,
+    chat,
+    name,
+    instructions,
+    runs,
+    nextAt,
+    active,
+    startsFresh,
+  );
 
   @override
   String toString() => 'Routine($id, $name)';

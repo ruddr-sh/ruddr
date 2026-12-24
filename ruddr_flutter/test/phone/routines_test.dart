@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -9,6 +10,7 @@ import '../support/app.dart';
 import '../support/chat_menu.dart' show inMenuToast;
 import '../support/fixtures.dart';
 import '../support/motion.dart' show untilGoingDown;
+import '../support/phone.dart' show narrowPhone, setWindowSize;
 import '../support/routines.dart';
 
 // A chat's routines on the phone (A477; routines.md, *In its chat*; design
@@ -60,6 +62,52 @@ void main() {
     });
   });
 
+  testWidgets(
+    'Given Search on a phone 360 wide, with one routine that starts fresh, four times a day on six days of the week, '
+    'when you tap its clock, '
+    'then its Runs line says it whole, beside its label and over its next run (schedules/p2 A).',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [
+          Routine(
+            id: const RoutineId(3),
+            chat: ChatState.search.id,
+            name: 'The relays',
+            instructions: 'Read what failed on the relays.',
+            runs:
+                'Mondays, Tuesdays, Wednesdays, Thursdays, Fridays and '
+                'Saturdays at 08:00, 11:00, 14:00 and 17:00',
+            nextAt: DateTime(2026, 11, 7, 8),
+            startsFresh: true,
+          ),
+        ],
+      );
+      await startPhoneOnRoutines(tester, backend, chat: ChatState.search.id);
+      setWindowSize(tester, narrowPhone);
+      await letRoutines(tester);
+
+      await openRoutines(tester);
+
+      Finder says(String words) =>
+          find.descendant(of: routineOpened, matching: find.text(words));
+      final runs = says(
+        'Mondays, Tuesdays, Wednesdays, Thursdays, Fridays and Saturdays at '
+        '08:00, 11:00, 14:00 and 17:00, starts fresh',
+      );
+      final said = tester.getRect(runs);
+      expect(
+        (
+          cut: tester.renderObject<RenderParagraph>(runs).didExceedMaxLines,
+          beside: said.left >= tester.getRect(says('Runs')).right,
+          inside: said.right <= tester.getRect(routineOpened).right,
+          over: said.bottom <= tester.getRect(says('Next run')).top,
+        ),
+        (cut: false, beside: true, inside: true, over: true),
+      );
+    },
+  );
+
   group("Given Search with one routine, The week's posts, on the phone,", () {
     late FakeBackend backend;
 
@@ -88,6 +136,33 @@ void main() {
           'Edit',
         ]);
         expect(backToRoutines, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when its agent has it start fresh while the sheet shows it, '
+      'then its Runs line says so after its time, as on the desktop (schedules/p2 A).',
+      (tester) async {
+        await startPhoneOnRoutines(tester, backend, chat: ChatState.search.id);
+        await openRoutines(tester);
+
+        backend.tellRoutine(
+          Routine(
+            id: _posts.id,
+            chat: _posts.chat,
+            name: _posts.name,
+            instructions: _posts.instructions,
+            runs: _posts.runs,
+            nextAt: _posts.nextAt,
+            startsFresh: true,
+          ),
+        );
+        await letRoutines(tester);
+
+        expect(textsIn(tester, routineOpened).sublist(1, 3), [
+          'Runs',
+          'Sundays at 10:00, starts fresh',
+        ]);
       },
     );
 
