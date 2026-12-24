@@ -950,6 +950,25 @@ String oneLine(String text, {int max = 200}) {
   return line.length <= max ? line : '${line.substring(0, max - 1)}…';
 }
 
+/// [title], a chat's as its agent titled it or its first message names it,
+/// without the full stop that closes it (L605): a sentence's own, as a name
+/// has none. "?", "!" and "…" stay, as do "..." and the last point of
+/// letters with one each, as "e.g.".
+String withoutStop(String title) {
+  final text = title.trimRight();
+  if (text.length < 2 || !text.endsWith('.') || _pointed.hasMatch(text)) {
+    return title;
+  }
+  return text.substring(0, text.length - 1);
+}
+
+/// A title whose last "." isn't a sentence's: after another, or after
+/// single letters with a point each.
+final _pointed = RegExp(
+  r'(\.\.|(?<!\p{L})(\p{L}\.){2,})$',
+  unicode: true,
+);
+
 /// [text] without its ANSI escape sequences.
 String withoutAnsi(String text) =>
     text.replaceAll(RegExp(r'\x1B\[[0-9;?]*[ -/]*[@-~]'), '');

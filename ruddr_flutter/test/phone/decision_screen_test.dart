@@ -620,6 +620,46 @@ void main() {
     );
 
     testWidgets(
+      'when your note goes in, '
+      'then its app bar reads Waits on Design pages under P13 · Shell, naming the chat once (L605).',
+      (tester) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+
+        backend.decisions = PhoneDecisionPage.decisionsWith(
+          PhoneDecisionPage.p13.copyWith(waitsOn: () => WaitsOn.agent),
+        );
+        await deliver(tester);
+        await tester.pumpAndSettle();
+
+        expect(onDecision(find.text('Waits on Design pages')), findsOneWidget);
+        expect(onDecision(find.textContaining('Design pages ·')), findsNothing);
+      },
+    );
+
+    testWidgets('when your note goes in and its agent replies, '
+        'then its app bar reads Design pages · 1 of 1 waiting on you again.', (
+      tester,
+    ) async {
+      await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+      backend.decisions = PhoneDecisionPage.decisionsWith(
+        PhoneDecisionPage.p13.copyWith(waitsOn: () => WaitsOn.agent),
+      );
+      await deliver(tester);
+      await tester.pumpAndSettle();
+
+      backend.decisions = PhoneDecisionPage.decisionsWith(
+        PhoneDecisionPage.p13.copyWith(waitsOn: () => WaitsOn.you),
+      );
+      await deliver(tester);
+      await tester.pumpAndSettle();
+
+      expect(
+        onDecision(find.text('Design pages · 1 of 1 waiting on you')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
       'when it shows, '
       'then its question page holds the question, its context, its options in brief and the thread.',
       (tester) async {
@@ -1970,7 +2010,7 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then its app bar's second line reads Observações · approved, waits on Observações.",
+        "then its app bar's second line reads Approved · waits on Observações, naming it once (L605).",
         (tester) async {
           await showPhoneDecision(
             tester,
@@ -1979,9 +2019,7 @@ void main() {
           );
 
           expect(
-            onDecision(
-              find.text('Observações · approved, waits on Observações'),
-            ),
+            onDecision(find.text('Approved · waits on Observações')),
             findsOneWidget,
           );
         },

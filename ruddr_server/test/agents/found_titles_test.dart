@@ -93,9 +93,12 @@ void main() {
             },
           );
 
-          test('then the other is listed by its first message.', () {
-            expect(listed[blue], 'Reply with the word blue.');
-          });
+          test(
+            'then the other is listed by its first message, with no closing full stop (L605).',
+            () {
+              expect(listed[blue], 'Reply with the word blue');
+            },
+          );
         });
       },
     );
