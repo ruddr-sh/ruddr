@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-38
+<!-- at c130ca54 -->
+
+- fix: Words that couldn't be sent always say why, in a new thread and on a file too. <!-- 20261224163000-A499.md -->
+
 ## 1.1.0-37
 <!-- at f053e43d -->
 
