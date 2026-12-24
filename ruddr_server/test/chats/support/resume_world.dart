@@ -298,8 +298,8 @@ final class ResumeWorld {
         transcripts: chats.transcripts,
         projects: decisions.projects,
         asks: chats.asks,
-        push: (_, _) async => const [],
-        gone: (_, _) async {},
+        push: (_, _, _) async => const [],
+        gone: (_, _, _) async {},
         now: clock.now,
         log: logLines.add,
       );

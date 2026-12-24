@@ -183,7 +183,7 @@ void main() {
             () => world.cloud.keys.length == 2,
             what: 'ruddr.sh to take the keys again',
           );
-          await sender.push((
+          await sender.push(41, (
             type: CallType.decision,
             chatId: 12,
             decisionId: 7,

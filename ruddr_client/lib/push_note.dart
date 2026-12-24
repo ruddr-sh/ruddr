@@ -7,9 +7,9 @@
 /// A note is libsodium's sealed box (`crypto_box_seal`: X25519, then
 /// XSalsa20 and Poly1305), through pinenacl, as unpadded base64url text.
 /// What it seals is the push's data as its message would carry it in the
-/// clear, `{type, chatId?, decisionId?, approvalId?, gone?}`, as JSON: an
-/// opened note goes down the same paths as a clear message's data. A
-/// call's own, not its gone's, carries its words too, `heading` and
+/// clear, `{type, callId, chatId?, decisionId?, approvalId?, gone?}`, as
+/// JSON: an opened note goes down the same paths as a clear message's data.
+/// A call's own, not its gone's, carries its words too, `heading` and
 /// `title`, which an iPhone shows before Ruddr opens (S557).
 library;
 
