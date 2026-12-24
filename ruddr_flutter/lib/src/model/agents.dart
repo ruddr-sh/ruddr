@@ -65,6 +65,13 @@ enum AgentCan {
   /// it's stopped, which the box's ◎ sets as its `/loop` (S531; goals.md):
   /// Claude's and Grok's.
   loops,
+
+  /// It takes a running chat over from another agent, and gives one up to
+  /// another, with your next message (S650, A458; other-agents.md, *A chat
+  /// moves to another agent*): a running chat's card offers the agents
+  /// that do while its own does; with none, as from a server before S650,
+  /// its Agent row stays locked.
+  takesOver,
 }
 
 /// An agent Ruddr runs, as the server's registry describes it (S180, A147;

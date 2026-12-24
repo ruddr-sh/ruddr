@@ -1305,7 +1305,14 @@ class ChatRow extends HookConsumerWidget {
             // Over the row where there's room, as page 97 draws it,
             // leaving the row under it to be read.
             Tip(
-              tip: agentTip(chat, agent),
+              tip: agentTip(
+                chat,
+                agent,
+                next: switch (chat.nextAgent) {
+                  final next? => ref.watch(agentProvider(next.kind)),
+                  null => null,
+                },
+              ),
               above: true,
               excludeFromSemantics: true,
               child: ChatAvatar(

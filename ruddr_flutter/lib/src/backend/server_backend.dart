@@ -1743,6 +1743,13 @@ final class ServerBackend implements Backend {
     () => _api.pick(chat.value, runsOn.id ?? runsOn.model, runsOn.effort),
   );
 
+  /// Never asked of today's server, whose registry says no agent takes a
+  /// chat over ([AgentCan.takesOver]): S650 wires its agents.pickAgent,
+  /// and its row's and its line's words (A458).
+  @override
+  Future<void> pickAgent(ChatId chat, NextAgent next) =>
+      Future.error(const Refused("This server can't move a chat yet"));
+
   /// By its id in the server's store, Main's none (S221); answered once
   /// the chat's row carries the pick. A refusal, as for a subscription with
   /// no week left, is in the server's words.

@@ -803,8 +803,14 @@ class StripRow extends HookConsumerWidget {
     final commandSince = member.commandSince;
     // What you picked for it that waits, its role and what it runs on, as
     // the row names it until it runs on it (polish.md, *9*; L253).
-    final comes = comesOf(member);
     final agent = ref.watch(agentProvider(member.kind)).name;
+    // Another agent that waits to take it over, by its name (A458).
+    final next = switch (member.nextAgent) {
+      final next? when next.kind != member.kind =>
+        ref.watch(agentProvider(next.kind)).name,
+      _ => null,
+    };
+    final comes = comesOf(member, next: next);
     // A paused member's step says since when, which changes at midnight,
     // and one running a command how long it has run.
     // A usage limit's wait says when it goes on in its word, which changes
@@ -943,7 +949,7 @@ class StripRow extends HookConsumerWidget {
                             child: comes == null
                                 ? Text(member.runsOn?.label ?? agent)
                                 : Tip(
-                                    tip: waitsTip(member, agent),
+                                    tip: waitsTip(member, agent, next: next),
                                     child: Text(
                                       comes,
                                       style: TextStyle(
@@ -1266,8 +1272,17 @@ enum WordLook {
 /// What waits for [member] to take, as its row names it after the arrow
 /// (polish.md, *9*; L253): the role you gave it, no role as `no role`,
 /// then what you picked for it to run on, `coordinator · astra · high`;
-/// null with none waiting.
-String? comesOf(Chat member) {
+/// another agent that waits to take it over (A458), as [next] names that
+/// agent, then its role where it isn't the member's, and what it runs on,
+/// `Codex · sol · high`; null with none waiting.
+String? comesOf(Chat member, {String? next}) {
+  if ((next, member.nextAgent) case (final name?, final agent?)) {
+    return [
+      name,
+      if (agent.role != member.role) agent.role ?? 'no role',
+      if (agent.runsOn case final runsOn?) runsOn.label,
+    ].join(' \u00b7 ');
+  }
   final taken = member.takesRole;
   final pick = member.pick;
   if (taken == null && pick == null) return null;
@@ -1281,8 +1296,17 @@ String? comesOf(Chat member) {
 /// it (design page 40, `#d-pick`): `Runs on astra · xhigh until its turn
 /// ends`, as its role, or with none, when one waits, [agent] standing for
 /// a model none names; until it resumes, paused, and until it switches
-/// once its turn is over.
-String waitsTip(Chat member, String agent) {
+/// once its turn is over. While another agent waits to take it over
+/// ([next]; A458), [agent] runs it until its next message, as its card
+/// says: `Runs on Claude · Opus · high until its next message`.
+String waitsTip(Chat member, String agent, {String? next}) {
+  if (next != null && member.nextAgent != null) {
+    final on = [
+      agent,
+      if (member.runsOn case final runsOn?) runsOn.label,
+    ].join(' \u00b7 ');
+    return 'Runs on $on until its next message';
+  }
   final until = member.paused
       ? 'until it resumes'
       : member.atWork

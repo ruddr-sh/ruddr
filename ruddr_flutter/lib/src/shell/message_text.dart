@@ -35,6 +35,7 @@ import 'image_marks.dart';
 import 'live_pages.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
+import 'written_by.dart';
 
 // A message's words as they're read, which the server reads too (A386).
 export 'package:ruddr_client/message_words.dart'
@@ -364,33 +365,46 @@ class _MessageTextState extends ConsumerState<MessageText>
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final chat = MentionsFor.of(context, ref);
     final targets = ref.watch(mentionTargetsProvider(chat));
-    final kind = !widget.picks || chat == null
+    // The chat's agent, folder, role and project alone, so that it builds
+    // nothing as the chat's row changes otherwise.
+    final row = !widget.picks || chat == null
         ? null
         : ref.watch(
             chatsProvider.select(
-              (all) =>
-                  all.value?.where((each) => each.id == chat).firstOrNull?.kind,
+              (all) => switch (all.value
+                  ?.where((each) => each.id == chat)
+                  .firstOrNull) {
+                final each? => (
+                  kind: each.kind,
+                  folder: each.folder,
+                  role: each.role,
+                  project: each.projectId,
+                ),
+                null => null,
+              },
             ),
           );
+    // The agent your words in it went to: the chat's, or, above a move's
+    // line, the one it moved from (A458), whose own lists read them, as a
+    // new chat of it lists them in the chat's folder and role.
+    final writer = WrittenBy.of(context);
+    final kind = row == null ? null : writer ?? row.kind;
     final agent = kind == null ? null : ref.watch(agentProvider(kind));
     // By their names alone, which are all it reads (A175, round 1).
-    final lists = kind == null
+    final lists = row == null || kind == null
         ? null
         : ref.watch(
-            shortcutsProvider(
-              ChatListsFor(chat!),
-            ).select((lists) => lists.value?.named),
+            shortcutsProvider(switch (row.folder) {
+              final folder? when kind != row.kind => NewChatListsFor(
+                kind,
+                folder,
+                role: row.role,
+                project: row.project,
+              ),
+              _ => ChatListsFor(chat!),
+            }).select((lists) => lists.value?.named),
           );
-    final project = kind == null
-        ? null
-        : ref.watch(
-            chatsProvider.select(
-              (all) => all.value
-                  ?.where((each) => each.id == chat)
-                  .firstOrNull
-                  ?.projectId,
-            ),
-          );
+    final project = row?.project;
     final from = (
       widget.text,
       widget.onPage,

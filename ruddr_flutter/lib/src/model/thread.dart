@@ -541,6 +541,44 @@ final class RunsOnChange extends ThreadItem {
   final RunsOn runsOn;
 }
 
+/// Where a chat moved to another agent with your message (S650, A458;
+/// other-agents.md, *A chat moves to another agent*): [from] wrote what's
+/// above it, and [to] what's below, on [runsOn], none where it isn't known.
+final class AgentSwitch extends ThreadItem {
+  const AgentSwitch({
+    required super.id,
+    required super.at,
+    super.runId,
+    super.runAt,
+    required this.from,
+    required this.to,
+    this.runsOn,
+  });
+
+  final AgentKind from;
+  final AgentKind to;
+  final RunsOn? runsOn;
+}
+
+/// Which agent wrote each of [items], a chat's thread in its order, by its
+/// id (A458; other-agents.md, *A chat moves to another agent*: "Claude
+/// wrote what's above it, and Codex what's below"): above a move's line,
+/// the agent it moved from; below the last, [now], the chat's agent. A
+/// message of yours is the agent's it went to, by the same rule; an id
+/// [items] doesn't hold, [now]'s.
+AgentKind Function(String id) writersOf(List<ThreadItem> items, AgentKind now) {
+  final above = <String, AgentKind>{};
+  AgentKind? writer;
+  for (final item in items.reversed) {
+    if (item is AgentSwitch) {
+      writer = item.from;
+    } else if (writer != null) {
+      above[item.id] = writer;
+    }
+  }
+  return (id) => above[id] ?? now;
+}
+
 /// A line of a chat's subscription, from the server's records (S204, S221;
 /// subscriptions.md, *The switch, at the limit*, *Pin a subscription*):
 /// with [ranOut], a usage limit that stopped its turn on [subscription],
@@ -1473,6 +1511,17 @@ final class RunsOnLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// Where the chat moved to another agent, standing alone, as a pick's line
+/// does (A458): it parts what each agent wrote.
+final class AgentSwitchLine extends ThreadEntry {
+  const AgentSwitchLine(this.item);
+
+  final AgentSwitch item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// A line of a chat's subscription (S204, S221), alone: a limit, a switch,
 /// a pin, a pick or a wait.
 final class SwitchLine extends ThreadEntry {
@@ -1942,6 +1991,8 @@ List<ThreadEntry> entriesOf(
         entries.add(PauseLine(item));
       case RunsOnChange():
         entries.add(RunsOnLine(item));
+      case AgentSwitch():
+        entries.add(AgentSwitchLine(item));
       case SubscriptionChange():
         entries.add(SwitchLine(item));
       case NewVersion():

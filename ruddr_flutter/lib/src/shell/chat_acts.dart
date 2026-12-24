@@ -145,6 +145,26 @@ Touch<Chat> pinning(
   shows: (row) => row.pinned == pinned,
 );
 
+/// [chat] picked to be taken over by [next] with your next message (A458;
+/// S650): it waits on its row from the frame you pick it, and the chat's
+/// own agent picked takes one waiting back; until its row says that agent
+/// waits, in that role, on what you picked of what it runs on, or that
+/// none does. What you left out, the server fills in.
+Touch<Chat> pickingAgent(ChatId chat, NextAgent next) => Touch(
+  chatActs,
+  chat,
+  makes: (row) => row.copyWith(nextAgent: next.kind == row.kind ? null : next),
+  shows: (row) => switch (row.nextAgent) {
+    null => next.kind == row.kind,
+    final waits =>
+      waits.kind == next.kind &&
+          waits.role == next.role &&
+          (next.runsOn == null || _sameRun(waits.runsOn, next.runsOn!)) &&
+          (next.subscription == null ||
+              waits.subscription == next.subscription),
+  },
+);
+
 /// The lines where each chat's agent started fresh, as its model holds
 /// them, by the chat: what a Start fresh of yours waits for (A426).
 typedef FreshLines = ({ChatId chat, Set<String> lines});

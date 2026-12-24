@@ -50,6 +50,7 @@ import 'time.dart'
         tryLabel,
         tryLabelChanges;
 import '../widgets/tip.dart';
+import 'written_by.dart';
 
 /// How many lines a run shows open: its last four.
 const openLines = 4;
@@ -361,6 +362,18 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 /// What the line of a pick that came to apply says (picker.md): `Opus ·
 /// high from here`.
 String runsOnLabel(RunsOn runsOn) => '${runsOn.label} from here';
+
+/// What the line of a chat's move to another agent says (A458; design page
+/// 112's `#chat-sent`), each agent by its name, [to] drawn as code:
+/// `Switched from Claude to Codex`.
+String agentSwitchLabel(String from, String to) => 'Switched from $from to $to';
+
+/// What follows it: what [to] runs on, `· sol, high`; null where it isn't
+/// known.
+String? agentSwitchDetail(AgentSwitch change) => switch (change.runsOn) {
+  final runsOn? => '· ${runsOn.words}',
+  null => null,
+};
 
 /// What a line of a chat's subscription says (S204, S221, A165, A166;
 /// subscriptions.md, *The switch, at the limit*, *Pin a subscription*), its
@@ -898,7 +911,13 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             : widget.live
             ? null
             : _glyphOf(item),
-        what: _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
+        // Its agent the one that wrote it, above a move's line too (A458).
+        what: _whatOf(
+          item,
+          ref
+              .watch(agentProvider(WrittenBy.of(context) ?? widget.chat.kind))
+              .name,
+        ),
         // Open, its words read whole under it, and its line no longer
         // quotes them (A344).
         detail: item is Thinking && _unfolded
@@ -1386,8 +1405,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     final SubscriptionChange change => subscriptionLabel(change, agent),
     NewVersion() => newVersionLabel(item),
-    // Its piece draws its own line (S244).
-    LostConnection() => '',
+    // Its piece draws its own line (S244), as a move's does (A458).
+    LostConnection() || AgentSwitch() => '',
     // Each draws its own line.
     RunRest() ||
     // Each draws its own line.

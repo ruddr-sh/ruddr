@@ -89,10 +89,22 @@ class ChatComposer extends ConsumerWidget {
     // its agent's card; a new chat's stands open already in its chat area,
     // so they empty its box and do nothing more (A262).
     final cards = ref.read(agentCardAsksProvider.notifier);
-    // Its agent: its chat's, or the one its new chat starts, as its Agent
-    // row stands, none until the registry is read where you chose none.
+    // Its agent, the one its next message goes to: its chat's, or another
+    // that waits to take it over (A458), as its lists are; or the one its
+    // new chat starts, as its Agent row stands, none until the registry is
+    // read where you chose none. Its ◎ offers what that agent has, and what
+    // it sends goes as that agent keeps it.
     final kind = draft == null
-        ? chat.kind
+        ? ref.watch(
+                chatsProvider.select(
+                  (all) => all.value
+                      ?.where((each) => each.id == chat.id)
+                      .firstOrNull
+                      ?.nextAgent
+                      ?.kind,
+                ),
+              ) ??
+              chat.kind
         : agentOn(draft.kind, ref.watch(agentsProvider).value);
     // Its goal and its loop, as each stands, on its box's head (goals.md,
     // *It stands on the box's head*): a new chat has neither.

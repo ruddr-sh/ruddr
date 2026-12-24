@@ -110,7 +110,11 @@ class BoxLists {
 /// files of the worktree it works in, in its project; the agent's card
 /// opening for /model and /effort through [openCard]. None for no chat,
 /// where `$` waits for one ([waitingSkillsRow]), and the files of [files]
-/// where given, as a note's on a file lists its worktree's.
+/// where given, as a note's on a file lists its worktree's. While another
+/// agent waits to take the chat, from its pick on (A458; the coordinator on
+/// A458, round 1), they're that agent's, who reads the message: as a new
+/// chat of it lists them in the chat's folder, in the role it takes and the
+/// project.
 BoxLists listsForChat(
   WidgetRef ref,
   ChatId? chat, {
@@ -118,20 +122,31 @@ BoxLists listsForChat(
   FilesFor? files,
   VoidCallback? openCard,
 }) {
-  // Its project alone, so that a box builds nothing as the chat's row
-  // changes otherwise, as it's seen (A280).
-  final project = chat == null
-      ? null
+  // Its project and the agent that waits alone, so that a box builds
+  // nothing as the chat's row changes otherwise, as it's seen (A280).
+  final (:project, :next) = chat == null
+      ? (project: null, next: null)
       : ref.watch(
-          chatsProvider.select(
-            (all) => all.value
-                ?.where((each) => each.id == chat)
-                .firstOrNull
-                ?.projectId,
-          ),
+          chatsProvider.select((all) {
+            final row = all.value?.where((each) => each.id == chat).firstOrNull;
+            return (
+              project: row?.projectId,
+              next: switch ((row, row?.nextAgent, row?.folder)) {
+                (final row?, final next?, final folder?)
+                    when next.kind != row.kind =>
+                  NewChatListsFor(
+                    next.kind,
+                    folder,
+                    role: next.role,
+                    project: row.projectId,
+                  ),
+                _ => null,
+              },
+            );
+          }),
         );
   return BoxLists(
-    agent: chat == null ? null : ChatListsFor(chat),
+    agent: chat == null ? null : next ?? ChatListsFor(chat),
     commands: commands,
     files:
         files ??

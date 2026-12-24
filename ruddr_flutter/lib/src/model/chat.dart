@@ -122,6 +122,10 @@ class RunsOn {
   /// where it takes no effort.
   String get label => effort.isEmpty ? model : '$model · $effort';
 
+  /// As a move's line and tip say it (A458; design page 112): `sol, high`,
+  /// or its model alone where it takes no effort.
+  String get words => effort.isEmpty ? model : '$model, $effort';
+
   @override
   bool operator ==(Object other) =>
       other is RunsOn &&
@@ -153,6 +157,53 @@ class TakenRole {
 
   @override
   String toString() => 'TakenRole(${role ?? 'no role'})';
+}
+
+/// Another agent picked to take a chat over with its next message (A458;
+/// other-agents.md, *A chat moves to another agent*; handover/p1 A): [kind],
+/// on [runsOn], its model and its effort, none where none is known, in
+/// [role], a role's name or null for none, and on [subscription], by its
+/// name. A pick that leaves [subscription] out has the server choose it as
+/// for a new chat (limits/p2 A), and the row it tells names the one it
+/// chose; null for an agent that takes none. A pick of the chat's own agent
+/// takes one waiting back.
+@immutable
+class NextAgent {
+  const NextAgent(
+    this.kind, {
+    required this.runsOn,
+    required this.role,
+    this.subscription,
+  });
+
+  final AgentKind kind;
+  final RunsOn? runsOn;
+  final String? role;
+  final String? subscription;
+
+  /// It on [runsOn] instead, the subscription you picked kept.
+  NextAgent on(RunsOn runsOn) =>
+      NextAgent(kind, runsOn: runsOn, role: role, subscription: subscription);
+
+  /// It on [subscription] instead.
+  NextAgent onSubscription(String subscription) =>
+      NextAgent(kind, runsOn: runsOn, role: role, subscription: subscription);
+
+  @override
+  bool operator ==(Object other) =>
+      other is NextAgent &&
+      other.kind == kind &&
+      other.runsOn == runsOn &&
+      other.role == role &&
+      other.subscription == subscription;
+
+  @override
+  int get hashCode => Object.hash(kind, runsOn, role, subscription);
+
+  @override
+  String toString() =>
+      'NextAgent(${kind.name}, ${runsOn?.label}, ${role ?? 'no role'}, '
+      '$subscription)';
 }
 
 /// A model an agent lists (L274; other-agents.md, *Models from the agent*):
@@ -854,6 +905,7 @@ class Chat {
     this.runsOn,
     this.pick,
     this.takesRole,
+    this.nextAgent,
     this.pickStep,
     this.newsThread,
     this.answeredThreads = const [],
@@ -1186,9 +1238,15 @@ class Chat {
   /// idle moment or its resume (S133; L215); null with none waiting.
   final TakenRole? takesRole;
 
-  /// Whether a pick of yours waits for it to take: what it runs on, or
-  /// its role (L215), as the ring on its avatar says.
-  bool get pickWaits => pick != null || takesRole != null;
+  /// Another agent you picked to take it over with your next message
+  /// (A458; other-agents.md, *A chat moves to another agent*), its model,
+  /// its effort, its role and its subscription; null with none waiting, and
+  /// from a server before S650.
+  final NextAgent? nextAgent;
+
+  /// Whether a pick of yours waits for it to take: what it runs on, its
+  /// role (L215), or another agent (A458), as the ring on its avatar says.
+  bool get pickWaits => pick != null || takesRole != null || nextAgent != null;
 
   /// Where what waits in [pick] or [takesRole] stands as it applies
   /// (S237): compacting, then switching; null while it waits, and with
@@ -1427,13 +1485,15 @@ class Chat {
   /// [subscriptionPick] and [pinnedAt] when given null, as a move and an
   /// unpin leave them. [palette] draws it in its project's
   /// colours, as one tried on it; [project] and [folder] place it where its
-  /// project moved, as a rename moves it (S129).
+  /// project moved, as a rename moves it (S129); [kind] on the agent that
+  /// took it over (A458).
   Chat copyWith({
     String? name,
     bool? titled,
     String? project,
     String? folder,
     ProjectPalette? palette,
+    AgentKind? kind,
     AgentState? state,
     List<Approval>? approvals,
     String? latest,
@@ -1475,6 +1535,7 @@ class Chat {
     Object? role = _same,
     Object? pick = _same,
     Object? takesRole = _same,
+    Object? nextAgent = _same,
     Object? pickStep = _same,
     Object? newsThread = _same,
     List<AnsweredThread>? answeredThreads,
@@ -1508,7 +1569,7 @@ class Chat {
     commandCode: commandCode ?? this.commandCode,
     seed: seed,
     folder: folder ?? this.folder,
-    kind: kind,
+    kind: kind ?? this.kind,
     agentId: identical(agentId, _same) ? this.agentId : agentId as String?,
     hadTerminal: hadTerminal ?? this.hadTerminal,
     stop: stop ?? this.stop,
@@ -1557,6 +1618,9 @@ class Chat {
     takesRole: identical(takesRole, _same)
         ? this.takesRole
         : takesRole as TakenRole?,
+    nextAgent: identical(nextAgent, _same)
+        ? this.nextAgent
+        : nextAgent as NextAgent?,
     pickStep: identical(pickStep, _same)
         ? this.pickStep
         : pickStep as PickStep?,
@@ -1635,6 +1699,7 @@ class Chat {
     runsOn: runsOn,
     pick: pick,
     takesRole: takesRole,
+    nextAgent: nextAgent,
     pickStep: pickStep,
     newsThread: newsThread,
     answeredThreads: answeredThreads,

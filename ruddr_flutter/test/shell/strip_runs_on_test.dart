@@ -257,4 +257,68 @@ void main() {
       );
     },
   );
+
+  group(
+    "Given Search's team, its implementer on Codex running terra · high with Claude on Opus · high waiting to take it over in its own role (A458),",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: withMember(
+            TeamState.atRest,
+            TeamState.implementer.copyWith(
+              runsOn: const RunsOn('terra', 'high'),
+              nextAgent: NextAgent(
+                AgentKind.claude,
+                runsOn: const RunsOn('Opus', 'high'),
+                role: TeamState.implementer.role,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      testWidgets(
+        "when Search's strip opens, "
+        "then the implementer's row says → Claude · Opus · high in place of terra · high.",
+        (tester) async {
+          await openStrip(tester, TeamState.search.id, backend: backend);
+
+          expect(
+            (
+              arrow: inStripRow('implementer', '→').evaluate().length,
+              comes: inStripRow(
+                'implementer',
+                'Claude · Opus · high',
+              ).evaluate().length,
+              runs: inStripRow('implementer', 'terra · high').evaluate().length,
+            ),
+            (arrow: 1, comes: 1, runs: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on Claude · Opus · high in Search's strip, "
+        'then its tip says it runs on Codex · terra · high until its next message.',
+        (tester) async {
+          await openStrip(tester, TeamState.search.id, backend: backend);
+
+          await restOn(
+            tester,
+            inStripRow('implementer', 'Claude · Opus · high'),
+          );
+
+          expect(
+            tipSays(
+              inStripRow('implementer', 'Claude · Opus · high'),
+              'Runs on Codex · terra · high until its next message',
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
 }

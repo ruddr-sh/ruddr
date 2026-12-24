@@ -10,8 +10,8 @@ import '../support/fixtures.dart';
 
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
 /// agent's, a run of information lines, a compaction, pause or pick's line,
-/// an Allow? or a stop, a decision's card, a page's, or what the agent does
-/// now, and whether it thinks.
+/// a move to another agent's line, an Allow? or a stop, a decision's card,
+/// a page's, or what the agent does now, and whether it thinks.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
@@ -22,6 +22,7 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   NewVersionLine(:final item) => 'new version: ${item.id}',
   LostConnectionPiece(:final item) => 'lost connection: ${item.id}',
   SwitchLine(:final item) => 'switch: ${item.id}',
+  AgentSwitchLine(:final item) => 'agent switch: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',
   PageCardPiece(:final item) => 'page card: ${item.id}',

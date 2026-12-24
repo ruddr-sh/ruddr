@@ -328,6 +328,16 @@ abstract interface class Backend {
   /// its line then says it in its chat (picker.md, *When a pick applies*).
   Future<void> pick(ChatId chat, RunsOn runsOn);
 
+  /// Has [next] take [chat] over with its next message (S650's
+  /// agents.pickAgent, your voice alone; A458; other-agents.md, *A chat
+  /// moves to another agent*): the pick waits and starts nothing, on every
+  /// device, its row carrying it ([Chat.nextAgent]); the next message moves
+  /// the chat, its line parting what each agent wrote. The chat's own agent
+  /// picked takes one waiting back. A server before S650, whose registry
+  /// says no agent takes a chat over ([AgentCan.takesOver]), is never
+  /// asked.
+  Future<void> pickAgent(ChatId chat, NextAgent next);
+
   /// Has [chat]'s agent move to [subscription] at its next rest (S221's
   /// agents.pickSubscription, your voice alone; subscriptions.md, *Pin a
   /// subscription*), on its session, model and effort as they ran: one a
