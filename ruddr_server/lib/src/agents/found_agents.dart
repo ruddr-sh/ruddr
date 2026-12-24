@@ -38,9 +38,9 @@ import 'outside_sessions.dart';
 /// from the server's start ([readWorktrees]), and again when a listing
 /// finds them more than [worktreesFor] old. New project's folders are kept
 /// so too (S126), read from the start ([readFolders]) and again at each
-/// listing, and so is Bring in's list (S174): from the start ([readFound]),
-/// again at each look ([list], [watch]) and at each session that starts
-/// coming in, which leaves it at once.
+/// listing, and so is Bring in's list (S174): from its first look on, never
+/// from the start (L594), at each look ([list], [watch]) and at each
+/// session that starts coming in, which leaves it at once.
 final class FoundAgents {
   FoundAgents({
     required this.agents,
@@ -146,7 +146,7 @@ final class FoundAgents {
   }
 
   /// Reads Bring in's list again, or joins the read that runs, and ends
-  /// with it: the server's start reads it in the background.
+  /// with it.
   Future<void> readFound() => _found.read();
 
   /// Bring in's list as [_list] finds it now.
@@ -213,9 +213,10 @@ final class FoundAgents {
         ),
   ];
 
-  /// [list], reading where the sessions run or are kept only with
-  /// [places]; each repository with the main tops of the repositories its
-  /// sessions are in, and their remotes for one of no project.
+  /// [list], reading the sessions' words, and where they run or are kept,
+  /// only with [places]; each repository with the main tops of the
+  /// repositories its sessions are in, and their remotes for one of no
+  /// project.
   Future<
     List<({FoundRepository repository, Set<String> tops, Set<String> remotes})>
   >
@@ -224,17 +225,15 @@ final class FoundAgents {
     final held = await agents.heldSessions();
     final nowAt = <String, String>{};
     final sessions = [
-      for (final session in await outside.all())
-        if (!held.contains(session.id) &&
-            Directory(session.folder).existsSync())
-          (
-            kind: session.kind,
-            id: session.id,
-            path: session.path,
-            folder: nowAt[session.folder] ??= _folderNow(session.folder),
-            title: session.title,
-            lastActivityAt: session.lastActivityAt,
-          ),
+      for (final session in await outside.all(held: held, words: places))
+        (
+          kind: session.kind,
+          id: session.id,
+          path: session.path,
+          folder: nowAt[session.folder] ??= _folderNow(session.folder),
+          title: session.title,
+          lastActivityAt: session.lastActivityAt,
+        ),
     ];
     // Each agent's runs as its records name them, as Claude's, else the
     // processes that hold its sessions, as Codex's (S180).
