@@ -11,6 +11,7 @@ import '../support/sessions.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
 import 'support/staged_reads.dart';
+import 'support/traced_reviews.dart';
 
 /// A review opens in stages, on Files' path (S224; review.md, Code first):
 /// its list first, every file with its counts and each change's id, none
@@ -335,9 +336,9 @@ void main() {
             );
 
             test(
-              'then git blamed lib/a.txt, lib/b.txt and lib/c.txt alone, never the generated file.',
+              'then git blamed lib/a.txt alone, which two commits changed, neither the files one commit changed nor the generated file (S625).',
               () {
-                expect(blamed.toSet(), {'lib/a.txt', 'lib/b.txt', 'lib/c.txt'});
+                expect(blamed.toSet(), {'lib/a.txt'});
               },
             );
           },
@@ -764,9 +765,9 @@ void main() {
             );
 
             test(
-              'then git blamed lib/a.txt and lib/b.txt alone, none of the files "feat: Add the brakes" alone changed.',
+              'then git blamed lib/a.txt alone, which "feat: Add the brakes" changed too, and not lib/b.txt, which "fix: Mend the brakes" alone changed (S625).',
               () {
-                expect(blamed.toSet(), {'lib/a.txt', 'lib/b.txt'});
+                expect(blamed.toSet(), {'lib/a.txt'});
               },
             );
           },
@@ -2038,38 +2039,10 @@ void main() {
   }, rollbackDatabase: RollbackDatabase.disabled);
 }
 
-/// The review of [repository]'s branch checked out, opened on a world of
-/// its own by a coordinator there, that world reading git through a git
-/// noting each call: the world, the review's page's id and topic, its chat's
-/// coordinator, and that git.
-Future<
-  ({DecisionWorld world, int pageId, String topic, Teammate chat, HeldGit git})
->
-_reviewOn(TestSessionBuilder sessionBuilder, String repository) async {
-  final git = await HeldGit.make();
-  final world = await DecisionWorld.start(
-    sessionBuilder,
-    git: git.git,
-    gitEnvironment: git.environment,
-  );
-  final chat = await world.coordinatorInRepository(repository);
-  final page = await world.reviews.openForChat(chat.chatId);
-  return (
-    world: world,
-    pageId: page.id!,
-    topic: page.topic,
-    chat: chat,
-    git: git,
-  );
-}
-
-/// The files the git [calls] blamed, each by its path as git was given it,
-/// in the order they were blamed.
-List<String> _blamedIn(Iterable<String> calls) => [
-  for (final call in calls)
-    if (call.split(' ') case final words when words.contains('blame'))
-      words.last,
-];
+/// A branch's review opened on a world that notes git's calls, and the
+/// files those calls blamed.
+const _reviewOn = tracedReviewOn;
+const _blamedIn = blamedIn;
 
 /// The blames in the git [calls], in order, each by the lines it was
 /// asked, `-L<first>,<last>`, or null for its whole file, and its path as

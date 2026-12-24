@@ -27,10 +27,11 @@ part of 'decision_service.dart';
 /// changed file with its changes, a hunk each, by their ids and counts
 /// ([ReviewGit.diff]), and its commits, oldest first, each with the files
 /// it changed; then each file's lines, both ends' line numbers on each,
-/// each naming the commit that wrote it or removed it, by blame over the
-/// review's commits of that file alone ([ReviewGit.blame]), as the file is
-/// asked ([changes]); and a commit's changes, the review's own it wrote
-/// lines in, from its files' reads as its row asks ([commitChanges]). Your
+/// each naming the commit that wrote it or removed it: the one commit that
+/// changed the file, else by blame over the review's commits of that file
+/// alone ([ReviewGit.blame]), as the file is asked ([changes]); and a
+/// commit's changes, the review's own it wrote lines in, from its files'
+/// reads as its row asks ([commitChanges]). Your
 /// marks are kept in the database by each change's file and content
 /// ([ReviewMark]): a new head keeps marked the changes it didn't touch,
 /// and those it touched lose theirs.
@@ -5170,8 +5171,9 @@ final class ReviewService {
   /// The lenses of [commits] of review [pageId], each by its key or its
   /// sha, or its first 7 characters or more (S224; review.md, Code first):
   /// the ids of the changes each wrote lines in ([_lensOf]), from the reads
-  /// of its files alone, in the review's order, at the ends its folder was
-  /// read at. Then every device is told the review's state, its rows
+  /// of its files alone, those several commits changed blamed and no other
+  /// (S625), in the review's order, at the ends its folder was read at.
+  /// Then every device is told the review's state, its rows
   /// counted. Those it doesn't hold, and those whose folder moved as they
   /// were read, are left out.
   ///
@@ -5198,8 +5200,8 @@ final class ReviewService {
         if (!read.lenses.containsKey(commit.key ?? commit.sha)) commit,
     ];
     try {
-      // Every asked commit's files read together, as many at once as blames
-      // run, the reads their lenses share.
+      // Every asked commit's files that need a blame read together, as many
+      // at once as blames run, the reads their lenses share.
       await _readFiles(read, {
         for (final commit in unread) ...commit.files,
       });
@@ -5253,10 +5255,12 @@ final class ReviewService {
   );
 
   /// The lens of [commit] of [read] (S224): the ids of the changes it
-  /// wrote lines in, of the files it changed ([ReviewCommit.files]), each
-  /// read alone ([_changesRead]), in the review's order; a folded file's
-  /// one change its when it changed the file, as `git log` said with the
-  /// list ([_ReadReview.touching]), its diff never read for it. Kept in
+  /// wrote lines in, of the files it changed ([ReviewCommit.files]), in the
+  /// review's order. A file it alone changed is its whole, and one another
+  /// alone changed none of its, neither read for it ([_writerOf]; S625); a
+  /// folded file's one change is its when it changed the file, as `git log`
+  /// said with the list ([_ReadReview.touching]), its diff never read for
+  /// it; any other file is read alone ([_changesRead]). Kept in
   /// [read], so its state counts its row ([_ReadReview.lenses]). A commit
   /// that changed none of the review's files has none, known with the
   /// list.
@@ -5281,6 +5285,13 @@ final class ReviewService {
               .where((source) => source.key == file.folder)
               .firstOrNull;
           if (source == null) continue;
+          final writer = _writerOf(read, file, await _forkedIn(read, source));
+          if (writer != null) {
+            if (writer == commit.sha) {
+              changes.addAll([for (final change in file.changes) change.id]);
+            }
+            continue;
+          }
           for (final change in await _changesRead(read, source, file)) {
             if (change.commits.contains(commit.sha)) changes.add(change.id);
           }
@@ -5293,27 +5304,80 @@ final class ReviewService {
   }
 
   /// Reads the files at [paths] of [read] ([_changesRead]) as lenses read
-  /// them ([_lensOf]), those not folded, as many at once as blames run
-  /// ([_blamesAtOnce]), so the lenses that read them after find them
-  /// read.
+  /// them ([_lensOf]), those neither folded nor one commit's alone
+  /// ([_writerOf]), as many at once as blames run ([_blamesAtOnce]), so the
+  /// lenses that read them after find them read.
   ///
   /// Throws [ReviewGitException] when git can't read one.
   Future<void> _readFiles(_ReadReview read, Set<String> paths) async {
-    final files = [
-      for (final file in read.view.files)
-        if (paths.contains(file.path) && !file.folded) file,
-    ];
+    final files = <(ReviewFile, _Source)>[];
+    for (final file in read.view.files) {
+      if (!paths.contains(file.path) || file.folded) continue;
+      final source = read.sources
+          .where((source) => source.key == file.folder)
+          .firstOrNull;
+      if (source == null) continue;
+      if (_writerOf(read, file, await _forkedIn(read, source)) != null) {
+        continue;
+      }
+      files.add((file, source));
+    }
     for (var start = 0; start < files.length; start += _blamesAtOnce) {
       await Future.wait([
-        for (final file in files.skip(start).take(_blamesAtOnce))
-          if (read.sources
-                  .where((source) => source.key == file.folder)
-                  .firstOrNull
-              case final source?)
-            _changesRead(read, source, file),
+        for (final (file, source) in files.skip(start).take(_blamesAtOnce))
+          _changesRead(read, source, file),
       ]);
     }
   }
+
+  /// The commit that wrote every line [file]'s changes add or remove in
+  /// [read], told with no blame (S625): the only one of its folder's
+  /// commits that changed it, as `git log` lists them
+  /// ([_ReadReview.touching]). Null for a file several changed, whose lines
+  /// blame alone tells apart, and for one of [forked], its folder's
+  /// ([_forkedIn]): a merge that keeps one side's file as it was changes
+  /// none by `git log`, yet undoes there what the other side, the review's
+  /// base, had made of it, and those lines aren't the only commit's.
+  static String? _writerOf(
+    _ReadReview read,
+    ReviewFile file,
+    Set<String> forked,
+  ) => switch (read.touching[file.path]) {
+    [final only]
+        when !forked.contains(file.path) && !forked.contains(file.from) =>
+      only,
+    _ => null,
+  };
+
+  /// The files of [source], a folder of [read], that stood otherwise than
+  /// at the review's base where a side its commits merge set out from
+  /// (S625): each commit that one of them follows, its base and its own
+  /// commits aside. By their paths in the review. None, and git never
+  /// asked, for commits that follow the base one after another. Read once
+  /// ([_ReadReview.forked]).
+  ///
+  /// Throws [ReviewGitException] when git can't read them.
+  Future<Set<String>> _forkedIn(_ReadReview read, _Source source) =>
+      read.forked[source.key] ??= () async {
+        final own = read.blaming[source.key]!.shas;
+        try {
+          return {
+            for (final path in await _git.differing(
+              source.folder,
+              source.base,
+              [
+                for (final parent in read.childOf[source.key]!.keys)
+                  if (parent != source.base && !own.contains(parent)) parent,
+              ],
+            ))
+              source.pathOf(path),
+          };
+        } on Object {
+          // Read again as it's asked next.
+          unawaited(read.forked.remove(source.key));
+          rethrow;
+        }
+      }();
 
   /// [file]'s read in [source], review [read]'s folder it's in (S224):
   /// kept in [_fileReads] by its folder, the ends it was read at and its
@@ -5387,7 +5451,8 @@ final class ReviewService {
 
   /// [file]'s changes in [source], review [read]'s folder it's in, with
   /// their lines and the commits that wrote them (S224), as [changes]
-  /// gives them: its added lines' by blame over its folder's range, its
+  /// gives them: the one commit's that alone changed it ([_writerOf];
+  /// S625), else its added lines' by blame over its folder's range, its
   /// removed lines' the commit after the last each was in, by blame in
   /// reverse ([_blameOf]), each change's those of its lines; a change with
   /// no lines', as a binary file's or a bare rename's, and a folded file's
@@ -5405,15 +5470,21 @@ final class ReviewService {
       try {
         final diff = await kept.diff;
         final (:shas, :order) = read.blaming[source.key]!;
-        final blame = diff == null || file.generated || diff.hunks.isEmpty
-            ? null
-            : await _blameOf(
-                source.folder,
-                source.range,
-                diff,
-                shas,
-                read.childOf[source.key] ?? const {},
-              );
+        final _Blamed? blame;
+        if (diff == null || file.generated || diff.hunks.isEmpty) {
+          blame = null;
+        } else if (_writerOf(read, file, await _forkedIn(read, source))
+            case final writer?) {
+          blame = _writtenBy(writer, diff);
+        } else {
+          blame = await _blameOf(
+            source.folder,
+            source.range,
+            diff,
+            shas,
+            read.childOf[source.key] ?? const {},
+          );
+        }
         kept.refused = blame?.refused ?? false;
         return _changesWith(
           file,
@@ -6274,21 +6345,7 @@ final class ReviewService {
           file,
           ids: await _changeIdsIn(own, file),
           // Each line it adds or removes is its own.
-          blame: (
-            added: {
-              for (final hunk in file.hunks)
-                for (final line in hunk.lines)
-                  if (line.kind == ReviewLineKind.added)
-                    line.newLine!: found.sha,
-            },
-            removed: {
-              for (final hunk in file.hunks)
-                for (final line in hunk.lines)
-                  if (line.kind == ReviewLineKind.removed)
-                    line.oldLine!: found.sha,
-            },
-            refused: false,
-          ),
+          blame: _writtenBy(found.sha, file),
           commits: [found.sha],
           touching: [found.sha],
           folded: diffs.folded[file.path],
@@ -8228,6 +8285,23 @@ final class ReviewService {
     );
   });
 
+  /// Each line [file], a diff's with hunks, adds or removes as commit
+  /// [sha]'s, as [_blameOf] gives them, with no blame: a commit's own diff
+  /// ([commitDiff]), or a file it alone changed ([_writerOf]).
+  static _Blamed _writtenBy(String sha, DiffFile file) => (
+    added: {
+      for (final hunk in file.hunks)
+        for (final line in hunk.lines)
+          if (line.kind == ReviewLineKind.added) line.newLine!: sha,
+    },
+    removed: {
+      for (final hunk in file.hunks)
+        for (final line in hunk.lines)
+          if (line.kind == ReviewLineKind.removed) line.oldLine!: sha,
+    },
+    refused: false,
+  );
+
   /// Which of [shas] wrote [file]'s lines over [range], [file] a diff's
   /// with hunks: its added lines' by their numbers at the head, by blame;
   /// its removed lines' by their numbers at the base, the commit after the
@@ -9547,6 +9621,11 @@ final class _ReadReview {
 
   /// The lenses being read, by their commits' keys.
   final lensing = <String, Future<List<String>>>{};
+
+  /// The files of each folder that stood otherwise than at its base where
+  /// a side its commits merge set out from ([ReviewService._forkedIn];
+  /// S625), by its key, read once as asked.
+  final forked = <String, Future<Set<String>>>{};
 
   /// Each test file's tests as sentences ([ReviewService._testsOf]; S518),
   /// by its path in the review, read once as asked.
