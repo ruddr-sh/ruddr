@@ -9,7 +9,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 /// each refusal the account reads, as the cloud's Serverpod writes them,
 /// made-up values each. Its server writes a result with
 /// `SerializationManager.encodeForProtocolToUtf8`, 200, and a refusal with
-/// `encodeWithTypeForProtocol`, 400 (serverpod 4.1.1,
+/// `encodeWithTypeForProtocol`, 400 (serverpod 4.2.0,
 /// lib/src/server/server.dart).
 ///
 /// Run by `make_cloud_answers.sh`, on the cloud workspace's packages, whose
@@ -57,18 +57,12 @@ Future<void> main() async {
       cloud.MachinePlan(
         plan: cloud.MachinePlanName.anywhere,
         cycle: cloud.MachinePlanCycle.yearly,
-        through: cloud.MachinePlanHolding.paddle,
+        through: cloud.MachinePlanHolding.subscription,
         status: cloud.MachinePlanStatus.active,
         until: DateTime.utc(2027, 12, 10),
         nextCharge: cloud.NextCharge(
           at: DateTime.utc(2027, 12, 10),
           total: cloud.Money(amount: '96.00', currency: 'USD'),
-        ),
-        card: cloud.PaymentCard(
-          brand: 'visa',
-          last4: '4242',
-          expiryMonth: 12,
-          expiryYear: 2028,
         ),
       ),
     ),

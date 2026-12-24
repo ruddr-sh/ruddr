@@ -20,7 +20,7 @@ dependencies:
   # sealed box, in pure Dart, under the MIT license.
   pinenacl: 0.6.0
   # The cloud's models the server's account carries (S419).
-  ruddr_cloud_client: ^0.1.0
+  ruddr_cloud_client: ^0.2.2
   serverpod_client: 4.2.0
 
 dev_dependencies:

@@ -20,7 +20,10 @@ import 'package:test/test.dart';
 /// Anywhere told it (S480) in [keys], [homeRelays] and [tickets]. It takes an
 /// agent's answer someone reports (S581; `feedback.answer`) with no
 /// credential, 10 a day from one address by [now], as the cloud does: what
-/// it was asked is in [answersAsked], what it took in [answers].
+/// it was asked is in [answersAsked], what it took in [answers]. It gives the
+/// reports it keeps, [reports], and deletes one by its id (S652;
+/// `feedback.reports` and `feedback.removeReport`), for the machine it knows,
+/// while its account is an [admin]'s alone.
 final class StandInCloud {
   StandInCloud._(this._server, {required this.now});
 
@@ -91,6 +94,15 @@ final class StandInCloud {
 
   /// Each report of an agent's answer it took, in order.
   final answers = <cloud.AnswerReport>[];
+
+  /// The reports of an agent's answer it keeps for its admins (S652), those
+  /// a test names, in any order: `feedback.reports` gives them as the cloud
+  /// does, 50 at a time, the newest day first, two of one day by their ids,
+  /// the greatest first.
+  final reports = <cloud.AdminAnswerReport>[];
+
+  /// Whether the account of the machine it knows is on its admin list.
+  var admin = false;
 
   /// How many reports it took from each address, by day.
   final _answersOn = <String, int>{};
@@ -167,7 +179,7 @@ final class StandInCloud {
   Completer<void>? renewalsHeld;
 
   /// While set as a plan read arrives, its answer, made as it arrives,
-  /// waits for it to complete before it's sent, as while Paddle is slow.
+  /// waits for it to complete before it's sent, as while its seller is slow.
   Completer<void>? plansHeld;
 
   /// While set as a `machine.setKeys` call arrives, the call waits for it
@@ -287,6 +299,11 @@ final class StandInCloud {
           arguments,
           from: request.connectionInfo?.remoteAddress.address ?? '',
         ),
+        'feedback.reports' => _asAdmin(arguments, () => _reports(arguments)),
+        'feedback.removeReport' => _asAdmin(arguments, () {
+          reports.removeWhere((each) => each.id.uuid == arguments['id']);
+          return null;
+        }),
         'plans.prices' => prices,
         _ => throw StateError('the stand-in has no $call'),
       };
@@ -374,6 +391,52 @@ final class StandInCloud {
     _answersOn[on] = (_answersOn[on] ?? 0) + 1;
     answers.add(report);
     return null;
+  }
+
+  /// The 50 of [reports] past the arguments' `after`, or the first, and
+  /// where the next start while more follow.
+  cloud.AdminAnswerReports _reports(Map<String, dynamic> arguments) {
+    // A day's text and an id's order as the days and the ids do.
+    String place(DateTime day, cloud.UuidValue id) =>
+        '${day.toUtc().toIso8601String()} ${id.uuid}';
+    final after = switch (arguments['after']) {
+      final Map<String, dynamic> after =>
+        cloud.AdminAnswerReportsAfter.fromJson(after),
+      _ => null,
+    };
+    final left = [
+      for (final each in reports)
+        if (after == null ||
+            place(each.day, each.id).compareTo(place(after.day, after.id)) < 0)
+          each,
+    ]..sort((a, b) => place(b.day, b.id).compareTo(place(a.day, a.id)));
+    final page = left.take(50).toList();
+    return cloud.AdminAnswerReports(
+      reports: page,
+      next: left.length > page.length
+          ? cloud.AdminAnswerReportsAfter(
+              id: page.last.id,
+              day: page.last.day,
+            )
+          : null,
+    );
+  }
+
+  /// [answer]'s for the machine it knows while its account is an [admin]'s;
+  /// refused for any other, as the cloud refuses each alike.
+  Object? _asAdmin(
+    Map<String, dynamic> arguments,
+    Object? Function() answer,
+  ) {
+    final collected = _collected;
+    if (!admin ||
+        collected == null ||
+        arguments['credential'] != collected.credential) {
+      throw cloud.AdminAnswerReportsRefused(
+        reason: cloud.AdminAnswerReportsRefusal.notAnAdmin,
+      );
+    }
+    return answer();
   }
 
   /// [holding], its plan sent as [planWord] when set.

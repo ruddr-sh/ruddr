@@ -11,7 +11,6 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
         MachinePlanStatus,
         Money,
         NextCharge,
-        PaymentCard,
         SiteLinkPage;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:serverpod/serverpod.dart' show UuidValue;
@@ -115,23 +114,17 @@ void main() {
     });
 
     group(
-      'Given the server signed out, and Ruddr\'s cloud whose account holds Anywhere, monthly through Paddle, past due since a decline at 08:00, its trial ended on December 9, its next charge 799 USD on December 12, on a Visa ending 4242 that expires 12/2028,',
+      'Given the server signed out, and Ruddr\'s cloud whose account holds Anywhere, monthly by subscription, past due since a decline at 08:00, its trial ended on December 9, its next charge 799 USD on December 12,',
       () {
         final pastDue = MachinePlan(
           plan: MachinePlanName.anywhere,
           cycle: MachinePlanCycle.monthly,
-          through: MachinePlanHolding.paddle,
+          through: MachinePlanHolding.subscription,
           status: MachinePlanStatus.pastDue,
           trialEndsAt: DateTime.utc(2026, 12, 9, 9),
           nextCharge: NextCharge(
             at: DateTime.utc(2026, 12, 12, 9),
             total: Money(amount: '799', currency: 'USD'),
-          ),
-          card: PaymentCard(
-            brand: 'visa',
-            last4: '4242',
-            expiryMonth: 12,
-            expiryYear: 2028,
           ),
           declinedAt: DateTime.utc(2026, 12, 10, 8),
         );
@@ -193,7 +186,7 @@ void main() {
     );
 
     group(
-      'Given the server signed out, and Ruddr\'s cloud whose account holds a plan named team, one a later cloud sells, monthly through Paddle, active,',
+      'Given the server signed out, and Ruddr\'s cloud whose account holds a plan named team, one a later cloud sells, monthly by subscription, active,',
       () {
         late AccountWorld world;
 
@@ -206,7 +199,7 @@ void main() {
           world.cloud.machinePlan = MachinePlan(
             plan: MachinePlanName.anywhere,
             cycle: MachinePlanCycle.monthly,
-            through: MachinePlanHolding.paddle,
+            through: MachinePlanHolding.subscription,
             status: MachinePlanStatus.active,
           );
           world.cloud.planWord = 'team';
@@ -216,7 +209,7 @@ void main() {
 
         test(
           'when the app signs in, and the browser finishes it, '
-          'then the app reads no known plan, monthly through Paddle, active.',
+          'then the app reads no known plan, monthly by subscription, active.',
           () async {
             await world.signsIn(
               () => endpoints.account.signIn(builder),
@@ -230,7 +223,7 @@ void main() {
               [
                 MachinePlanName.unknown,
                 MachinePlanCycle.monthly,
-                MachinePlanHolding.paddle,
+                MachinePlanHolding.subscription,
                 MachinePlanStatus.active,
               ],
             );
@@ -240,7 +233,7 @@ void main() {
     );
 
     group(
-      'Given the server signed out, and Ruddr\'s cloud whose account held Anywhere, yearly through Paddle, until its subscription was cancelled, and holds nothing else,',
+      'Given the server signed out, and Ruddr\'s cloud whose account held Anywhere, yearly by subscription, until its subscription was cancelled, and holds nothing else,',
       () {
         late AccountWorld world;
 
@@ -253,7 +246,7 @@ void main() {
           world.cloud.machinePlan = MachinePlan(
             plan: MachinePlanName.anywhere,
             cycle: MachinePlanCycle.yearly,
-            through: MachinePlanHolding.paddle,
+            through: MachinePlanHolding.subscription,
             status: MachinePlanStatus.ended,
           );
           world.appWatches(endpoints.account.watch(builder));
@@ -285,12 +278,12 @@ void main() {
     );
 
     group(
-      'Given the server signed in at 09:00:03 to an account on Anywhere, monthly through Paddle, trialing, with credential credential-of-devbox,',
+      'Given the server signed in at 09:00:03 to an account on Anywhere, monthly by subscription, trialing, with credential credential-of-devbox,',
       () {
         final trialing = MachinePlan(
           plan: MachinePlanName.anywhere,
           cycle: MachinePlanCycle.monthly,
-          through: MachinePlanHolding.paddle,
+          through: MachinePlanHolding.subscription,
           status: MachinePlanStatus.trialing,
         );
         late AccountWorld world;
@@ -357,7 +350,7 @@ void main() {
         );
 
         test(
-          'when the app asks for the plan as its R opens while Paddle holds that read, and asks again with the plan active since, '
+          'when the app asks for the plan as its R opens while the cloud holds that read, and asks again with the plan active since, '
           'then the app reads it active once both reads are answered, the trialing that came last dropped.',
           () async {
             final held = world.cloud.plansHeld = Completer<void>();

@@ -9,12 +9,12 @@ import 'support/stand_in_cloud.dart';
 /// The account's calls of Ruddr's cloud across Serverpod's versions (S550):
 /// the cloud's server runs a Serverpod of its own, which may lag the
 /// server's, and the account reads nothing once the cloud's answers stop
-/// decoding. Its answers are a Serverpod 4.1.1 server's, as
+/// decoding. Its answers are a Serverpod 4.2.0 server's, as
 /// `fixtures/cloud_answers.json` holds them: `support/make_cloud_answers.dart`
 /// writes them, run on the cloud workspace's packages, and says how.
 void main() {
   group(
-    'Given Ruddr\'s cloud answering each call the server\'s account makes as its Serverpod 4.1.1 server wrote those answers, '
+    'Given Ruddr\'s cloud answering each call the server\'s account makes as its Serverpod 4.2.0 server wrote those answers, '
     'and its values made up (fixtures/cloud_answers.json),',
     () {
       late Map<String, dynamic> file;
@@ -80,8 +80,8 @@ void main() {
           ended.add('setHomeRelay');
         });
 
-        test('then the answers are the ones Serverpod 4.1.1 wrote.', () {
-          expect(file['writtenBy'], 'serverpod_serialization 4.1.1');
+        test('then the answers are the ones Serverpod 4.2.0 wrote.', () {
+          expect(file['writtenBy'], 'serverpod_serialization 4.2.0');
         });
 
         test(
@@ -131,7 +131,7 @@ void main() {
         );
 
         test(
-          'then the plan reads Anywhere, yearly through Paddle, active until 2027-12-10, its next charge of 96.00 USD that day, on a Visa ending 4242.',
+          'then the plan reads Anywhere, yearly by subscription, active until 2027-12-10, its next charge of 96.00 USD that day.',
           () {
             expect(
               [
@@ -143,20 +143,16 @@ void main() {
                 plan?.nextCharge?.at,
                 plan?.nextCharge?.total.amount,
                 plan?.nextCharge?.total.currency,
-                plan?.card?.brand,
-                plan?.card?.last4,
               ],
               [
                 cloud.MachinePlanName.anywhere,
                 cloud.MachinePlanCycle.yearly,
-                cloud.MachinePlanHolding.paddle,
+                cloud.MachinePlanHolding.subscription,
                 cloud.MachinePlanStatus.active,
                 DateTime.utc(2027, 12, 10),
                 DateTime.utc(2027, 12, 10),
                 '96.00',
                 'USD',
-                'visa',
-                '4242',
               ],
             );
           },
@@ -188,7 +184,7 @@ void main() {
   );
 
   group(
-    'Given Ruddr\'s cloud refusing a sign-in\'s start, what an account holds and a home relay as its Serverpod 4.1.1 server wrote those refusals, '
+    'Given Ruddr\'s cloud refusing a sign-in\'s start, what an account holds and a home relay as its Serverpod 4.2.0 server wrote those refusals, '
     'and its values made up (fixtures/cloud_answers.json),',
     () {
       late StandInCloud standIn;

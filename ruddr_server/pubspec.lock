@@ -732,10 +732,10 @@ packages:
     dependency: "direct main"
     description:
       name: ruddr_cloud_client
-      sha256: "40fac13c1ea1bb6e9e28403efb2f7d5a31395b191ce7e06cceb8509f283a383c"
+      sha256: a0272dcf0fb4b0d9b024b7420306c208532c03b629ce26df79d977f08cc756d7
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.2.2"
   serverpod:
     dependency: "direct main"
     description:

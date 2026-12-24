@@ -43,12 +43,15 @@ final class CliContext {
   /// and a class that requires a login takes an agent's. With [tokenless],
   /// a call that is the owner's too, as a read-only one (S87) or the
   /// pairing's reset (S269), it goes without one where none is set, as in
-  /// the owner's own terminal: the server takes it from this machine.
+  /// the owner's own terminal: the server takes it from this machine. With
+  /// [silent], an answer that holds nothing prints nothing, not even its
+  /// line's end, for a step that reads whether there's anything (S652).
   Future<int> invoke(
     Future<String> Function(Client client, String token) request, {
     Duration? timeout,
     bool sending = false,
     bool tokenless = false,
+    bool silent = false,
   }) async {
     final token = environment['RUDDR_TOKEN'] ?? '';
     if (token.isEmpty && !tokenless) {
@@ -62,7 +65,8 @@ final class CliContext {
       connectionTimeout: timeout,
     )..authKeyProvider = token.isEmpty ? null : PairedKey(token);
     try {
-      stdout.writeln(await request(client, token));
+      final answer = await request(client, token);
+      if (!silent || answer.isNotEmpty) stdout.writeln(answer);
       return 0;
     } on AgentException catch (error) {
       final what =
@@ -101,7 +105,8 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
 
   /// Adds the action [name]; with [shown], one whose line, once it goes
   /// through, ends with [onTheirScreen]; with [tokenless], one that calls
-  /// without RUDDR_TOKEN, as [CliContext.invoke] says.
+  /// without RUDDR_TOKEN, and with [silent], one that prints nothing for an
+  /// answer that holds nothing, as [CliContext.invoke] says.
   void action(
     String name,
     ArgumentShape shape,
@@ -110,6 +115,7 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
     bool sending = false,
     bool shown = false,
     bool tokenless = false,
+    bool silent = false,
     Duration? Function(CliArguments)? timeout,
   }) {
     addSubcommand(
@@ -124,6 +130,7 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
         hidden: hidden,
         sending: sending,
         tokenless: tokenless,
+        silent: silent,
         timeout: timeout,
       ),
     );
@@ -166,6 +173,7 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
     this.hidden = false,
     this.sending = false,
     this.tokenless = false,
+    this.silent = false,
     this.timeout,
     this.own,
   }) {
@@ -184,6 +192,10 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
 
   /// Whether it calls without RUDDR_TOKEN, as [CliContext.invoke] says.
   final bool tokenless;
+
+  /// Whether an answer that holds nothing prints nothing, as
+  /// [CliContext.invoke] says.
+  final bool silent;
   final CliContext context;
   final ArgumentShape shape;
   final Future<String> Function(Client, String, CliArguments) request;
@@ -215,6 +227,7 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
       (client, token) => request(client, token, args),
       sending: sending,
       tokenless: tokenless,
+      silent: silent,
       timeout: timeout?.call(args),
     );
   }

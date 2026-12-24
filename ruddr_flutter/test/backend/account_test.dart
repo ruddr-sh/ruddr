@@ -79,7 +79,7 @@ void main() {
     );
 
     test(
-      'when the server tells it signed in as you@example.com, on Anywhere until Dec 24, its account holding Anywhere monthly through Paddle in its 7 days until Nov 26, \$9.99 charged then on the card ending 4242, '
+      'when the server tells it signed in as you@example.com, on Anywhere until Dec 24, its account holding Anywhere monthly by subscription in its 7 days until Nov 26, \$9.99 charged then, '
       'then the window reads it signed in as you@example.com on anywhere until Dec 24, holding that plan.',
       () async {
         await api.tellAccount(
@@ -91,18 +91,12 @@ void main() {
             planHeld: wire.MachinePlan(
               plan: wire.MachinePlanName.anywhere,
               cycle: wire.MachinePlanCycle.monthly,
-              through: wire.MachinePlanHolding.paddle,
+              through: wire.MachinePlanHolding.subscription,
               status: wire.MachinePlanStatus.trialing,
               trialEndsAt: DateTime.utc(2026, 11, 26, 13),
               nextCharge: wire.NextCharge(
                 at: DateTime.utc(2026, 11, 26, 13),
                 total: wire.Money(amount: '999', currency: 'USD'),
-              ),
-              card: wire.PaymentCard(
-                brand: 'visa',
-                last4: '4242',
-                expiryMonth: 4,
-                expiryYear: 2030,
               ),
             ),
           ),
@@ -125,7 +119,6 @@ void main() {
                 amount: '999',
                 currency: 'USD',
               ),
-              card: '4242',
             ),
           ),
         );
@@ -143,7 +136,7 @@ void main() {
             planHeld: wire.MachinePlan.fromJson({
               'plan': 'team',
               'cycle': 'monthly',
-              'through': 'paddle',
+              'through': 'subscription',
               'status': 'active',
             }),
           ),
@@ -185,7 +178,7 @@ void main() {
             planHeld: wire.MachinePlan.fromJson({
               'plan': 'anywhere',
               'cycle': 'monthly',
-              'through': 'paddle',
+              'through': 'subscription',
               'status': 'paused',
             }),
           ),

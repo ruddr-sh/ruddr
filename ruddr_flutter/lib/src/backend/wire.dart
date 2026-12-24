@@ -1920,7 +1920,7 @@ HeldPlan? heldPlanOf(wire.MachinePlan plan) {
     wire.MachinePlanName.unknown => null,
   };
   final through = switch (plan.through) {
-    wire.MachinePlanHolding.paddle => PlanHolding.paddle,
+    wire.MachinePlanHolding.subscription => PlanHolding.paddle,
     wire.MachinePlanHolding.grant => PlanHolding.grant,
     wire.MachinePlanHolding.admin => PlanHolding.admin,
     wire.MachinePlanHolding.unknown => null,
@@ -1953,7 +1953,6 @@ HeldPlan? heldPlanOf(wire.MachinePlan plan) {
       ),
       null => null,
     },
-    card: plan.card?.last4,
     declinedAt: plan.declinedAt,
   );
 }

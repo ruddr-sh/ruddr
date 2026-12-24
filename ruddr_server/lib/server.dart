@@ -65,6 +65,7 @@ import 'src/chats/relaunches.dart';
 import 'src/chats/skill_lines.dart';
 import 'src/decisions/decision_service.dart';
 import 'src/feedback/answer_reports.dart';
+import 'src/feedback/reported_answers.dart';
 import 'src/files/files_service.dart';
 import 'src/files_at_once.dart';
 import 'src/former_migrations.dart';
@@ -1227,6 +1228,12 @@ Future<Serverpod> run(
   RuddrServices.feedback = AnswerReports(
     client: account.client,
     version: RuddrServices.changes.version,
+    log: (message) => stderr.writeln('feedback: $message'),
+  );
+  // Those ruddr.sh keeps, for an admin's own `ruddr feedback` (S652).
+  RuddrServices.reportedAnswers = ReportedAnswers(
+    account: account,
+    folder: '${thisMachine.dataFolder}/feedback',
     log: (message) => stderr.writeln('feedback: $message'),
   );
   // What needs you, told once per item where you are (§24): pushed through

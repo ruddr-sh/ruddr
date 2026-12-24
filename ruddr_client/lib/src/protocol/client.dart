@@ -1971,6 +1971,48 @@ class EndpointFeedback extends _isc.EndpointRef {
   );
 }
 
+/// `ruddr feedback` (S652; feedback.md, How it travels): the agents' answers
+/// people reported, for a machine signed in to an account on ruddr.sh's
+/// admin list, which ruddr.sh holds each call to. From this machine alone
+/// ([fromThisMachine]), your agents' calls and yours, which take no token,
+/// as from your own terminal or a nightly step.
+///
+/// Errors are [AgentException]s: `unauthorized` for a call from elsewhere
+/// and for an account that isn't an admin's, `invalid` while the machine is
+/// signed out, `unavailable` when ruddr.sh couldn't be reached.
+/// {@category Endpoint}
+class EndpointReportedAnswers extends _isc.EndpointRef {
+  EndpointReportedAnswers(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'reportedAnswers';
+
+  /// `ruddr feedback ls`: a line a report, the newest day first; with
+  /// [onlyNew], as `--new`, those this machine hasn't printed yet, and
+  /// nothing for none.
+  _ida.Future<String> list({required bool onlyNew}) =>
+      caller.callServerEndpoint<String>(
+        'reportedAnswers',
+        'list',
+        {'onlyNew': onlyNew},
+      );
+
+  /// `ruddr feedback show`: the report [id], whole. `notFound` when there's
+  /// none.
+  _ida.Future<String> show(String id) => caller.callServerEndpoint<String>(
+    'reportedAnswers',
+    'show',
+    {'id': id},
+  );
+
+  /// `ruddr feedback remove`: deletes the report [id] at ruddr.sh, for good.
+  _ida.Future<String> remove(String id) => caller.callServerEndpoint<String>(
+    'reportedAnswers',
+    'remove',
+    {'id': id},
+  );
+}
+
 /// Files (S132; review.md, Round 3, Files): a project's repository read as
 /// it stands, any worktree of it, for Code's Files. Each call names its
 /// project, and its worktree by its full path, one of those [worktrees]
@@ -6236,6 +6278,10 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointFeedback feedback = EndpointFeedback(this);
 
+  late final EndpointReportedAnswers reportedAnswers = EndpointReportedAnswers(
+    this,
+  );
+
   late final EndpointFiles files = EndpointFiles(this);
 
   late final EndpointPullRequests pullRequests = EndpointPullRequests(this);
@@ -6283,6 +6329,7 @@ class Client extends _isc.ServerpodClientShared {
     'chats': chats,
     'decisions': decisions,
     'feedback': feedback,
+    'reportedAnswers': reportedAnswers,
     'files': files,
     'pullRequests': pullRequests,
     'machine': machine,

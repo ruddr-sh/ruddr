@@ -23,9 +23,10 @@ import '../whole_file.dart';
 /// - **What it keeps,** once collected: the credential it calls the cloud with
 ///   and what the account holds, in its file in [folder] ([fileName]), the
 ///   folder and the file readable by you alone. The credential reaches the
-///   cloud's `machine` calls alone: it is never logged, nor in a command line,
-///   nor in what the app reads ([watch]); nor is the secret. A failure is
-///   logged by its kind alone, never by what the cloud answered.
+///   cloud's `machine` calls and an admin's two of `feedback` alone: it is
+///   never logged, nor in a command line, nor in what the app reads ([watch]);
+///   nor is the secret. A failure is logged by its kind alone, never by what
+///   the cloud answered.
 /// - **What the account holds,** its plan, its email and its end, is asked
 ///   of the cloud right after signing in, then [renewEvery] after the last
 ///   ask that went through; one that failed, as with the cloud unreachable,
@@ -62,6 +63,9 @@ import '../whole_file.dart';
 ///   [priceKeptFor] once read.
 /// - **A push** through Ruddr's relay ([push], S449) goes with its
 ///   credential, as the calls' pushes ask.
+/// - **The agents' answers people reported** ([answerReports],
+///   [removeAnswerReport]; S652) are read and deleted with its credential,
+///   which the cloud takes from an account on its admin list alone.
 /// - **What Anywhere tells the cloud** (S480; anywhere.md, What ruddr.sh
 ///   does), each with the credential, while signed in, one after another
 ///   in the order asked, so the last of each stands: the machine's keys
@@ -426,6 +430,64 @@ final class CloudAccount {
       throw _signInAgain();
     } on Object catch (error) {
       _log('a push couldn\'t go through the relay: ${_why(error)}');
+      throw AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'Ruddr\'s cloud can\'t be reached: try again',
+      );
+    }
+  }
+
+  /// The agents' answers people reported that ruddr.sh keeps (S652;
+  /// feedback.md, How it travels), 50 at most, the newest day first: from
+  /// the first, or past [after], the one before's `next`. Nothing of them is
+  /// logged.
+  ///
+  /// Throws [AgentException]: `invalid` while it isn't signed in,
+  /// `unauthorized` when its account isn't on ruddr.sh's admin list, and
+  /// `unavailable` when ruddr.sh couldn't be reached.
+  Future<cloud.AdminAnswerReports> answerReports({
+    cloud.AdminAnswerReportsAfter? after,
+  }) => _asAdmin(
+    (credential) =>
+        client.feedback.reports(credential: credential, after: after),
+    failing: 'the reports couldn\'t be read',
+  );
+
+  /// Deletes the report [id] at ruddr.sh, for good (S652); one it keeps no
+  /// more is no error.
+  ///
+  /// Throws [AgentException] as [answerReports] does.
+  Future<void> removeAnswerReport(cloud.UuidValue id) => _asAdmin(
+    (credential) =>
+        client.feedback.removeReport(credential: credential, id: id),
+    failing: 'a report couldn\'t be removed',
+  );
+
+  /// [call]'s answer, with the credential the machine holds, for a call the
+  /// cloud takes from an admin's machine alone; [failing] is what the log
+  /// says of one that failed, before why. A refusal forgets nothing: the
+  /// cloud refuses an account that isn't an admin's as it does a credential
+  /// it no longer knows, which the next renewal tells.
+  Future<T> _asAdmin<T>(
+    Future<T> Function(String credential) call, {
+    required String failing,
+  }) async {
+    final credential = _credentialNow();
+    try {
+      return await call(credential);
+    } on cloud.AdminAnswerReportsRefused catch (refused) {
+      throw AgentException(
+        kind: AgentErrorKind.unauthorized,
+        message: switch (refused.reason) {
+          cloud.AdminAnswerReportsRefusal.notAnAdmin =>
+            'this machine\'s account isn\'t an admin\'s: ruddr.sh gives the '
+                'reports to its admins alone',
+          cloud.AdminAnswerReportsRefusal.unknown =>
+            'ruddr.sh refused it, for a reason this Ruddr doesn\'t know',
+        },
+      );
+    } on Object catch (error) {
+      _log('$failing: ${_why(error)}');
       throw AgentException(
         kind: AgentErrorKind.unavailable,
         message: 'Ruddr\'s cloud can\'t be reached: try again',
@@ -1126,8 +1188,8 @@ final class _SignedIn extends _Stage {
     required this.plan,
   });
 
-  /// What it calls the cloud's `machine` calls with, which nothing else
-  /// is given.
+  /// What it calls the cloud's `machine` calls with, and an admin's two of
+  /// `feedback`, which nothing else is given.
   final String credential;
 
   /// The account it signed in to.
