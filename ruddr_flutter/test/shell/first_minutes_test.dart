@@ -73,12 +73,13 @@ const pickOnWindows = [
   ...programs,
 ];
 
-/// The words Codex's sign-in says on Windows, over Sign in.
+/// The words Codex's sign-in says, over Sign in and Another agent.
 const signInToCodex = [
   'Sign in to Codex',
   "With your own plan, on its maker's page in your browser. Ruddr never "
       'sees your password.',
   'Sign in',
+  'Another agent',
 ];
 
 final windows = TargetPlatformVariant.only(TargetPlatform.windows);
@@ -1001,6 +1002,7 @@ void main() {
           "With your own plan, on its maker's page in your browser. Ruddr "
               'never sees your password.',
           'Sign in',
+          'Another agent',
         ]);
       }, variant: windows);
     },
@@ -1024,7 +1026,9 @@ void main() {
       );
 
       testWidgets('when it shows, '
-          'then it asks to sign in to Codex, with Sign in.', (tester) async {
+          'then it asks to sign in to Codex, with Sign in and Another agent.', (
+        tester,
+      ) async {
         await startFirst(tester, backend, overrides: [links.override]);
 
         await answerWith(tester, backend, codexSignedOut());
@@ -1183,7 +1187,7 @@ void main() {
       );
 
       testWidgets('when Sign in is clicked, then Cancel, '
-          'then Sign in stands again.', (tester) async {
+          'then Sign in and Another agent stand again.', (tester) async {
         await startFirst(tester, backend, overrides: [links.override]);
         await answerWith(tester, backend, codexSignedOut());
 
@@ -1270,7 +1274,7 @@ void main() {
 
       testWidgets(
         "when the server refuses Codex's sign-in, Codex's login page didn't answer., and Sign in is clicked, "
-        "then it says so in the server's words, with Sign in.",
+        "then it says so in the server's words, with Sign in and Another agent.",
         (tester) async {
           backend.agentSignInRefusal = const Refused(
             "Codex's login page didn't answer.",
@@ -1285,6 +1289,7 @@ void main() {
             'Sign in to Codex',
             "Codex's login page didn't answer.",
             'Sign in',
+            'Another agent',
           ]);
         },
         variant: windows,
@@ -1522,7 +1527,7 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        'then it asks to sign in to Grok Build, over a tile for each kind of account, in its order.',
+        'then it asks to sign in to Grok Build, over a tile for each kind of account, in its order, and Another agent.',
         (tester) async {
           await startFirst(tester, backend, overrides: [links.override]);
 
@@ -1535,6 +1540,7 @@ void main() {
                 'never sees your password.',
             'Cursor account',
             'Grok account',
+            'Another agent',
           ]);
         },
         variant: windows,
@@ -1589,7 +1595,7 @@ void main() {
       );
 
       testWidgets('when Cursor account is clicked, then Cancel, '
-          'then both tiles stand again.', (tester) async {
+          'then both tiles stand again, over Another agent.', (tester) async {
         await startFirst(tester, backend, overrides: [links.override]);
         await answerWith(tester, backend, grokSignedOut());
 
@@ -1598,7 +1604,11 @@ void main() {
         await tester.tap(firstButton('Cancel'));
         await letItMove(tester);
 
-        expect(firstSays(tester).skip(2), ['Cursor account', 'Grok account']);
+        expect(firstSays(tester).skip(2), [
+          'Cursor account',
+          'Grok account',
+          'Another agent',
+        ]);
       }, variant: windows);
     },
   );
