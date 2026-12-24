@@ -21,8 +21,10 @@ import '../team/support/team_support.dart';
 /// ran none of quiet_skill_test's. A read is a string from the
 /// repository's root or the test's package, a string File, Directory or
 /// Link opens from the package, or one given to a function that reads the
-/// root by a path, in a test its script lists or its support; what they
-/// reach by an import isn't one. Such a function given anything but a
+/// root by a path, in a test its script lists or its support; or a file
+/// they import from outside their package's test/, or anything the part's
+/// package imports from outside it, when the part holds all of it, as its
+/// check analyzes it whole (L549). Such a function given anything but a
 /// string is refused, as nothing is resolved. Each part's check runs
 /// `ci_parts.dart reads <part>`, which fails on one. And each part's land
 /// runs the tests its script lists (ciPartLinesOff).
@@ -375,6 +377,77 @@ void main() {
       test('then it fails.', () {
         expect(ran.exitCode, 1);
       });
+    },
+  );
+
+  group(
+    'Given a repository whose app part\'s paths hold all of ruddr_flutter and its script lists test/shell, '
+    'and whose test/server/pulls_test.dart there, which no part runs, imports the server\'s test/support/stand_in.dart, which imports its own executables.dart, '
+    'and whose units part\'s hold ruddr_server\'s test/units alone, whose try_test.dart imports its package\'s test/support/team.dart and tool/ci_try.dart, which imports ci_reports.dart beside it,',
+    () {
+      late String repository;
+
+      setUpAll(() async {
+        repository = await gitRepository();
+        await commitChanges(
+          repository,
+          'Its tests',
+          branch: 'main',
+          at: '2026-12-24T12:00:00Z',
+          files: {
+            'tool/ci/parts.txt':
+                'app ruddr_flutter/\n'
+                'units ruddr_server/test/units/\n',
+            'tool/ci/app.sh':
+                'package=ruddr_flutter\n'
+                'tests="test/shell"\n',
+            'tool/ci/units.sh':
+                'package=ruddr_server\n'
+                'tests="test/units"\n',
+            'ruddr_flutter/test/shell/shell_test.dart': 'void main() {}\n',
+            'ruddr_flutter/test/server/pulls_test.dart':
+                "import '../../../ruddr_server/test/support/stand_in.dart';\n"
+                'void main() {}\n',
+            'ruddr_server/test/support/stand_in.dart':
+                "import 'dart:io';\n"
+                "import 'executables.dart';\n",
+            'ruddr_server/test/support/executables.dart': '',
+            'ruddr_server/test/support/team.dart': '',
+            'ruddr_server/test/units/try_test.dart':
+                "import '../../tool/ci_try.dart';\n"
+                "import '../support/team.dart';\n"
+                'void main() {}\n',
+            'ruddr_server/tool/ci_try.dart': "import 'ci_reports.dart';\n",
+            'ruddr_server/tool/ci_reports.dart': '',
+          },
+        );
+      });
+
+      test(
+        'when the app part\'s reads are checked, '
+        'then both the server\'s files are outside it, each at the import that takes it, as its analysis reads them (L549).',
+        () {
+          final outside = ciReadsOutside(repository, part: 'app');
+
+          expect(outside, [
+            'app ruddr_flutter/test/server/pulls_test.dart:1 ruddr_server/test/support/stand_in.dart',
+            'app ruddr_server/test/support/stand_in.dart:2 ruddr_server/test/support/executables.dart',
+          ]);
+        },
+      );
+
+      test(
+        'when the units part\'s reads are checked, '
+        'then both tools are outside it, and its package\'s test/support/team.dart passes, as another part\'s (L549).',
+        () {
+          final outside = ciReadsOutside(repository, part: 'units');
+
+          expect(outside, [
+            'units ruddr_server/test/units/try_test.dart:1 ruddr_server/tool/ci_try.dart',
+            'units ruddr_server/tool/ci_try.dart:1 ruddr_server/tool/ci_reports.dart',
+          ]);
+        },
+      );
     },
   );
 
