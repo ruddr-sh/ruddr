@@ -794,7 +794,8 @@ Set<String> _useReplies(
   // The one rule a chat's thread's card marks its replies by (A187).
   final marked = useUnreadMarks(
     shows: shows && note != null,
-    unread: note != null && note.unread ? note.unreadReplies : const [],
+    unread: note?.unreadReplies ?? const [],
+    sinceYours: note?.repliesSinceYours ?? const [],
   );
   final id = note?.id;
   final toRead = shows && seesAll && (note?.unread ?? false);

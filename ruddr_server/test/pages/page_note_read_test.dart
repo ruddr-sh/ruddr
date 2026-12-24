@@ -145,6 +145,29 @@ void main() {
           );
 
           test(
+            'when you write "Softer, then." in n1\'s thread without reading it, '
+            'then the app\'s snapshot marks no note.',
+            () async {
+              await world.pages.write(pageId, 'n1', 'Softer, then.');
+
+              final snapshot = (await world.pageViewing(pageId)).first;
+              expect(snapshot.unread, isEmpty);
+            },
+          );
+
+          test(
+            'when you write "Softer, then." in n1\'s thread and its agent replies "Done." there, '
+            'then the app\'s snapshot marks n1 again.',
+            () async {
+              await world.pages.write(pageId, 'n1', 'Softer, then.');
+              await world.pages.reply(coordinator.token, 'design/n1', 'Done.');
+
+              final snapshot = (await world.pageViewing(pageId)).first;
+              expect(snapshot.unread, ['n1']);
+            },
+          );
+
+          test(
             'when the app reads n1 twice, '
             'then its thread takes one read.',
             () async {

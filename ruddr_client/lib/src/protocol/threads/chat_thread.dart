@@ -227,8 +227,9 @@ abstract class ChatThread
   /// kept.
   bool? waitsOnYou;
 
-  /// Whether a message of its agent's in it is newer than [readAt]. Read
-  /// from the row each time it is sent, never kept.
+  /// Whether a message of its agent's in it is newer than [readAt] and
+  /// than your last one there. Read from the row each time it is sent,
+  /// never kept.
   bool? unread;
 
   /// The id the app sent your start of it with (S629; threads.start):

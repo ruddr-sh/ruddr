@@ -11,6 +11,8 @@ import 'package:ruddr_flutter/src/shell/margin.dart'
 import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 
 import '../shell/chat_threads_test.dart' show headingOf, longReply;
+import '../shell/thread_new_to_you_test.dart'
+    show holding, itsReply, markedNew, neverRead, yourQuestion;
 import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -49,6 +51,28 @@ List<ChatThreadId> shownIds(WidgetTester tester) => [
 
 void main() {
   readsSemantics();
+
+  testWidgets(
+    'Given a thread you started from a message of its agent\'s, answered since and never read, on the phone, '
+    'when its line is tapped, '
+    'then the answer alone is marked new, never the message it started from.',
+    (tester) async {
+      await startThreadedPhone(
+        tester,
+        holding(
+          neverRead(
+            from: Threaded.answerContext,
+            messages: [yourQuestion, itsReply],
+            unread: true,
+          ),
+        ),
+      );
+
+      await tapThenSettle(tester, lineOf(Threaded.pause));
+
+      expect(markedNew(tester), [itsReply.id]);
+    },
+  );
 
   group('Given Design pages with no thread yet, on the phone,', () {
     late FakeBackend backend;

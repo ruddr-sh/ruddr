@@ -1385,7 +1385,8 @@ final class ThreadService implements ThreadIndex {
     return line.isEmpty ? 'Thread' : line;
   }
 
-  /// [row] as it is sent: whether its agent's latest is unread, and whether
+  /// [row] as it is sent: whether its agent's latest is unread, one that
+  /// came after your last message in it and that you haven't read, and whether
   /// it waits on you, open with your word in it and its agent's the last,
   /// unread (threads.md, *The panel is a page's margin*; L163): read, it's
   /// answered, open until resolved, and its agent's next reply makes it
@@ -1395,12 +1396,14 @@ final class ThreadService implements ThreadIndex {
     // Read, it holds the date of its agent's latest as you read it: any other
     // latest since is unread, whatever its date (S674). One a server before
     // S674 wrote goes by their dates.
-    final unread = switch ((row.agentAt, row.readAt)) {
-      (null, _) => false,
-      (_, null) => true,
-      (final latest?, final read?) =>
-        row.agentIn == null ? latest.isAfter(read) : latest != read,
-    };
+    final unread =
+        row.lastByAgent &&
+        switch ((row.agentAt, row.readAt)) {
+          (null, _) => false,
+          (_, null) => true,
+          (final latest?, final read?) =>
+            row.agentIn == null ? latest.isAfter(read) : latest != read,
+        };
     return row.copyWith(
       waitsOnYou:
           row.resolvedAt == null && row.yoursIn && row.lastByAgent && unread,
