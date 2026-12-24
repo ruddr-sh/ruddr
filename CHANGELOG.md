@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-15
+<!-- at 046d6e68 -->
+
+- feat: A coordinator can list its project's sessions and bring them in on your ask, from Orca, herdr or a terminal, as chats of their own or as its members <!-- 20261222162956-S565.md -->
+- feat: Downloads for a Mac as one disk image, and installs itself into Applications when you open it from anywhere else. <!-- 20261223010337-A408.md -->
+
 ## 1.1.0-14
 <!-- at 16eac369 -->
 
