@@ -53,12 +53,7 @@ String restartLine({
   required List<String> commands,
   bool crons = false,
 }) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final today =
-      at.year == now.year && at.month == now.month && at.day == now.day;
-  final clock =
-      '${two(at.hour)}:${two(at.minute)}'
-      '${today ? '' : ' on ${at.day} ${_months[at.month - 1]}'}';
+  final clock = _clockOf(at, now: now);
   final ended = [
     if (turn) 'your turn',
     if (commands.isNotEmpty) commandsWords(commands),
@@ -78,26 +73,73 @@ String restartLine({
   return crons ? '$line Your cron jobs came back with your session.' : line;
 }
 
+/// What the note of a chat's move to another agent tells that one of the
+/// [commands] the one it came [from] had left running, which ended with its
+/// terminal (S707; other-agents.md, *A chat moves to another agent*), named
+/// as [restartLine] names them: as the chat moved, at [at], or, [before]
+/// it, as that terminal ended by itself or by your pause. It asks nothing:
+/// the message the note goes with does.
+///
+/// - "As the chat moved at 14:31, `npm run dev` ended."
+/// - "As the chat moved at 14:31, `a`, `b`, `c` and 2 more ended."
+/// - "Claude's terminal ended at 01:10, and with it the command it had
+///   running, `sleep 300`."
+String movedEndingLine({
+  required String from,
+  required DateTime at,
+  required DateTime now,
+  required List<String> commands,
+  required bool before,
+}) {
+  final clock = _clockOf(at, now: now);
+  if (before) {
+    return '$from\'s terminal ended at $clock, and with it '
+        '${commandsWords(commands, running: 'it had running')}.';
+  }
+  final names = _namesOf(commands) ?? _countOf(commands, '$from had running');
+  return 'As the chat moved at $clock, $names ended.';
+}
+
+/// [at]'s time, as `22:17`, with its day when that isn't [now]'s, as
+/// `01:10 on 23 December`.
+String _clockOf(DateTime at, {required DateTime now}) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final today =
+      at.year == now.year && at.month == now.month && at.day == now.day;
+  return '${two(at.hour)}:${two(at.minute)}'
+      '${today ? '' : ' on ${at.day} ${_months[at.month - 1]}'}';
+}
+
 /// The [commands] an agent had left running, by their names, the first
 /// three and how many more: "the 2 commands you had running, `a` and `b`",
-/// or as [running] says it of ones that still do. One nothing names is
-/// empty.
+/// or as [running] says it, of ones that still do, or another agent's. One
+/// nothing names is empty.
 String commandsWords(
   List<String> commands, {
   String running = 'you had running',
-}) {
+}) => switch (_namesOf(commands)) {
+  final names? => '${_countOf(commands, running)}, $names',
+  null => _countOf(commands, running),
+};
+
+/// How many [commands], as [running] says of them: "the command you had
+/// running".
+String _countOf(List<String> commands, String running) => commands.length == 1
+    ? 'the command $running'
+    : 'the ${commands.length} commands $running';
+
+/// [commands] by their names, the first three and how many more: "`a`",
+/// "`a` and `b`", "`a`, `b`, `c` and 2 more"; null where nothing names one.
+String? _namesOf(List<String> commands) {
   final names = [
     for (final it in commands)
       if (it.isNotEmpty) '`$it`',
   ].take(3).toList();
   final more = commands.length - names.length;
-  final had = commands.length == 1
-      ? 'the command $running'
-      : 'the ${commands.length} commands $running';
-  if (names.isEmpty) return had;
-  if (more > 0) return '$had, ${names.join(', ')} and $more more';
-  if (names.length == 1) return '$had, ${names.single}';
-  return '$had, ${names.take(names.length - 1).join(', ')} and ${names.last}';
+  if (names.isEmpty) return null;
+  if (more > 0) return '${names.join(', ')} and $more more';
+  if (names.length == 1) return names.single;
+  return '${names.take(names.length - 1).join(', ')} and ${names.last}';
 }
 
 /// [words] as they begin a line, hc's own name as hc writes it.

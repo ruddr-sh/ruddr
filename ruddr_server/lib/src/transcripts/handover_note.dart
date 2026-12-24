@@ -7,6 +7,8 @@
 /// the page's, and the coordinator's for going back; every path whole.
 library;
 
+import '../agents/restart_words.dart' show movedEndingLine;
+
 /// An agent's own transcript, as the note names it: the agent by its name,
 /// its file's path, and its size in bytes.
 typedef NotedTranscript = ({String agent, String path, int size});
@@ -29,16 +31,19 @@ const _back = 'You have this chat back from ';
 /// taking the chat over from [from], or, [back], getting it back from
 /// [from], the last agent that had it, which ran on [runsOn], its model
 /// and effort as its card names them, null where unknown, since [since],
-/// in the server's local time; then [said], what was said, when Ruddr wrote
-/// it, read from its end, or going back from its [NotedSaid.line]; then
-/// each agent's own transcript in [transcripts], one line each, oldest
-/// first; and its last line. With no [said], it names the transcripts as
-/// the place to search for what was said (the page's `#gets-b`).
+/// in the server's local time, and which of its commands [ended] with its
+/// terminal ([movedEndingLine]; S707), null for none; then [said], what was
+/// said, when Ruddr wrote it, read from its end, or going back from its
+/// [NotedSaid.line]; then each agent's own transcript in [transcripts], one
+/// line each, oldest first; and its last line. With no [said], it names the
+/// transcripts as the place to search for what was said (the page's
+/// `#gets-b`).
 String handoverNote({
   required bool back,
   required String from,
   required String? runsOn,
   required DateTime since,
+  required String? ended,
   required NotedSaid? said,
   required List<NotedTranscript> transcripts,
   required String message,
@@ -46,7 +51,8 @@ String handoverNote({
   final lines = <String>[
     '${back ? _back : _over}$from${runsOn == null ? '' : ' ($runsOn)'}, '
         'which had it since ${_dateOf(since)}. The folder, the branch and '
-        'the person you work for are the same.',
+        'the person you work for are the same.'
+        '${ended == null ? '' : ' $ended'}',
   ];
   if (said != null) {
     lines.add('');

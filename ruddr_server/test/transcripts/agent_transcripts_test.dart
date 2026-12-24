@@ -602,6 +602,48 @@ void main() {
         },
       );
 
+      test(
+        'Given a chat whose Codex terminal left `sleep 15; echo probe-done` running, and which moved to Claude, whose terminal labelled a session since, '
+        'when what Codex\'s terminal left running is read once hc lists it no more, its record naming Codex\'s transcript, '
+        'then it is Codex\'s command (S707).',
+        () async {
+          final moves = await AgentMoves.start(
+            sessionBuilder,
+            agent: AgentKind.codex,
+            createdAt: DateTime.utc(2026, 11, 10, 21),
+          );
+          await moves.writes(
+            'c-1',
+            fixtureLines('codex/background_commands.jsonl').take(28).toList(),
+          );
+          await moves.labels(
+            AgentKind.codex,
+            'c-1',
+            source: 'startup',
+            at: DateTime.utc(2026, 11, 10, 21, 6),
+          );
+          moves.movesTo(AgentKind.claude);
+          await moves.writes('s-1', fixtureLines('claude/first_turn.jsonl'));
+          await moves.labels(
+            AgentKind.claude,
+            's-1',
+            source: 'startup',
+            at: DateTime.utc(2026, 11, 10, 22),
+          );
+
+          final left = await moves.service.leftRunning(
+            moves.chat.id!,
+            'gone',
+            on: moves.pathOf('c-1'),
+          );
+
+          expect(
+            [for (final each in left!.commands) each.command],
+            ['sleep 15; echo probe-done'],
+          );
+        },
+      );
+
       group('Given a chat of Codex from before, whose row names no agent,', () {
         late AgentMoves moves;
 
