@@ -17,9 +17,11 @@ import '../github/pull_request_row.dart' as _id6pmqjy;
 
 /// What `pullRequests.watch` streams of a project's open pull requests
 /// (S556; SPEC §12.1; github.md, *PR lanes and a project's PRs*): a
-/// snapshot of the rows the server holds, read before or none, then each
-/// row that changes, comes or goes as they're read again from GitHub, and
-/// `read` once the first reading ends.
+/// snapshot of the rows in the server's copy, kept over a restart (S672),
+/// or none, then each row that changes, comes or goes as they're read
+/// again from GitHub, and `read` once the first reading ends. Once the
+/// project's folder names another repository on GitHub, that one's
+/// snapshot, and its `read` in turn.
 abstract class PullRequestEvent
     implements _is.SerializableModel, _is.ProtocolSerialization {
   PullRequestEvent._({
@@ -28,6 +30,8 @@ abstract class PullRequestEvent
     this.rows,
     this.row,
     this.number,
+    this.readAt,
+    this.reached,
   });
 
   factory PullRequestEvent({
@@ -36,6 +40,8 @@ abstract class PullRequestEvent
     List<_id6pmqjy.PullRequestRow>? rows,
     _id6pmqjy.PullRequestRow? row,
     int? number,
+    DateTime? readAt,
+    bool? reached,
   }) = _PullRequestEventImpl;
 
   factory PullRequestEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -55,6 +61,12 @@ abstract class PullRequestEvent
               jsonSerialization['row'],
             ),
       number: jsonSerialization['number'] as int?,
+      readAt: jsonSerialization['readAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      reached: jsonSerialization['reached'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['reached']),
     );
   }
 
@@ -76,6 +88,16 @@ abstract class PullRequestEvent
   /// A removal's: the number of the PR that closed, or left the project.
   int? number;
 
+  /// A snapshot's, and a reach's: when the copy last matched GitHub, null
+  /// before its first reading ended (S672).
+  DateTime? readAt;
+
+  /// A snapshot's, and a reach's: whether GitHub was reached the last time
+  /// it was read; null on a snapshot before a read since the server
+  /// started. While it isn't, the rows stand as they were at `readAt`, and
+  /// the view says since when, as the issues' list does (S672).
+  bool? reached;
+
   /// Returns a shallow copy of this [PullRequestEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -86,6 +108,8 @@ abstract class PullRequestEvent
         const _is.$UndefinedList<_id6pmqjy.PullRequestRow>(),
     _id6pmqjy.PullRequestRow? row = const _UndefinedPullRequestEvent$row(),
     int? number,
+    DateTime? readAt = const _is.$UndefinedDateTime(),
+    bool? reached,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -96,6 +120,8 @@ abstract class PullRequestEvent
       if (rows != null) 'rows': rows?.toJson(valueToJson: (v) => v.toJson()),
       if (row != null) 'row': row?.toJson(),
       if (number != null) 'number': number,
+      if (readAt != null) 'readAt': readAt?.toJson(),
+      if (reached != null) 'reached': reached,
     };
   }
 
@@ -109,6 +135,8 @@ abstract class PullRequestEvent
         'rows': rows?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (row != null) 'row': row?.toJsonForProtocol(),
       if (number != null) 'number': number,
+      if (readAt != null) 'readAt': readAt?.toJson(),
+      if (reached != null) 'reached': reached,
     };
   }
 
@@ -132,12 +160,16 @@ class _PullRequestEventImpl extends PullRequestEvent {
     List<_id6pmqjy.PullRequestRow>? rows,
     _id6pmqjy.PullRequestRow? row,
     int? number,
+    DateTime? readAt,
+    bool? reached,
   }) : super._(
          kind: kind,
          repository: repository,
          rows: rows,
          row: row,
          number: number,
+         readAt: readAt,
+         reached: reached,
        );
 
   /// Returns a shallow copy of this [PullRequestEvent]
@@ -151,6 +183,8 @@ class _PullRequestEventImpl extends PullRequestEvent {
         const _is.$UndefinedList<_id6pmqjy.PullRequestRow>(),
     _id6pmqjy.PullRequestRow? row = const _UndefinedPullRequestEvent$row(),
     Object? number = _Undefined,
+    DateTime? readAt = const _is.$UndefinedDateTime(),
+    Object? reached = _Undefined,
   }) {
     return PullRequestEvent(
       kind: kind ?? this.kind,
@@ -160,6 +194,8 @@ class _PullRequestEventImpl extends PullRequestEvent {
           : rows,
       row: row is _is.UndefinedSentinel ? this.row?.copyWith() : row,
       number: number is int? ? number : this.number,
+      readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
+      reached: reached is bool? ? reached : this.reached,
     );
   }
 }

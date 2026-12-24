@@ -1,0 +1,65 @@
+### An open pull request of a repository as the server's copy keeps it
+### (S672; github.md, *Reads and refresh*): what its row draws of GitHub's
+### list and of each part read apart, so that a project's PRs open at once
+### after a restart, and with GitHub out of reach. By repository, as
+### `owner/name` in lower case, beside its issues ([IssueCopy]), so two
+### projects on one repository share it. Gone once a read of the list finds
+### it closed.
+class: PullCopy
+serverOnly: true
+table: pull_copy
+fields:
+  repository: String
+  number: int
+  title: String
+  ### Its author's login, `ghost` for an account that's gone, the address
+  ### of their avatar, none for none, and how they stand in the repository,
+  ### GitHub's `author_association`.
+  author: String
+  avatarUrl: String
+  association: String?
+  draft: bool
+  ### The issues of its repository its body closes (Closes #N), by number,
+  ### in the order it names them.
+  closing: List<int>
+  ### Those issues' cards, as last read, a PR among them with none.
+  closes: List<PullRequestIssue>
+  openedAt: DateTime
+  ### GitHub's `updated_at`, as it wrote it, and its head commit: while
+  ### both stand, what's read of it stands too.
+  updatedAt: String?
+  head: String
+  ### Its tag's words, whether it's your move, and whether it's Review
+  ### requested again (github.md, *Whose move*).
+  move: String
+  onYou: bool
+  requestedAgain: bool
+  ### Its review load, as its row counts it ([PullRequestRow]).
+  lines: int
+  files: int
+  generatedLines: int
+  uncounted: bool
+  ### Whether git counted its load: false as its head wasn't fetched, so
+  ### the next read counts it again.
+  countedByGit: bool
+  ### Its head's CI: how many checks it has, how many are done, how many
+  ### failed, and the first that failed.
+  checks: int
+  doneChecks: int
+  failedChecks: int
+  failingCheck: String?
+  ### Whether your review begun on GitHub waits there unsubmitted.
+  reviewPending: bool
+  ### Whether each part read well: false as one stands as last read, as
+  ### GitHub failed to give it, so the next read reads it again.
+  whole: bool
+  ### The login it was read as, whose move and whose review pending it
+  ### says; null as GitHub hadn't told yours.
+  readAs: String?
+  ### The rules its parts were read by, counted: one read by others than
+  ### the server's now is read again.
+  rules: int
+indexes:
+  pull_copy_idx:
+    fields: repository, number
+    unique: true

@@ -10,4 +10,7 @@ values:
   ### stream's first reading ended, so an empty lane is known to be one.
   ### Once, after each snapshot.
   - read
+  ### Each read of GitHub that ends, reached or not, as the issues' reach
+  ### (S672).
+  - reach
   - unknown

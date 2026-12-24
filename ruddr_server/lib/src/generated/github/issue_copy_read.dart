@@ -13,15 +13,17 @@
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// How far the server's copy of a repository's issues has read GitHub,
-/// and your looks at its tabs (S579; [IssueLooks]): one per repository,
-/// as `owner/name` in lower case.
+/// How far the server's copy of a repository has read GitHub, its issues
+/// (S579) and its open pull requests (S672; [PullCopy]) each, and your
+/// looks at its issues' tabs ([IssueLooks]): one per repository, as
+/// `owner/name` in lower case.
 abstract class IssueCopyRead
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   IssueCopyRead._({
     this.id,
     required this.repository,
     this.readAt,
+    this.pullsReadAt,
     this.since,
     this.login,
     this.yours,
@@ -33,6 +35,7 @@ abstract class IssueCopyRead
     int? id,
     required String repository,
     DateTime? readAt,
+    DateTime? pullsReadAt,
     String? since,
     String? login,
     DateTime? yours,
@@ -47,6 +50,11 @@ abstract class IssueCopyRead
       readAt: jsonSerialization['readAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      pullsReadAt: jsonSerialization['pullsReadAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['pullsReadAt'],
+            ),
       since: jsonSerialization['since'] as String?,
       login: jsonSerialization['login'] as String?,
       yours: jsonSerialization['yours'] == null
@@ -72,15 +80,21 @@ abstract class IssueCopyRead
 
   String repository;
 
-  /// When the copy last matched GitHub; null before its first read ended.
+  /// When the copy's issues last matched GitHub; null before their first
+  /// read ended.
   DateTime? readAt;
+
+  /// When its open pull requests last did; null before their first read
+  /// ended.
+  DateTime? pullsReadAt;
 
   /// The latest `updated_at` the copy has read, of an issue or a comment,
   /// as GitHub wrote it: the next read asks for what changed since.
   String? since;
 
-  /// Your login on GitHub as the copy's last read took it: Yours and Find
-  /// in it read by it after a restart while GitHub can't tell it.
+  /// Your login on GitHub as the copy's last read took it: Yours, Find
+  /// and the pull requests read by it after a restart while GitHub can't
+  /// tell it.
   String? login;
 
   /// Your last look at each tab: the latest `othersAt` shown there.
@@ -100,6 +114,7 @@ abstract class IssueCopyRead
     int? id,
     String? repository,
     DateTime? readAt = const _is.$UndefinedDateTime(),
+    DateTime? pullsReadAt = const _is.$UndefinedDateTime(),
     String? since,
     String? login,
     DateTime? yours = const _is.$UndefinedDateTime(),
@@ -113,6 +128,7 @@ abstract class IssueCopyRead
       if (id != null) 'id': id,
       'repository': repository,
       if (readAt != null) 'readAt': readAt?.toJson(),
+      if (pullsReadAt != null) 'pullsReadAt': pullsReadAt?.toJson(),
       if (since != null) 'since': since,
       if (login != null) 'login': login,
       if (yours != null) 'yours': yours?.toJson(),
@@ -161,6 +177,7 @@ class _IssueCopyReadImpl extends IssueCopyRead {
     int? id,
     required String repository,
     DateTime? readAt,
+    DateTime? pullsReadAt,
     String? since,
     String? login,
     DateTime? yours,
@@ -170,6 +187,7 @@ class _IssueCopyReadImpl extends IssueCopyRead {
          id: id,
          repository: repository,
          readAt: readAt,
+         pullsReadAt: pullsReadAt,
          since: since,
          login: login,
          yours: yours,
@@ -185,6 +203,7 @@ class _IssueCopyReadImpl extends IssueCopyRead {
     Object? id = _Undefined,
     String? repository,
     DateTime? readAt = const _is.$UndefinedDateTime(),
+    DateTime? pullsReadAt = const _is.$UndefinedDateTime(),
     Object? since = _Undefined,
     Object? login = _Undefined,
     DateTime? yours = const _is.$UndefinedDateTime(),
@@ -195,6 +214,9 @@ class _IssueCopyReadImpl extends IssueCopyRead {
       id: id is int? ? id : this.id,
       repository: repository ?? this.repository,
       readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
+      pullsReadAt: pullsReadAt is _is.UndefinedSentinel
+          ? this.pullsReadAt
+          : pullsReadAt,
       since: since is String? ? since : this.since,
       login: login is String? ? login : this.login,
       yours: yours is _is.UndefinedSentinel ? this.yours : yours,
@@ -219,6 +241,12 @@ class IssueCopyReadUpdateTable extends _is.UpdateTable<IssueCopyReadTable> {
   _is.ColumnValue<DateTime, DateTime> readAt(DateTime? value) =>
       _is.ColumnValue(
         table.readAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> pullsReadAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.pullsReadAt,
         value,
       );
 
@@ -262,6 +290,10 @@ class IssueCopyReadTable extends _is.Table<int?> {
       'readAt',
       this,
     );
+    pullsReadAt = _is.ColumnDateTime(
+      'pullsReadAt',
+      this,
+    );
     since = _is.ColumnString(
       'since',
       this,
@@ -288,15 +320,21 @@ class IssueCopyReadTable extends _is.Table<int?> {
 
   late final _is.ColumnString repository;
 
-  /// When the copy last matched GitHub; null before its first read ended.
+  /// When the copy's issues last matched GitHub; null before their first
+  /// read ended.
   late final _is.ColumnDateTime readAt;
+
+  /// When its open pull requests last did; null before their first read
+  /// ended.
+  late final _is.ColumnDateTime pullsReadAt;
 
   /// The latest `updated_at` the copy has read, of an issue or a comment,
   /// as GitHub wrote it: the next read asks for what changed since.
   late final _is.ColumnString since;
 
-  /// Your login on GitHub as the copy's last read took it: Yours and Find
-  /// in it read by it after a restart while GitHub can't tell it.
+  /// Your login on GitHub as the copy's last read took it: Yours, Find
+  /// and the pull requests read by it after a restart while GitHub can't
+  /// tell it.
   late final _is.ColumnString login;
 
   /// Your last look at each tab: the latest `othersAt` shown there.
@@ -311,6 +349,7 @@ class IssueCopyReadTable extends _is.Table<int?> {
     id,
     repository,
     readAt,
+    pullsReadAt,
     since,
     login,
     yours,

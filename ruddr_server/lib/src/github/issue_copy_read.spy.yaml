@@ -1,18 +1,24 @@
-### How far the server's copy of a repository's issues has read GitHub,
-### and your looks at its tabs (S579; [IssueLooks]): one per repository,
-### as `owner/name` in lower case.
+### How far the server's copy of a repository has read GitHub, its issues
+### (S579) and its open pull requests (S672; [PullCopy]) each, and your
+### looks at its issues' tabs ([IssueLooks]): one per repository, as
+### `owner/name` in lower case.
 class: IssueCopyRead
 serverOnly: true
 table: issue_copy_read
 fields:
   repository: String
-  ### When the copy last matched GitHub; null before its first read ended.
+  ### When the copy's issues last matched GitHub; null before their first
+  ### read ended.
   readAt: DateTime?
+  ### When its open pull requests last did; null before their first read
+  ### ended.
+  pullsReadAt: DateTime?
   ### The latest `updated_at` the copy has read, of an issue or a comment,
   ### as GitHub wrote it: the next read asks for what changed since.
   since: String?
-  ### Your login on GitHub as the copy's last read took it: Yours and Find
-  ### in it read by it after a restart while GitHub can't tell it.
+  ### Your login on GitHub as the copy's last read took it: Yours, Find
+  ### and the pull requests read by it after a restart while GitHub can't
+  ### tell it.
   login: String?
   ### Your last look at each tab: the latest `othersAt` shown there.
   yours: DateTime?

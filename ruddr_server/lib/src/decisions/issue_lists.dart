@@ -39,6 +39,8 @@ part of 'decision_service.dart';
 /// gives one ([_ReviewGives]), and keeps the link ([IssueChat]), which its
 /// row and the chat's head show, and which ends with Undo or with the
 /// chat. Nothing is written to GitHub.
+/// row and the chat's head show, and which ends with Undo or with the
+/// chat. Nothing is written to GitHub.
 final class _IssueLists {
   _IssueLists(this._reviews);
 
@@ -69,9 +71,10 @@ final class _IssueLists {
   /// Each repository's reads of GitHub, one after another.
   final _turns = KeyedSerial<String>('issue reads');
 
-  /// Each repository's writes of its copy and its looks, one after
-  /// another: short, so that a look, Find or Start never waits on a read
-  /// of GitHub, which writes in one at its end.
+  /// Each repository's writes of its copy, its PRs and its looks, one after
+  /// another, and its copy's own read from the database among them: short,
+  /// so that a look, Find or Start never waits on a read of GitHub, which
+  /// writes in one at its end.
   final _writes = KeyedSerial<String>('issue copies');
 
   /// Each repository's copy while it's read from the database, its first
@@ -896,11 +899,94 @@ final class _IssueLists {
   /// Keeps [read] as [copy]'s read row.
   Future<void> _keepRead(_RepoCopy copy, IssueCopyRead read) async {
     copy.read = await _decisions.withSession(
-      (session) => read.id == null
-          ? IssueCopyRead.db.insertRow(session, read)
-          : IssueCopyRead.db.updateRow(session, read),
+      (session) => _storeRead(session, read),
     );
   }
+
+  static Future<IssueCopyRead> _storeRead(
+    Session session,
+    IssueCopyRead read,
+  ) => read.id == null
+      ? IssueCopyRead.db.insertRow(session, read)
+      : IssueCopyRead.db.updateRow(session, read);
+
+  static Future<IssueCopyRead?> _readRowOf(
+    Session session,
+    String repository,
+  ) => IssueCopyRead.db.findFirstRow(
+    session,
+    where: (t) => t.repository.equals(repository),
+  );
+
+  // ---- The copy's open PRs (S672).
+
+  /// [repository]'s open PRs as its copy keeps them, and how far it has
+  /// read, for the PRs' lanes: its issues aren't read for them.
+  Future<({List<PullCopy> pulls, IssueCopyRead? read})> pullsOf(
+    Session session,
+    String repository,
+  ) async => (
+    pulls: await PullCopy.db.find(
+      session,
+      where: (t) => t.repository.equals(repository),
+      orderBy: (t) => t.number,
+    ),
+    read: await _readRowOf(session, repository),
+  );
+
+  /// Keeps [pulls], open PRs of one repository, as they stand when they're
+  /// written, each in place of what the copy held of it.
+  Future<void> keepPulls(List<PullCopy> pulls) async {
+    if (pulls.isEmpty) return;
+    await _writes.run(
+      pulls.first.repository,
+      () => _decisions.withSession(
+        (session) => PullCopy.db.upsert(
+          session,
+          // Another project on the repository may have kept it first.
+          [for (final pull in pulls) pull.copyWith(id: null)],
+          conflictColumns: (t) => [t.repository, t.number],
+          noReturn: true,
+        ),
+      ),
+    );
+  }
+
+  /// Drops [repository]'s PRs but those [open] from its copy, the others
+  /// closed.
+  Future<void> dropPulls(String repository, {required Set<int> open}) =>
+      _writes.run(
+        repository,
+        () => _decisions.withSession(
+          (session) => PullCopy.db.deleteWhere(
+            session,
+            where: (t) =>
+                t.repository.equals(repository) & t.number.notInSet(open),
+          ),
+        ),
+      );
+
+  /// Keeps that [repository]'s open PRs match GitHub now, read as [login]
+  /// when it's known. Returns when, as the copy keeps it.
+  Future<DateTime> pullsRead(String repository, String? login) =>
+      _writes.run(repository, () async {
+        final held = _copies[repository];
+        final read = await _decisions.withSession((session) async {
+          final now =
+              held?.read ??
+              await _readRowOf(session, repository) ??
+              IssueCopyRead(repository: repository);
+          return _storeRead(
+            session,
+            now.copyWith(
+              pullsReadAt: _decisions._now().toUtc(),
+              login: login ?? now.login,
+            ),
+          );
+        });
+        held?.read = read;
+        return read.pullsReadAt!;
+      });
 
   /// A read of [copy] ended, [reached] GitHub or not: each watch of each
   /// project on its repository is told.
@@ -1195,20 +1281,20 @@ final class _IssueLists {
   /// behind a read of GitHub, which keeps what it read in it as it ends.
   Future<_RepoCopy> _copyOf(String repository) async {
     if (_copies[repository] case final held?) return held;
-    return _loading[repository] ??= _load(repository).whenComplete(() {
-      // Never returned: it's this very read, which would wait for itself.
-      _loading.remove(repository);
-    });
+    return _loading[repository] ??= _writes
+        .run(repository, () => _load(repository))
+        .whenComplete(() {
+          // Never returned: it's this very read, which would wait for
+          // itself.
+          _loading.remove(repository);
+        });
   }
 
   /// [repository]'s copy, as the database holds it.
   Future<_RepoCopy> _load(String repository) async {
     final (read, issues, comments) = await _decisions.withSession(
       (session) async => (
-        await IssueCopyRead.db.findFirstRow(
-          session,
-          where: (t) => t.repository.equals(repository),
-        ),
+        await _readRowOf(session, repository),
         await IssueCopy.db.find(
           session,
           where: (t) => t.repository.equals(repository),
