@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0-39
+<!-- at a043349e -->
+
+- fix: Deny works again on Claude's own question about a tool. <!-- 20261224180636-S716.md -->
+- fix: Says that Claude lost its connection after 3 minutes, where the newest Claude read as working for an hour. <!-- 20261224180636-S716.md -->
+- fix: A new chat runs at the effort its card shows, which starts at the one you saved for your default model in Claude. <!-- 20261224180636-S716.md -->
+- fix: Asks for the restart that finishes WSL's install on Windows 10, where Ruddr said that WSL couldn't start. <!-- on windows --> <!-- 20261224181010-A508.md -->
+- fix: Tells you that your PC's virtualization is off before it downloads Ubuntu, whatever letters your Windows name has. <!-- on windows --> <!-- 20261224181010-A508.md -->
+- fix: Installs WSL where Windows' old one is on, where Ruddr said that WSL couldn't be installed. <!-- on windows --> <!-- 20261224181010-A508.md -->
+- fix: Tells you to update Windows first, where yours is too old to install WSL. <!-- on windows --> <!-- 20261224181010-A508.md -->
+- fix: Installs Ubuntu as WSL's version 2 on an older Windows whose default is 1, where Ruddr said that Ubuntu's systemd didn't start. <!-- on windows --> <!-- 20261224181010-A508.md -->
+- fix: Asks you to restart your PC where Windows installs no WSL until it starts again, where Ruddr said that the installer had failed. <!-- on windows --> <!-- 20261224181010-A508.md -->
+- fix: Asks you to restart your PC where WSL turned a part of Windows on before Ubuntu goes in, where Ruddr said that WSL couldn't be installed. <!-- on windows --> <!-- 20261224181010-A508.md -->
+- feat: The agent that runs a team can move a member's tests on GitHub ahead of the others. <!-- 20261224201226-S722.md -->
+- fix: A decision you answer with no connection says your answer is on its way, never that its agent has it <!-- 20261224202521-L607.md -->
+- fix: An option you pick in a page's question on the phone stays whole in sight as the button to answer opens under it <!-- 20261224202521-L607.md -->
+- fix: An agent started on an issue closes it with its pull request. <!-- 20261224211123-L593.md -->
+- fix: An issue you open stands in the middle of its view. <!-- on desktop --> <!-- 20261224213640-L612.md -->
+- feat: Dropping a unit that others leave work to asks what becomes of that work, and those units land with no new round. <!-- 20261224213703-S721.md -->
+
 ## 1.1.0-38
 <!-- at c130ca54 -->
 
