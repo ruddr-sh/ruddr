@@ -39,6 +39,40 @@ void main() {
   );
 
   test(
+    'Given a page\'s videos, an MP4, an M4V, a MOV and a WebM, '
+    'when their content types are read, '
+    'then each is a video of its kind.',
+    () {
+      expect(
+        [
+          contentTypeOf('clips/scrub.mp4').toString(),
+          contentTypeOf('clips/scrub.m4v').toString(),
+          contentTypeOf('clips/scrub.mov').toString(),
+          contentTypeOf('clips/scrub.webm').toString(),
+        ],
+        ['video/mp4', 'video/mp4', 'video/quicktime', 'video/webm'],
+      );
+    },
+  );
+
+  test(
+    'Given a page\'s sounds, an MP3, an M4A, a WAV and an Ogg, '
+    'when their content types are read, '
+    'then each is a sound of its kind.',
+    () {
+      expect(
+        [
+          contentTypeOf('sounds/bell.mp3').toString(),
+          contentTypeOf('sounds/bell.m4a').toString(),
+          contentTypeOf('sounds/bell.wav').toString(),
+          contentTypeOf('sounds/bell.ogg').toString(),
+        ],
+        ['audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg'],
+      );
+    },
+  );
+
+  test(
     'Given a page\'s file with no extension, "LICENSE", '
     'when its content type is read, '
     'then it is binary.',

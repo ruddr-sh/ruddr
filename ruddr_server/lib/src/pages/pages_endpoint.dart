@@ -209,6 +209,26 @@ class PagesEndpoint extends Endpoint {
     () => RuddrServices.pages.file(pageId, version, path),
   );
 
+  /// The part from byte [first] to byte [last] of the file [file] gives,
+  /// or to its end with no [last], or its [last] bytes with no [first]
+  /// (L557), for a video a page plays on from where you click: at most
+  /// 1 MiB, the rest asked again from there; null for a page drawn as it's
+  /// asked for, which comes whole.
+  Future<PageFilePart?> filePart(
+    Session session,
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.pages.filePart(pageId, version, path, (
+      first: first,
+      last: last,
+    )),
+  );
+
   /// Version [version] of page [pageId] pictured in the app's [dark] or
   /// light theme, its top at 1,280 by 800 as WebP (S93): taken as the
   /// version was opened or published, or now for a version from before,

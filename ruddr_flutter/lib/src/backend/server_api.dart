@@ -424,6 +424,15 @@ abstract interface class ServerApi {
   /// `pages.file(pageId, version, path)`.
   Future<ByteData> pageFile(int pageId, int version, String path);
 
+  /// `pages.filePart(pageId, version, path, first, last)` (L557).
+  Future<wire.PageFilePart?> pageFilePart(
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  );
+
   /// `pages.block(markdown, from, to, item)`: what those lines became, as
   /// the page draws them; null for none.
   Future<String?> pageBlock(String markdown, int from, int to, bool item);
@@ -926,6 +935,15 @@ abstract interface class ServerApi {
 
   /// `files.pageFile(projectId, worktree, path)` (S433).
   Future<ByteData> filesPageFile(int projectId, String worktree, String path);
+
+  /// `files.pageFilePart(projectId, worktree, path, first, last)` (L557).
+  Future<wire.PageFilePart> filesPageFilePart(
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  );
 
   /// `files.save(projectId, worktree, path, opened, changes)` (S408).
   Future<wire.MarkdownSaved> filesSave(
@@ -2253,6 +2271,15 @@ class ClientApi implements ServerApi {
       client.pages.file(pageId, version, path);
 
   @override
+  Future<wire.PageFilePart?> pageFilePart(
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  ) => client.pages.filePart(pageId, version, path, first, last);
+
+  @override
   Future<String?> pageBlock(String markdown, int from, int to, bool item) =>
       client.pages.block(markdown, from, to, item);
 
@@ -2855,6 +2882,15 @@ class ClientApi implements ServerApi {
   @override
   Future<ByteData> filesPageFile(int projectId, String worktree, String path) =>
       client.files.pageFile(projectId, worktree, path);
+
+  @override
+  Future<wire.PageFilePart> filesPageFilePart(
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) => client.files.pageFilePart(projectId, worktree, path, first, last);
 
   @override
   Future<wire.MarkdownSaved> filesSave(

@@ -6,6 +6,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
 
 import '../model/star.dart';
 import '../model/account.dart';
@@ -762,6 +763,16 @@ abstract interface class Backend {
   /// version keeps it: the page's file or one it names. One the version
   /// hasn't is [Refused].
   Future<Uint8List> agentPageFile(PageId id, int version, String path);
+
+  /// The part [range] asks of the file [agentPageFile] gives (L557), at
+  /// most `mostOfPart` bytes of it: null for one that comes whole alone, as
+  /// a Markdown page's drawn page, or any from a server before L557.
+  Future<PagePart?> agentPageFilePart(
+    PageId id,
+    int version,
+    String path,
+    ByteRange range,
+  );
 
   /// The kit pages link live (S208; pages.md, The kit): the stylesheet the
   /// server serves at `kitAddress`, which the page view answers that
@@ -1549,6 +1560,15 @@ abstract interface class Backend {
     ProjectId project,
     String worktree,
     String path,
+  );
+
+  /// The part [range] asks of the file [filesPageFile] gives, as
+  /// [agentPageFilePart] gives a page's.
+  Future<PagePart?> filesPageFilePart(
+    ProjectId project,
+    String worktree,
+    String path,
+    ByteRange range,
   );
 
   /// Saves your [changes] to the Markdown file at [path] of [worktree],

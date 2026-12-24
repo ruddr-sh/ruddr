@@ -33,6 +33,7 @@ import 'dart:ui' show Color;
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart'
     show SynchronousFuture, ValueNotifier, immutable, listEquals, protected;
+import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 import 'package:ruddr_client/standing.dart' show PageStanding, Standing;
@@ -6488,6 +6489,37 @@ class FakeBackend implements Backend {
         (throw Refused('no $path in v$version of page ${id.value}'));
   }
 
+  /// Whether the server gives a file's parts (L557): not one before it.
+  bool givesParts = true;
+
+  @override
+  Future<PagePart?> agentPageFilePart(
+    PageId id,
+    int version,
+    String path,
+    ByteRange range,
+  ) async => _partOf(
+    _pageFiles[(id, version, path)] ??
+        (throw Refused('no $path in v$version of page ${id.value}')),
+    range,
+  );
+
+  /// The part [range] asks of [bytes], a file's, as the server gives it:
+  /// its mark theirs, so other bytes have another.
+  PagePart? _partOf(Uint8List bytes, ByteRange range) {
+    if (!givesParts) return null;
+    final (:start, :end) = boundsOf(range, bytes.length);
+    return (
+      bytes: Uint8List.sublistView(
+        bytes,
+        math.min(start, bytes.length),
+        math.min(end, math.min(start, bytes.length) + mostOfPart),
+      ),
+      size: bytes.length,
+      mark: '"${Object.hashAll(bytes)}"',
+    );
+  }
+
   /// The kit the server serves pages (S208): the one the server ships,
   /// unless a test gives its own.
   final String kit;
@@ -10384,6 +10416,14 @@ class FakeBackend implements Backend {
     String path,
   ) async =>
       filesPageFiles[(worktree, path)] ?? (throw Refused('no file $path'));
+
+  @override
+  Future<PagePart?> filesPageFilePart(
+    ProjectId project,
+    String worktree,
+    String path,
+    ByteRange range,
+  ) async => _partOf(await filesPageFile(project, worktree, path), range);
 
   /// Each save of your changes to a Markdown file of Files', in order.
   final filesSaves =

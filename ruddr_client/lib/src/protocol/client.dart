@@ -112,6 +112,8 @@ import 'package:ruddr_client/src/protocol/pages/markdown_saved.dart'
 import 'package:ruddr_client/src/protocol/pages/page.dart' as _i2vynv2w;
 import 'package:ruddr_client/src/protocol/pages/page_entry.dart' as _ie1o6zhp;
 import 'package:ruddr_client/src/protocol/pages/page_event.dart' as _i74ft74r;
+import 'package:ruddr_client/src/protocol/pages/page_file_part.dart'
+    as _iawcasvs;
 import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
@@ -2450,6 +2452,26 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// The part from byte [first] to byte [last] of the file [pageFile]
+  /// gives, as `pages.filePart` gives a page's version's (L557).
+  _ida.Future<_iawcasvs.PageFilePart> pageFilePart(
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) => caller.callServerEndpoint<_iawcasvs.PageFilePart>(
+    'files',
+    'pageFilePart',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+      'first': first,
+      'last': last,
+    },
+  );
+
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.
   _ida.Stream<_ijywb9rf.ThreadEvent> notes(
@@ -3305,6 +3327,29 @@ class EndpointPages extends _isc.EndpointRef {
       'pageId': pageId,
       'version': version,
       'path': path,
+    },
+  );
+
+  /// The part from byte [first] to byte [last] of the file [file] gives,
+  /// or to its end with no [last], or its [last] bytes with no [first]
+  /// (L557), for a video a page plays on from where you click: at most
+  /// 1 MiB, the rest asked again from there; null for a page drawn as it's
+  /// asked for, which comes whole.
+  _ida.Future<_iawcasvs.PageFilePart?> filePart(
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  ) => caller.callServerEndpoint<_iawcasvs.PageFilePart?>(
+    'pages',
+    'filePart',
+    {
+      'pageId': pageId,
+      'version': version,
+      'path': path,
+      'first': first,
+      'last': last,
     },
   );
 

@@ -22,6 +22,7 @@ import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
         WindowsInAppWebViewPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/content_types.dart';
+import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 
 import '../backend/backend.dart';
@@ -1314,10 +1315,15 @@ class WebPageWeb implements PageWeb {
         response.statusCode = HttpStatus.notFound;
         return;
       }
-      final bytes = await backend.agentPageFile(PageId(page), version, path);
+      final id = PageId(page);
+      await answerPageFile(
+        request,
+        path,
+        whole: () async =>
+            Stream.value(await backend.agentPageFile(id, version, path)),
+        part: (range) => backend.agentPageFilePart(id, version, path, range),
+      );
       _whys.remove(request.uri.path);
-      response.headers.contentType = contentTypeOf(path);
-      response.add(bytes);
     } on Refused catch (refused) {
       _whys[request.uri.path] = refused;
       response.statusCode = refused.passes
@@ -1363,14 +1369,16 @@ class WebPageWeb implements PageWeb {
       response.add(utf8.encode(html));
       return;
     }
-    final bytes = await backend.filesPageFile(
-      root.project,
-      root.worktree,
+    await answerPageFile(
+      request,
       path,
+      whole: () async => Stream.value(
+        await backend.filesPageFile(root.project, root.worktree, path),
+      ),
+      part: (range) =>
+          backend.filesPageFilePart(root.project, root.worktree, path, range),
     );
     _whys.remove(request.uri.path);
-    response.headers.contentType = contentTypeOf(path);
-    response.add(bytes);
   }
 
   /// WebView2's environment, its data in the app's own folder

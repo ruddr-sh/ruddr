@@ -1,0 +1,9 @@
+### A part of a file a page loads (L557), as `pages.filePart` and
+### `files.pageFilePart` give it: its bytes from where the range asked
+### starts, at most 1 MiB of them, none where that's past the file's end;
+### the whole file's size; and its mark, which changes as the file does.
+class: PageFilePart
+fields:
+  bytes: ByteData
+  size: int
+  mark: String

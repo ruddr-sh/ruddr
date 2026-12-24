@@ -124,6 +124,8 @@ import 'package:ruddr_server/src/generated/pages/markdown_saved.dart'
 import 'package:ruddr_server/src/generated/pages/page.dart' as _i6jhwx2h;
 import 'package:ruddr_server/src/generated/pages/page_entry.dart' as _imjfxj41;
 import 'package:ruddr_server/src/generated/pages/page_event.dart' as _iln3vrjj;
+import 'package:ruddr_server/src/generated/pages/page_file_part.dart'
+    as _id683qcd;
 import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
     as _im05syic;
@@ -4993,6 +4995,47 @@ class _FilesEndpoint {
     });
   }
 
+  _ida.Future<_id683qcd.PageFilePart> pageFilePart(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+    int? first,
+    int? last,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'pageFilePart',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'pageFilePart',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'worktree': worktree,
+            'path': path,
+            'first': first,
+            'last': last,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_id683qcd.PageFilePart>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_ict4g0a8.ThreadEvent> notes(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -6653,6 +6696,47 @@ class _PagesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_idt.ByteData>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_id683qcd.PageFilePart?> filePart(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    int version,
+    String path,
+    int? first,
+    int? last,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'filePart',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'filePart',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'version': version,
+            'path': path,
+            'first': first,
+            'last': last,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_id683qcd.PageFilePart?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

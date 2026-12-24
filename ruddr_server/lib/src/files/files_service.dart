@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:ruddr_client/page_files.dart' show ByteRange;
 import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 
 import '../agents/agent_service.dart';
@@ -17,6 +18,7 @@ import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../pages/markdown_page.dart';
 import '../pages/markdown_save.dart';
+import '../pages/page_pictures.dart' show pageFilePartOf;
 import '../pages/save_lines.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
@@ -1050,6 +1052,21 @@ final class FilesService {
     final top = await _worktreeOf(projectId, worktree);
     final real = await _reached(top, _local(path));
     return ByteData.sublistView(await File(real).readAsBytes());
+  }
+
+  /// The part [range] asks of the file [pageFile] gives, as it stands
+  /// (L557), no more of it read: a video a page [page] draws plays on from
+  /// where you click on its bar.
+  ///
+  /// Throws [AgentException] as [pageFile] does.
+  Future<PageFilePart> pageFilePart(
+    int projectId,
+    String worktree,
+    String path,
+    ByteRange range,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    return pageFilePartOf(File(await _reached(top, _local(path))), range);
   }
 
   /// The threads on lines of [worktree]'s files, each chat's (Files'
