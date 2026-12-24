@@ -4,6 +4,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../serial.dart';
 import 'enter_pressed.dart';
+import 'hc_word.dart';
 import 'server_hc.dart';
 
 /// The one way the server types a message, a note or a command into an
@@ -92,7 +93,7 @@ final class WordsIn {
       EnterPressed.isBlocked(now)
       ? HcException(
           'blocked',
-          '$agentId is blocked (${now?.status?.kind ?? 'waiting'})',
+          '$agentId is blocked (${now?.word?.kind ?? 'waiting'})',
         )
       : null;
   final _closed = Completer<void>();

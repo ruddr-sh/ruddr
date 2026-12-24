@@ -648,6 +648,8 @@ void main() {
               'shell/p1',
             )!;
             await world.wakes.rest(coordinator.token, 'first');
+            // It rested before: blocked first, it asks as it starts (S677).
+            await world.status(coordinator, 'idle');
             await world.status(coordinator, 'blocked');
             world.chats.terminals.refuseSend = 'blocked';
             await world.status(first, 'idle');

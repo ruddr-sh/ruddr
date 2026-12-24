@@ -319,10 +319,9 @@ abstract final class _Rules {
         _ => null,
       };
       switch (launch.phase) {
-        // A move's whose agent said nothing in 20 s still joins once it
-        // does, as when you answer what it stopped at (S604).
+        // One called for telling nothing still joins once it does (S604).
         case LaunchPhase.launched:
-        case LaunchPhase.expired when move != null:
+        case LaunchPhase.expired:
           final t = s.record.terminalAt(launch.terminal);
           if (t == null) continue;
           if (t.live && t.firstStatus) {
@@ -343,8 +342,11 @@ abstract final class _Rules {
             if (move != null && move.step == MoveStep.joining) {
               moveFailed(s, move, refused: false);
             }
-          } else if (move != null && move.step == MoveStep.launching) {
-            s.moveRec(move.copyWith(step: MoveStep.joining, lost: false));
+          } else {
+            if (move != null && move.step == MoveStep.launching) {
+              s.moveRec(move.copyWith(step: MoveStep.joining, lost: false));
+            }
+            _startWait(s, launch, t, moves: move != null);
           }
         // A relaunch hc refused waits for hc's return, its row paused and
         // marked relaunching, and launches again then (§8.6, as before).
@@ -361,6 +363,36 @@ abstract final class _Rules {
         default:
           break;
       }
+    }
+  }
+
+  /// How long [launch], whose move is open as [moves] says, is given on [t],
+  /// its terminal, not in yet (S677): no time while its agent asks something,
+  /// which waits on you; and once it's answered, as long again as any start.
+  static void _startWait(
+    _Step s,
+    LaunchRec launch,
+    TerminalRec t, {
+    required bool moves,
+  }) {
+    if (t.asksFirst) {
+      if (launch.deadline == null && launch.phase == LaunchPhase.launched) {
+        return;
+      }
+      s.launch(
+        launch.copyWith(
+          phase: LaunchPhase.launched,
+          deadline: null,
+          // One you stopped, its move over, waits for nothing.
+          over: launch.over || !(launch.first || moves),
+        ),
+      );
+    } else if (launch.waits && launch.deadline == null) {
+      s.launch(
+        launch.copyWith(
+          deadline: s.arm(s.world.waits.noStatus, NoStatus(launch.attempt)),
+        ),
+      );
     }
   }
 

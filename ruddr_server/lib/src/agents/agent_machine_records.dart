@@ -60,6 +60,7 @@ final class LaunchRec extends AgentRec {
     this.expiredSeq,
     this.over = false,
     this.session = false,
+    this.at,
   });
 
   /// The attempt it launches, as `ruddr.attempt` labels its terminal.
@@ -78,7 +79,8 @@ final class LaunchRec extends AgentRec {
   /// Its terminal, once hc answered.
   final String? terminal;
 
-  /// Its wait: `NoTerminal` once lost, `NoStatus` from launched to joined.
+  /// Its wait: `NoTerminal` once lost, `NoStatus` from launched to joined,
+  /// while hc tells nothing of it: none while its agent asks something.
   final Deadline? deadline;
 
   /// When `NoStatus` expired it, dated by the counter.
@@ -92,6 +94,11 @@ final class LaunchRec extends AgentRec {
   /// that sent it knew: a fresh start's, and a first launch's, runs on its
   /// own once its agent names it.
   final bool session;
+
+  /// Since when it starts (S677): from its launch, or, for a session that
+  /// waited where it ran, from its terminal. Null before that, and for one a
+  /// server before S677 launched, until a restart finds its terminal.
+  final DateTime? at;
 
   /// Whether it waits for hc, or for its terminal's first report.
   bool get waits =>
@@ -110,6 +117,7 @@ final class LaunchRec extends AgentRec {
     Object? deadline = _keep,
     int? expiredSeq,
     bool? over,
+    DateTime? at,
   }) => LaunchRec(
     id,
     attempt: attempt,
@@ -126,6 +134,7 @@ final class LaunchRec extends AgentRec {
     expiredSeq: expiredSeq ?? this.expiredSeq,
     over: over ?? this.over,
     session: session,
+    at: at ?? this.at,
   );
 
   @override
@@ -141,6 +150,7 @@ final class LaunchRec extends AgentRec {
     'expiredSeq': ?expiredSeq,
     if (over) 'over': true,
     if (session) 'session': true,
+    'at': ?at?.toUtc().toIso8601String(),
   };
 
   static LaunchRec fromJson(Map<String, Object?> json) => LaunchRec(
@@ -158,6 +168,7 @@ final class LaunchRec extends AgentRec {
     expiredSeq: json['expiredSeq'] as int?,
     over: json['over'] == true,
     session: json['session'] == true,
+    at: _time(json['at']),
   );
 }
 
@@ -539,7 +550,9 @@ final class TerminalRec extends AgentRec {
   /// block (S213): its stop's name and moment, kept through a restart.
   final DateTime? errorAt;
 
-  /// Whether it has reported a status: its launch joined.
+  /// Whether its agent is in: it reported a rest, work or an error, and its
+  /// launch joined. A question before any of them is its start's
+  /// ([asksFirst]), which isn't in yet (S677).
   final bool firstStatus;
 
   /// When it closed, dated by the counter, and by the clock, which its
@@ -555,6 +568,11 @@ final class TerminalRec extends AgentRec {
   final bool shells;
 
   bool get live => phase == TerminalPhase.live;
+
+  /// Whether its agent asks something as it starts, as its own question about
+  /// its folder, or a sign-in (SPEC §8.3; S677): hc says it's blocked, and it
+  /// hasn't been in yet.
+  bool get asksFirst => live && !firstStatus && status == AgentState.blocked;
 
   /// Whether it waits on you, as hc last told it (AgentRecord.atWork, rule
   /// 1): blocked, or with an ask of its open, as your Allow?.

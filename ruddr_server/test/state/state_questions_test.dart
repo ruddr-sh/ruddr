@@ -454,6 +454,7 @@ void main() {
             markdown: 'Through the gate, in review',
           );
           world.chats.terminals
+            ..status(coordinator.agent.id, 'idle')
             ..status(coordinator.agent.id, 'blocked')
             ..refuseSend = 'blocked';
           await until(

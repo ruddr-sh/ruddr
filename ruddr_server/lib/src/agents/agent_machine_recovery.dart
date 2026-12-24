@@ -134,6 +134,8 @@ abstract final class _Recovery {
         blockedAt: switch (status) {
           AgentState.blocked when found.ownBlock =>
             terminal.blockedAt ?? found.since ?? s.now,
+          // One it started with, and was answered (S677).
+          AgentState.unknown when !terminal.firstStatus => null,
           AgentState.unknown => terminal.blockedAt,
           _ => null,
         },
@@ -142,7 +144,8 @@ abstract final class _Recovery {
         session: found.named ? true : null,
         named: found.named ? true : null,
         readies: first ? 1 : null,
-        firstStatus: terminal.firstStatus || known,
+        firstStatus:
+            terminal.firstStatus || (known && status != AgentState.blocked),
         errorSeq: switch (status) {
           AgentState.error => terminal.errorSeq ?? s.id(),
           AgentState.unknown => terminal.errorSeq,
@@ -170,22 +173,25 @@ abstract final class _Recovery {
     );
   }
 
-  /// The wait for a first status of a launch a server before S604 stored
-  /// with none, as it armed a first launch's alone: 20 s from its terminal's
-  /// start, [createdAt], so one that stood at a question as the server was
-  /// updated is told at once.
+  /// A launch a server before stored with less: since when it starts, its
+  /// terminal's own start, [createdAt] (S677), and its wait, as a server
+  /// before S604 armed a first launch's alone, what's left of it from then.
   static void _armSilent(_Step s, String address, DateTime createdAt) {
     if (s.record.terminalAt(address)?.firstStatus ?? true) return;
     for (final it in s.record.launches.toList()) {
       if (it.terminal != address ||
           it.phase != LaunchPhase.launched ||
-          !it.waits ||
-          it.deadline != null) {
+          !it.waits) {
+        continue;
+      }
+      final since = it.copyWith(at: it.at ?? createdAt);
+      if (it.deadline != null) {
+        if (it.at == null) s.launch(since);
         continue;
       }
       final due = createdAt.add(s.world.waits.noStatus).difference(s.now);
       s.launch(
-        it.copyWith(
+        since.copyWith(
           deadline: s.arm(
             due.isNegative ? Duration.zero : due,
             NoStatus(it.attempt),

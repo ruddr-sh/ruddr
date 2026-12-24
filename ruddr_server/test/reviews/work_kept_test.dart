@@ -379,7 +379,6 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
             decisionSessions: <T>(action) async {
               if (refuse) {
                 refuse = false;
@@ -413,7 +412,10 @@ void main() {
             setUpAll(() async {
               final projectId = world.projectOf(coordinator);
               try {
-                await world.reviews.work(projectId).toList();
+                await untilDone(
+                  world.reviews.work(projectId).toList(),
+                  'its work to fail',
+                );
               } on StateError catch (error) {
                 failed = error;
               }
@@ -457,7 +459,6 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
           );
           final repository = await gitRepository(name: 'unkept');
           await commitChanges(
@@ -486,10 +487,13 @@ void main() {
               'DROP TRIGGER IF EXISTS refuse_work_kept',
             ),
           );
-          await world.reviews
-              .work(projectId)
-              .takeWhile((event) => event.kind != WorkEventKind.read)
-              .toList();
+          await untilDone(
+            world.reviews
+                .work(projectId)
+                .takeWhile((event) => event.kind != WorkEventKind.read)
+                .toList(),
+            'its work read',
+          );
           await until(
             () => world.logLines.any(
               (line) => line.startsWith('could not keep project $projectId'),
@@ -507,12 +511,18 @@ void main() {
               await sessionBuilder.build().db.unsafeExecute(
                 'DROP TRIGGER refuse_work_kept',
               );
-              await world.reviews
-                  .work(projectId)
-                  .takeWhile((event) => event.kind != WorkEventKind.read)
-                  .toList();
+              await untilDone(
+                world.reviews
+                    .work(projectId)
+                    .takeWhile((event) => event.kind != WorkEventKind.read)
+                    .toList(),
+                'its work read',
+              );
               await world.restart();
-              first = await world.reviews.work(projectId).first;
+              first = await untilDone(
+                world.reviews.work(projectId).first,
+                'its first event',
+              );
             });
 
             test(
@@ -542,7 +552,6 @@ void main() {
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
-            attentionAfter: const Duration(minutes: 10),
           );
           final repository = await gitRepository(name: 'emptied');
           await commitChanges(
@@ -558,10 +567,13 @@ void main() {
                 world.chats.agents.rowOf(coordinator.chatId)?.hcAddress != null,
           );
           final projectId = world.projectOf(coordinator);
-          await world.reviews
-              .work(projectId)
-              .takeWhile((event) => event.kind != WorkEventKind.read)
-              .toList();
+          await untilDone(
+            world.reviews
+                .work(projectId)
+                .takeWhile((event) => event.kind != WorkEventKind.read)
+                .toList(),
+            'its work read',
+          );
           final events = <WorkEvent>[];
           final followed = world.reviews.work(projectId).listen(events.add);
           await until(
@@ -604,12 +616,18 @@ void main() {
               await sessionBuilder.build().db.unsafeExecute(
                 'DROP TRIGGER refuse_work_emptied',
               );
-              await world.reviews
-                  .work(projectId)
-                  .takeWhile((event) => event.kind != WorkEventKind.read)
-                  .toList();
+              await untilDone(
+                world.reviews
+                    .work(projectId)
+                    .takeWhile((event) => event.kind != WorkEventKind.read)
+                    .toList(),
+                'its work read',
+              );
               await world.restart();
-              first = await world.reviews.work(projectId).first;
+              first = await untilDone(
+                world.reviews.work(projectId).first,
+                'its first event',
+              );
             });
 
             test(
