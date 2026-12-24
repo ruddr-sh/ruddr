@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0-25
+<!-- at e942f51c -->
+
+- feat: A chat's routines stand behind the clock in its head, each with its next run and a switch. <!-- 20261224042637-A477.md -->
+- feat: What a project's agents do by themselves stands first in its Overview. <!-- 20261224045500-A478.md -->
+- feat: Ask an agent for something at a time that comes back, and it sets a routine. <!-- 20261224050821-S682.md -->
+- feat: A chat's menu is six rows, and starts a thread, a page or a terminal from one. <!-- 20261224052321-A479.md -->
+- feat: Pause asks before it stops an agent at work. <!-- 20261224052321-A479.md -->
+- fix: An agent that waited on a command goes on after a pause or a restart, told that the command ended with it. <!-- 20261224082944-S683.md -->
+- fix: A chat no longer reads working at rest after a resume, when a command of its had ended with its terminal. <!-- 20261224082944-S683.md -->
+- perf: Runs `ruddr unit try` as soon as GitHub has room for it, a review's first, and says how many go before it. <!-- 20261224091210-S692.md -->
+- fix: Lands a pull request only once its whole CI run ended, never in the moment before GitHub lists its tests. <!-- 20261224091210-S692.md -->
+- feat: On Linux, pages and sites open inside Ruddr, with your notes on them. <!-- 20261224093105-A485.md -->
+- fix: Two messages from agents that went in as one show as theirs, never as yours. <!-- 20261224113409-S697.md -->
+- fix: A review's History counts each commit's files right. <!-- 20261224115530-S690.md -->
+- feat: A first start lets you take another agent than the one already on your computer. <!-- 20261224120334-L559.md -->
+- fix: A GitHub thread's lines and its buttons all fit in a narrow panel. <!-- 20261224120749-L551.md -->
+- fix: A comment that comes in while you read an issue's foot no longer stays new. <!-- 20261224130615-L572.md -->
+
 ## 1.1.0-24
 <!-- at 4018d87d -->
 
