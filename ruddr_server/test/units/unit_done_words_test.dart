@@ -1,16 +1,8 @@
-import 'dart:io';
-
-import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
-
-/// The first 12 characters of the sha256 of the patch at [path], as a done
-/// prints it (mechanics only).
-String shortShaOf(String path) =>
-    sha256.convert(File(path).readAsBytesSync()).toString().substring(0, 12);
 
 /// A done's last words say what its member takes up next (L254): the unit
 /// it still holds, to go on with, as no line comes for it at its rest;

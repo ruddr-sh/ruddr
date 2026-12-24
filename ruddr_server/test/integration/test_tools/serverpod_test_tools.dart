@@ -8675,6 +8675,7 @@ class _ReviewsEndpoint {
     int pageId,
     bool? tellsOpened, {
     bool? readsMoves,
+    bool? readsViewMoves,
   }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ivwqees2.ReviewEvent>();
@@ -8694,6 +8695,7 @@ class _ReviewsEndpoint {
                 'pageId': pageId,
                 'tellsOpened': tellsOpened,
                 'readsMoves': readsMoves,
+                'readsViewMoves': readsViewMoves,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,

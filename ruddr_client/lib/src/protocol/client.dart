@@ -4331,11 +4331,16 @@ class EndpointReviews extends _isc.EndpointRef {
   /// before (S130). With [readsMoves] true, as the app sends it since
   /// A462, its state is told whole in its snapshot and at each new head,
   /// and between them by what moved (S626; [ReviewEventKind.moved]); an
-  /// older app sends none, and is told its state whole at every move.
+  /// older app sends none, and is told its state whole at every move. With
+  /// [readsViewMoves] true too, as the app sends it since A475, its view is
+  /// told whole in its snapshot alone, and each new head by what moved of
+  /// its view and its state (S665; [ReviewEventKind.headMoved]); an app on
+  /// A462 sends none, and is told each new head whole.
   _ida.Stream<_ishh68tx.ReviewEvent> get(
     int pageId,
     bool? tellsOpened, {
     bool? readsMoves,
+    bool? readsViewMoves,
   }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ishh68tx.ReviewEvent>,
@@ -4347,6 +4352,7 @@ class EndpointReviews extends _isc.EndpointRef {
           'pageId': pageId,
           'tellsOpened': tellsOpened,
           'readsMoves': readsMoves,
+          'readsViewMoves': readsViewMoves,
         },
         {},
       );

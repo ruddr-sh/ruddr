@@ -1,0 +1,42 @@
+### What moved of a review's view at a new head (S665), as `reviews.get`
+### tells it to an app that reads the view's moves
+### ([ReviewEventKind.headMoved]): since the view its stream told before,
+### whole in its snapshot. That view with this applied is the whole view
+### an app before it is told at that moment: the files of [filesGone]
+### left out, then each of [files] at its place of [filesAt], in place of
+### the entry of its path or, one that came, put in there; its commits the
+### same way, by their keys; its scalars as told here; and [folders],
+### [units] and [pushes] where they aren't null. Told whole instead, as
+### [ReviewEventKind.head], where places can't say it: the files or the
+### commits that stay aren't in their order, or a list of those three
+### went to none.
+class: ReviewViewMove
+fields:
+  pageId: int
+  ### As [ReviewView]'s, told always.
+  source: ReviewSource
+  url: String?
+  title: String?
+  branch: String
+  baseBranch: String
+  base: String
+  head: String
+  path: String?
+  wslDistro: String?
+  ### The file entries that moved or came, each whole, in the new view's
+  ### order, and each one's place in it.
+  files: List<ReviewFile>
+  filesAt: List<int>
+  ### The paths of the files no longer in it.
+  filesGone: List<String>
+  ### The commits that moved or came, each whole, in the new view's order,
+  ### and each one's place in it.
+  commits: List<ReviewCommit>
+  commitsAt: List<int>
+  ### The keys of the commits no longer in it, as a commit's row is keyed:
+  ### [ReviewCommit.key], else its sha.
+  commitsGone: List<String>
+  ### As [ReviewView]'s, each whole where it moved, null where it didn't.
+  folders: List<ReviewFolderView>?
+  units: List<ReviewUnitView>?
+  pushes: List<ReviewPushView>?
