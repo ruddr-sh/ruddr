@@ -24,6 +24,11 @@ String failsItsFirstRunOnce(String after) =>
 /// ([appSuite]).
 const runsTillEndedItsFirstRun = "// fake: runs till it's ended its first run";
 
+/// A test file of the app's whose tests run on a Mac alone: a run of it here
+/// has none of them, and one of such files alone ends as flutter test's
+/// does, with 79 ([appSuite]).
+const runsOnAMacAlone = '// fake: runs on a Mac alone';
+
 /// A repository like this one for the app's tests as tool/ci/app.sh runs
 /// them (S538; mechanics only): this checkout's app.sh, seconds.py,
 /// fetch.sh and page.sh in its tool/ci; its ruddr_client; and its app,
@@ -199,6 +204,9 @@ for file in "${files[@]}"; do
   fi
   echo "00:00 $(count): loading $path"
   json '{"testID":'$loading',"result":"success","skipped":false,"hidden":true,"type":"testDone","time":0}'
+  if [ "$how" = 'runs on a Mac alone' ]; then
+    continue
+  fi
   json '{"group":{"id":'$group',"suiteID":'$suite',"parentID":null,"name":"","testCount":1},"type":"group","time":0}'
   json '{"test":{"id":'$test',"name":"a test","suiteID":'$suite',"groupIDs":['$group']},"type":"testStart","time":0}'
   echo "00:00 $(count): $(named "$path")"
@@ -226,6 +234,10 @@ for file in "${files[@]}"; do
   passed=$((passed + 1))
   json '{"testID":'$test',"result":"success","skipped":false,"hidden":false,"type":"testDone","time":0}'
 done
+if [ "$passed$failed" = 00 ]; then
+  echo 'No tests ran.'
+  exit 79
+fi
 if [ "$failed" = 0 ]; then
   echo "00:00 $(count): All tests passed!"
   exit 0
