@@ -18,6 +18,7 @@
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		884F965C78A0B610786A064D /* LocalhostProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2AB9E550A17363652E5876 /* LocalhostProxy.swift */; };
 		8BDFBC7D3DE90D25D2443DD7 /* ShownNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 722ACC435C4CC338BC0A9B75 /* ShownNotifications.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
@@ -62,6 +63,7 @@
 /* Begin PBXFileReference section */
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
+		1B2AB9E550A17363652E5876 /* LocalhostProxy.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalhostProxy.swift; sourceTree = "<group>"; };
 		3392707E4F24A6CD0DA08D8D /* RuddrPush.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = RuddrPush.xcconfig; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		46DB61C528F62F35B30694E0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
@@ -191,6 +193,7 @@
 				E9817E08ACCD13BDE1517E6A /* LocalNetworkAsk.swift */,
 				A4350F2E6D3C5B7A9C8D0E1F /* NetworkChanges.swift */,
 				722ACC435C4CC338BC0A9B75 /* ShownNotifications.swift */,
+				1B2AB9E550A17363652E5876 /* LocalhostProxy.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -424,6 +427,7 @@
 				58D45B5A844512CB8B8C313B /* LocalNetworkAsk.swift in Sources */,
 				A4350B1E5C2D4F6A8B9C0D1E /* NetworkChanges.swift in Sources */,
 				8BDFBC7D3DE90D25D2443DD7 /* ShownNotifications.swift in Sources */,
+				884F965C78A0B610786A064D /* LocalhostProxy.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

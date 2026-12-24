@@ -1,0 +1,41 @@
+{
+  "__className__": "serverpod.DatabaseMigration",
+  "actions": [
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "alterTable",
+      "alterTable": {
+        "__className__": "serverpod.TableMigration",
+        "name": "chat_transcript",
+        "schema": "public",
+        "addColumns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "agent",
+            "fieldName": "agent",
+            "columnType": 0,
+            "isNullable": true,
+            "dartType": "protocol:AgentKind?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "parts",
+            "fieldName": "parts",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:TranscriptPart>?"
+          }
+        ],
+        "deleteColumns": [],
+        "modifyColumns": [],
+        "addIndexes": [],
+        "deleteIndexes": [],
+        "addForeignKeys": [],
+        "deleteForeignKeys": [],
+        "warnings": []
+      }
+    }
+  ],
+  "warnings": [],
+  "migrationApiVersion": 1
+}

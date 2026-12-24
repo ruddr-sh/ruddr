@@ -762,6 +762,39 @@ final class ReviewGit {
     return (touched: touched, renamed: renamed);
   }
 
+  /// The paths, each from the repository's top, that any of [others] holds
+  /// otherwise than [commit] does, or holds alone, or lacks: a rename's
+  /// both (S625). One git for all of [others], and none for none.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<Set<String>> differing(
+    String folder,
+    String commit,
+    Iterable<String> others,
+  ) async {
+    if (others.isEmpty) return const {};
+    // Each line a commit, then the one it's read against, as its parent.
+    final out = await _out(
+      folder,
+      [
+        'diff-tree',
+        '--stdin',
+        '-r',
+        '--no-commit-id',
+        '--no-renames',
+        '--name-only',
+        '-z',
+      ],
+      input: utf8.encode(
+        [for (final other in others) '$commit $other\n'].join(),
+      ),
+    );
+    return {
+      for (final path in out.split('\x00'))
+        if (path.isNotEmpty) path,
+    };
+  }
+
   /// The commit each line of [path] at the end of [range] came from, by
   /// its number there, as [blameOf] gives it; with [reverse], each line of
   /// [path] at the range's start, by the last commit it was in; with
@@ -1639,9 +1672,16 @@ final class ReviewGit {
     String folder,
     List<String> args, {
     Map<String, String>? adding,
+    List<int>? input,
     Future<void>? stop,
   }) async {
-    final result = await _run(folder, args, adding: adding, stop: stop);
+    final result = await _run(
+      folder,
+      args,
+      adding: adding,
+      input: input,
+      stop: stop,
+    );
     if (result.exitCode != 0) {
       final words = '${result.stderr}'.trim();
       throw ReviewGitException(

@@ -287,18 +287,36 @@ final class CallWorld {
   }
 
   /// A transcript for [agent], labelled as its session's: lines go in with
-  /// [write].
-  Future<File> transcriptOf(AgentView agent) async {
+  /// [write]. With [writtenBy], one that agent wrote, as the agent its
+  /// chat moved from did (S648; ChatWorld.labelSessionOf). It holds
+  /// [holding] as it's labelled, as [source].
+  Future<File> transcriptOf(
+    AgentView agent, {
+    AgentKind? writtenBy,
+    List<String> holding = const [],
+    String source = 'startup',
+  }) async {
     if (_transcripts[agent.id] case final known?) return known;
     final folder = await Directory.systemTemp.createTemp('transcript.');
     addTearDown(() => folder.delete(recursive: true));
     final file = File('${folder.path}/s1.jsonl');
-    await file.writeAsString('');
-    await chats.labelSession(
-      agent.id,
-      sessionId: 'session-${agent.chatId}',
-      path: file.path,
-    );
+    await file.writeAsString(holding.map((line) => '$line\n').join());
+    if (writtenBy == null) {
+      await chats.labelSession(
+        agent.id,
+        sessionId: 'session-${agent.chatId}',
+        path: file.path,
+        source: source,
+      );
+    } else {
+      await chats.labelSessionOf(
+        writtenBy,
+        agent.id,
+        sessionId: 'session-${agent.chatId}',
+        path: file.path,
+        source: source,
+      );
+    }
     _transcripts[agent.id] = file;
     return file;
   }

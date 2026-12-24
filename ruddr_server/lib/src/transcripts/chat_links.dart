@@ -526,8 +526,9 @@ final class ChatLinkReader {
   /// alone.
   String? get directory => _readings.directory;
 
-  /// The artifacts and links of chat [chatId], whose agent, of [kind],
-  /// wrote [paths], each once, the newest first; none of the links in
+  /// The artifacts and links of chat [chatId], whose transcripts at
+  /// [paths] each the agent [agents] names for it wrote (S648), else its
+  /// own, of [kind], each once, the newest first; none of the links in
   /// [removed], by address with when you removed it, unless it went by
   /// after that. A chat's listings run one at a time.
   Future<ChatLinks> read(
@@ -535,11 +536,13 @@ final class ChatLinkReader {
     AgentKind kind,
     List<String> paths, {
     Map<String, DateTime>? removed,
+    Map<String, AgentKind> agents = const {},
   }) => _readings.read(
     chatId,
     kind,
     paths,
     (readings) => _listOf(chatId, readings, removed),
+    agents: agents,
   );
 
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;

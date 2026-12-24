@@ -14,12 +14,16 @@ List<GoalFact> goalFactsOf(AgentKind kind, String line) =>
 /// What one transcript told of its goal and its loops, read up to
 /// [readTo]: its book ([GoalBook]).
 final class _GoalTold implements TranscriptReading {
-  _GoalTold(Duration Function(DateTime at) offsetAt)
+  _GoalTold(Duration Function(DateTime at) offsetAt, this.agent)
     : book = GoalBook(offsetAt: offsetAt);
 
-  _GoalTold._(this.book, {required this.readTo})
+  _GoalTold._(this.book, this.agent, {required this.readTo})
     : _keptBook = jsonEncode(book.toJson()),
       _keptTo = readTo;
+
+  /// The agent that wrote its transcript (S648), whose program says what
+  /// its goal takes and what its resume drops.
+  final AgentKind agent;
 
   /// What takes the lines of a [kind] agent's transcript into [told].
   static LineTaker takerOf(_GoalTold told, AgentKind kind) => (line) {
@@ -69,9 +73,14 @@ final class _GoalTold implements TranscriptReading {
   static _GoalTold? fromJson(
     Object? json,
     Duration Function(DateTime at) offsetAt,
+    AgentKind agent,
   ) => switch (json) {
     {'rule': rule, 'readTo': final int readTo, 'book': final Object? book} =>
-      _GoalTold._(GoalBook.fromJson(book, offsetAt: offsetAt), readTo: readTo),
+      _GoalTold._(
+        GoalBook.fromJson(book, offsetAt: offsetAt),
+        agent,
+        readTo: readTo,
+      ),
     _ => null,
   };
 
@@ -97,8 +106,8 @@ final class ChatGoalReader {
     Duration Function(DateTime at) offsetAt = localOffsetAt,
   }) : _readings = TranscriptReadings(
          what: 'goals',
-         fresh: (_) => _GoalTold(offsetAt),
-         fromJson: (json, _) => _GoalTold.fromJson(json, offsetAt),
+         fresh: (agent) => _GoalTold(offsetAt, agent),
+         fromJson: (json, agent) => _GoalTold.fromJson(json, offsetAt, agent),
          takerOf: _GoalTold.takerOf,
          directory: directory,
          keeps: _GoalTold.keeps,
@@ -107,59 +116,71 @@ final class ChatGoalReader {
 
   final TranscriptReadings<_GoalTold> _readings;
 
-  /// The goal and the loop of chat [chatId], whose agent, of [kind], wrote
-  /// [paths], the oldest first, as its newest transcript tells them: a goal
+  /// The goal and the loop of chat [chatId], whose transcripts at [paths],
+  /// the oldest first, each the agent [agents] names for it wrote (S648),
+  /// else its own, of [kind], as its newest transcript tells them: a goal
   /// stands in its session alone, and a loop a `/clear` carried, its new
   /// session's transcript tells (L461); the goal with what it takes from
-  /// the strip as it stands, its agent's (AgentProgram.goalActionsOf). A
-  /// chat's readings run one at a time.
+  /// the strip as it stands, its agent's, that transcript's
+  /// (AgentProgram.goalActionsOf). A chat's readings run one at a time.
   Future<GoalStand> read(
     int chatId,
     AgentKind kind,
-    List<String> paths,
-  ) => _readings.read(chatId, kind, paths, (readings) {
-    final (:goal, :loop) =
-        readings.lastOrNull?.book.stand ?? (goal: null, loop: null);
+    List<String> paths, {
+    Map<String, AgentKind> agents = const {},
+  }) => _readings.read(chatId, kind, paths, agents: agents, (readings) {
+    final newest = readings.lastOrNull;
+    final (:goal, :loop) = newest?.book.stand ?? (goal: null, loop: null);
     return (
       goal: goal?.copyWith(
-        actions: programOf(kind)?.goalActionsOf(goal.state) ?? const [],
+        actions:
+            programOf(newest!.agent)?.goalActionsOf(goal.state) ?? const [],
       ),
       loop: loop,
     );
   });
 
   /// Chat [chatId]'s newest loop standing that its agent's resume drops,
-  /// whose agent, of [kind], wrote [paths], the oldest first, as its
+  /// whose transcripts at [paths], the oldest first, each the agent
+  /// [agents] names for it wrote (S648), else its own, of [kind], as its
   /// newest transcript tells it ([GoalBook.droppedOnResume]): what a
-  /// resume sets again with its words (S532), and its interval where its
-  /// agent drops those too (S541; AgentProgram.resumeDropsTimedLoops).
-  /// Null for none.
+  /// resume sets again with its words (S532), and its interval where that
+  /// transcript's agent drops those too (S541;
+  /// AgentProgram.resumeDropsTimedLoops). Null for none.
   Future<ChatLoop?> droppedOnResume(
     int chatId,
     AgentKind kind,
-    List<String> paths,
-  ) => _readings.read(
+    List<String> paths, {
+    Map<String, AgentKind> agents = const {},
+  }) => _readings.read(
     chatId,
     kind,
     paths,
-    (readings) => readings.lastOrNull?.book.droppedOnResume(
-      timed: programOf(kind)?.resumeDropsTimedLoops ?? false,
-    ),
+    (readings) => switch (readings.lastOrNull) {
+      final newest? => newest.book.droppedOnResume(
+        timed: programOf(newest.agent)?.resumeDropsTimedLoops ?? false,
+      ),
+      null => null,
+    },
+    agents: agents,
   );
 
   /// Chat [chatId]'s goal that stood active as its agent's process ended,
-  /// whose agent, of [kind], wrote [paths], the oldest first, as its
+  /// whose transcripts at [paths], the oldest first, each the agent
+  /// [agents] names for it wrote (S648), else its own, of [kind], as its
   /// newest transcript tells it ([GoalBook.activeAtEnd]): what a resume
   /// puts back going (S541). Null for none.
   Future<ChatGoal?> activeAtEnd(
     int chatId,
     AgentKind kind,
-    List<String> paths,
-  ) => _readings.read(
+    List<String> paths, {
+    Map<String, AgentKind> agents = const {},
+  }) => _readings.read(
     chatId,
     kind,
     paths,
     (readings) => readings.lastOrNull?.book.activeAtEnd,
+    agents: agents,
   );
 
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;

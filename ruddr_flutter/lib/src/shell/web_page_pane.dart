@@ -2823,13 +2823,14 @@ class _EngineChip extends ConsumerWidget {
 /// Why a site's page didn't load, as its place says it (L256; loading.md,
 /// *Out of reach*): that it couldn't open the site, by its address's name,
 /// and why, in words of the web view's reason, the words the button that
-/// tries [again]; null for [failure] none.
+/// tries [again], unless trying again can't change it; null for [failure]
+/// none.
 ViewWait? siteFailedWait(LoadFailed? failure, {required VoidCallback again}) =>
     switch (failure) {
       null => null,
-      LoadFailed(:final url, :final reason) => ViewFailed(
+      LoadFailed(:final url, :final reason, :final lasting) => ViewFailed(
         "Couldn't open ${url.host.isEmpty ? '$url' : url.host}",
         why: reason,
-        again: again,
+        again: lasting ? null : again,
       ),
     };

@@ -136,9 +136,13 @@ const titleHeadScan = 1024 * 1024;
 /// path, it reads only what was written past there (S301; ChatRowRead),
 /// and back from there only while a turn whose end it read may have
 /// answered you: what it doesn't find, the read before told.
+///
+/// Given [adapterOf], each transcript that names its agent is read by that
+/// agent's adapter (S648), any other by [adapter].
 Future<TranscriptSummary> summarize(
   List<TranscriptFile> files,
   TranscriptAdapter adapter, {
+  AdapterOf? adapterOf,
   int maxScan = summaryScan,
   DateTime? answersReadTo,
   bool titled = true,
@@ -174,6 +178,7 @@ Future<TranscriptSummary> summarize(
     if (budget.spent) break;
     final source = File(file.path);
     if (!await source.exists()) continue;
+    final reader = file.readBy(adapter, adapterOf);
     summary.latestLineAt ??= (await source.lastModified()).toUtc();
     final raf = await source.open();
     try {
@@ -188,7 +193,7 @@ Future<TranscriptSummary> summarize(
         start = line.offset;
         final text = line.text;
         if (text == null) return false;
-        final entry = inTranscript(adapter.parse(text), file.key);
+        final entry = inTranscript(reader.parse(text), file.key);
         answered.take(entry);
         summary.answeredAt = answered.answeredAt;
         if (!restRead && file.key == session) {
